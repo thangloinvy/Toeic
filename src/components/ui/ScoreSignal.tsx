@@ -13,19 +13,19 @@ export function ScoreSignal({ compact = false }: { compact?: boolean }) {
         <path d="M0 0h360v246H0z" fill="var(--atelier-art-field)" />
         <path d="M0 173h360M0 69h360M82 0v246M280 0v246" stroke="var(--atelier-art-grid)" strokeDasharray="3 5" />
         <circle cx="273" cy="123" r="71" fill="var(--atelier-art-night)" />
-        <circle cx="273" cy="123" r="59" stroke="var(--atelier-art-chalk)" strokeOpacity=".55" />
+        <circle cx="273" cy="123" r="59" stroke="var(--atelier-art-chalk)" strokeOpacity=".38" />
         <path d="M29 175h57v-26h57v-26h57V97h57V71h74" stroke="var(--atelier-art-night)" strokeWidth="27" strokeLinejoin="miter" />
         <path d="M29 175h57v-26h57v-26h57V97h57V71h74" stroke="var(--atelier-art-chalk)" strokeWidth="2.5" strokeLinejoin="miter" />
-        <path d="M29 175h57v-26h57v-26" stroke="var(--atelier-art-acid)" strokeWidth="11" strokeLinejoin="miter" />
-        <circle cx="143" cy="123" r="16" fill="var(--atelier-art-acid)" />
-        <circle cx="143" cy="123" r="6" fill="var(--atelier-art-night)" />
-        <path d="M273 82v82M232 123h82" stroke="var(--atelier-art-chalk)" strokeOpacity=".46" />
-        <path d="M306 165h36v21h-36z" fill="var(--atelier-art-acid)" />
-        <path d="m312 180 8-8m0 8 8-8m0 8 8-8" stroke="var(--atelier-art-night)" strokeWidth="1.75" />
-        <path d={marks} stroke="var(--atelier-art-night)" strokeOpacity=".68" strokeWidth="1.2" />
-        <path d={marks} transform="translate(0 246) scale(1 -1)" stroke="var(--atelier-art-night)" strokeOpacity=".68" strokeWidth="1.2" />
+        <path d="M29 175h57v-26h57v-26" stroke="#818CF8" strokeWidth="11" strokeLinejoin="miter" />
+        <circle cx="143" cy="123" r="16" fill="#4F46E5" />
+        <circle cx="143" cy="123" r="6" fill="#FAF9F6" />
+        <path d="M273 82v82M232 123h82" stroke="var(--atelier-art-chalk)" strokeOpacity=".35" />
+        <path d="M306 165h36v21h-36z" fill="#4F46E5" />
+        <path d="m312 180 8-8m0 8 8-8m0 8 8-8" stroke="#FAF9F6" strokeWidth="1.75" />
+        <path d={marks} stroke="var(--atelier-art-chalk)" strokeOpacity=".42" strokeWidth="1.2" />
+        <path d={marks} transform="translate(0 246) scale(1 -1)" stroke="var(--atelier-art-chalk)" strokeOpacity=".42" strokeWidth="1.2" />
       </svg>
-      {!compact && <div className="atelier-signal-caption"><span>TOEIC</span><span>Signal / Scale</span></div>}
+      {!compact && <div className="atelier-signal-caption"><span>FLUENCY COACH</span><span>Reading · Skills · Mastery</span></div>}
     </div>
   );
 }

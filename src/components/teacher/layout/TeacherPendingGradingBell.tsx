@@ -99,8 +99,11 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
         data-testid="topbar-pending-bell"
         aria-label={`Chuông hộp thư: ${effectiveBadgeCount} mục chưa chấm hoặc cần xem`}
         aria-expanded={open}
-        data-variant={effectiveBadgeCount > 0 ? 'primary' : undefined}
-        className="atelier-button inline-flex min-w-11 items-center justify-center gap-0.5 md:gap-1.5 px-1 md:min-w-0 md:px-3 text-xs whitespace-nowrap"
+        className={`inline-flex min-h-11 min-w-11 md:min-h-9 md:h-9 md:min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 md:px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+          effectiveBadgeCount > 0
+            ? 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+            : 'bg-white text-[var(--atelier-ink)] border-[var(--atelier-rule)] hover:bg-[var(--atelier-inset)]'
+        }`}
         title={
           effectiveBadgeCount > 0
             ? `${effectiveBadgeCount} mục chưa chấm / câu hỏi phản hồi từ học sinh`
@@ -111,7 +114,7 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
         <span className="tabular-nums">
           <span className="min-[1210px]:hidden">{effectiveBadgeCount > 99 ? '99+' : effectiveBadgeCount}</span>
           <span className="hidden min-[1210px]:inline">
-            {effectiveBadgeCount > 0 ? `${effectiveBadgeCount} mục chưa chấm` : '0 chưa chấm'}
+            {effectiveBadgeCount > 0 ? `${effectiveBadgeCount} chưa chấm` : '0 chưa chấm'}
           </span>
         </span>
       </button>

@@ -1321,7 +1321,7 @@ export const ReadingChapterStoryPanel: React.FC<
           tabIndex={plainPassage ? 0 : undefined}
           role={plainPassage ? 'region' : undefined}
           aria-label={plainPassage ? 'Văn bản của phiếu bài tập' : undefined}
-          className={`p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${
+          className={`editorial-reading-prose p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${
             layoutMode === 'split'
               ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)] overflow-y-auto'
               : isCharacterIntro

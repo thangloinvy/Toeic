@@ -1792,7 +1792,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     <div className="min-w-0 space-y-3 sm:space-y-5">
       {/* Header + Mode Switcher */}
       <div className={`min-w-0 flex flex-wrap items-center gap-2 ${viewMode === 'inbox'
-        ? 'justify-end' : 'atelier-panel atelier-inbox-heading justify-between p-3 sm:p-5'}`}>
+        ? 'justify-between' : 'atelier-panel atelier-inbox-heading justify-between p-3 sm:p-5'}`}>
         {viewMode !== 'inbox' ? <div className="flex min-w-0 items-center gap-3">
           <div aria-hidden="true" className="atelier-monogram">
             <Inbox className="h-5 w-5" />
@@ -1803,10 +1803,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           </div>
         </div> : null}
 
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+        <div className={`flex min-w-0 flex-wrap items-center gap-2 ${viewMode === 'inbox' ? 'w-full justify-between' : 'w-full sm:w-auto'}`}>
           <select
             aria-label="Chế độ hộp thư"
-            className="atelier-field min-w-0 flex-1 px-2.5 text-sm sm:hidden"
+            className="atelier-field min-w-0 flex-1 pl-3 pr-8 text-sm sm:hidden"
             value={viewMode}
             onChange={e => setViewMode(e.target.value as typeof viewMode)}
           >

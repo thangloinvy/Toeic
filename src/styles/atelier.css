@@ -1,49 +1,50 @@
-/* TOEIC Signal: semantic roles and a compact component vocabulary.
+/* Warm Editorial Studio + Deep Indigo-Ink: semantic roles and unified tokens.
  * Loaded after legacy utilities. Apply classes at an explicit component boundary. */
 :root {
-  --atelier-paper: #e1effb;
-  --atelier-sheet: #f4f9fe;
-  --atelier-inset: #d4e7f8;
-  --atelier-ink: #0d2143;
-  --atelier-muted: #35546f;
-  --atelier-rule: #bcd4eb;
-  --atelier-control: #557493;
-  --atelier-dark: var(--atelier-ink);
-  --atelier-dark-hover: #18365d;
-  --atelier-on-dark: #ffffff;
-  --atelier-on-dark-muted: #d5e9fa;
-  --atelier-action: var(--atelier-ink);
-  --atelier-action-hover: #214a75;
-  --atelier-action-press: #08172f;
-  --atelier-action-soft: #d6eafa;
-  --atelier-citrus: #fedf17;
-  --atelier-citrus-hover: #ffe94e;
-  --atelier-citrus-press: #e3c300;
-  --atelier-success: #1e5c4b;
-  --atelier-success-soft: #e6f5ed;
-  --atelier-caution: #755016;
-  --atelier-caution-soft: #fff1d4;
-  --atelier-danger: #983b54;
-  --atelier-danger-soft: #fae8ef;
-  --atelier-focus: var(--atelier-ink);
-  --atelier-sky: #80b4e3;
-  --atelier-sky-soft: #edf6fd;
-  --atelier-sky-rule: #a3c9e9;
-  --atelier-sky-edge: #315d86;
-  --atelier-art-field: var(--atelier-sky);
-  --atelier-art-night: var(--atelier-ink);
-  --atelier-art-acid: var(--atelier-citrus);
-  --atelier-art-chalk: #edf7ff;
-  --atelier-art-grid: #46759d;
-  --atelier-scrim: rgb(13 33 67 / .57);
-  --atelier-font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --atelier-font-display: Georgia, "Times New Roman", serif;
+  --atelier-paper: #FAF9F6;
+  --atelier-sheet: #FFFFFF;
+  --atelier-inset: #F3F1EC;
+  --atelier-ink: #0F172A;
+  --atelier-muted: #57534E;
+  --atelier-rule: #E6E2D8;
+  --atelier-control: #D6D3CB;
+  --atelier-dark: #1E293B;
+  --atelier-dark-hover: #0F172A;
+  --atelier-on-dark: #FFFFFF;
+  --atelier-on-dark-muted: #CBD5E1;
+  --atelier-action: #1E293B;
+  --atelier-action-hover: #0F172A;
+  --atelier-action-press: #020617;
+  --atelier-action-soft: #EEF2FF;
+  --atelier-accent: #4F46E5;
+  --atelier-citrus: #FFFFFF;
+  --atelier-citrus-hover: #EEF2FF;
+  --atelier-citrus-press: #E0E7FF;
+  --atelier-success: #15803D;
+  --atelier-success-soft: #ECFDF5;
+  --atelier-caution: #B45309;
+  --atelier-caution-soft: #FEF3C7;
+  --atelier-danger: #BE123C;
+  --atelier-danger-soft: #FFF1F2;
+  --atelier-focus: #4F46E5;
+  --atelier-sky: #4F46E5;
+  --atelier-sky-soft: #F7F5F0;
+  --atelier-sky-rule: #E6E2D8;
+  --atelier-sky-edge: #4F46E5;
+  --atelier-art-field: #1E293B;
+  --atelier-art-night: #0F172A;
+  --atelier-art-acid: #4F46E5;
+  --atelier-art-chalk: #FAF9F6;
+  --atelier-art-grid: #334155;
+  --atelier-scrim: rgb(15 23 42 / .55);
+  --atelier-font-ui: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --atelier-font-display: "Lora", Georgia, serif;
   --atelier-radius-control: .625rem;
   --atelier-radius-panel: 1rem;
   --atelier-radius-feature: 1.25rem;
   --atelier-gutter: clamp(.875rem, 2vw, 1.5rem);
-  --atelier-shadow-panel: 0 2px 5px rgb(13 33 67 / .05), 0 12px 24px -18px rgb(13 33 67 / .23);
-  --atelier-shadow-menu: 0 5px 12px rgb(13 33 67 / .07), 0 26px 52px -24px rgb(13 33 67 / .35);
+  --atelier-shadow-panel: 0 1px 3px rgb(15 23 42 / .04), 0 8px 24px -16px rgb(15 23 42 / .12);
+  --atelier-shadow-menu: 0 6px 16px rgb(15 23 42 / .06), 0 22px 44px -18px rgb(15 23 42 / .2);
   --atelier-tap: 44px;
   --atelier-fast: 120ms;
   --atelier-base: 160ms;
@@ -51,25 +52,25 @@
   --atelier-ease: cubic-bezier(.2,.7,.25,1);
   --atelier-reveal: cubic-bezier(.16,1,.3,1);
 
-  /* Existing Lucian roles remain available during migration. */
+  /* Lucian tokens unified to Warm Editorial Studio + Deep Indigo-Ink */
   --ux-page: var(--atelier-paper);
   --ux-surface: var(--atelier-sheet);
   --ux-surface-2: var(--atelier-sky-soft);
   --ux-surface-3: var(--atelier-inset);
   --ux-ink: var(--atelier-ink);
   --ux-ink-2: var(--atelier-muted);
-  --ux-ink-3: #3a5877;
+  --ux-ink-3: #64748B;
   --ux-line: var(--atelier-rule);
-  --ux-line-2: var(--atelier-sky-rule);
-  --ux-accent: var(--atelier-action);
-  --ux-accent-hover: var(--atelier-action-hover);
-  --ux-accent-soft: var(--atelier-action-soft);
+  --ux-line-2: var(--atelier-control);
+  --ux-accent: #4F46E5;
+  --ux-accent-hover: #4338CA;
+  --ux-accent-soft: #EEF2FF;
   --ux-mint: var(--atelier-success);
   --ux-warn: var(--atelier-caution);
   --ux-danger: var(--atelier-danger);
-  --ux-shadow: rgb(13 33 67 / .14);
-  --ux-shadow-strong: rgb(13 33 67 / .28);
-  --ux-grad: var(--atelier-action);
+  --ux-shadow: rgb(15 23 42 / .1);
+  --ux-shadow-strong: rgb(15 23 42 / .22);
+  --ux-grad: #4F46E5;
 }
 
 .atelier-kicker {
@@ -169,10 +170,10 @@
 }
 .atelier-chip[aria-pressed="true"], .atelier-chip[aria-selected="true"] {
   --atelier-control-bg: var(--atelier-action-soft);
-  --atelier-control-border: var(--atelier-action);
-  --atelier-control-fg: var(--atelier-action);
-  --atelier-control-hover: #cbe4f7;
-  box-shadow: inset 0 0 0 1px var(--atelier-action);
+  --atelier-control-border: var(--atelier-accent);
+  --atelier-control-fg: #3730A3;
+  --atelier-control-hover: #E0E7FF;
+  box-shadow: inset 0 0 0 1px var(--atelier-accent);
 }
 .atelier-link {
   color: var(--atelier-action);
@@ -250,7 +251,7 @@
   width: 2.5rem;
   height: 2.5rem;
   background-color: var(--atelier-dark);
-  color: var(--atelier-citrus);
+  color: #FAF9F6;
   border-radius: var(--atelier-radius-control);
   border: 1px solid var(--atelier-dark-hover);
   font-family: var(--atelier-font-display);
@@ -263,12 +264,12 @@
   background: var(--atelier-dark);
   color: var(--atelier-on-dark);
   border-radius: var(--atelier-radius-feature);
-  border: 1px solid var(--atelier-dark-hover);
+  border: 1px solid #334155;
   padding: clamp(.875rem, 2.1vw, 1.75rem);
   box-shadow: var(--atelier-shadow-panel);
-  --atelier-focus: var(--atelier-citrus);
+  --atelier-focus: #A5B4FC;
 }
-.atelier-masthead .atelier-kicker { color: var(--atelier-citrus); }
+.atelier-masthead .atelier-kicker { color: #A5B4FC; }
 .atelier-masthead--today {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -290,7 +291,7 @@
   overflow: hidden;
   color: var(--atelier-on-dark);
   background: var(--atelier-art-field);
-  border: 1px solid var(--atelier-sky-rule);
+  border: 1px solid #334155;
   border-radius: var(--atelier-radius-control);
 }
 .atelier-signal svg { display: block; width: 100%; height: auto; }
@@ -300,58 +301,59 @@
   display: flex;
   justify-content: space-between;
   gap: .5rem;
-  color: var(--atelier-ink);
+  color: #E2E8F0;
   font-size: .625rem;
   font-weight: 700;
   letter-spacing: .09em;
   text-transform: uppercase;
 }
-.atelier-signal--compact { border: 0; border-radius: 0; border-top: 1px solid var(--atelier-sky-edge); }
+.atelier-signal--compact { border: 0; border-radius: 0; border-top: 1px solid #334155; }
 .atelier-signal--compact svg { height: clamp(4rem, 17vw, 6rem); }
 .atelier-signal--entry { max-width: 25rem; }
 .atelier-signal--entry .atelier-signal svg { max-height: clamp(6rem, 19vw, 13rem); }
-.atelier-signal--entry .atelier-signal-caption { background: var(--atelier-art-field); padding: .25rem .35rem; }
+.atelier-signal--entry .atelier-signal-caption { background: rgb(30 41 59 / .88); padding: .25rem .45rem; border-radius: .25rem; }
 .atelier-entry-index {
   display: inline-flex;
   align-items: center;
   align-self: start;
-  color: var(--atelier-ink);
-  background: var(--atelier-citrus);
-  border-radius: .25rem;
-  padding: .2rem .45rem;
-  font-weight: 800;
+  color: #E0E7FF;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: .375rem;
+  padding: .2rem .55rem;
+  font-weight: 700;
   font-size: .625rem;
   letter-spacing: .12em;
   text-transform: uppercase;
 }
 .atelier-brandbar {
-  box-shadow: inset 0 2px 0 var(--atelier-action);
+  box-shadow: none;
 }
 .atelier-brandbar--teacher {
-  box-shadow: inset 0 2px 0 var(--atelier-sky-edge);
+  box-shadow: none;
 }
-.atelier-inbox-heading .atelier-kicker { color: var(--atelier-sky-edge); }
-.atelier-sidebar-light { background-color: var(--atelier-sky-soft); }
+.atelier-inbox-heading .atelier-kicker { color: var(--atelier-accent); }
+.atelier-sidebar-light { background-color: #F7F5F0; }
 .atelier-sidebar-head {
-  background-color: var(--atelier-dark);
-  color: var(--atelier-on-dark);
-  border-color: var(--atelier-dark-hover);
-  --atelier-focus: var(--atelier-citrus);
+  background-color: #F7F5F0;
+  color: var(--atelier-ink);
+  border-color: var(--atelier-rule);
+  --atelier-focus: var(--atelier-accent);
 }
 .atelier-sidebar-mark {
-  color: var(--atelier-ink);
-  background-color: var(--atelier-citrus);
+  color: #FAF9F6;
+  background-color: var(--atelier-dark);
 }
 .atelier-sidebar-secondary {
-  color: var(--atelier-on-dark-muted);
+  color: var(--atelier-muted);
   font-size: .5625rem;
   font-weight: 700;
   letter-spacing: .14em;
   line-height: 1.2;
   text-transform: uppercase;
 }
-.atelier-sidebar-edit { color: var(--atelier-on-dark-muted); }
-.atelier-sidebar-edit:hover { color: var(--atelier-on-dark); }
+.atelier-sidebar-edit { color: var(--atelier-muted); }
+.atelier-sidebar-edit:hover { color: var(--atelier-ink); }
 .atelier-class-mark {
   background: var(--atelier-sky-soft);
   color: var(--atelier-sky-edge);
@@ -395,9 +397,9 @@
 }
 .atelier-dock-tab[aria-current="page"] { color: var(--atelier-action); }
 .atelier-dock-tab[aria-current="page"] .atelier-dock-icon {
-  background: var(--atelier-citrus);
-  color: var(--atelier-ink);
-  box-shadow: inset 0 0 0 1px var(--atelier-action);
+  background: var(--atelier-dark);
+  color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px var(--atelier-dark);
 }
 .atelier-dock-count {
   color: var(--atelier-on-dark);
@@ -428,11 +430,11 @@
   padding: .5rem .625rem;
 }
 .atelier-exam {
-  /* Quiet CBT roles: no Signal art and only functional accents. */
-  --atelier-paper: #f0f6fc;
-  --atelier-action: #234266;
-  --atelier-action-hover: #335a80;
-  --atelier-action-press: #142e51;
+  /* Quiet CBT roles: calm neutral reading surface without distraction. */
+  --atelier-paper: #F7F6F2;
+  --atelier-action: #1E293B;
+  --atelier-action-hover: #0F172A;
+  --atelier-action-press: #020617;
   background: var(--atelier-paper);
 }
 .atelier-exam .atelier-priority {

@@ -4,8 +4,8 @@ import { ArrowRight, Database, GraduationCap, Lock, Mail, Sparkles, UserCheck } 
 import { dataService } from '../../services/dataService';
 import { TeacherProfile } from '../../types';
 
-const DEMO_TEACHER_EMAIL_HINT = 'coach@toeic-master.vn';
-const DEMO_TEACHER_PASSWORD_HINT = 'demo123';
+const DEMO_TEACHER_EMAIL_HINT = 'teacher@toeiccoach.vn';
+const DEMO_TEACHER_PASSWORD_HINT = 'Toeic2026!';
 
 interface TeacherLoginProps {
   onLoginSuccess: (profile: TeacherProfile) => void;
@@ -160,13 +160,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           </form>
 
           {!isLive ? (
-            <div className="p-3 rounded-xl bg-[var(--atelier-action-soft)] space-y-2">
+            <div className="p-3.5 rounded-xl bg-[var(--atelier-sky-soft)] border border-[var(--atelier-rule)] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
-                <span className="font-semibold text-[var(--atelier-action)] inline-flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                <span className="font-semibold text-[var(--atelier-ink)] inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
                   Tài khoản Demo Giáo viên
                 </span>
-                <span className="text-[11px] font-mono text-[var(--atelier-action)] break-all">
+                <span className="text-[11px] font-mono text-[var(--atelier-muted)] break-all">
                   {DEMO_TEACHER_EMAIL_HINT}
                 </span>
               </div>
@@ -202,7 +202,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             </button>
             {!isLive ? (
               <button type="button" onClick={() => onOpenStudentDemo('DRILL-P5')} data-variant="inverse"
-                className="atelier-button px-3 text-xs">Thi thử nhanh (DRILL-P5)</button>
+                className="atelier-button px-3.5 text-xs">Trải nghiệm bài mẫu</button>
             ) : null}
           </div>
         </aside>

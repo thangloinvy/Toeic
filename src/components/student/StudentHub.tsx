@@ -2240,11 +2240,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         />
         <div
           className={`relative z-10 mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 ${
-            activeTab === 'reading'
-              ? 'max-w-[1440px] lg:px-8'
-              : activeTab === 'writing' || activeSelfPractice
-                ? 'max-w-[1380px] lg:px-10'
-                : 'max-w-[1184px]'
+            activeTab === 'reading' || activeSelfPractice || activeErrorRedo || activeListeningRedo
+              ? 'max-w-[1440px]'
+              : 'max-w-[1184px]'
           }`}
         >
           {/* Left: Compact Studio Brand (No duplicate student avatar or redundant badges) */}
@@ -2324,15 +2322,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         className={`flex-1 w-full mx-auto space-y-6 ${
           isFocusedRoom ? 'pb-8' : 'pb-24 md:pb-10'
         } ${
-          activeTab === 'writing'
-            ? 'max-w-[1380px] px-0 pt-0'
-            : activeTab === 'reading'
-              ? 'max-w-[1440px] px-4 sm:px-6 pt-6'
-              : activeErrorRedo
-                ? 'max-w-[1400px] px-4 sm:px-6 pt-7'
-                : activeSelfPractice || activeListeningRedo
-                  ? 'max-w-[1360px] px-4 sm:px-6 pt-7'
-                  : 'max-w-[1184px] px-4 sm:px-6 pt-6'
+          activeTab === 'reading'
+            ? 'max-w-[1440px] px-4 sm:px-6 pt-6'
+            : activeErrorRedo || activeSelfPractice || activeListeningRedo
+              ? 'max-w-[1400px] px-4 sm:px-6 pt-7'
+              : 'max-w-[1184px] px-4 sm:px-6 pt-6'
         }`}
       >
 
@@ -2499,17 +2493,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           ) : (
             <div className="space-y-5">
               {(hubData.student.active_tracks ?? ['toeic']).length > 1 ? (
-                <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-extrabold text-slate-600 px-1">
+                <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-xs">
+                  <span className="text-xs font-bold text-[var(--atelier-muted)] px-1">
                     Lọc phân tích theo hệ học:
                   </span>
                   <button
                     type="button"
                     onClick={() => setInsightsTrackFilter('all')}
-                    className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                       insightsTrackFilter === 'all'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                        ? 'bg-[var(--atelier-action)] text-white border-[var(--atelier-action)]'
+                        : 'bg-[var(--atelier-paper)] text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--atelier-inset)]'
                     }`}
                   >
                     Tất cả hệ học
@@ -2519,10 +2513,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       key={tr}
                       type="button"
                       onClick={() => setInsightsTrackFilter(tr)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                      className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                         insightsTrackFilter === tr
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                          ? 'bg-[var(--atelier-action)] text-white border-[var(--atelier-action)]'
+                          : 'bg-[var(--atelier-paper)] text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--atelier-inset)]'
                       }`}
                     >
                       {TRACK_META[tr]?.label ?? tr.toUpperCase()}
@@ -2544,20 +2538,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   filteredOwnErrorItems.length === 0
                 ) {
                   return (
-                    <div className="bg-white border border-indigo-200 rounded-2xl p-8 text-center space-y-3">
-                      <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                    <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-8 text-center space-y-3 shadow-xs">
+                      <div className="w-12 h-12 rounded-2xl bg-[var(--atelier-action-soft)] text-indigo-700 flex items-center justify-center mx-auto">
                         <Sparkles className="w-6 h-6" />
                       </div>
                       <h2 className="text-base font-extrabold text-slate-900">
                         Chưa có dữ liệu chẩn đoán điểm yếu
                       </h2>
-                      <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+                      <p className="text-sm text-[var(--atelier-muted)] max-w-md mx-auto leading-relaxed">
                         Hãy hoàn thành bài chẩn đoán đầu tiên để hệ thống phân tích điểm yếu và gợi ý lộ trình luyện tập riêng cho em.
                       </p>
                       <button
                         type="button"
                         onClick={() => setActiveTab('assignments')}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold"
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs sm:text-sm font-semibold transition-colors"
                       >
                         <span>Xem Bài tập được giao</span>
                         <ArrowRight className="w-4 h-4" />
@@ -2570,13 +2564,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <>
                     {hasToeicTrack ? (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="bg-white border border-emerald-200 rounded-2xl p-5 space-y-3">
-                          <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
-                            <TrendingUp className="w-4 h-4 text-emerald-600" />
+                        <div className="bg-white border border-[var(--atelier-rule)] border-l-4 border-l-emerald-600 rounded-2xl p-5 space-y-3 shadow-xs">
+                          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                            <TrendingUp className="w-4 h-4 text-emerald-700" />
                             <span>Điểm mạnh đang giữ phong độ</span>
                           </div>
                           {strongParts.length === 0 ? (
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-[var(--atelier-muted)]">
                               Cố gắng lên! Khi em đạt từ 75% trở lên ở một Part, Part đó sẽ sáng xanh ở đây.
                             </p>
                           ) : (
@@ -2584,7 +2578,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               {strongParts.map((p) => (
                                 <span
                                   key={p.part}
-                                  className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 tabular-nums"
+                                  className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 tabular-nums"
                                 >
                                   Part {p.part} · {p.effectiveAccuracy}% chính xác
                                 </span>
@@ -2593,8 +2587,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           )}
                         </div>
 
-                        <div className="bg-white border border-amber-200 rounded-2xl p-5 space-y-3">
-                          <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
+                        <div className="bg-white border border-[var(--atelier-rule)] border-l-4 border-l-rose-600 rounded-2xl p-5 space-y-3 shadow-xs">
+                          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                             <Flame className="w-4 h-4 text-rose-600" />
                             <span>Phần cần ưu tiên cải thiện</span>
                           </div>
@@ -2607,7 +2601,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               {weakParts.map((p) => (
                                 <span
                                   key={p.part}
-                                  className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900 tabular-nums"
+                                  className="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-900 tabular-nums"
                                 >
                                   Part {p.part} · {p.effectiveAccuracy}% ({p.activeErrorCount} câu yếu)
                                 </span>
@@ -2676,13 +2670,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     ) : null}
 
                     {/* Khối 2: Các câu & dạng bài em cần luyện thêm */}
-                    <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+                    <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-4 shadow-xs">
                       <div>
-                        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <h2
+                          className="text-lg font-semibold text-slate-900 flex items-center gap-2"
+                          style={{ fontFamily: 'var(--atelier-font-display)' }}
+                        >
                           <Flame className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
                           <span>Các câu &amp; dạng bài em cần luyện thêm</span>
                         </h2>
-                        <p className="text-xs text-slate-500 mt-0.5">
+                        <p className="text-xs text-[var(--atelier-muted)] mt-0.5">
                           Hệ thống tự gom theo từng Part &amp; dạng bài từ các câu sai hoặc đánh dấu khoanh đại. Làm đúng {masteryThreshold} lần liên tiếp, câu yếu sẽ tự động được xoá khỏi danh sách này.
                         </p>
                       </div>
@@ -2700,14 +2697,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             <button
                               type="button"
                               onClick={() => setActiveTab('srs')}
-                              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+                              className="px-4 py-2 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs font-semibold transition-colors"
                             >
                               Ôn Flashcard SRS ({dueVocabCount} từ)
                             </button>
                             <button
                               type="button"
                               onClick={() => setActiveTab('arcade')}
-                              className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+                              className="px-4 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
                             >
                               Chơi Game Từ vựng
                             </button>
@@ -2744,29 +2741,29 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             return (
                               <div
                                 key={w.key}
-                                className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3"
+                                className="p-4 sm:p-5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] space-y-3"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex flex-wrap items-center gap-2">
                                     {w.isRelapsed ? (
-                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white border border-rose-700 text-xs font-extrabold">
+                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white border border-rose-700 text-xs font-bold">
                                         Tái phát · Vá ngay (#{idx + 1})
                                       </span>
                                     ) : (
-                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-xs font-extrabold">
+                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-900 border border-rose-200 text-xs font-semibold">
                                         Ưu tiên #{idx + 1} · Part {w.part}
                                       </span>
                                     )}
-                                    <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                                    <span className="text-sm sm:text-base font-bold text-slate-900">
                                       Part {w.part} · {w.prescription.weaknessTitle} ({w.activeErrorCount} câu)
                                     </span>
                                   </div>
-                                  <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 tabular-nums">
                                     {groupProg.label}
                                   </span>
                                 </div>
 
-                                <div className="space-y-1.5 text-xs sm:text-sm bg-white p-3.5 rounded-xl border border-slate-200/80">
+                                <div className="space-y-1.5 text-xs sm:text-sm bg-white p-3.5 rounded-xl border border-[var(--atelier-rule)]">
                                   <p className="text-emerald-900">
                                     <b>Mẹo làm nhanh:</b> {w.prescription.studentQuickTip}
                                   </p>
@@ -2787,7 +2784,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                           items: groupErrorItems,
                                         })
                                       }
-                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-2xs"
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
                                     >
                                       <PlayCircle className="w-4 h-4" />
                                       <span>
@@ -2801,17 +2798,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => setActiveTab('srs')}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
                                       >
-                                        <Layers className="w-3.5 h-3.5" />
+                                        <Layers className="w-3.5 h-3.5 text-emerald-700" />
                                         <span>Ôn Flashcard SRS ({dueVocabCount} từ)</span>
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setActiveTab('arcade')}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
                                       >
-                                        <Gamepad2 className="w-3.5 h-3.5" />
+                                        <Gamepad2 className="w-3.5 h-3.5 text-indigo-600" />
                                         <span>Chơi Thiên thạch / Ghép thẻ</span>
                                       </button>
                                     </>
@@ -2821,7 +2818,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onOpenExam(matchingPendingAsg.code)}
-                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold"
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
                                     >
                                       <span>
                                         Làm bài tập GV đã giao ({matchingPendingAsg.code}) →

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, Copy, Flame, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, Copy, Flame } from 'lucide-react';
 import {
   buildTeacherZaloNudgeMessage,
   classifyStudentMomentumAlerts,
@@ -55,11 +55,11 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
   return (
     <section
       aria-label="Cảnh báo giữ nhịp học tập"
-      className="atelier-panel p-3.5 sm:p-4 space-y-2.5 border border-[var(--atelier-edge)] bg-[var(--atelier-sheet)]"
+      className="atelier-panel p-3.5 sm:p-4 space-y-2.5 border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[var(--atelier-citrus)] text-[var(--atelier-ink)] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
             <AlertTriangle className="w-4 h-4" />
           </span>
           <div className="min-w-0">
@@ -79,18 +79,8 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => void loadAlerts()}
-            disabled={loading}
-            className="atelier-button px-2.5 py-1.5 text-xs inline-flex items-center gap-1"
-            title="Cập nhật cảnh báo giữ nhịp"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
-          </button>
-          {alerts.length > 3 ? (
+        {alerts.length > 3 ? (
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
@@ -99,15 +89,15 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
               <span>{expanded ? 'Thu gọn' : `Xem tất cả (${alerts.length})`}</span>
               {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
         {visibleAlerts.map((alert) => (
           <div
             key={alert.studentId}
-            className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3 flex flex-col justify-between gap-2"
+            className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 flex flex-col justify-between gap-2"
           >
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">

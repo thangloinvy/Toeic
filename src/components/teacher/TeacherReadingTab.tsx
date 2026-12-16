@@ -16,6 +16,7 @@ import {
   ImageDown,
   Key,
   Lock,
+  MoreHorizontal,
   Pencil,
   Plus,
   RotateCcw,
@@ -28,7 +29,17 @@ import {
   Upload,
   Users,
   Volume2,
+  Wrench,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { dataService } from '../../services/dataService';
 import {
   extractReadingFeedbackPreview,
@@ -1330,75 +1341,85 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       </header> : (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            Đọc mở rộng (Extensive Reading)
+          <h1
+            className="text-2xl font-semibold text-slate-900 tracking-tight"
+            style={{ fontFamily: 'var(--atelier-font-display)' }}
+          >
+            Đọc mở rộng
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-sm text-[var(--atelier-muted)] mt-0.5">
             Giao sách đọc phân cấp theo chương, chấm bài nghiên cứu/thảo luận &amp; cài đáp án trực quan
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!hasEllisIsland ? (
-            <button
-              type="button"
-              disabled={seeding}
-              onClick={() => void handleSeedEllisIsland()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-semibold text-white disabled:opacity-50"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {seeding ? 'Đang nạp 14 mục...' : 'Nạp dữ liệu mẫu sách Ellis Island'}
-              </span>
-            </button>
-          ) : null}
-
-          {selectedBook ? (
-            <button
-              type="button"
-              onClick={() => {
-                const url = buildStudentHubLink({
-                  bookId: selectedBook.id,
-                });
-                window.open(url, '_blank', 'noopener');
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs sm:text-sm font-semibold text-amber-950"
-            >
-              <Eye className="w-4 h-4" />
-              <span>Mở link Học sinh</span>
-            </button>
-          ) : null}
-
-          <button
+          <Button
             type="button"
-            onClick={() => setStorageCleanupOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-semibold text-slate-700"
-            title="Quét và xóa sạch ảnh rác / mồ côi của các sách đã xóa trên Supabase Storage"
-          >
-            <HardDrive className="w-4 h-4 text-rose-600" />
-            <span>Dọn ảnh Storage</span>
-          </button>
-
-          <button
-            type="button"
+            variant="outline"
             onClick={() => {
               setSmartImportInitMode('new_book');
               setSmartImportOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-semibold text-white shadow-2xs"
+            className="border-[var(--atelier-rule)] bg-white text-slate-800 hover:bg-[var(--atelier-inset)]"
           >
-            <Sparkles className="w-4 h-4" />
-            <span>+ Nhập hàng loạt (Text / MD / JSON)</span>
-          </button>
+            <Sparkles className="w-4 h-4 text-indigo-600" />
+            <span>Nhập hàng loạt</span>
+          </Button>
 
-          <button
+          <Button
             type="button"
             onClick={openCreateBookModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs sm:text-sm font-medium text-white"
+            className="bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white"
           >
             <Plus className="w-4 h-4" />
             <span>Thêm sách mới</span>
-          </button>
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Tác vụ khác cho Đọc mở rộng"
+                className="border-[var(--atelier-rule)] bg-white text-slate-700 hover:bg-[var(--atelier-inset)]"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuLabel>Tác vụ nhanh</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {selectedBook ? (
+                <DropdownMenuItem
+                  onClick={() => {
+                    const url = buildStudentHubLink({
+                      bookId: selectedBook.id,
+                    });
+                    window.open(url, '_blank', 'noopener');
+                  }}
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>Mở link Học sinh</span>
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem onClick={() => setStorageCleanupOpen(true)}>
+                <HardDrive className="w-4 h-4 text-rose-600" />
+                <span>Dọn ảnh Storage</span>
+              </DropdownMenuItem>
+              {!hasEllisIsland ? (
+                <DropdownMenuItem
+                  disabled={seeding}
+                  onClick={() => void handleSeedEllisIsland()}
+                >
+                  <Sparkles className="w-4 h-4 text-emerald-600" />
+                  <span>
+                    {seeding ? 'Đang nạp 14 mục...' : 'Nạp sách mẫu Ellis Island'}
+                  </span>
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -1429,92 +1450,48 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         </div>
       ) : selectedBook ? (
         <>
-          {/* #415 Hierarchical Reading Breadcrumb */}
-          <LucianBreadcrumb
-            homeLabel={sectionLabel}
-            onHomeClick={() => setReviewCell(null)}
-            items={[
-              {
-                id: 'books-root',
-                label: sectionLabel,
-                onClick: () => setReviewCell(null),
-              },
-              {
-                id: `book-${selectedBook.id}`,
-                label: selectedBook.title,
-                onClick: () => setReviewCell(null),
-              },
-              {
-                id: `mode-${subTab}`,
-                label:
-                  subTab === 'tracker'
-                    ? 'Ma trận Tiến độ & Chấm bài'
-                    : editorLabel,
-                current: !reviewCell,
-              },
-              ...(reviewCell
-                ? [
-                    {
-                      id: 'review-cell',
-                      label:
-                        bookSections.find((s) => s.id === reviewCell.sectionId)?.title ||
-                        'Chấm bài chi tiết',
-                      current: true,
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          {(worksheetId || reviewCell) ? (
+            <LucianBreadcrumb
+              homeLabel={sectionLabel}
+              onHomeClick={() => setReviewCell(null)}
+              items={[
+                {
+                  id: 'books-root',
+                  label: sectionLabel,
+                  onClick: () => setReviewCell(null),
+                },
+                {
+                  id: `book-${selectedBook.id}`,
+                  label: selectedBook.title,
+                  onClick: () => setReviewCell(null),
+                },
+                {
+                  id: `mode-${subTab}`,
+                  label:
+                    subTab === 'tracker'
+                      ? 'Ma trận Tiến độ & Chấm bài'
+                      : editorLabel,
+                  current: !reviewCell,
+                },
+                ...(reviewCell
+                  ? [
+                      {
+                        id: 'review-cell',
+                        label:
+                          bookSections.find((s) => s.id === reviewCell.sectionId)?.title ||
+                          'Chấm bài chi tiết',
+                        current: true,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          ) : null}
 
           {/* Book Selector & Sub-Tab Bar */}
-          <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-[var(--atelier-rule)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <div className="flex flex-wrap items-center gap-2.5">
-              {!worksheetId && <>
-              <label className="text-xs font-bold text-slate-500 uppercase">Đầu sách:</label>
-              <select
-                value={selectedBook.id}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setSelectedBookId(nextId);
-                  const nextBook = books.find((b) => b.id === nextId);
-                  if (nextBook?.status === 'draft') {
-                    setSubTab('editor');
-                  }
-                }}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900"
-              >
-                {books.map((b) => {
-                  const assignedCount = (b.assigned_student_ids ?? []).length;
-                  const audienceLabel = assignedCount > 0 ? `${assignedCount} HS` : 'Chưa giao HS';
-                  return (
-                    <option key={b.id} value={b.id}>
-                      {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'}
-                      {!worksheetId ? ` · ${audienceLabel}` : ''})
-                    </option>
-                  );
-                })}
-              </select>
-
-              <button
-                type="button"
-                onClick={() => setHealthModalOpen(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors ${
-                  (selectedBookHealthReport?.actionableIssueCount ?? 0) > 0
-                    ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                    : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
-                }`}
-                title="Quét & chuẩn hóa sách cũ an toàn (dọn mục Tác giả/NXB, xóa bài tập giả, xếp lại thứ tự, bảo vệ 100% bài làm học sinh thật)"
-              >
-                <Stethoscope className="w-3.5 h-3.5 shrink-0" />
-                <span>Chuẩn hóa sách</span>
-                {(selectedBookHealthReport?.actionableIssueCount ?? 0) > 0 ? (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-white text-emerald-700 text-[10px] font-extrabold leading-tight">
-                    {selectedBookHealthReport?.actionableIssueCount}
-                  </span>
-                ) : null}
-              </button>
-
-              {(() => {
+              {!worksheetId && (() => {
                 const secAudioCnt = bookSections.filter(
                   (s) =>
                     Boolean(s.audio_url?.trim()) ||
@@ -1528,105 +1505,138 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 ).length;
                 const totalAudioParts = secAudioCnt + actAudioCnt;
                 const hasBookAudio = Boolean(selectedBook.audio_url?.trim());
+                const maintenanceBadgeCount =
+                  (selectedBookHealthReport?.actionableIssueCount ?? 0) +
+                  bookBase64ImagesCount +
+                  bookSafeRollbackCandidatesCount;
+
                 return (
-                  <button
-                    type="button"
-                    onClick={() => setAudioManagerOpen(true)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
-                      totalAudioParts > 0 || hasBookAudio
-                        ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-300 text-indigo-800'
-                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                    }`}
-                    title="Gắn MP3 cả truyện hoặc từng chương/bài nghe và nghe thử"
-                  >
-                    <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Audio MP3</span>
-                    {totalAudioParts > 0 ? (
-                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold leading-tight">
-                        {totalAudioParts}
-                      </span>
-                    ) : hasBookAudio ? (
-                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold leading-tight">
-                        Cả cuốn
-                      </span>
-                    ) : null}
-                  </button>
+                  <>
+                    <label className="text-xs font-semibold text-[var(--atelier-muted)] uppercase tracking-wider">
+                      Đầu sách:
+                    </label>
+                    <select
+                      value={selectedBook.id}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSelectedBookId(nextId);
+                        const nextBook = books.find((b) => b.id === nextId);
+                        if (nextBook?.status === 'draft') {
+                          setSubTab('editor');
+                        }
+                      }}
+                      className="h-9 pl-3 pr-8 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] text-sm font-semibold text-slate-900"
+                    >
+                      {books.map((b) => {
+                        const assignedCount = (b.assigned_student_ids ?? []).length;
+                        const audienceLabel = assignedCount > 0 ? `${assignedCount} HS` : 'Chưa giao HS';
+                        return (
+                          <option key={b.id} value={b.id}>
+                            {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'} · {audienceLabel})
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 border-[var(--atelier-rule)] bg-white text-slate-700 hover:bg-[var(--atelier-inset)] gap-1.5"
+                        >
+                          <Wrench className="w-3.5 h-3.5 text-slate-600" />
+                          <span>Công cụ sách</span>
+                          {maintenanceBadgeCount > 0 ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold leading-tight tabular-nums">
+                              {maintenanceBadgeCount}
+                            </span>
+                          ) : null}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-64">
+                        <DropdownMenuLabel>Bảo trì &amp; Đa phương tiện</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => setHealthModalOpen(true)}>
+                          <Stethoscope className="w-4 h-4 text-emerald-700" />
+                          <span className="flex-1">Chuẩn hóa sách</span>
+                          {(selectedBookHealthReport?.actionableIssueCount ?? 0) > 0 ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                              {selectedBookHealthReport?.actionableIssueCount}
+                            </span>
+                          ) : null}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setAudioManagerOpen(true)}>
+                          <Volume2 className="w-4 h-4 text-indigo-600" />
+                          <span className="flex-1">Audio MP3</span>
+                          {totalAudioParts > 0 ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                              {totalAudioParts}
+                            </span>
+                          ) : hasBookAudio ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                              Cả cuốn
+                            </span>
+                          ) : null}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setMediaOptimizerOpen(true)}>
+                          <ImageDown className="w-4 h-4 text-amber-700" />
+                          <span className="flex-1">Tối ưu ảnh WebP</span>
+                          {bookBase64ImagesCount > 0 ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                              {bookBase64ImagesCount}
+                            </span>
+                          ) : null}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setRollbackModalOpen(true)}>
+                          <RotateCcw className="w-4 h-4 text-rose-600" />
+                          <span className="flex-1">Hoàn tác / Dọn chương nhầm</span>
+                          {bookSafeRollbackCandidatesCount > 0 ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                              {bookSafeRollbackCandidatesCount}
+                            </span>
+                          ) : null}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
                 );
               })()}
-
-              <button
-                type="button"
-                onClick={() => setMediaOptimizerOpen(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
-                  bookBase64ImagesCount > 0
-                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                }`}
-                title="Nén ảnh Base64 sang .webp và xuất GitHub Release"
-              >
-                <ImageDown className="w-3.5 h-3.5 text-amber-600" />
-                <span>Tối ưu ảnh WebP</span>
-                {bookBase64ImagesCount > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] leading-tight">
-                    {bookBase64ImagesCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRollbackModalOpen(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
-                  bookSafeRollbackCandidatesCount > 0
-                    ? 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-900'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                }`}
-                title="Kiểm tra & hoàn tác an toàn các chương vừa nhập nhầm (bảo vệ 100% bài làm học sinh)"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-                <span>Hoàn tác / Dọn chương nhầm</span>
-                {bookSafeRollbackCandidatesCount > 0 ? (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] leading-tight">
-                    {bookSafeRollbackCandidatesCount}
-                  </span>
-                ) : null}
-              </button>
-
-              </>}
               <button
                 type="button"
                 onClick={() => void handleToggleBookStatus(selectedBook)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
                   selectedBook.status === 'published'
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
-                    : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                    : 'bg-[var(--atelier-inset)] text-slate-700 border-[var(--atelier-rule)] hover:bg-slate-200/70'
                 }`}
               >
                 {worksheetId
                   ? selectedBook.status === 'published' ? 'Đã giao · Chuyển về nháp' : 'Giao phiếu cho lớp'
-                  : selectedBook.status === 'published' ? '✓ Published (Đang mở)' : 'Draft (Đang ẩn)'}
+                  : selectedBook.status === 'published' ? '✓ Đang mở' : 'Bản nháp'}
               </button>
             </div>
 
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+            <div className="inline-flex bg-[var(--atelier-inset)] p-0.5 rounded-lg border border-[var(--atelier-rule)]">
               <button
                 type="button"
                 onClick={() => setSubTab('tracker')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                   subTab === 'tracker'
-                    ? 'bg-white text-indigo-700 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Ma trận Tiến độ &amp; Chấm bài</span>
+                <span>Ma trận Tiến độ</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSubTab('editor')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                   subTab === 'editor'
-                    ? 'bg-white text-indigo-700 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
                 title={editorLabel}
@@ -1657,21 +1667,21 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           {/* SUB-TAB 1: PROGRESS MATRIX & REVIEW                              */}
           {/* ================================================================ */}
           {subTab === 'tracker' ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--atelier-muted)]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
-                    <Users className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-semibold">
+                    <Users className="w-3.5 h-3.5 text-indigo-600" />
                     <span>Đang theo dõi {trackedStudents.length} học sinh</span>
                   </span>
                   {!worksheetId ? (
                     <button
                       type="button"
                       onClick={() => setAssignPickerOpen((prev) => !prev)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold transition-colors ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
                         assignPickerOpen
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                          ? 'bg-[var(--atelier-action)] text-white border-[var(--atelier-action)]'
+                          : 'bg-white hover:bg-[var(--atelier-inset)] text-slate-700 border-[var(--atelier-rule)]'
                       }`}
                     >
                       <Settings2 className="w-3.5 h-3.5" />
@@ -1679,7 +1689,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     </button>
                   ) : null}
                   <span>
-                    Nhấp vào bất kỳ ô mục nào của học sinh để xem chi tiết bài làm, chấm câu hỏi mở hoặc gửi nhận xét.
+                    Nhấp vào từng ô mục để xem chi tiết, chấm câu tự luận hoặc gửi nhận xét.
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -1818,7 +1828,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     return (
                       <div
                         key={stu.id}
-                        className="p-4 rounded-2xl border border-slate-200 bg-slate-50/40 space-y-3"
+                        className="p-4 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="space-y-1">
@@ -1901,10 +1911,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         </div>
 
                         {/* Progress Bar */}
-                        <div className="h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                        <div className="h-1.5 rounded-full bg-[var(--atelier-inset)] overflow-hidden">
                           <div
                             style={{ width: `${pct}%` }}
-                            className="h-full rounded-full bg-indigo-600 transition-all"
+                            className="h-full rounded-full bg-[var(--atelier-accent)] transition-all"
                           />
                         </div>
 

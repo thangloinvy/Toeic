@@ -7,12 +7,10 @@ import {
   Layers,
   Link2,
   Mic,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
   PenTool,
-  Sun,
   Users,
   Zap,
 } from 'lucide-react';
@@ -155,7 +153,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   collapsed,
   onToggleCollapse,
   sidebarTheme = 'light',
-  onToggleSidebarTheme,
+  onToggleSidebarTheme: _onToggleSidebarTheme,
   mobileOpen,
   mobileOrigin = null,
   onCloseMobile,
@@ -264,7 +262,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             >
               <div className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-bold tracking-tight">{brandName}</span>
-                <span aria-hidden="true" className="atelier-sidebar-secondary block">Fluency Coach</span>
+                <span aria-hidden="true" className="atelier-sidebar-secondary block">Studio Giảng dạy</span>
               </div>
               <button
                 type="button"
@@ -343,33 +341,6 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
               {isLiveSupabase ? 'Supabase Live' : 'Demo Sandbox'} · v{__APP_VERSION__}
             </span>
           </div>
-        ) : null}
-        {onToggleSidebarTheme ? (
-          <button
-            type="button"
-            onClick={onToggleSidebarTheme}
-            title={
-              sidebarTheme === 'light'
-                ? 'Chuyển Sidebar nền Tối'
-                : 'Chuyển Sidebar nền Sáng'
-            }
-            aria-label={
-              sidebarTheme === 'light'
-                ? 'Chuyển Sidebar nền Tối'
-                : 'Chuyển Sidebar nền Sáng'
-            }
-            className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg transition-colors ${
-              isLightRail
-                ? 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-surface-3)]/80'
-                : 'text-white/75 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            {sidebarTheme === 'light' ? (
-              <Moon className="w-4 h-4" />
-            ) : (
-              <Sun className="w-4 h-4" />
-            )}
-          </button>
         ) : null}
       </div>
     </div>

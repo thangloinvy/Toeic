@@ -93,34 +93,38 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
   // ============================================================================
   if (viewerRole === 'student') {
     return (
-      <section className="bg-white border border-slate-200/90 rounded-2xl shadow-sm overflow-hidden">
+      <section className="bg-white border border-[var(--atelier-rule)] rounded-2xl shadow-xs overflow-hidden">
         {/* Header thân thiện + % + Mốc hiện tại */}
-        <div className="bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-600 px-5 py-4 text-white">
+        <div className="relative bg-[var(--atelier-dark)] px-5 py-5 text-white border-b border-slate-700/60">
+          <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-[var(--atelier-accent)]" />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-indigo-200">
                   <Trophy className="w-3.5 h-3.5 text-amber-300" />
                   {profile.completed_sessions > 0
                     ? `Lộ trình cá nhân · Buổi ${profile.completed_sessions}/${profile.total_sessions}`
                     : `Lộ trình cá nhân · ${completedTasksCount ?? 0} bài đã xong`}
                 </span>
               </div>
-              <h2 className="text-lg sm:text-xl font-extrabold mt-1.5 tracking-tight">
+              <h2
+                className="text-xl sm:text-2xl font-medium mt-2 tracking-tight text-white"
+                style={{ fontFamily: 'var(--atelier-font-display)' }}
+              >
                 Hành trình chinh phục {profile.target_score}+ của {profile.name}
               </h2>
-              <p className="text-xs text-blue-100 mt-0.5">
+              <p className="text-xs text-slate-300 mt-1">
                 Đích đứng hiện tại: <strong className="text-white">{currentMilestone.title}</strong> ({currentMilestone.thresholdPercent}%)
                 {nextMilestone ? ` → Mục tiêu kế tiếp: ${nextMilestone.shortName} (${nextMilestone.thresholdPercent}%)` : ''}
               </p>
             </div>
 
-            <div className="flex items-center gap-3 bg-white/15 backdrop-blur-sm rounded-2xl px-4 py-2.5 border border-white/20">
+            <div className="flex items-center gap-3 bg-white/10 rounded-2xl px-4 py-2.5 border border-white/15">
               <div className="text-right">
-                <span className="block text-[10px] uppercase tracking-wider text-blue-100 font-semibold">
+                <span className="block text-[10px] uppercase tracking-wider text-indigo-200 font-semibold">
                   Tiến độ tổng
                 </span>
-                <span className="text-2xl sm:text-3xl font-black leading-none tabular-nums">
+                <span className="text-2xl sm:text-3xl font-bold leading-none tabular-nums text-white">
                   {totalPercent.toFixed(1)}%
                 </span>
               </div>
@@ -136,24 +140,24 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
         <div className="p-5 space-y-5">
           {/* Thanh đường ray 5 trạm trực quan + highlight 600+ và 650 */}
           <div>
-            <div className="flex items-center justify-between text-xs text-slate-600 mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--atelier-muted)] mb-2">
               <span className="font-semibold">
                 Điểm hiện tại: <strong className="text-slate-900">{pillars.scorePillar.effectiveScore}đ</strong>
                 {' '}· Xuất phát {pillars.scorePillar.baselineTotal}đ
               </span>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                   Mốc {profile.target_score}+ (Thi đạt)
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--atelier-action-soft)] border border-indigo-200 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
                   Mốc {profile.buffer_target_score} (An toàn tuyệt đối)
                 </span>
               </div>
             </div>
 
-            <div className="relative h-3 w-full rounded-full bg-slate-100 overflow-hidden border border-slate-200/80">
+            <div className="relative h-2.5 w-full rounded-full bg-[var(--atelier-inset)] overflow-hidden border border-[var(--atelier-rule)]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-all duration-500"
+                className="h-full rounded-full bg-[var(--atelier-accent)] transition-all duration-500"
                 style={{ width: `${Math.min(100, Math.max(2, totalPercent))}%` }}
               />
               {/* Vạch ngưỡng 70% (Mốc 600+) */}
@@ -177,14 +181,14 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
                     onClick={() => setSelectedStationId(m.id)}
                     className={`text-left rounded-xl p-2.5 border transition-all ${
                       isSelected
-                        ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-500/15'
+                        ? 'border-indigo-500 bg-[var(--atelier-action-soft)]/70 ring-2 ring-indigo-500/15'
                         : isCurrent
-                        ? 'border-blue-300 bg-blue-50/40'
+                        ? 'border-indigo-300 bg-white'
                         : isReached
-                        ? 'border-emerald-200 bg-emerald-50/30'
+                        ? 'border-emerald-200 bg-emerald-50/40'
                         : isTargetHighlight
                         ? 'border-amber-200 bg-amber-50/30'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                        : 'border-[var(--atelier-rule)] bg-white hover:bg-[var(--atelier-paper)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">

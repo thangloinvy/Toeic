@@ -3,7 +3,6 @@ import {
   Copy,
   Database,
   Download,
-  Eye,
   GraduationCap,
   Link2,
   LogOut,
@@ -106,8 +105,8 @@ const TOPBAR_TRACKS: Array<{
 export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   teacher,
   isLiveSupabase,
-  sidebarTheme = 'light',
-  onToggleSidebarTheme,
+  sidebarTheme: _sidebarTheme = 'light',
+  onToggleSidebarTheme: _onToggleSidebarTheme,
   pendingGradingCount = 0,
   pendingGroupsByStudent = [],
   openIssueReports = [],
@@ -223,30 +222,67 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
       icon: Zap,
       onSelect: () => onQuickCreateTab('speed-reading'),
     },
+    {
+      id: 'ai-report',
+      label: 'Báo cáo AI học viên',
+      subtitle: 'Xuất phân tích tiến độ cá nhân',
+      icon: Sparkles,
+      onSelect: onOpenAiReport,
+    },
   ];
 
   const teacherAccountItems: LucianAccountMenuItem[] = [
     {
-      id: 'supabase',
-      label: 'Cấu hình Supabase Live',
-      subtitle: isLiveSupabase ? 'Đang kết nối Cloud' : 'Đang dùng Demo Sandbox',
-      icon: Database,
-      onClick: onOpenSupabaseSettings,
+      id: 'open-student-hub',
+      label: 'Mở Cổng Học sinh',
+      subtitle: 'Kiểm tra giao diện bằng PIN Học sinh Test',
+      icon: GraduationCap,
+      onClick: onOpenStudentPortalLink,
     },
-    ...(onToggleSidebarTheme
+    {
+      id: 'copy-hub-link',
+      label: 'Copy Link Cổng Học sinh',
+      subtitle: students.length > 0 ? 'Gửi link để học viên nhập mã PIN' : 'Chưa có học viên',
+      icon: Copy,
+      onClick: onCopyStudentPortalLink,
+    },
+    {
+      id: 'demo-student',
+      label: demoBusy
+        ? 'Đang chuẩn bị...'
+        : demoStudent
+          ? `Mở HS Thử nghiệm (PIN ${demoStudent.pin_code})`
+          : 'Tạo & Mở HS Thử nghiệm',
+      subtitle: 'Tách biệt hoàn toàn dữ liệu lớp thật',
+      icon: UserCheck,
+      onClick: onQuickOpenDemoStudent,
+    },
+    ...(demoStudent
       ? [
           {
-            id: 'toggle-sidebar-theme',
-            label:
-              sidebarTheme === 'light'
-                ? 'Đổi Sidebar nền Tối (#040)'
-                : 'Đổi Sidebar nền Sáng (#417)',
-            subtitle: 'Chuyển nhanh phong cách thanh bên',
-            icon: Palette,
-            onClick: onToggleSidebarTheme,
+            id: 'reset-demo-student',
+            label: 'Reset lịch sử HS Thử nghiệm',
+            icon: RotateCcw,
+            tone: 'danger' as const,
+            onClick: onQuickResetDemoStudent,
           },
         ]
       : []),
+    {
+      id: 'ai-report-menu',
+      label: 'Báo cáo AI học viên',
+      subtitle: 'Tổng hợp tiến độ & lỗi sai cá nhân',
+      icon: Sparkles,
+      onClick: onOpenAiReport,
+    },
+    {
+      id: 'supabase',
+      label: 'Cấu hình kết nối dữ liệu',
+      subtitle: isLiveSupabase ? 'Đang kết nối Cloud' : 'Đang dùng Demo Sandbox',
+      icon: Database,
+      dividerBefore: true,
+      onClick: onOpenSupabaseSettings,
+    },
     {
       id: 'export-json',
       label: 'Xuất sao lưu JSON',
@@ -314,7 +350,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             </>}
             icon={Users}
             className="min-w-0 max-md:flex-1 shrink!"
-            triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2 max-md:[&_.lucian-rich-chevron]:hidden md:max-w-[185px]"
+            triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2.5 max-md:[&_.lucian-rich-chevron]:hidden md:max-w-[240px]"
             items={[
               {
                 id: 'cls-all',
@@ -419,12 +455,12 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             type="button"
             onClick={onOpenCommandPalette}
             aria-label="Tìm nhanh"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 h-8 px-2.5 md:min-h-0 md:min-w-0 rounded-lg bg-[var(--ux-page)] border border-[var(--ux-border)] text-xs text-[var(--ux-muted)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 md:h-9 md:min-h-9 md:min-w-0 px-2.5 rounded-lg bg-[var(--ux-page)] border border-[var(--ux-border)] text-xs text-[var(--ux-muted)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
             title="Tìm nhanh học sinh, phòng học liệu & lệnh (⌘K / Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5" />
             <span className="hidden min-[1210px]:inline font-medium">Tìm nhanh</span>
-            <kbd className="hidden min-[1420px]:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
+            <kbd className="hidden min-[1320px]:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
               ⌘K
             </kbd>
           </button>
@@ -438,76 +474,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             />
           </div>
 
-          {/* 3. Student Portal Rich Dropdown (#413) */}
-          <LucianRichDropdown
-            align="right"
-            label={<span className="sr-only min-[1420px]:not-sr-only">Cổng Học sinh</span>}
-            icon={GraduationCap}
-            triggerClassName="max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:px-0 max-md:[&_.lucian-rich-chevron]:hidden"
-            items={[
-              {
-                id: 'copy-hub-link',
-                label: 'Copy Link Cổng Học sinh',
-                description: 'Gửi link chung để học viên nhập mã PIN',
-                icon: Copy,
-                pastel: 'violet',
-                disabled: students.length === 0,
-                onSelect: onCopyStudentPortalLink,
-              },
-              {
-                id: 'open-student-hub',
-                label: 'Mở link Học sinh',
-                description: 'Mở Cổng Học sinh (/student) để kiểm tra bằng PIN Học sinh Test',
-                icon: Eye,
-                pastel: 'sky',
-                onSelect: onOpenStudentPortalLink,
-              },
-              {
-                id: 'demo-student',
-                label: demoBusy
-                  ? 'Đang chuẩn bị...'
-                  : demoStudent
-                    ? 'Mở Học sinh Thử nghiệm'
-                    : 'Tạo & Mở HS Thử nghiệm',
-                description: demoStudent
-                  ? `Mã đăng nhập thử nhanh`
-                  : 'Tạo 1 tài khoản thử tách biệt dữ liệu thật',
-                badge: demoStudent ? `PIN ${demoStudent.pin_code}` : undefined,
-                icon: UserCheck,
-                pastel: 'mint',
-                dividerBefore: true,
-                disabled: demoBusy,
-                onSelect: onQuickOpenDemoStudent,
-              },
-              ...(demoStudent
-                ? [
-                    {
-                      id: 'reset-demo-student',
-                      label: 'Reset lịch sử HS Thử nghiệm',
-                      description: 'Xóa sạch bài nộp thử để test lại từ đầu',
-                      icon: RotateCcw,
-                      tone: 'danger' as const,
-                      disabled: demoBusy,
-                      onSelect: onQuickResetDemoStudent,
-                    },
-                  ]
-                : []),
-            ]}
-          />
-
-          {/* 4. Primary AI Report CTA */}
-          <button
-            type="button"
-            onClick={onOpenAiReport}
-            aria-label="Báo cáo AI"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 h-8 px-3 md:min-h-0 md:min-w-0 rounded-lg bg-[var(--ux-accent)] hover:bg-[var(--ux-accent-hover)] text-white text-xs font-semibold shadow-xs transition-colors"
-            title="Xuất báo cáo tiến độ từng học sinh gửi AI phân tích"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden min-[1210px]:inline">Báo cáo AI</span>
-          </button>
-
-          {/* 5. Lucian Account Menu (#408) */}
+          {/* 3. Lucian Account Menu (#408) — also houses Student Portal & AI Report actions */}
           <div className="max-md:[&_.lucian-avatar-btn]:min-h-11 max-md:[&_.lucian-avatar-btn]:min-w-11 max-md:[&_.lucian-avatar-btn]:justify-center max-md:[&_.lucian-avatar-btn]:p-0 max-md:[&_.lucian-avatar-btn>svg]:hidden">
           <LucianAccountMenu
             name={teacher.name}
