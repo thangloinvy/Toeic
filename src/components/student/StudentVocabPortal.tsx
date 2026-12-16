@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   Clock,
   KeyRound,
   Layers,
@@ -19,7 +20,11 @@ import {
   saveStudentSessionSync,
   subscribeStudentSession,
 } from '../../utils/studentSessionStorage';
-import { StudentVocabRequestResult, VocabCardRecord } from '../../types';
+import {
+  StudentBulkAddVocabResult,
+  StudentVocabRequestResult,
+  VocabCardRecord,
+} from '../../types';
 import {
   FlashcardRevealStep,
   cleanTargetVocabWord,
@@ -44,6 +49,7 @@ import {
 import { TypingCheckResult } from '../vocab/ReverseRecallCard';
 import { ProgressiveFlashcardCard } from '../vocab/ProgressiveFlashcardCard';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
+import { StudentBulkImportVocabModal } from '../vocab/StudentBulkImportVocabModal';
 import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
@@ -105,6 +111,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   );
   const [showPendingSection, setShowPendingSection] = useState(false);
   const [addSharedOpen, setAddSharedOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
 
   // Active SRS Study Queue
   const [studyQueue, setStudyQueue] = useState<VocabCardRecord[]>([]);
@@ -267,6 +274,46 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       onNotify?.(
         res.message,
         res.outcome === 'added_shared' ? 'success' : 'info'
+      );
+    },
+    [allCards, onCardsChange, onNotify]
+  );
+
+  const handleBulkVocabSaved = useCallback(
+    (res: StudentBulkAddVocabResult) => {
+      const mergedMap = new Map<string, VocabCardRecord>();
+      for (const c of res.cards) {
+        mergedMap.set(c.id, c);
+      }
+      const nextCards: VocabCardRecord[] = [];
+      const seenIds = new Set<string>();
+      for (const existing of allCards) {
+        const updated = mergedMap.get(existing.id) ?? existing;
+        nextCards.push(updated);
+        seenIds.add(updated.id);
+      }
+      const newlyAdded = res.cards.filter((c) => !seenIds.has(c.id));
+      const finalCards = [...newlyAdded, ...nextCards];
+
+      setAllCards(finalCards);
+      onCardsChange?.(finalCards);
+
+      const parts: string[] = [];
+      if (res.added > 0) parts.push(`Đã thêm ${res.added} từ mới vào Kho chung & SRS`);
+      if (res.alreadyShared > 0) {
+        parts.push(`${res.alreadyShared} từ đã có sẵn được đưa vào lượt ôn hôm nay`);
+      }
+      if (res.skipped > 0) parts.push(`Bỏ qua ${res.skipped} từ trùng`);
+      if (res.failed > 0) {
+        parts.push(
+          `Chưa lưu được ${res.failed} từ (${res.failedWords.slice(0, 3).join(', ')}${
+            res.failedWords.length > 3 ? '...' : ''
+          })`
+        );
+      }
+      onNotify?.(
+        parts.join(' · ') || 'Đã xử lý danh sách từ vựng.',
+        res.failed > 0 && res.added === 0 && res.alreadyShared === 0 ? 'error' : 'success'
       );
     },
     [allCards, onCardsChange, onNotify]
@@ -682,6 +729,15 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                 <Plus className="w-4 h-4" />
                 <span>➕ Thêm từ vào Kho chung</span>
               </button>
+              <button
+                type="button"
+                data-testid="student-bulk-vocab-header-btn"
+                onClick={() => setBulkImportOpen(true)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200"
+              >
+                <ClipboardPaste className="w-4 h-4" />
+                <span>Nhập hàng loạt</span>
+              </button>
               <StudentFontScaleControl compact />
               <button
                 type="button"
@@ -732,14 +788,25 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   <p className="text-base text-slate-700">
                     Chưa có thẻ từ vựng nào trong bộ ôn hôm nay. Em có thể tự thêm từ mới vào Kho chung để học ngay!
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setAddSharedOpen(true)}
-                    className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>➕ Thêm từ vào Kho chung</span>
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setAddSharedOpen(true)}
+                      className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>➕ Thêm từ vào Kho chung</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="student-bulk-vocab-btn"
+                      onClick={() => setBulkImportOpen(true)}
+                      className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-emerald-800 bg-emerald-50 border-2 border-emerald-200 rounded-xl hover:bg-emerald-100"
+                    >
+                      <ClipboardPaste className="w-4 h-4" />
+                      <span>Nhập từ vựng hàng loạt</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -785,6 +852,16 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     >
                       <Plus className="w-5 h-5" />
                       <span>➕ Thêm từ vào Kho chung</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="student-bulk-vocab-btn"
+                      onClick={() => setBulkImportOpen(true)}
+                      className="min-h-[50px] inline-flex items-center gap-2 px-5 py-3 text-base font-bold text-emerald-800 bg-emerald-50 border-2 border-emerald-200 rounded-xl hover:bg-emerald-100"
+                    >
+                      <ClipboardPaste className="w-5 h-5" />
+                      <span>Nhập hàng loạt</span>
                     </button>
                   </div>
                 </>
@@ -1062,6 +1139,24 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         defaultSourceLabel="Tự thêm từ Flashcard SRS"
         onClose={() => setAddSharedOpen(false)}
         onSaved={handleSharedVocabSaved}
+        onSwitchToBulk={() => {
+          setAddSharedOpen(false);
+          setBulkImportOpen(true);
+        }}
+      />
+
+      <StudentBulkImportVocabModal
+        open={bulkImportOpen}
+        pin={pin || savedSession?.pin || ''}
+        studentId={student?.id}
+        existingCards={allCards}
+        defaultSourceLabel="Tự nhập hàng loạt"
+        onClose={() => setBulkImportOpen(false)}
+        onSaved={handleBulkVocabSaved}
+        onSwitchToSingle={() => {
+          setBulkImportOpen(false);
+          setAddSharedOpen(true);
+        }}
       />
     </div>
   );

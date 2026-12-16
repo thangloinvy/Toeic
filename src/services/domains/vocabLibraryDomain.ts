@@ -1,9 +1,13 @@
 import {
+  StudentBulkAddVocabItem,
+  StudentBulkAddVocabResult,
   StudentVocabRequestResult,
+  VocabBulkImportMode,
   VocabCardRecord,
   VocabLibraryRecord,
   VocabMediaType,
 } from '../../types';
+import { MAX_STUDENT_BULK_VOCAB_ITEMS } from '../../utils/vocabBulkParser';
 import { getTodayDateString } from '../../utils/srs';
 import {
   clearStudentSessionSync,
@@ -78,6 +82,159 @@ export const vocabLibraryDomain = {
       throw new Error(error.message);
     }
     return data as unknown as StudentVocabRequestResult;
+  },
+
+  async studentBulkAddSharedVocabWords(params: {
+    pin: string;
+    studentId?: string | null;
+    items: StudentBulkAddVocabItem[];
+    existingWords?: string[];
+    duplicateMode?: VocabBulkImportMode;
+    onProgress?: (done: number, total: number) => void;
+  }): Promise<StudentBulkAddVocabResult> {
+    if (params.items.length > MAX_STUDENT_BULK_VOCAB_ITEMS) {
+      throw new Error(
+        `Mỗi lần chỉ nhập tối đa ${MAX_STUDENT_BULK_VOCAB_ITEMS} từ vựng. Em hãy tách thành nhiều đợt nhỏ hơn nhé.`
+      );
+    }
+
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
+    const duplicateMode = params.duplicateMode ?? 'skip';
+    const existingSet = new Set(
+      (params.existingWords ?? [])
+        .map((w) => w.trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    const seenInBatch = new Set<string>();
+    const queue: StudentBulkAddVocabItem[] = [];
+    let skipped = 0;
+
+    for (const raw of params.items) {
+      const cleanWord = raw.word.trim();
+      const cleanMeaning = raw.toeicMeaning.trim();
+      const norm = cleanWord.toLowerCase();
+      if (!norm || !cleanMeaning) {
+        skipped += 1;
+        continue;
+      }
+      if (seenInBatch.has(norm)) {
+        skipped += 1;
+        continue;
+      }
+      seenInBatch.add(norm);
+      if (duplicateMode === 'skip' && existingSet.has(norm)) {
+        skipped += 1;
+        continue;
+      }
+      queue.push({
+        ...raw,
+        word: cleanWord,
+        toeicMeaning: cleanMeaning,
+      });
+    }
+
+    if (queue.length === 0) {
+      params.onProgress?.(0, 0);
+      return {
+        added: 0,
+        alreadyShared: 0,
+        skipped,
+        failed: 0,
+        failedWords: [],
+        cards: [],
+      };
+    }
+
+    let added = 0;
+    let alreadyShared = 0;
+    let failed = 0;
+    const failedWords: string[] = [];
+    const cards: VocabCardRecord[] = [];
+    let done = 0;
+
+    const recordOutcome = (res: StudentVocabRequestResult) => {
+      if (res.outcome === 'added_shared') {
+        added += 1;
+      } else {
+        alreadyShared += 1;
+      }
+      if (res.card) {
+        cards.push(res.card);
+      }
+    };
+
+    if (!useLiveSupabase()) {
+      const { demoStudentAddSharedVocabWord } = await loadDemoStore();
+      for (const item of queue) {
+        try {
+          const res = demoStudentAddSharedVocabWord({
+            ...item,
+            pin: effectivePin,
+            studentId: params.studentId,
+          });
+          recordOutcome(res);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (
+            isInvalidStudentPinError(msg) ||
+            /Không tìm thấy hồ sơ học sinh/i.test(msg)
+          ) {
+            throw err;
+          }
+          failed += 1;
+          failedWords.push(item.word);
+        } finally {
+          done += 1;
+          params.onProgress?.(done, queue.length);
+        }
+      }
+      return { added, alreadyShared, skipped, failed, failedWords, cards };
+    }
+
+    const CONCURRENCY = 4;
+    let cursor = 0;
+    let fatalAuthErr: unknown = null;
+
+    const runWorker = async () => {
+      while (!fatalAuthErr) {
+        const idx = cursor;
+        cursor += 1;
+        if (idx >= queue.length) break;
+        const item = queue[idx];
+        try {
+          const res = await vocabLibraryDomain.studentAddSharedVocabWord({
+            ...item,
+            pin: effectivePin,
+            studentId: params.studentId,
+          });
+          recordOutcome(res);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err ?? '');
+          if (
+            isInvalidStudentPinError(msg) ||
+            /UNAUTHORIZED_STUDENT_ACCESS/i.test(msg)
+          ) {
+            fatalAuthErr = err;
+            break;
+          }
+          failed += 1;
+          failedWords.push(item.word);
+        } finally {
+          done += 1;
+          params.onProgress?.(done, queue.length);
+        }
+      }
+    };
+
+    const workerCount = Math.min(CONCURRENCY, queue.length);
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+
+    if (fatalAuthErr) {
+      throw fatalAuthErr;
+    }
+
+    return { added, alreadyShared, skipped, failed, failedWords, cards };
   },
 
   async approvePendingVocabCard(

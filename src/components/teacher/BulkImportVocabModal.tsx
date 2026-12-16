@@ -142,6 +142,7 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
           const norm = r.media_url.trim() ? normalizeMediaUrl(r.media_url) : null;
           return {
             word: r.word,
+            part_of_speech: r.part_of_speech,
             common_trap_meaning: r.common_trap_meaning,
             toeic_meaning: r.toeic_meaning,
             example_sentence: r.example_sentence,

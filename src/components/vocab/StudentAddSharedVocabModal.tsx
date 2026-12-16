@@ -29,6 +29,7 @@ interface StudentAddSharedVocabModalProps {
   defaultSourceLabel?: string;
   onClose: () => void;
   onSaved?: (result: StudentVocabRequestResult) => void;
+  onSwitchToBulk?: () => void;
 }
 
 const POS_QUICK_OPTIONS = [
@@ -49,6 +50,7 @@ export const StudentAddSharedVocabModal: React.FC<
   defaultSourceLabel = 'Kho từ vựng chung',
   onClose,
   onSaved,
+  onSwitchToBulk,
 }) => {
   const [word, setWord] = useState('');
   const [partOfSpeech, setPartOfSpeech] = useState('');
@@ -239,6 +241,20 @@ export const StudentAddSharedVocabModal: React.FC<
       maxWidthClass="max-w-xl"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+        {onSwitchToBulk && !draft?.word ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs">
+            <span className="text-indigo-950 font-medium">
+              Muốn nhập nhiều từ cùng lúc?
+            </span>
+            <button
+              type="button"
+              onClick={onSwitchToBulk}
+              className="font-bold text-indigo-700 hover:underline"
+            >
+              Chuyển sang Nhập hàng loạt →
+            </button>
+          </div>
+        ) : null}
         {error ? (
           <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
             {error}

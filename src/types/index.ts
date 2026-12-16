@@ -844,6 +844,26 @@ export interface StudentVocabRequestResult {
   card: VocabCardRecord;
 }
 
+export interface StudentBulkAddVocabItem {
+  word: string;
+  partOfSpeech?: string;
+  toeicMeaning: string;
+  commonTrapMeaning?: string;
+  exampleSentence?: string;
+  mediaUrl?: string | null;
+  mediaType?: VocabMediaType | null;
+  sourceLabel?: string;
+}
+
+export interface StudentBulkAddVocabResult {
+  added: number;
+  alreadyShared: number;
+  skipped: number;
+  failed: number;
+  failedWords: string[];
+  cards: VocabCardRecord[];
+}
+
 export type VocabBulkImportMode = 'skip' | 'overwrite';
 
 export interface VocabBulkImportItem {
