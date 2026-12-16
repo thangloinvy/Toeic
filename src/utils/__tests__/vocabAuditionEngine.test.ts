@@ -39,6 +39,11 @@ import {
   normalizeMixamoBoneName,
   stabilizeDanceClipRootMotion,
 } from '../mixamoVrmRetarget';
+import {
+  AUDITION_HAND_TRAIL_PRESETS,
+  computeHandTrailVisualState,
+  createAuditionHandTrailRig,
+} from '../auditionHandTrailVfx';
 
 console.log('Running vocabAuditionEngine.test.ts...');
 
@@ -666,6 +671,83 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(stageSrc.includes('isFullscreen'), 'Stage must support edge-to-edge fullscreen styling');
 
   console.log('✓ Test 14 passed: Responsive game frame, Fullscreen & Exit controls verified');
+}
+
+// 15. Audition Online Sparkling White Hand Light-Trail VFX (Player Only)
+{
+  const preset = AUDITION_HAND_TRAIL_PRESETS.starlight_white;
+  assert.equal(preset.coreHex.toLowerCase(), '#ffffff');
+
+  const grooveState = computeHandTrailVisualState('groove', false, 0);
+  const greatState = computeHandTrailVisualState('great', false, 1);
+  const perfectState = computeHandTrailVisualState('perfect', false, 2);
+  const feverState = computeHandTrailVisualState('fever', true, 4);
+  const missState = computeHandTrailVisualState('miss', false, 0);
+
+  assert.ok(grooveState.opacity >= 0.75, 'Hand trail must be visibly glowing from start');
+  assert.ok(greatState.widthScale > grooveState.widthScale);
+  assert.ok(perfectState.widthScale > greatState.widthScale);
+  assert.ok(feverState.widthScale > perfectState.widthScale);
+  assert.ok(feverState.glowBoost > perfectState.glowBoost);
+  assert.ok(missState.opacity <= 0.3, 'Miss dims hand trails cleanly');
+
+  const mockScene = new THREE.Scene();
+  const mockRoot = new THREE.Group();
+  const leftHand = new THREE.Object3D();
+  leftHand.name = 'LeftHand';
+  leftHand.position.set(-0.35, 1.15, 0.12);
+  const rightHand = new THREE.Object3D();
+  rightHand.name = 'RightHand';
+  rightHand.position.set(0.35, 1.15, 0.12);
+  mockRoot.add(leftHand, rightHand);
+  mockScene.add(mockRoot);
+
+  const mockCam = new THREE.PerspectiveCamera(45, 1.5, 0.1, 50);
+  mockCam.position.set(0, 1.25, 3);
+  mockRoot.updateMatrixWorld(true);
+
+  const rig = createAuditionHandTrailRig({
+    vrm: null,
+    root: mockRoot,
+    quality: 'high',
+    sparkleTexture: null,
+    styleId: 'starlight_white',
+  });
+  assert.ok(rig, 'Hand trail rig must attach cleanly to LeftHand/RightHand bones');
+  mockScene.add(rig.group);
+  assert.equal(createAuditionHandTrailRig({ vrm: null, root: mockRoot, quality: 'lite_2d', sparkleTexture: null }), null);
+
+  for (let frame = 0; frame < 5; frame++) {
+    leftHand.position.y = 1.15 + frame * 0.08;
+    rightHand.position.x = 0.35 + frame * 0.05;
+    mockRoot.updateMatrixWorld(true);
+    rig.update({
+      dt: 0.016,
+      camera: mockCam,
+      state: frame >= 3 ? 'perfect' : 'groove',
+      isFever: false,
+      combo: frame,
+      beatPulse: 0.5,
+    });
+  }
+
+  const firstRibbon = rig.group.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh;
+  assert.ok(firstRibbon, 'Left hand ribbon mesh must exist');
+  const posAttr = firstRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
+  assert.ok(!Number.isNaN(posAttr.getX(0)) && !Number.isNaN(posAttr.getY(0)), 'Ribbon vertices must remain finite');
+
+  rig.dispose(mockScene);
+  assert.equal(mockScene.getObjectByName('audition_player_hand_trails'), undefined, 'Dispose must detach group cleanly');
+
+  const stageSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/vocab/arcade/Audition3DStage.tsx'),
+    'utf8'
+  );
+  assert.ok(stageSrc.includes('enableHandTrails: true'));
+  assert.ok(stageSrc.includes('enableHandTrails: false'));
+  assert.ok(stageSrc.includes('actor.handTrails.update'));
+
+  console.log('✓ Test 15 passed: Sparkling white hand light-trail VFX (player only) verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

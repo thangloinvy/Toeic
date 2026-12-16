@@ -30,6 +30,10 @@ import {
   fetchAuditionAnimationManifest,
   loadAuditionDanceClipForVrm,
 } from '../../../utils/mixamoVrmRetarget';
+import {
+  createAuditionHandTrailRig,
+  type AuditionHandTrailRig,
+} from '../../../utils/auditionHandTrailVfx';
 
 interface Audition3DStageProps {
   quality: AuditionGraphicsQuality;
@@ -66,6 +70,7 @@ interface LoadedDancerActor {
   activeActionState: AuditionDanceState | null;
   haloMesh: THREE.Mesh;
   contactShadowMesh: THREE.Mesh;
+  handTrails: AuditionHandTrailRig | null;
 }
 
 function createSoftSparkleTexture(): THREE.CanvasTexture | null {
@@ -203,6 +208,7 @@ function disposeLoadedActor(
   if (!actor) return;
   actor.mixer?.stopAllAction();
   actor.vrmMixer?.stopAllAction();
+  actor.handTrails?.dispose(scene);
   if (scene) {
     scene.remove(actor.root);
     scene.remove(actor.haloMesh);
@@ -266,8 +272,23 @@ async function loadDancerActorIntoScene(params: {
   shadowTexture: THREE.CanvasTexture | null;
   clipUrls: Partial<Record<AuditionDanceState, string>>;
   outfitTint?: AuditionAvatarOutfitTint | null;
+  enableHandTrails: boolean;
+  quality: AuditionGraphicsQuality;
+  sparkleTexture: THREE.CanvasTexture | null;
 }): Promise<LoadedDancerActor> {
-  const { url, xPos, zPos, trimColor, castShadow, shadowTexture, clipUrls, outfitTint } = params;
+  const {
+    url,
+    xPos,
+    zPos,
+    trimColor,
+    castShadow,
+    shadowTexture,
+    clipUrls,
+    outfitTint,
+    enableHandTrails,
+    quality,
+    sparkleTexture,
+  } = params;
   const loader = createVrmLoader();
 
   const gltf = await loader.loadAsync(url);
@@ -306,6 +327,15 @@ async function loadDancerActorIntoScene(params: {
     const initialHipsY = hipsNode ? hipsNode.position.y : 0.92;
 
     const { vrmMixer, actions } = await attachMixamoClipsToVrm(vrm, clipUrls);
+    const handTrails = enableHandTrails
+      ? createAuditionHandTrailRig({
+          vrm,
+          root: vrm.scene,
+          quality,
+          sparkleTexture,
+          styleId: 'starlight_white',
+        })
+      : null;
 
     return {
       vrm,
@@ -317,6 +347,7 @@ async function loadDancerActorIntoScene(params: {
       activeActionState: null,
       haloMesh,
       contactShadowMesh,
+      handTrails,
     };
   }
 
@@ -342,6 +373,16 @@ async function loadDancerActorIntoScene(params: {
     mixer.clipAction(gltf.animations[0]).play();
   }
 
+  const handTrails = enableHandTrails
+    ? createAuditionHandTrailRig({
+        vrm: null,
+        root: model,
+        quality,
+        sparkleTexture,
+        styleId: 'starlight_white',
+      })
+    : null;
+
   return {
     vrm: null,
     root: model,
@@ -352,6 +393,7 @@ async function loadDancerActorIntoScene(params: {
     activeActionState: null,
     haloMesh,
     contactShadowMesh,
+    handTrails,
   };
 }
 
@@ -421,7 +463,7 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
       <div className="relative z-10 flex items-end justify-center gap-12 pb-3">
         <div className="flex flex-col items-center gap-1.5">
           <div
-            className={`w-16 h-24 rounded-2xl border-2 flex items-center justify-center text-2xl font-black transition-transform duration-150 ${
+            className={`relative w-16 h-24 rounded-2xl border-2 flex items-center justify-center text-2xl font-black transition-transform duration-150 ${
               playerDanceState === 'miss'
                 ? 'translate-y-2 rotate-6 opacity-60'
                 : playerDanceState === 'perfect' || playerDanceState === 'fever'
@@ -432,9 +474,30 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
               borderColor: accentHex,
               background: `${accentHex}26`,
               color: '#fff',
-              boxShadow: `0 0 28px ${accentHex}66`,
+              boxShadow:
+                playerDanceState === 'miss'
+                  ? `0 0 18px ${accentHex}44`
+                  : `0 0 28px ${accentHex}66, 0 0 22px rgba(255,255,255,${
+                      playerDanceState === 'perfect' || playerDanceState === 'fever' ? 0.65 : 0.35
+                    })`,
             }}
           >
+            {playerDanceState !== 'miss' ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-3 top-3 text-xs text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.95)] animate-pulse"
+                >
+                  ✦
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-3 top-4 text-xs text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.95)] animate-pulse"
+                >
+                  ✦
+                </span>
+              </>
+            ) : null}
             ♪
           </div>
           <span className="px-2 py-0.5 rounded-full bg-black/60 border border-white/15 text-[11px] font-bold text-white">
@@ -543,11 +606,13 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     playerActor: LoadedDancerActor | null;
     rivalActor: LoadedDancerActor | null;
     shadowTexture: THREE.CanvasTexture | null;
+    sparkleTexture: THREE.CanvasTexture | null;
   }>({
     scene: null,
     playerActor: null,
     rivalActor: null,
     shadowTexture: null,
+    sparkleTexture: null,
   });
 
   // 1. Mount & manage Three.js Audition Club Stage with Studio IBL, 3-Point Lighting, Bloom & Reflector
@@ -783,6 +848,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       playerActor: null,
       rivalActor: null,
       shadowTexture,
+      sparkleTexture,
     };
     setSceneGeneration((g) => g + 1);
 
@@ -911,8 +977,28 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
           });
           applyVrmCameraLookAt(actor.vrm, camera);
           actor.vrm.update(dt);
+          if (actor.handTrails) {
+            actor.handTrails.update({
+              dt,
+              camera,
+              state,
+              isFever: snap.isFever,
+              combo: snap.combo,
+              beatPulse: pulse,
+            });
+          }
         } else if (actor.mixer) {
           actor.mixer.update(dt * animTimeScale * (snap.isFever ? 1.15 : 1));
+          if (actor.handTrails) {
+            actor.handTrails.update({
+              dt,
+              camera,
+              state,
+              isFever: snap.isFever,
+              combo: snap.combo,
+              beatPulse: pulse,
+            });
+          }
         } else {
           actor.root.position.y = pulse * 0.07;
         }
@@ -959,6 +1045,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         playerActor: null,
         rivalActor: null,
         shadowTexture: null,
+        sparkleTexture: null,
       };
 
       sparkleTexture?.dispose();
@@ -1010,6 +1097,9 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
             shadowTexture: stageRef.current.shadowTexture,
             clipUrls: mergedClips,
             outfitTint: playerOutfitTint,
+            enableHandTrails: true,
+            quality,
+            sparkleTexture: stageRef.current.sparkleTexture,
           }),
           hasRival && rivalAvatarUrl
             ? loadDancerActorIntoScene({
@@ -1021,6 +1111,9 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 shadowTexture: stageRef.current.shadowTexture,
                 clipUrls: mergedClips,
                 outfitTint: rivalOutfitTint,
+                enableHandTrails: false,
+                quality,
+                sparkleTexture: null,
               }).catch(() => null)
             : Promise.resolve(null),
         ]);
@@ -1035,6 +1128,9 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         disposeLoadedActor(scene, stageRef.current.rivalActor);
 
         scene.add(nextPlayer.root, nextPlayer.haloMesh, nextPlayer.contactShadowMesh);
+        if (nextPlayer.handTrails) {
+          scene.add(nextPlayer.handTrails.group);
+        }
         if (nextRival) {
           scene.add(nextRival.root, nextRival.haloMesh, nextRival.contactShadowMesh);
         }
