@@ -14,6 +14,7 @@ import type {
   AssignmentRecord,
   TargetedRedoItemPayload,
 } from '../../types';
+import { formatErrorRedoCreateError } from '../../services/modules/errorRedoService';
 
 const assert = {
   ok(cond: unknown, msg = 'Assertion failed') {
@@ -420,4 +421,56 @@ function buildPayload(
   );
 }
 
-console.log('✅ All targetedRedo tests passed (Part 7 context, Part 6 cloze, optionShuffler)!');
+// =========================================================================
+// TEST 5: errorRedoService.createTask Error Classification (Never Mask RLS/Column Drift)
+// =========================================================================
+{
+  const missingRel = formatErrorRedoCreateError(
+    'relation "public.error_redo_tasks" does not exist'
+  );
+  assert.ok(
+    missingRel.includes('Bảng error_redo_tasks chưa sẵn sàng') && missingRel.includes('054'),
+    `Missing table message mismatch: ${missingRel}`
+  );
+
+  const missingPgrstTable = formatErrorRedoCreateError(
+    "Could not find the table 'public.error_redo_tasks' in the schema cache"
+  );
+  assert.ok(
+    missingPgrstTable.includes('Bảng error_redo_tasks chưa sẵn sàng') &&
+      missingPgrstTable.includes('054'),
+    `PostgREST missing table message mismatch: ${missingPgrstTable}`
+  );
+
+  const missingCol = formatErrorRedoCreateError(
+    "Could not find the 'score_correct' column of 'error_redo_tasks' in the schema cache"
+  );
+  assert.ok(
+    missingCol.includes('Cấu trúc bảng error_redo_tasks') &&
+      missingCol.includes('054') &&
+      missingCol.includes('score_correct'),
+    `Missing column message must surface raw score_correct detail: ${missingCol}`
+  );
+
+  const rlsErr = formatErrorRedoCreateError(
+    'new row violates row-level security policy for table "error_redo_tasks"'
+  );
+  assert.ok(
+    rlsErr.startsWith('Không thể giao bài làm lại câu yếu:') &&
+      rlsErr.includes('row-level security policy') &&
+      !rlsErr.includes('Bảng error_redo_tasks chưa sẵn sàng'),
+    `RLS error must NOT be masked as missing table: ${rlsErr}`
+  );
+
+  const fkErr = formatErrorRedoCreateError(
+    'insert or update on table "error_redo_tasks" violates foreign key constraint "error_redo_tasks_student_id_fkey"'
+  );
+  assert.ok(
+    fkErr.startsWith('Không thể giao bài làm lại câu yếu:') &&
+      fkErr.includes('foreign key constraint') &&
+      !fkErr.includes('Bảng error_redo_tasks chưa sẵn sàng'),
+    `FK error must preserve raw details: ${fkErr}`
+  );
+}
+
+console.log('✅ All targetedRedo tests passed (Part 7 context, Part 6 cloze, optionShuffler, error formatting)!');

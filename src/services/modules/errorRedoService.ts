@@ -10,6 +10,23 @@ import { loadDemoStore } from '../domains/sharedRpcHelpers';
 export const DEMO_ERROR_REDO_KEY = 'toeic_cbt_error_redo_demo_v1';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export function formatErrorRedoCreateError(rawMessage: string): string {
+  const msg = String(rawMessage || '').trim();
+  if (
+    /relation\s+["']?(?:public\.)?error_redo_tasks["']?\s+does not exist/i.test(msg) ||
+    /could not find the table\s+['"]?(?:public\.)?error_redo_tasks['"]?/i.test(msg)
+  ) {
+    return 'Bảng error_redo_tasks chưa sẵn sàng trên Supabase. Vui lòng đồng bộ migration 054_repair_error_redo_tasks_and_reading_books.sql.';
+  }
+  if (
+    /could not find the\s+['"][^'"]+['"]\s+column of\s+['"]?error_redo_tasks['"]?/i.test(msg) ||
+    /column\s+["']?[^"'\s]+["']?\s+of relation\s+["']?error_redo_tasks["']?\s+does not exist/i.test(msg)
+  ) {
+    return `Cấu trúc bảng error_redo_tasks trên Supabase chưa đồng bộ (cần migration 054_repair_error_redo_tasks_and_reading_books.sql): ${msg}`;
+  }
+  return `Không thể giao bài làm lại câu yếu: ${msg || 'Lỗi không xác định'}`;
+}
+
 function normalizeTaskRow(row: Record<string, unknown>): ErrorRedoTaskRecord {
   return {
     id: String(row.id ?? ''),
@@ -29,11 +46,15 @@ function normalizeTaskRow(row: Record<string, unknown>): ErrorRedoTaskRecord {
       row.student_answers && typeof row.student_answers === 'object' && !Array.isArray(row.student_answers)
         ? (row.student_answers as Record<string, TargetedRedoStudentAnswerEntry>)
         : {},
-    score_correct: Number(row.score_correct ?? 0),
-    score_total: Number(row.score_total ?? (Array.isArray(row.items) ? row.items.length : 0)),
+    score_correct: Number(row.score_correct ?? row.correct_count ?? 0),
+    score_total: Number(row.score_total ?? row.total_count ?? (Array.isArray(row.items) ? row.items.length : 0)),
     workflow_status:
       (row.workflow_status as ErrorRedoTaskRecord['workflow_status']) ?? 'assigned',
-    completed_at: row.completed_at ? String(row.completed_at) : null,
+    completed_at: row.completed_at
+      ? String(row.completed_at)
+      : row.submitted_at
+        ? String(row.submitted_at)
+        : null,
     teacher_reviewed_at: row.teacher_reviewed_at ? String(row.teacher_reviewed_at) : null,
     created_at: String(row.created_at ?? new Date().toISOString()),
     updated_at: String(row.updated_at ?? new Date().toISOString()),
@@ -122,11 +143,7 @@ export const errorRedoService = {
     }
 
     if (error) {
-      throw new Error(
-        error.message.includes('error_redo_tasks')
-          ? 'Bảng error_redo_tasks chưa sẵn sàng trên Supabase. Vui lòng chạy migration 017_targeted_error_redo.sql.'
-          : `Không thể giao bài làm lại câu yếu: ${error.message}`
-      );
+      throw new Error(formatErrorRedoCreateError(error.message));
     }
     return normalizeTaskRow(data as Record<string, unknown>);
   },
