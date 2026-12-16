@@ -1091,9 +1091,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       }`}
                     >
                       {review.status === 'correct'
-                        ? `✓ ${review.studentLabel} · Đúng`
+                        ? `✓ ${review.studentLabel} — chính xác`
                         : review.status === 'wrong'
-                          ? `✗ ${review.studentLabel} · Sai`
+                          ? `✗ ${review.studentLabel} — chưa chính xác`
                           : review.status === 'unanswered'
                             ? '✗ Chưa trả lời'
                             : review.studentLabel}
