@@ -940,6 +940,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         }}
         badgeTooltips={{
           pendingErrorTagReviewCount: errorBankBadgeSummary.tooltip,
+          pendingReadingReviews:
+            pendingReadingReviews > 0
+              ? `${pendingReadingReviews} bài Đọc mở rộng của học sinh thật đang chờ thầy/cô chấm hoặc nhận xét (câu tự luận/mở chưa có nhận xét). Mở "Hộp thư chấm bài" và lọc kỹ năng Đọc để xem.`
+              : undefined,
         }}
         isLiveSupabase={dataService.isLiveSupabase()}
         onOpenSupabaseSettings={() => setSupabaseModalOpen(true)}
