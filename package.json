@@ -23,6 +23,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
     "@supabase/supabase-js": "^2.120.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

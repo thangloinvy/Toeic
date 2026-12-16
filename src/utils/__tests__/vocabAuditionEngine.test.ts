@@ -11,6 +11,10 @@ import {
   simulateRivalBotTurn,
 } from '../vocabAuditionEngine';
 import { computePersonalBests } from '../vocabGames';
+import {
+  AUDITION_AVATAR_PRESETS,
+  pickRivalAvatarPreset,
+} from '../vrmDanceChoreography';
 
 console.log('Running vocabAuditionEngine.test.ts...');
 
@@ -150,7 +154,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
   console.log('✓ Test 5 passed: Rival bot & audition personal best tracking');
 }
 
-// 6. SQL Migration 053 & Vite three-stage lazy chunk isolation
+// 6. SQL Migration 053, Vercel CSP/rewrites & Vite three-stage lazy chunk isolation
 {
   const rootDir = process.cwd();
   const migSrc = fs.readFileSync(
@@ -162,7 +166,37 @@ console.log('Running vocabAuditionEngine.test.ts...');
 
   const viteSrc = fs.readFileSync(path.join(rootDir, 'vite.config.ts'), 'utf8');
   assert.ok(viteSrc.includes("'three-stage'"));
-  console.log('✓ Test 6 passed: Migration 053 & lazy three-stage Vite chunk verified');
+  assert.ok(viteSrc.includes('@pixiv'));
+
+  const vercelSrc = fs.readFileSync(path.join(rootDir, 'vercel.json'), 'utf8');
+  assert.ok(vercelSrc.includes('blob:'), 'CSP connect-src must allow blob: for local VRM/GLB loading');
+  assert.ok(vercelSrc.includes('models/'), 'Vercel rewrites must exclude /models/ binary assets');
+  console.log('✓ Test 6 passed: Migration 053, Vercel CSP/models & lazy three-stage Vite chunk verified');
+}
+
+// 7. CC0 Anime VRM Idol Presets & Binary Validation
+{
+  assert.equal(AUDITION_AVATAR_PRESETS.length, 3);
+  const rootDir = process.cwd();
+  for (const preset of AUDITION_AVATAR_PRESETS) {
+    assert.notEqual(
+      pickRivalAvatarPreset(preset.id).id,
+      preset.id,
+      'Rival idol must differ from player idol'
+    );
+    const relPath = preset.modelUrl.replace(/^\//, '');
+    const fullPath = path.join(rootDir, 'public', relPath);
+    assert.ok(fs.existsSync(fullPath), `Missing VRM asset: ${fullPath}`);
+    const buf = fs.readFileSync(fullPath);
+    assert.equal(buf.toString('ascii', 0, 4), 'glTF', `${preset.id} must have glTF magic`);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen)) as {
+      extensions?: Record<string, unknown>;
+    };
+    assert.ok(gltf.extensions?.VRM || gltf.extensions?.VRMC_vrm, `${preset.id} must preserve VRM extension`);
+    assert.ok(buf.length < 8 * 1024 * 1024, `${preset.id} must stay optimized under 8 MB`);
+  }
+  console.log('✓ Test 7 passed: 3 CC0 VRoid VRM idols validated with binary header & VRM extension');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

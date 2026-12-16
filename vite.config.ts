@@ -49,7 +49,7 @@ export default defineConfig({
             },
             {
               name: 'three-stage',
-              test: /node_modules[\\/]three[\\/]/,
+              test: /node_modules[\\/](three|@pixiv[\\/]three-vrm)[\\/]/,
               priority: 18,
             },
             {

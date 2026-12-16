@@ -1,28 +1,25 @@
-# Hướng dẫn Tạo Nhân vật Audition 3D (VRoid + Mixamo) & Kiến trúc Thi đấu Nhiều người
+# Hướng dẫn Nhân vật Anime VRM 3D & Kiến trúc Thi đấu Nhiều người
 
-Tài liệu này hướng dẫn cách nâng cấp ngoại hình nhân vật 3D cho trò chơi **Vocab Audition 3D** (`src/components/vocab/arcade/VocabAuditionGame.tsx`) bằng bộ công cụ **miễn phí 100%, sạch bản quyền**, đồng thời ghi nhận kiến trúc mở rộng sang thi đấu trực tiếp nhiều người ở giai đoạn tiếp theo.
+Tài liệu này hướng dẫn về bộ 3 nhân vật Anime 3D tích hợp sẵn (`Vita`, `Shibu`, `Victoria`) và cách tự nạp thêm nhân vật mới cho trò chơi **Vocab Audition 3D** (`src/components/vocab/arcade/VocabAuditionGame.tsx`) dùng **`@pixiv/three-vrm`** (miễn phí 100%, hỗ trợ đầy đủ cel-shading MToon, rung tóc/váy SpringBone và biểu cảm khuôn mặt), đồng thời ghi nhận kiến trúc thi đấu trực tiếp nhiều người.
 
 ---
 
-## 1. Quy trình tạo Nhân vật & Điệu nhảy chuẩn Audition (0 đồng)
+## 1. Bộ 3 Idol Anime 3D CC0 Tích hợp sẵn
 
-### Bước 1: Tạo nhân vật Anime / Stylised 3D bằng **VRoid Studio**
+Thư mục `public/models/audition/` đã được tích hợp sẵn 3 nhân vật VRoid chính thức thuộc giấy phép **CC0 1.0 Public Domain** (đã tối ưu kích thước texture 512px qua `scripts/optimize-vrm.mjs`, giữ nguyên xương VRM, SpringBone & BlendShapes):
+- `vita.vrm` — **Vita** (Pastel Street Idol)
+- `shibu.vrm` — **Shibu** (Cool Street Dancer)
+- `victoria.vrm` — **Victoria** (Neon Pop Star)
+
+## 2. Tự tạo thêm Nhân vật phong cách Audition (0 đồng)
+
+### Bước 1: Tạo nhân vật Anime 3D bằng **VRoid Studio**
 1. Tải **VRoid Studio** (miễn phí trên Windows/macOS/Steam).
-2. Chọn khung nhân vật phong cách chibi/anime mắt to, chỉnh kiểu tóc, trang phục streetwear/đồng phục, giày sneaker.
-3. Bấm **Export → Export as VRM** (`.vrm`, thực chất dựa trên chuẩn glTF 2.0).
+2. Tùy biến khuôn mặt mắt to, kiểu tóc, trang phục streetwear/váy/giày sneaker đúng phong cách Audition.
+3. Bấm **Export → Export as VRM** (khuyên dùng VRM 0.x hoặc VRM 1.0, resize texture `512px` để tải nhanh trên mạng).
+4. Vào ngay sảnh game **Audition 3D**, bấm **"Nạp .vrm / .glb riêng"** → nhân vật vừa xuất sẽ tự động thực hiện toàn bộ vũ đạo 18 khớp xương, tự nháy mắt, cười khi `PERFECT` và bung rung tóc theo nhịp nhạc!
 
-### Bước 2: Chuyển sang **Blender** & Gắn điệu nhảy **Adobe Mixamo**
-1. Cài **Blender** (miễn phí) + add-on *VRM Add-on for Blender* (hoặc chuyển đổi VRM → FBX bằng plugin miễn phí).
-2. Xuất nhân vật ở tư thế chữ T (*T-Pose*) ra file `.fbx` rồi tải lên **[Adobe Mixamo](https://www.mixamo.com)** (miễn phí, cho phép dùng thương mại).
-3. Trong Mixamo, tìm kiếm từ khóa nhảy: `Hip Hop Dancing`, `Wave Hip Hop`, `Salsa`, `Breakdance`, `House Dancing`, `Victory`, `Stumble`. Chọn **With Skin** (cho nhân vật đầu tiên) hoặc **Without Skin** (để lấy thêm clip animation gọn nhẹ).
-4. Đưa các file `.fbx` về Blender, gộp các Action (*Idle, Groove, Perfect, Fever, Miss*) vào cùng 1 nhân vật trong **NLA Editor**.
-
-### Bước 3: Xuất `.glb` nén nhẹ & Nạp ngay vào **Vocab Audition 3D**
-1. Trong Blender: **File → Export → glTF 2.0 (.glb)**.
-   - Tích chọn **Compression (Draco)** để giảm dung lượng file từ ~12 MB xuống còn **1.5 – 2.5 MB**.
-   - Ảnh texture nên resize tối đa `1024×1024` (WebP/PNG).
-2. Vào **Cổng Học sinh → Trò chơi Từ vựng → Audition 3D (Vocab Beat)**, bấm nút **"Nạp .glb (VRoid/Mixamo)"** để xem trực tiếp nhân vật và điệu nhảy chạy trên sân khấu Three.js 3D ở trình duyệt!
-3. Khi đã chốt 4–6 nhân vật cố định cho trường/lớp, chỉ cần lưu các file `.glb` vào `public/models/audition/` hoặc **Supabase Storage** CDN để tải tự động cho mọi học viên.
+> *(Tùy chọn nâng cao)* Nếu muốn gắn điệu nhảy MoCap từ **[Adobe Mixamo](https://www.mixamo.com)**: chuyển `.vrm` sang `.fbx` qua Blender → tải lên Mixamo → ghép các clip nhảy trong Blender NLA Editor → xuất `.glb` nén Draco.
 
 ---
 

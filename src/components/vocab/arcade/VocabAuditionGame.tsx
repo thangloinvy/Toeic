@@ -13,6 +13,7 @@ import {
   Sparkles,
   Swords,
   Upload,
+  UserCheck,
   Volume2,
   VolumeX,
   Zap,
@@ -41,6 +42,11 @@ import {
   maskKeywordInSentence,
   speakEnglishWord,
 } from '../../../utils/vocabStudy';
+import {
+  AUDITION_AVATAR_PRESETS,
+  pickRivalAvatarPreset,
+  type AuditionAvatarId,
+} from '../../../utils/vrmDanceChoreography';
 import { Audition3DStage } from './Audition3DStage';
 import { GameSummaryCard } from './GameSummaryCard';
 
@@ -96,6 +102,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [roundLimit, setRoundLimit] = useState<8 | 12 | 16>(12);
   const [offsetMs, setOffsetMs] = useState<number>(0);
   const [musicMuted, setMusicMuted] = useState(false);
+  const [avatarId, setAvatarId] = useState<AuditionAvatarId>('vita');
 
   // Optional local VRoid Studio / Adobe Mixamo .glb avatar
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(null);
@@ -185,6 +192,19 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
   const rivalProfile =
     battleMode === 'solo' ? null : AUDITION_RIVAL_PROFILES[battleMode];
+
+  const selectedAvatar = useMemo(
+    () =>
+      AUDITION_AVATAR_PRESETS.find((p) => p.id === avatarId) ??
+      AUDITION_AVATAR_PRESETS[0],
+    [avatarId]
+  );
+  const rivalAvatar = useMemo(
+    () => (rivalProfile ? pickRivalAvatarPreset(avatarId) : null),
+    [avatarId, rivalProfile]
+  );
+  const activePlayerAvatarUrl = customAvatarUrl ?? selectedAvatar.modelUrl;
+  const activeRivalAvatarUrl = rivalAvatar?.modelUrl ?? null;
 
   const currentCard = deck[turnIndex] ?? null;
   const currentBudget = useMemo(
@@ -579,13 +599,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     return (
       <div className="rounded-3xl overflow-hidden border border-indigo-500/30 bg-[#070b1d] text-white shadow-2xl">
         {/* TOP 60%: 3D AUDITION STAGE + FLOATING HUD */}
-        <div className="relative h-[300px] sm:h-[360px] lg:h-[400px] w-full p-2">
+        <div className="relative h-[340px] sm:h-[400px] lg:h-[440px] w-full p-2">
           <Audition3DStage
             quality={graphicsQuality}
             accentHex={track.accentHex}
             secondaryHex={track.secondaryHex}
             playerName={studentName}
+            playerAvatarUrl={activePlayerAvatarUrl}
             rivalName={rivalProfile?.name ?? null}
+            rivalAvatarUrl={activeRivalAvatarUrl}
             playerDanceState={playerDanceState}
             rivalDanceState={rivalDanceState}
             isFever={isFever}
@@ -594,7 +616,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             getBeatPulse={getBeatPulse}
             hitBurstNonce={hitBurstNonce}
             lastGrade={lastCallout?.grade ?? null}
-            customAvatarUrl={customAvatarUrl}
+            isCustomUpload={Boolean(customAvatarUrl)}
             onCustomAvatarStatus={(msg, isError) => setCustomAvatarNotice({ msg, isError })}
           />
 
@@ -887,13 +909,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     <div className="space-y-4">
       <div className="rounded-3xl overflow-hidden border border-indigo-500/30 bg-gradient-to-b from-[#070b1d] to-[#0f172a] text-white shadow-xl">
         {/* Live 3D Stage Preview Header */}
-        <div className="relative h-[240px] sm:h-[280px] w-full p-2">
+        <div className="relative h-[280px] sm:h-[330px] w-full p-2">
           <Audition3DStage
             quality={graphicsQuality}
             accentHex={track.accentHex}
             secondaryHex={track.secondaryHex}
             playerName={studentName}
+            playerAvatarUrl={activePlayerAvatarUrl}
             rivalName={rivalProfile?.name ?? null}
+            rivalAvatarUrl={activeRivalAvatarUrl}
             playerDanceState="groove"
             rivalDanceState="groove"
             isFever={false}
@@ -902,7 +926,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             getBeatPulse={() => Math.abs(Math.sin(performance.now() / 280)) * 0.6}
             hitBurstNonce={0}
             lastGrade={null}
-            customAvatarUrl={customAvatarUrl}
+            isCustomUpload={Boolean(customAvatarUrl)}
             onCustomAvatarStatus={(msg, isError) => setCustomAvatarNotice({ msg, isError })}
           />
           <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
@@ -1104,35 +1128,73 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-                  <div className="text-[11px] text-slate-300">
-                    <b>Nhân vật 3D tùy chọn:</b> {customAvatarName || 'Avatar 3D mặc định'}
+                <div className="space-y-2 pt-2 border-t border-white/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-200 inline-flex items-center gap-1.5">
+                      <UserCheck className="w-3.5 h-3.5 text-pink-300" />
+                      <span>Chọn Idol 3D Anime mặc định:</span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white">
+                        <Upload className="w-3 h-3 text-cyan-300" />
+                        <span>{customAvatarName ? customAvatarName : 'Nạp .vrm / .glb riêng'}</span>
+                        <input
+                          type="file"
+                          accept=".glb,.vrm"
+                          onChange={handleSelectCustomGlb}
+                          className="sr-only"
+                        />
+                      </label>
+                      {customAvatarUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomAvatarUrl(null);
+                            setCustomAvatarName('');
+                            setCustomAvatarNotice(null);
+                          }}
+                          aria-label="Khôi phục nhân vật mặc định"
+                          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white">
-                      <Upload className="w-3.5 h-3.5 text-cyan-300" />
-                      <span>Nạp .glb (VRoid/Mixamo)</span>
-                      <input
-                        type="file"
-                        accept=".glb,.vrm"
-                        onChange={handleSelectCustomGlb}
-                        className="sr-only"
-                      />
-                    </label>
-                    {customAvatarUrl ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomAvatarUrl(null);
-                          setCustomAvatarName('');
-                          setCustomAvatarNotice(null);
-                        }}
-                        aria-label="Khôi phục nhân vật mặc định"
-                        className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    ) : null}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {AUDITION_AVATAR_PRESETS.map((preset) => {
+                      const active = !customAvatarUrl && avatarId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            if (customAvatarUrl) {
+                              setCustomAvatarUrl(null);
+                              setCustomAvatarName('');
+                              setCustomAvatarNotice(null);
+                            }
+                            setAvatarId(preset.id);
+                          }}
+                          className={`p-2 rounded-xl border text-left transition-all ${
+                            active
+                              ? 'bg-pink-500/20 border-pink-300 text-white shadow-[0_0_12px_rgba(236,72,153,0.28)]'
+                              : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: preset.themeColor }}
+                            />
+                            <span className="truncate">{preset.name}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-300 truncate mt-0.5">
+                            {preset.subtitle.replace(' (CC0)', '')}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 {customAvatarNotice ? (
