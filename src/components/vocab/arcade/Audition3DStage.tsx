@@ -13,10 +13,12 @@ import {
   VRMLoaderPlugin,
   VRMUtils,
 } from '@pixiv/three-vrm';
-import type {
-  AuditionDanceState,
-  AuditionGrade,
-  AuditionGraphicsQuality,
+import {
+  AUDITION_SPEED_PROFILES,
+  type AuditionDanceState,
+  type AuditionGrade,
+  type AuditionGraphicsQuality,
+  type AuditionPaceMode,
 } from '../../../utils/vocabAuditionEngine';
 import {
   applyVrmAuditionDance,
@@ -41,6 +43,7 @@ interface Audition3DStageProps {
   isFever: boolean;
   combo: number;
   bpm?: number;
+  paceMode?: AuditionPaceMode;
   getBeatFloat: () => number;
   getBeatPulse: () => number;
   hitBurstNonce: number;
@@ -531,6 +534,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     isFever,
     combo,
     bpm = 92,
+    paceMode = 'normal',
     getBeatFloat,
     getBeatPulse,
     hitBurstNonce,
@@ -551,6 +555,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     isFever,
     combo,
     bpm,
+    paceMode,
     getBeatFloat,
     getBeatPulse,
   });
@@ -560,6 +565,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     isFever,
     combo,
     bpm,
+    paceMode,
     getBeatFloat,
     getBeatPulse,
   };
@@ -852,29 +858,39 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       const snap = liveRef.current;
       const beat = snap.getBeatFloat();
       const pulse = snap.getBeatPulse();
-      const beatSpeedRatio = Math.min(1.45, Math.max(0.72, snap.bpm / 100));
+      const speedProfile =
+        AUDITION_SPEED_PROFILES[snap.paceMode] ?? AUDITION_SPEED_PROFILES.normal;
+      const animTimeScale = Math.min(
+        2.25,
+        Math.max(0.45, (snap.bpm / 100) * speedProfile.danceTimeScale)
+      );
+      const stageEnergy = speedProfile.stageEnergy;
 
-      stageRing.scale.setScalar(1 + pulse * 0.07);
-      stageRingMat.opacity = 0.52 + pulse * 0.38;
-      outerRing.scale.setScalar(1 + (1 - pulse) * 0.04);
-      rimLeft.intensity = 1.3 + pulse * (snap.isFever ? 1.8 : 1.0);
-      rimRight.intensity = 1.3 + (1 - pulse) * 1.0;
+      stageRing.scale.setScalar(1 + pulse * 0.07 * stageEnergy);
+      stageRingMat.opacity = Math.min(0.95, 0.45 + pulse * 0.38 * stageEnergy);
+      outerRing.scale.setScalar(1 + (1 - pulse) * 0.04 * stageEnergy);
+      rimLeft.intensity = 1.2 + pulse * (snap.isFever ? 1.8 : 1.0) * stageEnergy;
+      rimRight.intensity = 1.2 + (1 - pulse) * 1.0 * stageEnergy;
 
       if (bloomPass) {
-        const targetStrength = snap.isFever ? 0.28 : snap.playerDanceState === 'perfect' ? 0.22 : 0.16;
+        const targetStrength = snap.isFever
+          ? 0.28
+          : snap.playerDanceState === 'perfect'
+            ? 0.22
+            : 0.14 + Math.min(0.1, (stageEnergy - 1) * 0.08);
         bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, targetStrength, 0.08);
       }
 
       for (let i = 0; i < eqBars.length; i++) {
         const wave = Math.abs(Math.sin(beat * 1.4 + i * 0.55));
-        const scaleY = 0.35 + wave * (snap.isFever ? 1.55 : 1.15) + pulse * 0.4;
+        const scaleY = 0.32 + wave * (snap.isFever ? 1.55 : 1.1) * Math.min(1.35, stageEnergy * 0.88) + pulse * 0.36;
         eqBars[i].scale.y = scaleY;
         eqBars[i].position.y = scaleY / 2;
       }
 
-      beamLeft.rotation.z = Math.sin(beat * 0.6) * 0.28;
-      beamRight.rotation.z = -Math.sin(beat * 0.6 + 1.1) * 0.28;
-      particles.rotation.y += dt * (snap.isFever ? 0.34 : 0.14);
+      beamLeft.rotation.z = Math.sin(beat * 0.6 * stageEnergy) * 0.28;
+      beamRight.rotation.z = -Math.sin(beat * 0.6 * stageEnergy + 1.1) * 0.28;
+      particles.rotation.y += dt * (snap.isFever ? 0.36 : 0.14) * stageEnergy;
 
       const playerActor = stageRef.current.playerActor;
       if (burstRef.current > 0.01) {
@@ -928,7 +944,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               }
               actor.activeActionState = resolvedMixamo.slot;
             }
-            actor.vrmMixer.update(dt * beatSpeedRatio);
+            actor.vrmMixer.update(dt * animTimeScale);
           } else {
             if (actor.activeActionState && actor.actions[actor.activeActionState]) {
               actor.actions[actor.activeActionState]?.fadeOut(0.2);
@@ -938,8 +954,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               vrm: actor.vrm,
               initialHipsY: actor.initialHipsY,
               state,
-              beatFloat: beat,
-              dt,
+              beatFloat: beat * speedProfile.danceTimeScale,
+              dt: Math.min(0.08, dt * animTimeScale),
               phaseOffset,
             });
           }
@@ -953,7 +969,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
           applyVrmCameraLookAt(actor.vrm, camera);
           actor.vrm.update(dt);
         } else if (actor.mixer) {
-          actor.mixer.update(dt * beatSpeedRatio * (snap.isFever ? 1.15 : 1));
+          actor.mixer.update(dt * animTimeScale * (snap.isFever ? 1.15 : 1));
         } else {
           actor.root.position.y = pulse * 0.07;
         }

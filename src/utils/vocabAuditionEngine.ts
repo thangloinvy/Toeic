@@ -1,8 +1,15 @@
+import type { AuditionSongRecord } from '../types';
+import { recoverPlayableAudioSrc } from './audioPlaybackHelper';
 import { checkTypedVocabAnswer } from './vocabStudy';
 
-export type AuditionTrackId = 'neon_chill' | 'seoul_pop' | 'cyber_synth' | 'fever_club';
+export type AuditionTrackId =
+  | 'neon_chill'
+  | 'seoul_pop'
+  | 'cyber_synth'
+  | 'fever_club'
+  | (string & {});
 export type AuditionPromptMode = 'full_visible' | 'warmup_hint' | 'battle_recall';
-export type AuditionPaceMode = 'relaxed' | 'normal' | 'fast';
+export type AuditionPaceMode = 'relaxed' | 'normal' | 'fast' | 'crazy';
 export type AuditionBattleMode = 'solo' | 'rival_rookie' | 'rival_dancer' | 'rival_idol';
 export type AuditionGraphicsQuality = 'high' | 'medium' | 'lite_2d';
 export type AuditionGrade = 'PERFECT' | 'GREAT' | 'COOL' | 'BAD' | 'MISS';
@@ -18,6 +25,97 @@ export interface AuditionTrackSpec {
   secondaryHex: string;
   chordRootsHz: readonly number[];
   bassLineHz: readonly number[];
+  audioUrl?: string | null;
+  artist?: string;
+  isTeacherTrack?: boolean;
+}
+
+export interface AuditionSpeedProfile {
+  id: AuditionPaceMode;
+  label: string;
+  shortLabel: string;
+  tempoMultiplier: number;
+  danceTimeScale: number;
+  stageEnergy: number;
+  perfectWindow: number;
+  scoreMultiplier: number;
+  orbHint: string;
+}
+
+export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProfile> = {
+  relaxed: {
+    id: 'relaxed',
+    label: 'Chậm · Khởi động',
+    shortLabel: '0.76x',
+    tempoMultiplier: 0.76,
+    danceTimeScale: 0.62,
+    stageEnergy: 0.6,
+    perfectWindow: 0.095,
+    scoreMultiplier: 0.85,
+    orbHint: 'Nhịp chậm êm ái · Rất dễ bấm Perfect',
+  },
+  normal: {
+    id: 'normal',
+    label: 'Vừa · Chuẩn Pop',
+    shortLabel: '1.0x',
+    tempoMultiplier: 1.0,
+    danceTimeScale: 1.0,
+    stageEnergy: 1.0,
+    perfectWindow: 0.075,
+    scoreMultiplier: 1.0,
+    orbHint: 'Nhịp Audition tiêu chuẩn',
+  },
+  fast: {
+    id: 'fast',
+    label: 'Nhanh · Sàn Club',
+    shortLabel: '1.28x',
+    tempoMultiplier: 1.28,
+    danceTimeScale: 1.42,
+    stageEnergy: 1.45,
+    perfectWindow: 0.062,
+    scoreMultiplier: 1.3,
+    orbHint: 'Nhạc & vũ công nhanh rõ rệt (+30% điểm)',
+  },
+  crazy: {
+    id: 'crazy',
+    label: 'Siêu tốc · Crazy',
+    shortLabel: '1.55x',
+    tempoMultiplier: 1.55,
+    danceTimeScale: 1.78,
+    stageEnergy: 1.9,
+    perfectWindow: 0.052,
+    scoreMultiplier: 1.65,
+    orbHint: 'Tốc độ Crazy 160+ BPM (+65% điểm!)',
+  },
+};
+
+export function computeEffectiveAuditionBpm(
+  baseBpm: number,
+  pace: AuditionPaceMode = 'normal'
+): number {
+  const safeBase = Math.max(55, Math.min(200, Number(baseBpm) || 92));
+  const mult = AUDITION_SPEED_PROFILES[pace]?.tempoMultiplier ?? 1;
+  return Math.round(Math.max(58, Math.min(210, safeBase * mult)));
+}
+
+export function buildTeacherAuditionTrackSpec(song: AuditionSongRecord): AuditionTrackSpec {
+  const bpm = Math.max(60, Math.min(200, Math.round(Number(song.bpm) || 110)));
+  return {
+    id: `teacher:${song.id}`,
+    title: song.title,
+    artist: song.artist || '',
+    vibe: song.artist
+      ? `${song.artist} · ${song.vibe || 'Nhạc GV gửi'}`
+      : song.vibe || 'Nhạc giáo viên gửi',
+    bpm,
+    difficultyLabel: `Nhạc GV · ${bpm} BPM`,
+    accentHex: song.accent_hex || '#ec4899',
+    secondaryHex: song.secondary_hex || '#22d3ee',
+    chordRootsHz: [293.66, 220.0, 246.94, 196.0],
+    bassLineHz: [73.42, 73.42, 55.0, 65.41, 61.74, 61.74, 49.0, 61.74],
+    audioUrl: song.audio_url,
+    isTeacherTrack: true,
+  };
 }
 
 export const AUDITION_SWEET_SPOT = 0.78;
@@ -130,9 +228,11 @@ export function computeTurnBeatBudget(
     measures += 1;
   } else if (pace === 'fast') {
     measures = Math.max(1, measures - 1);
+  } else if (pace === 'crazy') {
+    measures = Math.max(1, measures - 2);
   }
 
-  if (safeBpm >= 115 && pace !== 'fast') {
+  if (safeBpm >= 115 && pace !== 'fast' && pace !== 'crazy') {
     measures += 1;
   }
 
@@ -140,6 +240,167 @@ export function computeTurnBeatBudget(
   const isFinishMove = len >= 11 || hasSpaces;
   const durationSec = (totalBeats * 60) / safeBpm;
   return { measures, totalBeats, isFinishMove, durationSec };
+}
+
+/**
+ * Progressive speed-aware beat budget scaled by both active required letters
+ * and the selected speed tier's effective BPM.
+ */
+export function computeProgressiveTurnBeatBudget(params: {
+  word: string;
+  requiredLetters: number;
+  bpm: number;
+  pace: AuditionPaceMode;
+  isFinishMove?: boolean;
+}): TurnBeatBudget {
+  const effectiveBpm = computeEffectiveAuditionBpm(params.bpm, params.pace);
+  const req = Math.max(1, params.requiredLetters);
+
+  let measures: number;
+  if (params.pace === 'relaxed') {
+    measures = req <= 2 ? 3 : req <= 6 ? 4 : 5;
+  } else if (params.pace === 'normal') {
+    measures = req <= 2 ? 2 : req <= 6 ? 3 : 4;
+  } else if (params.pace === 'fast') {
+    measures = req <= 3 ? 1 : req <= 7 ? 2 : 3;
+  } else {
+    measures = req <= 5 ? 1 : 2;
+  }
+
+  if (params.isFinishMove && params.pace !== 'crazy' && measures < 4) {
+    measures += 1;
+  }
+
+  const totalBeats = measures * 4;
+  const clean = String(params.word ?? '').trim();
+  const isFinishMove = Boolean(params.isFinishMove ?? (clean.length >= 11 || /\s/.test(clean)));
+  const durationSec = (totalBeats * 60) / effectiveBpm;
+  return { measures, totalBeats, isFinishMove, durationSec };
+}
+
+export interface AuditionTurnPlan {
+  stageLevel: number;
+  requiredLetters: number;
+  totalLetters: number;
+  activeTargetSlice: string;
+  isFullWord: boolean;
+  isFinishMove: boolean;
+}
+
+/**
+ * Sorts a shuffled pool so shorter words appear early and longer words crescendo into later rounds / Finish Moves.
+ */
+export function buildProgressiveAuditionDeck<T extends { word: string }>(
+  pool: readonly T[],
+  limit: number,
+  shuffleFn: (items: T[]) => T[] = (arr) => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+): T[] {
+  const picked = shuffleFn([...pool]).slice(0, Math.max(1, limit));
+  const jitter = new Map<T, number>(picked.map((item, i) => [item, ((i % 3) - 1) * 1.1]));
+  return [...picked].sort((a, b) => {
+    const lenA = a.word.replace(/\s+/g, '').length + (jitter.get(a) ?? 0);
+    const lenB = b.word.replace(/\s+/g, '').length + (jitter.get(b) ?? 0);
+    return lenA - lenB;
+  });
+}
+
+function takeFirstNonSpaceChars(cleanWord: string, count: number): string {
+  if (count <= 0) return '';
+  let taken = 0;
+  let endIdx = 0;
+  for (let i = 0; i < cleanWord.length; i++) {
+    endIdx = i + 1;
+    if (cleanWord[i] !== ' ') {
+      taken += 1;
+      if (taken >= count) break;
+    }
+  }
+  return cleanWord.slice(0, endIdx);
+}
+
+/**
+ * Computes progressive Audition turn complexity: starts at 1 letter on Turn 0 and ramps up
+ * smoothly across turns to the full word + Finish Move climax.
+ */
+export function computeAuditionTurnPlan(params: {
+  word: string;
+  turnIndex: number;
+  totalTurns: number;
+  progressiveEnabled?: boolean;
+}): AuditionTurnPlan {
+  const cleanWord = String(params.word ?? '').trim();
+  const nonSpaceChars = cleanWord.replace(/\s+/g, '');
+  const totalLetters = Math.max(1, nonSpaceChars.length);
+  const totalTurns = Math.max(1, params.totalTurns);
+  const turnIdx = Math.max(0, Math.min(totalTurns - 1, params.turnIndex));
+
+  if (params.progressiveEnabled === false) {
+    return {
+      stageLevel: turnIdx + 1,
+      requiredLetters: totalLetters,
+      totalLetters,
+      activeTargetSlice: cleanWord,
+      isFullWord: true,
+      isFinishMove:
+        turnIdx === totalTurns - 1 || totalLetters >= 11 || /\s/.test(cleanWord),
+    };
+  }
+
+  let requiredLetters: number;
+  if (turnIdx === 0) {
+    requiredLetters = 1;
+  } else if (turnIdx === 1) {
+    requiredLetters = Math.min(totalLetters, 2);
+  } else if (turnIdx === 2) {
+    requiredLetters = Math.min(totalLetters, 3);
+  } else if (turnIdx >= totalTurns - 1) {
+    requiredLetters = totalLetters;
+  } else {
+    const progress = turnIdx / Math.max(1, totalTurns - 2);
+    const interpolated = Math.round(1 + progress * (totalLetters - 1));
+    requiredLetters = Math.min(totalLetters, Math.max(turnIdx + 1, interpolated));
+  }
+
+  const isFullWord = requiredLetters >= totalLetters;
+  const activeTargetSlice = isFullWord
+    ? cleanWord
+    : takeFirstNonSpaceChars(cleanWord, requiredLetters);
+  const isFinishMove =
+    turnIdx === totalTurns - 1 ||
+    (isFullWord &&
+      turnIdx >= Math.floor(totalTurns * 0.65) &&
+      (totalLetters >= 9 || /\s/.test(cleanWord)));
+
+  return {
+    stageLevel: turnIdx + 1,
+    requiredLetters,
+    totalLetters,
+    activeTargetSlice,
+    isFullWord,
+    isFinishMove,
+  };
+}
+
+/**
+ * Checks whether the learner typed either the active progressive prefix or the entire full word.
+ */
+export function checkAuditionTurnInput(
+  typedValue: string,
+  activeTargetSlice: string,
+  fullWord: string
+): boolean {
+  if (!String(typedValue ?? '').trim()) return false;
+  return (
+    checkTypedVocabAnswer(typedValue, activeTargetSlice) ||
+    checkTypedVocabAnswer(typedValue, fullWord)
+  );
 }
 
 export interface AuditionTimingResult {
@@ -160,8 +421,9 @@ export function gradeAuditionTiming(params: {
   perfectChain?: number;
   isFinishMove: boolean;
   isFever: boolean;
+  paceMode?: AuditionPaceMode;
 }): AuditionTimingResult {
-  const { beatProgress, typedCorrect, combo, isFinishMove, isFever } = params;
+  const { beatProgress, typedCorrect, combo, isFinishMove, isFever, paceMode } = params;
   const perfectChain = Math.max(0, params.perfectChain ?? 0);
 
   if (!typedCorrect) {
@@ -176,6 +438,12 @@ export function gradeAuditionTiming(params: {
 
   const clamped = Math.max(0, Math.min(1.2, beatProgress));
   const delta = Math.abs(clamped - AUDITION_SWEET_SPOT);
+  const speedProfile = paceMode ? AUDITION_SPEED_PROFILES[paceMode] : null;
+  const perfectWindow = speedProfile ? speedProfile.perfectWindow : 0.07;
+  const greatWindow = perfectWindow * 2;
+  const coolWindow = perfectWindow * 3.14;
+  const badWindow = perfectWindow * 4.28;
+  const speedMult = speedProfile ? speedProfile.scoreMultiplier : 1;
 
   let grade: AuditionGrade;
   let basePoints = 0;
@@ -183,25 +451,25 @@ export function gradeAuditionTiming(params: {
   let nextPerfectChain = 0;
   let danceState: AuditionDanceState = 'groove';
 
-  if (delta <= 0.07) {
+  if (delta <= perfectWindow) {
     grade = 'PERFECT';
     basePoints = 1000 + combo * 200 + perfectChain * 150;
     nextCombo = combo + 1;
     nextPerfectChain = perfectChain + 1;
     danceState = isFever || nextCombo >= 4 ? 'fever' : 'perfect';
-  } else if (delta <= 0.14) {
+  } else if (delta <= greatWindow) {
     grade = 'GREAT';
     basePoints = 700 + combo * 100;
     nextCombo = combo + 1;
     nextPerfectChain = 0;
     danceState = isFever || nextCombo >= 4 ? 'fever' : 'great';
-  } else if (delta <= 0.22) {
+  } else if (delta <= coolWindow) {
     grade = 'COOL';
     basePoints = 450 + combo * 50;
     nextCombo = combo + 1;
     nextPerfectChain = 0;
     danceState = 'groove';
-  } else if (delta <= 0.3) {
+  } else if (delta <= badWindow) {
     grade = 'BAD';
     basePoints = 200;
     nextCombo = 0;
@@ -219,7 +487,7 @@ export function gradeAuditionTiming(params: {
 
   const finishMult = isFinishMove ? 2 : 1;
   const feverMult = isFever ? 1.5 : 1;
-  const points = Math.round(basePoints * finishMult * feverMult);
+  const points = Math.round(basePoints * finishMult * feverMult * speedMult);
 
   return {
     grade,
@@ -245,26 +513,61 @@ export function shouldSpaceTriggerBeat(typedValue: string, targetWord: string): 
 export interface AuditionCharSlot {
   char: string;
   typedChar: string | null;
-  status: 'correct' | 'wrong' | 'pending' | 'space';
+  status: 'correct' | 'wrong' | 'pending' | 'space' | 'auto';
   hintChar: string | null;
   isNextCursor: boolean;
+  isAutoFilled?: boolean;
 }
 
 /**
  * Generates visual character slots for the Beat Deck.
- * - 'full_visible': displays 100% of letters clearly so learners read and type along to the beat.
- * - 'warmup_hint': reveals first/last letters + partial chars to scaffold spelling recall.
- * - 'battle_recall': masks every letter completely for strict Active Recall.
+ * - Optional `requiredLetters` limits active keycaps to the first N letters while rendering remaining suffix softly as context.
  */
 export function buildAuditionCharSlots(
   targetWord: string,
   typedValue: string,
-  promptMode: AuditionPromptMode
+  promptMode: AuditionPromptMode,
+  requiredLetters?: number
 ): AuditionCharSlot[] {
   const chars = Array.from(String(targetWord ?? '').trim());
   const typedChars = Array.from(String(typedValue ?? ''));
+  let activeCharCount = 0;
+  let lastActiveSlotIndex = chars.length;
+
+  if (typeof requiredLetters === 'number' && requiredLetters > 0) {
+    lastActiveSlotIndex = -1;
+    let counted = 0;
+    for (let i = 0; i < chars.length; i++) {
+      if (chars[i] !== ' ') {
+        counted += 1;
+        if (counted === requiredLetters) {
+          lastActiveSlotIndex = i;
+          break;
+        }
+      }
+    }
+    if (lastActiveSlotIndex === -1) {
+      lastActiveSlotIndex = chars.length - 1;
+    }
+  }
 
   return chars.map((ch, idx) => {
+    const isPastActiveSlice =
+      typeof requiredLetters === 'number' &&
+      requiredLetters > 0 &&
+      idx > lastActiveSlotIndex;
+
+    if (isPastActiveSlice) {
+      return {
+        char: ch,
+        typedChar: null,
+        status: ch === ' ' ? 'space' : 'auto',
+        hintChar: ch,
+        isNextCursor: false,
+        isAutoFilled: ch !== ' ',
+      };
+    }
+
     const isNextCursor = idx === typedChars.length;
     if (ch === ' ') {
       const typed = typedChars[idx] ?? null;
@@ -277,11 +580,13 @@ export function buildAuditionCharSlots(
       };
     }
 
+    activeCharCount += 1;
     const typed = typedChars[idx] ?? null;
     const isBoundary = idx === 0 || idx === chars.length - 1 || chars[idx - 1] === ' ';
     const isScaffold =
       promptMode === 'full_visible' ||
-      (promptMode === 'warmup_hint' && (isBoundary || idx % 4 === 0));
+      (promptMode === 'warmup_hint' &&
+        (isBoundary || (activeCharCount - 1) % 4 === 0));
     const hintChar = isScaffold ? ch : null;
 
     if (typed === null) {
@@ -348,24 +653,39 @@ export function simulateRivalBotTurn(
 }
 
 /**
- * Zero-dependency Web Audio API beat synthesizer synchronized strictly to AudioContext.currentTime.
- * Generates 808 kick, snare, hi-hat, bassline, and chord stabs with zero external MP3 copyright risk.
+ * Zero-dependency Web Audio API beat synthesizer + HTML5 real-audio sync engine + authentic Audition Online SFX.
  */
 export class AuditionBeatAudioEngine {
   private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private track: AuditionTrackSpec = AUDITION_TRACKS[0];
+  private paceMode: AuditionPaceMode = 'normal';
   private schedulerId: number | null = null;
   private isPlaying = false;
   private muted = false;
   private offsetMs = 0;
 
+  private audioEl: HTMLAudioElement | null = null;
+  private previewAudioEl: HTMLAudioElement | null = null;
+  private customBlobUrls: string[] = [];
+  private metronomeOnCustomAudio = false;
+  private customRecoveryStage = 0;
+
   private startAudioTime = 0;
   private pausedBeatFloat = 0;
   private nextNoteBeat = 0;
 
+  private getEffectiveBpm(): number {
+    return computeEffectiveAuditionBpm(this.track.bpm, this.paceMode);
+  }
+
   private getBeatDurationSec(): number {
-    return 60 / Math.max(60, this.track.bpm);
+    return 60 / Math.max(58, this.getEffectiveBpm());
+  }
+
+  private getTempoMultiplier(): number {
+    return AUDITION_SPEED_PROFILES[this.paceMode]?.tempoMultiplier ?? 1;
   }
 
   private ensureContext(): AudioContext | null {
@@ -376,9 +696,13 @@ export class AuditionBeatAudioEngine {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtor) return null;
       this.ctx = new AudioCtor();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.42;
-      this.masterGain.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = this.muted ? 0 : 0.4;
+      this.musicGain.connect(this.ctx.destination);
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.muted ? 0 : 0.56;
+      this.sfxGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => undefined);
@@ -386,24 +710,131 @@ export class AuditionBeatAudioEngine {
     return this.ctx;
   }
 
-  public start(track: AuditionTrackSpec, offsetMs = 0): void {
+  public start(
+    track: AuditionTrackSpec,
+    offsetMs = 0,
+    options?: { paceMode?: AuditionPaceMode; metronomeOnCustomAudio?: boolean }
+  ): void {
     this.stop();
+    this.stopPreview();
     this.track = track;
     this.offsetMs = offsetMs;
+    this.paceMode = options?.paceMode ?? 'normal';
+    this.metronomeOnCustomAudio = options?.metronomeOnCustomAudio ?? false;
+    this.customRecoveryStage = 0;
+
     const ctx = this.ensureContext();
     this.isPlaying = true;
     this.pausedBeatFloat = 0;
     this.nextNoteBeat = 0;
+
+    if (track.audioUrl && typeof Audio !== 'undefined') {
+      const audio = new Audio(track.audioUrl);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = this.muted ? 0 : 0.72;
+      audio.playbackRate = this.getTempoMultiplier();
+      (audio as unknown as { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
+      (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+      this.audioEl = audio;
+
+      audio.onerror = () => {
+        if (!this.isPlaying || this.audioEl !== audio || !track.audioUrl) return;
+        const stage = this.customRecoveryStage;
+        this.customRecoveryStage += 1;
+        if (stage >= 2) {
+          // Graceful synth fallback if remote URL is unreachable
+          this.disposeCustomAudioElement();
+          if (ctx) {
+            this.startAudioTime = ctx.currentTime + 0.05;
+            this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
+          }
+          return;
+        }
+        void recoverPlayableAudioSrc(track.audioUrl, stage).then((res) => {
+          if (!this.isPlaying || this.audioEl !== audio || !res) return;
+          if (res.isObjectUrl) {
+            this.customBlobUrls.push(res.src);
+          }
+          audio.src = res.src;
+          audio.playbackRate = this.getTempoMultiplier();
+          void audio.play().catch(() => undefined);
+        });
+      };
+
+      void audio.play().catch(() => {
+        // Fallback to synth scheduler only if element fails before playing
+        if (this.isPlaying && ctx && !this.schedulerId) {
+          this.startAudioTime = ctx.currentTime + 0.05;
+          this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
+        }
+      });
+
+      if (ctx) {
+        this.startAudioTime = ctx.currentTime + 0.05;
+        this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
+      }
+      return;
+    }
 
     if (!ctx) return;
     this.startAudioTime = ctx.currentTime + 0.05;
     this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
   }
 
+  public previewUrl(url: string, paceMode: AuditionPaceMode = 'normal'): void {
+    this.stopPreview();
+    if (!url.trim() || typeof Audio === 'undefined') return;
+    const audio = new Audio(url);
+    audio.loop = true;
+    audio.volume = this.muted ? 0 : 0.72;
+    audio.playbackRate = AUDITION_SPEED_PROFILES[paceMode]?.tempoMultiplier ?? 1;
+    (audio as unknown as { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
+    (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    this.previewAudioEl = audio;
+    void audio.play().catch(() => undefined);
+  }
+
+  public stopPreview(): void {
+    if (this.previewAudioEl) {
+      try {
+        this.previewAudioEl.pause();
+        this.previewAudioEl.src = '';
+      } catch {
+        // ignore cleanup error
+      }
+      this.previewAudioEl = null;
+    }
+  }
+
+  private disposeCustomAudioElement(): void {
+    if (this.audioEl) {
+      try {
+        this.audioEl.onerror = null;
+        this.audioEl.pause();
+        this.audioEl.src = '';
+      } catch {
+        // ignore cleanup error
+      }
+      this.audioEl = null;
+    }
+    for (const url of this.customBlobUrls) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+    }
+    this.customBlobUrls = [];
+  }
+
   public pause(): void {
     if (!this.isPlaying) return;
     this.pausedBeatFloat = this.getCurrentBeatFloat();
     this.isPlaying = false;
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
     if (this.schedulerId !== null) {
       window.clearInterval(this.schedulerId);
       this.schedulerId = null;
@@ -414,6 +845,10 @@ export class AuditionBeatAudioEngine {
     if (this.isPlaying) return;
     const ctx = this.ensureContext();
     this.isPlaying = true;
+    if (this.audioEl) {
+      this.audioEl.playbackRate = this.getTempoMultiplier();
+      void this.audioEl.play().catch(() => undefined);
+    }
     if (ctx) {
       this.startAudioTime = ctx.currentTime - this.pausedBeatFloat * this.getBeatDurationSec();
       this.nextNoteBeat = Math.ceil(this.pausedBeatFloat * 2) / 2;
@@ -423,6 +858,8 @@ export class AuditionBeatAudioEngine {
 
   public stop(): void {
     this.isPlaying = false;
+    this.disposeCustomAudioElement();
+    this.stopPreview();
     if (this.schedulerId !== null) {
       window.clearInterval(this.schedulerId);
       this.schedulerId = null;
@@ -435,13 +872,30 @@ export class AuditionBeatAudioEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.02);
+    if (this.audioEl) {
+      this.audioEl.volume = muted ? 0 : 0.72;
+    }
+    if (this.previewAudioEl) {
+      this.previewAudioEl.volume = muted ? 0 : 0.72;
+    }
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.4, this.ctx.currentTime, 0.02);
+    }
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(muted ? 0 : 0.56, this.ctx.currentTime, 0.02);
     }
   }
 
   public getCurrentBeatFloat(): number {
-    if (!this.isPlaying || !this.ctx) {
+    if (!this.isPlaying) {
+      return this.pausedBeatFloat;
+    }
+    if (this.audioEl && !this.audioEl.paused && this.audioEl.readyState >= 2) {
+      // audioEl.currentTime advances naturally at playbackRate, matching track base BPM
+      const elapsedSongSec = Math.max(0, this.audioEl.currentTime - this.offsetMs / 1000);
+      return elapsedSongSec * (Math.max(58, this.track.bpm) / 60);
+    }
+    if (!this.ctx) {
       return this.pausedBeatFloat;
     }
     const elapsedSec = Math.max(
@@ -457,70 +911,270 @@ export class AuditionBeatAudioEngine {
     return Math.max(0, 1 - frac * 2.2);
   }
 
-  public playHitSfx(grade: AuditionGrade): void {
+  public playHitSfx(
+    grade: AuditionGrade,
+    options?: { perfectChain?: number; isFinishMove?: boolean; isFever?: boolean }
+  ): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+    if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
+    const chain = Math.min(8, Math.max(0, (options?.perfectChain ?? 1) - 1));
+    const pitchFactor = Math.pow(2, chain / 12); // Escalates +1 semitone per consecutive PERFECT!
 
     if (grade === 'MISS') {
+      // Audition record scratch + descending wobble
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(160, now);
-      osc.frequency.exponentialRampToValueAtTime(68, now + 0.22);
-      gain.gain.setValueAtTime(0.28, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.frequency.setValueAtTime(195, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.26);
+      gain.gain.setValueAtTime(0.3, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.sfxGain);
       osc.start(now);
-      osc.stop(now + 0.25);
+      osc.stop(now + 0.29);
+      this.playNoiseBurst(now, 0.14, 1400, 0.16);
+      return;
+    }
+
+    if (grade === 'PERFECT') {
+      const chord = [523.25, 659.25, 783.99, 1046.5];
+      chord.forEach((hz, idx) => {
+        if (!this.sfxGain) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = idx === chord.length - 1 ? 'triangle' : 'sine';
+        const t = now + idx * 0.022;
+        osc.frequency.setValueAtTime(hz * pitchFactor, t);
+        gain.gain.setValueAtTime(0.24, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.35);
+      });
+      // Sparkle shimmer top ping
+      this.playNoiseBurst(now, 0.09, 5200, 0.12);
+      if (options?.isFinishMove) {
+        const sub = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(120, now);
+        sub.frequency.exponentialRampToValueAtTime(42, now + 0.32);
+        subGain.gain.setValueAtTime(0.45, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+        sub.connect(subGain);
+        subGain.connect(this.sfxGain);
+        sub.start(now);
+        sub.stop(now + 0.38);
+      }
       return;
     }
 
     const freqs =
-      grade === 'PERFECT'
-        ? [523.25, 659.25, 1046.5]
-        : grade === 'GREAT'
-          ? [440, 659.25]
-          : grade === 'COOL'
-            ? [392, 523.25]
-            : [293.66];
+      grade === 'GREAT'
+        ? [493.88, 739.99]
+        : grade === 'COOL'
+          ? [392, 523.25]
+          : [261.63];
 
     freqs.forEach((hz, idx) => {
+      if (!this.sfxGain) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = grade === 'PERFECT' ? 'triangle' : 'sine';
-      const t = now + idx * 0.032;
+      osc.type = grade === 'GREAT' ? 'triangle' : 'sine';
+      const t = now + idx * 0.03;
       osc.frequency.setValueAtTime(hz, t);
-      gain.gain.setValueAtTime(0.22, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      gain.gain.setValueAtTime(grade === 'BAD' ? 0.14 : 0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       osc.connect(gain);
-      gain.connect(this.masterGain!);
+      gain.connect(this.sfxGain);
       osc.start(t);
-      osc.stop(t + 0.25);
+      osc.stop(t + 0.23);
     });
   }
 
-  public playKeyTick(isCorrect: boolean): void {
+  public playKeyTick(isCorrect: boolean, keyIndex = 0): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const pentatonicHz = [587.33, 659.25, 783.99, 880, 987.77, 1174.66, 1318.51];
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = isCorrect ? 'triangle' : 'sawtooth';
+    osc.frequency.setValueAtTime(
+      isCorrect ? pentatonicHz[Math.abs(keyIndex) % pentatonicHz.length] : 185,
+      now
+    );
+    gain.gain.setValueAtTime(isCorrect ? 0.14 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isCorrect ? 0.055 : 0.09));
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  }
+
+  public playWordReadyCue(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    [1318.51, 1760].forEach((hz, i) => {
+      if (!this.sfxGain) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const t = now + i * 0.045;
+      osc.frequency.setValueAtTime(hz, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    });
+  }
+
+  public playBeatCountdownTick(beatInMeasure: 1 | 2 | 3 | 4): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(isCorrect ? 880 : 210, now);
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc.frequency.setValueAtTime(beatInMeasure === 4 ? 1320 : 880, now);
+    gain.gain.setValueAtTime(beatInMeasure === 4 ? 0.14 : 0.075, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.05);
+    osc.stop(now + 0.065);
+  }
+
+  public playLevelUpSfx(level: number): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const base = 440 + Math.min(8, level) * 28;
+    [base, base * 1.25, base * 1.5].forEach((hz, i) => {
+      if (!this.sfxGain) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.045;
+      osc.frequency.setValueAtTime(hz, t);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  }
+
+  public playFinishMoveAlertSfx(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    this.playNoiseBurst(now, 0.22, 2400, 0.18);
+    [587.33, 880, 1174.66].forEach((hz, i) => {
+      if (!this.sfxGain) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      const t = now + i * 0.055;
+      osc.frequency.setValueAtTime(hz, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.19);
+    });
+  }
+
+  public playFeverStartSfx(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(330, now);
+    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.34);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  public playMatchFinishSfx(didWin: boolean): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const notes = didWin
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+      : [440, 523.25, 659.25, 783.99];
+    notes.forEach((hz, i) => {
+      if (!this.sfxGain) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.085;
+      osc.frequency.setValueAtTime(hz, t);
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.44);
+    });
+    if (didWin) {
+      this.playNoiseBurst(now + 0.1, 0.55, 1900, 0.14);
+    }
+  }
+
+  private playNoiseBurst(startTime: number, duration: number, cutoffHz: number, volume: number): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const length = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = cutoffHz;
+    filter.Q.value = 1.2;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    src.start(startTime);
   }
 
   private schedulerTick(): void {
-    if (!this.isPlaying || !this.ctx || !this.masterGain) return;
+    if (!this.isPlaying || !this.ctx || !this.musicGain) return;
+    const usingCustomAudio =
+      Boolean(this.audioEl && !this.audioEl.paused && this.audioEl.readyState >= 2);
+    if (usingCustomAudio && !this.metronomeOnCustomAudio) {
+      return;
+    }
+
     const lookAheadSec = 0.12;
     const beatDur = this.getBeatDurationSec();
     const currentBeat = (this.ctx.currentTime - this.startAudioTime) / beatDur;
@@ -528,32 +1182,60 @@ export class AuditionBeatAudioEngine {
     while (this.nextNoteBeat <= currentBeat + lookAheadSec / beatDur) {
       const audioTime = this.startAudioTime + this.nextNoteBeat * beatDur;
       if (audioTime >= this.ctx.currentTime - 0.02) {
-        this.scheduleEighthStep(Math.round(this.nextNoteBeat * 2), audioTime);
+        if (usingCustomAudio) {
+          const beatIdx = Math.round(this.nextNoteBeat);
+          if (Math.abs(this.nextNoteBeat - beatIdx) < 0.05) {
+            this.triggerWoodblockMetronome(audioTime, beatIdx % 4 === 0);
+          }
+        } else {
+          this.scheduleEighthStep(Math.round(this.nextNoteBeat * 2), audioTime);
+        }
       }
       this.nextNoteBeat += 0.5;
     }
   }
 
+  private triggerWoodblockMetronome(time: number, isDownbeat: boolean): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isDownbeat ? 1120 : 840, time);
+    gain.gain.setValueAtTime(isDownbeat ? 0.11 : 0.055, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(time);
+    osc.stop(time + 0.05);
+  }
+
   private scheduleEighthStep(stepIdx: number, time: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain) return;
     const subInBar = ((stepIdx % 8) + 8) % 8; // 8 eighth-notes per 4/4 measure
     const barIdx = Math.floor(stepIdx / 8);
+    const effectiveBpm = this.getEffectiveBpm();
 
-    // Kick on beats 1 & 3 (steps 0, 4) plus upbeat kick on fast club track
-    if (subInBar === 0 || subInBar === 4 || (this.track.bpm >= 120 && subInBar === 6)) {
+    // Kick on beats 1 & 3 (plus upbeat kick on high speed)
+    if (subInBar === 0 || subInBar === 4 || (effectiveBpm >= 120 && subInBar === 6)) {
       this.triggerKick(time);
     }
-    // Snare on beats 2 & 4 (steps 2, 6)
+    // Snare on beats 2 & 4
     if (subInBar === 2 || subInBar === 6) {
       this.triggerSnare(time);
     }
     // Hi-hat on offbeats / eighths
-    if (subInBar % 2 === 1 || this.track.bpm >= 105) {
-      this.triggerHat(time, subInBar % 2 === 1 ? 0.09 : 0.04);
+    if (subInBar % 2 === 1 || effectiveBpm >= 105) {
+      this.triggerHat(time, subInBar % 2 === 1 ? 0.09 : 0.045);
     }
     // Groove synth bass
     const bassFreq = this.track.bassLineHz[subInBar % this.track.bassLineHz.length];
     this.triggerBass(time, bassFreq);
+
+    // Extra K-pop synth pluck arp on fast/crazy speeds so faster speeds sound noticeably sharper
+    if ((this.paceMode === 'fast' || this.paceMode === 'crazy') && subInBar % 2 === 1) {
+      const rootHz = this.track.chordRootsHz[barIdx % this.track.chordRootsHz.length];
+      this.triggerPluck(time, rootHz * 2);
+    }
 
     // Warm chord stab on beat 1 of each bar
     if (subInBar === 0) {
@@ -563,7 +1245,7 @@ export class AuditionBeatAudioEngine {
   }
 
   private triggerKick(time: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
@@ -572,13 +1254,13 @@ export class AuditionBeatAudioEngine {
     gain.gain.setValueAtTime(0.65, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.24);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.musicGain);
     osc.start(time);
     osc.stop(time + 0.25);
   }
 
   private triggerSnare(time: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
@@ -587,13 +1269,13 @@ export class AuditionBeatAudioEngine {
     gain.gain.setValueAtTime(0.24, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.musicGain);
     osc.start(time);
     osc.stop(time + 0.13);
   }
 
   private triggerHat(time: number, vol: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'square';
@@ -601,13 +1283,13 @@ export class AuditionBeatAudioEngine {
     gain.gain.setValueAtTime(vol, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.musicGain);
     osc.start(time);
     osc.stop(time + 0.04);
   }
 
   private triggerBass(time: number, freq: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
@@ -615,15 +1297,29 @@ export class AuditionBeatAudioEngine {
     gain.gain.setValueAtTime(0.14, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.musicGain);
     osc.start(time);
     osc.stop(time + 0.19);
   }
 
+  private triggerPluck(time: number, freq: number): void {
+    if (!this.ctx || !this.musicGain) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, time);
+    gain.gain.setValueAtTime(0.08, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
+    osc.connect(gain);
+    gain.connect(this.musicGain);
+    osc.start(time);
+    osc.stop(time + 0.12);
+  }
+
   private triggerChord(time: number, rootHz: number): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain) return;
     [rootHz, rootHz * 1.25, rootHz * 1.5].forEach((hz) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx || !this.musicGain) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
@@ -631,7 +1327,7 @@ export class AuditionBeatAudioEngine {
       gain.gain.setValueAtTime(0.065, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.45);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.musicGain);
       osc.start(time);
       osc.stop(time + 0.46);
     });

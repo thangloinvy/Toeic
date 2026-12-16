@@ -3,9 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import {
+  AUDITION_SPEED_PROFILES,
   AUDITION_SWEET_SPOT,
   AUDITION_TRACKS,
   buildAuditionCharSlots,
+  buildProgressiveAuditionDeck,
+  buildTeacherAuditionTrackSpec,
+  checkAuditionTurnInput,
+  computeAuditionTurnPlan,
+  computeEffectiveAuditionBpm,
+  computeProgressiveTurnBeatBudget,
   computeTurnBeatBudget,
   gradeAuditionTiming,
   shouldSpaceTriggerBeat,
@@ -381,6 +388,106 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(Math.abs(vals[7] - 0.35) < 1e-5, 'Extreme floor sinking clamped to minHipsY');
 
   console.log('✓ Test 10 passed: 6 .vrma MoCap files, VRM 0.0 axis sign, cm FBX scale & root stabilizer verified');
+}
+
+// 11. Teacher Songs, Progressive 1-Letter Ramp & 4 Distinct Speed Profiles
+{
+  const turn0 = computeAuditionTurnPlan({
+    word: 'budget',
+    turnIndex: 0,
+    totalTurns: 8,
+    progressiveEnabled: true,
+  });
+  assert.equal(turn0.requiredLetters, 1);
+  assert.equal(turn0.activeTargetSlice, 'b');
+  assert.equal(turn0.isFullWord, false);
+
+  const turn1 = computeAuditionTurnPlan({
+    word: 'agenda',
+    turnIndex: 1,
+    totalTurns: 8,
+    progressiveEnabled: true,
+  });
+  assert.equal(turn1.requiredLetters, 2);
+  assert.equal(turn1.activeTargetSlice, 'ag');
+
+  const finalTurn = computeAuditionTurnPlan({
+    word: 'reimbursement',
+    turnIndex: 7,
+    totalTurns: 8,
+    progressiveEnabled: true,
+  });
+  assert.equal(finalTurn.isFullWord, true);
+  assert.equal(finalTurn.requiredLetters, 'reimbursement'.length);
+  assert.equal(finalTurn.isFinishMove, true);
+
+  assert.equal(checkAuditionTurnInput('b', 'b', 'budget'), true);
+  assert.equal(checkAuditionTurnInput('budget', 'b', 'budget'), true);
+  assert.equal(checkAuditionTurnInput('x', 'b', 'budget'), false);
+
+  const progressiveSlots = buildAuditionCharSlots('budget', 'b', 'full_visible', 1);
+  assert.equal(progressiveSlots[0].status, 'correct');
+  assert.equal(progressiveSlots[1].status, 'auto');
+  assert.equal(progressiveSlots[1].isAutoFilled, true);
+  assert.equal(progressiveSlots[5].status, 'auto');
+
+  const progressiveDeck = buildProgressiveAuditionDeck(
+    [
+      { word: 'reimbursement' },
+      { word: 'fee' },
+      { word: 'budget' },
+      { word: 'accommodation' },
+    ],
+    4,
+    (arr) => arr
+  );
+  assert.ok(progressiveDeck[0].word.length <= progressiveDeck[3].word.length);
+
+  const speedModes = ['relaxed', 'normal', 'fast', 'crazy'] as const;
+  const bpms = speedModes.map((m) => computeEffectiveAuditionBpm(100, m));
+  const timeScales = speedModes.map((m) => AUDITION_SPEED_PROFILES[m].danceTimeScale);
+  const mults = speedModes.map((m) => AUDITION_SPEED_PROFILES[m].scoreMultiplier);
+  const durations = speedModes.map(
+    (m) =>
+      computeProgressiveTurnBeatBudget({
+        word: 'contract',
+        requiredLetters: 4,
+        bpm: 100,
+        pace: m,
+      }).durationSec
+  );
+  for (let i = 1; i < speedModes.length; i++) {
+    assert.ok(bpms[i] > bpms[i - 1], `Expected increasing BPM: ${bpms}`);
+    assert.ok(timeScales[i] > timeScales[i - 1], `Expected increasing danceTimeScale: ${timeScales}`);
+    assert.ok(mults[i] > mults[i - 1], `Expected increasing scoreMultiplier: ${mults}`);
+    assert.ok(durations[i] < durations[i - 1], `Expected tighter duration at higher speed: ${durations}`);
+  }
+
+  const customTrack = buildTeacherAuditionTrackSpec({
+    id: 'song-1',
+    title: 'APT.',
+    artist: 'ROSÉ',
+    vibe: 'Pop',
+    audio_url: 'https://example.com/apt.mp3',
+    bpm: 149,
+    accent_hex: '#ec4899',
+    secondary_hex: '#22d3ee',
+    created_at: new Date().toISOString(),
+  });
+  assert.equal(customTrack.isTeacherTrack, true);
+  assert.equal(customTrack.audioUrl, 'https://example.com/apt.mp3');
+  assert.equal(customTrack.bpm, 149);
+
+  const mig057 = fs.readFileSync(
+    path.join(process.cwd(), 'supabase/migrations/057_audition_teacher_songs.sql'),
+    'utf8'
+  );
+  assert.ok(mig057.includes('audition_songs'));
+  assert.ok(mig057.includes('audition-audio'));
+  assert.ok(mig057.includes('get_student_audition_songs'));
+  assert.ok(mig057.toLowerCase().includes('notify pgrst'));
+
+  console.log('✓ Test 11 passed: Teacher songs, progressive 1-letter ramp, 4 speeds & Migration 057 verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

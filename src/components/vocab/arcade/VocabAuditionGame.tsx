@@ -18,14 +18,21 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import type { VocabCardRecord } from '../../../types';
+import { dataService } from '../../../services/dataService';
+import type { AuditionSongRecord, VocabCardRecord } from '../../../types';
 import {
   AUDITION_RIVAL_PROFILES,
+  AUDITION_SPEED_PROFILES,
   AUDITION_SWEET_SPOT,
   AUDITION_TRACKS,
   AuditionBeatAudioEngine,
   buildAuditionCharSlots,
-  computeTurnBeatBudget,
+  buildProgressiveAuditionDeck,
+  buildTeacherAuditionTrackSpec,
+  checkAuditionTurnInput,
+  computeAuditionTurnPlan,
+  computeEffectiveAuditionBpm,
+  computeProgressiveTurnBeatBudget,
   gradeAuditionTiming,
   shouldSpaceTriggerBeat,
   simulateRivalBotTurn,
@@ -36,10 +43,10 @@ import {
   type AuditionPaceMode,
   type AuditionPromptMode,
   type AuditionTrackId,
+  type AuditionTrackSpec,
 } from '../../../utils/vocabAuditionEngine';
 import { shuffleArray } from '../../../utils/vocabGames';
 import {
-  checkTypedVocabAnswer,
   maskKeywordInSentence,
   speakEnglishWord,
 } from '../../../utils/vocabStudy';
@@ -55,6 +62,7 @@ import { GameSummaryCard } from './GameSummaryCard';
 interface VocabAuditionGameProps {
   poolCards: VocabCardRecord[];
   allCards: VocabCardRecord[];
+  pin?: string;
   soundEnabled: boolean;
   bestScore?: number | null;
   studentName?: string;
@@ -89,6 +97,7 @@ const GRADE_STYLE: Record<AuditionGrade, string> = {
 export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   poolCards,
   allCards,
+  pin,
   soundEnabled,
   bestScore,
   studentName = 'Bạn',
@@ -98,6 +107,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 }) => {
   const [phase, setPhase] = useState<'setup' | 'playing' | 'summary'>('setup');
   const [trackId, setTrackId] = useState<AuditionTrackId>('seoul_pop');
+  const [teacherSongs, setTeacherSongs] = useState<AuditionSongRecord[]>([]);
+  const [previewingTrackId, setPreviewingTrackId] = useState<string | null>(null);
+  const [progressiveEnabled, setProgressiveEnabled] = useState(true);
+  const [metronomeOnCustomAudio, setMetronomeOnCustomAudio] = useState(true);
   const [battleMode, setBattleMode] = useState<AuditionBattleMode>('rival_dancer');
   const [promptMode, setPromptMode] = useState<AuditionPromptMode>('full_visible');
   const [paceMode, setPaceMode] = useState<AuditionPaceMode>('normal');
@@ -175,6 +188,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const turnStartBeatRef = useRef(0);
   const beatProgressRef = useRef(0);
   const turnResolvedRef = useRef(false);
+  const lastCountdownTickRef = useRef(-1);
+  const wasTypedExactMatchRef = useRef(false);
   const sessionStartMsRef = useRef(Date.now());
   const pausedRef = useRef(false);
   pausedRef.current = paused;
@@ -190,6 +205,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     perfectChain,
     battleMode,
     paceMode,
+    progressiveEnabled,
     gradeCounts,
     missedWords,
   });
@@ -203,14 +219,47 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     perfectChain,
     battleMode,
     paceMode,
+    progressiveEnabled,
     gradeCounts,
     missedWords,
   };
 
-  const track = useMemo(
-    () => AUDITION_TRACKS.find((t) => t.id === trackId) ?? AUDITION_TRACKS[0],
-    [trackId]
+  useEffect(() => {
+    let active = true;
+    void dataService
+      .getStudentAuditionSongs(pin)
+      .then((rows) => {
+        if (!active) return;
+        setTeacherSongs(rows);
+        if (rows.length > 0) {
+          setTrackId((prev) =>
+            prev === 'seoul_pop' ? `teacher:${rows[0].id}` : prev
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [pin]);
+
+  const teacherTracks = useMemo<AuditionTrackSpec[]>(
+    () => teacherSongs.map((s) => buildTeacherAuditionTrackSpec(s)),
+    [teacherSongs]
   );
+
+  const allTracks = useMemo<AuditionTrackSpec[]>(
+    () => [...teacherTracks, ...AUDITION_TRACKS],
+    [teacherTracks]
+  );
+
+  const track = useMemo(
+    () => allTracks.find((t) => t.id === trackId) ?? AUDITION_TRACKS[0],
+    [allTracks, trackId]
+  );
+
+  const speedProfile = AUDITION_SPEED_PROFILES[paceMode] ?? AUDITION_SPEED_PROFILES.normal;
+  const effectiveBpm = computeEffectiveAuditionBpm(track.bpm, paceMode);
 
   const rivalProfile =
     battleMode === 'solo' ? null : AUDITION_RIVAL_PROFILES[battleMode];
@@ -229,25 +278,75 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const activeRivalAvatarUrl = rivalAvatar?.modelUrl ?? null;
 
   const currentCard = deck[turnIndex] ?? null;
+  const currentTurnPlan = useMemo(
+    () =>
+      currentCard
+        ? computeAuditionTurnPlan({
+            word: currentCard.word,
+            turnIndex,
+            totalTurns: deck.length,
+            progressiveEnabled,
+          })
+        : {
+            stageLevel: 1,
+            requiredLetters: 1,
+            totalLetters: 1,
+            activeTargetSlice: '',
+            isFullWord: true,
+            isFinishMove: false,
+          },
+    [currentCard, deck.length, progressiveEnabled, turnIndex]
+  );
+
   const currentBudget = useMemo(
     () =>
       currentCard
-        ? computeTurnBeatBudget(currentCard.word, track.bpm, paceMode)
+        ? computeProgressiveTurnBeatBudget({
+            word: currentCard.word,
+            requiredLetters: currentTurnPlan.requiredLetters,
+            bpm: track.bpm,
+            pace: paceMode,
+            isFinishMove: currentTurnPlan.isFinishMove,
+          })
         : { measures: 2, totalBeats: 8, isFinishMove: false, durationSec: 4.5 },
-    [currentCard, track.bpm, paceMode]
+    [currentCard, currentTurnPlan.isFinishMove, currentTurnPlan.requiredLetters, paceMode, track.bpm]
   );
 
   const isTypedExactMatch = useMemo(
-    () => (currentCard ? checkTypedVocabAnswer(typedInput, currentCard.word) : false),
-    [currentCard, typedInput]
+    () =>
+      currentCard
+        ? checkAuditionTurnInput(
+            typedInput,
+            currentTurnPlan.activeTargetSlice,
+            currentCard.word
+          )
+        : false,
+    [currentCard, currentTurnPlan.activeTargetSlice, typedInput]
   );
+
+  useEffect(() => {
+    if (
+      phase === 'playing' &&
+      isTypedExactMatch &&
+      !wasTypedExactMatchRef.current &&
+      !turnResolvedRef.current
+    ) {
+      audioEngineRef.current?.playWordReadyCue();
+    }
+    wasTypedExactMatchRef.current = isTypedExactMatch;
+  }, [isTypedExactMatch, phase]);
 
   const charSlots = useMemo(
     () =>
       currentCard
-        ? buildAuditionCharSlots(currentCard.word, typedInput, promptMode)
+        ? buildAuditionCharSlots(
+            currentCard.word,
+            typedInput,
+            promptMode,
+            currentTurnPlan.requiredLetters
+          )
         : [],
-    [currentCard, typedInput, promptMode]
+    [currentCard, currentTurnPlan.requiredLetters, promptMode, typedInput]
   );
 
   const isFever = combo >= 4;
@@ -298,6 +397,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
       setSummaryDurationSec(durationSeconds);
       setPhase('summary');
+      const finalDidWin =
+        stateRef.current.battleMode === 'solo' ||
+        finalScore >= stateRef.current.rivalScore;
+      audioEngineRef.current?.playMatchFinishSfx(finalDidWin);
       onCompleteSession({
         score: finalScore,
         durationSeconds,
@@ -320,9 +423,29 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         finishGame(finalScore, finalCounts, finalMissed);
         return;
       }
+      const prevPlan = computeAuditionTurnPlan({
+        word: currentDeck[nextIdx - 1]?.word ?? '',
+        turnIndex: Math.max(0, nextIdx - 1),
+        totalTurns: currentDeck.length,
+        progressiveEnabled: stateRef.current.progressiveEnabled,
+      });
+      const nextPlan = computeAuditionTurnPlan({
+        word: currentDeck[nextIdx]?.word ?? '',
+        turnIndex: nextIdx,
+        totalTurns: currentDeck.length,
+        progressiveEnabled: stateRef.current.progressiveEnabled,
+      });
+      if (nextPlan.isFinishMove && !prevPlan.isFinishMove) {
+        audioEngineRef.current?.playFinishMoveAlertSfx();
+      } else if (nextPlan.requiredLetters > prevPlan.requiredLetters) {
+        audioEngineRef.current?.playLevelUpSfx(nextPlan.stageLevel);
+      }
+
       turnStartBeatRef.current = audioEngineRef.current?.getCurrentBeatFloat() ?? 0;
       beatProgressRef.current = 0;
       turnResolvedRef.current = false;
+      lastCountdownTickRef.current = -1;
+      wasTypedExactMatchRef.current = false;
       setTurnIndex(nextIdx);
       setTypedInput('');
       window.setTimeout(() => {
@@ -340,10 +463,23 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       if (!card || snap.phase !== 'playing') return;
 
       turnResolvedRef.current = true;
-      const budget = computeTurnBeatBudget(card.word, track.bpm, snap.paceMode);
+      const plan = computeAuditionTurnPlan({
+        word: card.word,
+        turnIndex: snap.turnIndex,
+        totalTurns: snap.deck.length,
+        progressiveEnabled: snap.progressiveEnabled,
+      });
+      const budget = computeProgressiveTurnBeatBudget({
+        word: card.word,
+        requiredLetters: plan.requiredLetters,
+        bpm: track.bpm,
+        pace: snap.paceMode,
+        isFinishMove: plan.isFinishMove,
+      });
       const progress = reason === 'timeout' ? 1.15 : beatProgressRef.current;
       const typedOk =
-        reason === 'space' && checkTypedVocabAnswer(typedInput, card.word);
+        reason === 'space' &&
+        checkAuditionTurnInput(typedInput, plan.activeTargetSlice, card.word);
 
       const timing = gradeAuditionTiming({
         beatProgress: progress,
@@ -352,9 +488,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         perfectChain: snap.perfectChain,
         isFinishMove: budget.isFinishMove,
         isFever: snap.combo >= 4,
+        paceMode: snap.paceMode,
       });
 
-      audioEngineRef.current?.playHitSfx(timing.grade);
+      audioEngineRef.current?.playHitSfx(timing.grade, {
+        perfectChain: timing.nextPerfectChain,
+        isFinishMove: budget.isFinishMove,
+        isFever: timing.nextCombo >= 4,
+      });
+      if (snap.combo < 4 && timing.nextCombo >= 4) {
+        audioEngineRef.current?.playFeverStartSfx();
+      }
       if (soundEnabled && timing.grade !== 'MISS') {
         speakEnglishWord(card.word);
       }
@@ -441,6 +585,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           measureBadgeRef.current.textContent = `Ô nhịp ${curMeasure}/${currentBudget.measures}`;
         }
 
+        // Audition 4-beat countdown ticks during the final measure before timeout
+        const inFinalMeasure = elapsedBeats >= Math.max(0, totalBeats - 4) && elapsedBeats < totalBeats;
+        if (inFinalMeasure && !turnResolvedRef.current) {
+          const intBeat = Math.floor(elapsedBeats);
+          if (intBeat !== lastCountdownTickRef.current) {
+            lastCountdownTickRef.current = intBeat;
+            const beatInBar = ((intBeat % 4) + 1) as 1 | 2 | 3 | 4;
+            audioEngineRef.current?.playBeatCountdownTick(beatInBar);
+          }
+        }
+
         if (!turnResolvedRef.current && elapsedBeats >= totalBeats + 0.12) {
           resolveTurnRef.current('timeout');
         }
@@ -452,10 +607,34 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, [phase, currentCard, currentBudget.measures, currentBudget.totalBeats]);
 
+  const handleToggleTrackPreview = useCallback(
+    (targetTrack: AuditionTrackSpec) => {
+      const engine = audioEngineRef.current;
+      if (!engine) return;
+      if (previewingTrackId === targetTrack.id) {
+        engine.stop();
+        setPreviewingTrackId(null);
+        return;
+      }
+      setTrackId(targetTrack.id);
+      setPreviewingTrackId(targetTrack.id);
+      if (targetTrack.audioUrl) {
+        engine.previewUrl(targetTrack.audioUrl, paceMode);
+      } else {
+        engine.start(targetTrack, offsetMs, { paceMode });
+      }
+      engine.setMuted(musicMuted);
+    },
+    [musicMuted, offsetMs, paceMode, previewingTrackId]
+  );
+
   const handleStartGame = useCallback(() => {
-    const picked = shuffleArray(poolCards).slice(0, roundLimit);
+    const picked = progressiveEnabled
+      ? buildProgressiveAuditionDeck(poolCards, roundLimit, shuffleArray)
+      : shuffleArray(poolCards).slice(0, roundLimit);
     if (picked.length === 0) return;
 
+    setPreviewingTrackId(null);
     setDeck(picked);
     setTurnIndex(0);
     setTypedInput('');
@@ -480,15 +659,29 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     turnResolvedRef.current = false;
     beatProgressRef.current = 0;
     turnStartBeatRef.current = 0;
+    lastCountdownTickRef.current = -1;
+    wasTypedExactMatchRef.current = false;
     sessionStartMsRef.current = Date.now();
 
-    audioEngineRef.current?.start(track, offsetMs);
+    audioEngineRef.current?.start(track, offsetMs, {
+      paceMode,
+      metronomeOnCustomAudio,
+    });
     audioEngineRef.current?.setMuted(musicMuted);
     setPhase('playing');
     window.setTimeout(() => {
       inputRef.current?.focus();
     }, 60);
-  }, [musicMuted, offsetMs, poolCards, roundLimit, track]);
+  }, [
+    metronomeOnCustomAudio,
+    musicMuted,
+    offsetMs,
+    paceMode,
+    poolCards,
+    progressiveEnabled,
+    roundLimit,
+    track,
+  ]);
 
   const handleTogglePause = () => {
     if (paused) {
@@ -714,7 +907,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             rivalDanceState={rivalDanceState}
             isFever={isFever}
             combo={combo}
-            bpm={track.bpm}
+            bpm={effectiveBpm}
+            paceMode={paceMode}
             getBeatFloat={getBeatFloat}
             getBeatPulse={getBeatPulse}
             hitBurstNonce={hitBurstNonce}
@@ -844,14 +1038,22 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           <div className="flex flex-col items-center text-center gap-1.5">
             <div className="flex flex-wrap items-center justify-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-cyan-200 tabular-nums">
-                {track.title} · {track.bpm} BPM ·{' '}
+                {track.title} · {effectiveBpm} BPM ({speedProfile.shortLabel}) ·{' '}
                 <span ref={measureBadgeRef}>Ô nhịp 1/{currentBudget.measures}</span>
               </span>
-              {currentBudget.isFinishMove ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 text-[11px] font-black uppercase tracking-wide">
-                  ⚡ Finish Move x2 Điểm
-                </span>
-              ) : null}
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wide ${
+                  currentTurnPlan.isFinishMove
+                    ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950'
+                    : 'bg-pink-500/25 border border-pink-400/40 text-pink-200'
+                }`}
+              >
+                {currentTurnPlan.isFinishMove
+                  ? '⚡ Finish Move · Full từ x2 Điểm'
+                  : currentTurnPlan.isFullWord
+                    ? `Lv.${currentTurnPlan.stageLevel} · Full từ`
+                    : `Lv.${currentTurnPlan.stageLevel} · Gõ ${currentTurnPlan.requiredLetters}/${currentTurnPlan.totalLetters} phím`}
+              </span>
               {currentCard.part_of_speech ? (
                 <span className="px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/30 text-[11px] font-semibold text-indigo-200">
                   {currentCard.part_of_speech}
@@ -862,6 +1064,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             <div className="text-base sm:text-xl font-extrabold text-white max-w-2xl leading-snug">
               {currentCard.toeic_meaning}
             </div>
+            {!currentTurnPlan.isFullWord ? (
+              <div className="text-[11px] font-bold text-amber-300">
+                Lượt làm nóng: chỉ cần gõ {currentTurnPlan.requiredLetters} chữ cái phát sáng đầu tiên rồi nhấn Space!
+              </div>
+            ) : null}
             {contextSentence ? (
               <p className="text-xs text-slate-300 max-w-2xl italic">{contextSentence}</p>
             ) : null}
@@ -883,19 +1090,21 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 <span
                   key={idx}
                   className={`w-7 h-9 sm:w-8 sm:h-10 rounded-lg border flex items-center justify-center font-mono text-sm sm:text-base font-extrabold transition-all ${
-                    slot.status === 'correct'
-                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
-                      : slot.status === 'wrong'
-                        ? 'bg-rose-500/30 border-rose-400 text-rose-100'
-                        : slot.isNextCursor && slot.hintChar !== null
-                          ? 'bg-cyan-500/25 border-cyan-300 ring-2 ring-cyan-400/50 text-white scale-105'
-                          : slot.hintChar !== null
-                            ? promptMode === 'full_visible'
-                              ? 'bg-white/12 border-white/30 text-white'
-                              : 'bg-white/10 border-white/25 text-cyan-200/80'
-                            : slot.isNextCursor
-                              ? 'bg-cyan-500/15 border-cyan-300/70 text-cyan-200'
-                              : 'bg-white/5 border-white/15 text-slate-500'
+                    slot.status === 'auto'
+                      ? 'bg-white/[0.04] border-white/10 text-slate-500/75 opacity-60'
+                      : slot.status === 'correct'
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
+                        : slot.status === 'wrong'
+                          ? 'bg-rose-500/30 border-rose-400 text-rose-100'
+                          : slot.isNextCursor && slot.hintChar !== null
+                            ? 'bg-cyan-500/25 border-cyan-300 ring-2 ring-cyan-400/50 text-white scale-105'
+                            : slot.hintChar !== null
+                              ? promptMode === 'full_visible'
+                                ? 'bg-white/15 border-cyan-300/40 text-white shadow-[0_0_10px_rgba(34,211,238,0.18)]'
+                                : 'bg-white/10 border-white/25 text-cyan-200/80'
+                              : slot.isNextCursor
+                                ? 'bg-cyan-500/15 border-cyan-300/70 text-cyan-200'
+                                : 'bg-white/5 border-white/15 text-slate-500'
                   }`}
                 >
                   {letter}
@@ -909,8 +1118,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             <div className="flex items-center justify-between text-[11px] font-bold">
               <span className={isTypedExactMatch ? 'text-amber-300 animate-pulse' : 'text-slate-400'}>
                 {isTypedExactMatch
-                  ? '✨ ĐÃ GÕ ĐÚNG TỪ! Chờ bi vào vùng vàng rồi nhấn SPACE!'
-                  : 'Gõ đúng từ tiếng Anh trước khi bi hết thanh nhịp...'}
+                  ? '✨ ĐỦ PHÍM RỒI! Chờ bi vào vùng vàng rồi nhấn SPACE!'
+                  : currentTurnPlan.isFullWord
+                    ? 'Gõ đúng từ tiếng Anh trước khi bi hết thanh nhịp...'
+                    : `Gõ ${currentTurnPlan.requiredLetters} chữ cái đầu tiên trước khi bi hết thanh nhịp...`}
               </span>
               <span className="text-cyan-300 tabular-nums">Nhịp chuẩn: 78%</span>
             </div>
@@ -962,24 +1173,29 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               spellCheck={false}
               aria-label="Gõ từ tiếng Anh tương ứng"
               placeholder={
-                currentCard.word.includes(' ')
-                  ? 'Gõ cụm từ tiếng Anh rồi nhấn Space/Enter...'
-                  : 'Gõ từ tiếng Anh rồi nhấn Space đúng nhịp...'
+                !currentTurnPlan.isFullWord
+                  ? `Gõ ${currentTurnPlan.requiredLetters} chữ đầu (${currentTurnPlan.activeTargetSlice}) rồi nhấn Space...`
+                  : currentCard.word.includes(' ')
+                    ? 'Gõ cụm từ tiếng Anh rồi nhấn Space/Enter...'
+                    : 'Gõ từ tiếng Anh rồi nhấn Space đúng nhịp...'
               }
               onChange={(e) => {
                 const nextVal = e.target.value;
                 setTypedInput(nextVal);
                 if (soundEnabled && nextVal.length > typedInput.length) {
                   const lastIdx = nextVal.length - 1;
-                  const expected = currentCard.word[lastIdx]?.toLowerCase();
+                  const expected = currentTurnPlan.activeTargetSlice[lastIdx]?.toLowerCase() ?? currentCard.word[lastIdx]?.toLowerCase();
                   const typed = nextVal[lastIdx]?.toLowerCase();
-                  audioEngineRef.current?.playKeyTick(expected === typed);
+                  audioEngineRef.current?.playKeyTick(expected === typed, lastIdx);
                 }
               }}
               onKeyDown={(e) => {
                 if (paused) return;
                 if (e.code === 'Space' || e.key === ' ') {
-                  if (shouldSpaceTriggerBeat(typedInput, currentCard.word)) {
+                  if (
+                    shouldSpaceTriggerBeat(typedInput, currentTurnPlan.activeTargetSlice) ||
+                    shouldSpaceTriggerBeat(typedInput, currentCard.word)
+                  ) {
                     e.preventDefault();
                     resolveTurn('space');
                   }
@@ -1034,9 +1250,20 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             rivalDanceState={lobbyPreviewState === 'miss' ? 'groove' : lobbyPreviewState}
             isFever={lobbyPreviewState === 'fever'}
             combo={lobbyPreviewState === 'miss' ? 0 : 4}
-            bpm={track.bpm}
-            getBeatFloat={() => performance.now() / 560}
-            getBeatPulse={() => Math.abs(Math.sin(performance.now() / 280)) * 0.6}
+            bpm={effectiveBpm}
+            paceMode={paceMode}
+            getBeatFloat={() =>
+              previewingTrackId && audioEngineRef.current
+                ? audioEngineRef.current.getCurrentBeatFloat()
+                : (performance.now() / 1000) * (effectiveBpm / 60)
+            }
+            getBeatPulse={() => {
+              const b =
+                previewingTrackId && audioEngineRef.current
+                  ? audioEngineRef.current.getCurrentBeatFloat()
+                  : (performance.now() / 1000) * (effectiveBpm / 60);
+              return Math.max(0, 1 - (b - Math.floor(b)) * 2.2);
+            }}
             hitBurstNonce={0}
             lastGrade={null}
             isCustomUpload={Boolean(customAvatarUrl)}
@@ -1092,38 +1319,119 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Left: Song BPM & Prompt Mode */}
             <div className="space-y-4">
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <label className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                   <Headphones className="w-3.5 h-3.5" />
-                  <span>1. Chọn bài nhạc &amp; tốc độ BPM (Web Audio Synth)</span>
+                  <span>1. Chọn bài hát ({teacherTracks.length > 0 ? 'Nhạc GV gửi & Synth' : 'Web Audio Synth'})</span>
                 </label>
+
+                {teacherTracks.length > 0 ? (
+                  <div className="space-y-1.5 rounded-2xl bg-pink-500/10 border border-pink-400/35 p-2.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-pink-200">
+                      <span>🎵 Nhạc Giáo viên gửi cho em ({teacherTracks.length})</span>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-[10.5px] font-semibold text-pink-100">
+                        <input
+                          type="checkbox"
+                          checked={metronomeOnCustomAudio}
+                          onChange={(e) => setMetronomeOnCustomAudio(e.target.checked)}
+                          className="accent-pink-400"
+                        />
+                        <span>Gõ phách dẫn nhịp</span>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {teacherTracks.map((t) => {
+                        const selected = t.id === trackId;
+                        const isPreviewing = previewingTrackId === t.id;
+                        return (
+                          <div
+                            key={t.id}
+                            className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                              selected
+                                ? 'bg-pink-500/20 border-pink-300 shadow-[0_0_16px_rgba(236,72,153,0.3)]'
+                                : 'bg-white/5 border-white/10 hover:bg-white/10'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setTrackId(t.id)}
+                              className="text-left min-w-0 flex-1"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-extrabold text-white truncate">
+                                  {t.title}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black text-slate-950 shrink-0 bg-pink-300">
+                                  {t.bpm} BPM
+                                </span>
+                              </div>
+                              <div className="text-[10.5px] text-pink-100/80 truncate mt-0.5">
+                                {t.vibe} · Nhạc MP3 thật
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTrackPreview(t)}
+                              aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
+                              className={`p-2 rounded-lg shrink-0 transition-colors ${
+                                isPreviewing
+                                  ? 'bg-pink-400 text-slate-950'
+                                  : 'bg-white/10 hover:bg-white/20 text-white'
+                              }`}
+                            >
+                              {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {AUDITION_TRACKS.map((t) => {
                     const selected = t.id === trackId;
+                    const isPreviewing = previewingTrackId === t.id;
                     return (
-                      <button
+                      <div
                         key={t.id}
-                        type="button"
-                        onClick={() => setTrackId(t.id)}
-                        className={`text-left p-3 rounded-xl border transition-all ${
+                        className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                           selected
                             ? 'bg-white/15 border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.25)]'
                             : 'bg-white/5 border-white/10 hover:bg-white/10'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-white">{t.title}</span>
-                          <span
-                            className="px-2 py-0.5 rounded-full text-[10px] font-black text-slate-950"
-                            style={{ backgroundColor: t.accentHex }}
-                          >
-                            {t.bpm} BPM
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-300 mt-0.5">
-                          {t.vibe} · {t.difficultyLabel}
-                        </div>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setTrackId(t.id)}
+                          className="text-left min-w-0 flex-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold text-white truncate">{t.title}</span>
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[10px] font-black text-slate-950 shrink-0"
+                              style={{ backgroundColor: t.accentHex }}
+                            >
+                              {t.bpm} BPM
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-300 mt-0.5 truncate">
+                            {t.vibe} · {t.difficultyLabel}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTrackPreview(t)}
+                          aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
+                          className={`p-1.5 rounded-lg shrink-0 transition-colors ${
+                            isPreviewing
+                              ? 'bg-cyan-300 text-slate-950'
+                              : 'bg-white/10 hover:bg-white/20 text-white'
+                          }`}
+                        >
+                          {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -1180,31 +1488,54 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-slate-300">
-                  Tốc độ ô nhịp (thời gian gõ mỗi từ)
-                </label>
-                <div className="flex rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
-                  {(
-                    [
-                      { id: 'relaxed', label: 'Chậm rãi (+1 ô nhịp)' },
-                      { id: 'normal', label: 'Vừa phải (Mặc định)' },
-                      { id: 'fast', label: 'Nhanh (Thử thách)' },
-                    ] as const
-                  ).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setPaceMode(p.id)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors ${
-                        paceMode === p.id
-                          ? 'bg-emerald-400 text-slate-950'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-slate-300">
+                    Tốc độ nhảy &amp; nhạc nền (khác biệt rõ rệt cả âm thanh lẫn 3D)
+                  </label>
+                  <span className="text-[11px] font-extrabold text-emerald-300 tabular-nums">
+                    {effectiveBpm} BPM · Điểm x{speedProfile.scoreMultiplier}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
+                  {(['relaxed', 'normal', 'fast', 'crazy'] as const).map((pid) => {
+                    const prof = AUDITION_SPEED_PROFILES[pid];
+                    const active = paceMode === pid;
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        onClick={() => setPaceMode(pid)}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all text-center ${
+                          active
+                            ? pid === 'crazy'
+                              ? 'bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(244,63,94,0.45)]'
+                              : pid === 'fast'
+                                ? 'bg-cyan-400 text-slate-950'
+                                : 'bg-emerald-400 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <div>{prof.label.split(' · ')[0]} · {prof.shortLabel}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-300">
+                  <span>{speedProfile.orbHint}</span>
+                  <button
+                    type="button"
+                    onClick={() => setProgressiveEnabled((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg border font-bold transition-colors ${
+                      progressiveEnabled
+                        ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
+                        : 'bg-white/5 border-white/15 text-slate-300'
+                    }`}
+                  >
+                    {progressiveEnabled
+                      ? '⚡ Tăng dần từ 1 chữ → Full từ (BẬT)'
+                      : 'Gõ cả từ ngay từ lượt 1'}
+                  </button>
                 </div>
               </div>
             </div>

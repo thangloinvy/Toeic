@@ -891,6 +891,22 @@ export interface VocabGameSessionRecord {
   played_at: string;
 }
 
+export interface AuditionSongRecord {
+  id: string;
+  teacher_id?: string;
+  title: string;
+  artist: string;
+  vibe: string;
+  audio_url: string;
+  storage_path?: string | null;
+  bpm: number;
+  accent_hex: string;
+  secondary_hex: string;
+  target_student_ids?: string[];
+  is_active?: boolean;
+  created_at: string;
+}
+
 export interface StudentHubAssignmentItem {
   id: string;
   code: string;
@@ -1066,6 +1082,7 @@ export interface WorkspaceSnapshot {
   vocabCards: VocabCardRecord[];
   vocabLibrary?: VocabLibraryRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];
+  auditionSongs?: AuditionSongRecord[];
   readingBooks?: ReadingBookRecord[];
   readingSections?: ReadingSectionRecord[];
   readingActivities?: ReadingActivityRecord[];

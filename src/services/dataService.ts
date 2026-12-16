@@ -13,6 +13,7 @@ export {
 } from './domains/sharedRpcHelpers';
 
 import { analyticsDomain } from './domains/analyticsDomain';
+import { auditionSongsDomain } from './domains/auditionSongsDomain';
 import { errorBankDomain } from './domains/errorBankDomain';
 import { examDomain } from './domains/examDomain';
 import { questionMaintenanceDomain } from './domains/questionMaintenanceDomain';
@@ -28,6 +29,7 @@ export const dataService = {
   ...errorBankDomain,
   ...vocabSrsDomain,
   ...vocabLibraryDomain,
+  ...auditionSongsDomain,
   ...readingDomain,
   ...analyticsDomain,
 };

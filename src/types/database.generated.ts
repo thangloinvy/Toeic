@@ -17,6 +17,18 @@ export type Database = {
                     "approved_at"?: string,"note"?: string,"teacher_id"?: string
                   }
                   Relationships: []
+                },"audition_songs": {
+                  Row: {
+                    "accent_hex": string,"artist": string,"audio_url": string,"bpm": number,"created_at": string,"id": string,"is_active": boolean,"secondary_hex": string,"storage_path": string | null,"target_student_ids": string[],"teacher_id": string,"title": string,"updated_at": string,"vibe": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"id"?: string,"is_active"?: boolean,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id": string,"title": string,"updated_at"?: string,"vibe"?: string
+                  }
+                  Update: {
+                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"id"?: string,"is_active"?: boolean,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id"?: string,"title"?: string,"updated_at"?: string,"vibe"?: string
+                  }
+                  Relationships: []
                 },"student_daily_sessions": {
                   Row: {
                     "budget_minutes": number,"completed_today_total": number,"date_key": string,"finished_at": string | null,"id": string,"is_all_clear": boolean,"payload": NonNullable<Json>,"remaining_today_total": number,"started_at": string | null,"streak_days": number,"student_id": string,"teacher_id": string,"updated_at": string
@@ -1063,6 +1075,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"get_student_audition_songs":
+{ Args: { "p_pin"?: string }; Returns: Json
+                           },
 "get_student_listening_redo_detail":
 { Args: { "p_redo_task_id": string,"p_student_id": string }; Returns: Json
                            },

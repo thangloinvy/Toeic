@@ -339,6 +339,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
           <VocabAuditionGame
             poolCards={poolCards}
             allCards={effectiveCards}
+            pin={pin}
             soundEnabled={soundEnabled}
             bestScore={personalBests.audition?.bestScore ?? null}
             studentName={studentName}

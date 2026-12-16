@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Inbox,
   KeyRound,
+  Music2,
   Pause,
   Play,
   Plus,
@@ -81,8 +82,13 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { BulkImportVocabModal } from './BulkImportVocabModal';
 import { StudentSelfStudyReport } from './StudentSelfStudyReport';
+import { TeacherAuditionSongsPanel } from './TeacherAuditionSongsPanel';
 
-type VocabSubTab = 'student_cards' | 'pending_requests' | 'master_library';
+type VocabSubTab =
+  | 'student_cards'
+  | 'pending_requests'
+  | 'master_library'
+  | 'audition_songs';
 
 interface PendingDraftEdit {
   word: string;
@@ -1213,6 +1219,19 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               {vocabLibrary.length}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('audition_songs')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+              subTab === 'audition_songs'
+                ? 'bg-pink-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Music2 className="w-4 h-4" />
+            <span>Nhạc sàn Audition 3D</span>
+          </button>
         </div>
 
         {students.length > 1 && subTab === 'student_cards' ? (
@@ -2071,6 +2090,17 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             </>
           )}
         </div>
+      ) : null}
+
+      {/* =====================================================================
+          SUB-TAB 4: NHẠC SÀN AUDITION 3D DO GIÁO VIÊN GỬI
+         ===================================================================== */}
+      {subTab === 'audition_songs' ? (
+        <TeacherAuditionSongsPanel
+          teacherId={teacherId}
+          students={students}
+          onNotify={onNotify}
+        />
       ) : null}
 
       {/* =====================================================================

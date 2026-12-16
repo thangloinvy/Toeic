@@ -33,6 +33,7 @@ import {
 import {
   AddStudentScoreCheckpointInput,
   AnswerOption,
+  AuditionSongRecord,
   AssignmentRecord,
   AutoTagAnalysisSubmitItem,
   DEFAULT_ENABLED_MODES,
@@ -465,6 +466,9 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       vocabGameSessions: Array.isArray(parsed.vocabGameSessions)
         ? parsed.vocabGameSessions
         : structuredClone(INITIAL_DEMO_SNAPSHOT.vocabGameSessions ?? []),
+      auditionSongs: Array.isArray(parsed.auditionSongs)
+        ? parsed.auditionSongs
+        : [],
       readingBooks:
         Array.isArray(parsed.readingBooks) && parsed.readingBooks.length > 0
           ? parsed.readingBooks
@@ -1205,6 +1209,7 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
     errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
     vocabCards: Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
     vocabGameSessions: Array.isArray(parsed.vocabGameSessions) ? parsed.vocabGameSessions : [],
+    auditionSongs: Array.isArray(parsed.auditionSongs) ? parsed.auditionSongs : [],
     readingBooks: Array.isArray(parsed.readingBooks) ? parsed.readingBooks : [],
     readingSections: Array.isArray(parsed.readingSections) ? parsed.readingSections : [],
     readingActivities: Array.isArray(parsed.readingActivities) ? parsed.readingActivities : [],
@@ -1442,6 +1447,69 @@ export function demoSaveVocabGameSession(params: {
   snap.vocabGameSessions = [record, ...(snap.vocabGameSessions ?? [])];
   saveDemoSnapshot(snap);
   return record;
+}
+
+export function demoListTeacherAuditionSongs(): AuditionSongRecord[] {
+  const snap = loadDemoSnapshot();
+  return [...(snap.auditionSongs ?? [])].sort((a, b) =>
+    (b.created_at || '').localeCompare(a.created_at || '')
+  );
+}
+
+export function demoUpsertAuditionSong(
+  song: Omit<AuditionSongRecord, 'id' | 'created_at' | 'teacher_id'> & { id?: string }
+): AuditionSongRecord {
+  const snap = loadDemoSnapshot();
+  const list = [...(snap.auditionSongs ?? [])];
+  const nowIso = new Date().toISOString();
+  if (song.id) {
+    let updated: AuditionSongRecord | null = null;
+    snap.auditionSongs = list.map((item) => {
+      if (item.id === song.id) {
+        updated = { ...item, ...song };
+        return updated;
+      }
+      return item;
+    });
+    if (updated) {
+      saveDemoSnapshot(snap);
+      return updated;
+    }
+  }
+  const created: AuditionSongRecord = {
+    ...song,
+    id: makeId('audsong'),
+    teacher_id: DEMO_TEACHER_ACCOUNT.id,
+    created_at: nowIso,
+  };
+  snap.auditionSongs = [created, ...list];
+  saveDemoSnapshot(snap);
+  return created;
+}
+
+export function demoDeleteAuditionSong(songId: string): void {
+  const snap = loadDemoSnapshot();
+  snap.auditionSongs = (snap.auditionSongs ?? []).filter((s) => s.id !== songId);
+  saveDemoSnapshot(snap);
+}
+
+export function demoListStudentAuditionSongs(pin?: string | null): AuditionSongRecord[] {
+  const snap = loadDemoSnapshot();
+  const cleanPin = String(pin ?? '').trim().toUpperCase();
+  if (isDemoUnlockPin(cleanPin)) {
+    ensureDemoPin5678Student(snap);
+  }
+  const student = cleanPin
+    ? snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin)
+    : null;
+  return (snap.auditionSongs ?? [])
+    .filter((s) => {
+      if (s.is_active === false) return false;
+      const targets = s.target_student_ids ?? [];
+      if (targets.length === 0) return true;
+      return student ? targets.includes(student.id) : true;
+    })
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
 }
 
 export function demoGetStudentVocabDeck(
