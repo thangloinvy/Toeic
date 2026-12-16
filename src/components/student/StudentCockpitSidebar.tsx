@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -8,9 +8,15 @@ import {
 import type { LucianBentoMiniBar, LucianTimelineItem } from '../ui/lucian';
 import type { StudentProgressCohort } from '../../utils/studentProgressPeriods';
 import type { StudentTrackId } from '../../types';
+import { momentumService, type StudentDailySessionCloudHistory } from '../../services/modules/momentumService';
+import { loadDailySessionProgress } from '../../utils/dailySessionPlanner';
+import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
+import { Badge } from '../ui/badge';
+import { SpotlightCard, StudyStreakCard, type StudyStreakDayBar } from '../ui/magic';
 import { StudentProgressPeriods } from './StudentProgressPeriods';
 
 interface StudentCockpitSidebarProps {
+  studentId?: string;
   progressCohort: StudentProgressCohort | null;
   today: string;
   activeTracks?: readonly StudentTrackId[];
@@ -18,9 +24,18 @@ interface StudentCockpitSidebarProps {
   feedbackItems: readonly LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
   collapsedAutoGradedItems?: readonly LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
   unreadFeedbackCount?: number;
+  streakDays?: number;
+  completedToday?: number;
+  totalToday?: number;
+  completedTasksCount?: number;
+  totalTasksCount?: number;
+  onStartDailyPractice?: () => void;
 }
 
+const VI_WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
+
 export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
+  studentId,
   progressCohort,
   today,
   activeTracks,
@@ -28,30 +43,115 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
   feedbackItems,
   collapsedAutoGradedItems = [],
   unreadFeedbackCount = 0,
+  streakDays,
+  completedToday = 0,
+  totalToday = 0,
+  completedTasksCount = 0,
+  totalTasksCount = 0,
+  onStartDailyPractice,
 }) => {
   const [showAllFeedback, setShowAllFeedback] = useState(false);
   const [showCollapsedAuto, setShowCollapsedAuto] = useState(false);
+  const [cloudStreak, setCloudStreak] = useState<number>(0);
+  const [cloudSessions, setCloudSessions] = useState<StudentDailySessionCloudHistory['sessions']>([]);
+
+  useEffect(() => {
+    if (!studentId) return;
+    let active = true;
+    void momentumService
+      .getStudentDailySessionHistory(studentId, 7)
+      .then((res) => {
+        if (!active) return;
+        setCloudStreak(res.streak_days);
+        setCloudSessions(res.sessions);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [studentId, today]);
+
+  const { weeklyBars, effectiveStreak } = useMemo(() => {
+    const baseMs = Date.parse(`${today}T12:00:00+07:00`);
+    const safeBaseMs = Number.isNaN(baseMs) ? Date.now() : baseMs;
+    const cloudByDay = new Map(cloudSessions.map((s) => [s.date_key, s]));
+    const bars: StudyStreakDayBar[] = [];
+    let localActiveCount = 0;
+
+    for (let i = 0; i < 7; i++) {
+      const dayMs = safeBaseMs - (6 - i) * 86400000;
+      const iso = new Date(dayMs).toISOString();
+      const dayKey = getAttemptDateKey(iso);
+      const cloudRec = cloudByDay.get(dayKey);
+      const localRec = studentId ? loadDailySessionProgress(studentId, dayKey) : null;
+      const localCount = localRec
+        ? localRec.completedVocabCardIds.length +
+          localRec.completedErrorIds.length +
+          localRec.completedStage2TaskIds.length +
+          localRec.completedStage3Ids.length
+        : 0;
+      const isToday = dayKey === today;
+      const dayVal = Math.max(
+        cloudRec?.completed_today_total ?? 0,
+        localCount,
+        isToday ? completedToday : 0
+      );
+      if (dayVal > 0 || cloudRec?.is_all_clear) {
+        localActiveCount += 1;
+      }
+      const weekday = new Date(`${dayKey}T12:00:00+07:00`).getDay();
+      bars.push({
+        label: VI_WEEKDAY_SHORT[weekday] ?? 'T?',
+        value: dayVal,
+        active: isToday,
+      });
+    }
+
+    return {
+      weeklyBars: bars,
+      effectiveStreak: Math.max(streakDays ?? 0, cloudStreak, localActiveCount),
+    };
+  }, [today, studentId, cloudSessions, cloudStreak, completedToday, streakDays]);
 
   const visibleFeedback = showAllFeedback
     ? feedbackItems.slice(0, 8)
     : feedbackItems.slice(0, 3);
 
+  const showStreakWidget =
+    totalTasksCount > 0 || totalToday > 0 || effectiveStreak > 0;
+
   return (
     <aside className="today-side" aria-label="Nhận xét và tiến độ">
+      {showStreakWidget ? (
+        <StudyStreakCard
+          streakDays={effectiveStreak}
+          completedToday={completedToday}
+          totalToday={totalToday}
+          completedTasksCount={completedTasksCount}
+          totalTasksCount={totalTasksCount}
+          weeklyBars={weeklyBars}
+          onStartPractice={onStartDailyPractice}
+        />
+      ) : null}
+
       {/* Card 1 (Top Priority): Concise Teacher Feedback Box with Real Quote */}
-      <div
+      <SpotlightCard
+        tone="indigo"
         data-testid="student-sidebar-feedback-box"
-        className="today-side-block space-y-2.5"
+        className="p-4 space-y-2.5"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="today-side-title flex items-center gap-2">
-            <MessageSquareText className="w-4 h-4 text-[var(--atelier-muted)] shrink-0" aria-hidden="true" />
+            <MessageSquareText className="w-4 h-4 text-indigo-600 shrink-0" aria-hidden="true" />
             <h2>Nhận xét từ thầy/cô</h2>
           </div>
           {unreadFeedbackCount > 0 ? (
-            <span className="text-xs font-semibold text-[var(--atelier-danger)] tabular-nums shrink-0">
+            <Badge
+              variant="destructive"
+              className="bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200 font-bold tabular-nums shrink-0"
+            >
               {unreadFeedbackCount} mới
-            </span>
+            </Badge>
           ) : null}
         </div>
 
@@ -163,7 +263,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
             ) : null}
           </div>
         )}
-      </div>
+      </SpotlightCard>
 
       <StudentProgressPeriods cohort={progressCohort} today={today} speedBars={speedBars} activeTracks={activeTracks} />
     </aside>

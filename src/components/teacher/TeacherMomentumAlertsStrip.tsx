@@ -6,11 +6,22 @@ import {
   momentumService,
   type StudentMomentumTelemetry,
 } from '../../services/modules/momentumService';
+import { Avatar, AvatarFallback } from '../ui/avatar';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { SpotlightCard } from '../ui/magic';
 
 interface TeacherMomentumAlertsStripProps {
   selectedClassId?: string;
   onSelectStudent?: (studentId: string) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+function getStudentInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'HS';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
 export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProps> = ({
@@ -55,11 +66,11 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
   return (
     <section
       aria-label="Cảnh báo giữ nhịp học tập"
-      className="atelier-panel p-3.5 sm:p-4 space-y-2.5 border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)]"
+      className="atelier-panel p-3.5 sm:p-4 space-y-3 border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
             <AlertTriangle className="w-4 h-4" />
           </span>
           <div className="min-w-0">
@@ -68,9 +79,9 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
                 Cảnh báo Giữ nhịp Học tập ({alerts.length} học viên cần nhắc)
               </h3>
               {criticalCount > 0 ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)]">
+                <Badge className="bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200 text-[11px] font-bold">
                   {criticalCount} ưu tiên gấp
-                </span>
+                </Badge>
               ) : null}
             </div>
             <p className="text-xs text-[var(--atelier-muted)]">
@@ -81,67 +92,91 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
 
         {alerts.length > 3 ? (
           <div className="flex items-center gap-1.5">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setExpanded((v) => !v)}
-              className="atelier-button px-2.5 py-1.5 text-xs inline-flex items-center gap-1"
+              className="h-8 rounded-xl bg-white border-[var(--atelier-rule)] text-xs font-semibold"
             >
               <span>{expanded ? 'Thu gọn' : `Xem tất cả (${alerts.length})`}</span>
               {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-        {visibleAlerts.map((alert) => (
-          <div
-            key={alert.studentId}
-            className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 flex flex-col justify-between gap-2"
-          >
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => onSelectStudent?.(alert.studentId)}
-                  className="text-sm font-bold text-[var(--atelier-ink)] hover:underline text-left truncate"
-                >
-                  {alert.studentName}
-                </button>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--atelier-muted)] shrink-0">
-                  <Flame className="w-3 h-3 text-amber-500" />
-                  {alert.telemetry.current_streak_days}d
-                </span>
-              </div>
-              <ul className="space-y-0.5 text-xs text-[var(--atelier-muted)]">
-                {alert.reasons.slice(0, 2).map((reason) => (
-                  <li key={reason} className="truncate">
-                    • {reason}
-                  </li>
-                ))}
-              </ul>
-            </div>
+        {visibleAlerts.map((alert) => {
+          const isCritical = alert.severity === 'critical';
+          return (
+            <SpotlightCard
+              key={alert.studentId}
+              tone={isCritical ? 'rose' : 'amber'}
+              className="rounded-xl bg-[var(--atelier-paper)] p-3 flex flex-col"
+            >
+              <div className="flex flex-col justify-between gap-2.5 h-full">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Avatar size="sm" className="border border-[var(--atelier-rule)] bg-white">
+                        <AvatarFallback
+                          className={
+                            isCritical
+                              ? 'bg-rose-50 text-rose-700 font-bold text-[10px]'
+                              : 'bg-amber-50 text-amber-800 font-bold text-[10px]'
+                          }
+                        >
+                          {getStudentInitials(alert.studentName)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <button
+                        type="button"
+                        onClick={() => onSelectStudent?.(alert.studentId)}
+                        className="text-sm font-bold text-[var(--atelier-ink)] hover:underline text-left truncate"
+                      >
+                        {alert.studentName}
+                      </button>
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className="bg-white border border-[var(--atelier-rule)] text-[11px] font-semibold text-[var(--atelier-muted)] tabular-nums shrink-0"
+                    >
+                      <Flame className="w-3 h-3 text-amber-500" />
+                      {alert.telemetry.current_streak_days}d
+                    </Badge>
+                  </div>
+                  <ul className="space-y-0.5 text-xs text-[var(--atelier-muted)]">
+                    {alert.reasons.slice(0, 2).map((reason) => (
+                      <li key={reason} className="truncate">
+                        • {reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--atelier-sky-soft)]">
-              <span className="text-[11px] text-[var(--atelier-muted)]">
-                14 ngày: {alert.telemetry.active_days_last_14d}/14 buổi
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const text = buildTeacherZaloNudgeMessage(alert);
-                  navigator.clipboard?.writeText(text).then(() => {
-                    onNotify?.(`Đã copy tin nhắn nhắc học cho ${alert.studentName}!`, 'success');
-                  });
-                }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--atelier-ink)] hover:underline"
-              >
-                <Copy className="w-3 h-3" />
-                <span>Copy nhắc Zalo</span>
-              </button>
-            </div>
-          </div>
-        ))}
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--atelier-rule)]/70">
+                  <span className="text-[11px] text-[var(--atelier-muted)] tabular-nums">
+                    14 ngày: {alert.telemetry.active_days_last_14d}/14 buổi
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = buildTeacherZaloNudgeMessage(alert);
+                      navigator.clipboard?.writeText(text).then(() => {
+                        onNotify?.(`Đã copy tin nhắn nhắc học cho ${alert.studentName}!`, 'success');
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-[var(--atelier-rule)] px-2 py-1 text-[11px] font-semibold text-[var(--atelier-ink)] hover:bg-[var(--atelier-inset)] transition-colors"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copy nhắc Zalo</span>
+                  </button>
+                </div>
+              </div>
+            </SpotlightCard>
+          );
+        })}
       </div>
     </section>
   );

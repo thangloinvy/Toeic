@@ -1,6 +1,6 @@
 import { ScoreSignal } from '../ui/ScoreSignal';
 import { useEffect, useState } from 'react';
-import { ArrowRight, GraduationCap, KeyRound } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, GraduationCap, KeyRound } from 'lucide-react';
 import { isLiveSupabaseMode, clearForceDemoMode, isForceDemoEnabled, isSupabaseConfigured } from '../../services/supabaseClient';
 import {
   getSavedStudentSessionSync,
@@ -8,6 +8,11 @@ import {
   type StoredStudentSession,
 } from '../../utils/studentSessionStorage';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { SplitAuthBackdrop } from '../ui/magic';
 import type { StudentHubProps } from './StudentHub';
 
 const Workspace = lazyWithRetry(() => import('./StudentHub').then(m => ({ default: m.StudentHub })), 'StudentHub');
@@ -90,6 +95,10 @@ interface SignInProps {
 
 export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput, setPinInput,
   savedSession, loginError, restoreError, loading, handleLogout, loginWithPin }: SignInProps) {
+    const [showPin, setShowPin] = useState(false);
+    const typedLength = pinInput.trim().length;
+    const slotCount = Math.max(4, Math.min(6, typedLength || 4));
+
     return (
       <div className="atelier-entry flex flex-col justify-between pb-5">
         <div className="atelier-entry-grid w-full">
@@ -128,30 +137,35 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 </div>
                 <p className="text-xs text-amber-900 leading-relaxed">{restoreError}</p>
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={() => void loginWithPin?.(savedSession?.pin ?? '', true)}
-                    className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
                   >
                     Thử tải lại dữ liệu
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="outline"
                     onClick={handleLogout}
-                    className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-amber-950 text-xs font-semibold"
+                    className="border-amber-300 bg-white text-amber-950 hover:bg-amber-50 text-xs font-semibold"
                   >
                     Đăng xuất tài khoản khác
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
               <>
-                <div>
-                  <p className="atelier-kicker mb-2">Cổng Học sinh</p>
+                <div className="space-y-1.5">
+                  <Badge variant="secondary" className="bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] font-bold uppercase tracking-wider text-[10px]">
+                    Cổng Học sinh
+                  </Badge>
                   <h1 className="atelier-display">
                     Đăng nhập bằng Mã PIN
                   </h1>
-                  <p className="text-sm text-[var(--atelier-muted)] mt-2 leading-relaxed">
+                  <p className="text-sm text-[var(--atelier-muted)] leading-relaxed">
                     Nhập mã PIN do giáo viên cấp. Đăng xuất sau khi học nếu em dùng máy chung.
                   </p>
                 </div>
@@ -162,19 +176,19 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                   </div>
                 ) : null}
 
-                <div>
-                  <label
+                <div className="space-y-2">
+                  <Label
                     htmlFor="student-hub-pin"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                    className="text-xs font-bold text-slate-700"
                   >
                     Mã PIN học sinh
-                  </label>
+                  </Label>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <Input
                       id="student-hub-pin"
                       name="pin"
-                      type="password"
+                      type={showPin ? 'text' : 'password'}
                       inputMode="numeric"
                       autoComplete="current-password"
                       enterKeyHint="done"
@@ -185,12 +199,40 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                       aria-invalid={Boolean(loginError)}
                       autoFocus
                       required
-                      className="atelier-field w-full pl-10 pr-4 py-2 text-lg tabular-nums tracking-[0.28em]"
+                      className="atelier-field h-12 w-full bg-white pl-10 pr-11 text-lg tabular-nums tracking-[0.28em]"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPin((v) => !v)}
+                      aria-label={showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-[var(--atelier-inset)] hover:text-slate-900 transition-colors"
+                    >
+                      {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+
+                  {/* 21st.dev Split Field progress visual */}
+                  <div className="grid grid-flow-col auto-cols-fr gap-1.5 pt-0.5" aria-hidden="true">
+                    {Array.from({ length: slotCount }, (_, idx) => {
+                      const filled = idx < typedLength;
+                      const isCurrent = idx === typedLength;
+                      return (
+                        <div
+                          key={idx}
+                          className={`h-1.5 rounded-full transition-all duration-200 motion-reduce:transition-none ${
+                            filled
+                              ? 'bg-indigo-600'
+                              : isCurrent
+                                ? 'bg-indigo-200'
+                                : 'bg-[var(--atelier-inset)]'
+                          }`}
+                        />
+                      );
+                    })}
                   </div>
 
                   {!isLiveSupabaseMode() ? (
-                    <div className="mt-2 space-y-2">
+                    <div className="mt-2 space-y-2 pt-1">
                       {isForceDemoEnabled() && isSupabaseConfigured() ? (
                         <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
                           <span className="text-[11px] font-medium text-amber-900">
@@ -209,43 +251,58 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                           </button>
                         </div>
                       ) : null}
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-slate-500">
-                          Mã PIN Demo (Minh Khôi): <b>4601</b>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-3 py-2">
+                        <span className="text-[11px] text-[var(--atelier-muted)]">
+                          PIN Demo nhanh:
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setPinInput('4601')}
-                          className="text-[11px] font-bold text-indigo-600 hover:underline"
-                        >
-                          Điền nhanh 4601
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setPinInput('4601')}
+                            className="bg-white border-[var(--atelier-rule)] text-indigo-700 hover:bg-[var(--atelier-action-soft)] font-bold"
+                          >
+                            4601 · Minh Khôi
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setPinInput('5678')}
+                            className="bg-white border-[var(--atelier-rule)] text-emerald-700 hover:bg-emerald-50 font-bold"
+                          >
+                            5678 · Test Arcade
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   ) : null}
                 </div>
 
-                <button
+                <Button
                   type="submit"
                   disabled={loading || !pinInput.trim()}
                   aria-busy={loading}
-                  data-variant="primary"
-                  className="atelier-button w-full py-2 text-sm inline-flex items-center justify-center gap-2"
+                  className="atelier-button w-full h-11 text-sm font-semibold bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white"
                 >
                   <span>{loading ? 'Đang đăng nhập...' : 'Vào Cổng Học sinh'}</span>
                   <ArrowRight className="w-4 h-4" />
-                </button>
+                </Button>
               </>
             )}
           </form>
-          <aside className="atelier-masthead hidden md:flex flex-col justify-center gap-4 sm:p-6 lg:p-8">
-            <div>
-              <span className="atelier-entry-index">Fluency Coach</span>
-              <h2 className="atelier-display mt-2">Từng bài, từng bước.</h2>
-              <p className="mt-3 max-w-xs text-sm leading-relaxed">Khi vào lớp, mục Hôm nay sẽ chỉ cho em việc nên làm trước.</p>
+
+          <SplitAuthBackdrop
+            kicker="Fluency Coach"
+            headline="Từng bài, từng bước."
+            description="Khi vào lớp, mục Hôm nay sẽ chỉ cho em việc nên làm trước."
+            highlights={['Bài tập 1-1', 'Flashcard FSRS', 'Vocab Arcade 3D']}
+          >
+            <div className="atelier-signal--entry">
+              <ScoreSignal />
             </div>
-            <div className="atelier-signal--entry"><ScoreSignal /></div>
-          </aside>
+          </SplitAuthBackdrop>
         </div>
 
         <div className="text-center text-xs text-[var(--atelier-muted)] pt-5">

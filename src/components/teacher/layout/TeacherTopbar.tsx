@@ -444,8 +444,9 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('vocab')}
-              className="hidden 2xl:inline-flex items-center gap-1 h-8 px-2.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold whitespace-nowrap"
+              className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-amber-50 hover:bg-amber-100/90 border border-amber-200 text-amber-800 text-xs font-bold whitespace-nowrap shadow-2xs transition-colors"
             >
+              <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
               <span>Từ đề xuất · {pendingVocabCount}</span>
             </button>
           ) : null}
@@ -455,12 +456,12 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             type="button"
             onClick={onOpenCommandPalette}
             aria-label="Tìm nhanh"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 md:h-9 md:min-h-9 md:min-w-0 px-2.5 rounded-lg bg-[var(--ux-page)] border border-[var(--ux-border)] text-xs text-[var(--ux-muted)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 md:h-9 md:min-h-9 md:min-w-0 px-3 rounded-xl bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-xs text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)] hover:bg-[var(--atelier-inset)] hover:border-[var(--atelier-control)] shadow-2xs transition-all"
             title="Tìm nhanh học sinh, phòng học liệu & lệnh (⌘K / Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5" />
             <span className="hidden min-[1210px]:inline font-medium">Tìm nhanh</span>
-            <kbd className="hidden min-[1320px]:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
+            <kbd className="hidden min-[1320px]:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[var(--atelier-muted)] bg-white border border-[var(--atelier-rule)] rounded-md shadow-2xs">
               ⌘K
             </kbd>
           </button>

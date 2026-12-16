@@ -1,8 +1,9 @@
-import { ArrowRight, RotateCcw } from 'lucide-react';
+import { ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
 import type { recommendTask, StudyBudget } from '../../utils/coaching';
 import type { DailyGuidedSessionPlan } from '../../utils/dailySessionPlanner';
 import type { UnifiedStudentTask } from '../../utils/studentUnifiedTasks';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
+import { Progress } from '../ui/progress';
 
 interface Props {
   plan: DailyGuidedSessionPlan;
@@ -37,6 +38,7 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
   } : fallbackPractice;
   const done = plan.completedTodayTotal;
   const total = done + plan.remainingTodayTotal;
+  const reviewPct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const heroReadingCover =
     task?.kind === 'reading' ? task.readingProgress : undefined;
   const displayReview = !ready || canReview || Boolean(task && !plan.persisted.selection) ||
@@ -58,9 +60,16 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
         ) : null}
         <div>
           <div className="today-masthead-kicker">
-            <h2>Việc tiếp theo</h2>
-            {primary && <span>{resume ? 'Đang làm dở' : task?.status === 'needs_redo' ? 'Cần sửa lại'
-              : heroReadingCover?.level ? heroReadingCover.level : task ? 'Bài tập' : 'Luyện tập'}</span>}
+            <h2 className="inline-flex items-center gap-1.5">
+              <Sparkles className="size-3.5 text-indigo-300" aria-hidden="true" />
+              <span>Việc tiếp theo</span>
+            </h2>
+            {primary && (
+              <span className="!text-indigo-100 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold">
+                {resume ? 'Đang làm dở' : task?.status === 'needs_redo' ? 'Cần sửa lại'
+                  : heroReadingCover?.level ? heroReadingCover.level : task ? 'Bài tập' : 'Luyện tập'}
+              </span>
+            )}
           </div>
           {primary ? (
             <>
@@ -81,7 +90,7 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
         </div>
         {primary && (
           <button type="button" data-testid="recommended-task" onClick={primary.onOpen}
-            data-variant="accent" className="atelier-button today-main-action">
+            data-variant="accent" className="atelier-button today-main-action relative z-10 shadow-lg shadow-indigo-950/25">
             {primary.label}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </button>
         )}
@@ -102,9 +111,16 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
             <button type="button" className="min-h-11 text-[var(--atelier-caution)] underline" onClick={onRefresh}>Chưa tải đủ dữ liệu ôn tập · Thử lại</button>}</div> :
             canReview ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 basis-40">
-                  <div className="text-sm font-semibold">Tiến độ ôn tập · {done}/{total} mục</div>
-                  <progress className="atelier-progress h-1.5 w-full" aria-label="Tiến độ ôn tập" max={Math.max(1, total)} value={done} />
+                <div className="min-w-0 flex-1 basis-40 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-[var(--atelier-ink)]">
+                    <span>Tiến độ ôn tập · {done}/{total} mục</span>
+                    <span className="tabular-nums text-[var(--atelier-accent)] font-bold">{reviewPct}%</span>
+                  </div>
+                  <Progress
+                    value={reviewPct}
+                    aria-label="Tiến độ ôn tập"
+                    className="h-2 bg-[var(--atelier-inset)] [&_[data-slot=progress-indicator]]:bg-[var(--atelier-success)]"
+                  />
                 </div>
                 {task && <button type="button" data-testid="start-daily-guided-session-btn" onClick={onStartSession}
                   className="today-text-action">

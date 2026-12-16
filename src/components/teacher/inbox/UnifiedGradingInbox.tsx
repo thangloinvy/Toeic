@@ -79,6 +79,8 @@ import { AnalyzedAnswerRow } from '../../../utils/reporting';
 import { formatDateVi } from '../../../utils/srs';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { Modal } from '../../ui/Modal';
+import { Badge } from '../../ui/badge';
+import { SpotlightCard } from '../../ui/magic';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../../vocab/QuickAddVocabModal';
 import { SubmissionReportView } from '../SubmissionReportView';
 import { TeacherReadingGradingModal } from '../reading/TeacherReadingGradingModal';
@@ -1877,58 +1879,71 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               ) : null}
             </div>
             {inboxSurface === 'priority' ? (
-              <div data-testid="teacher-priority-hero"
-                className="mt-3 grid min-w-0 items-center gap-4 rounded-2xl bg-[var(--atelier-ink)] px-4 py-4 text-white sm:px-7 sm:py-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] xl:gap-7">
-                <div className="min-w-0">
-                  <p className="atelier-kicker !text-[var(--atelier-on-dark-muted)]">Bài ưu tiên</p>
-                  {countsReady && nextPriorityItem ? (
-                    <>
-                      <h2 className="atelier-display mt-1 !text-white !text-[clamp(1.375rem,3vw,2.5rem)]">{nextPriorityItem.title}</h2>
-                      <p className="mt-1 break-words text-sm text-[var(--atelier-on-dark-muted)]">
-                        Học viên: {nextPriorityItem.studentName}{nextPriorityItem.isTestStudent || nextPriorityItem.isDemoStudent ? ' (Test)' : ''}
-                        {' · '}{queueSkill(nextPriorityItem)}
-                        {nextPriorityItem.readingAudit?.ungradedOpenCount ? ` · ${nextPriorityItem.readingAudit.ungradedOpenCount} phần tự luận còn lại` : ''}
-                      </p>
-                      <button type="button" data-testid="inbox-next-priority" data-variant="accent"
-                        className="atelier-button mt-3 inline-flex w-full items-center justify-between gap-2 px-4 text-sm focus-visible:outline-white sm:w-auto"
-                        onClick={() => openPriorityItem(nextPriorityItem)}>
-                        {nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm bài tiếp theo' : 'Kiểm tra bài tiếp theo'}
-                        <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-                      </button>
-                    </>
-                  ) : (
-                    <div className="mt-1" role={!countsReady ? 'status' : undefined}>
-                      <p className="text-sm font-semibold">
-                        {queueFailed ? 'Chưa tải được hộp thư.' : !countsReady ? 'Đang cập nhật bài nộp…'
-                          : pendingCount > 0 ? 'Trang này không có bài cần xử lý.' : 'Không có bài cần xử lý trong phạm vi này.'}
-                      </p>
-                      {countsReady && pendingCount > 0 ? (
-                        <button type="button" data-variant="inverse" className="atelier-button mt-2 px-3 text-sm"
-                          onClick={() => { setStatusTab('needs_action'); setInboxPage(1); }}>Xem bài đang chờ</button>
+              <SpotlightCard
+                surface="dark"
+                tone="indigo"
+                data-testid="teacher-priority-hero"
+                className="mt-3 px-4 py-4 sm:px-7 sm:py-6"
+              >
+                <div className="grid min-w-0 items-center gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] xl:gap-7">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="atelier-kicker !text-indigo-200">Bài ưu tiên</p>
+                      {countsReady && nextPriorityItem ? (
+                        <Badge className="bg-white/12 text-indigo-100 border border-white/15 text-[10px] font-bold">
+                          {queueSkill(nextPriorityItem)}
+                        </Badge>
                       ) : null}
                     </div>
-                  )}
+                    {countsReady && nextPriorityItem ? (
+                      <>
+                        <h2 className="atelier-display mt-1.5 !text-white !text-[clamp(1.375rem,3vw,2.5rem)]">{nextPriorityItem.title}</h2>
+                        <p className="mt-1.5 break-words text-sm text-[var(--atelier-on-dark-muted)]">
+                          Học viên: {nextPriorityItem.studentName}{nextPriorityItem.isTestStudent || nextPriorityItem.isDemoStudent ? ' (Test)' : ''}
+                          {' · '}{queueSkill(nextPriorityItem)}
+                          {nextPriorityItem.readingAudit?.ungradedOpenCount ? ` · ${nextPriorityItem.readingAudit.ungradedOpenCount} phần tự luận còn lại` : ''}
+                        </p>
+                        <button type="button" data-testid="inbox-next-priority" data-variant="accent"
+                          className="atelier-button mt-3.5 inline-flex w-full items-center justify-between gap-2 px-4 text-sm shadow-lg shadow-indigo-950/25 focus-visible:outline-white sm:w-auto"
+                          onClick={() => openPriorityItem(nextPriorityItem)}>
+                          {nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm bài tiếp theo' : 'Kiểm tra bài tiếp theo'}
+                          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        </button>
+                      </>
+                    ) : (
+                      <div className="mt-1" role={!countsReady ? 'status' : undefined}>
+                        <p className="text-sm font-semibold">
+                          {queueFailed ? 'Chưa tải được hộp thư.' : !countsReady ? 'Đang cập nhật bài nộp…'
+                            : pendingCount > 0 ? 'Trang này không có bài cần xử lý.' : 'Không có bài cần xử lý trong phạm vi này.'}
+                        </p>
+                        {countsReady && pendingCount > 0 ? (
+                          <button type="button" data-variant="inverse" className="atelier-button mt-2 px-3 text-sm"
+                            onClick={() => { setStatusTab('needs_action'); setInboxPage(1); }}>Xem bài đang chờ</button>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                  {countsReady && nextPriorityItem ? (
+                    <ol aria-label="Tiến trình chấm bài"
+                      className="hidden grid-cols-3 gap-2 border-white/15 py-4 text-center text-xs text-[var(--atelier-on-dark-muted)] sm:grid xl:border-l xl:pl-6">
+                      <li className="relative flex min-w-0 flex-col items-center gap-2">
+                        <span className="absolute left-1/2 top-4 h-px w-[calc(100%+0.5rem)] bg-indigo-400/70" aria-hidden="true" />
+                        <span className="z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-indigo-500 text-white shadow-sm ring-2 ring-indigo-300/35"><Check aria-hidden="true" className="h-4 w-4" /></span>
+                        <span className="font-medium text-indigo-100">Đã nộp</span>
+                      </li>
+                      <li aria-current="step" className="relative flex min-w-0 flex-col items-center gap-2 font-bold text-white">
+                        <span className="absolute left-1/2 top-4 h-px w-[calc(100%+0.5rem)] bg-white/30" aria-hidden="true" />
+                        <CircleDot aria-hidden="true" className="z-10 h-8 w-8 rounded-full bg-[#0F172A] text-indigo-300 ring-2 ring-indigo-400/60" />
+                        <span>{nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm tay' : 'Kiểm tra'}</span>
+                      </li>
+                      <li className="flex min-w-0 flex-col items-center gap-2">
+                        <Circle aria-hidden="true" className="h-8 w-8 rounded-full bg-[#0F172A]/70 text-white/50" />
+                        <span>{nextPriorityItem.skill === 'reading' ? 'Gửi phản hồi' : 'Hoàn tất'}</span>
+                      </li>
+                    </ol>
+                  ) : null}
                 </div>
-                {countsReady && nextPriorityItem ? (
-                  <ol aria-label="Tiến trình chấm bài"
-                    className="hidden grid-cols-3 gap-2 border-white/25 py-4 text-center text-xs text-[var(--atelier-on-dark-muted)] sm:grid xl:border-l xl:pl-6">
-                    <li className="relative flex min-w-0 flex-col items-center gap-2">
-                      <span className="absolute left-1/2 top-4 h-px w-[calc(100%+0.5rem)] bg-[var(--atelier-sky)]" aria-hidden="true" />
-                      <span className="atelier-marker z-10 h-8 w-8 !rounded-full !bg-[var(--atelier-sky)]"><Check aria-hidden="true" className="h-4 w-4" /></span>
-                      <span>Đã nộp</span>
-                    </li>
-                    <li aria-current="step" className="relative flex min-w-0 flex-col items-center gap-2 font-bold text-white">
-                      <span className="absolute left-1/2 top-4 h-px w-[calc(100%+0.5rem)] bg-white/40" aria-hidden="true" />
-                      <CircleDot aria-hidden="true" className="z-10 h-8 w-8 rounded-full bg-[var(--atelier-ink)] text-[var(--atelier-sky)]" />
-                      <span>{nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm tay' : 'Kiểm tra'}</span>
-                    </li>
-                    <li className="flex min-w-0 flex-col items-center gap-2">
-                      <Circle aria-hidden="true" className="h-8 w-8 rounded-full bg-[var(--atelier-ink)]" />
-                      <span>{nextPriorityItem.skill === 'reading' ? 'Gửi phản hồi' : 'Hoàn tất'}</span>
-                    </li>
-                  </ol>
-                ) : null}
-              </div>
+              </SpotlightCard>
             ) : null}
 
             <div className="mb-3">
@@ -1966,19 +1981,19 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               ) : null}
             </div>
             {inboxSurface === 'priority' ? (
-              <>
+              <div className="space-y-2.5 pt-1">
                 {countsReady ? (
-                  <ol className="divide-y divide-[var(--atelier-rule)] px-1" data-testid="teacher-queue-preview">
+                  <ol className="atelier-panel divide-y divide-[var(--atelier-rule)] overflow-hidden" data-testid="teacher-queue-preview">
                     {pagedInboxItems.filter(item => item.id !== nextPriorityItem?.id && isNeedsTeacherAction(item.reviewState)).slice(0, 3).map((item, index) => (
                       <li key={item.id}>
                         <button type="button" onClick={() => openPriorityItem(item)}
-                          className="flex min-h-11 w-full min-w-0 items-center gap-2 px-1 py-2 text-left text-sm hover:bg-[var(--atelier-action-soft)] sm:gap-3">
-                          <span aria-hidden="true" className="w-6 shrink-0 tabular-nums text-[var(--atelier-muted)]">{String(index + 1).padStart(2, '0')}</span>
+                          className="group flex min-h-12 w-full min-w-0 items-center gap-2.5 px-3.5 py-2.5 text-left text-sm hover:bg-[var(--atelier-paper)] transition-colors sm:gap-3">
+                          <span aria-hidden="true" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--atelier-inset)] text-[11px] font-bold tabular-nums text-[var(--atelier-muted)]">{String(index + 1).padStart(2, '0')}</span>
                           <span className="min-w-0 flex-1">
-                            <strong>{item.studentName}{item.isDemoStudent || item.isTestStudent ? ' (Test)' : ''}</strong>
+                            <strong className="text-[var(--atelier-ink)]">{item.studentName}{item.isDemoStudent || item.isTestStudent ? ' (Test)' : ''}</strong>
                             <span className="block break-words text-[var(--atelier-muted)] sm:inline"> <span className="hidden sm:inline">· </span>{item.title} · {queueStatus(item)}</span>
                           </span>
-                          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--atelier-muted)] transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" />
                         </button>
                       </li>
                     ))}
@@ -1992,7 +2007,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   }}>
                   Xem toàn bộ <ArrowRight aria-hidden="true" className="h-4 w-4" />
                 </button>
-              </>
+              </div>
             ) : null}
             {inboxSurface === 'queue' && countsReady && sortedTimes.length > 0 ? (
               <p className="px-1 text-xs text-[var(--atelier-muted)]">Phiên này: trung vị {medianSeconds} giây/bài · {sortedTimes.length} bài đã chấm.</p>

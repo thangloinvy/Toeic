@@ -17,6 +17,9 @@ import {
 } from '../../utils/studentGoalProfile';
 import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
 import { MultiTrackRoadmapSection } from '../MultiTrackRoadmapSection';
+import { Button } from '../ui/button';
+import { Progress } from '../ui/progress';
+import { SpotlightCard } from '../ui/magic';
 
 interface CompactJourneyBarProps {
   progressResult: ProgressCalculationResult | null;
@@ -156,9 +159,10 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
   const canExpand = Boolean(progressResult || (student && effectiveGoals.length > 0));
 
   return (
-    <section
+    <SpotlightCard
       data-testid="compact-journey-bar"
-      className="bg-white border border-[var(--atelier-rule)] rounded-2xl shadow-xs overflow-hidden"
+      tone="indigo"
+      className="overflow-hidden p-0"
     >
       <div className="px-4 sm:px-5 py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 min-h-[68px]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0 flex-1">
@@ -241,15 +245,17 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
         </div>
 
         {canExpand ? (
-          <button
+          <Button
             type="button"
+            variant={expanded ? 'default' : 'outline'}
+            size="sm"
             data-testid="compact-journey-toggle"
             onClick={() => setExpanded((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-semibold border transition-colors shrink-0 ${
+            className={
               expanded
-                ? 'bg-[var(--atelier-action)] text-white border-[var(--atelier-action)]'
-                : 'bg-[var(--atelier-paper)] hover:bg-[var(--atelier-inset)] text-slate-800 border-[var(--atelier-rule)]'
-            }`}
+                ? 'h-9 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs font-semibold shrink-0'
+                : 'h-9 rounded-xl bg-[var(--atelier-paper)] hover:bg-[var(--atelier-inset)] text-slate-800 border-[var(--atelier-rule)] text-xs font-semibold shrink-0'
+            }
           >
             <MapIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{expanded ? 'Thu gọn lộ trình' : 'Xem bản đồ lộ trình'}</span>
@@ -258,17 +264,16 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
             ) : (
               <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             )}
-          </button>
+          </Button>
         ) : null}
       </div>
 
       {/* Slim bottom progress hairline */}
-      <div className="h-1 w-full bg-[var(--atelier-inset)]">
-        <div
-          className="h-full bg-[var(--atelier-accent)] transition-all duration-500"
-          style={{ width: `${progressBarPct}%` }}
-        />
-      </div>
+      <Progress
+        value={progressBarPct}
+        aria-label="Tiến độ lộ trình mục tiêu"
+        className="h-1 rounded-none bg-[var(--atelier-inset)] [&_[data-slot=progress-indicator]]:bg-[var(--atelier-accent)]"
+      />
 
       {expanded && canExpand ? (
         <div className="p-4 sm:p-5 bg-[var(--atelier-paper)] border-t border-[var(--atelier-rule)]">
@@ -295,6 +300,6 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
           ) : null}
         </div>
       ) : null}
-    </section>
+    </SpotlightCard>
   );
 };

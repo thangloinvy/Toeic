@@ -137,6 +137,7 @@ import { WorkspacePanelSkeleton } from '../ui/Skeleton';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { StudentErrorBoundary } from './StudentErrorBoundary';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
+import { Badge } from '../ui/badge';
 import './studentToday.css';
 
 const StudentVocabPortal = lazyWithRetry(
@@ -2938,8 +2939,30 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 <div className="today-task-meta">
                                   <span>{examType?.fullLabel ?? kind.label}</span>
                                   {reading?.level && <span>{reading.level}</span>}
-                                  {status && <span data-tone={task.status === 'needs_redo' ? 'attention' : undefined}>{status}</span>}
-                                  {unread && <span data-tone="attention">Nhận xét mới</span>}
+                                  {status && (
+                                    <Badge
+                                      variant="secondary"
+                                      data-tone={task.status === 'needs_redo' ? 'attention' : undefined}
+                                      className={
+                                        task.status === 'needs_redo'
+                                          ? 'h-5 px-2 text-[10px] font-bold bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200'
+                                          : task.status === 'completed'
+                                            ? 'h-5 px-2 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                            : 'h-5 px-2 text-[10px] font-bold bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] border border-indigo-200/70'
+                                      }
+                                    >
+                                      {status}
+                                    </Badge>
+                                  )}
+                                  {unread && (
+                                    <Badge
+                                      variant="destructive"
+                                      data-tone="attention"
+                                      className="h-5 px-2 text-[10px] font-bold bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200"
+                                    >
+                                      Nhận xét mới
+                                    </Badge>
+                                  )}
                                   {due && <span data-tone={due.urgent ? 'attention' : undefined}>{due.label}</span>}
                                 </div>
                                 <h3
@@ -2996,6 +3019,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                 {/* Teacher notes and recent performance, not part of the task queue. */}
                 <StudentCockpitSidebar
+                  studentId={hubData.student.id}
                   progressCohort={progressCohort}
                   today={today}
                   activeTracks={activeTracks}
@@ -3003,6 +3027,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   feedbackItems={writtenFeedbackItems}
                   collapsedAutoGradedItems={collapsedAutoGradedItems}
                   unreadFeedbackCount={unreadWrittenCount}
+                  completedToday={dailySessionPlan.completedTodayTotal}
+                  totalToday={
+                    dailySessionPlan.completedTodayTotal +
+                    dailySessionPlan.remainingTodayTotal
+                  }
+                  completedTasksCount={unifiedSummary.completedCount}
+                  totalTasksCount={unifiedSummary.totalCount}
+                  onStartDailyPractice={() => {
+                    startDailySession(dailySessionPlan);
+                    setDailySessionNonce((n) => n + 1);
+                    setDailyGuidedMode('run');
+                    setDailyGuidedOpen(true);
+                  }}
                 />
               </div>
 

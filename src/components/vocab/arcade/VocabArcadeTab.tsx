@@ -28,6 +28,10 @@ import {
   selectVocabPoolForGame,
 } from '../../../utils/vocabGames';
 import { LucianQuestionFeedbackButton } from '../../ui/lucian';
+import { Badge } from '../../ui/badge';
+import { Button } from '../../ui/button';
+import { Card } from '../../ui/card';
+import { SpotlightCard, type SpotlightTone } from '../../ui/magic';
 const WordSearchGame = lazyWithRetry(
   () => import('./WordSearchGame').then((m) => ({ default: m.WordSearchGame })),
   'WordSearchGame',
@@ -70,7 +74,8 @@ const GAME_META: Record<
     title: string;
     subtitle: string;
     badge: string;
-    accentClass: string;
+    highlightTag?: string;
+    spotTone: SpotlightTone;
     iconBgClass: string;
     Icon: React.ComponentType<{ className?: string }>;
   }
@@ -79,32 +84,33 @@ const GAME_META: Record<
     title: 'Word Search',
     subtitle: 'Đọc nghĩa công sở TOEIC tiếng Việt → Nhớ và truy tìm từ tiếng Anh ẩn trong bảng chữ cái.',
     badge: 'Nhớ chính tả & mặt chữ',
-    accentClass: 'hover:border-emerald-300',
-    iconBgClass: 'bg-emerald-100 text-emerald-700',
+    spotTone: 'emerald',
+    iconBgClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
     Icon: Grid3X3,
   },
   match: {
     title: 'Ghép thẻ (Match)',
     subtitle: 'Đua tốc độ 0.1s kéo thả hoặc nhấp ghép cặp Từ tiếng Anh ↔ Nghĩa TOEIC / Ảnh minh họa.',
     badge: 'Phản xạ siêu tốc',
-    accentClass: 'hover:border-indigo-300',
-    iconBgClass: 'bg-indigo-100 text-indigo-700',
+    spotTone: 'indigo',
+    iconBgClass: 'bg-indigo-50 text-indigo-700 border border-indigo-200/80',
     Icon: Puzzle,
   },
   gravity: {
     title: 'Thiên thạch (Gravity)',
     subtitle: 'Gõ nhanh từ tiếng Anh phá hủy thiên thạch trước khi chạm khiên. Tích hợp chế độ ép nhớ khi mất mạng!',
     badge: 'Gõ từ áp lực cao',
-    accentClass: 'hover:border-amber-300',
-    iconBgClass: 'bg-amber-100 text-amber-700',
+    spotTone: 'amber',
+    iconBgClass: 'bg-amber-50 text-amber-700 border border-amber-200/80',
     Icon: Rocket,
   },
   audition: {
     title: 'Audition 3D (Vocab Beat)',
     subtitle: 'Nghe nhịp nhạc sàn 3D, gõ từ tiếng Anh và bấm Space đúng vùng sáng Perfect để nhảy & đấu 1v1!',
     badge: 'Sân khấu 3D & Nhạc',
-    accentClass: 'hover:border-pink-300',
-    iconBgClass: 'bg-pink-100 text-pink-700',
+    highlightTag: '3D Beat',
+    spotTone: 'rose',
+    iconBgClass: 'bg-rose-50 text-rose-700 border border-rose-200/80',
     Icon: Music2,
   },
 };
@@ -181,32 +187,34 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   return (
     <div className="space-y-5">
       {/* Shared Game Setup Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      <Card className="p-4 flex flex-row flex-wrap items-center justify-between gap-3 border-[var(--atelier-rule)] bg-white shadow-[var(--atelier-shadow-panel)] rounded-2xl">
         <div className="flex flex-wrap items-center gap-2">
           {activeGame ? (
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => setActiveGame(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 mr-1"
+              className="rounded-xl bg-[var(--atelier-inset)] hover:bg-[var(--atelier-rule)] text-xs font-bold text-[var(--atelier-ink)] mr-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Chọn game khác</span>
-            </button>
+            </Button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 mr-1">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-ink)] mr-1">
               <Sparkles className="w-4 h-4 text-indigo-600" />
               <span>Nguồn từ vựng:</span>
             </span>
           )}
 
-          <div className="inline-flex flex-wrap bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+          <div className="inline-flex flex-wrap bg-[var(--atelier-paper)] p-0.5 rounded-xl border border-[var(--atelier-rule)]">
             <button
               type="button"
               onClick={() => setSourceMode('due_or_weak')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 sourceMode === 'due_or_weak'
                   ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)]'
               }`}
             >
               Từ cần ôn / chưa thuộc ({dueOrWeakCount})
@@ -217,7 +225,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 sourceMode === 'all'
                   ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)]'
               }`}
             >
               Tất cả từ đã học ({effectiveCards.length})
@@ -244,13 +252,15 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
               poolSize: poolCards.length,
             }}
           />
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setSoundEnabled((s) => !s)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+            className={`rounded-xl text-xs font-semibold transition-colors ${
               soundEnabled
-                ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
+                ? 'bg-[var(--atelier-action-soft)] text-indigo-700 border-indigo-200 hover:bg-indigo-100/70'
+                : 'bg-[var(--atelier-inset)] text-[var(--atelier-muted)] border-[var(--atelier-rule)] hover:bg-[var(--atelier-rule)]/60'
             }`}
           >
             {soundEnabled ? (
@@ -259,9 +269,9 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
               <VolumeX className="w-3.5 h-3.5" />
             )}
             <span>Phát âm khi đúng: {soundEnabled ? 'BẬT' : 'TẮT'}</span>
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {usingDemoStarterPack ? (
         <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
@@ -276,17 +286,17 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
 
       {/* Friendly Guard When Less Than 4 Unique Words */}
       {!hasEnoughCards ? (
-        <div className="bg-white border border-amber-200 rounded-2xl p-8 text-center space-y-3">
+        <Card className="bg-white border-amber-200 rounded-2xl p-8 text-center space-y-3 shadow-[var(--atelier-shadow-panel)]">
           <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
             <BookOpen className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-bold text-slate-900">
+          <h3 className="text-base font-bold text-[var(--atelier-ink)]">
             Cần tối thiểu 4 từ vựng để chơi chế độ này
           </h3>
-          <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+          <p className="text-xs sm:text-sm text-[var(--atelier-muted)] max-w-md mx-auto">
             Hiện tại bộ từ vựng của em có <b>{poolCards.length}/4</b> từ khác nhau. Khi giáo viên bổ sung đủ tối thiểu 4 thẻ từ vựng, cả 4 trò chơi sẽ tự động mở khóa!
           </p>
-        </div>
+        </Card>
       ) : activeGame === 'word_search' ? (
         <Suspense fallback={<GameLoadingFallback />}>
           <WordSearchGame
@@ -339,7 +349,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         </Suspense>
       ) : (
         <div className="space-y-5">
-          {/* 4 Visual Game Cards */}
+          {/* 4 Visual Game Spotlight Cards (21st.dev) */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {(['word_search', 'match', 'gravity', 'audition'] as const).map((gameKey) => {
               const meta = GAME_META[gameKey];
@@ -347,72 +357,86 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
               const Icon = meta.Icon;
 
               return (
-                <div
+                <SpotlightCard
                   key={gameKey}
-                  className={`bg-white border-2 border-slate-200 ${meta.accentClass} rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs transition-all`}
+                  interactive
+                  tone={meta.spotTone}
+                  className="p-5 flex flex-col"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div
-                        className={`w-11 h-11 rounded-2xl ${meta.iconBgClass} flex items-center justify-center shrink-0`}
-                      >
-                        <Icon className="w-5 h-5" />
+                  <div className="flex flex-col justify-between gap-4 h-full">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div
+                          className={`w-11 h-11 rounded-2xl ${meta.iconBgClass} flex items-center justify-center shrink-0`}
+                        >
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <Badge
+                            variant="secondary"
+                            className="bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-[11px] font-semibold text-[var(--atelier-muted)]"
+                          >
+                            {meta.badge}
+                          </Badge>
+                          {meta.highlightTag ? (
+                            <Badge className="bg-rose-600 text-white text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5">
+                              {meta.highlightTag}
+                            </Badge>
+                          ) : null}
+                        </div>
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600">
-                        {meta.badge}
-                      </span>
+
+                      <div>
+                        <h3 className="text-lg font-bold text-[var(--atelier-ink)]" style={{ fontFamily: 'var(--atelier-font-display)' }}>
+                          {meta.title}
+                        </h3>
+                        <p className="text-xs text-[var(--atelier-muted)] mt-1.5 leading-relaxed">
+                          {meta.subtitle}
+                        </p>
+                      </div>
                     </div>
 
-                    <div>
-                      <h3 className="text-base font-extrabold text-slate-900">
-                        {meta.title}
-                      </h3>
-                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                        {meta.subtitle}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 pt-2 border-t border-slate-100">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-                        <Award className="w-3.5 h-3.5" />
-                        <span>Kỷ lục cá nhân:</span>
-                      </span>
-                      {best ? (
-                        <span className="font-extrabold text-slate-900 tabular-nums">
-                          {gameKey === 'match'
-                            ? `${best.fastestSeconds}s • ${best.bestScore} đ`
-                            : `${best.bestScore} điểm`}
+                    <div className="space-y-3 pt-2">
+                      <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-3 py-2 flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                          <Award className="w-3.5 h-3.5" />
+                          <span>Kỷ lục:</span>
                         </span>
-                      ) : (
-                        <span className="text-slate-400">Chưa có kỷ lục</span>
-                      )}
-                    </div>
+                        {best ? (
+                          <span className="font-extrabold text-[var(--atelier-ink)] tabular-nums">
+                            {gameKey === 'match'
+                              ? `${best.fastestSeconds}s • ${best.bestScore} đ`
+                              : `${best.bestScore} điểm`}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">Chưa có kỷ lục</span>
+                        )}
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveGame(gameKey)}
-                      className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <Gamepad2 className="w-4 h-4" />
-                      <span>Vào chơi ngay</span>
-                    </button>
+                      <Button
+                        type="button"
+                        onClick={() => setActiveGame(gameKey)}
+                        className="w-full h-10 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs font-bold gap-1.5 transition-all"
+                      >
+                        <Gamepad2 className="w-4 h-4" />
+                        <span>Vào chơi ngay</span>
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                </SpotlightCard>
               );
             })}
           </div>
 
           {/* Lịch sử chơi gần đây của học sinh */}
           {gameSessions.length > 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+            <Card className="bg-white border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-[var(--atelier-shadow-panel)]">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                <h4 className="atelier-kicker">
                   Lịch sử chơi gần đây ({gameSessions.length} ván)
                 </h4>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-[var(--atelier-rule)]">
                 {gameSessions.slice(0, 5).map((gs) => {
                   const meta = GAME_META[gs.game_type];
                   return (
@@ -421,9 +445,9 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
                       className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900">{meta.title}</span>
+                        <span className="font-bold text-[var(--atelier-ink)]">{meta.title}</span>
                         <span className="text-slate-400">•</span>
-                        <span className="text-slate-500">
+                        <span className="text-[var(--atelier-muted)]">
                           {new Date(gs.played_at).toLocaleString('vi-VN', {
                             day: '2-digit',
                             month: '2-digit',
@@ -434,21 +458,21 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
                       </div>
                       <div className="flex items-center gap-3 tabular-nums">
                         <span className="font-bold text-indigo-700">{gs.score} điểm</span>
-                        <span className="inline-flex items-center gap-1 text-slate-600">
+                        <span className="inline-flex items-center gap-1 text-[var(--atelier-muted)]">
                           <Clock className="w-3 h-3" />
                           {gs.duration_seconds}s
                         </span>
                         {gs.accuracy !== null ? (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                          <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                             {Math.round(gs.accuracy)}%
-                          </span>
+                          </Badge>
                         ) : null}
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </Card>
           ) : null}
         </div>
       )}

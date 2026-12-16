@@ -53,6 +53,7 @@ import {
 import { Suspense } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ModalLoadingSkeleton } from '../ui/Skeleton';
+import { KpiBentoCard, SpotlightCard } from '../ui/magic';
 import { dataService } from '../../services/dataService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 
@@ -740,35 +741,31 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         />
       ) : null}
 
-      {/* 4 KPI Cards */}
+      {/* 4 KPI Bento Cards (21st.dev Magic + Warm Editorial Studio) */}
       {student ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print-break-inside-avoid">
           {studentHasToeic && studentTrackGoals.length === 1 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
-                <span>Điểm hiện tại / Mục tiêu</span>
-                <Target className="w-4 h-4 text-blue-600" />
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-slate-900 tabular-nums">{currentTotal}</span>
-                <span className="text-sm text-slate-400 tabular-nums">/ {student.target_score}</span>
-                <span className="ml-auto text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 tabular-nums">
-                  {delta >= 0 ? `+${delta}` : delta}
+            <KpiBentoCard
+              label="Điểm hiện tại / Mục tiêu"
+              value={currentTotal}
+              suffix={`/ ${student.target_score}`}
+              delta={{ value: delta, positiveIsGood: true }}
+              tone="indigo"
+              icon={Target}
+              sparkline={studentCps.map((c) => c.total)}
+              secondaryText={`Listening ${student.current_listening} • Reading ${student.current_reading}`}
+            />
+          ) : (
+            <SpotlightCard tone="indigo" className="p-4">
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
+                <span>Mục tiêu học tập</span>
+                <span className="inline-flex size-7 items-center justify-center rounded-lg border border-indigo-200/80 bg-indigo-50 text-indigo-700" aria-hidden="true">
+                  <Target className="w-3.5 h-3.5" />
                 </span>
               </div>
-              <div className="mt-2 text-xs text-slate-600 tabular-nums">
-                Listening <b>{student.current_listening}</b> • Reading <b>{student.current_reading}</b>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
-                <span>Mục tiêu học tập</span>
-                <Target className="w-4 h-4 text-indigo-600" />
-              </div>
               {studentTrackGoals[0] ? (
-                <div className="mt-2 space-y-1.5">
-                  <div className="text-base font-bold text-slate-900 leading-snug">
+                <div className="mt-2.5 space-y-1.5">
+                  <div className="text-base font-bold text-[var(--atelier-ink)] leading-snug">
                     {studentTrackGoals[0].currentLabel
                       ? `${studentTrackGoals[0].label}: ${studentTrackGoals[0].currentLabel} → ${studentTrackGoals[0].targetLabel}`
                       : studentTrackGoals[0].shortBadge}
@@ -788,54 +785,51 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                   )}
                 </div>
               ) : null}
-            </div>
+            </SpotlightCard>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
-              <span>Câu yếu chưa khắc phục</span>
-              <AlertCircle className="w-4 h-4 text-rose-500" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                {unresolvedErrors.length}
+          <KpiBentoCard
+            label="Câu yếu chưa khắc phục"
+            value={unresolvedErrors.length}
+            suffix={`/ ${studentErrors.length} câu`}
+            tone="rose"
+            icon={AlertCircle}
+            footer={
+              <span className="font-medium text-indigo-700">
+                {studentErrors.filter((e) => e.error_tags.length === 0).length} câu chờ gắn nhãn
               </span>
-              <span className="text-xs text-slate-500">/ {studentErrors.length} câu</span>
-            </div>
-            <div className="mt-2 text-xs text-blue-700 font-medium">
-              {studentErrors.filter((e) => e.error_tags.length === 0).length} câu chờ gắn nhãn
-            </div>
-          </div>
+            }
+          />
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
-              <span>Độ chính xác bài nộp</span>
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                {studentSubmissions.length > 0 ? `${avgAccuracy}%` : '—'}
+          <KpiBentoCard
+            label="Độ chính xác bài nộp"
+            value={studentSubmissions.length > 0 ? avgAccuracy : '—'}
+            suffix={
+              studentSubmissions.length > 0
+                ? `% (${studentSubmissions.length} bài)`
+                : `(${studentSubmissions.length} bài đã nộp)`
+            }
+            tone="emerald"
+            icon={TrendingUp}
+            sparkline={studentSubmissions
+              .filter((s) => s.score_total > 0)
+              .slice(-8)
+              .map((s) => Math.round((s.score_correct / s.score_total) * 100))}
+            footer={
+              <span>
+                Mã PIN học sinh: <b className="text-[var(--atelier-ink)]">{student.pin_code}</b>
               </span>
-              <span className="text-xs text-slate-500">
-                ({studentSubmissions.length} bài đã nộp)
-              </span>
-            </div>
-            <div className="mt-2 text-xs text-slate-500">Mã PIN học sinh: <b>{student.pin_code}</b></div>
-          </div>
+            }
+          />
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
-              <span>Câu đã vượt qua</span>
-              <Award className="w-4 h-4 text-indigo-600" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                {masteredErrors.length}
-              </span>
-              <span className="text-xs text-slate-500">câu làm chủ 2/2 buổi</span>
-            </div>
-            <div className="mt-2 text-xs text-slate-500">Tự động cập nhật khi học sinh nộp bài đúng</div>
-          </div>
+          <KpiBentoCard
+            label="Câu đã vượt qua"
+            value={masteredErrors.length}
+            suffix="câu làm chủ 2/2 buổi"
+            tone="indigo"
+            icon={Award}
+            footer="Tự động cập nhật khi học sinh nộp bài đúng"
+          />
         </div>
       ) : null}
 
@@ -857,11 +851,11 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print-break-inside-avoid">
         {/* Score / Accuracy Line Chart */}
         {studentHasToeic || studentCps.length > 0 ? (
-          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
-            <h2 className="text-sm font-bold text-slate-900">
+          <div className="lg:col-span-6 atelier-panel p-5">
+            <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
               Biểu đồ tiến độ điểm theo thời gian
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5 mb-4">
+            <p className="text-xs text-[var(--atelier-muted)] mt-0.5 mb-4">
               Listening, Reading và Tổng điểm qua các mốc kiểm tra
             </p>
             <div className="h-[260px] w-full">
@@ -902,11 +896,11 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             </div>
           </div>
         ) : (
-          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
-            <h2 className="text-sm font-bold text-slate-900">
+          <div className="lg:col-span-6 atelier-panel p-5">
+            <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
               Biểu đồ độ chính xác theo thời gian
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5 mb-4">
+            <p className="text-xs text-[var(--atelier-muted)] mt-0.5 mb-4">
               Tỷ lệ câu đúng (%) qua các bài kiểm tra nộp online
             </p>
             {submissionAccuracyChartData.length === 0 ? (
