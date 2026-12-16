@@ -102,6 +102,7 @@ import {
   countRealStudentSubmissionsForBook,
   detectMissingVocabularyExercisesFromSectionMarkdown,
 } from '../../utils/readingBookHealthDoctor';
+import { ReadingBookCover } from '../reading/ReadingBookCover';
 import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
@@ -1486,6 +1487,75 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   : []),
               ]}
             />
+          ) : null}
+
+          {/* Visual Book Cover Shelf */}
+          {!worksheetId && books.length > 0 ? (
+            <div
+              data-testid="teacher-reading-cover-shelf"
+              className={
+                books.length <= 4
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3'
+                  : 'flex gap-3 overflow-x-auto pb-1 clean-scroll'
+              }
+            >
+              {books.map((b) => {
+                const isSelected = selectedBook?.id === b.id;
+                const assignedCount = (b.assigned_student_ids ?? []).length;
+                const audienceLabel = assignedCount > 0 ? `${assignedCount} HS` : 'Chưa giao HS';
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedBookId(b.id);
+                      if (b.status === 'draft') {
+                        setSubTab('editor');
+                      }
+                    }}
+                    className={`group text-left rounded-2xl border p-3 flex items-center gap-3 transition-all ${
+                      books.length > 4 ? 'min-w-[260px] shrink-0' : 'w-full'
+                    } ${
+                      isSelected
+                        ? 'border-indigo-500 bg-[var(--atelier-action-soft)]/45 ring-2 ring-indigo-500/15 shadow-xs'
+                        : 'bg-white border-[var(--atelier-rule)] hover:border-slate-300 shadow-2xs'
+                    }`}
+                  >
+                    <ReadingBookCover
+                      title={b.title}
+                      coverUrl={b.cover_url}
+                      level={b.level}
+                      size="card"
+                      className="!w-[56px] sm:!w-[64px]"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-sm font-semibold text-slate-900 line-clamp-2 leading-snug">
+                        {b.title}
+                      </div>
+                      {b.level ? (
+                        <div className="text-[11px] text-[var(--atelier-muted)] line-clamp-1">
+                          {b.level}
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            b.status === 'published'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'}
+                        </span>
+                        <span className="text-[11px] font-medium text-[var(--atelier-muted)] tabular-nums">
+                          {audienceLabel}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           ) : null}
 
           {/* Book Selector & Sub-Tab Bar */}

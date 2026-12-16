@@ -964,9 +964,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     title={item.book.title}
                     coverUrl={item.book.cover_url}
                     level={item.book.level}
-                    size={isSingleBook ? 'shelf' : 'shelf'}
+                    size={isSingleBook ? 'featured' : 'shelf'}
                     completedBadge={pct >= 100}
-                    className={isSingleBook ? '!w-32 sm:!w-36' : undefined}
                     onClick={() => setActiveBookId(item.book.id)}
                   />
 
@@ -1151,21 +1150,33 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       />
 
       {/* Book Top Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={goBack}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--atelier-inset)] hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{isWorksheet ? 'Bài tập của em' : 'Tủ sách'}</span>
           </button>
-          <div>
-            <div className="text-sm sm:text-base font-extrabold text-slate-900">
+          {!isWorksheet ? (
+            <ReadingBookCover
+              title={bookDetail.book.title}
+              coverUrl={bookDetail.book.cover_url}
+              level={bookDetail.book.level}
+              size="mini"
+              className="rounded-lg shadow-xs"
+            />
+          ) : null}
+          <div className="min-w-0">
+            <div
+              className="text-sm sm:text-base font-semibold text-slate-900 truncate"
+              style={!isWorksheet ? { fontFamily: 'var(--atelier-font-display)' } : undefined}
+            >
               {bookDetail.book.title}
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-[var(--atelier-muted)]">
               Hoàn thành <b>{completedCount}</b>/{totalSectionsCount} mục
               {lastAutoSavedAt ? ` • Tự động lưu nháp lúc ${lastAutoSavedAt}` : ''}
             </div>

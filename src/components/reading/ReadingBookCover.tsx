@@ -5,7 +5,13 @@ import {
   pickBookCoverFallbackPalette,
 } from '../../utils/readingCoverHelpers';
 
-export type ReadingBookCoverSize = 'card' | 'shelf' | 'preview';
+export type ReadingBookCoverSize =
+  | 'mini'
+  | 'card'
+  | 'hero'
+  | 'shelf'
+  | 'featured'
+  | 'preview';
 
 interface ReadingBookCoverProps {
   title: string;
@@ -18,8 +24,11 @@ interface ReadingBookCoverProps {
 }
 
 const SIZE_CLASSES: Record<ReadingBookCoverSize, string> = {
-  card: 'w-[76px] sm:w-[98px]',
-  shelf: 'w-20 sm:w-24',
+  mini: 'w-11 sm:w-12',
+  card: 'w-[72px] sm:w-[88px]',
+  hero: 'w-[88px] sm:w-[112px]',
+  shelf: 'w-28 sm:w-36',
+  featured: 'w-40 sm:w-48',
   preview: 'w-20',
 };
 
@@ -62,22 +71,32 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
         />
       ) : (
         <div
-          className={`w-full h-full bg-gradient-to-br ${palette.gradientClass} text-white p-2.5 flex flex-col justify-between transition-transform duration-300 ease-out group-hover:scale-[1.03]`}
+          className={`w-full h-full bg-gradient-to-br ${palette.gradientClass} text-white ${
+            size === 'mini' ? 'p-1.5' : 'p-2.5'
+          } flex flex-col justify-between transition-transform duration-300 ease-out group-hover:scale-[1.03]`}
         >
-          <div className="space-y-1">
+          <div className={size === 'mini' ? 'space-y-0.5' : 'space-y-1'}>
             <span
-              className={`block text-[8px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] ${palette.labelClass}`}
+              className={`block ${
+                size === 'mini'
+                  ? 'text-[6px] font-bold uppercase tracking-wide'
+                  : 'text-[8px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em]'
+              } ${palette.labelClass}`}
             >
               Reader
             </span>
-            <div className={`w-5 h-0.5 rounded-full ${palette.accentBarClass}`} />
+            <div className={`${size === 'mini' ? 'w-3' : 'w-5'} h-0.5 rounded-full ${palette.accentBarClass}`} />
           </div>
 
           <div className="space-y-1">
-            <div className="text-[11px] sm:text-xs font-extrabold leading-tight line-clamp-4 text-white drop-shadow-2xs text-left">
+            <div
+              className={`${
+                size === 'mini' ? 'text-[8px] line-clamp-3' : 'text-[11px] sm:text-xs line-clamp-4'
+              } font-extrabold leading-tight text-white drop-shadow-2xs text-left`}
+            >
               {cleanTitle}
             </div>
-            {cleanLevel && cleanLevel.length <= 16 ? (
+            {size !== 'mini' && cleanLevel && cleanLevel.length <= 16 ? (
               <div className="text-[9px] font-semibold text-white/75 truncate text-left">
                 {cleanLevel}
               </div>

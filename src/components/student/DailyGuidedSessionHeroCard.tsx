@@ -2,6 +2,7 @@ import { ArrowRight, RotateCcw } from 'lucide-react';
 import type { recommendTask, StudyBudget } from '../../utils/coaching';
 import type { DailyGuidedSessionPlan } from '../../utils/dailySessionPlanner';
 import type { UnifiedStudentTask } from '../../utils/studentUnifiedTasks';
+import { ReadingBookCover } from '../reading/ReadingBookCover';
 
 interface Props {
   plan: DailyGuidedSessionPlan;
@@ -36,22 +37,41 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
   } : fallbackPractice;
   const done = plan.completedTodayTotal;
   const total = done + plan.remainingTodayTotal;
+  const heroReadingCover =
+    task?.kind === 'reading' ? task.readingProgress : undefined;
   const displayReview = !ready || canReview || Boolean(task && !plan.persisted.selection) ||
     plan.hasCompletedSessionToday || plan.stage1.totalDueCount > 0;
 
   return (
     <section data-testid="daily-guided-session-hero" className="today-focus">
-      <div className="today-masthead">
+      <div className={`today-masthead${heroReadingCover ? ' today-masthead--with-cover' : ''}`}>
+        {heroReadingCover ? (
+          <ReadingBookCover
+            title={primary?.title || task?.title || 'Đọc mở rộng'}
+            coverUrl={heroReadingCover.coverUrl}
+            level={heroReadingCover.level}
+            size="hero"
+            completedBadge={task?.status === 'completed'}
+            onClick={primary?.onOpen}
+            className="ring-1 ring-white/25 shadow-[0_14px_32px_-8px_rgba(0,0,0,0.65)]"
+          />
+        ) : null}
         <div>
           <div className="today-masthead-kicker">
             <h2>Việc tiếp theo</h2>
             {primary && <span>{resume ? 'Đang làm dở' : task?.status === 'needs_redo' ? 'Cần sửa lại'
-              : task ? 'Bài tập' : 'Luyện tập'}</span>}
+              : heroReadingCover?.level ? heroReadingCover.level : task ? 'Bài tập' : 'Luyện tập'}</span>}
           </div>
           {primary ? (
             <>
               <p className="today-masthead-title">{primary.title}</p>
-              {'detail' in primary && <p className="today-masthead-detail">{primary.detail}</p>}
+              {'detail' in primary && (
+                <p className="today-masthead-detail">
+                  {heroReadingCover
+                    ? `${primary.detail} · Đã xong ${heroReadingCover.completed}/${heroReadingCover.total} mục`
+                    : primary.detail}
+                </p>
+              )}
             </>
           ) : (
             <p className="today-masthead-detail" role="status">{loading ? 'Đang tìm bài phù hợp…'

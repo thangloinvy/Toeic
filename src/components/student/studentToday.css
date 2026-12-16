@@ -24,6 +24,8 @@
 }
 .today-masthead::before { position: absolute; inset: 0 0 auto; height: 3px; background: var(--atelier-accent); content: ''; }
 .today-masthead > div { min-width: 0; }
+.today-masthead--with-cover { grid-template-columns: auto minmax(0,1fr); align-items: start; gap: .95rem 1.25rem; }
+.today-masthead--with-cover .today-main-action { grid-column: 1 / -1; justify-self: stretch; }
 .today-masthead-kicker { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; }
 .today-masthead-kicker h2 {
   color: #A5B4FC; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
@@ -71,6 +73,11 @@
   display: grid; grid-template-columns: 2rem minmax(0,1fr); gap: .35rem .7rem; align-items: start;
   padding: .85rem .65rem .55rem; min-width: 0;
 }
+.today-ledger-row--reading {
+  grid-template-columns: auto minmax(0,1fr);
+  gap: .5rem .85rem;
+  padding: .95rem .85rem;
+}
 .today-ledger-row + .today-ledger-row { border-top: 1px solid var(--atelier-rule); }
 .today-kind-icon {
   display: grid; place-items: center; width: 2rem; height: 2rem; background: var(--atelier-inset);
@@ -97,8 +104,11 @@
 .student-studio-shell .atelier-brandbar { box-shadow: none; }
 @media (min-width: 640px) {
   .today-masthead { grid-template-columns: minmax(0,1fr) minmax(0,max-content); }
+  .today-masthead--with-cover { grid-template-columns: auto minmax(0,1fr) minmax(0,max-content); align-items: center; }
+  .today-masthead--with-cover .today-main-action { grid-column: auto; justify-self: end; }
   .today-main-action { max-width: 13rem; }
   .today-ledger-row { grid-template-columns: 2rem minmax(0,1fr) minmax(4rem,max-content); padding: .9rem; align-items: center; }
+  .today-ledger-row--reading { grid-template-columns: auto minmax(0,1fr) minmax(4rem,max-content); gap: .5rem 1.15rem; padding: 1rem 1.15rem; align-items: center; }
   .today-row-action { grid-column: 3; justify-self: end; text-align: right; max-width: 11rem; }
 }
 @media (min-width: 1024px) {
