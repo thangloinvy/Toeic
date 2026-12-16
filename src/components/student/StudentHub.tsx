@@ -95,6 +95,7 @@ import {
   VocabCardRecord,
   VocabGameSessionRecord,
   isReadingFeedbackModule,
+  isTestStudentAccount,
 } from '../../types';
 import {
   STUDENT_ASSIGNMENT_TYPE_META,
@@ -135,6 +136,7 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { WorkspacePanelSkeleton } from '../ui/Skeleton';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { StudentErrorBoundary } from './StudentErrorBoundary';
+import { ReadingBookCover } from '../reading/ReadingBookCover';
 import './studentToday.css';
 
 const StudentVocabPortal = lazyWithRetry(
@@ -2907,23 +2909,59 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           const status = hasDraft ? 'Đang làm dở'
                             : task.status !== 'not_started' ? PROGRESS_STATUS_META[task.status].shortLabel : null;
                           const action = hasDraft ? 'Tiếp tục làm bài' : task.actionLabel;
+                          const readingPct = reading
+                            ? reading.total > 0
+                              ? Math.min(100, Math.round((reading.completed / reading.total) * 100))
+                              : 0
+                            : 0;
                           return (
-                            <li key={task.id} data-testid={`student-task-card-${idx}`} className="today-ledger-row">
-                              <span className="today-kind-icon" aria-hidden="true"><KindIcon className="size-4" /></span>
+                            <li
+                              key={task.id}
+                              data-testid={`student-task-card-${idx}`}
+                              className={`group today-ledger-row${reading ? ' today-ledger-row--reading' : ''}`}
+                            >
+                              {reading ? (
+                                <ReadingBookCover
+                                  title={task.title}
+                                  coverUrl={reading.coverUrl}
+                                  level={reading.level}
+                                  size="card"
+                                  completedBadge={task.status === 'completed'}
+                                  onClick={() => handleOpenUnifiedTask(task)}
+                                />
+                              ) : (
+                                <span className="today-kind-icon" aria-hidden="true">
+                                  <KindIcon className="size-4" />
+                                </span>
+                              )}
                               <div className="today-task-body">
                                 <div className="today-task-meta">
                                   <span>{examType?.fullLabel ?? kind.label}</span>
+                                  {reading?.level && <span>{reading.level}</span>}
                                   {status && <span data-tone={task.status === 'needs_redo' ? 'attention' : undefined}>{status}</span>}
                                   {unread && <span data-tone="attention">Nhận xét mới</span>}
                                   {due && <span data-tone={due.urgent ? 'attention' : undefined}>{due.label}</span>}
                                 </div>
-                                <h3 id={`today-task-title-${task.id}`}>{task.title}</h3>
+                                <h3
+                                  id={`today-task-title-${task.id}`}
+                                  style={reading ? { fontFamily: 'var(--atelier-font-display)' } : undefined}
+                                >
+                                  {task.title}
+                                </h3>
                                 <p>{task.subtitle}</p>
                                 {reading ? (
-                                  <p className="today-task-result">
-                                    Đã xong {reading.completed}/{reading.total} mục
-                                    {(reading.avgWpm ?? 0) > 0 ? ` · ${reading.avgWpm} WPM` : ''}
-                                  </p>
+                                  <div className="space-y-1 pt-0.5">
+                                    <p className="today-task-result">
+                                      Đã xong {reading.completed}/{reading.total} mục
+                                      {(reading.avgWpm ?? 0) > 0 ? ` · ${reading.avgWpm} WPM` : ''}
+                                    </p>
+                                    <div className="h-1.5 w-full max-w-[220px] rounded-full bg-[var(--atelier-inset)] overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full bg-[var(--atelier-accent)] transition-all duration-300"
+                                        style={{ width: `${readingPct}%` }}
+                                      />
+                                    </div>
+                                  </div>
                                 ) : task.scoreLabel && (task.kind !== 'exam' || hasReleasedExamScore(exam)) && (
                                   <p className="today-task-result">{task.scoreLabel}</p>
                                 )}
@@ -3051,6 +3089,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   pin={activePin}
                   studentId={hubData.student.id}
                   studentName={hubData.student.name}
+                  isTestAccount={Boolean(
+                    isTestStudentAccount(hubData.student) ||
+                      activePin.trim().toUpperCase() === '5678'
+                  )}
                   gameSessions={hubData.recent_game_sessions}
                   onSessionSaved={handleSessionSaved}
                   onReviewMissedInFlashcard={handleReviewMissedInFlashcard}

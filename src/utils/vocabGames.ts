@@ -472,3 +472,180 @@ export function describeWordCharCountHint(word: string): string {
   }
   return `${letterCount} chữ cái`;
 }
+
+export const DEMO_TEST_PIN = '5678';
+export const DEMO_TEST_MIN_ARCADE_WORDS = 8;
+
+export function isDemoUnlockPin(pin?: string | null): boolean {
+  return (pin ?? '').trim().toUpperCase() === DEMO_TEST_PIN;
+}
+
+const DEMO_ARCADE_STARTER_SEEDS: ReadonlyArray<{
+  id: string;
+  word: string;
+  part_of_speech: string;
+  common_trap_meaning: string;
+  toeic_meaning: string;
+  example_sentence: string;
+}> = [
+  {
+    id: 'demo-arcade-card-01',
+    word: 'budget',
+    part_of_speech: 'n',
+    common_trap_meaning: 'túi đựng',
+    toeic_meaning: 'ngân sách, dự toán',
+    example_sentence: 'The finance team reviewed the annual budget before approving the new software.',
+  },
+  {
+    id: 'demo-arcade-card-02',
+    word: 'agenda',
+    part_of_speech: 'n',
+    common_trap_meaning: 'lịch trình cá nhân',
+    toeic_meaning: 'chương trình nghị sự (cuộc họp)',
+    example_sentence: 'Please send the meeting agenda to all department heads before noon.',
+  },
+  {
+    id: 'demo-arcade-card-03',
+    word: 'deadline',
+    part_of_speech: 'n',
+    common_trap_meaning: 'đường ranh giới',
+    toeic_meaning: 'hạn chót nộp việc',
+    example_sentence: 'We must submit the client report before the Friday deadline.',
+  },
+  {
+    id: 'demo-arcade-card-04',
+    word: 'proposal',
+    part_of_speech: 'n',
+    common_trap_meaning: 'lời cầu hôn',
+    toeic_meaning: 'bản đề xuất dự án',
+    example_sentence: 'The board unanimously approved our marketing proposal for the third quarter.',
+  },
+  {
+    id: 'demo-arcade-card-05',
+    word: 'contract',
+    part_of_speech: 'n',
+    common_trap_meaning: 'co rút lại',
+    toeic_meaning: 'hợp đồng',
+    example_sentence: 'Both companies signed a two-year service contract yesterday.',
+  },
+  {
+    id: 'demo-arcade-card-06',
+    word: 'schedule',
+    part_of_speech: 'n',
+    common_trap_meaning: 'sổ ghi chú',
+    toeic_meaning: 'lịch trình, thời gian biểu',
+    example_sentence: 'Our production schedule was adjusted to meet the unexpected surge in orders.',
+  },
+  {
+    id: 'demo-arcade-card-07',
+    word: 'inventory',
+    part_of_speech: 'n',
+    common_trap_meaning: 'sự phát minh',
+    toeic_meaning: 'hàng tồn kho, bảng kiểm kê',
+    example_sentence: 'The warehouse manager conducts a complete inventory check every Friday.',
+  },
+  {
+    id: 'demo-arcade-card-08',
+    word: 'negotiate',
+    part_of_speech: 'v',
+    common_trap_meaning: 'từ chối giao dịch',
+    toeic_meaning: 'đàm phán, thương lượng',
+    example_sentence: 'Our procurement lead will negotiate better shipping rates with the supplier.',
+  },
+  {
+    id: 'demo-arcade-card-09',
+    word: 'conference',
+    part_of_speech: 'n',
+    common_trap_meaning: 'sự tự tin',
+    toeic_meaning: 'hội nghị, hội thảo',
+    example_sentence: 'More than three hundred engineers attended the annual technology conference.',
+  },
+  {
+    id: 'demo-arcade-card-10',
+    word: 'reimbursement',
+    part_of_speech: 'n',
+    common_trap_meaning: 'tiền phạt chậm nộp',
+    toeic_meaning: 'khoản hoàn trả chi phí công tác',
+    example_sentence: 'Keep your hotel receipts to request a travel reimbursement from accounting.',
+  },
+  {
+    id: 'demo-arcade-card-11',
+    word: 'accommodation',
+    part_of_speech: 'n',
+    common_trap_meaning: 'sự khen ngợi',
+    toeic_meaning: 'chỗ ở, phòng lưu trú',
+    example_sentence: 'The HR office arranged hotel accommodation for all visiting trainers.',
+  },
+  {
+    id: 'demo-arcade-card-12',
+    word: 'set up',
+    part_of_speech: 'phr v',
+    common_trap_meaning: 'ngồi xuống',
+    toeic_meaning: 'thiết lập, sắp đặt, bố trí',
+    example_sentence: 'The technicians arrived early to set up the projector in the main auditorium.',
+  },
+];
+
+/**
+ * Bộ 12 thẻ từ vựng TOEIC mẫu giúp tài khoản Demo (PIN 5678) và Tài khoản Học sinh Test
+ * mở khóa tức thì đủ cả 4 trò chơi (Word Search, Match 6/8 cặp, Gravity, Audition 3D).
+ */
+export function buildDemoTestArcadeCards(
+  studentId = 'stu-demo-5678',
+  nowIso = new Date().toISOString()
+): VocabCardRecord[] {
+  return DEMO_ARCADE_STARTER_SEEDS.map((seed) => ({
+    id: seed.id,
+    student_id: studentId,
+    word: seed.word,
+    part_of_speech: seed.part_of_speech,
+    common_trap_meaning: seed.common_trap_meaning,
+    toeic_meaning: seed.toeic_meaning,
+    example_sentence: seed.example_sentence,
+    source_label: 'Demo Arcade Pack',
+    cohort: 'recent',
+    status: 'approved',
+    requested_by: 'teacher',
+    next_review_at: nowIso,
+    mastery_level: 1,
+    created_at: nowIso,
+  }));
+}
+
+export function mergeDemoTestArcadeCards(
+  cards: VocabCardRecord[],
+  options: {
+    isTestAccount?: boolean;
+    pin?: string | null;
+    studentId?: string | null;
+  }
+): { cards: VocabCardRecord[]; usingDemoStarterPack: boolean } {
+  const canUnlockDemo = Boolean(options.isTestAccount) || isDemoUnlockPin(options.pin);
+  if (!canUnlockDemo) {
+    return { cards, usingDemoStarterPack: false };
+  }
+
+  const existingWords = new Set<string>();
+  for (const card of cards) {
+    if ((card.status ?? 'approved') !== 'approved') continue;
+    const key = card.word.trim().toLowerCase();
+    if (key) existingWords.add(key);
+  }
+
+  if (existingWords.size >= DEMO_TEST_MIN_ARCADE_WORDS) {
+    return { cards, usingDemoStarterPack: false };
+  }
+
+  const extra = buildDemoTestArcadeCards(options.studentId || 'stu-demo-5678').filter(
+    (seedCard) => !existingWords.has(seedCard.word.trim().toLowerCase())
+  );
+
+  if (extra.length === 0) {
+    return { cards, usingDemoStarterPack: false };
+  }
+
+  return {
+    cards: [...cards, ...extra],
+    usingDemoStarterPack: true,
+  };
+}

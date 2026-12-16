@@ -10,7 +10,13 @@ import {
   shouldSpaceTriggerBeat,
   simulateRivalBotTurn,
 } from '../vocabAuditionEngine';
-import { computePersonalBests } from '../vocabGames';
+import {
+  buildDemoTestArcadeCards,
+  computePersonalBests,
+  mergeDemoTestArcadeCards,
+  normalizeGridWord,
+  selectVocabPoolForGame,
+} from '../vocabGames';
 import {
   AUDITION_AVATAR_PRESETS,
   pickRivalAvatarPreset,
@@ -208,6 +214,72 @@ console.log('Running vocabAuditionEngine.test.ts...');
     assert.ok(buf.length < 8 * 1024 * 1024, `${preset.id} must stay optimized under 8 MB`);
   }
   console.log('✓ Test 7 passed: 3 CC0 VRoid VRM idols validated with binary header & VRM extension');
+}
+
+// 8. Demo PIN 5678 & Test Student Starter Arcade Pack + Migration 056
+{
+  const demoDeck = buildDemoTestArcadeCards('stu-demo-5678');
+  assert.equal(demoDeck.length, 12);
+  const uniqueWords = new Set(demoDeck.map((c) => c.word.trim().toLowerCase()));
+  assert.equal(uniqueWords.size, 12);
+  for (const card of demoDeck) {
+    assert.equal(card.status, 'approved');
+    assert.equal(card.cohort, 'recent');
+    const { gridWord } = normalizeGridWord(card.word);
+    assert.ok(
+      gridWord.length >= 2 && gridWord.length <= 14,
+      `Starter card word "${card.word}" must fit Word Search grid limits`
+    );
+    assert.ok(
+      card.example_sentence.toLowerCase().includes(card.word.toLowerCase()),
+      `Starter card example must contain "${card.word}" for Gravity Cloze`
+    );
+  }
+
+  // PIN 5678 with 0 cards unlocks full 12-word pool across both source modes
+  const mergedPin = mergeDemoTestArcadeCards([], { pin: '5678', isTestAccount: false });
+  assert.equal(mergedPin.usingDemoStarterPack, true);
+  assert.equal(selectVocabPoolForGame(mergedPin.cards, 'due_or_weak').length, 12);
+  assert.equal(selectVocabPoolForGame(mergedPin.cards, 'all').length, 12);
+
+  // Test account with redacted PIN and 2 cards unlocks >= 8 cards without duplicating
+  const partialCards = demoDeck.slice(0, 2);
+  const mergedTestAcct = mergeDemoTestArcadeCards(partialCards, {
+    pin: '',
+    isTestAccount: true,
+    studentId: 'stu-test-only',
+  });
+  assert.equal(mergedTestAcct.usingDemoStarterPack, true);
+  assert.equal(selectVocabPoolForGame(mergedTestAcct.cards, 'all').length, 12);
+
+  // Real student with < 4 cards remains unchanged (no fake starter cards injected)
+  const realStudentResult = mergeDemoTestArcadeCards(partialCards, {
+    pin: '4601',
+    isTestAccount: false,
+  });
+  assert.equal(realStudentResult.usingDemoStarterPack, false);
+  assert.equal(realStudentResult.cards.length, 2);
+
+  // Test student who already has >= 8 approved real words keeps their own deck
+  const richDeck = demoDeck.slice(0, 8);
+  const richTestResult = mergeDemoTestArcadeCards(richDeck, {
+    pin: '5678',
+    isTestAccount: true,
+  });
+  assert.equal(richTestResult.usingDemoStarterPack, false);
+  assert.equal(richTestResult.cards.length, 8);
+
+  const rootDir = process.cwd();
+  const mig056 = fs.readFileSync(
+    path.join(rootDir, 'supabase/migrations/056_unlock_demo_5678_vocab_arcade.sql'),
+    'utf8'
+  );
+  assert.ok(mig056.includes("'5678'"));
+  assert.ok(mig056.includes('is_test_student'));
+  assert.ok(mig056.includes('vocab_cards'));
+  assert.ok(mig056.includes("'recent'"));
+  assert.ok(mig056.toLowerCase().includes('notify pgrst'));
+  console.log('✓ Test 8 passed: PIN 5678 & Test Account starter deck unlock + Migration 056 verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

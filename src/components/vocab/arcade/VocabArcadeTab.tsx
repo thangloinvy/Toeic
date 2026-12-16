@@ -24,6 +24,7 @@ import {
   VocabGameSourceMode,
   computePersonalBests,
   isDueOrWeakCard,
+  mergeDemoTestArcadeCards,
   selectVocabPoolForGame,
 } from '../../../utils/vocabGames';
 import { LucianQuestionFeedbackButton } from '../../ui/lucian';
@@ -56,6 +57,7 @@ interface VocabArcadeTabProps {
   pin: string;
   studentId?: string | null;
   studentName?: string;
+  isTestAccount?: boolean;
   gameSessions: VocabGameSessionRecord[];
   onSessionSaved: (session: VocabGameSessionRecord) => void;
   onReviewMissedInFlashcard: (words: string[]) => void;
@@ -112,6 +114,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   pin,
   studentId,
   studentName,
+  isTestAccount = false,
   gameSessions,
   onSessionSaved,
   onReviewMissedInFlashcard,
@@ -121,14 +124,24 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   const [sourceMode, setSourceMode] = useState<VocabGameSourceMode>('due_or_weak');
   const [soundEnabled, setSoundEnabled] = useState(true);
 
+  const { cards: effectiveCards, usingDemoStarterPack } = useMemo(
+    () =>
+      mergeDemoTestArcadeCards(cards, {
+        isTestAccount,
+        pin,
+        studentId,
+      }),
+    [cards, isTestAccount, pin, studentId]
+  );
+
   const dueOrWeakCount = useMemo(
-    () => cards.filter((c) => isDueOrWeakCard(c)).length,
-    [cards]
+    () => effectiveCards.filter((c) => isDueOrWeakCard(c)).length,
+    [effectiveCards]
   );
 
   const poolCards = useMemo(
-    () => selectVocabPoolForGame(cards, sourceMode),
-    [cards, sourceMode]
+    () => selectVocabPoolForGame(effectiveCards, sourceMode),
+    [effectiveCards, sourceMode]
   );
 
   const personalBests = useMemo(
@@ -207,7 +220,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tất cả từ đã học ({cards.length})
+              Tất cả từ đã học ({effectiveCards.length})
             </button>
           </div>
         </div>
@@ -250,6 +263,17 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         </div>
       </div>
 
+      {usingDemoStarterPack ? (
+        <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+            <span>
+              <b>Chế độ Demo / Kiểm thử:</b> Đã tự động nạp bộ <b>12 từ vựng TOEIC mẫu</b> để mở khóa đầy đủ cả 4 trò chơi (Word Search, Ghép thẻ 6/8 cặp, Thiên thạch & Audition 3D).
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {/* Friendly Guard When Less Than 4 Unique Words */}
       {!hasEnoughCards ? (
         <div className="bg-white border border-amber-200 rounded-2xl p-8 text-center space-y-3">
@@ -267,7 +291,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         <Suspense fallback={<GameLoadingFallback />}>
           <WordSearchGame
             poolCards={poolCards}
-            allCards={cards}
+            allCards={effectiveCards}
             soundEnabled={soundEnabled}
             bestScore={personalBests.word_search?.bestScore ?? null}
             onCompleteSession={(res) => void handleCompleteGame('word_search', res)}
@@ -279,7 +303,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         <Suspense fallback={<GameLoadingFallback />}>
           <VocabMatchGame
             poolCards={poolCards}
-            allCards={cards}
+            allCards={effectiveCards}
             soundEnabled={soundEnabled}
             fastestSeconds={personalBests.match?.fastestSeconds ?? null}
             bestScore={personalBests.match?.bestScore ?? null}
@@ -292,7 +316,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         <Suspense fallback={<GameLoadingFallback />}>
           <VocabGravityGame
             poolCards={poolCards}
-            allCards={cards}
+            allCards={effectiveCards}
             soundEnabled={soundEnabled}
             bestScore={personalBests.gravity?.bestScore ?? null}
             onCompleteSession={(res) => void handleCompleteGame('gravity', res)}
@@ -304,7 +328,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         <Suspense fallback={<GameLoadingFallback />}>
           <VocabAuditionGame
             poolCards={poolCards}
-            allCards={cards}
+            allCards={effectiveCards}
             soundEnabled={soundEnabled}
             bestScore={personalBests.audition?.bestScore ?? null}
             studentName={studentName}

@@ -14,6 +14,11 @@ import {
   setErrorMasteryThreshold,
 } from '../utils/errorMasteryConfig';
 import { VocabStudyDirection, saveStudyDirection } from '../utils/vocabStudy';
+import {
+  DEMO_TEST_MIN_ARCADE_WORDS,
+  buildDemoTestArcadeCards,
+  isDemoUnlockPin,
+} from '../utils/vocabGames';
 import { extractReadingFeedbackPreview } from './modules/feedbackReceiptService';
 import { maskMultiSelectPayloadForPreSubmit } from '../utils/multiSelectRemediationEngine';
 import { isReadingSubmissionCompleted } from '../utils/readingProgressHelper';
@@ -1323,11 +1328,79 @@ function buildDemoStudentHubPayload(
   };
 }
 
+function ensureDemoPin5678Student(snap: WorkspaceSnapshot): StudentRecord {
+  const nowIso = new Date().toISOString();
+  let changed = false;
+  const found = snap.students.find((s) => s.pin_code.trim().toUpperCase() === '5678');
+  let resolvedStudent: StudentRecord;
+
+  if (!found) {
+    resolvedStudent = {
+      id: 'stu-demo-5678',
+      name: 'Học sinh Demo (5678)',
+      pin_code: '5678',
+      current_listening: 300,
+      current_reading: 260,
+      target_score: 650,
+      active_tracks: ['toeic'],
+      track_targets: { toeic: { current_l: 300, current_r: 260, target: 650 } },
+      baseline_scores: { toeic: 560 },
+      current_scores: { toeic: 560 },
+      is_demo_account: true,
+      is_test_student: true,
+      isTestStudent: true,
+      created_at: nowIso,
+    };
+    snap.students = [...snap.students, resolvedStudent];
+    changed = true;
+  } else if (!found.is_demo_account || !found.is_test_student || !found.isTestStudent) {
+    resolvedStudent = {
+      ...found,
+      is_demo_account: true,
+      is_test_student: true,
+      isTestStudent: true,
+    };
+    snap.students = snap.students.map((s) =>
+      s.id === resolvedStudent.id ? resolvedStudent : s
+    );
+    changed = true;
+  } else {
+    resolvedStudent = found;
+  }
+
+  const existingWords = new Set(
+    snap.vocabCards
+      .filter(
+        (c) => c.student_id === resolvedStudent.id && (c.status ?? 'approved') === 'approved'
+      )
+      .map((c) => c.word.trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  if (existingWords.size < DEMO_TEST_MIN_ARCADE_WORDS) {
+    const starterCards = buildDemoTestArcadeCards(resolvedStudent.id, nowIso).filter(
+      (seed) => !existingWords.has(seed.word.trim().toLowerCase())
+    );
+    if (starterCards.length > 0) {
+      snap.vocabCards = [...snap.vocabCards, ...starterCards];
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    saveDemoSnapshot(snap);
+  }
+  return resolvedStudent;
+}
+
 export function demoLoginStudentHub(pin: string): StudentHubPayload {
   const snap = loadDemoSnapshot();
   const cleanPin = pin.trim().toUpperCase();
   if (!cleanPin) {
     throw new Error('Vui lòng nhập mã PIN học sinh.');
+  }
+  if (isDemoUnlockPin(cleanPin)) {
+    ensureDemoPin5678Student(snap);
   }
   const student = snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
   if (!student) {
@@ -1346,6 +1419,9 @@ export function demoSaveVocabGameSession(params: {
 }): VocabGameSessionRecord {
   const snap = loadDemoSnapshot();
   const cleanPin = params.pin.trim().toUpperCase();
+  if (isDemoUnlockPin(cleanPin)) {
+    ensureDemoPin5678Student(snap);
+  }
   const student = snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
   if (!student) {
     throw new Error('Mã PIN học sinh không chính xác.');
@@ -1373,10 +1449,13 @@ export function demoGetStudentVocabDeck(
   studentId?: string | null
 ): StudentVocabDeckPayload {
   const snap = loadDemoSnapshot();
-  const cleanPin = pin.trim();
+  const cleanPin = pin.trim().toUpperCase();
+  if (isDemoUnlockPin(cleanPin)) {
+    ensureDemoPin5678Student(snap);
+  }
   const student = studentId
-    ? snap.students.find((s) => s.id === studentId && s.pin_code === cleanPin)
-    : snap.students.find((s) => s.pin_code === cleanPin);
+    ? snap.students.find((s) => s.id === studentId && s.pin_code.trim().toUpperCase() === cleanPin)
+    : snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
 
   if (!student) {
     throw new Error('Mã PIN 4 số không chính xác. (Gợi ý Demo: 4601)');

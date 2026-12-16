@@ -2,6 +2,7 @@ import { dataService } from '../../services/dataService';
 import {
   DEMO_ERROR_REDO_KEY,
   demoLoginStudentHub,
+  demoSaveVocabGameSession,
   demoStartStudentExam,
   demoSubmitStudentExam,
   loadDemoErrorRedoTasks,
@@ -419,12 +420,37 @@ async function runTests() {
     'student session must remain untouched across test data reset'
   );
 
+  // 7. Demo PIN 5678 auto-unlocks as test account with >= 12 vocab cards & saves Arcade sessions
+  const demo5678Hub = demoLoginStudentHub('5678');
+  assert.equal(demo5678Hub.student.isTestStudent, true);
+  assert.equal(demo5678Hub.student.is_test_student, true);
+  assert.ok(
+    demo5678Hub.vocab_cards.length >= 12,
+    `PIN 5678 must have >= 12 approved vocab cards for all 4 Arcade games, got ${demo5678Hub.vocab_cards.length}`
+  );
+  const saved5678Session = demoSaveVocabGameSession({
+    pin: '5678',
+    gameType: 'audition',
+    score: 8500,
+    durationSeconds: 45,
+    accuracy: 92,
+    missedWords: [],
+  });
+  assert.equal(saved5678Session.game_type, 'audition');
+  assert.equal(saved5678Session.score, 8500);
+  const reloaded5678Hub = demoLoginStudentHub('5678');
+  assert.ok(
+    reloaded5678Hub.recent_game_sessions.some((s) => s.id === saved5678Session.id),
+    'Saved Arcade session for PIN 5678 must appear in subsequent hub reload'
+  );
+
   console.log('✓ Test 1 passed: Quick Test Student creation (6-digit PIN, zero class membership)');
   console.log('✓ Test 2 passed: Bidirectional is_test_student <-> isTestStudent toggle');
   console.log('✓ Test 3 passed: Unassigned Test Student opens restricted & draft exams while real student is scoped');
   console.log('✓ Test 4 passed: Inbox TEST badge & class stats/pending exclusion');
   console.log('✓ Test 5 passed: resetTestStudentData refuses real students');
   console.log('✓ Test 6 passed: resetTestStudentData wipes 100% test data & preserves real students + session');
+  console.log('✓ Test 7 passed: Demo PIN 5678 auto-provisions test student + 12 starter vocab cards & saves Arcade sessions');
   console.log('ALL testStudentManagement TESTS PASSED!');
 }
 
