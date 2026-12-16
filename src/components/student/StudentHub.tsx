@@ -553,9 +553,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const extrasRequest = useRef(0);
   const [dailySessionNonce, setDailySessionNonce] = useState(0);
 
+  // A live session intentionally does not retain the student's PIN.
+  const canLoadStudentData = useCallback((pin: string, studentId?: string | null) => {
+    const session = getSavedStudentSessionSync();
+    if (session && studentId && session.studentId !== studentId) return false;
+    return Boolean(pin.trim() || (studentId && session?.sessionToken));
+  }, []);
+
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
-      if (!pinToUse.trim()) return;
+      if (!canLoadStudentData(pinToUse, stuId)) return;
       const request = ++extrasRequest.current;
       setExtrasState('loading');
       if (stuId) {
@@ -676,7 +683,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setFeedbackNotifications([]);
       }
     },
-    []
+    [canLoadStudentData]
   );
 
   // Realtime listener for 2-way Teacher Feedback notifications & Read Receipts
@@ -911,7 +918,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   };
 
   const handleRefreshHub = () => {
-    if (activePin) {
+    if (canLoadStudentData(activePin, hubData?.student.id)) {
       void loginWithPin(activePin, false);
     }
   };
