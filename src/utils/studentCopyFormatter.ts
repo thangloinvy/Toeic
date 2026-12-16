@@ -86,7 +86,7 @@ export function cleanStudentTaskTitle(
 
   // Handle bare internal code strings like "B1-04-Part7-Micro"
   if (!working || BARE_CODE_REGEX.test(working)) {
-    const sourceForParse = working || codeTrimmed || rawTitle;
+    const sourceForParse = working || codeTrimmed || String(rawTitle ?? '');
     const sesMatch = sourceForParse.match(/\bB(\d{1,2})\b/i);
     const seqMatch = sourceForParse.match(/\bB\d{1,2}[-_](\d{1,2})\b/i);
     const skillName = inferFriendlySkillFromText(sourceForParse) ?? 'Bài luyện tập trọng tâm';
