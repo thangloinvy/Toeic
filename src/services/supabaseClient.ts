@@ -16,7 +16,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const BOOTSTRAP_OR_PUBLIC_RPC_RE =
-  /\/rest\/v1\/rpc\/(verify_student_pin|login_student_hub|start_student_exam|get_student_vocab_deck|start_student_vocab_session|get_assignment_public_info|revoke_current_student_session)(?:\/|\?|$)/i;
+  /\/rest\/v1\/rpc\/(verify_student_pin|login_student_hub|start_student_exam|get_student_vocab_deck|start_student_vocab_session|get_assignment_public_info|revoke_current_student_session|redeem_student_login_link)(?:\/|\?|$)/i;
 
 export interface SupabaseRuntimeConfig {
   url: string;

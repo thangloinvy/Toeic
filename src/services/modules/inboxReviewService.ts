@@ -1,5 +1,5 @@
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
-import { loadDemoSnapshot, saveDemoSnapshot } from '../demoStore';
+import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { HOMEWORK_REVIEWED_FALLBACK_NOTE } from '../../utils/pendingGradingAuditor';
 import type { ErrorRedoTaskRecord, ListeningRedoWithSubmission } from '../../types';
 
@@ -65,14 +65,15 @@ export function setLocalReviewedAt(
   return next;
 }
 
-function patchDemoModuleReviewed(
+async function patchDemoModuleReviewed(
   module: ReviewableInboxModule,
   submissionId: string,
   nowIso: string,
   teacherFeedback?: string
-): void {
+): Promise<void> {
   const cleanFb = teacherFeedback?.trim();
   if (module === 'exam') {
+    const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
     const snap = loadDemoSnapshot();
     snap.submissions = snap.submissions.map((s) =>
       s.id === submissionId
@@ -89,6 +90,7 @@ function patchDemoModuleReviewed(
   }
 
   if (module === 'reading') {
+    const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
     const snap = loadDemoSnapshot();
     snap.readingSubmissions = (snap.readingSubmissions ?? []).map((rs) =>
       rs.id === submissionId
@@ -165,7 +167,7 @@ export const inboxReviewService = {
     setLocalReviewedAt(module, submissionId, nowIso);
 
     if (!isLiveSupabase()) {
-      patchDemoModuleReviewed(module, submissionId, nowIso, cleanFb);
+      await patchDemoModuleReviewed(module, submissionId, nowIso, cleanFb);
       return nowIso;
     }
 
@@ -310,6 +312,7 @@ export const inboxReviewService = {
       'speed_reading_attempts',
       'listening_redo_submissions',
       'error_redo_tasks',
+      'video_response_submissions',
     ] as const;
 
     const channel = sb.channel('teacher-unified-inbox-realtime');

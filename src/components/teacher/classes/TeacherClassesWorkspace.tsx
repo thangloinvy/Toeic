@@ -944,18 +944,43 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(stu.pin_code);
-                            onNotify(`Đã copy PIN ${stu.pin_code} của ${stu.name}`, 'info');
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-mono font-bold text-slate-800"
-                          title="Bấm để copy PIN"
-                        >
-                          <KeyRound className="w-3 h-3 text-slate-500" />
-                          <span>{stu.pin_code}</span>
-                        </button>
+                        <div className="inline-flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(stu.pin_code);
+                              onNotify(`Đã copy PIN ${stu.pin_code} của ${stu.name}`, 'info');
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-mono font-bold text-slate-800"
+                            title="Bấm để copy PIN"
+                          >
+                            <KeyRound className="w-3 h-3 text-slate-500" />
+                            <span>{stu.pin_code}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void import('../../../services/dataService')
+                                .then(({ dataService }) => dataService.issueStudentQuickLoginLink(stu.id))
+                                .then((res) => {
+                                  const msg = `Chào ${stu.name}, em bấm trực tiếp vào link này để vào Cổng Tự Học Fluency Coach (hiệu lực 7 ngày, không cần nhập PIN):\n${res.url}`;
+                                  return navigator.clipboard?.writeText(msg).then(() => {
+                                    onNotify(`Đã copy Link đăng nhập 1-chạm (7 ngày) cho ${stu.name}!`, 'success');
+                                  });
+                                })
+                                .catch((err) =>
+                                  onNotify(
+                                    err instanceof Error ? err.message : 'Không tạo được link đăng nhập 1-chạm.',
+                                    'error'
+                                  )
+                                );
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[11px] font-semibold text-sky-900"
+                            title="Tạo & copy link đăng nhập 1-chạm (hiệu lực 7 ngày)"
+                          >
+                            <span>Link 1-chạm</span>
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3 px-3">
                         {stuClasses.length === 0 ? (

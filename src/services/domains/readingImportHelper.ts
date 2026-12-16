@@ -127,7 +127,10 @@ export async function uploadReadingMediaImageHelper(
       .replace(/\.[^.]+$/, '')
       .replace(/[^a-zA-Z0-9_-]/g, '_')
       .slice(0, 48) || 'img';
-  const path = `${safeBookKey}/${Date.now()}_${safeFileName}.webp`;
+  const sessionRes = await sb.auth.getSession().catch(() => null);
+  const teacherId = sessionRes?.data?.session?.user?.id?.trim() || '';
+  const teacherPrefix = teacherId ? `${teacherId}/` : '';
+  const path = `${teacherPrefix}${safeBookKey}/${Date.now()}_${safeFileName}.webp`;
 
   try {
     const { error } = await sb.storage

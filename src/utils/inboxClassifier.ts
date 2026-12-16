@@ -42,7 +42,8 @@ export type InboxSkillType =
   | 'speaking'
   | 'listening_redo'
   | 'error_redo'
-  | 'speed_reading';
+  | 'speed_reading'
+  | 'video_worksheet';
 
 export type InboxReviewState =
   | 'needs_manual_grading'

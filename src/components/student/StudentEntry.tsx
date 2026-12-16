@@ -1,19 +1,78 @@
 import { ScoreSignal } from '../ui/ScoreSignal';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, GraduationCap, KeyRound } from 'lucide-react';
 import { isLiveSupabaseMode, clearForceDemoMode, isForceDemoEnabled, isSupabaseConfigured } from '../../services/supabaseClient';
-import { getSavedStudentSessionSync, type StoredStudentSession } from '../../utils/studentSessionStorage';
+import {
+  getSavedStudentSessionSync,
+  hasActiveStudentSession,
+  type StoredStudentSession,
+} from '../../utils/studentSessionStorage';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import type { StudentHubProps } from './StudentHub';
 
 const Workspace = lazyWithRetry(() => import('./StudentHub').then(m => ({ default: m.StudentHub })), 'StudentHub');
 
-export function StudentEntry(props: StudentHubProps) {
+export function StudentEntry(props: StudentHubProps & { quickToken?: string | null }) {
   const [initialPin, setInitialPin] = useState('');
   const [pinInput, setPinInput] = useState('');
-  if (initialPin || getSavedStudentSessionSync()?.pin) return <Workspace {...props} initialPin={initialPin} />;
-  return <StudentSignIn pinInput={pinInput} setPinInput={setPinInput} onGoToTeacherPortal={props.onGoToTeacherPortal}
-    handleLoginSubmit={event => { event.preventDefault(); setInitialPin(pinInput.trim()); }} />;
+  const [quickAuthReady, setQuickAuthReady] = useState(false);
+  const [quickAuthError, setQuickAuthError] = useState('');
+  const [redeemingQuickLink, setRedeemingQuickLink] = useState(Boolean(props.quickToken));
+
+  useEffect(() => {
+    const token = props.quickToken?.trim();
+    if (!token) {
+      setRedeemingQuickLink(false);
+      return;
+    }
+    let cancelled = false;
+    // Immediately strip quick_token from the URL bar so it never leaks via Referer/history
+    try {
+      const cleaned = new URL(window.location.href);
+      cleaned.searchParams.delete('quick_token');
+      window.history.replaceState({}, '', `${cleaned.pathname}${cleaned.search}`);
+    } catch {
+      // ignore
+    }
+    setRedeemingQuickLink(true);
+    setQuickAuthError('');
+    void import('../../services/dataService')
+      .then(({ dataService }) => dataService.redeemStudentLoginLink(token))
+      .then((res) => {
+        if (cancelled) return;
+        if (res.pin) setInitialPin(res.pin);
+        setQuickAuthReady(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setQuickAuthError(
+          err instanceof Error ? err.message : 'Liên kết đăng nhập 1-chạm đã hết hạn.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setRedeemingQuickLink(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.quickToken]);
+
+  if (quickAuthReady || initialPin || hasActiveStudentSession(getSavedStudentSessionSync())) {
+    return <Workspace {...props} initialPin={initialPin} />;
+  }
+  return (
+    <StudentSignIn
+      pinInput={pinInput}
+      setPinInput={setPinInput}
+      onGoToTeacherPortal={props.onGoToTeacherPortal}
+      loginError={quickAuthError}
+      loading={redeemingQuickLink}
+      handleLoginSubmit={(event) => {
+        event.preventDefault();
+        setInitialPin(pinInput.trim());
+      }}
+    />
+  );
 }
 
 interface SignInProps {
@@ -62,16 +121,16 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
             onSubmit={handleLoginSubmit}
             className="atelier-panel p-4 sm:p-6 lg:p-7 space-y-4 min-w-0"
           >
-            {savedSession?.pin && restoreError ? (
+            {hasActiveStudentSession(savedSession) && restoreError ? (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
                 <div className="text-xs font-bold text-amber-950">
-                  Phiên đăng nhập của em ({savedSession.name || 'Học sinh'}) vẫn được giữ an toàn
+                  Phiên đăng nhập của em ({savedSession?.name || 'Học sinh'}) vẫn được giữ an toàn
                 </div>
                 <p className="text-xs text-amber-900 leading-relaxed">{restoreError}</p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => void loginWithPin?.(savedSession.pin, true)}
+                    onClick={() => void loginWithPin?.(savedSession?.pin ?? '', true)}
                     className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
                   >
                     Thử tải lại dữ liệu

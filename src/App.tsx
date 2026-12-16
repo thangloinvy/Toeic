@@ -164,6 +164,7 @@ export function App() {
             <StudentHub
               studentId={route.studentId}
               bookId={route.bookId}
+              quickToken={route.quickToken}
               onOpenExam={handleOpenStudentPortal}
               onGoToTeacherPortal={handleGoTeacherPortal}
               onNotify={notify}

@@ -16,14 +16,8 @@ import {
   resolveNextTestStudentFlag,
 } from '../../types';
 import { buildStudentHubLink } from '../../utils/routing';
-import {
-  demoCreateQuickTestStudent,
-  demoResetTestStudentData,
-  generateUniqueSixDigitPin,
-  loadDemoSnapshot,
-  makeId,
-  saveDemoSnapshot,
-} from '../demoStore';
+import { generateUniqueSixDigitStudentPin } from '../../utils/pinGenerator';
+import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
   formatPermissionError,
@@ -64,6 +58,7 @@ export const classTrackService = {
     classMembers: ClassMemberRecord[];
   }> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       return {
         classes: snap.classes ?? [],
@@ -102,6 +97,7 @@ export const classTrackService = {
 
   async upsertClass(teacherId: string, input: UpsertClassInput): Promise<ClassRecord> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, makeId, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       const supported =
         input.supported_tracks.length > 0
@@ -199,6 +195,7 @@ export const classTrackService = {
 
   async deleteClass(classId: string): Promise<void> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       snap.classes = (snap.classes ?? []).filter((c) => c.id !== classId);
       snap.classMembers = (snap.classMembers ?? []).filter(
@@ -265,6 +262,7 @@ export const classTrackService = {
     }
 
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, makeId, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       const nowIso = new Date().toISOString();
       const createdStudents: StudentRecord[] = cleanNames.map((name) => {
@@ -382,6 +380,7 @@ export const classTrackService = {
 
   async archiveClass(classId: string, archived: boolean): Promise<void> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       snap.classes = (snap.classes ?? []).map((c) =>
         c.id === classId ? { ...c, is_archived: archived } : c
@@ -402,6 +401,7 @@ export const classTrackService = {
 
   async setClassMembers(classId: string, studentIds: string[]): Promise<void> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       const nowIso = new Date().toISOString();
       const uniqueIds = Array.from(new Set(studentIds.filter(Boolean)));
@@ -443,6 +443,7 @@ export const classTrackService = {
 
   async setStudentClasses(studentId: string, classIds: string[]): Promise<void> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       const nowIso = new Date().toISOString();
       const uniqueIds = Array.from(new Set(classIds.filter(Boolean)));
@@ -493,6 +494,7 @@ export const classTrackService = {
         : (['toeic'] as StudentTrackId[]);
 
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, makeId, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       if (student.id) {
         let updated: StudentRecord | null = null;
@@ -605,6 +607,7 @@ export const classTrackService = {
     options?: { name?: string }
   ): Promise<StudentRecord> {
     if (!isLiveSupabase()) {
+      const { demoCreateQuickTestStudent } = await loadDemoStore();
       return demoCreateQuickTestStudent(options);
     }
     const sb = getSupabaseClient()!;
@@ -621,7 +624,7 @@ export const classTrackService = {
     const usedPins = new Set(
       (existingRows ?? []).map((r) => String(r.pin_code ?? '').trim().toUpperCase())
     );
-    const pinCode = generateUniqueSixDigitPin(usedPins);
+    const pinCode = generateUniqueSixDigitStudentPin(usedPins);
 
     return this.updateStudentTracksAndProfile(authTeacherId, {
       name: options?.name?.trim() || 'Học sinh Kiểm thử',
@@ -643,6 +646,7 @@ export const classTrackService = {
 
   async createOrGetDemoStudent(teacherId: string): Promise<StudentRecord> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       const existing = snap.students.find((s) => isTestStudentAccount(s));
       if (existing) return normalizeStudentRecord(existing);
@@ -697,6 +701,7 @@ export const classTrackService = {
 
   async resetTestStudentData(studentId: string): Promise<ResetTestStudentResult> {
     if (!isLiveSupabase()) {
+      const { demoResetTestStudentData } = await loadDemoStore();
       return demoResetTestStudentData(studentId);
     }
     const sb = getSupabaseClient()!;
@@ -777,13 +782,7 @@ export const classTrackService = {
 // ============================================================================
 
 export function generateUniquePin(existingPins: ReadonlySet<string>): string {
-  for (let i = 0; i < 400; i++) {
-    const candidate = String(Math.floor(1000 + Math.random() * 9000));
-    if (!existingPins.has(candidate)) {
-      return candidate;
-    }
-  }
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return generateUniqueSixDigitStudentPin(existingPins);
 }
 
 export function buildClassRosterZaloMessage(params: {

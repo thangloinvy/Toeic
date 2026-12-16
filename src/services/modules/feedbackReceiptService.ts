@@ -1,6 +1,6 @@
 import { readAllPages } from '../pagedQuery';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
-import { loadDemoSnapshot } from '../demoStore';
+import { loadDemoStore as loadDemoStoreModule } from '../domains/sharedRpcHelpers';
 import { isGenericFeedbackPlaceholder } from '../../utils/studentCopyFormatter';
 import type {
   FeedbackNotificationModuleType,
@@ -65,9 +65,10 @@ function emitReceiptEvent(record?: StudentFeedbackNotificationRecord): void {
   }
 }
 
-function seedDemoNotifications(): StudentFeedbackNotificationRecord[] {
+async function seedDemoNotifications(): Promise<StudentFeedbackNotificationRecord[]> {
   const seeds: StudentFeedbackNotificationRecord[] = [];
   try {
+    const { loadDemoSnapshot } = await loadDemoStoreModule();
     const snap = loadDemoSnapshot();
     const secMap = new Map(
       (snap.readingSections ?? []).map((s) => [s.id, s])
@@ -113,7 +114,7 @@ function seedDemoNotifications(): StudentFeedbackNotificationRecord[] {
   return seeds;
 }
 
-function loadDemoStore(): StudentFeedbackNotificationRecord[] {
+async function loadDemoStore(): Promise<StudentFeedbackNotificationRecord[]> {
   if (typeof window === 'undefined') {
     return Array.from(memoryFallbackStore.values()).sort((a, b) =>
       b.sent_at.localeCompare(a.sent_at)
@@ -122,7 +123,7 @@ function loadDemoStore(): StudentFeedbackNotificationRecord[] {
   try {
     const raw = localStorage.getItem(DEMO_FEEDBACK_NOTIFS_KEY);
     if (raw === null) {
-      const seeded = seedDemoNotifications();
+      const seeded = await seedDemoNotifications();
       localStorage.setItem(DEMO_FEEDBACK_NOTIFS_KEY, JSON.stringify(seeded));
       return seeded;
     }
@@ -390,7 +391,7 @@ export const feedbackReceiptService = {
 
     if (!isLiveSupabase()) {
       const now = new Date().toISOString();
-      const store = loadDemoStore();
+      const store = await loadDemoStore();
       const idx = store.findIndex(
         (r) =>
           r.student_id === input.studentId &&
@@ -459,7 +460,7 @@ export const feedbackReceiptService = {
     if (!studentId) return [];
 
     if (!isLiveSupabase()) {
-      return loadDemoStore()
+      return (await loadDemoStore())
         .filter((r) => r.student_id === studentId)
         .sort((a, b) => b.sent_at.localeCompare(a.sent_at));
     }
@@ -479,7 +480,7 @@ export const feedbackReceiptService = {
     StudentFeedbackNotificationRecord[]
   > {
     if (!isLiveSupabase()) {
-      return loadDemoStore().sort((a, b) =>
+      return (await loadDemoStore()).sort((a, b) =>
         b.sent_at.localeCompare(a.sent_at)
       );
     }
@@ -504,7 +505,7 @@ export const feedbackReceiptService = {
 
     if (!isLiveSupabase()) {
       const now = new Date().toISOString();
-      const store = loadDemoStore();
+      const store = await loadDemoStore();
       let updated: StudentFeedbackNotificationRecord | null = null;
       const nextList = store.map((r) => {
         if (
@@ -552,7 +553,7 @@ export const feedbackReceiptService = {
 
     if (!isLiveSupabase()) {
       const now = new Date().toISOString();
-      const store = loadDemoStore();
+      const store = await loadDemoStore();
       let updated: StudentFeedbackNotificationRecord | null = null;
       const nextList = store.map((r) => {
         if (
@@ -609,7 +610,7 @@ export const feedbackReceiptService = {
     const now = new Date().toISOString();
 
     if (!isLiveSupabase()) {
-      const store = loadDemoStore();
+      const store = await loadDemoStore();
       let updated: StudentFeedbackNotificationRecord | null = null;
       const nextList = store.map((r) => {
         if (r.id === notificationId) {

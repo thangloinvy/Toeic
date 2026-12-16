@@ -78,7 +78,23 @@ const TABLE_SKILL_LABELS: Record<string, string> = {
   speed_reading_attempts: 'Đọc nhanh',
   listening_redo_submissions: 'Nghe 2 bước',
   error_redo_tasks: 'Làm lại câu yếu',
+  video_response_submissions: 'Video Worksheet',
 };
+
+const QUEUE_RELEVANT_TABLES = new Set([
+  'queue',
+  'submissions',
+  'reading_submissions',
+  'writing_submissions',
+  'structure_clinic_submissions',
+  'speaking_submissions',
+  'speed_reading_attempts',
+  'listening_redo_submissions',
+  'error_redo_tasks',
+  'video_response_submissions',
+  'receipts',
+  'issues',
+]);
 
 export function useTeacherInboxData(params: {
   serverQueue: boolean;
@@ -135,7 +151,7 @@ export function useTeacherInboxData(params: {
   const [queueRetryNonce, setQueueRetryNonce] = useState(0);
   const requests = useRef(new Map<string, symbol>());
   const refreshModuleData = useCallback(async (tables?: readonly string[]) => {
-    if (!tables || tables.some(t => t === 'queue' || t === 'submissions' || t === 'reading_submissions')) {
+    if (!tables || tables.some(t => QUEUE_RELEVANT_TABLES.has(t))) {
       setQueueRetryNonce(n => n + 1);
     }
     const loaders: Record<string, () => Promise<Partial<TeacherInboxModuleData> & {

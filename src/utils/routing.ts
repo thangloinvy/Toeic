@@ -3,6 +3,7 @@ export interface ParsedRoute {
   assignmentCode: string | null;
   studentId?: string | null;
   bookId?: string | null;
+  quickToken?: string | null;
 }
 
 export function parseCurrentRoute(): ParsedRoute {
@@ -22,6 +23,7 @@ export function parseCurrentRoute(): ParsedRoute {
   const hashParams = new URLSearchParams(hashQueryPart);
   const queryStudentId = params.get('studentId') || hashParams.get('studentId') || null;
   const queryBookId = params.get('bookId') || hashParams.get('bookId') || null;
+  const queryQuickToken = params.get('quick_token') || hashParams.get('quick_token') || null;
 
   const studentHubHashMatch = window.location.hash.match(/^#\/student(?:\/|\?|$)/i);
   if (studentHubHashMatch) {
@@ -30,6 +32,7 @@ export function parseCurrentRoute(): ParsedRoute {
       assignmentCode: null,
       studentId: queryStudentId,
       bookId: queryBookId,
+      quickToken: queryQuickToken,
     };
   }
 
@@ -40,6 +43,7 @@ export function parseCurrentRoute(): ParsedRoute {
       assignmentCode: null,
       studentId: queryStudentId,
       bookId: queryBookId,
+      quickToken: queryQuickToken,
     };
   }
 

@@ -536,10 +536,10 @@ export const vocabSrsDomain = {
     if (payload?.student?.vocab_study_direction) {
       saveStudyDirection(payload.student.vocab_study_direction);
     }
-    if (payload?.student?.id && effectivePin && payload.session_token) {
+    if (payload?.student?.id && payload.session_token) {
       saveStudentSessionSync({
         studentId: payload.student.id,
-        pin: effectivePin,
+        pin: '',
         name: payload.student.name,
         teacherId: payload.student.teacher_id ?? null,
         sessionToken: payload.session_token,

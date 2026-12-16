@@ -1,10 +1,35 @@
+// BOOTSTRAP_PENDING_DOCKER_SYNC
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
   
   "public": {
           Tables: {
-            "ai_usage_logs": {
+            "approved_teachers": {
+                  Row: {
+                    "approved_at": string,"note": string,"teacher_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string,"note"?: string,"teacher_id": string
+                  }
+                  Update: {
+                    "approved_at"?: string,"note"?: string,"teacher_id"?: string
+                  }
+                  Relationships: []
+                },"student_login_links": {
+                  Row: {
+                    "created_at": string,"expires_at": string,"id": string,"last_used_at": string | null,"revoked_at": string | null,"student_id": string,"teacher_id": string,"token_hash": string,"use_count": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expires_at": string,"id"?: string,"last_used_at"?: string | null,"revoked_at"?: string | null,"student_id": string,"teacher_id": string,"token_hash": string,"use_count"?: number
+                  }
+                  Update: {
+                    "created_at"?: string,"expires_at"?: string,"id"?: string,"last_used_at"?: string | null,"revoked_at"?: string | null,"student_id"?: string,"teacher_id"?: string,"token_hash"?: string,"use_count"?: number
+                  }
+                  Relationships: []
+                },"ai_usage_logs": {
                   Row: {
                     "action": string,"completion_tokens": number,"created_at": string,"error_code": string | null,"id": string,"latency_ms": number,"metadata": NonNullable<Json>,"model": string,"prompt_tokens": number,"provider": string,"status": string,"teacher_id": string,"total_tokens": number
                   }
@@ -1383,6 +1408,18 @@ isOneToOne: false
                            },
 "video_worksheet_teacher_submissions":
 { Args: { "p_assignment_id": string }; Returns: Json
+                           },
+"claim_initial_solo_teacher":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"is_approved_teacher":
+{ Args: { "p_uid"?: string }; Returns: boolean
+                           },
+"teacher_issue_student_login_link":
+{ Args: { "p_student_id": string,"p_ttl_hours"?: number }; Returns: Json
+                           },
+"redeem_student_login_link":
+{ Args: { "p_token": string }; Returns: Json
                            }
           }
           Enums: {

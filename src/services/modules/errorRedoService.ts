@@ -5,23 +5,40 @@ import type {
   TargetedRedoStudentAnswerEntry,
 } from '../../types';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
-import {
-  DEMO_ERROR_REDO_KEY,
-  demoFetchStudentErrorRedoTasks,
-  demoSubmitStudentErrorRedoTask,
-  gradeTargetedRedoItemsLocally,
-  loadDemoErrorRedoTasks,
-  makeId,
-  normalizeDemoErrorRedoTaskRow,
-  saveDemoErrorRedoTasks,
-} from '../demoStore';
+import { loadDemoStore } from '../domains/sharedRpcHelpers';
 
-export { DEMO_ERROR_REDO_KEY, gradeTargetedRedoItemsLocally };
+export const DEMO_ERROR_REDO_KEY = 'toeic_cbt_error_redo_demo_v1';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const normalizeTaskRow = normalizeDemoErrorRedoTaskRow;
-const loadDemoTasks = loadDemoErrorRedoTasks;
-const saveDemoTasks = saveDemoErrorRedoTasks;
+function normalizeTaskRow(row: Record<string, unknown>): ErrorRedoTaskRecord {
+  return {
+    id: String(row.id ?? ''),
+    teacher_id: row.teacher_id ? String(row.teacher_id) : null,
+    student_id: String(row.student_id ?? ''),
+    title: String(row.title ?? 'Làm lại câu sai chọn lọc'),
+    track: (row.track as ErrorRedoTaskRecord['track']) ?? 'toeic',
+    teacher_note: row.teacher_note ? String(row.teacher_note) : null,
+    due_at: row.due_at ? String(row.due_at) : null,
+    shuffle_options: row.shuffle_options !== false,
+    require_evidence: row.require_evidence !== false,
+    listening_mask_mode:
+      (row.listening_mask_mode as ErrorRedoTaskRecord['listening_mask_mode']) ?? 'exam_standard',
+    allow_student_toggle_mask: row.allow_student_toggle_mask !== false,
+    items: Array.isArray(row.items) ? (row.items as ErrorRedoTaskRecord['items']) : [],
+    student_answers:
+      row.student_answers && typeof row.student_answers === 'object' && !Array.isArray(row.student_answers)
+        ? (row.student_answers as Record<string, TargetedRedoStudentAnswerEntry>)
+        : {},
+    score_correct: Number(row.score_correct ?? 0),
+    score_total: Number(row.score_total ?? (Array.isArray(row.items) ? row.items.length : 0)),
+    workflow_status:
+      (row.workflow_status as ErrorRedoTaskRecord['workflow_status']) ?? 'assigned',
+    completed_at: row.completed_at ? String(row.completed_at) : null,
+    teacher_reviewed_at: row.teacher_reviewed_at ? String(row.teacher_reviewed_at) : null,
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    updated_at: String(row.updated_at ?? new Date().toISOString()),
+  };
+}
 
 export const errorRedoService = {
   async createTask(input: CreateErrorRedoTaskInput): Promise<ErrorRedoTaskRecord> {
@@ -36,6 +53,7 @@ export const errorRedoService = {
     const now = new Date().toISOString();
 
     if (!isLiveSupabase()) {
+      const { loadDemoErrorRedoTasks, makeId, saveDemoErrorRedoTasks } = await loadDemoStore();
       const record: ErrorRedoTaskRecord = {
         id: makeId('ert'),
         teacher_id: input.teacherId ?? null,
@@ -58,8 +76,8 @@ export const errorRedoService = {
         created_at: now,
         updated_at: now,
       };
-      const existing = loadDemoTasks();
-      saveDemoTasks([record, ...existing]);
+      const existing = loadDemoErrorRedoTasks();
+      saveDemoErrorRedoTasks([record, ...existing]);
       return record;
     }
 
@@ -115,7 +133,8 @@ export const errorRedoService = {
 
   async fetchTeacherTasks(teacherId?: string | null): Promise<ErrorRedoTaskRecord[]> {
     if (!isLiveSupabase()) {
-      return loadDemoTasks().sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const { loadDemoErrorRedoTasks } = await loadDemoStore();
+      return loadDemoErrorRedoTasks().sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
 
     const sb = getSupabaseClient()!;
@@ -136,6 +155,7 @@ export const errorRedoService = {
   async fetchStudentTasks(studentId: string): Promise<ErrorRedoTaskRecord[]> {
     if (!studentId) return [];
     if (!isLiveSupabase()) {
+      const { demoFetchStudentErrorRedoTasks } = await loadDemoStore();
       return demoFetchStudentErrorRedoTasks(studentId);
     }
 
@@ -166,6 +186,7 @@ export const errorRedoService = {
     const { taskId, studentId, answers } = params;
 
     if (!isLiveSupabase()) {
+      const { demoSubmitStudentErrorRedoTask } = await loadDemoStore();
       return demoSubmitStudentErrorRedoTask({
         taskId,
         studentId,
@@ -212,10 +233,11 @@ export const errorRedoService = {
   async markTeacherReviewed(taskId: string): Promise<string> {
     const nowIso = new Date().toISOString();
     if (!isLiveSupabase()) {
-      const next = loadDemoTasks().map((t) =>
+      const { loadDemoErrorRedoTasks, saveDemoErrorRedoTasks } = await loadDemoStore();
+      const next = loadDemoErrorRedoTasks().map((t) =>
         t.id === taskId ? { ...t, teacher_reviewed_at: nowIso, updated_at: nowIso } : t
       );
-      saveDemoTasks(next);
+      saveDemoErrorRedoTasks(next);
       return nowIso;
     }
 

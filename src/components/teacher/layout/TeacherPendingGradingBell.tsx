@@ -53,6 +53,7 @@ const SKILL_ICON: Record<
   listening_redo: Headphones,
   error_redo: RotateCcw,
   speed_reading: Zap,
+  video_worksheet: ClipboardCheck,
 };
 
 export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps> = ({

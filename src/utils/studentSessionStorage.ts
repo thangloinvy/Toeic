@@ -55,7 +55,15 @@ function parseRawStudentSession(raw: string | null): StoredStudentSession | null
 
     const studentId = rawId.trim();
     const pin = rawPin.trim();
-    if (!studentId || !pin) return null;
+    const rawSessionToken =
+      typeof parsed.sessionToken === 'string'
+        ? parsed.sessionToken
+        : typeof parsed.session_token === 'string'
+          ? parsed.session_token
+          : null;
+    const sessionToken =
+      rawSessionToken && rawSessionToken.trim() ? rawSessionToken.trim() : null;
+    if (!studentId || (!pin && !sessionToken)) return null;
 
     const name =
       typeof parsed.name === 'string' && parsed.name.trim()
@@ -69,14 +77,6 @@ function parseRawStudentSession(raw: string | null): StoredStudentSession | null
           : null;
     const teacherId =
       rawTeacher && rawTeacher.trim() ? rawTeacher.trim() : null;
-    const rawSessionToken =
-      typeof parsed.sessionToken === 'string'
-        ? parsed.sessionToken
-        : typeof parsed.session_token === 'string'
-          ? parsed.session_token
-          : null;
-    const sessionToken =
-      rawSessionToken && rawSessionToken.trim() ? rawSessionToken.trim() : null;
     const rawSessionExpiresAt =
       typeof parsed.sessionExpiresAt === 'string'
         ? parsed.sessionExpiresAt
@@ -179,24 +179,34 @@ export function getSavedStudentSessionSync(): StoredStudentSession | null {
   return null;
 }
 
+export function hasActiveStudentSession(
+  session: StoredStudentSession | null | undefined = getSavedStudentSessionSync()
+): boolean {
+  return Boolean(session?.studentId && (session.sessionToken || session.pin));
+}
+
 export function saveStudentSessionSync(
   input: SaveStudentSessionInput
 ): StoredStudentSession | null {
   const studentId = String(input.studentId ?? '').trim();
   const pin = String(input.pin ?? '').trim();
-  if (!studentId || !pin) return null;
-
-  const existing = getSavedStudentSessionSync();
-  const isSameStudentAndPin =
-    Boolean(existing) &&
-    existing!.studentId === studentId &&
-    existing!.pin.trim().toUpperCase() === pin.trim().toUpperCase();
-
-  const resolvedToken =
+  const explicitToken =
     input.sessionToken !== undefined
       ? input.sessionToken
         ? String(input.sessionToken).trim() || null
         : null
+      : undefined;
+  if (!studentId || (!pin && !explicitToken)) return null;
+
+  const existing = getSavedStudentSessionSync();
+  const isSameStudent = Boolean(existing) && existing!.studentId === studentId;
+  const isSameStudentAndPin =
+    isSameStudent &&
+    (pin === '' || existing!.pin.trim().toUpperCase() === pin.trim().toUpperCase());
+
+  const resolvedToken =
+    explicitToken !== undefined
+      ? explicitToken
       : isSameStudentAndPin
         ? existing?.sessionToken ?? null
         : null;

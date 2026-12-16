@@ -13,7 +13,7 @@ import type {
 import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import { buildStudentHubLink } from '../../utils/routing';
 import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
-import { loadDemoSnapshot } from '../demoStore';
+import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
   formatPermissionError,
@@ -275,6 +275,7 @@ export const structureClinicService = {
     const effectivePin =
       pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       const cleanPin = effectivePin.toUpperCase();
       const matchedStudent =
@@ -360,6 +361,7 @@ export const structureClinicService = {
     const effectivePin =
       pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
       const stu =
         (options?.studentId

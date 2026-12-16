@@ -57,6 +57,7 @@ type QueueResponse = {
 const tabs: Record<InboxSkillType, TeacherTab> = {
   exam: 'submissions', reading: 'reading', writing: 'writing', structure_clinic: 'writing',
   speaking: 'speaking', listening_redo: 'submissions', error_redo: 'submissions', speed_reading: 'speed-reading',
+  video_worksheet: 'assignments',
 };
 
 export function assignmentConflicts(questions: WorkspaceSnapshot['questions']) {

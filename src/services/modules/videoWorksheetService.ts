@@ -1,4 +1,5 @@
-import { loadDemoSnapshot } from '../demoStore';
+import { loadDemoStore } from '../domains/sharedRpcHelpers';
+import type { WorkspaceSnapshot } from '../../types';
 import { getSupabaseClient, isLiveSupabaseMode } from '../supabaseClient';
 import type { Json, PublicRpcArgs, PublicRpcName } from '../../types/supabaseDatabase';
 import {
@@ -101,16 +102,15 @@ function normalizeInput(input: VideoWorksheetInput) {
   }
   return { ...input, title, questions, video_url: normalizeVideoWorksheetUrl(input.video_url) };
 }
-function fromDemoClass(studentId: string): Set<string> {
-  const workspace = loadDemoSnapshot();
+function fromDemoClass(workspace: WorkspaceSnapshot, studentId: string): Set<string> {
   if (!workspace.students.some(student => student.id === studentId)) return new Set();
   const activeClassIds = new Set(workspace.classes?.filter(c => !c.is_archived).map(c => c.id));
   return new Set(workspace.classMembers?.filter(
     member => member.student_id === studentId && activeClassIds.has(member.class_id)
   ).map(member => member.class_id));
 }
-function demoStudentItem(state: DemoState, studentId: string, assignmentId: string): StudentVideoWorksheetItem {
-  const allowed = fromDemoClass(studentId);
+function demoStudentItem(workspace: WorkspaceSnapshot, state: DemoState, studentId: string, assignmentId: string): StudentVideoWorksheetItem {
+  const allowed = fromDemoClass(workspace, studentId);
   const assignment = state.worksheets.find(item =>
     item.id === assignmentId && item.status === 'published' && allowed.has(item.class_id));
   if (!assignment) throw new Error(MISSING_WORKSHEET);
@@ -241,6 +241,7 @@ export const videoWorksheetService = {
     }
     const state = readDemo();
     const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId && row.status === 'published'));
+    const { loadDemoSnapshot } = await loadDemoStore();
     if (!loadDemoSnapshot().classes?.some(c => c.id === assignment.class_id && !c.is_archived)) throw new Error(MISSING_WORKSHEET);
     state.revisions ??= {};
     const rows = state.revisions[assignmentId] ??= [];
@@ -277,6 +278,7 @@ export const videoWorksheetService = {
         p_id: clean.id, p_create_key: clean.create_key,
       }, signal), 'Máy chủ không xác nhận lưu bài video.');
     }
+    const { loadDemoSnapshot } = await loadDemoStore();
     if (!loadDemoSnapshot().classes?.some(c => c.id === clean.class_id && !c.is_archived)) {
       throw new Error('Chọn một lớp học đang hoạt động.');
     }
@@ -315,6 +317,7 @@ export const videoWorksheetService = {
         'video_worksheet_teacher_submissions', { p_assignment_id: assignmentId }
       ));
     }
+    const { loadDemoSnapshot } = await loadDemoStore();
     const students = new Map(loadDemoSnapshot().students.map(student => [student.id, student.name]));
     return sortNew(readDemo().submissions, row => row.submitted_at)
       .filter(item => item.assignment_id === assignmentId && students.has(item.student_id))
@@ -344,8 +347,9 @@ export const videoWorksheetService = {
     if (isLiveSupabaseMode()) {
       return requireList<StudentVideoWorksheetSummary>(await rpc('video_worksheet_student_list', { p_expected_student_id: studentId }));
     }
+    const { loadDemoSnapshot } = await loadDemoStore();
     const state = readDemo();
-    const allowed = fromDemoClass(studentId);
+    const allowed = fromDemoClass(loadDemoSnapshot(), studentId);
     return sortNew(state.worksheets, row => row.created_at)
       .filter(row => row.status === 'published' && allowed.has(row.class_id))
       .map(assignment => ({
@@ -371,10 +375,11 @@ export const videoWorksheetService = {
         throw error;
       }
     }
+    const { loadDemoSnapshot } = await loadDemoStore();
     const state = readDemo();
     let assignment: VideoWorksheet;
     try {
-      assignment = demoStudentItem(state, studentId, assignmentId).assignment;
+      assignment = demoStudentItem(loadDemoSnapshot(), state, studentId, assignmentId).assignment;
     } catch {
       throw new VideoWorksheetAccessDenied(MISSING_WORKSHEET);
     }
@@ -407,8 +412,9 @@ export const videoWorksheetService = {
         return record;
       }
     }
+    const { loadDemoSnapshot } = await loadDemoStore();
     const state = readDemo();
-    const item = demoStudentItem(state, studentId, assignmentId);
+    const item = demoStudentItem(loadDemoSnapshot(), state, studentId, assignmentId);
     state.pins ??= {};
     const key = assignmentId + ':' + studentId;
     let pinned = item.submission ? item.submission.revision ?? 1 : state.pins[key];
@@ -446,8 +452,9 @@ export const videoWorksheetService = {
         return receipt;
       }
     }
+    const { loadDemoSnapshot } = await loadDemoStore();
     const state = readDemo();
-    const { assignment, submission } = demoStudentItem(state, studentId, assignmentId);
+    const { assignment, submission } = demoStudentItem(loadDemoSnapshot(), state, studentId, assignmentId);
     if (answers.length !== assignment.questions.length) throw new Error('Trả lời đủ các câu hỏi.');
     if (submission) {
       if ((submission.revision ?? 1) === revision && matchQuestions(submission.answers, answers) &&
@@ -656,8 +663,9 @@ export const videoWorksheetService = {
         throw error;
       }
     }
+    const { loadDemoSnapshot } = await loadDemoStore();
     const state = readDemo();
-    const { assignment, submission } = demoStudentItem(state, studentId, assignmentId);
+    const { assignment, submission } = demoStudentItem(loadDemoSnapshot(), state, studentId, assignmentId);
     if (!submission) return null;
     const keys = state.answerKeys?.[assignment.id] ?? {};
     const gradeRecord = state.submissionGrades?.[submission.id];

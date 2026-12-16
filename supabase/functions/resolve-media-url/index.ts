@@ -415,11 +415,39 @@ async function fetchSafeAudioWithRedirects(
   throw new HttpStatusError(400, 'Vượt quá số lần chuyển hướng URL cho phép.');
 }
 
+function isConfiguredGitHubMediaRepoUrl(rawUrl: string, configuredRepo: string): boolean {
+  if (!configuredRepo) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    const pathLower = parsed.pathname.toLowerCase();
+    if (
+      host === 'raw.githubusercontent.com' ||
+      host === 'github.com' ||
+      host === 'media.githubusercontent.com'
+    ) {
+      const normalizedPath = host === 'media.githubusercontent.com'
+        ? pathLower.replace(/^\/media\//, '/')
+        : pathLower;
+      return normalizedPath.startsWith(`/${configuredRepo}/`);
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function sanitizeAudioRangeHeader(rawRange: string | null): string | null {
+  if (!rawRange) return null;
+  const trimmed = rawRange.trim();
+  return /^bytes=\d*-\d*$/i.test(trimmed) ? trimmed : null;
+}
+
 async function handleAudioStreamProxy(req: Request, rawTargetUrl: string): Promise<Response> {
   const normalized = normalizeInputAudioUrl(rawTargetUrl);
-  const rangeHeader = req.headers.get('range');
+  const rangeHeader = sanitizeAudioRangeHeader(req.headers.get('range'));
 
-  // Scope server GITHUB_TOKEN strictly to configured GITHUB_MEDIA_REPO when direct public fetch returns 401/403/404
+  // Scope server GITHUB_TOKEN strictly to exact owner/repo pathname prefix
   const configuredRepo = (Deno.env.get('GITHUB_MEDIA_REPO') ?? '').trim().toLowerCase();
   const configuredToken = (Deno.env.get('GITHUB_TOKEN') ?? '').trim();
 
@@ -429,7 +457,7 @@ async function handleAudioStreamProxy(req: Request, rawTargetUrl: string): Promi
     (res.status === 401 || res.status === 403 || res.status === 404) &&
     configuredRepo &&
     configuredToken &&
-    normalized.toLowerCase().includes(`/${configuredRepo}/`)
+    isConfiguredGitHubMediaRepoUrl(normalized, configuredRepo)
   ) {
     await res.body?.cancel().catch(() => undefined);
     const retried = await fetchSafeAudioWithRedirects(
@@ -471,11 +499,22 @@ async function handleAudioStreamProxy(req: Request, rawTargetUrl: string): Promi
       `Không tải được audio từ nguồn gốc (HTTP ${res.status}).`
     );
   }
-  if (resolvedCt.includes('text/html') || resolvedCt.includes('application/json')) {
+  if (
+    resolvedCt.includes('text/html') ||
+    resolvedCt.includes('application/json') ||
+    resolvedCt.includes('application/zip') ||
+    resolvedCt.includes('application/x-msdownload') ||
+    resolvedCt.includes('application/x-executable') ||
+    (resolvedCt &&
+      !resolvedCt.startsWith('audio/') &&
+      !resolvedCt.startsWith('video/mp4') &&
+      !resolvedCt.startsWith('application/octet-stream') &&
+      !resolvedCt.startsWith('binary/octet-stream'))
+  ) {
     await res.body?.cancel().catch(() => undefined);
     throw new HttpStatusError(
       415,
-      'Đường dẫn không trỏ tới file audio trực tiếp (trả về trang HTML).'
+      'Đường dẫn không trỏ tới tệp audio hợp lệ.'
     );
   }
 

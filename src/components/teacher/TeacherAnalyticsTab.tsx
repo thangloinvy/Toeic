@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { generateUniqueSixDigitStudentPin } from '../../utils/pinGenerator';
 import {
   AlertCircle,
   Award,
@@ -416,7 +417,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
     e.preventDefault();
     await onUpsertStudent({
       name: sName.trim() || 'Học sinh mới',
-      pin_code: sPin.trim() || '1234',
+      pin_code: sPin.trim() || generateUniqueSixDigitStudentPin(workspace.students.map((st) => st.pin_code)),
       current_listening: Number(sL) || 300,
       current_reading: Number(sR) || 160,
       target_score: Number(sTarget) || 600,

@@ -81,6 +81,7 @@ export const studentAuthDomain = {
       if (error || !data.user) {
         throw new Error(error?.message || 'Đăng nhập Supabase thất bại.');
       }
+      void Promise.resolve(sb.rpc('claim_initial_solo_teacher')).catch(() => undefined);
       return {
         id: data.user.id,
         email: data.user.email ?? email,
@@ -633,12 +634,13 @@ export const studentAuthDomain = {
   // --------------------------------------------------------------------------
   async loginStudentHub(pin: string): Promise<StudentHubPayload> {
     const cleanPin = pin.trim();
-    if (!cleanPin) {
+    const existingToken = getSavedStudentSessionSync()?.sessionToken?.trim() ?? '';
+    if (!cleanPin && !existingToken) {
       throw new Error('Vui lòng nhập mã PIN học sinh.');
     }
     if (!useLiveSupabase()) {
       const { demoLoginStudentHub } = await loadDemoStore();
-      return demoLoginStudentHub(cleanPin);
+      return demoLoginStudentHub(cleanPin || getSavedStudentSessionSync()?.pin || '');
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('login_student_hub', {
@@ -647,13 +649,14 @@ export const studentAuthDomain = {
     if (error) {
       if (isMissingRpcError(error.message)) {
         throw new Error(
-          'Hàm RPC login_student_hub chưa được cập nhật trên Supabase. Vui lòng chạy lại file supabase/schema.sql trong SQL Editor.'
+          'Hàm RPC login_student_hub chưa được cập nhật trên Supabase. Vui lòng chạy lại migration mới nhất.'
         );
       }
       if (
         isInvalidStudentPinError(error.message) &&
-        getSavedStudentSessionSync()?.pin?.trim().toUpperCase() ===
-          cleanPin.trim().toUpperCase()
+        (!cleanPin ||
+          getSavedStudentSessionSync()?.pin?.trim().toUpperCase() ===
+            cleanPin.trim().toUpperCase())
       ) {
         clearStudentSessionSync();
       }
@@ -666,8 +669,9 @@ export const studentAuthDomain = {
       const msg = rpcErr instanceof Error ? rpcErr.message : String(rpcErr ?? '');
       if (
         isInvalidStudentPinError(msg) &&
-        getSavedStudentSessionSync()?.pin?.trim().toUpperCase() ===
-          cleanPin.trim().toUpperCase()
+        (!cleanPin ||
+          getSavedStudentSessionSync()?.pin?.trim().toUpperCase() ===
+            cleanPin.trim().toUpperCase())
       ) {
         clearStudentSessionSync();
       }
@@ -682,9 +686,10 @@ export const studentAuthDomain = {
       saveStudyDirection(raw.student.vocab_study_direction);
     }
     if (raw?.student?.id && raw.session_token) {
+      // Never persist plaintext PIN in browser storage once a server-issued session_token is active
       saveStudentSessionSync({
         studentId: raw.student.id,
-        pin: cleanPin,
+        pin: '',
         name: raw.student.name,
         teacherId: raw.student.teacher_id ?? null,
         sessionToken: raw.session_token,
@@ -711,6 +716,143 @@ export const studentAuthDomain = {
         accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
         missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
       })),
+    };
+  },
+
+  async issueStudentQuickLoginLink(
+    studentId: string,
+    ttlHours = 168
+  ): Promise<{
+    student_id: string;
+    student_name: string;
+    quick_token: string;
+    expires_at: string;
+    url: string;
+  }> {
+    const buildLink = (token: string) => {
+      if (typeof window === 'undefined') return `/student?quick_token=${encodeURIComponent(token)}`;
+      if (window.location.protocol === 'file:') {
+        return `${window.location.href.split('#')[0]}#/student?quick_token=${encodeURIComponent(token)}`;
+      }
+      return `${window.location.origin}/student?quick_token=${encodeURIComponent(token)}`;
+    };
+
+    if (!useLiveSupabase()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
+      const snap = loadDemoSnapshot();
+      const stu = snap.students.find((s) => s.id === studentId);
+      if (!stu) throw new Error('Không tìm thấy học sinh trong Demo Mode.');
+      const demoToken = `demo_${stu.id}_${stu.pin_code}`;
+      return {
+        student_id: stu.id,
+        student_name: stu.name,
+        quick_token: demoToken,
+        expires_at: new Date(Date.now() + ttlHours * 3600_000).toISOString(),
+        url: buildLink(demoToken),
+      };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('teacher_issue_student_login_link', {
+      p_student_id: studentId,
+      p_ttl_hours: ttlHours,
+    });
+    if (error) {
+      throw new Error(error.message || 'Không thể tạo liên kết đăng nhập 1-chạm.');
+    }
+    const payload = (data ?? {}) as {
+      student_id?: string;
+      student_name?: string;
+      quick_token?: string;
+      expires_at?: string;
+    };
+    const token = String(payload.quick_token ?? '').trim();
+    if (!token) {
+      throw new Error('Không nhận được mã đăng nhập 1-chạm từ máy chủ.');
+    }
+    return {
+      student_id: payload.student_id ?? studentId,
+      student_name: payload.student_name ?? 'Học sinh',
+      quick_token: token,
+      expires_at: payload.expires_at ?? new Date(Date.now() + ttlHours * 3600_000).toISOString(),
+      url: buildLink(token),
+    };
+  },
+
+  async redeemStudentLoginLink(token: string): Promise<{
+    studentId: string;
+    name: string | null;
+    teacherId: string | null;
+    sessionToken: string | null;
+    sessionExpiresAt: string | null;
+    pin: string;
+  }> {
+    const clean = token.trim();
+    if (!clean) {
+      throw new Error('Liên kết đăng nhập không hợp lệ.');
+    }
+
+    if (!useLiveSupabase()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
+      const snap = loadDemoSnapshot();
+      const m = clean.match(/^demo_([^_]+)_(.+)$/);
+      const stu = m
+        ? snap.students.find((s) => s.id === m[1] || s.pin_code === m[2])
+        : snap.students[0];
+      if (!stu) throw new Error('Không tìm thấy học sinh Demo tương ứng.');
+      saveStudentSessionSync({
+        studentId: stu.id,
+        pin: stu.pin_code,
+        name: stu.name,
+        teacherId: null,
+      });
+      return {
+        studentId: stu.id,
+        name: stu.name,
+        teacherId: null,
+        sessionToken: null,
+        sessionExpiresAt: null,
+        pin: stu.pin_code,
+      };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('redeem_student_login_link', {
+      p_token: clean,
+    });
+    if (error) {
+      throw new Error(error.message || 'Liên kết đăng nhập đã hết hạn hoặc không hợp lệ.');
+    }
+    const payload = unwrapPinAuthRpcPayload(
+      data as unknown as {
+        ok?: boolean;
+        error_code?: string;
+        error_message?: string;
+        student?: { id?: string; name?: string; teacher_id?: string | null };
+        session_token?: string | null;
+        session_expires_at?: string | null;
+      }
+    );
+    const stuId = String(payload?.student?.id ?? '').trim();
+    const sessToken = String(payload?.session_token ?? '').trim();
+    if (!stuId || !sessToken) {
+      throw new Error('Không thể khởi tạo phiên học sinh từ liên kết đăng nhập.');
+    }
+    saveStudentSessionSync({
+      studentId: stuId,
+      pin: '',
+      name: payload.student?.name ?? null,
+      teacherId: payload.student?.teacher_id ?? null,
+      sessionToken: sessToken,
+      sessionExpiresAt: payload.session_expires_at ?? null,
+    });
+    return {
+      studentId: stuId,
+      name: payload.student?.name ?? null,
+      teacherId: payload.student?.teacher_id ?? null,
+      sessionToken: sessToken,
+      sessionExpiresAt: payload.session_expires_at ?? null,
+      pin: '',
     };
   },
 

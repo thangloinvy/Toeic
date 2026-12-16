@@ -98,7 +98,7 @@ import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageR
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { FeedbackReadTracker } from './FeedbackReadTracker';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
-import { LucianQuestionFeedbackButton } from '../ui/lucian';
+import { LucianQuestionFeedbackButton } from '../ui/lucian/LucianQuestionFeedbackButton';
 import { formatScaledScoreLabel } from '../../utils/examScoringEngine';
 import {
   extractQuestionNumber,

@@ -85,7 +85,58 @@ async function verifyTeacherJwt(req: Request): Promise<{ teacherId: string }> {
     );
   }
 
+  if (serviceRoleKey) {
+    const checkUrl = new URL(`${supabaseUrl}/rest/v1/approved_teachers`);
+    checkUrl.searchParams.set('select', 'teacher_id');
+    checkUrl.searchParams.set('teacher_id', `eq.${user.id}`);
+    checkUrl.searchParams.set('limit', '1');
+    const approvedRes = await fetch(checkUrl.toString(), {
+      method: 'GET',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+      },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (approvedRes.ok) {
+      const rows = (await approvedRes.json().catch(() => [])) as unknown[];
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new HttpError(
+          403,
+          'TEACHER_NOT_APPROVED',
+          'Tài khoản này chưa được phê duyệt quyền tải lên tài nguyên.'
+        );
+      }
+    }
+  }
+
   return { teacherId: user.id };
+}
+
+function validateImageMagicBytes(bytes: Uint8Array, contentType: string): void {
+  const isWebp =
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  const isPng =
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+  const isJpeg =
+    bytes.length >= 3 &&
+    bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+
+  if (
+    (contentType === 'image/webp' && !isWebp) ||
+    (contentType === 'image/png' && !isPng) ||
+    (contentType === 'image/jpeg' && !isJpeg)
+  ) {
+    throw new HttpError(
+      415,
+      'INVALID_IMAGE_SIGNATURE',
+      'Nội dung tệp không khớp định dạng ảnh WebP/PNG/JPEG hợp lệ.'
+    );
+  }
 }
 
 function decodeBase64ToBytes(rawBase64: string): Uint8Array {
@@ -208,7 +259,9 @@ Deno.serve(async (req: Request) => {
 
     const tag = String(body?.tag ?? '').trim();
     const fileName = String(body?.fileName ?? '').trim();
-    const contentType = String(body?.contentType ?? 'image/webp').trim() || 'image/webp';
+    const rawContentType = String(body?.contentType ?? 'image/webp').trim().toLowerCase() || 'image/webp';
+    const contentType =
+      rawContentType === 'image/jpg' ? 'image/jpeg' : rawContentType;
     const base64Data = String(body?.base64Data ?? '').trim();
 
     if (!/^[a-zA-Z0-9._-]{1,80}$/.test(tag)) {
@@ -217,11 +270,15 @@ Deno.serve(async (req: Request) => {
     if (!/^[a-zA-Z0-9._-]{1,120}\.(webp|png|jpg|jpeg)$/i.test(fileName)) {
       throw new HttpError(400, 'INVALID_FILENAME', 'Tên file ảnh không hợp lệ.');
     }
+    if (!['image/webp', 'image/png', 'image/jpeg'].includes(contentType)) {
+      throw new HttpError(415, 'UNSUPPORTED_CONTENT_TYPE', 'Chỉ hỗ trợ định dạng ảnh WebP, PNG hoặc JPEG.');
+    }
     if (!base64Data) {
       throw new HttpError(400, 'MISSING_FILE_DATA', 'Thiếu dữ liệu ảnh.');
     }
 
     const bytes = decodeBase64ToBytes(base64Data);
+    validateImageMagicBytes(bytes, contentType);
     const release = await getOrCreateGitHubRelease(owner, repo, tag, token);
 
     const existingAsset = (release.assets ?? []).find(

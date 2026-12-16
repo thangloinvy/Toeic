@@ -9,21 +9,14 @@ import {
 } from '../../types';
 import { countEnglishWords } from '../../utils/speedReadingEngine';
 import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
-import {
-  DEMO_SPEED_READING_TASKS,
-  type SubmitSpeedReadingAttemptParams,
-  demoGetStudentSpeedReadingHub,
-  demoSubmitSpeedReadingAttempt,
-  gradeSpeedReadingLocally,
-} from '../demoStore';
+import type { SubmitSpeedReadingAttemptParams } from '../demoStore';
+import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
   formatPermissionError,
   resolveAuthenticatedTeacherId,
 } from './teacherAuthGuard';
 
-export const SAMPLE_SPEED_READING_TASKS = DEMO_SPEED_READING_TASKS;
-export { gradeSpeedReadingLocally };
 export type { SubmitSpeedReadingAttemptParams };
 
 function normalizeTaskRow(row: SpeedReadingTaskRecord): SpeedReadingTaskRecord {
@@ -47,7 +40,8 @@ function normalizeTaskRow(row: SpeedReadingTaskRecord): SpeedReadingTaskRecord {
 export const speedReadingService = {
   async fetchTeacherTasks(teacherId: string): Promise<SpeedReadingTaskRecord[]> {
     if (!isLiveSupabase()) {
-      return SAMPLE_SPEED_READING_TASKS;
+      const { DEMO_SPEED_READING_TASKS } = await loadDemoStore();
+      return DEMO_SPEED_READING_TASKS;
     }
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
@@ -189,6 +183,7 @@ export const speedReadingService = {
     const savedSession = getSavedStudentSessionSync();
     const effectivePin = pinCode.trim() || savedSession?.pin || '';
     if (!isLiveSupabase()) {
+      const { demoGetStudentSpeedReadingHub } = await loadDemoStore();
       return demoGetStudentSpeedReadingHub(effectivePin, {
         studentId: options?.studentId,
       });
@@ -228,6 +223,7 @@ export const speedReadingService = {
     params: SubmitSpeedReadingAttemptParams
   ): Promise<SpeedReadingAttemptRecord> {
     if (!isLiveSupabase()) {
+      const { demoSubmitSpeedReadingAttempt } = await loadDemoStore();
       return demoSubmitSpeedReadingAttempt(params);
     }
 

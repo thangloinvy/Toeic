@@ -1,9 +1,11 @@
 import { ScoreSignal } from '../ui/ScoreSignal';
 import React, { useState } from 'react';
 import { ArrowRight, Database, GraduationCap, Lock, Mail, Sparkles, UserCheck } from 'lucide-react';
-import { DEMO_TEACHER_ACCOUNT } from '../../data/demoSeed';
 import { dataService } from '../../services/dataService';
 import { TeacherProfile } from '../../types';
+
+const DEMO_TEACHER_EMAIL_HINT = 'coach@toeic-master.vn';
+const DEMO_TEACHER_PASSWORD_HINT = 'demo123';
 
 interface TeacherLoginProps {
   onLoginSuccess: (profile: TeacherProfile) => void;
@@ -19,10 +21,8 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   onNotify: _onNotify,
 }) => {
   const isLive = dataService.isLiveSupabase();
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [email, setEmail] = useState(() => (isLive ? '' : DEMO_TEACHER_ACCOUNT.email));
-  const [password, setPassword] = useState(() => (isLive ? '' : DEMO_TEACHER_ACCOUNT.password));
-  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState(() => (isLive ? '' : DEMO_TEACHER_EMAIL_HINT));
+  const [password, setPassword] = useState(() => (isLive ? '' : DEMO_TEACHER_PASSWORD_HINT));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -31,10 +31,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     setError('');
     setLoading(true);
     try {
-      const profile =
-        mode === 'login'
-          ? await dataService.signInTeacher(email, password)
-          : await dataService.signUpTeacher(email, password, fullName);
+      const profile = await dataService.signInTeacher(email, password);
       onLoginSuccess(profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng nhập thất bại.');
@@ -48,8 +45,8 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     setLoading(true);
     try {
       const profile = await dataService.signInTeacher(
-        DEMO_TEACHER_ACCOUNT.email,
-        DEMO_TEACHER_ACCOUNT.password
+        DEMO_TEACHER_EMAIL_HINT,
+        DEMO_TEACHER_PASSWORD_HINT
       );
       onLoginSuccess(profile);
     } catch (err) {
@@ -85,7 +82,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           <div>
             <p className="atelier-kicker mb-2">Cổng Giáo viên</p>
             <h1 className="atelier-display">
-              {mode === 'login' ? 'Đăng nhập Giáo viên' : 'Tạo tài khoản Giáo viên'}
+              Đăng nhập Giáo viên
             </h1>
             <p className="mt-2 text-sm text-[var(--atelier-muted)]">
               {isLive
@@ -101,28 +98,6 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           ) : null}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            {mode === 'signup' ? (
-              <div>
-                <label
-                  htmlFor="teacher-full-name"
-                  className="block text-xs font-medium text-slate-700 mb-1"
-                >
-                  Họ và tên
-                </label>
-                <input
-                  id="teacher-full-name"
-                  name="fullName"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Cô Lan Anh"
-                  className="atelier-field w-full px-3 py-2 text-base"
-                />
-              </div>
-            ) : null}
-
             <div>
               <label
                 htmlFor="teacher-email"
@@ -136,7 +111,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   id="teacher-email"
                   name="email"
                   type="email"
-                  autoComplete={mode === 'login' ? 'username' : 'email'}
+                  autoComplete="username"
                   spellCheck={false}
                   required
                   value={email}
@@ -160,7 +135,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   id="teacher-password"
                   name="password"
                   type="password"
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -179,11 +154,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             >
               <UserCheck className="w-4 h-4" />
               <span>
-                {loading
-                  ? 'Đang xác thực...'
-                  : mode === 'login'
-                    ? 'Đăng nhập Cổng Giáo viên'
-                    : 'Đăng ký tài khoản'}
+                {loading ? 'Đang xác thực...' : 'Đăng nhập Cổng Giáo viên'}
               </span>
             </button>
           </form>
@@ -196,7 +167,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   Tài khoản Demo Giáo viên
                 </span>
                 <span className="text-[11px] font-mono text-[var(--atelier-action)] break-all">
-                  {DEMO_TEACHER_ACCOUNT.email}
+                  {DEMO_TEACHER_EMAIL_HINT}
                 </span>
               </div>
               <button
@@ -209,15 +180,9 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
               </button>
             </div>
           ) : (
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={() => setMode((m) => (m === 'login' ? 'signup' : 'login'))}
-                className="atelier-link inline-flex items-center text-sm font-medium"
-              >
-                {mode === 'login' ? 'Chưa có tài khoản? Đăng ký mới' : 'Đã có tài khoản? Đăng nhập'}
-              </button>
-            </div>
+            <p className="text-center text-xs text-[var(--atelier-muted)]">
+              Cổng Giáo viên chỉ dành cho chủ sở hữu hệ thống.
+            </p>
           )}
         </div>
 

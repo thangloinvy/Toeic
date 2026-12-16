@@ -300,8 +300,20 @@ export async function scanOrphanReadingMediaHelper(): Promise<ReadingStorageScan
     };
   }
 
+  const sessionRes = await sb.auth.getSession().catch(() => null);
+  const teacherId = sessionRes?.data?.session?.user?.id?.trim() || '';
+  if (!teacherId) {
+    return {
+      totalFiles: 0,
+      totalBytes: 0,
+      activeFiles: 0,
+      orphanFiles: [],
+      orphanBytes: 0,
+    };
+  }
+
   const [allObjects, refs] = await Promise.all([
-    listAllObjectsInBucketRecursive(sb),
+    listAllObjectsInBucketRecursive(sb, teacherId),
     fetchSurvivingReadingReferences(sb),
   ]);
 
@@ -348,15 +360,26 @@ export async function cleanupOrphanReadingMediaHelper(
     throw new Error('Không tìm thấy kết nối Supabase.');
   }
 
+  const sessionRes = await sb.auth.getSession().catch(() => null);
+  const teacherId = sessionRes?.data?.session?.user?.id?.trim() || '';
+  if (!teacherId) {
+    throw new Error('Vui lòng đăng nhập tài khoản Giáo viên để dọn dẹp ảnh.');
+  }
+  const ownedPrefix = `${teacherId}/`;
+  const ownedOrphans = orphanItems.filter((o) => o.path.startsWith(ownedPrefix));
+  if (ownedOrphans.length === 0) {
+    return { deletedCount: 0, deletedBytes: 0, failedCount: 0 };
+  }
+
   const refs = await fetchSurvivingReadingReferences(sb);
   const safeSet = new Set(
     computeUnreferencedStoragePaths(
-      orphanItems.map((o) => o.path),
+      ownedOrphans.map((o) => o.path),
       refs.books,
       refs.sections
     )
   );
-  const safeItems = orphanItems.filter((o) => safeSet.has(o.path));
+  const safeItems = ownedOrphans.filter((o) => safeSet.has(o.path));
   if (safeItems.length === 0) {
     return { deletedCount: 0, deletedBytes: 0, failedCount: 0 };
   }

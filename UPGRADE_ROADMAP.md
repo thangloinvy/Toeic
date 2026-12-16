@@ -46,3 +46,27 @@
 - [x] Kiểm thử từ lỗi nộp bài trên trình duyệt đến tín hiệu trong log của bộ nhận cục bộ. Xem [quy trình xác minh](docs/submission-alerts.md). Tính năng gửi vẫn tắt nếu không được cấu hình.
 - [ ] Bật và xác minh bộ nhận trên môi trường thử, rồi cấu hình và xác nhận kênh cảnh báo trực vận hành khi được phê duyệt. Chưa xác minh việc nhận cảnh báo trên production.
 - [x] Khôi phục bản sao dữ liệu giả lập sang phiên PostgreSQL độc lập và đối chiếu dữ liệu cùng luồng nộp bài/hộp thư. Xem [tường trình diễn tập](docs/restore-drill.md). Chưa thử khôi phục bản sao lưu Supabase production.
+
+---
+
+## Chiến dịch Nâng cấp 100x — v2.0 Roadmap (4 Sprints)
+
+> **Quyết định thiết kế đã chốt:** Vận hành Solo 1-kèm-1 / nhóm nhỏ (khóa cứng 1 tài khoản Giáo viên chủ sở hữu); dạy đa hệ song song (**TOEIC + IELTS 4 kỹ năng + THPTQG**); giữ link Vocaroo/Drive ngoài cho Speaking; **100% AI phía Giáo viên** (không mở LLM phía học sinh); giữ PIN hiện có của học sinh đang học + bắt buộc PIN 6 số duy nhất & Link 1-chạm cho học sinh mới; Cảnh báo Giữ nhịp trực tiếp trên Cổng Giáo viên + Số liệu tổng hợp 8 kỹ năng để Giáo viên tự viết báo cáo Phụ huynh.
+
+- [ ] **Sprint 1 (v2.0) — Bảo mật Zero-Trust, Cắt 285 KiB Bundle Demo & Sửa Cache/Realtime** *(Migration `050`)*
+  - [ ] Khóa đăng ký Giáo viên công khai (`enable_signup = false`, `approved_teachers`, bỏ tab tự đăng ký ở `TeacherLogin.tsx`).
+  - [ ] Cô lập Storage `reading-media` theo `${teacher_id}/` + `owner = auth.uid()` và `vocab_library` theo quyền giáo viên được duyệt.
+  - [ ] Chống trùng PIN (`UNIQUE` không gián đoạn HS cũ), bắt buộc PIN 6 số CSPRNG cho HS mới, vá 2 nhánh vượt Rate-Limit PIN, bỏ lưu PIN thô ở `localStorage`, thêm Link/QR đăng nhập 1-chạm (`student_login_links`), sửa lỗi lộ PIN ở nút Copy Link Cổng Học sinh.
+  - [ ] Bổ sung HTTP Security Headers (`vercel.json`), vá SSRF/Proxy/`GITHUB_TOKEN` ở 3 Edge Functions và rate-limit IP ở `api/diagnostics.js`.
+  - [ ] Cắt sạch rò rỉ `285 KiB` `demoStore`/`demo-seeds` khỏi bản Live Supabase, sửa bug hủy cache `inboxOnly` ở `TeacherShell`, bổ sung `video_response_submissions` + sửa Realtime đủ 9 nguồn bài nộp và xóa N+1 đọc sách.
+- [ ] **Sprint 2 (v2.0) — Điểm TOEIC 10–990, Đa hệ, FSRS-Lite, Cloud Daily Session & Cảnh báo Giữ nhịp** *(Migration `051`)*
+  - [ ] Quy đổi chuẩn ETS TOEIC `10–990` (L/R `5–495` + dải tin cậy Mini-test), tách bảng IELTS Academic vs General Training, mở rộng `progressEngine.ts` đa hệ (`toeic` / `ielts` / `thptqg`).
+  - [ ] Nâng cấp `srs.ts` sang FSRS-Lite không trần 30 ngày (`stability_days` / `difficulty_score` / `lapse_count`), sửa bug bậc 5 `'vague'`, nối tín hiệu `VocabArcadeTab`.
+  - [ ] Đồng bộ Phiên 15 phút & Streak lên Supabase Cloud (`student_daily_sessions`), gộp đủ 8 phân hệ vào `dailySessionPlanner.ts`, ra mắt `<TeacherMomentumAlertsStrip />` cảnh báo giữ nhịp trên Cổng Giáo viên và Bảng Số liệu 8 Kỹ năng cho báo cáo Phụ huynh.
+- [ ] **Sprint 3 (v2.0) — Tinh gọn 4–5 Không gian Làm việc, URL Deep-Linking, Native `<dialog>` & Đồng bộ Atelier 60–30–10**
+  - [ ] Gom 10 tab + 23 sub-tab Giáo viên thành không gian làm việc mạch lạc theo luồng dạy.
+  - [ ] Đồng bộ URL Deep-Link toàn phần (F5 giữ đúng vị trí, vuốt Back trên mobile an toàn 100%).
+  - [ ] Nâng cấp `Modal.tsx` sang `<dialog>` chuẩn WCAG AA, sửa lỗi Dark Sidebar/Reader tương phản `1.0:1`, đồng bộ Atelier Signal sang 9 phân hệ sâu.
+- [ ] **Sprint 4 (v2.0) — AI Co-Pilot Streaming phía Giáo viên & Tra từ Lemmatizer 0-chi-phí phía Học sinh**
+  - [ ] SSE Streaming cho `ai-coach`, bổ sung AI chấm nháp IELTS Writing (gợi ý highlight + 4 tiêu chí), Video Worksheets và nối LLM thật vào `StudentAiReportModal`.
+  - [ ] Nâng cấp `ReadingAssistant` với bộ lemmatizer + tra cụm từ không tốn token API cho học sinh.

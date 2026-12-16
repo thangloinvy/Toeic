@@ -42,6 +42,7 @@ import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
 import { buildStudentProgressCohort, hasReleasedExamScore } from '../../utils/studentProgressPeriods';
 import {
   getSavedStudentSessionSync,
+  hasActiveStudentSession,
   saveStudentSessionSync,
   subscribeStudentSession,
 } from '../../utils/studentSessionStorage';
@@ -399,7 +400,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     () => getSavedStudentSessionSync()?.pin ?? ''
   );
   const [loading, setLoading] = useState(() =>
-    Boolean(initialPin || getSavedStudentSessionSync()?.pin)
+    Boolean(initialPin || hasActiveStudentSession(getSavedStudentSessionSync()))
   );
   const [loginError, setLoginError] = useState('');
   const [restoreError, setRestoreError] = useState('');
@@ -692,7 +693,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const loginWithPin = useCallback(
     async (rawPin: string, silent = false) => {
       const clean = rawPin.trim();
-      if (!clean) {
+      const hasTokenSession = Boolean(getSavedStudentSessionSync()?.sessionToken);
+      if (!clean && !hasTokenSession) {
         setLoading(false);
         return;
       }
@@ -716,12 +718,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             : [],
           classes: Array.isArray(data.classes) ? data.classes : [],
         });
-        setActivePin(clean);
+        const persistedPin = data.session_token ? '' : clean;
+        setActivePin(persistedPin);
         setRestoreError('');
         setLoginError('');
         const savedMeta = saveStudentSessionSync({
           studentId: data.student.id,
-          pin: clean,
+          pin: persistedPin,
           name: data.student.name,
           teacherId: data.student.teacher_id ?? null,
           ...(data.session_token
@@ -734,19 +737,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setSavedSession(savedMeta);
         if (data.pedagogy_settings?.mastery_streak_threshold === undefined) {
           void dataService
-            .fetchStudentPedagogySettings(clean, data.student.id)
+            .fetchStudentPedagogySettings(persistedPin, data.student.id)
             .catch(() => undefined);
         }
-        void loadWeaknessProfile(clean, data.student.id);
-        void loadUnifiedExtras(clean, data.student.id);
+        void loadWeaknessProfile(persistedPin, data.student.id);
+        void loadUnifiedExtras(persistedPin, data.student.id);
         if (activeTabRef.current !== 'assignments' || activeStudentRef.current === data.student.id) {
-          void loadMilestoneProgress(clean, data.student.id);
+          void loadMilestoneProgress(persistedPin, data.student.id);
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Mã PIN không chính xác.';
         // TUYỆT ĐỐI KHÔNG gọi clearStudentSession() khi lỗi mạng / timeout!
         // Phiên Học sinh chỉ được xóa duy nhất khi người dùng bấm nút Đăng xuất.
-        if (silent || Boolean(getSavedStudentSessionSync()?.pin)) {
+        if (silent || hasActiveStudentSession(getSavedStudentSessionSync())) {
           setRestoreError(msg);
         } else {
           setLoginError(msg);
@@ -790,11 +793,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   useEffect(() => {
     const saved = getSavedStudentSessionSync();
-    if (saved?.pin) {
+    if (hasActiveStudentSession(saved)) {
       setSavedSession(saved);
-      setPinInput(saved.pin);
-      setActivePin(saved.pin);
-      void loginWithPin(saved.pin, true);
+      setPinInput(saved!.pin);
+      setActivePin(saved!.pin);
+      void loginWithPin(saved!.pin, true);
     } else if (initialPin) {
       void loginWithPin(initialPin);
     } else {
@@ -809,7 +812,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       setLoading(false);
       const msg =
         'Kết nối tải Cổng Học sinh mất quá nhiều thời gian (>10 giây). Em hãy bấm Thử tải lại để tiếp tục nhé.';
-      if (getSavedStudentSessionSync()?.pin) {
+      if (hasActiveStudentSession(getSavedStudentSessionSync())) {
         setRestoreError((prev) => prev || msg);
       } else {
         setLoginError((prev) => prev || msg);

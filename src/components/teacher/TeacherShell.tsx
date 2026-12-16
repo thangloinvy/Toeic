@@ -270,7 +270,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const onMissingQueue = useCallback(() => setLegacyQueue(true), []);
   const serverQueue = dataService.isLiveSupabase() && !legacyQueue;
   const inboxOnly = activeTab === 'submissions' && serverQueue;
-  const cache = useMemo(() => new WorkspaceCache(), [teacher.id, inboxOnly]);
+  // Keep a single persistent WorkspaceCache per teacher so switching tabs NEVER discards already-loaded tables
+  const cache = useMemo(() => new WorkspaceCache(), [teacher.id]);
+  const fullWorkspaceLoadedRef = useRef(false);
   const [loadedCache, setLoadedCache] = useState<WorkspaceCache | null>(null);
   const workspaceRequest = useRef(0);
   // Local mutations make the cached server snapshot stale.
@@ -280,11 +282,15 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   }, [cache]);
   const loadWorkspace = useCallback(async (tables?: readonly string[]) => {
     const request = ++workspaceRequest.current;
-    cache.invalidate(tables);
+    if (tables !== undefined) {
+      cache.invalidate(tables);
+    }
+    const effectiveInboxOnly = inboxOnly && !fullWorkspaceLoadedRef.current;
     try {
       setLoadError('');
-      const snap = await dataService.fetchWorkspace(cache, inboxOnly);
+      const snap = await dataService.fetchWorkspace(cache, effectiveInboxOnly);
       if (request !== workspaceRequest.current) return;
+      if (!effectiveInboxOnly) fullWorkspaceLoadedRef.current = true;
       setLoadedCache(cache);
       applySnapshot(snap);
       if (tables) return;
@@ -431,16 +437,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   }, []);
 
   const handleCopyStudentPortalLink = () => {
-    const stu =
-      workspace?.students.find((s) => !isTestStudentAccount(s)) ??
-      workspace?.students[0];
-    if (!stu) return;
     const link = buildStudentHubLink();
-    const msg = `Chào ${stu.name}, đây là Cổng tự học của em (xem bài tập, học Flashcard SRS & luyện kỹ năng):\n• Link Cổng Học sinh: ${link}\n• Mã PIN đăng nhập của em: ${stu.pin_code}`;
+    const msg = `Link Cổng Tự Học Fluency Coach (xem bài tập, học Flashcard SRS & luyện kỹ năng):\n• ${link}\nEm đăng nhập bằng mã PIN cá nhân hoặc link đăng nhập 1-chạm giáo viên đã gửi riêng nhé.`;
     navigator.clipboard
       ?.writeText(msg)
       .then(() =>
-        onNotify('Đã copy Link Cổng Học sinh + Mã PIN để gửi qua Zalo!')
+        onNotify('Đã copy Link chung Cổng Học sinh (không kèm PIN cá nhân) để gửi cho lớp!')
       )
       .catch(() => onNotify(`Link Cổng Học sinh: ${link}`, 'info'));
   };

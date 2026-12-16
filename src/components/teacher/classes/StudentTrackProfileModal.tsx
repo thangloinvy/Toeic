@@ -12,6 +12,7 @@ import {
   isTestStudentAccount,
 } from '../../../types';
 import { classTrackService } from '../../../services/modules/classTrackService';
+import { generateUniqueSixDigitStudentPin } from '../../../utils/pinGenerator';
 import { Modal } from '../../ui/Modal';
 
 interface StudentTrackProfileModalProps {
@@ -132,7 +133,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
       setCommGoal(tt.communication?.target_goal ?? 'Phản xạ giao tiếp công sở');
     } else {
       setName('');
-      setPinCode(String(Math.floor(1000 + Math.random() * 9000)));
+      setPinCode(generateUniqueSixDigitStudentPin());
       setActiveTracks(['toeic']);
       setSelectedClassIds([]);
       setToeicBaseline('');

@@ -8,7 +8,7 @@ import type {
   ListeningRedoWithSubmission,
 } from '../../types';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
-import { loadDemoSnapshot, makeId, saveDemoSnapshot } from '../demoStore';
+import { loadDemoStore as loadDemoStoreModule } from '../domains/sharedRpcHelpers';
 import { getErrorMasteryThreshold } from '../../utils/errorMasteryConfig';
 
 const DEMO_LISTENING_REDO_KEY = 'toeic_cbt_listening_redo_demo_v1';
@@ -35,8 +35,9 @@ function saveDemoStore(list: ListeningRedoWithSubmission[]): void {
   }
 }
 
-function creditDemoErrorBank(studentId: string, questionId: string): void {
+async function creditDemoErrorBank(studentId: string, questionId: string): Promise<void> {
   try {
+    const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStoreModule();
     const snap = loadDemoSnapshot();
     const threshold = getErrorMasteryThreshold();
     const nowIso = new Date().toISOString();
@@ -125,6 +126,7 @@ export const listeningRedoService = {
         : 0.25;
 
     if (!isLiveSupabase()) {
+      const { makeId } = await loadDemoStoreModule();
       const now = new Date().toISOString();
       const task: ListeningRedoTaskRecord = {
         id: makeId('lrdo'),
@@ -352,6 +354,7 @@ export const listeningRedoService = {
         completed_at:
           nextStatus === 'completed' ? existing.task.completed_at ?? now : null,
       };
+      const { makeId } = await loadDemoStoreModule();
       const nextSub: ListeningRedoSubmissionRecord = {
         id: existing.submission?.id ?? makeId('lrsub'),
         redo_task_id: existing.task.id,
@@ -379,7 +382,7 @@ export const listeningRedoService = {
         itemProgress.step2_passed &&
         !wasPassed
       ) {
-        creditDemoErrorBank(studentId, questionId);
+        await creditDemoErrorBank(studentId, questionId);
       }
 
       return updatedRecord;

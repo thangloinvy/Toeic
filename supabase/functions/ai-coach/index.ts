@@ -109,7 +109,7 @@ function resolveProviderConfig(provider: AiProvider): {
   const cleanGeminiModel = customModel.replace(/^models\//i, '');
   return {
     provider: 'gemini',
-    model: cleanGeminiModel || 'gemini-3.5-flash-lite',
+    model: cleanGeminiModel || 'gemini-2.5-flash',
     apiKey,
   };
 }
@@ -164,12 +164,37 @@ async function verifyTeacherJwt(req: Request): Promise<{
   }
 
   const user = (await authRes.json()) as { id?: string; role?: string } | null;
-  if (!user?.id) {
+  if (!user?.id || user.role !== 'authenticated') {
     throw new HttpError(
       401,
       'UNAUTHORIZED_TEACHER_ACCESS',
-      'Không xác định được tài khoản Giáo viên từ JWT.'
+      'Không xác định được tài khoản Giáo viên hợp lệ từ JWT.'
     );
+  }
+
+  if (serviceRoleKey) {
+    const checkUrl = new URL(`${supabaseUrl}/rest/v1/approved_teachers`);
+    checkUrl.searchParams.set('select', 'teacher_id');
+    checkUrl.searchParams.set('teacher_id', `eq.${user.id}`);
+    checkUrl.searchParams.set('limit', '1');
+    const approvedRes = await fetch(checkUrl.toString(), {
+      method: 'GET',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+      },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (approvedRes.ok) {
+      const rows = (await approvedRes.json().catch(() => [])) as unknown[];
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new HttpError(
+          403,
+          'TEACHER_NOT_APPROVED',
+          'Tài khoản này chưa được phê duyệt sử dụng AI Co-Pilot.'
+        );
+      }
+    }
   }
 
   return {
@@ -184,7 +209,13 @@ async function countTodayTeacherUsage(params: {
   serviceRoleKey: string;
   teacherId: string;
 }): Promise<number> {
-  if (!params.serviceRoleKey) return 0;
+  if (!params.serviceRoleKey) {
+    throw new HttpError(
+      503,
+      'QUOTA_SERVICE_UNAVAILABLE',
+      'Thiếu SUPABASE_SERVICE_ROLE_KEY để kiểm soát hạn mức AI an toàn.'
+    );
+  }
   const now = new Date();
   const utcDayStart = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
@@ -208,17 +239,28 @@ async function countTodayTeacherUsage(params: {
       signal: AbortSignal.timeout(5_000),
     });
 
-    if (!res.ok) return 0;
+    if (!res.ok) {
+      throw new HttpError(
+        503,
+        'QUOTA_SERVICE_UNAVAILABLE',
+        'Không thể kiểm tra hạn mức AI hiện tại. Vui lòng thử lại sau giây lát.'
+      );
+    }
     const contentRange = res.headers.get('content-range') ?? '';
     const slashIdx = contentRange.lastIndexOf('/');
     if (slashIdx >= 0) {
       const total = Number(contentRange.slice(slashIdx + 1));
       if (Number.isFinite(total)) return Math.max(0, total);
     }
-  } catch {
-    // Best-effort quota lookup if migration 033 hasn't been applied yet
+    return 0;
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(
+      503,
+      'QUOTA_SERVICE_UNAVAILABLE',
+      'Không thể kiểm tra hạn mức AI hiện tại. Vui lòng thử lại sau giây lát.'
+    );
   }
-  return 0;
 }
 
 async function insertUsageLogBestEffort(params: {
@@ -330,7 +372,7 @@ async function callConfiguredLlm(params: {
     const baseModel = params.model.replace(/^models\//i, '');
     const candidateModels = [
       baseModel,
-      ...['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-flash-lite'].filter(
+      ...['gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter(
         (m) => m !== baseModel
       ),
     ];
@@ -745,13 +787,32 @@ function isBlockedPrivateAudioHost(hostname: string): boolean {
   return false;
 }
 
+const ALLOWED_EXTERNAL_AUDIO_HOSTS = [
+  'github.com',
+  'githubusercontent.com',
+  'supabase.co',
+  'supabase.in',
+  'drive.google.com',
+  'drive.usercontent.google.com',
+  'dl.dropboxusercontent.com',
+  'upload.wikimedia.org',
+];
+
+function isAllowedExternalAudioHost(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/\.$/, '');
+  return ALLOWED_EXTERNAL_AUDIO_HOSTS.some(
+    (domain) => clean === domain || clean.endsWith(`.${domain}`)
+  );
+}
+
 function validateSafeExternalAudioUrl(rawUrl: string): URL | null {
   try {
     const parsed = new URL(String(rawUrl ?? '').trim());
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (parsed.protocol !== 'https:') return null;
     if (parsed.username || parsed.password) return null;
-    if (parsed.port && parsed.port !== '80' && parsed.port !== '443') return null;
+    if (parsed.port && parsed.port !== '443') return null;
     if (isBlockedPrivateAudioHost(parsed.hostname)) return null;
+    if (!isAllowedExternalAudioHost(parsed.hostname)) return null;
     return parsed;
   } catch {
     return null;
@@ -1479,9 +1540,14 @@ async function handleListGitHubRepoAudio(
     );
   }
 
-  const serverToken =
-    String(payload.githubToken ?? '').trim() ||
-    (Deno.env.get('GITHUB_TOKEN') ?? '').trim();
+  const configuredMediaRepo = (Deno.env.get('GITHUB_MEDIA_REPO') ?? '').trim().toLowerCase();
+  const requestedRepoSlug = `${parsed.owner}/${parsed.repo}`.toLowerCase();
+  const userSuppliedToken = String(payload.githubToken ?? '').trim();
+  const scopedServerToken =
+    configuredMediaRepo && requestedRepoSlug === configuredMediaRepo
+      ? (Deno.env.get('GITHUB_TOKEN') ?? '').trim()
+      : '';
+  const serverToken = userSuppliedToken || scopedServerToken;
   const apiHeaders: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'toeic-1on1-coach-edge',

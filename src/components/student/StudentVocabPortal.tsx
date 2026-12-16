@@ -14,6 +14,7 @@ import {
 import { dataService } from '../../services/dataService';
 import {
   getSavedStudentSessionSync,
+  hasActiveStudentSession,
   isInvalidStudentPinError,
   saveStudentSessionSync,
   subscribeStudentSession,
@@ -90,7 +91,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     () => embeddedPin || (getSavedStudentSessionSync()?.pin ?? '')
   );
   const [loading, setLoading] = useState(
-    () => !embedded && !embeddedStudent && Boolean(getSavedStudentSessionSync()?.pin)
+    () => !embedded && !embeddedStudent && hasActiveStudentSession(getSavedStudentSessionSync())
   );
   const [error, setError] = useState('');
   const [restoreError, setRestoreError] = useState('');

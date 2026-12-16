@@ -177,6 +177,7 @@ const SKILL_BADGE_META: Record<
     cls: 'bg-violet-50 text-violet-800',
   },
   speed_reading: { label: 'Đọc nhanh', icon: Zap, cls: 'bg-amber-50 text-amber-800' },
+  video_worksheet: { label: 'Video Worksheet', icon: FileCheck2, cls: 'bg-sky-50 text-sky-800' },
 };
 
 const INBOX_STATUS_LABELS: Record<InboxStatusTab, string> = {
@@ -198,6 +199,7 @@ const SKILL_FILTER_ORDER: InboxSkillFilter[] = [
   'listening_redo',
   'error_redo',
   'speed_reading',
+  'video_worksheet',
 ];
 
 export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({

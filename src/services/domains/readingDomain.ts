@@ -125,7 +125,11 @@ export const readingDomain = {
       latest_teacher_note: s.latest_teacher_note ?? null,
     }));
 
-    const booksToInspect = summaries.filter((b) => b.total_sections > 0);
+    const booksToInspect = summaries.filter(
+      (b) =>
+        b.total_sections > 0 &&
+        (b as unknown as Record<string, unknown>).redo_sections_count === undefined
+    );
     if (booksToInspect.length === 0) {
       return summaries;
     }
