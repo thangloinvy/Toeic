@@ -72,15 +72,18 @@ export function buildMixedDirectionsForQueue(
   return cards.map((card) => pickMixedCardDirection(card, randomFn));
 }
 
-export function speakEnglishWord(word: string, rate = 0.95): void {
+export function speakEnglishWord(word: string, rate = 0.95, volume = 1): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   const clean = word.trim();
   if (!clean) return;
+  const safeVolume = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
+  if (safeVolume <= 0.005) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = 'en-US';
     utter.rate = rate;
+    utter.volume = safeVolume;
     window.speechSynthesis.speak(utter);
   } catch {
     // ignore speech errors

@@ -46,46 +46,46 @@ export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProf
   relaxed: {
     id: 'relaxed',
     label: 'Chậm · Khởi động',
-    shortLabel: '0.76x',
+    shortLabel: 'Thanh dài',
     tempoMultiplier: 0.76,
-    danceTimeScale: 0.62,
-    stageEnergy: 0.6,
+    danceTimeScale: 0.72,
+    stageEnergy: 0.7,
     perfectWindow: 0.095,
     scoreMultiplier: 0.85,
-    orbHint: 'Nhịp chậm êm ái · Rất dễ bấm Perfect',
+    orbHint: 'Nhạc giữ nguyên tốc độ gốc · Thanh nhịp dài, nhiều thời gian gõ chữ',
   },
   normal: {
     id: 'normal',
     label: 'Vừa · Chuẩn Pop',
-    shortLabel: '1.0x',
+    shortLabel: 'Chuẩn 1x',
     tempoMultiplier: 1.0,
     danceTimeScale: 1.0,
     stageEnergy: 1.0,
     perfectWindow: 0.075,
     scoreMultiplier: 1.0,
-    orbHint: 'Nhịp Audition tiêu chuẩn',
+    orbHint: 'Nhạc giữ nguyên tốc độ gốc · Nhịp Audition tiêu chuẩn',
   },
   fast: {
     id: 'fast',
     label: 'Nhanh · Sàn Club',
-    shortLabel: '1.28x',
+    shortLabel: 'Nhanh +30%',
     tempoMultiplier: 1.28,
-    danceTimeScale: 1.42,
+    danceTimeScale: 1.38,
     stageEnergy: 1.45,
     perfectWindow: 0.062,
     scoreMultiplier: 1.3,
-    orbHint: 'Nhạc & vũ công nhanh rõ rệt (+30% điểm)',
+    orbHint: 'Nhạc giữ nguyên bản gốc · Thanh nhịp gọn & vũ công nhảy bốc hơn (+30% điểm)',
   },
   crazy: {
     id: 'crazy',
     label: 'Siêu tốc · Crazy',
-    shortLabel: '1.55x',
+    shortLabel: 'Crazy +65%',
     tempoMultiplier: 1.55,
-    danceTimeScale: 1.78,
+    danceTimeScale: 1.72,
     stageEnergy: 1.9,
     perfectWindow: 0.052,
     scoreMultiplier: 1.65,
-    orbHint: 'Tốc độ Crazy 160+ BPM (+65% điểm!)',
+    orbHint: 'Nhạc giữ nguyên bản gốc · Thanh nhịp siêu nhanh thử thách (+65% điểm!)',
   },
 };
 
@@ -243,8 +243,8 @@ export function computeTurnBeatBudget(
 }
 
 /**
- * Progressive speed-aware beat budget scaled by both active required letters
- * and the selected speed tier's effective BPM.
+ * Single-bar comfortable beat budget matched to the original 1.0x song BPM,
+ * scaled by both required letter count and the 4 difficulty pace tiers.
  */
 export function computeProgressiveTurnBeatBudget(params: {
   word: string;
@@ -253,28 +253,28 @@ export function computeProgressiveTurnBeatBudget(params: {
   pace: AuditionPaceMode;
   isFinishMove?: boolean;
 }): TurnBeatBudget {
-  const effectiveBpm = computeEffectiveAuditionBpm(params.bpm, params.pace);
+  const safeSongBpm = Math.max(58, Math.min(200, Number(params.bpm) || 92));
   const req = Math.max(1, params.requiredLetters);
 
-  let measures: number;
+  let totalBeats: number;
   if (params.pace === 'relaxed') {
-    measures = req <= 2 ? 3 : req <= 6 ? 4 : 5;
+    totalBeats = req <= 2 ? 12 : req <= 5 ? 16 : 20;
   } else if (params.pace === 'normal') {
-    measures = req <= 2 ? 2 : req <= 6 ? 3 : 4;
+    totalBeats = req <= 2 ? 8 : req <= 5 ? 12 : 16;
   } else if (params.pace === 'fast') {
-    measures = req <= 3 ? 1 : req <= 7 ? 2 : 3;
+    totalBeats = req <= 2 ? 6 : req <= 5 ? 8 : 12;
   } else {
-    measures = req <= 5 ? 1 : 2;
+    totalBeats = req <= 2 ? 4 : req <= 5 ? 6 : 8;
   }
 
-  if (params.isFinishMove && params.pace !== 'crazy' && measures < 4) {
-    measures += 1;
+  if (params.isFinishMove && params.pace !== 'crazy') {
+    totalBeats = Math.min(24, totalBeats + 4);
   }
 
-  const totalBeats = measures * 4;
+  const measures = Math.max(1, Math.round(totalBeats / 4));
   const clean = String(params.word ?? '').trim();
   const isFinishMove = Boolean(params.isFinishMove ?? (clean.length >= 11 || /\s/.test(clean)));
-  const durationSec = (totalBeats * 60) / effectiveBpm;
+  const durationSec = (totalBeats * 60) / safeSongBpm;
   return { measures, totalBeats, isFinishMove, durationSec };
 }
 
@@ -282,6 +282,7 @@ export interface AuditionTurnPlan {
   stageLevel: number;
   requiredLetters: number;
   totalLetters: number;
+  targetIndices: number[];
   activeTargetSlice: string;
   isFullWord: boolean;
   isFinishMove: boolean;
@@ -311,42 +312,83 @@ export function buildProgressiveAuditionDeck<T extends { word: string }>(
   });
 }
 
-function takeFirstNonSpaceChars(cleanWord: string, count: number): string {
-  if (count <= 0) return '';
-  let taken = 0;
-  let endIdx = 0;
-  for (let i = 0; i < cleanWord.length; i++) {
-    endIdx = i + 1;
-    if (cleanWord[i] !== ' ') {
-      taken += 1;
-      if (taken >= count) break;
-    }
+function createSeededPrng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hashWordSeed(word: string, seed: number): number {
+  let h = seed >>> 0;
+  for (let i = 0; i < word.length; i++) {
+    h = (Math.imul(31, h) + word.charCodeAt(i)) >>> 0;
   }
-  return cleanWord.slice(0, endIdx);
+  return h;
 }
 
 /**
- * Computes progressive Audition turn complexity: starts at 1 letter on Turn 0 and ramps up
- * smoothly across turns to the full word + Finish Move climax.
+ * Selects `requiredCount` random non-space letter indices from `word`, sorted left-to-right,
+ * so the learner always types highlighted keycaps sequentially from left to right.
+ */
+export function pickAuditionRandomIndices(
+  word: string,
+  requiredCount: number,
+  seed?: number
+): number[] {
+  const cleanWord = String(word ?? '').trim();
+  const chars = Array.from(cleanWord);
+  const nonSpaceIndices: number[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] !== ' ') {
+      nonSpaceIndices.push(i);
+    }
+  }
+  if (requiredCount >= nonSpaceIndices.length || nonSpaceIndices.length <= 1) {
+    return nonSpaceIndices;
+  }
+  const targetCount = Math.max(1, requiredCount);
+  const rand =
+    typeof seed === 'number'
+      ? createSeededPrng(hashWordSeed(cleanWord, seed))
+      : Math.random;
+  const pool = [...nonSpaceIndices];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, targetCount).sort((a, b) => a - b);
+}
+
+/**
+ * Computes progressive Audition turn complexity: starts at 1 random highlighted letter on Turn 0
+ * and ramps up smoothly across turns to the full word + Finish Move climax.
  */
 export function computeAuditionTurnPlan(params: {
   word: string;
   turnIndex: number;
   totalTurns: number;
   progressiveEnabled?: boolean;
+  promptMode?: AuditionPromptMode;
+  seed?: number;
 }): AuditionTurnPlan {
   const cleanWord = String(params.word ?? '').trim();
   const nonSpaceChars = cleanWord.replace(/\s+/g, '');
   const totalLetters = Math.max(1, nonSpaceChars.length);
   const totalTurns = Math.max(1, params.totalTurns);
   const turnIdx = Math.max(0, Math.min(totalTurns - 1, params.turnIndex));
+  const allNonSpace = pickAuditionRandomIndices(cleanWord, totalLetters);
 
-  if (params.progressiveEnabled === false) {
+  if (params.progressiveEnabled === false || params.promptMode === 'battle_recall') {
     return {
       stageLevel: turnIdx + 1,
       requiredLetters: totalLetters,
       totalLetters,
-      activeTargetSlice: cleanWord,
+      targetIndices: allNonSpace,
+      activeTargetSlice: allNonSpace.map((i) => cleanWord[i]).join(''),
       isFullWord: true,
       isFinishMove:
         turnIdx === totalTurns - 1 || totalLetters >= 11 || /\s/.test(cleanWord),
@@ -369,9 +411,11 @@ export function computeAuditionTurnPlan(params: {
   }
 
   const isFullWord = requiredLetters >= totalLetters;
-  const activeTargetSlice = isFullWord
-    ? cleanWord
-    : takeFirstNonSpaceChars(cleanWord, requiredLetters);
+  const effectiveSeed = (params.seed ?? 1337) + turnIdx * 7919;
+  const targetIndices = isFullWord
+    ? allNonSpace
+    : pickAuditionRandomIndices(cleanWord, requiredLetters, effectiveSeed);
+  const activeTargetSlice = targetIndices.map((i) => cleanWord[i]).join('');
   const isFinishMove =
     turnIdx === totalTurns - 1 ||
     (isFullWord &&
@@ -382,6 +426,7 @@ export function computeAuditionTurnPlan(params: {
     stageLevel: turnIdx + 1,
     requiredLetters,
     totalLetters,
+    targetIndices,
     activeTargetSlice,
     isFullWord,
     isFinishMove,
@@ -389,18 +434,69 @@ export function computeAuditionTurnPlan(params: {
 }
 
 /**
- * Checks whether the learner typed either the active progressive prefix or the entire full word.
+ * Checks whether the learner typed either the highlighted random letter sequence or the entire full word.
  */
 export function checkAuditionTurnInput(
   typedValue: string,
   activeTargetSlice: string,
   fullWord: string
 ): boolean {
-  if (!String(typedValue ?? '').trim()) return false;
+  const cleanTyped = String(typedValue ?? '').trim();
+  if (!cleanTyped) return false;
+  const compactTyped = cleanTyped.replace(/\s+/g, '').toLowerCase();
+  const compactSlice = String(activeTargetSlice ?? '').replace(/\s+/g, '').toLowerCase();
+  if (compactSlice && compactTyped === compactSlice) {
+    return true;
+  }
   return (
-    checkTypedVocabAnswer(typedValue, activeTargetSlice) ||
-    checkTypedVocabAnswer(typedValue, fullWord)
+    checkTypedVocabAnswer(cleanTyped, activeTargetSlice) ||
+    checkTypedVocabAnswer(cleanTyped, fullWord)
   );
+}
+
+export interface AuditionKeystrokeResult {
+  nextTyped: string;
+  outcome: 'correct' | 'completed' | 'wrong_reset' | 'ignored';
+  keyOrderIndex: number;
+}
+
+/**
+ * Evaluates a single character keystroke against the ordered active target sequence (Audition Online style):
+ * - Matching next character advances `nextTyped`.
+ * - Mismatched character triggers `'wrong_reset'` and resets `nextTyped` to `''`.
+ */
+export function applyAuditionKeystroke(params: {
+  currentTyped: string;
+  keyChar: string;
+  activeTargetSlice: string;
+}): AuditionKeystrokeResult {
+  const cleanTarget = String(params.activeTargetSlice ?? '').replace(/\s+/g, '');
+  const cleanKey = String(params.keyChar ?? '').replace(/\s+/g, '');
+  if (!cleanTarget || cleanKey.length !== 1) {
+    return { nextTyped: params.currentTyped, outcome: 'ignored', keyOrderIndex: -1 };
+  }
+  const current = String(params.currentTyped ?? '').replace(/\s+/g, '');
+  if (current.length >= cleanTarget.length) {
+    return {
+      nextTyped: current,
+      outcome: 'ignored',
+      keyOrderIndex: cleanTarget.length - 1,
+    };
+  }
+  const expected = cleanTarget[current.length];
+  if (cleanKey.toLowerCase() === expected.toLowerCase()) {
+    const nextTyped = current + cleanKey.toLowerCase();
+    return {
+      nextTyped,
+      outcome: nextTyped.length >= cleanTarget.length ? 'completed' : 'correct',
+      keyOrderIndex: current.length,
+    };
+  }
+  return {
+    nextTyped: '',
+    outcome: 'wrong_reset',
+    keyOrderIndex: current.length,
+  };
 }
 
 export interface AuditionTimingResult {
@@ -517,19 +613,83 @@ export interface AuditionCharSlot {
   hintChar: string | null;
   isNextCursor: boolean;
   isAutoFilled?: boolean;
+  isTargetKey?: boolean;
+  targetOrderIndex?: number;
 }
 
 /**
  * Generates visual character slots for the Beat Deck.
- * - Optional `requiredLetters` limits active keycaps to the first N letters while rendering remaining suffix softly as context.
+ * - Accepts either legacy `requiredLetters?: number` or `{ targetIndices, wrongFlashOrderIndex }`.
  */
 export function buildAuditionCharSlots(
   targetWord: string,
   typedValue: string,
   promptMode: AuditionPromptMode,
-  requiredLetters?: number
+  requiredLettersOrOptions?:
+    | number
+    | {
+        targetIndices?: readonly number[];
+        wrongFlashOrderIndex?: number | null;
+      }
 ): AuditionCharSlot[] {
   const chars = Array.from(String(targetWord ?? '').trim());
+
+  if (
+    requiredLettersOrOptions &&
+    typeof requiredLettersOrOptions === 'object' &&
+    Array.isArray(requiredLettersOrOptions.targetIndices)
+  ) {
+    const targetIndices = [...requiredLettersOrOptions.targetIndices];
+    const targetOrderByCharIdx = new Map<number, number>(
+      targetIndices.map((charIdx, orderIdx) => [charIdx, orderIdx])
+    );
+    const typedLetters = Array.from(String(typedValue ?? '').replace(/\s+/g, ''));
+    const wrongOrderIdx = requiredLettersOrOptions.wrongFlashOrderIndex ?? null;
+
+    return chars.map((ch, idx) => {
+      if (ch === ' ') {
+        return {
+          char: ' ',
+          typedChar: null,
+          status: 'space',
+          hintChar: ' ',
+          isNextCursor: false,
+          isTargetKey: false,
+        };
+      }
+
+      const orderIdx = targetOrderByCharIdx.get(idx);
+      if (orderIdx === undefined) {
+        return {
+          char: ch,
+          typedChar: null,
+          status: 'auto',
+          hintChar: promptMode === 'battle_recall' ? null : ch,
+          isNextCursor: false,
+          isAutoFilled: true,
+          isTargetKey: false,
+        };
+      }
+
+      const isTyped = orderIdx < typedLetters.length;
+      const isNextCursor = orderIdx === typedLetters.length;
+      const isWrongFlash = !isTyped && wrongOrderIdx === orderIdx;
+      const hintChar = promptMode === 'full_visible' ? ch : null;
+
+      return {
+        char: ch,
+        typedChar: isTyped ? ch : null,
+        status: isTyped ? 'correct' : isWrongFlash ? 'wrong' : 'pending',
+        hintChar,
+        isNextCursor,
+        isTargetKey: true,
+        targetOrderIndex: orderIdx,
+      };
+    });
+  }
+
+  const requiredLetters =
+    typeof requiredLettersOrOptions === 'number' ? requiredLettersOrOptions : undefined;
   const typedChars = Array.from(String(typedValue ?? ''));
   let activeCharCount = 0;
   let lastActiveSlotIndex = chars.length;
@@ -676,16 +836,9 @@ export class AuditionBeatAudioEngine {
   private pausedBeatFloat = 0;
   private nextNoteBeat = 0;
 
-  private getEffectiveBpm(): number {
-    return computeEffectiveAuditionBpm(this.track.bpm, this.paceMode);
-  }
-
   private getBeatDurationSec(): number {
-    return 60 / Math.max(58, this.getEffectiveBpm());
-  }
-
-  private getTempoMultiplier(): number {
-    return AUDITION_SPEED_PROFILES[this.paceMode]?.tempoMultiplier ?? 1;
+    // Keep both real audio and built-in tracks locked to original 1.0x BPM so bar duration matches durationSec 1:1
+    return 60 / Math.max(58, this.track.bpm);
   }
 
   private ensureContext(): AudioContext | null {
@@ -697,7 +850,7 @@ export class AuditionBeatAudioEngine {
       if (!AudioCtor) return null;
       this.ctx = new AudioCtor();
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.muted ? 0 : 0.4;
+      this.musicGain.gain.value = this.muted ? 0 : 0.52;
       this.musicGain.connect(this.ctx.destination);
 
       this.sfxGain = this.ctx.createGain();
@@ -732,8 +885,8 @@ export class AuditionBeatAudioEngine {
       const audio = new Audio(track.audioUrl);
       audio.loop = true;
       audio.preload = 'auto';
-      audio.volume = this.muted ? 0 : 0.72;
-      audio.playbackRate = this.getTempoMultiplier();
+      audio.volume = this.muted ? 0 : 0.92;
+      audio.playbackRate = 1;
       (audio as unknown as { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
       (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
       this.audioEl = audio;
@@ -757,7 +910,7 @@ export class AuditionBeatAudioEngine {
             this.customBlobUrls.push(res.src);
           }
           audio.src = res.src;
-          audio.playbackRate = this.getTempoMultiplier();
+          audio.playbackRate = 1;
           void audio.play().catch(() => undefined);
         });
       };
@@ -782,13 +935,13 @@ export class AuditionBeatAudioEngine {
     this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
   }
 
-  public previewUrl(url: string, paceMode: AuditionPaceMode = 'normal'): void {
+  public previewUrl(url: string, _paceMode: AuditionPaceMode = 'normal'): void {
     this.stopPreview();
     if (!url.trim() || typeof Audio === 'undefined') return;
     const audio = new Audio(url);
     audio.loop = true;
-    audio.volume = this.muted ? 0 : 0.72;
-    audio.playbackRate = AUDITION_SPEED_PROFILES[paceMode]?.tempoMultiplier ?? 1;
+    audio.volume = this.muted ? 0 : 0.92;
+    audio.playbackRate = 1;
     (audio as unknown as { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
     (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
     this.previewAudioEl = audio;
@@ -846,7 +999,7 @@ export class AuditionBeatAudioEngine {
     const ctx = this.ensureContext();
     this.isPlaying = true;
     if (this.audioEl) {
-      this.audioEl.playbackRate = this.getTempoMultiplier();
+      this.audioEl.playbackRate = 1;
       void this.audioEl.play().catch(() => undefined);
     }
     if (ctx) {
@@ -873,13 +1026,13 @@ export class AuditionBeatAudioEngine {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.audioEl) {
-      this.audioEl.volume = muted ? 0 : 0.72;
+      this.audioEl.volume = muted ? 0 : 0.92;
     }
     if (this.previewAudioEl) {
-      this.previewAudioEl.volume = muted ? 0 : 0.72;
+      this.previewAudioEl.volume = muted ? 0 : 0.92;
     }
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.4, this.ctx.currentTime, 0.02);
+      this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.52, this.ctx.currentTime, 0.02);
     }
     if (this.sfxGain && this.ctx) {
       this.sfxGain.gain.setTargetAtTime(muted ? 0 : 0.56, this.ctx.currentTime, 0.02);
@@ -1213,10 +1366,14 @@ export class AuditionBeatAudioEngine {
     if (!this.ctx || !this.musicGain) return;
     const subInBar = ((stepIdx % 8) + 8) % 8; // 8 eighth-notes per 4/4 measure
     const barIdx = Math.floor(stepIdx / 8);
-    const effectiveBpm = this.getEffectiveBpm();
+    const trackBpm = Math.max(58, this.track.bpm);
 
-    // Kick on beats 1 & 3 (plus upbeat kick on high speed)
-    if (subInBar === 0 || subInBar === 4 || (effectiveBpm >= 120 && subInBar === 6)) {
+    // Kick on beats 1 & 3 (plus upbeat kick on high speed/BPM)
+    if (
+      subInBar === 0 ||
+      subInBar === 4 ||
+      ((trackBpm >= 120 || this.paceMode === 'fast' || this.paceMode === 'crazy') && subInBar === 6)
+    ) {
       this.triggerKick(time);
     }
     // Snare on beats 2 & 4
@@ -1224,7 +1381,7 @@ export class AuditionBeatAudioEngine {
       this.triggerSnare(time);
     }
     // Hi-hat on offbeats / eighths
-    if (subInBar % 2 === 1 || effectiveBpm >= 105) {
+    if (subInBar % 2 === 1 || trackBpm >= 105) {
       this.triggerHat(time, subInBar % 2 === 1 ? 0.09 : 0.045);
     }
     // Groove synth bass

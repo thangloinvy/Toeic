@@ -6,6 +6,7 @@ import {
   AUDITION_SPEED_PROFILES,
   AUDITION_SWEET_SPOT,
   AUDITION_TRACKS,
+  applyAuditionKeystroke,
   buildAuditionCharSlots,
   buildProgressiveAuditionDeck,
   buildTeacherAuditionTrackSpec,
@@ -15,6 +16,7 @@ import {
   computeProgressiveTurnBeatBudget,
   computeTurnBeatBudget,
   gradeAuditionTiming,
+  pickAuditionRandomIndices,
   shouldSpaceTriggerBeat,
   simulateRivalBotTurn,
 } from '../vocabAuditionEngine';
@@ -407,16 +409,18 @@ console.log('Running vocabAuditionEngine.test.ts...');
   console.log('✓ Test 10 passed: 6 .vrma MoCap files, VRM 0.0 axis sign, cm FBX scale & root stabilizer verified');
 }
 
-// 11. Teacher Songs, Progressive 1-Letter Ramp & 4 Distinct Speed Profiles
+// 11. Teacher Songs, Progressive 1-Letter Random Target Ramp & 4 Distinct Speed Profiles
 {
   const turn0 = computeAuditionTurnPlan({
     word: 'budget',
     turnIndex: 0,
     totalTurns: 8,
     progressiveEnabled: true,
+    seed: 2026,
   });
   assert.equal(turn0.requiredLetters, 1);
-  assert.equal(turn0.activeTargetSlice, 'b');
+  assert.equal(turn0.targetIndices.length, 1);
+  assert.equal(turn0.activeTargetSlice, 'budget'[turn0.targetIndices[0]]);
   assert.equal(turn0.isFullWord, false);
 
   const turn1 = computeAuditionTurnPlan({
@@ -424,23 +428,41 @@ console.log('Running vocabAuditionEngine.test.ts...');
     turnIndex: 1,
     totalTurns: 8,
     progressiveEnabled: true,
+    seed: 2026,
   });
   assert.equal(turn1.requiredLetters, 2);
-  assert.equal(turn1.activeTargetSlice, 'ag');
+  assert.equal(turn1.targetIndices.length, 2);
+  assert.ok(turn1.targetIndices[0] < turn1.targetIndices[1]);
+  assert.equal(
+    turn1.activeTargetSlice,
+    turn1.targetIndices.map((i) => 'agenda'[i]).join('')
+  );
+
+  const battlePlan = computeAuditionTurnPlan({
+    word: 'budget',
+    turnIndex: 0,
+    totalTurns: 8,
+    progressiveEnabled: true,
+    promptMode: 'battle_recall',
+    seed: 2026,
+  });
+  assert.equal(battlePlan.isFullWord, true);
+  assert.equal(battlePlan.requiredLetters, 'budget'.length);
 
   const finalTurn = computeAuditionTurnPlan({
     word: 'reimbursement',
     turnIndex: 7,
     totalTurns: 8,
     progressiveEnabled: true,
+    seed: 2026,
   });
   assert.equal(finalTurn.isFullWord, true);
   assert.equal(finalTurn.requiredLetters, 'reimbursement'.length);
   assert.equal(finalTurn.isFinishMove, true);
 
-  assert.equal(checkAuditionTurnInput('b', 'b', 'budget'), true);
-  assert.equal(checkAuditionTurnInput('budget', 'b', 'budget'), true);
-  assert.equal(checkAuditionTurnInput('x', 'b', 'budget'), false);
+  assert.equal(checkAuditionTurnInput('ud', 'ud', 'budget'), true);
+  assert.equal(checkAuditionTurnInput('budget', 'u', 'budget'), true);
+  assert.equal(checkAuditionTurnInput('x', 'u', 'budget'), false);
 
   const progressiveSlots = buildAuditionCharSlots('budget', 'b', 'full_visible', 1);
   assert.equal(progressiveSlots[0].status, 'correct');
@@ -549,6 +571,75 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(mig058.toLowerCase().includes('notify pgrst'));
 
   console.log('✓ Test 12 passed: Wings removed, student upload locked & teacher-only assets Migration 058 verified');
+}
+
+// 13. Original 1.0x Song Playback, Single-Bar Sweep, Random Keycaps, Wrong-Reset & Balanced TTS Volume
+{
+  // Seeded random indices are sorted left-to-right, skip spaces, and vary across words/seeds
+  const idxA = pickAuditionRandomIndices('check in', 2, 101);
+  const idxB = pickAuditionRandomIndices('check in', 2, 202);
+  assert.equal(idxA.length, 2);
+  assert.equal(idxB.length, 2);
+  assert.ok(idxA[0] < idxA[1]);
+  assert.ok(idxB[0] < idxB[1]);
+  assert.ok(!idxA.includes(5) && !idxB.includes(5), 'Space index must never be highlighted as a target key');
+  const idxC = pickAuditionRandomIndices('reimbursement', 1, 999);
+  const idxD = pickAuditionRandomIndices('reimbursement', 1, 444);
+  assert.ok(idxC[0] !== 0 || idxD[0] !== 0, 'Random picker should pick non-zero indices across seeds');
+
+  // Authentic Audition left-to-right keystroke evaluator & reset-on-wrong
+  const k1 = applyAuditionKeystroke({ currentTyped: '', keyChar: 'u', activeTargetSlice: 'ug' });
+  assert.equal(k1.outcome, 'correct');
+  assert.equal(k1.nextTyped, 'u');
+  const kWrong = applyAuditionKeystroke({ currentTyped: k1.nextTyped, keyChar: 'z', activeTargetSlice: 'ug' });
+  assert.equal(kWrong.outcome, 'wrong_reset');
+  assert.equal(kWrong.nextTyped, '');
+  assert.equal(kWrong.keyOrderIndex, 1);
+  const kDone = applyAuditionKeystroke({ currentTyped: 'u', keyChar: 'G', activeTargetSlice: 'ug' });
+  assert.equal(kDone.outcome, 'completed');
+  assert.equal(kDone.nextTyped, 'ug');
+
+  // Target-index slots across all 3 prompt modes
+  const fullSlots = buildAuditionCharSlots('budget', 'u', 'full_visible', { targetIndices: [1, 3] });
+  assert.equal(fullSlots[0].status, 'auto');
+  assert.equal(fullSlots[0].hintChar, 'b');
+  assert.equal(fullSlots[1].status, 'correct');
+  assert.equal(fullSlots[1].isTargetKey, true);
+  assert.equal(fullSlots[3].status, 'pending');
+  assert.equal(fullSlots[3].isTargetKey, true);
+  assert.equal(fullSlots[3].isNextCursor, true);
+  assert.equal(fullSlots[3].hintChar, 'g');
+
+  const warmupSlots = buildAuditionCharSlots('budget', '', 'warmup_hint', {
+    targetIndices: [1, 3],
+    wrongFlashOrderIndex: 0,
+  });
+  assert.equal(warmupSlots[0].hintChar, 'b', 'warmup_hint shows context background letter');
+  assert.equal(warmupSlots[1].hintChar, null, 'warmup_hint masks active target keycap as ?');
+  assert.equal(warmupSlots[1].status, 'wrong', 'wrongFlashOrderIndex highlights exact active key in red');
+
+  const recallSlots = buildAuditionCharSlots('budget', '', 'battle_recall', {
+    targetIndices: [0, 1, 2, 3, 4, 5],
+  });
+  assert.equal(recallSlots.every((s) => s.hintChar === null), true, 'battle_recall hides all letters');
+
+  const rootDir = process.cwd();
+  const engineSrc = fs.readFileSync(path.join(rootDir, 'src/utils/vocabAuditionEngine.ts'), 'utf8');
+  assert.ok(engineSrc.includes('audio.playbackRate = 1;'), 'Real uploaded songs must lock playbackRate = 1');
+  assert.ok(!engineSrc.includes('audio.playbackRate = this.getTempoMultiplier()'));
+
+  const gameSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
+    'utf8'
+  );
+  assert.ok(!gameSrc.includes('(elapsedBeats % 4) / 4'), 'Multi-measure looping must be removed in favor of 1 single bar');
+  assert.ok(gameSrc.includes('elapsedBeats / Math.max(1, totalBeats)'));
+  assert.ok(gameSrc.includes('ttsVolume'));
+
+  const studySrc = fs.readFileSync(path.join(rootDir, 'src/utils/vocabStudy.ts'), 'utf8');
+  assert.ok(studySrc.includes('utter.volume = safeVolume'));
+
+  console.log('✓ Test 13 passed: 1.0x original song speed, single beat bar, random Audition keycaps & TTS volume verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');
