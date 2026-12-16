@@ -5,21 +5,25 @@ import {
   Gamepad2,
   Headphones,
   Layers,
+  Lock,
   Music2,
   Pause,
   Play,
-  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Swords,
-  Upload,
   UserCheck,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
-import type { AuditionSongRecord, VocabCardRecord } from '../../../types';
+import type {
+  AuditionAvatarAssetRecord,
+  AuditionDanceClipRecord,
+  AuditionSongRecord,
+  VocabCardRecord,
+} from '../../../types';
 import {
   AUDITION_RIVAL_PROFILES,
   AUDITION_SPEED_PROFILES,
@@ -53,9 +57,9 @@ import {
 import {
   AUDITION_AVATAR_PRESETS,
   pickRivalAvatarPreset,
-  type AuditionAvatarId,
+  type AuditionAvatarOutfitTint,
+  type AuditionPresetTier,
 } from '../../../utils/vrmDanceChoreography';
-import { inferAuditionDanceSlotFromFilename } from '../../../utils/mixamoVrmRetarget';
 import { Audition3DStage } from './Audition3DStage';
 import { GameSummaryCard } from './GameSummaryCard';
 
@@ -118,31 +122,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [roundLimit, setRoundLimit] = useState<8 | 12 | 16>(12);
   const [offsetMs, setOffsetMs] = useState<number>(0);
   const [musicMuted, setMusicMuted] = useState(false);
-  const [avatarId, setAvatarId] = useState<AuditionAvatarId>('vita');
-
-  // Optional local VRoid Studio / Adobe Mixamo .glb avatar + .fbx dance clips
-  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(null);
-  const [customAvatarName, setCustomAvatarName] = useState<string>('');
-  const [customAvatarNotice, setCustomAvatarNotice] = useState<{
-    msg: string;
-    isError?: boolean;
-  } | null>(null);
-  const [customDanceClips, setCustomDanceClips] = useState<
-    Partial<Record<AuditionDanceState, string>>
-  >({});
-  const [mixamoClipLabels, setMixamoClipLabels] = useState<string[]>([]);
+  const [selectedAvatarKey, setSelectedAvatarKey] = useState<string>('shibu');
+  const [teacherAvatars, setTeacherAvatars] = useState<AuditionAvatarAssetRecord[]>([]);
+  const [teacherDanceClips, setTeacherDanceClips] = useState<AuditionDanceClipRecord[]>([]);
+  const [shopLockHint, setShopLockHint] = useState<string | null>(null);
   const [loadedMixamoSlots, setLoadedMixamoSlots] = useState<AuditionDanceState[]>([]);
   const [lobbyPreviewState, setLobbyPreviewState] = useState<AuditionDanceState>('groove');
-  const customDanceUrlsRef = useRef<string[]>([]);
-
-  useEffect(() => {
-    return () => {
-      for (const u of customDanceUrlsRef.current) {
-        URL.revokeObjectURL(u);
-      }
-      customDanceUrlsRef.current = [];
-    };
-  }, []);
 
   // Live session state
   const [paused, setPaused] = useState(false);
@@ -226,16 +211,20 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
   useEffect(() => {
     let active = true;
-    void dataService
-      .getStudentAuditionSongs(pin)
-      .then((rows) => {
+    void Promise.all([
+      dataService.getStudentAuditionSongs(pin),
+      dataService.getStudentAuditionAssets(pin),
+    ])
+      .then(([songRows, assetsPayload]) => {
         if (!active) return;
-        setTeacherSongs(rows);
-        if (rows.length > 0) {
+        setTeacherSongs(songRows);
+        if (songRows.length > 0) {
           setTrackId((prev) =>
-            prev === 'seoul_pop' ? `teacher:${rows[0].id}` : prev
+            prev === 'seoul_pop' ? `teacher:${songRows[0].id}` : prev
           );
         }
+        setTeacherAvatars(assetsPayload.avatars ?? []);
+        setTeacherDanceClips(assetsPayload.dance_clips ?? []);
       })
       .catch(() => undefined);
     return () => {
@@ -264,17 +253,100 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const rivalProfile =
     battleMode === 'solo' ? null : AUDITION_RIVAL_PROFILES[battleMode];
 
-  const selectedAvatar = useMemo(
+  const teacherDanceClipMap = useMemo<Partial<Record<AuditionDanceState, string>>>(() => {
+    const map: Partial<Record<AuditionDanceState, string>> = {};
+    for (const clip of teacherDanceClips) {
+      if (!clip.clip_url) continue;
+      if (!map[clip.slot]) {
+        map[clip.slot] = clip.clip_url;
+      }
+    }
+    return map;
+  }, [teacherDanceClips]);
+
+  interface StudentAvatarOption {
+    key: string;
+    name: string;
+    subtitle: string;
+    modelUrl: string | null;
+    themeColor: string;
+    tier: AuditionPresetTier;
+    priceCoins: number;
+    unlocked: boolean;
+    outfitTint?: AuditionAvatarOutfitTint | null;
+    isTeacherAsset?: boolean;
+  }
+
+  const avatarCatalog = useMemo<StudentAvatarOption[]>(() => {
+    const presetUrls = new Set(AUDITION_AVATAR_PRESETS.map((p) => p.modelUrl));
+    const unlockedTeacherUrls = new Set(
+      teacherAvatars
+        .filter((a) => a.is_unlocked && a.model_url)
+        .map((a) => a.model_url as string)
+    );
+
+    const builtins: StudentAvatarOption[] = AUDITION_AVATAR_PRESETS.map((preset) => {
+      const unlocked =
+        preset.tier === 'basic' || unlockedTeacherUrls.has(preset.modelUrl);
+      return {
+        key: preset.id,
+        name: preset.name,
+        subtitle: preset.subtitle.replace(' (CC0)', ''),
+        modelUrl: unlocked ? preset.modelUrl : null,
+        themeColor: preset.themeColor,
+        tier: preset.tier,
+        priceCoins: preset.priceCoins,
+        unlocked,
+        outfitTint: preset.outfitTint ?? null,
+      };
+    });
+
+    const extras: StudentAvatarOption[] = teacherAvatars
+      .filter((av) => !av.model_url || !presetUrls.has(av.model_url))
+      .map((av) => {
+        const unlocked = av.tier === 'basic' || Boolean(av.is_unlocked && av.model_url);
+        return {
+          key: `teacher:${av.id}`,
+          name: av.name,
+          subtitle:
+            av.subtitle ||
+            (av.tier === 'basic' ? 'Đồ cơ bản lớp học' : 'Trang phục VIP · Mở bán tại Shop'),
+          modelUrl: unlocked ? av.model_url : null,
+          themeColor: av.theme_color || '#22d3ee',
+          tier: av.tier,
+          priceCoins: av.price_coins,
+          unlocked,
+          outfitTint: null,
+          isTeacherAsset: true,
+        };
+      });
+
+    return [...builtins, ...extras];
+  }, [teacherAvatars]);
+
+  const activePlayerAvatar = useMemo(
     () =>
-      AUDITION_AVATAR_PRESETS.find((p) => p.id === avatarId) ??
-      AUDITION_AVATAR_PRESETS[0],
-    [avatarId]
+      avatarCatalog.find((a) => a.key === selectedAvatarKey && a.unlocked && a.modelUrl) ??
+      avatarCatalog.find((a) => a.unlocked && a.modelUrl) ?? {
+        key: AUDITION_AVATAR_PRESETS[0].id,
+        name: AUDITION_AVATAR_PRESETS[0].name,
+        subtitle: AUDITION_AVATAR_PRESETS[0].subtitle,
+        modelUrl: AUDITION_AVATAR_PRESETS[0].modelUrl,
+        themeColor: AUDITION_AVATAR_PRESETS[0].themeColor,
+        tier: AUDITION_AVATAR_PRESETS[0].tier,
+        priceCoins: AUDITION_AVATAR_PRESETS[0].priceCoins,
+        unlocked: true,
+        outfitTint: AUDITION_AVATAR_PRESETS[0].outfitTint ?? null,
+      },
+    [avatarCatalog, selectedAvatarKey]
   );
+
   const rivalAvatar = useMemo(
-    () => (rivalProfile ? pickRivalAvatarPreset(avatarId) : null),
-    [avatarId, rivalProfile]
+    () => (rivalProfile ? pickRivalAvatarPreset(activePlayerAvatar.key) : null),
+    [activePlayerAvatar.key, rivalProfile]
   );
-  const activePlayerAvatarUrl = customAvatarUrl ?? selectedAvatar.modelUrl;
+  const activePlayerAvatarUrl =
+    activePlayerAvatar.modelUrl ?? AUDITION_AVATAR_PRESETS[0].modelUrl;
   const activeRivalAvatarUrl = rivalAvatar?.modelUrl ?? null;
 
   const currentCard = deck[turnIndex] ?? null;
@@ -351,21 +423,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
   const isFever = combo >= 4;
 
-  // Clean up Web Audio & local object URLs on unmount
+  // Clean up Web Audio on unmount
   useEffect(() => {
     const engine = audioEngineRef.current;
     return () => {
       engine?.stop();
     };
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (customAvatarUrl) {
-        URL.revokeObjectURL(customAvatarUrl);
-      }
-    };
-  }, [customAvatarUrl]);
 
   useEffect(() => {
     audioEngineRef.current?.setMuted(musicMuted);
@@ -694,98 +758,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     }
   };
 
-  const handleSelectCustomGlb = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!/\.(glb|vrm)$/i.test(file.name)) {
-      setCustomAvatarNotice({
-        msg: 'Chỉ hỗ trợ file 3D định dạng .glb (xuất từ VRoid Studio / Mixamo / Blender).',
-        isError: true,
-      });
-      return;
-    }
-    if (customAvatarUrl) {
-      URL.revokeObjectURL(customAvatarUrl);
-    }
-    const nextUrl = URL.createObjectURL(file);
-    setCustomAvatarUrl(nextUrl);
-    setCustomAvatarName(file.name);
-    setCustomAvatarNotice({
-      msg: `Đang nạp "${file.name}" lên sân khấu 3D...`,
-      isError: false,
-    });
-  };
-
-  const handleSelectMixamoFbxFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = '';
-    if (files.length === 0) return;
-
-    const validClips = files.filter((f) => /\.(fbx|vrma)$/i.test(f.name));
-    if (validClips.length === 0) {
-      setCustomAvatarNotice({
-        msg: 'Vui lòng chọn file động tác nhảy định dạng .vrma hoặc Mixamo .fbx (Without Skin, 30fps).',
-        isError: true,
-      });
-      return;
-    }
-
-    for (const oldUrl of customDanceUrlsRef.current) {
-      URL.revokeObjectURL(oldUrl);
-    }
-    const createdUrls: string[] = [];
-    const nextMap: Partial<Record<AuditionDanceState, string>> = {};
-    const labels: string[] = [];
-
-    if (validClips.length === 1) {
-      const f = validClips[0];
-      const url = URL.createObjectURL(f);
-      createdUrls.push(url);
-      const inferred = inferAuditionDanceSlotFromFilename(f.name);
-      if (inferred === 'miss' || inferred === 'idle') {
-        nextMap[inferred] = url;
-      } else {
-        // Apply single dance clip across primary dance states so user immediately sees it play live
-        nextMap.groove = url;
-        nextMap.great = url;
-        nextMap.perfect = url;
-        nextMap.fever = url;
-      }
-      labels.push(f.name);
-    } else {
-      const fallbackQueue: AuditionDanceState[] = ['groove', 'perfect', 'fever', 'idle', 'great', 'miss'];
-      for (const f of validClips) {
-        const url = URL.createObjectURL(f);
-        createdUrls.push(url);
-        const inferred =
-          inferAuditionDanceSlotFromFilename(f.name) ??
-          fallbackQueue.find((slot) => !nextMap[slot]) ??
-          'groove';
-        nextMap[inferred] = url;
-        labels.push(`${f.name} → ${inferred}`);
-      }
-    }
-
-    customDanceUrlsRef.current = createdUrls;
-    setCustomDanceClips(nextMap);
-    setMixamoClipLabels(labels);
-    setCustomAvatarNotice({
-      msg: `Đã nạp ${validClips.length} file MoCap (.vrma / .fbx). Vũ công 3D sẽ chuyển động theo MoCap thật!`,
-      isError: false,
-    });
-  };
-
-  const handleClearCustomDanceClips = () => {
-    for (const oldUrl of customDanceUrlsRef.current) {
-      URL.revokeObjectURL(oldUrl);
-    }
-    customDanceUrlsRef.current = [];
-    setCustomDanceClips({});
-    setMixamoClipLabels([]);
-    setLoadedMixamoSlots([]);
-  };
-
   const getBeatFloat = useCallback(
     () => audioEngineRef.current?.getCurrentBeatFloat() ?? performance.now() / 600,
     []
@@ -901,8 +873,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             secondaryHex={track.secondaryHex}
             playerName={studentName}
             playerAvatarUrl={activePlayerAvatarUrl}
+            playerOutfitTint={activePlayerAvatar.outfitTint ?? null}
             rivalName={rivalProfile?.name ?? null}
             rivalAvatarUrl={activeRivalAvatarUrl}
+            rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
             playerDanceState={playerDanceState}
             rivalDanceState={rivalDanceState}
             isFever={isFever}
@@ -913,9 +887,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             getBeatPulse={getBeatPulse}
             hitBurstNonce={hitBurstNonce}
             lastGrade={lastCallout?.grade ?? null}
-            isCustomUpload={Boolean(customAvatarUrl)}
-            customDanceClips={customDanceClips}
-            onCustomAvatarStatus={(msg, isError) => setCustomAvatarNotice({ msg, isError })}
+            customDanceClips={teacherDanceClipMap}
             onMixamoStatusChange={setLoadedMixamoSlots}
           />
 
@@ -1231,7 +1203,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   }
 
   // ============================================================================
-  // SETUP LOBBY (LIVE 3D PREVIEW + SETTINGS + CUSTOM .GLB LOADER)
+  // SETUP LOBBY (LIVE 3D PREVIEW + SONG SELECTION + STARTER OUTFITS)
   // ============================================================================
   return (
     <div className="space-y-4">
@@ -1244,8 +1216,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             secondaryHex={track.secondaryHex}
             playerName={studentName}
             playerAvatarUrl={activePlayerAvatarUrl}
+            playerOutfitTint={activePlayerAvatar.outfitTint ?? null}
             rivalName={rivalProfile?.name ?? null}
             rivalAvatarUrl={activeRivalAvatarUrl}
+            rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
             playerDanceState={lobbyPreviewState}
             rivalDanceState={lobbyPreviewState === 'miss' ? 'groove' : lobbyPreviewState}
             isFever={lobbyPreviewState === 'fever'}
@@ -1266,9 +1240,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             }}
             hitBurstNonce={0}
             lastGrade={null}
-            isCustomUpload={Boolean(customAvatarUrl)}
-            customDanceClips={customDanceClips}
-            onCustomAvatarStatus={(msg, isError) => setCustomAvatarNotice({ msg, isError })}
+            customDanceClips={teacherDanceClipMap}
             onMixamoStatusChange={setLoadedMixamoSlots}
           />
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/15 px-2 py-1">
@@ -1621,7 +1593,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 </div>
               </div>
 
-              {/* Bluetooth Audio Offset + Optional VRoid/Mixamo .glb Avatar */}
+              {/* Bluetooth Audio Offset + Basic / Unlocked Outfits */}
               <div className="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
@@ -1644,65 +1616,60 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-slate-200 inline-flex items-center gap-1.5">
                       <UserCheck className="w-3.5 h-3.5 text-pink-300" />
-                      <span>Chọn Idol 3D Anime mặc định:</span>
+                      <span>Trang phục nhân vật (Mặc định đồ cơ bản · Đồ VIP bán tại Shop):</span>
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white">
-                        <Upload className="w-3 h-3 text-cyan-300" />
-                        <span>{customAvatarName ? customAvatarName : 'Nạp .vrm / .glb riêng'}</span>
-                        <input
-                          type="file"
-                          accept=".glb,.vrm"
-                          onChange={handleSelectCustomGlb}
-                          className="sr-only"
-                        />
-                      </label>
-                      {customAvatarUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCustomAvatarUrl(null);
-                            setCustomAvatarName('');
-                            setCustomAvatarNotice(null);
-                          }}
-                          aria-label="Khôi phục nhân vật mặc định"
-                          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                        </button>
-                      ) : null}
-                    </div>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      Do Giáo viên quản lý
+                    </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {AUDITION_AVATAR_PRESETS.map((preset) => {
-                      const active = !customAvatarUrl && avatarId === preset.id;
+                  <div className="grid grid-cols-2 sm:grid-cols-2 gap-1.5">
+                    {avatarCatalog.map((preset) => {
+                      const active = activePlayerAvatar.key === preset.key;
                       return (
                         <button
-                          key={preset.id}
+                          key={preset.key}
                           type="button"
                           onClick={() => {
-                            if (customAvatarUrl) {
-                              setCustomAvatarUrl(null);
-                              setCustomAvatarName('');
-                              setCustomAvatarNotice(null);
+                            if (!preset.unlocked) {
+                              setShopLockHint(
+                                `"${preset.name}" là trang phục đẹp / phụ kiện mở bán (${preset.priceCoins} xu) — hãy chờ Shop mở bán hoặc liên hệ Giáo viên mở khóa!`
+                              );
+                              return;
                             }
-                            setAvatarId(preset.id);
+                            setShopLockHint(null);
+                            setSelectedAvatarKey(preset.key);
                           }}
                           className={`p-2 rounded-xl border text-left transition-all ${
-                            active
-                              ? 'bg-pink-500/20 border-pink-300 text-white shadow-[0_0_12px_rgba(236,72,153,0.28)]'
-                              : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                            !preset.unlocked
+                              ? 'bg-white/[0.03] border-white/10 text-slate-400 opacity-75 hover:border-amber-400/40'
+                              : active
+                                ? 'bg-pink-500/20 border-pink-300 text-white shadow-[0_0_12px_rgba(236,72,153,0.28)]'
+                                : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                           }`}
                         >
-                          <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: preset.themeColor }}
-                            />
-                            <span className="truncate">{preset.name}</span>
+                          <div className="flex items-center justify-between gap-1.5 text-xs font-extrabold">
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: preset.themeColor }}
+                              />
+                              <span className="truncate">{preset.name}</span>
+                            </span>
+                            {!preset.unlocked ? (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/35 text-[9.5px] font-black text-amber-200 shrink-0">
+                                <Lock className="w-2.5 h-2.5" />
+                                <span>{preset.priceCoins > 0 ? `${preset.priceCoins} xu` : 'Shop'}</span>
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/15 text-[9.5px] font-bold text-emerald-200 shrink-0">
+                                {preset.tier === 'basic' ? 'Cơ bản' : 'Đã sở hữu'}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[10px] text-slate-300 truncate mt-0.5">
-                            {preset.subtitle.replace(' (CC0)', '')}
+                            {preset.unlocked
+                              ? preset.subtitle
+                              : `Đồ đẹp / Cánh sắp mở bán · Nhờ GV mở khóa`}
                           </div>
                         </button>
                       );
@@ -1713,45 +1680,16 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   <div className="text-[11px] font-bold text-slate-200 inline-flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                     <span>
-                      Điệu nhảy MoCap (.vrma / Mixamo .fbx):{' '}
-                      {mixamoClipLabels.length > 0
-                        ? `${mixamoClipLabels.length} file đã nạp`
-                        : loadedMixamoSlots.length > 0
-                          ? `${loadedMixamoSlots.length} điệu MoCap (.vrma) sẵn sàng`
-                          : '4 tổ hợp Idol tích hợp sẵn'}
+                      Điệu nhảy MoCap do Giáo viên thiết lập:{' '}
+                      {Object.keys(teacherDanceClipMap).length > 0
+                        ? `${Object.keys(teacherDanceClipMap).length} điệu GV + ${loadedMixamoSlots.length} tổ hợp 3D`
+                        : `${loadedMixamoSlots.length || 6} điệu MoCap (.vrma) sẵn sàng`}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-300/35 text-[11px] font-bold text-indigo-100">
-                      <Upload className="w-3 h-3 text-amber-300" />
-                      <span>Nạp điệu nhảy (.vrma / .fbx)</span>
-                      <input
-                        type="file"
-                        accept=".fbx,.vrma"
-                        multiple
-                        onChange={handleSelectMixamoFbxFiles}
-                        className="sr-only"
-                      />
-                    </label>
-                    {mixamoClipLabels.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={handleClearCustomDanceClips}
-                        aria-label="Khôi phục vũ đạo mặc định"
-                        className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                      </button>
-                    ) : null}
-                  </div>
                 </div>
-                {customAvatarNotice ? (
-                  <div
-                    className={`text-[11px] font-semibold ${
-                      customAvatarNotice.isError ? 'text-rose-300' : 'text-emerald-300'
-                    }`}
-                  >
-                    {customAvatarNotice.msg}
+                {shopLockHint ? (
+                  <div className="text-[11px] font-semibold text-amber-300">
+                    {shopLockHint}
                   </div>
                 ) : null}
               </div>

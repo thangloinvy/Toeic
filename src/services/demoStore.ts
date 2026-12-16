@@ -33,6 +33,8 @@ import {
 import {
   AddStudentScoreCheckpointInput,
   AnswerOption,
+  AuditionAvatarAssetRecord,
+  AuditionDanceClipRecord,
   AuditionSongRecord,
   AssignmentRecord,
   AutoTagAnalysisSubmitItem,
@@ -70,6 +72,7 @@ import {
   SpeedReadingScanSubmissionItem,
   SpeedReadingTaskRecord,
   StudentAnswerSubmitItem,
+  StudentAuditionAssetsPayload,
   StudentExamStartPayload,
   StudentHubAssignmentItem,
   StudentHubPayload,
@@ -1510,6 +1513,128 @@ export function demoListStudentAuditionSongs(pin?: string | null): AuditionSongR
       return student ? targets.includes(student.id) : true;
     })
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+}
+
+export function demoListTeacherAuditionAvatars(): AuditionAvatarAssetRecord[] {
+  const snap = loadDemoSnapshot();
+  return [...(snap.auditionAvatars ?? [])].sort((a, b) =>
+    (b.created_at || '').localeCompare(a.created_at || '')
+  );
+}
+
+export function demoUpsertAuditionAvatar(
+  avatar: Omit<AuditionAvatarAssetRecord, 'id' | 'created_at' | 'teacher_id'> & {
+    id?: string;
+    model_url: string;
+  }
+): AuditionAvatarAssetRecord {
+  const snap = loadDemoSnapshot();
+  const list = [...(snap.auditionAvatars ?? [])];
+  const nowIso = new Date().toISOString();
+  if (avatar.id) {
+    let updated: AuditionAvatarAssetRecord | null = null;
+    snap.auditionAvatars = list.map((item) => {
+      if (item.id === avatar.id) {
+        updated = { ...item, ...avatar };
+        return updated;
+      }
+      return item;
+    });
+    if (updated) {
+      saveDemoSnapshot(snap);
+      return updated;
+    }
+  }
+  const created: AuditionAvatarAssetRecord = {
+    ...avatar,
+    id: makeId('audav'),
+    teacher_id: DEMO_TEACHER_ACCOUNT.id,
+    created_at: nowIso,
+  };
+  snap.auditionAvatars = [created, ...list];
+  saveDemoSnapshot(snap);
+  return created;
+}
+
+export function demoDeleteAuditionAvatar(avatarId: string): void {
+  const snap = loadDemoSnapshot();
+  snap.auditionAvatars = (snap.auditionAvatars ?? []).filter((a) => a.id !== avatarId);
+  saveDemoSnapshot(snap);
+}
+
+export function demoListTeacherAuditionDanceClips(): AuditionDanceClipRecord[] {
+  const snap = loadDemoSnapshot();
+  return [...(snap.auditionDanceClips ?? [])].sort((a, b) =>
+    (b.created_at || '').localeCompare(a.created_at || '')
+  );
+}
+
+export function demoUpsertAuditionDanceClip(
+  clip: Omit<AuditionDanceClipRecord, 'id' | 'created_at' | 'teacher_id'> & { id?: string }
+): AuditionDanceClipRecord {
+  const snap = loadDemoSnapshot();
+  const list = [...(snap.auditionDanceClips ?? [])];
+  const nowIso = new Date().toISOString();
+  if (clip.id) {
+    let updated: AuditionDanceClipRecord | null = null;
+    snap.auditionDanceClips = list.map((item) => {
+      if (item.id === clip.id) {
+        updated = { ...item, ...clip };
+        return updated;
+      }
+      return item;
+    });
+    if (updated) {
+      saveDemoSnapshot(snap);
+      return updated;
+    }
+  }
+  const created: AuditionDanceClipRecord = {
+    ...clip,
+    id: makeId('auddc'),
+    teacher_id: DEMO_TEACHER_ACCOUNT.id,
+    created_at: nowIso,
+  };
+  snap.auditionDanceClips = [created, ...list];
+  saveDemoSnapshot(snap);
+  return created;
+}
+
+export function demoDeleteAuditionDanceClip(clipId: string): void {
+  const snap = loadDemoSnapshot();
+  snap.auditionDanceClips = (snap.auditionDanceClips ?? []).filter((c) => c.id !== clipId);
+  saveDemoSnapshot(snap);
+}
+
+export function demoGetStudentAuditionAssets(pin?: string | null): StudentAuditionAssetsPayload {
+  const snap = loadDemoSnapshot();
+  const cleanPin = String(pin ?? '').trim().toUpperCase();
+  if (isDemoUnlockPin(cleanPin)) {
+    ensureDemoPin5678Student(snap);
+  }
+  const student = cleanPin
+    ? snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin)
+    : null;
+
+  const avatars = (snap.auditionAvatars ?? [])
+    .filter((av) => av.is_active !== false)
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+    .map((av) => {
+      const unlocked =
+        av.tier === 'basic' ||
+        (student ? (av.unlocked_student_ids ?? []).includes(student.id) : false);
+      return {
+        ...av,
+        is_unlocked: unlocked,
+        model_url: unlocked ? av.model_url : null,
+      };
+    });
+
+  const dance_clips = (snap.auditionDanceClips ?? [])
+    .filter((dc) => dc.is_active !== false)
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+  return { avatars, dance_clips };
 }
 
 export function demoGetStudentVocabDeck(

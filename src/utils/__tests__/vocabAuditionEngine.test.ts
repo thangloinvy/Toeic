@@ -207,15 +207,32 @@ console.log('Running vocabAuditionEngine.test.ts...');
   console.log('✓ Test 6 passed: Migration 053, Vercel CSP/models & lazy three-stage Vite chunk verified');
 }
 
-// 7. CC0 Anime VRM Idol Presets & Binary Validation
+// 7. CC0 Anime VRM Presets (Basic Starter First + Shop VIP Locked) & Binary Validation
 {
-  assert.equal(AUDITION_AVATAR_PRESETS.length, 3);
+  assert.equal(AUDITION_AVATAR_PRESETS.length, 4);
+  assert.equal(AUDITION_AVATAR_PRESETS[0].id, 'shibu');
+  assert.equal(AUDITION_AVATAR_PRESETS[0].tier, 'basic');
+  assert.equal(AUDITION_AVATAR_PRESETS[1].id, 'shibu_casual');
+  assert.equal(AUDITION_AVATAR_PRESETS[1].tier, 'basic');
+  const vitaPreset = AUDITION_AVATAR_PRESETS.find((p) => p.id === 'vita');
+  const victoriaPreset = AUDITION_AVATAR_PRESETS.find((p) => p.id === 'victoria');
+  assert.equal(vitaPreset?.tier, 'shop_premium');
+  assert.ok((vitaPreset?.priceCoins ?? 0) > 0);
+  assert.equal(victoriaPreset?.tier, 'shop_premium');
+  assert.ok((victoriaPreset?.priceCoins ?? 0) > 0);
+
   const rootDir = process.cwd();
   for (const preset of AUDITION_AVATAR_PRESETS) {
+    const rival = pickRivalAvatarPreset(preset.id);
     assert.notEqual(
-      pickRivalAvatarPreset(preset.id).id,
+      rival.id,
       preset.id,
       'Rival idol must differ from player idol'
+    );
+    assert.equal(
+      rival.tier,
+      'basic',
+      'Rival idol must wear basic starter outfit, never unpaid VIP gear'
     );
     const relPath = preset.modelUrl.replace(/^\//, '');
     const fullPath = path.join(rootDir, 'public', relPath);
@@ -229,7 +246,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
     assert.ok(gltf.extensions?.VRM || gltf.extensions?.VRMC_vrm, `${preset.id} must preserve VRM extension`);
     assert.ok(buf.length < 8 * 1024 * 1024, `${preset.id} must stay optimized under 8 MB`);
   }
-  console.log('✓ Test 7 passed: 3 CC0 VRoid VRM idols validated with binary header & VRM extension');
+  console.log('✓ Test 7 passed: Basic Shibu default, Shop VIP tiers & VRM headers validated');
 }
 
 // 8. Demo PIN 5678 & Test Student Starter Arcade Pack + Migration 056
@@ -488,6 +505,50 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(mig057.toLowerCase().includes('notify pgrst'));
 
   console.log('✓ Test 11 passed: Teacher songs, progressive 1-letter ramp, 4 speeds & Migration 057 verified');
+}
+
+// 12. Wings Removed, Student Upload Lock-down & Teacher-Only Asset Management (Migration 058)
+{
+  const rootDir = process.cwd();
+  const studentUiSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    !/type\s*=\s*["']file["']/i.test(studentUiSrc),
+    'Student Audition UI must NOT contain any <input type="file"> upload controls'
+  );
+  assert.ok(studentUiSrc.includes('getStudentAuditionAssets'));
+  assert.ok(studentUiSrc.includes('shop_premium') || studentUiSrc.includes('unlocked'));
+
+  const stageSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/vocab/arcade/Audition3DStage.tsx'),
+    'utf8'
+  );
+  assert.ok(!stageSrc.includes('wingsGroup'), 'Procedural wingsGroup must be removed from 3D stage');
+  assert.ok(!stageSrc.includes('buildCurvedFeatherGeometry'), 'Procedural feather wing mesh must be removed');
+  assert.ok(stageSrc.includes('applyBasicOutfitTint'));
+
+  const teacherPanelSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/teacher/TeacherAuditionSongsPanel.tsx'),
+    'utf8'
+  );
+  assert.ok(teacherPanelSrc.includes('.vrm') && teacherPanelSrc.includes('.vrma'));
+  assert.ok(teacherPanelSrc.includes('shop_premium'));
+
+  const mig058 = fs.readFileSync(
+    path.join(rootDir, 'supabase/migrations/058_audition_teacher_assets.sql'),
+    'utf8'
+  );
+  assert.ok(mig058.includes('audition_avatars'));
+  assert.ok(mig058.includes('audition_dance_clips'));
+  assert.ok(mig058.includes('audition-models'));
+  assert.ok(mig058.includes('audition-animations'));
+  assert.ok(mig058.includes('get_student_audition_assets'));
+  assert.ok(mig058.includes('shop_premium'));
+  assert.ok(mig058.toLowerCase().includes('notify pgrst'));
+
+  console.log('✓ Test 12 passed: Wings removed, student upload locked & teacher-only assets Migration 058 verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

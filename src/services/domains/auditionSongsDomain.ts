@@ -1,4 +1,9 @@
-import type { AuditionSongRecord } from '../../types';
+import type {
+  AuditionAvatarAssetRecord,
+  AuditionDanceClipRecord,
+  AuditionSongRecord,
+  StudentAuditionAssetsPayload,
+} from '../../types';
 import { getSupabaseClient } from '../supabaseClient';
 import {
   isMissingRpcError,
@@ -171,5 +176,309 @@ export const auditionSongsDomain = {
       return [];
     }
     return Array.isArray(data) ? (data as unknown as AuditionSongRecord[]) : [];
+  },
+
+  async uploadAuditionAvatarFile(
+    teacherId: string,
+    file: File
+  ): Promise<{ modelUrl: string; storagePath: string | null }> {
+    const extMatch = file.name.toLowerCase().match(/\.([a-z0-9]+)$/);
+    const ext = extMatch?.[1] || '';
+    if (!['vrm', 'glb'].includes(ext)) {
+      throw new Error('Chỉ hỗ trợ file nhân vật 3D định dạng .vrm hoặc .glb.');
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      throw new Error('Dung lượng file nhân vật 3D tối đa 25 MB.');
+    }
+
+    if (!useLiveSupabase()) {
+      return { modelUrl: URL.createObjectURL(file), storagePath: null };
+    }
+
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error('Chưa kết nối Supabase Storage.');
+    }
+    const safeName =
+      file.name
+        .replace(/\.[^.]+$/, '')
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 48) || 'avatar';
+    const path = `${teacherId}/${Date.now()}_${safeName}.${ext}`;
+    const { error } = await sb.storage
+      .from('audition-models')
+      .upload(path, file, {
+        contentType: 'application/octet-stream',
+        upsert: true,
+      });
+    if (error) {
+      throw new Error(`Tải nhân vật 3D lên Storage thất bại: ${error.message}`);
+    }
+    const { data } = sb.storage.from('audition-models').getPublicUrl(path);
+    return {
+      modelUrl: data.publicUrl,
+      storagePath: path,
+    };
+  },
+
+  async listTeacherAuditionAvatars(
+    teacherId: string
+  ): Promise<AuditionAvatarAssetRecord[]> {
+    if (!useLiveSupabase()) {
+      const { demoListTeacherAuditionAvatars } = await loadDemoStore();
+      return demoListTeacherAuditionAvatars();
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from('audition_avatars')
+      .select('*')
+      .eq('teacher_id', teacherId)
+      .order('created_at', { ascending: false });
+    if (error) {
+      if (/does not exist|relation/i.test(error.message)) return [];
+      throw new Error(error.message);
+    }
+    return (data ?? []) as AuditionAvatarAssetRecord[];
+  },
+
+  async upsertAuditionAvatar(
+    teacherId: string,
+    avatar: Omit<AuditionAvatarAssetRecord, 'id' | 'created_at' | 'teacher_id'> & {
+      id?: string;
+      model_url: string;
+    }
+  ): Promise<AuditionAvatarAssetRecord> {
+    const cleanPrice =
+      avatar.tier === 'shop_premium'
+        ? Math.max(0, Math.round(Number(avatar.price_coins) || 0))
+        : 0;
+    const payload = {
+      name: avatar.name.trim(),
+      subtitle: (avatar.subtitle ?? '').trim(),
+      model_url: avatar.model_url.trim(),
+      storage_path: avatar.storage_path ?? null,
+      theme_color: avatar.theme_color || '#22d3ee',
+      tier: avatar.tier,
+      price_coins: cleanPrice,
+      unlocked_student_ids: Array.isArray(avatar.unlocked_student_ids)
+        ? avatar.unlocked_student_ids
+        : [],
+      is_active: avatar.is_active ?? true,
+    };
+
+    if (!useLiveSupabase()) {
+      const { demoUpsertAuditionAvatar } = await loadDemoStore();
+      return demoUpsertAuditionAvatar({ ...payload, id: avatar.id });
+    }
+
+    const sb = getSupabaseClient()!;
+    if (avatar.id) {
+      const { data, error } = await sb
+        .from('audition_avatars')
+        .update({ ...payload, updated_at: new Date().toISOString() })
+        .eq('id', avatar.id)
+        .eq('teacher_id', teacherId)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      return data as AuditionAvatarAssetRecord;
+    }
+    const { data, error } = await sb
+      .from('audition_avatars')
+      .insert({
+        ...payload,
+        teacher_id: teacherId,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as AuditionAvatarAssetRecord;
+  },
+
+  async deleteAuditionAvatar(
+    avatarId: string,
+    storagePath?: string | null
+  ): Promise<void> {
+    if (!useLiveSupabase()) {
+      const { demoDeleteAuditionAvatar } = await loadDemoStore();
+      demoDeleteAuditionAvatar(avatarId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('audition_avatars').delete().eq('id', avatarId);
+    if (error) throw new Error(error.message);
+    if (storagePath && storagePath.trim()) {
+      try {
+        await sb.storage.from('audition-models').remove([storagePath.trim()]);
+      } catch {
+        // Bỏ qua lỗi dọn Storage để không chặn xóa bản ghi DB
+      }
+    }
+  },
+
+  async uploadAuditionDanceClipFile(
+    teacherId: string,
+    file: File
+  ): Promise<{ clipUrl: string; storagePath: string | null }> {
+    const extMatch = file.name.toLowerCase().match(/\.([a-z0-9]+)$/);
+    const ext = extMatch?.[1] || '';
+    if (!['vrma', 'fbx'].includes(ext)) {
+      throw new Error('Chỉ hỗ trợ file điệu nhảy MoCap định dạng .vrma hoặc Mixamo .fbx.');
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      throw new Error('Dung lượng file điệu nhảy tối đa 15 MB.');
+    }
+
+    if (!useLiveSupabase()) {
+      return { clipUrl: URL.createObjectURL(file), storagePath: null };
+    }
+
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error('Chưa kết nối Supabase Storage.');
+    }
+    const safeName =
+      file.name
+        .replace(/\.[^.]+$/, '')
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 48) || 'dance';
+    const path = `${teacherId}/${Date.now()}_${safeName}.${ext}`;
+    const { error } = await sb.storage
+      .from('audition-animations')
+      .upload(path, file, {
+        contentType: 'application/octet-stream',
+        upsert: true,
+      });
+    if (error) {
+      throw new Error(`Tải điệu nhảy lên Storage thất bại: ${error.message}`);
+    }
+    const { data } = sb.storage.from('audition-animations').getPublicUrl(path);
+    return {
+      clipUrl: data.publicUrl,
+      storagePath: path,
+    };
+  },
+
+  async listTeacherAuditionDanceClips(
+    teacherId: string
+  ): Promise<AuditionDanceClipRecord[]> {
+    if (!useLiveSupabase()) {
+      const { demoListTeacherAuditionDanceClips } = await loadDemoStore();
+      return demoListTeacherAuditionDanceClips();
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from('audition_dance_clips')
+      .select('*')
+      .eq('teacher_id', teacherId)
+      .order('created_at', { ascending: false });
+    if (error) {
+      if (/does not exist|relation/i.test(error.message)) return [];
+      throw new Error(error.message);
+    }
+    return (data ?? []) as AuditionDanceClipRecord[];
+  },
+
+  async upsertAuditionDanceClip(
+    teacherId: string,
+    clip: Omit<AuditionDanceClipRecord, 'id' | 'created_at' | 'teacher_id'> & {
+      id?: string;
+    }
+  ): Promise<AuditionDanceClipRecord> {
+    const payload = {
+      title: clip.title.trim(),
+      slot: clip.slot,
+      clip_url: clip.clip_url.trim(),
+      storage_path: clip.storage_path ?? null,
+      is_active: clip.is_active ?? true,
+    };
+
+    if (!useLiveSupabase()) {
+      const { demoUpsertAuditionDanceClip } = await loadDemoStore();
+      return demoUpsertAuditionDanceClip({ ...payload, id: clip.id });
+    }
+
+    const sb = getSupabaseClient()!;
+    if (clip.id) {
+      const { data, error } = await sb
+        .from('audition_dance_clips')
+        .update({ ...payload, updated_at: new Date().toISOString() })
+        .eq('id', clip.id)
+        .eq('teacher_id', teacherId)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      return data as AuditionDanceClipRecord;
+    }
+    const { data, error } = await sb
+      .from('audition_dance_clips')
+      .insert({
+        ...payload,
+        teacher_id: teacherId,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as AuditionDanceClipRecord;
+  },
+
+  async deleteAuditionDanceClip(
+    clipId: string,
+    storagePath?: string | null
+  ): Promise<void> {
+    if (!useLiveSupabase()) {
+      const { demoDeleteAuditionDanceClip } = await loadDemoStore();
+      demoDeleteAuditionDanceClip(clipId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb
+      .from('audition_dance_clips')
+      .delete()
+      .eq('id', clipId);
+    if (error) throw new Error(error.message);
+    if (storagePath && storagePath.trim()) {
+      try {
+        await sb.storage.from('audition-animations').remove([storagePath.trim()]);
+      } catch {
+        // Bỏ qua lỗi dọn Storage để không chặn xóa bản ghi DB
+      }
+    }
+  },
+
+  async getStudentAuditionAssets(
+    pin?: string | null
+  ): Promise<StudentAuditionAssetsPayload> {
+    const effectivePin = resolveEffectiveStudentPin(pin ?? '');
+    if (!useLiveSupabase()) {
+      const { demoGetStudentAuditionAssets } = await loadDemoStore();
+      return demoGetStudentAuditionAssets(effectivePin);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return { avatars: [], dance_clips: [] };
+    const { data, error } = await sb.rpc('get_student_audition_assets', {
+      p_pin: effectivePin || null,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        return { avatars: [], dance_clips: [] };
+      }
+      console.warn('[getStudentAuditionAssets] warning:', error.message);
+      return { avatars: [], dance_clips: [] };
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { avatars: [], dance_clips: [] };
+    }
+    const obj = data as Record<string, unknown>;
+    return {
+      avatars: Array.isArray(obj.avatars)
+        ? (obj.avatars as unknown as AuditionAvatarAssetRecord[])
+        : [],
+      dance_clips: Array.isArray(obj.dance_clips)
+        ? (obj.dance_clips as unknown as AuditionDanceClipRecord[])
+        : [],
+    };
   },
 };

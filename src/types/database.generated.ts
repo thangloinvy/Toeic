@@ -17,6 +17,30 @@ export type Database = {
                     "approved_at"?: string,"note"?: string,"teacher_id"?: string
                   }
                   Relationships: []
+                },"audition_avatars": {
+                  Row: {
+                    "created_at": string,"id": string,"is_active": boolean,"model_url": string,"name": string,"price_coins": number,"storage_path": string | null,"subtitle": string,"teacher_id": string,"theme_color": string,"tier": string,"unlocked_student_ids": string[],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"is_active"?: boolean,"model_url": string,"name": string,"price_coins"?: number,"storage_path"?: string | null,"subtitle"?: string,"teacher_id": string,"theme_color"?: string,"tier"?: string,"unlocked_student_ids"?: string[],"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"is_active"?: boolean,"model_url"?: string,"name"?: string,"price_coins"?: number,"storage_path"?: string | null,"subtitle"?: string,"teacher_id"?: string,"theme_color"?: string,"tier"?: string,"unlocked_student_ids"?: string[],"updated_at"?: string
+                  }
+                  Relationships: []
+                },"audition_dance_clips": {
+                  Row: {
+                    "clip_url": string,"created_at": string,"id": string,"is_active": boolean,"slot": string,"storage_path": string | null,"teacher_id": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clip_url": string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"slot": string,"storage_path"?: string | null,"teacher_id": string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "clip_url"?: string,"created_at"?: string,"id"?: string,"is_active"?: boolean,"slot"?: string,"storage_path"?: string | null,"teacher_id"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: []
                 },"audition_songs": {
                   Row: {
                     "accent_hex": string,"artist": string,"audio_url": string,"bpm": number,"created_at": string,"id": string,"is_active": boolean,"secondary_hex": string,"storage_path": string | null,"target_student_ids": string[],"teacher_id": string,"title": string,"updated_at": string,"vibe": string
@@ -1075,6 +1099,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"get_student_audition_assets":
+{ Args: { "p_pin"?: string }; Returns: Json
+                           },
 "get_student_audition_songs":
 { Args: { "p_pin"?: string }; Returns: Json
                            },

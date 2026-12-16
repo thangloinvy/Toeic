@@ -907,6 +907,48 @@ export interface AuditionSongRecord {
   created_at: string;
 }
 
+export type AuditionAvatarTier = 'basic' | 'shop_premium';
+
+export type AuditionDanceSlot =
+  | 'idle'
+  | 'groove'
+  | 'great'
+  | 'perfect'
+  | 'fever'
+  | 'miss';
+
+export interface AuditionAvatarAssetRecord {
+  id: string;
+  teacher_id?: string;
+  name: string;
+  subtitle: string;
+  model_url: string | null;
+  storage_path?: string | null;
+  theme_color: string;
+  tier: AuditionAvatarTier;
+  price_coins: number;
+  unlocked_student_ids?: string[];
+  is_unlocked?: boolean;
+  is_active?: boolean;
+  created_at: string;
+}
+
+export interface AuditionDanceClipRecord {
+  id: string;
+  teacher_id?: string;
+  title: string;
+  slot: AuditionDanceSlot;
+  clip_url: string;
+  storage_path?: string | null;
+  is_active?: boolean;
+  created_at: string;
+}
+
+export interface StudentAuditionAssetsPayload {
+  avatars: AuditionAvatarAssetRecord[];
+  dance_clips: AuditionDanceClipRecord[];
+}
+
 export interface StudentHubAssignmentItem {
   id: string;
   code: string;
@@ -1083,6 +1125,8 @@ export interface WorkspaceSnapshot {
   vocabLibrary?: VocabLibraryRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];
   auditionSongs?: AuditionSongRecord[];
+  auditionAvatars?: AuditionAvatarAssetRecord[];
+  auditionDanceClips?: AuditionDanceClipRecord[];
   readingBooks?: ReadingBookRecord[];
   readingSections?: ReadingSectionRecord[];
   readingActivities?: ReadingActivityRecord[];

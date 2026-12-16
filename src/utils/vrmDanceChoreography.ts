@@ -6,7 +6,14 @@ import {
 } from '@pixiv/three-vrm';
 import type { AuditionDanceState } from './vocabAuditionEngine';
 
-export type AuditionAvatarId = 'vita' | 'shibu' | 'victoria';
+export type AuditionAvatarId = 'shibu' | 'shibu_casual' | 'vita' | 'victoria';
+
+export type AuditionPresetTier = 'basic' | 'shop_premium';
+
+export interface AuditionAvatarOutfitTint {
+  clothHex?: string;
+  hairHex?: string;
+}
 
 export interface AuditionAvatarPreset {
   id: AuditionAvatarId;
@@ -14,37 +21,61 @@ export interface AuditionAvatarPreset {
   subtitle: string;
   modelUrl: string;
   themeColor: string;
+  tier: AuditionPresetTier;
+  priceCoins: number;
+  outfitTint?: AuditionAvatarOutfitTint;
 }
 
 export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
   {
-    id: 'vita',
-    name: 'Vita',
-    subtitle: 'Nữ · Pastel Street Idol (CC0)',
-    modelUrl: '/models/audition/vita.vrm',
-    themeColor: '#ec4899',
+    id: 'shibu',
+    name: 'Shibu · Áo trắng',
+    subtitle: 'Đồ cơ bản mặc định · Miễn phí (CC0)',
+    modelUrl: '/models/audition/shibu.vrm',
+    themeColor: '#38bdf8',
+    tier: 'basic',
+    priceCoins: 0,
   },
   {
-    id: 'shibu',
-    name: 'Shibu',
-    subtitle: 'Nữ · Cool Street Idol (CC0)',
+    id: 'shibu_casual',
+    name: 'Shibu · Xám Xanh',
+    subtitle: 'Đồ cơ bản thường ngày · Miễn phí (CC0)',
     modelUrl: '/models/audition/shibu.vrm',
-    themeColor: '#22d3ee',
+    themeColor: '#94a3b8',
+    tier: 'basic',
+    priceCoins: 0,
+    outfitTint: {
+      clothHex: '#9cb3c9',
+      hairHex: '#8e9aaf',
+    },
+  },
+  {
+    id: 'vita',
+    name: 'Vita · Cyber Idol',
+    subtitle: 'Đồ đẹp VIP · Mở bán tại Shop (CC0)',
+    modelUrl: '/models/audition/vita.vrm',
+    themeColor: '#ec4899',
+    tier: 'shop_premium',
+    priceCoins: 500,
   },
   {
     id: 'victoria',
-    name: 'Victoria',
-    subtitle: 'Nữ · Neon Pop Star (CC0)',
+    name: 'Victoria · Pop Star',
+    subtitle: 'Đồ đẹp VIP · Mở bán tại Shop (CC0)',
     modelUrl: '/models/audition/victoria.vrm',
     themeColor: '#a855f7',
+    tier: 'shop_premium',
+    priceCoins: 600,
   },
 ];
 
 export function pickRivalAvatarPreset(
-  playerAvatarId: AuditionAvatarId
+  playerAvatarId: string
 ): AuditionAvatarPreset {
+  const basicPool = AUDITION_AVATAR_PRESETS.filter((p) => p.tier === 'basic');
   return (
-    AUDITION_AVATAR_PRESETS.find((p) => p.id !== playerAvatarId) ??
+    basicPool.find((p) => p.id !== playerAvatarId) ??
+    basicPool[0] ??
     AUDITION_AVATAR_PRESETS[0]
   );
 }

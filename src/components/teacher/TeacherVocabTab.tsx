@@ -1230,7 +1230,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             }`}
           >
             <Music2 className="w-4 h-4" />
-            <span>Nhạc sàn Audition 3D</span>
+            <span>Sàn Audition 3D</span>
           </button>
         </div>
 
