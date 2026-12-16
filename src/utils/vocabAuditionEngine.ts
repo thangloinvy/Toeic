@@ -194,6 +194,57 @@ export const AUDITION_RIVAL_PROFILES: Record<
   },
 };
 
+export const AUDITION_INTRO_BEATS = 8;
+
+export type AuditionIntroCountdownLabel = 'READY' | '3' | '2' | '1' | 'GO!';
+
+export interface AuditionIntroState {
+  isIntro: boolean;
+  remainingBeats: number;
+  countdownLabel: AuditionIntroCountdownLabel | null;
+  progress: number;
+}
+
+/**
+ * Maps current beat position during the opening warm-up phase ("nhạc chờ")
+ * to an Audition Online intro countdown: READY -> 3 -> 2 -> 1 -> GO! -> Turn 1.
+ */
+export function computeAuditionIntroState(
+  currentBeat: number,
+  introBeats: number = AUDITION_INTRO_BEATS
+): AuditionIntroState {
+  const safeTotal = Math.max(1, Number.isFinite(introBeats) ? introBeats : AUDITION_INTRO_BEATS);
+  const safeBeat = Math.max(0, Number.isFinite(currentBeat) ? currentBeat : 0);
+  if (safeBeat >= safeTotal) {
+    return {
+      isIntro: false,
+      remainingBeats: 0,
+      countdownLabel: null,
+      progress: 1,
+    };
+  }
+  const remainingBeats = Math.max(0, safeTotal - safeBeat);
+  const progress = Math.min(1, safeBeat / safeTotal);
+  let countdownLabel: AuditionIntroCountdownLabel;
+  if (remainingBeats > 4) {
+    countdownLabel = 'READY';
+  } else if (remainingBeats > 3) {
+    countdownLabel = '3';
+  } else if (remainingBeats > 2) {
+    countdownLabel = '2';
+  } else if (remainingBeats > 1) {
+    countdownLabel = '1';
+  } else {
+    countdownLabel = 'GO!';
+  }
+  return {
+    isIntro: true,
+    remainingBeats,
+    countdownLabel,
+    progress,
+  };
+}
+
 export interface TurnBeatBudget {
   measures: number;
   totalBeats: number;
@@ -854,8 +905,19 @@ export class AuditionBeatAudioEngine {
       this.musicGain.connect(this.ctx.destination);
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.muted ? 0 : 0.56;
-      this.sfxGain.connect(this.ctx.destination);
+      this.sfxGain.gain.value = this.muted ? 0 : 0.82;
+      if (typeof this.ctx.createDynamicsCompressor === 'function') {
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -10;
+        comp.knee.value = 12;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.002;
+        comp.release.value = 0.12;
+        this.sfxGain.connect(comp);
+        comp.connect(this.ctx.destination);
+      } else {
+        this.sfxGain.connect(this.ctx.destination);
+      }
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => undefined);
@@ -1035,7 +1097,7 @@ export class AuditionBeatAudioEngine {
       this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.52, this.ctx.currentTime, 0.02);
     }
     if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(muted ? 0 : 0.56, this.ctx.currentTime, 0.02);
+      this.sfxGain.gain.setTargetAtTime(muted ? 0 : 0.82, this.ctx.currentTime, 0.02);
     }
   }
 
@@ -1064,89 +1126,277 @@ export class AuditionBeatAudioEngine {
     return Math.max(0, 1 - frac * 2.2);
   }
 
-  public playHitSfx(
+  /**
+   * Audition Online intro countdown tick ("READY -> 3 -> 2 -> 1 -> GO!") played during opening warm-up.
+   */
+  public playIntroCountdownTick(step: '3' | '2' | '1' | 'GO!'): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+
+    if (step === 'GO!') {
+      const goNotes = [1046.5, 1318.51, 1567.98];
+      goNotes.forEach((hz, idx) => {
+        if (!this.sfxGain) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = idx === goNotes.length - 1 ? 'triangle' : 'sine';
+        const t = now + idx * 0.018;
+        osc.frequency.setValueAtTime(hz, t);
+        gain.gain.setValueAtTime(0.24, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.29);
+      });
+      this.playNoiseBurst(now, 0.1, 5400, 0.16);
+      return;
+    }
+
+    const baseHz = step === '3' ? 740 : step === '2' ? 830 : 932;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(baseHz, now);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.095);
+
+    const overtone = ctx.createOscillator();
+    const overtoneGain = ctx.createGain();
+    overtone.type = 'sine';
+    overtone.frequency.setValueAtTime(baseHz * 2, now);
+    overtoneGain.gain.setValueAtTime(0.11, now);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(this.sfxGain);
+    overtone.start(now);
+    overtone.stop(now + 0.07);
+
+    this.playNoiseBurst(now, 0.025, 3600, 0.08);
+  }
+
+  /**
+   * Replicates the iconic tactile mechanical/arcade Audition Online Spacebar "tách-bụp" strike transient.
+   */
+  private triggerSpaceBarTransient(startTime: number, intensity = 1): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const scale = Math.max(0.2, Math.min(1.25, intensity));
+
+    // Tactile punchy body thump ("bụp")
+    const body = this.ctx.createOscillator();
+    const bodyGain = this.ctx.createGain();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(310, startTime);
+    body.frequency.exponentialRampToValueAtTime(78, startTime + 0.028);
+    bodyGain.gain.setValueAtTime(0.52 * scale, startTime);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.036);
+    body.connect(bodyGain);
+    bodyGain.connect(this.sfxGain);
+    body.start(startTime);
+    body.stop(startTime + 0.04);
+
+    // Tight rim/arcade clave click ("tách")
+    const clave = this.ctx.createOscillator();
+    const claveGain = this.ctx.createGain();
+    clave.type = 'triangle';
+    clave.frequency.setValueAtTime(1520, startTime);
+    clave.frequency.exponentialRampToValueAtTime(880, startTime + 0.016);
+    claveGain.gain.setValueAtTime(0.26 * scale, startTime);
+    claveGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.024);
+    clave.connect(claveGain);
+    claveGain.connect(this.sfxGain);
+    clave.start(startTime);
+    clave.stop(startTime + 0.028);
+
+    // Crisp dual-band mechanical Spacebar snap
+    this.playNoiseBurst(startTime, 0.024, 2850, 0.36 * scale);
+    this.playNoiseBurst(startTime, 0.012, 5600, 0.22 * scale);
+  }
+
+  public playSpaceStrikeSfx(
     grade: AuditionGrade,
     options?: { perfectChain?: number; isFinishMove?: boolean; isFever?: boolean }
+  ): void {
+    this.playHitSfx(grade, { ...options, triggeredBySpace: true });
+  }
+
+  public playHitSfx(
+    grade: AuditionGrade,
+    options?: {
+      perfectChain?: number;
+      isFinishMove?: boolean;
+      isFever?: boolean;
+      triggeredBySpace?: boolean;
+    }
   ): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    const chain = Math.min(8, Math.max(0, (options?.perfectChain ?? 1) - 1));
+    const triggeredBySpace = options?.triggeredBySpace !== false;
+    const chain = Math.min(10, Math.max(0, (options?.perfectChain ?? 1) - 1));
     const pitchFactor = Math.pow(2, chain / 12); // Escalates +1 semitone per consecutive PERFECT!
 
     if (grade === 'MISS') {
-      // Audition record scratch + descending wobble
+      if (triggeredBySpace) {
+        this.triggerSpaceBarTransient(now, 0.55);
+      }
+      // Audition filtered descending scratch/buzz
       const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(195, now);
-      osc.frequency.exponentialRampToValueAtTime(52, now + 0.26);
-      gain.gain.setValueAtTime(0.3, now);
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(56, now + 0.26);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(950, now);
+      gain.gain.setValueAtTime(0.32, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-      osc.connect(gain);
+      osc.connect(filter);
+      filter.connect(gain);
       gain.connect(this.sfxGain);
       osc.start(now);
       osc.stop(now + 0.29);
-      this.playNoiseBurst(now, 0.14, 1400, 0.16);
+      this.playNoiseBurst(now, 0.13, 1300, 0.16);
       return;
     }
 
+    if (triggeredBySpace) {
+      const strikeIntensity =
+        grade === 'PERFECT' || grade === 'GREAT' ? 1.0 : grade === 'COOL' ? 0.85 : 0.6;
+      this.triggerSpaceBarTransient(now, strikeIntensity);
+    }
+
     if (grade === 'PERFECT') {
-      const chord = [523.25, 659.25, 783.99, 1046.5];
-      chord.forEach((hz, idx) => {
+      // Iconic Audition crystalline bell triad (instant tight attack + metallic partial)
+      const bellChord = [1046.5, 1567.98, 2093.0];
+      bellChord.forEach((hz, idx) => {
         if (!this.sfxGain) return;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = idx === chord.length - 1 ? 'triangle' : 'sine';
-        const t = now + idx * 0.022;
+        osc.type = idx === 1 ? 'triangle' : 'sine';
+        const t = now + idx * 0.014;
         osc.frequency.setValueAtTime(hz * pitchFactor, t);
-        gain.gain.setValueAtTime(0.24, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        gain.gain.setValueAtTime(0.26, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
         osc.connect(gain);
         gain.connect(this.sfxGain);
         osc.start(t);
-        osc.stop(t + 0.35);
+        osc.stop(t + 0.37);
       });
-      // Sparkle shimmer top ping
-      this.playNoiseBurst(now, 0.09, 5200, 0.12);
-      if (options?.isFinishMove) {
+
+      // Inharmonic crystal bell overtone partial (2.756x)
+      const bellOver = ctx.createOscillator();
+      const bellOverGain = ctx.createGain();
+      bellOver.type = 'sine';
+      bellOver.frequency.setValueAtTime(1046.5 * 2.756 * pitchFactor, now);
+      bellOverGain.gain.setValueAtTime(0.095, now);
+      bellOverGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      bellOver.connect(bellOverGain);
+      bellOverGain.connect(this.sfxGain);
+      bellOver.start(now);
+      bellOver.stop(now + 0.17);
+
+      // Rising sparkle tail notes
+      [1318.51, 1567.98, 2093.0].forEach((hz, idx) => {
+        if (!this.sfxGain) return;
+        const shimmer = ctx.createOscillator();
+        const shimmerGain = ctx.createGain();
+        shimmer.type = 'sine';
+        const t = now + 0.02 + idx * 0.018;
+        shimmer.frequency.setValueAtTime(hz * pitchFactor, t);
+        shimmerGain.gain.setValueAtTime(0.14, t);
+        shimmerGain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        shimmer.connect(shimmerGain);
+        shimmerGain.connect(this.sfxGain);
+        shimmer.start(t);
+        shimmer.stop(t + 0.21);
+      });
+
+      this.playNoiseBurst(now, 0.11, 6800, 0.16);
+
+      if (options?.isFinishMove || options?.isFever) {
         const sub = ctx.createOscillator();
         const subGain = ctx.createGain();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(120, now);
-        sub.frequency.exponentialRampToValueAtTime(42, now + 0.32);
-        subGain.gain.setValueAtTime(0.45, now);
-        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+        sub.frequency.setValueAtTime(135, now);
+        sub.frequency.exponentialRampToValueAtTime(42, now + 0.34);
+        subGain.gain.setValueAtTime(0.48, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.37);
         sub.connect(subGain);
         subGain.connect(this.sfxGain);
         sub.start(now);
         sub.stop(now + 0.38);
+        this.playNoiseBurst(now, 0.22, 3600, 0.16);
       }
       return;
     }
 
-    const freqs =
-      grade === 'GREAT'
-        ? [493.88, 739.99]
-        : grade === 'COOL'
-          ? [392, 523.25]
-          : [261.63];
+    if (grade === 'GREAT') {
+      [987.77, 1318.51].forEach((hz, idx) => {
+        if (!this.sfxGain) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const t = now + (idx === 0 ? 0.008 : 0.036);
+        osc.frequency.setValueAtTime(hz, t);
+        gain.gain.setValueAtTime(0.24, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.25);
+      });
+      const harmonic = ctx.createOscillator();
+      const harmonicGain = ctx.createGain();
+      harmonic.type = 'sine';
+      harmonic.frequency.setValueAtTime(1975.53, now + 0.008);
+      harmonicGain.gain.setValueAtTime(0.09, now + 0.008);
+      harmonicGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      harmonic.connect(harmonicGain);
+      harmonicGain.connect(this.sfxGain);
+      harmonic.start(now + 0.008);
+      harmonic.stop(now + 0.17);
+      this.playNoiseBurst(now, 0.06, 4800, 0.1);
+      return;
+    }
 
-    freqs.forEach((hz, idx) => {
-      if (!this.sfxGain) return;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = grade === 'GREAT' ? 'triangle' : 'sine';
-      const t = now + idx * 0.03;
-      osc.frequency.setValueAtTime(hz, t);
-      gain.gain.setValueAtTime(grade === 'BAD' ? 0.14 : 0.22, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-      osc.connect(gain);
-      gain.connect(this.sfxGain);
-      osc.start(t);
-      osc.stop(t + 0.23);
-    });
+    if (grade === 'COOL') {
+      [783.99, 1046.5].forEach((hz, idx) => {
+        if (!this.sfxGain) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        const t = now + (idx === 0 ? 0.008 : 0.032);
+        osc.frequency.setValueAtTime(hz, t);
+        gain.gain.setValueAtTime(0.21, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.19);
+      });
+      return;
+    }
+
+    // BAD: muted low dull tone
+    const badOsc = ctx.createOscillator();
+    const badGain = ctx.createGain();
+    badOsc.type = 'sine';
+    badOsc.frequency.setValueAtTime(240, now);
+    badOsc.frequency.exponentialRampToValueAtTime(165, now + 0.14);
+    badGain.gain.setValueAtTime(0.16, now);
+    badGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    badOsc.connect(badGain);
+    badGain.connect(this.sfxGain);
+    badOsc.start(now);
+    badOsc.stop(now + 0.16);
   }
 
   public playKeyTick(isCorrect: boolean, keyIndex = 0): void {

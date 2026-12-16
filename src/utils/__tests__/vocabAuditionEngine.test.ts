@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import {
+  AUDITION_INTRO_BEATS,
   AUDITION_SPEED_PROFILES,
   AUDITION_SWEET_SPOT,
   AUDITION_TRACKS,
@@ -11,6 +12,7 @@ import {
   buildProgressiveAuditionDeck,
   buildTeacherAuditionTrackSpec,
   checkAuditionTurnInput,
+  computeAuditionIntroState,
   computeAuditionTurnPlan,
   computeEffectiveAuditionBpm,
   computeProgressiveTurnBeatBudget,
@@ -748,6 +750,68 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(stageSrc.includes('actor.handTrails.update'));
 
   console.log('✓ Test 15 passed: Sparkling white hand light-trail VFX (player only) verified');
+}
+
+// 16. Intro Warm-up Countdown ("Nhạc chờ đầu game") & Authentic Audition Spacebar SFX
+{
+  assert.equal(AUDITION_INTRO_BEATS, 8);
+
+  const s0 = computeAuditionIntroState(0);
+  assert.equal(s0.isIntro, true);
+  assert.equal(s0.countdownLabel, 'READY');
+  assert.equal(s0.remainingBeats, 8);
+  assert.equal(s0.progress, 0);
+
+  const sMidReady = computeAuditionIntroState(3.5);
+  assert.equal(sMidReady.isIntro, true);
+  assert.equal(sMidReady.countdownLabel, 'READY');
+
+  const s3 = computeAuditionIntroState(4.1);
+  assert.equal(s3.isIntro, true);
+  assert.equal(s3.countdownLabel, '3');
+
+  const s2 = computeAuditionIntroState(5.1);
+  assert.equal(s2.isIntro, true);
+  assert.equal(s2.countdownLabel, '2');
+
+  const s1 = computeAuditionIntroState(6.1);
+  assert.equal(s1.isIntro, true);
+  assert.equal(s1.countdownLabel, '1');
+
+  const sGo = computeAuditionIntroState(7.2);
+  assert.equal(sGo.isIntro, true);
+  assert.equal(sGo.countdownLabel, 'GO!');
+
+  const sDone = computeAuditionIntroState(8.0);
+  assert.equal(sDone.isIntro, false);
+  assert.equal(sDone.countdownLabel, null);
+  assert.equal(sDone.remainingBeats, 0);
+  assert.equal(sDone.progress, 1);
+
+  const rootDir = process.cwd();
+  const engineSrc = fs.readFileSync(
+    path.join(rootDir, 'src/utils/vocabAuditionEngine.ts'),
+    'utf8'
+  );
+  assert.ok(engineSrc.includes('playIntroCountdownTick'));
+  assert.ok(engineSrc.includes('playSpaceStrikeSfx'));
+  assert.ok(engineSrc.includes('triggerSpaceBarTransient'));
+  assert.ok(engineSrc.includes('triggeredBySpace'));
+  assert.ok(engineSrc.includes('createDynamicsCompressor'));
+  assert.ok(engineSrc.includes('2.756'));
+
+  const gameSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
+    'utf8'
+  );
+  assert.ok(gameSrc.includes('AUDITION_INTRO_BEATS'));
+  assert.ok(gameSrc.includes('computeAuditionIntroState'));
+  assert.ok(gameSrc.includes('handleSkipIntro'));
+  assert.ok(gameSrc.includes('Bỏ qua nhạc chờ'));
+  assert.ok(gameSrc.includes('isIntroRef.current'));
+  assert.ok(gameSrc.includes("triggeredBySpace: reason === 'space'"));
+
+  console.log('✓ Test 16 passed: Intro warm-up countdown & authentic Audition Spacebar SFX verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');
