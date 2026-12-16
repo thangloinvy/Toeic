@@ -83,6 +83,27 @@ export type DailyStage3Payload =
       task: SpeedReadingTaskRecord;
     }
   | {
+      mode: 'reading_redo';
+      bookId: string;
+      title: string;
+      nextSectionTitle?: string | null;
+    }
+  | {
+      mode: 'video_worksheet';
+      assignmentId: string;
+      title: string;
+    }
+  | {
+      mode: 'writing_rewrite';
+      taskId: string;
+      title: string;
+    }
+  | {
+      mode: 'speaking_redo';
+      taskId: string;
+      title: string;
+    }
+  | {
       mode: 'none';
     };
 
@@ -394,6 +415,27 @@ export interface BuildDailyGuidedSessionInput {
   structureClinics?: readonly StudentStructureClinicItem[];
   speedTasks?: readonly SpeedReadingTaskRecord[];
   speedAttempts?: readonly SpeedReadingAttemptRecord[];
+  readingBooks?: ReadonlyArray<{
+    book: { id: string; title: string };
+    total_sections: number;
+    completed_sections: number;
+    redo_sections?: number;
+    next_section_title?: string | null;
+  }>;
+  videoWorksheets?: ReadonlyArray<{
+    assignment: { id: string; title: string };
+    submission: { id: string } | null;
+  }>;
+  writingTasks?: ReadonlyArray<{
+    id: string;
+    title: string;
+    submission?: { workflow_status?: string | null } | null;
+  }>;
+  speakingTasks?: ReadonlyArray<{
+    id: string;
+    title: string;
+    submission?: { workflow_status?: string | null } | null;
+  }>;
   preferredVocabDirection?: VocabStudyDirection | null;
   persistedProgress?: DailySessionPersistedProgress | null;
   nowMs?: number;
@@ -684,6 +726,75 @@ export function buildDailyGuidedSessionPlan(
     }
   }
 
+  // Extended 8-module fallback priority: Reading redo/next -> Video Worksheet -> Writing Rewrite -> Speaking Redo
+  if (stage3Payload.mode === 'none') {
+    const pendingReading = (input.readingBooks ?? [])
+      .filter((rb) => {
+        const hasWork = (rb.redo_sections ?? 0) > 0 || rb.completed_sections < rb.total_sections;
+        return hasWork && canBoost(`reading:${rb.book.id}`);
+      })
+      .sort((a, b) => (b.redo_sections ?? 0) - (a.redo_sections ?? 0))[0];
+    if (pendingReading) {
+      stage3Payload = {
+        mode: 'reading_redo',
+        bookId: pendingReading.book.id,
+        title: pendingReading.book.title,
+        nextSectionTitle: pendingReading.next_section_title ?? null,
+      };
+      stage3Remaining = 1;
+    }
+  }
+
+  if (stage3Payload.mode === 'none') {
+    const pendingVideo = (input.videoWorksheets ?? []).find(
+      (vw) => !vw.submission && canBoost(`video:${vw.assignment.id}`)
+    );
+    if (pendingVideo) {
+      stage3Payload = {
+        mode: 'video_worksheet',
+        assignmentId: pendingVideo.assignment.id,
+        title: pendingVideo.assignment.title,
+      };
+      stage3Remaining = 1;
+    }
+  }
+
+  if (stage3Payload.mode === 'none') {
+    const pendingWriting = (input.writingTasks ?? []).find(
+      (wt) =>
+        (wt.submission?.workflow_status === 'needs_redo' ||
+          !wt.submission ||
+          wt.submission.workflow_status === 'not_started') &&
+        canBoost(`writing:${wt.id}`)
+    );
+    if (pendingWriting) {
+      stage3Payload = {
+        mode: 'writing_rewrite',
+        taskId: pendingWriting.id,
+        title: pendingWriting.title,
+      };
+      stage3Remaining = 1;
+    }
+  }
+
+  if (stage3Payload.mode === 'none') {
+    const pendingSpeaking = (input.speakingTasks ?? []).find(
+      (sp) =>
+        (sp.submission?.workflow_status === 'needs_redo' ||
+          !sp.submission ||
+          sp.submission.workflow_status === 'not_started') &&
+        canBoost(`speaking:${sp.id}`)
+    );
+    if (pendingSpeaking) {
+      stage3Payload = {
+        mode: 'speaking_redo',
+        taskId: pendingSpeaking.id,
+        title: pendingSpeaking.title,
+      };
+      stage3Remaining = 1;
+    }
+  }
+
   const stage3CompletedCount = Math.max(
     persisted.reflexCompletedCount,
     persisted.completedStage3Ids.length
@@ -693,7 +804,7 @@ export function buildDailyGuidedSessionPlan(
   const stage3Summary: DailyGuidedStageSummary = {
     id: 'reflex_boost',
     stageNumber: 3,
-    title: 'Phản xạ Nghe / Cấu trúc',
+    title: 'Phản xạ & Kỹ năng 8 Phân hệ',
     shortLabel: 'Phản xạ ngắn',
     description:
       stage3Payload.mode === 'listening_redo'
@@ -702,9 +813,17 @@ export function buildDailyGuidedSessionPlan(
           ? `Thực hành 1 phiếu Cấu trúc trọng tâm: "${stage3Payload.clinic.target_structure || stage3Payload.clinic.title}".`
           : stage3Payload.mode === 'speed_reading'
             ? `Luyện 1 bài Đọc nhanh phản xạ: "${stage3Payload.task.title}".`
-            : stage3CompletedCount > 0
-              ? 'Đã hoàn thành chặng Phản xạ hôm nay.'
-              : 'Chưa có bài Nghe 2 bước / Cấu trúc / Đọc nhanh tồn đọng.',
+            : stage3Payload.mode === 'reading_redo'
+              ? `Đọc mở rộng: "${stage3Payload.title}"${stage3Payload.nextSectionTitle ? ` · ${stage3Payload.nextSectionTitle}` : ''}.`
+              : stage3Payload.mode === 'video_worksheet'
+                ? `Hoàn thành Video Worksheet: "${stage3Payload.title}".`
+                : stage3Payload.mode === 'writing_rewrite'
+                  ? `Viết / sửa bài Writing: "${stage3Payload.title}".`
+                  : stage3Payload.mode === 'speaking_redo'
+                    ? `Luyện nói Speaking: "${stage3Payload.title}".`
+                    : stage3CompletedCount > 0
+                      ? 'Đã hoàn thành chặng Phản xạ hôm nay.'
+                      : 'Chưa có bài kỹ năng tồn đọng hôm nay.',
     durationLabel: stage3Minutes > 0 ? `~${stage3Minutes} phút` : '0 phút',
     estimatedMinutes: stage3Minutes,
     remainingCount: stage3Remaining,

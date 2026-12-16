@@ -12,7 +12,7 @@ export type QuestionFormat =
 
 export type QuestionSkillSection = 'listening' | 'reading' | 'mixed';
 
-export type ScoreScaleType = 'toeic_raw' | 'ielts_band' | 'scale_10';
+export type ScoreScaleType = 'toeic_raw' | 'toeic_scaled' | 'ielts_band' | 'scale_10';
 
 export interface SectionBreakdownItem {
   correct: number;

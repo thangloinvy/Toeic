@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { dataService } from '../../services/dataService';
+import { momentumService } from '../../services/modules/momentumService';
 import { getTagLabel } from '../../constants/errorTaxonomy';
 import type { ErrorBankRecord, StudentSubmissionResult, StudentTagMasteryRecord } from '../../types';
 import { loadDailySessionProgress } from '../../utils/dailySessionPlanner';
@@ -13,7 +14,7 @@ export function ExamDebrief({ result, studentId, pin }: {
     : [];
   const [reviews, setReviews] = useState<ErrorBankRecord[]>([]);
   useEffect(() => {
-    if (!items.length || !studentId || !pin) return;
+    if (!items.length || !studentId) return;
     let active = true;
     void dataService.getStudentWeaknessProfile(pin).then(profile => {
       if (active) setReviews(profile.error_items.filter(e => e.student_id === studentId));
@@ -46,12 +47,38 @@ export function StudyCoach({ studentId, errors, mastery, focus, current, target,
   studentId: string; errors: ErrorBankRecord[]; mastery: StudentTagMasteryRecord[];
   focus?: string; current: number; target?: number; dateKey: string;
 }) {
+  const [cloudStreak, setCloudStreak] = useState<number | null>(null);
+  const [cloudActiveDates, setCloudActiveDates] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!studentId) return;
+    let mounted = true;
+    void momentumService
+      .getStudentDailySessionHistory(studentId, 14)
+      .then((res) => {
+        if (!mounted) return;
+        setCloudStreak(res.streak_days);
+        setCloudActiveDates(
+          res.sessions
+            .filter((s) => s.completed_today_total > 0 || s.is_all_clear)
+            .map((s) => s.date_key)
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [studentId, dateKey]);
+
   const days = Array.from({ length: 7 }, (_, i) =>
     getAttemptDateKey(new Date(Date.parse(dateKey + 'T12:00:00+07:00') - (6 - i) * 86400000).toISOString()));
+  const cloudDateSet = new Set(cloudActiveDates);
   const active = days.filter(day => {
+    if (cloudDateSet.has(day)) return true;
     const p = loadDailySessionProgress(studentId, day);
     return p.completedVocabCardIds.length + p.completedErrorIds.length + p.completedStage2TaskIds.length + p.completedStage3Ids.length > 0;
   });
+  const effectiveStreak = Math.max(cloudStreak ?? 0, active.length);
   const earned = mastery.filter(m => m.status === 'mastered' && m.unseen_distinct_days >= 2);
   const unlocked = earned.filter(m => m.mastered_at && days.includes(getAttemptDateKey(m.mastered_at)));
   const toReview = errors.filter(e => e.status !== 'resolved' && e.status !== 'mastered')
@@ -60,14 +87,15 @@ export function StudyCoach({ studentId, errors, mastery, focus, current, target,
   const milestone = target && current > 0 && current < target ? Math.min(target, current + 50) : null;
   return <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800">
     <summary className="cursor-pointer font-semibold">
-      {active.length >= 3 ? '🏅 Giữ nhịp' : 'Nhịp ôn'} · {active.length}/7 ngày
+      {effectiveStreak >= 3 ? '🏅 Giữ nhịp' : 'Nhịp ôn'} · {active.length}/7 ngày
+      {cloudStreak !== null && cloudStreak > 0 ? ` · Chuỗi ${cloudStreak} ngày (Cloud)` : ''}
       {earned.length > 0 && ' · ' + earned.length + ' kỹ năng vững'}
       {unlocked.length > 0 && ' (+' + unlocked.length + ' tuần này)'}
       {next && <span className="block pt-1 text-xs text-indigo-700">Ôn Part {next.e.part} · {next.lock.locked ?
         'Mở lúc ' + new Date(next.lock.unlockAtIso!).toLocaleString('vi-VN') : 'Đã mở'}</span>}
     </summary>
     <div className="pt-3 space-y-2 text-xs leading-5 max-h-80 overflow-auto">
-      <p>Ôn ít nhất 3 ngày trong tuần để nhận huy hiệu Giữ nhịp. Số ngày tính theo phiên ôn trên thiết bị này.</p>
+      <p>Ôn ít nhất 3 ngày trong tuần để nhận huy hiệu Giữ nhịp (đồng bộ đa thiết bị trên Cloud).</p>
       <p>{milestone ? 'Mốc TOEIC tiếp theo ' + milestone + ' · ' : ''}
         {focus ? 'Tập trung vào ' + focus : 'Làm bài ngắn để tìm kỹ năng cần ưu tiên.'}
         {' '}Sửa lỗi cũ, sau đó thử câu mới ở ít nhất 2 ngày khác nhau để kiểm tra khả năng ghi nhớ.</p>

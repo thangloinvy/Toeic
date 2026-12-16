@@ -87,6 +87,7 @@ import {
   readingGradeFromSubmission, readingGradeRevision, sameReadingGrade, type ReadingGradeDraft,
 } from '../reading/readingGradeDraft';
 import { TeacherGradingDesk } from './TeacherGradingDesk';
+import { TeacherMomentumAlertsStrip } from '../TeacherMomentumAlertsStrip';
 import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
 import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
 import {
@@ -1929,6 +1930,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 ) : null}
               </div>
             ) : null}
+
+            <div className="mb-3">
+              <TeacherMomentumAlertsStrip
+                selectedClassId={selectedClassId}
+                onSelectStudent={(stuId) => setSelectedStudentId(stuId)}
+                onNotify={onNotify}
+              />
+            </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-rule)] px-1 pb-2.5">
               {countsReady ? (

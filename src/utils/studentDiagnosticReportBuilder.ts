@@ -1263,3 +1263,142 @@ export function buildStudentFiveLayerDiagnosticReport(
     rowsForExport,
   };
 }
+
+export interface EightModuleParentMetricRow {
+  moduleKey: string;
+  moduleLabel: string;
+  count7d: number;
+  count30d: number;
+  detail: string;
+}
+
+export interface EightModuleParentReportData {
+  studentName: string;
+  generatedDate: string;
+  streakDays: number;
+  activeDays14d: number;
+  dueSrsCount: number;
+  relapsedTagsCount: number;
+  rows: EightModuleParentMetricRow[];
+}
+
+export function buildEightModuleParentReportSummary(params: {
+  studentName: string;
+  telemetry: {
+    current_streak_days: number;
+    active_days_last_14d: number;
+    due_srs_cards_count: number;
+    relapsed_tags_count: number;
+    weekly_8module_counts: {
+      exams: number;
+      reading: number;
+      video_worksheets: number;
+      vocab: number;
+      writing: number;
+      structure_clinic: number;
+      speaking: number;
+      drills: number;
+    };
+    monthly_8module_counts: {
+      exams: number;
+      reading: number;
+      video_worksheets: number;
+      vocab: number;
+      writing: number;
+      structure_clinic: number;
+      speaking: number;
+      drills: number;
+    };
+  };
+  latestScaledScoreLabel?: string | null;
+  avgReadingWpm?: number | null;
+  latestWritingBand?: number | null;
+  latestSpeakingBand?: number | null;
+}): EightModuleParentReportData {
+  const w = params.telemetry.weekly_8module_counts;
+  const m = params.telemetry.monthly_8module_counts;
+  const generatedDate = new Date().toLocaleDateString('vi-VN');
+  const rows: EightModuleParentMetricRow[] = [
+    {
+      moduleKey: 'exams',
+      moduleLabel: '1. Đề thi CBT (TOEIC / IELTS / THPTQG)',
+      count7d: w.exams,
+      count30d: m.exams,
+      detail: params.latestScaledScoreLabel ? `Điểm quy đổi gần nhất: ${params.latestScaledScoreLabel}` : 'Chưa có bài thi quy đổi',
+    },
+    {
+      moduleKey: 'vocab',
+      moduleLabel: '2. Từ vựng FSRS & Arcade',
+      count7d: w.vocab,
+      count30d: m.vocab,
+      detail: `Thẻ đến hạn hiện tại: ${params.telemetry.due_srs_cards_count}`,
+    },
+    {
+      moduleKey: 'reading',
+      moduleLabel: '3. Đọc mở rộng (Extensive Reading)',
+      count7d: w.reading,
+      count30d: m.reading,
+      detail: params.avgReadingWpm ? `Tốc độ đọc TB: ${Math.round(params.avgReadingWpm)} WPM` : 'Đang theo dõi theo chương',
+    },
+    {
+      moduleKey: 'video_worksheets',
+      moduleLabel: '4. Phiếu Video Worksheet',
+      count7d: w.video_worksheets,
+      count30d: m.video_worksheets,
+      detail: `${w.video_worksheets} phiếu tuần này · ${m.video_worksheets} phiếu / 30 ngày`,
+    },
+    {
+      moduleKey: 'writing',
+      moduleLabel: '5. Writing Studio',
+      count7d: w.writing,
+      count30d: m.writing,
+      detail: typeof params.latestWritingBand === 'number' ? `Band gần nhất: ${params.latestWritingBand.toFixed(1)}` : 'Chưa có điểm Band',
+    },
+    {
+      moduleKey: 'structure_clinic',
+      moduleLabel: '6. Phòng khám Cấu trúc câu',
+      count7d: w.structure_clinic,
+      count30d: m.structure_clinic,
+      detail: `${w.structure_clinic} phiếu tuần này`,
+    },
+    {
+      moduleKey: 'speaking',
+      moduleLabel: '7. Speaking & Shadowing',
+      count7d: w.speaking,
+      count30d: m.speaking,
+      detail: typeof params.latestSpeakingBand === 'number' ? `Band gần nhất: ${params.latestSpeakingBand.toFixed(1)}` : 'Theo dõi theo bản thu',
+    },
+    {
+      moduleKey: 'drills',
+      moduleLabel: '8. Nghe 2 bước · Làm lại lỗi · Đọc nhanh',
+      count7d: w.drills,
+      count30d: m.drills,
+      detail:
+        params.telemetry.relapsed_tags_count > 0
+          ? `${params.telemetry.relapsed_tags_count} kỹ năng cần ôn lại (Relapsed)`
+          : 'Không có kỹ năng tái phạm',
+    },
+  ];
+
+  return {
+    studentName: params.studentName,
+    generatedDate,
+    streakDays: params.telemetry.current_streak_days,
+    activeDays14d: params.telemetry.active_days_last_14d,
+    dueSrsCount: params.telemetry.due_srs_cards_count,
+    relapsedTagsCount: params.telemetry.relapsed_tags_count,
+    rows,
+  };
+}
+
+export function formatEightModuleParentReportText(data: EightModuleParentReportData): string {
+  const lines: string[] = [
+    `SỐ LIỆU TỔNG HỢP 8 KỸ NĂNG — ${data.studentName} (${data.generatedDate})`,
+    `Nhịp học Cloud: Chuỗi ${data.streakDays} ngày · Hoạt động ${data.activeDays14d}/14 ngày gần nhất · Tồn thẻ FSRS: ${data.dueSrsCount}`,
+    '---',
+    ...data.rows.map(
+      (r) => `• ${r.moduleLabel}: ${r.count7d} lượt (7 ngày) / ${r.count30d} lượt (30 ngày) — ${r.detail}`
+    ),
+  ];
+  return lines.join('\n');
+}

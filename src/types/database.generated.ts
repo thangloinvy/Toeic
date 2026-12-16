@@ -17,6 +17,18 @@ export type Database = {
                     "approved_at"?: string,"note"?: string,"teacher_id"?: string
                   }
                   Relationships: []
+                },"student_daily_sessions": {
+                  Row: {
+                    "budget_minutes": number,"completed_today_total": number,"date_key": string,"finished_at": string | null,"id": string,"is_all_clear": boolean,"payload": NonNullable<Json>,"remaining_today_total": number,"started_at": string | null,"streak_days": number,"student_id": string,"teacher_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "budget_minutes"?: number,"completed_today_total"?: number,"date_key": string,"finished_at"?: string | null,"id"?: string,"is_all_clear"?: boolean,"payload"?: NonNullable<Json>,"remaining_today_total"?: number,"started_at"?: string | null,"streak_days"?: number,"student_id": string,"teacher_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "budget_minutes"?: number,"completed_today_total"?: number,"date_key"?: string,"finished_at"?: string | null,"id"?: string,"is_all_clear"?: boolean,"payload"?: NonNullable<Json>,"remaining_today_total"?: number,"started_at"?: string | null,"streak_days"?: number,"student_id"?: string,"teacher_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: []
                 },"student_login_links": {
                   Row: {
                     "created_at": string,"expires_at": string,"id": string,"last_used_at": string | null,"revoked_at": string | null,"student_id": string,"teacher_id": string,"token_hash": string,"use_count": number
@@ -1420,6 +1432,15 @@ isOneToOne: false
                            },
 "redeem_student_login_link":
 { Args: { "p_token": string }; Returns: Json
+                           },
+"sync_student_daily_session":
+{ Args: { "p_budget_minutes"?: number,"p_completed_total"?: number,"p_date_key": string,"p_is_all_clear"?: boolean,"p_payload"?: Json,"p_remaining_total"?: number }; Returns: Json
+                           },
+"get_student_daily_session_history":
+{ Args: { "p_days"?: number }; Returns: Json
+                           },
+"get_teacher_student_momentum_alerts":
+{ Args: { "p_inactive_days"?: number }; Returns: Json
                            }
           }
           Enums: {

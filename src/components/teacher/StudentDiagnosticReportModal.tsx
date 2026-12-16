@@ -32,10 +32,16 @@ import { errorRedoService } from '../../services/modules/errorRedoService';
 import { listeningRedoService } from '../../services/modules/listeningRedoService';
 import { dataService } from '../../services/dataService';
 import {
+  buildEightModuleParentReportSummary,
   buildStudentFiveLayerDiagnosticReport,
+  formatEightModuleParentReportText,
   type DiagnosticReportScope,
   type StudentDiagnosticContextData,
 } from '../../utils/studentDiagnosticReportBuilder';
+import {
+  momentumService,
+  type StudentMomentumTelemetry,
+} from '../../services/modules/momentumService';
 import { Modal } from '../ui/Modal';
 import { WeeklyProgressSharePanel } from './WeeklyProgressSharePanel';
 
@@ -107,6 +113,30 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
   onNotify,
 }) => {
   const [modalMode, setModalMode] = useState<'diagnostic' | 'weekly_card'>('diagnostic');
+  const [studentMomentum, setStudentMomentum] = useState<StudentMomentumTelemetry | null>(null);
+
+  useEffect(() => {
+    if (!open || !student?.id) return;
+    let active = true;
+    void momentumService
+      .fetchTeacherMomentumAlerts(3)
+      .then((list) => {
+        if (!active) return;
+        setStudentMomentum(list.find((r) => r.student_id === student.id) ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [open, student?.id]);
+
+  const eightModuleParentData = useMemo(() => {
+    if (!student || !studentMomentum) return null;
+    return buildEightModuleParentReportSummary({
+      studentName: student.name,
+      telemetry: studentMomentum,
+    });
+  }, [student, studentMomentum]);
   const [includeQuestionDetails, setIncludeQuestionDetails] = useState(true);
   const [scope, setScope] = useState<DiagnosticReportScope>('all_pending');
   const [previewTab, setPreviewTab] = useState<'visual' | 'text'>('visual');
@@ -418,6 +448,52 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
           />
         ) : (
           <>
+        {eightModuleParentData ? (
+          <div className="rounded-xl border border-[var(--atelier-edge)] bg-[var(--atelier-sheet)] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-extrabold text-[var(--atelier-ink)]">
+                  Bảng Số Liệu Tổng Hợp 8 Kỹ Năng (Dùng viết Báo cáo Phụ huynh)
+                </h4>
+                <p className="text-[11px] text-[var(--atelier-muted)]">
+                  Nhịp học Cloud: chuỗi {eightModuleParentData.streakDays} ngày · {eightModuleParentData.activeDays14d}/14 ngày gần nhất · tồn {eightModuleParentData.dueSrsCount} thẻ FSRS
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const text = formatEightModuleParentReportText(eightModuleParentData);
+                  navigator.clipboard?.writeText(text).then(() => {
+                    onNotify?.('Đã copy Bảng Số liệu 8 Kỹ năng để bạn viết báo cáo Phụ huynh!', 'success');
+                  });
+                }}
+                className="atelier-button px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Số liệu 8 Kỹ năng</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {eightModuleParentData.rows.map((row) => (
+                <div
+                  key={row.moduleKey}
+                  className="rounded-lg border border-[var(--atelier-rule)] bg-white px-2.5 py-2"
+                >
+                  <div className="text-[11px] font-bold text-[var(--atelier-ink)] truncate">
+                    {row.moduleLabel}
+                  </div>
+                  <div className="mt-1 text-xs font-extrabold text-[var(--atelier-ink)] tabular-nums">
+                    {row.count7d} <span className="font-normal text-[var(--atelier-muted)]">/ 7n ·</span> {row.count30d}{' '}
+                    <span className="font-normal text-[var(--atelier-muted)]">/ 30n</span>
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[var(--atelier-muted)] truncate">
+                    {row.detail}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {/* Controls Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
           <div className="flex flex-wrap items-center gap-2">

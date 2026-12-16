@@ -1272,4 +1272,145 @@ export function buildMilestoneMarkdownSection(result: ProgressCalculationResult)
   return lines.join('\n');
 }
 
+export interface MultiTrackProgressInput {
+  track: 'toeic' | 'ielts' | 'thptqg';
+  summary: StudentProgressSummary;
+  ielts?: {
+    baselineBand: number;
+    currentBand: number;
+    targetBand: number;
+    listeningBand?: number | null;
+    readingBand?: number | null;
+    writingBand?: number | null;
+    speakingBand?: number | null;
+    writingCompletedCount?: number;
+    speakingCompletedCount?: number;
+  };
+  thptqg?: {
+    baselineScore: number;
+    currentScore: number;
+    targetScore: number;
+    clinicCompletedCount?: number;
+    recentExamAccuracyPct?: number | null;
+  };
+}
+
+export interface MultiTrackProgressResult {
+  track: 'toeic' | 'ielts' | 'thptqg';
+  totalPercent: number;
+  scorePillarPercent: number;
+  skillsPillarPercent: number;
+  remediationPillarPercent: number;
+  habitsPillarPercent: number;
+  headline: string;
+  redFlags: MilestoneRedFlag[];
+  toeicDetail?: ProgressCalculationResult;
+}
+
+/**
+ * Multi-track progress engine:
+ * - `'toeic'` delegates 100% to `calculateStudentProgress` (zero drift from existing TOEIC tests).
+ * - `'ielts'` evaluates 4-skill Band progression (L/R/W/S) + writing/speaking output + SRS/Reading habits.
+ * - `'thptqg'` evaluates 0–10 scale progression + grammar/clinic accuracy + Transfer Mastery + habits.
+ */
+export function calculateMultiTrackProgress(
+  input: MultiTrackProgressInput
+): MultiTrackProgressResult {
+  if (input.track === 'toeic') {
+    const toeic = calculateStudentProgress(input.summary);
+    return {
+      track: 'toeic',
+      totalPercent: toeic.totalPercent,
+      scorePillarPercent: toeic.pillars.scorePillar.score,
+      skillsPillarPercent: toeic.pillars.cbtSkillsPillar.score,
+      remediationPillarPercent: toeic.pillars.errorBankPillar.score,
+      habitsPillarPercent: toeic.pillars.habitsPillar.score,
+      headline: `TOEIC ${toeic.pillars.scorePillar.effectiveScore}/${toeic.summary.student_profile.target_score}`,
+      redFlags: toeic.redFlags,
+      toeicDetail: toeic,
+    };
+  }
+
+  const base = calculateStudentProgress(input.summary);
+  const redFlags: MilestoneRedFlag[] = base.redFlags.filter(
+    (flag) => flag.id !== 'flag_slow_part5'
+  );
+
+  if (input.track === 'ielts') {
+    const cfg = input.ielts ?? { baselineBand: 4.5, currentBand: 5.0, targetBand: 6.5 };
+    const span = Math.max(0.5, cfg.targetBand - cfg.baselineBand);
+    const scorePillarPercent = round2(clamp(((cfg.currentBand - cfg.baselineBand) / span) * 40, 0, 40));
+
+    const skillBands = [cfg.listeningBand, cfg.readingBand, cfg.writingBand, cfg.speakingBand].filter(
+      (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+    );
+    const avgSkillRatio =
+      skillBands.length > 0
+        ? clamp(skillBands.reduce((s, v) => s + v, 0) / skillBands.length / Math.max(1, cfg.targetBand), 0, 1)
+        : clamp(cfg.currentBand / Math.max(1, cfg.targetBand), 0, 1);
+    const outputBonus = clamp(
+      (((cfg.writingCompletedCount ?? 0) + (cfg.speakingCompletedCount ?? 0)) / 8) * 5,
+      0,
+      5
+    );
+    const skillsPillarPercent = round2(clamp(avgSkillRatio * 20 + outputBonus, 0, 25));
+    const remediationPillarPercent = base.pillars.errorBankPillar.score;
+    const habitsPillarPercent = base.pillars.habitsPillar.score;
+
+    if (
+      skillBands.length >= 2 &&
+      Math.max(...skillBands) - Math.min(...skillBands) >= 1.5
+    ) {
+      redFlags.push({
+        id: 'flag_ielts_skill_imbalance',
+        severity: 'warning',
+        title: 'Lệch kỹ năng IELTS ≥ 1.5 Band',
+        teacherMessage: 'Chênh lệch giữa kỹ năng cao nhất và thấp nhất đang ≥ 1.5 Band — cần ưu tiên kéo kỹ năng yếu.',
+        studentMessage: 'Các kỹ năng IELTS đang chênh nhau hơi nhiều — mình ưu tiên bù kỹ năng yếu nhất tuần này nhé.',
+        actionLabel: 'Xem phân tích kỹ năng',
+        actionTarget: 'insights',
+      });
+    }
+
+    return {
+      track: 'ielts',
+      totalPercent: round1(
+        clamp(scorePillarPercent + skillsPillarPercent + remediationPillarPercent + habitsPillarPercent, 0, 100)
+      ),
+      scorePillarPercent,
+      skillsPillarPercent,
+      remediationPillarPercent,
+      habitsPillarPercent,
+      headline: `IELTS Band ${cfg.currentBand.toFixed(1)} / ${cfg.targetBand.toFixed(1)}`,
+      redFlags,
+    };
+  }
+
+  // THPTQG (0.00 - 10.00 scale)
+  const cfg = input.thptqg ?? { baselineScore: 5.5, currentScore: 6.5, targetScore: 8.5 };
+  const span = Math.max(0.5, cfg.targetScore - cfg.baselineScore);
+  const scorePillarPercent = round2(clamp(((cfg.currentScore - cfg.baselineScore) / span) * 40, 0, 40));
+  const examAccNorm =
+    typeof cfg.recentExamAccuracyPct === 'number'
+      ? clamp(cfg.recentExamAccuracyPct / 100, 0, 1)
+      : clamp(cfg.currentScore / 10, 0, 1);
+  const clinicBonus = clamp(((cfg.clinicCompletedCount ?? 0) / 6) * 7, 0, 7);
+  const skillsPillarPercent = round2(clamp(examAccNorm * 18 + clinicBonus, 0, 25));
+  const remediationPillarPercent = base.pillars.errorBankPillar.score;
+  const habitsPillarPercent = base.pillars.habitsPillar.score;
+
+  return {
+    track: 'thptqg',
+    totalPercent: round1(
+      clamp(scorePillarPercent + skillsPillarPercent + remediationPillarPercent + habitsPillarPercent, 0, 100)
+    ),
+    scorePillarPercent,
+    skillsPillarPercent,
+    remediationPillarPercent,
+    habitsPillarPercent,
+    headline: `THPTQG ${cfg.currentScore.toFixed(2)} / ${cfg.targetScore.toFixed(2)}`,
+    redFlags,
+  };
+}
+
 export { MILESTONE_IDS };

@@ -24,10 +24,12 @@ import type {
   VocabCardRecord,
 } from '../../types';
 import { dataService } from '../../services/dataService';
+import { momentumService } from '../../services/modules/momentumService';
 import type {
   DailyGuidedSessionPlan,
   DailyGuidedStageId,
   DailyPlannedVocabItem,
+  DailySessionPersistedProgress,
   DailyStage2Payload,
   DailyStage3Payload,
 } from '../../utils/dailySessionPlanner';
@@ -111,6 +113,7 @@ interface DailyGuidedSessionModalProps {
   onListeningRedoUpdated?: (updated: ListeningRedoWithSubmission) => void;
   onStructureClinicSubmitted?: (sub: StructureClinicSubmissionRecord) => void;
   onSpeedAttemptSaved?: (attempt: SpeedReadingAttemptRecord) => void;
+  onOpenExternalStage3Module?: (payload: DailyStage3Payload) => void;
   onSessionProgressChanged?: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -136,6 +139,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
   onListeningRedoUpdated,
   onStructureClinicSubmitted,
   onSpeedAttemptSaved,
+  onOpenExternalStage3Module,
   onSessionProgressChanged,
   onNotify,
 }) => {
@@ -227,6 +231,40 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
     return () => window.clearInterval(timer);
   }, [open, step]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  const syncProgressToCloud = useCallback(
+    (stats: DailySessionPersistedProgress, isFinished = false) => {
+      const completedTotal =
+        stats.vocabReviewedCount +
+        stats.errorsLockedCount +
+        stats.reflexCompletedCount;
+      const isAllClear = isFinished || Boolean(stats.finishedAtIso);
+      const remainingTotal = isAllClear
+        ? 0
+        : Math.max(0, plan.remainingTodayTotal - completedTotal);
+      void momentumService
+        .syncStudentDailySession({
+          progress: stats,
+          isAllClear,
+          completedTotal,
+          remainingTotal,
+          budgetMinutes: plan.budget,
+        })
+        .catch(() => undefined);
+    },
+    [plan.budget, plan.remainingTodayTotal]
+  );
+
   const advanceToNextStageOrSummary = useCallback(
     (currentStageId: DailyGuidedStageId) => {
       const order = snapshot?.activeStageOrder ?? [];
@@ -239,10 +277,11 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
       const dateKey = snapshot?.dateKey ?? plan.dateKey;
       const finished = markDailySessionFinished(student.id, dateKey);
       setPersistedStats(finished);
+      syncProgressToCloud(finished, true);
       onSessionProgressChanged?.();
       setStep('summary');
     },
-    [snapshot, plan.dateKey, student.id, onSessionProgressChanged]
+    [snapshot, plan.dateKey, student.id, syncProgressToCloud, onSessionProgressChanged]
   );
 
   // --------------------------------------------------------------------------
@@ -333,6 +372,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
             }
           );
           setPersistedStats(nextStats);
+          syncProgressToCloud(nextStats);
           onSessionProgressChanged?.();
         }
 
@@ -477,6 +517,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
         }
       );
       setPersistedStats(nextStats);
+      syncProgressToCloud(nextStats);
       onSessionProgressChanged?.();
       setErrorPhase('checked_wrong');
     } catch {
@@ -523,6 +564,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
         }
       );
       setPersistedStats(nextStats);
+      syncProgressToCloud(nextStats);
       onSessionProgressChanged?.();
       setErrorPhase('checked_correct');
     } catch {
@@ -551,7 +593,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
       className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Phiên ôn tập · {plan.budget} phút"
+      aria-label={`Phiên ôn tập · ${plan.budget} phút`}
     >
       <div className="bg-[var(--ux-page,#f8fafc)] w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-4xl sm:rounded-[26px] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Top Guided Stepper Bar */}
@@ -1158,6 +1200,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                         { stage3ItemIds: [`speed:${attempt.task_id}`] }
                       );
                       setPersistedStats(nextStats);
+                      syncProgressToCloud(nextStats);
                       onSessionProgressChanged?.();
                       onSpeedAttemptSaved?.(attempt);
                       advanceToNextStageOrSummary('reflex_boost');
@@ -1165,6 +1208,101 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                     onNotify={onNotify}
                   />
                 </Suspense>
+              ) : snapshot.stage3Payload.mode === 'reading_redo' ||
+                snapshot.stage3Payload.mode === 'video_worksheet' ||
+                snapshot.stage3Payload.mode === 'writing_rewrite' ||
+                snapshot.stage3Payload.mode === 'speaking_redo' ? (
+                (() => {
+                  const extPayload = snapshot.stage3Payload;
+                  const meta =
+                    extPayload.mode === 'reading_redo'
+                      ? {
+                          badge: 'Đọc mở rộng · Cần làm lại',
+                          itemKey: `reading:${extPayload.bookId}`,
+                          title: extPayload.title,
+                          hint: extPayload.nextSectionTitle
+                            ? `Chương ưu tiên: ${extPayload.nextSectionTitle}`
+                            : 'Mở sách Đọc mở rộng để hoàn thành phần bài đang chờ.',
+                        }
+                      : extPayload.mode === 'video_worksheet'
+                        ? {
+                            badge: 'Phiếu Video / Văn bản',
+                            itemKey: `video:${extPayload.assignmentId}`,
+                            title: extPayload.title,
+                            hint: 'Mở phiếu bài tập Video để xem lại và hoàn thành câu trả lời.',
+                          }
+                        : extPayload.mode === 'writing_rewrite'
+                          ? {
+                              badge: 'IELTS Writing · Sửa Bản 2',
+                              itemKey: `writing:${extPayload.taskId}`,
+                              title: extPayload.title,
+                              hint: 'Mở phòng IELTS Writing để xem nhận xét của giáo viên và sửa câu lỗi.',
+                            }
+                          : {
+                              badge: 'Speaking & Shadowing',
+                              itemKey: `speaking:${extPayload.taskId}`,
+                              title: extPayload.title,
+                              hint: 'Mở phòng Luyện Nói để thu âm bổ sung theo góp ý của giáo viên.',
+                            };
+                  return (
+                    <div className="max-w-xl mx-auto rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-4">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                        Chặng 3/3 · {meta.badge}
+                      </span>
+                      <div className="space-y-1">
+                        <h3 className="text-lg font-extrabold text-slate-900">
+                          {meta.title}
+                        </h3>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          {meta.hint}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                        {onOpenExternalStage3Module ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextStats = recordDailySessionItemDone(
+                                student.id,
+                                snapshot.dateKey,
+                                { stage3ItemIds: [meta.itemKey] }
+                              );
+                              const finished = markDailySessionFinished(
+                                student.id,
+                                snapshot.dateKey
+                              );
+                              setPersistedStats(finished);
+                              syncProgressToCloud(nextStats, true);
+                              onSessionProgressChanged?.();
+                              onOpenExternalStage3Module(extPayload);
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
+                          >
+                            <span>Mở bài ngay &amp; Ghi nhận Chặng 3</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextStats = recordDailySessionItemDone(
+                              student.id,
+                              snapshot.dateKey,
+                              { stage3ItemIds: [meta.itemKey] }
+                            );
+                            setPersistedStats(nextStats);
+                            syncProgressToCloud(nextStats);
+                            onSessionProgressChanged?.();
+                            advanceToNextStageOrSummary('reflex_boost');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold"
+                        >
+                          <span>Đánh dấu đã xem &amp; Sang Tổng kết</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()
               ) : null}
             </div>
           ) : null}

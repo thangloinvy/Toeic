@@ -338,7 +338,7 @@ export interface MilestoneGateCriterion {
 }
 
 export interface MilestoneRedFlag {
-  id: 'flag_high_lucky_guess' | 'flag_slow_part5' | 'flag_habit_drift' | 'flag_relapsed_skills';
+  id: 'flag_high_lucky_guess' | 'flag_slow_part5' | 'flag_habit_drift' | 'flag_relapsed_skills' | 'flag_ielts_skill_imbalance';
   severity: 'warning' | 'blocking';
   title: string;
   teacherMessage: string;
@@ -788,6 +788,9 @@ export interface VocabCardRecord {
   student_note?: string | null;
   next_review_at: string;
   mastery_level: number;
+  stability_days?: number | null;
+  difficulty_score?: number | null;
+  lapse_count?: number | null;
   en_to_vi_correct?: number;
   en_to_vi_wrong?: number;
   vi_to_en_correct?: number;

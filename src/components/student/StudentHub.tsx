@@ -3231,6 +3231,28 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             onSpeedAttemptSaved={(attempt) => {
               setSpeedAttempts((prev) => [...prev, attempt]);
             }}
+            onOpenExternalStage3Module={(payload) => {
+              setDailyGuidedOpen(false);
+              setDailySessionNonce((n) => n + 1);
+              if (payload.mode === 'reading_redo') {
+                setReadingFocusBookId(payload.bookId);
+                setActiveTab('reading');
+              } else if (payload.mode === 'video_worksheet') {
+                setOpenVideoWorksheet({
+                  studentId: hubData.student.id,
+                  id: payload.assignmentId,
+                });
+                setActiveTab('assignments');
+              } else if (payload.mode === 'writing_rewrite') {
+                setWritingFocusTaskId(payload.taskId);
+                setWritingFocusToken((t) => t + 1);
+                setActiveTab('writing');
+              } else if (payload.mode === 'speaking_redo') {
+                setSpeakingFocusTaskId(payload.taskId);
+                setSpeakingFocusToken((t) => t + 1);
+                setActiveTab('speaking');
+              }
+            }}
             onSessionProgressChanged={() => setDailySessionNonce((n) => n + 1)}
             onNotify={onNotify}
           />
