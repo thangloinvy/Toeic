@@ -48,6 +48,11 @@ export default defineConfig({
               priority: 20,
             },
             {
+              name: 'three-stage',
+              test: /node_modules[\\/]three[\\/]/,
+              priority: 18,
+            },
+            {
               name: 'demo-seeds',
               test: /src[\\/]data[\\/](demoSeed|day02HuySeed|ellisIslandSeed|structureClinicSeeds)\.ts$/,
               priority: 15,

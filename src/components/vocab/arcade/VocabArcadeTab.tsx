@@ -7,6 +7,7 @@ import {
   Clock,
   Gamepad2,
   Grid3X3,
+  Music2,
   Puzzle,
   Rocket,
   Sparkles,
@@ -37,6 +38,10 @@ const VocabMatchGame = lazyWithRetry(
 const VocabGravityGame = lazyWithRetry(
   () => import('./VocabGravityGame').then((m) => ({ default: m.VocabGravityGame })),
   'VocabGravityGame',
+);
+const VocabAuditionGame = lazyWithRetry(
+  () => import('./VocabAuditionGame').then((m) => ({ default: m.VocabAuditionGame })),
+  'VocabAuditionGame',
 );
 
 const GameLoadingFallback = () => (
@@ -91,6 +96,14 @@ const GAME_META: Record<
     accentClass: 'hover:border-amber-300',
     iconBgClass: 'bg-amber-100 text-amber-700',
     Icon: Rocket,
+  },
+  audition: {
+    title: 'Audition 3D (Vocab Beat)',
+    subtitle: 'Nghe nhịp nhạc sàn 3D, gõ từ tiếng Anh và bấm Space đúng vùng sáng Perfect để nhảy & đấu 1v1!',
+    badge: 'Sân khấu 3D & Nhạc',
+    accentClass: 'hover:border-pink-300',
+    iconBgClass: 'bg-pink-100 text-pink-700',
+    Icon: Music2,
   },
 };
 
@@ -247,7 +260,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             Cần tối thiểu 4 từ vựng để chơi chế độ này
           </h3>
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            Hiện tại bộ từ vựng của em có <b>{poolCards.length}/4</b> từ khác nhau. Khi giáo viên bổ sung đủ tối thiểu 4 thẻ từ vựng, cả 3 trò chơi sẽ tự động mở khóa!
+            Hiện tại bộ từ vựng của em có <b>{poolCards.length}/4</b> từ khác nhau. Khi giáo viên bổ sung đủ tối thiểu 4 thẻ từ vựng, cả 4 trò chơi sẽ tự động mở khóa!
           </p>
         </div>
       ) : activeGame === 'word_search' ? (
@@ -287,11 +300,24 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             onBackToArcade={() => setActiveGame(null)}
           />
         </Suspense>
+      ) : activeGame === 'audition' ? (
+        <Suspense fallback={<GameLoadingFallback />}>
+          <VocabAuditionGame
+            poolCards={poolCards}
+            allCards={cards}
+            soundEnabled={soundEnabled}
+            bestScore={personalBests.audition?.bestScore ?? null}
+            studentName={studentName}
+            onCompleteSession={(res) => void handleCompleteGame('audition', res)}
+            onReviewMissedInFlashcard={onReviewMissedInFlashcard}
+            onBackToArcade={() => setActiveGame(null)}
+          />
+        </Suspense>
       ) : (
         <div className="space-y-5">
-          {/* 3 Visual Game Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {(['word_search', 'match', 'gravity'] as const).map((gameKey) => {
+          {/* 4 Visual Game Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {(['word_search', 'match', 'gravity', 'audition'] as const).map((gameKey) => {
               const meta = GAME_META[gameKey];
               const best = personalBests[gameKey];
               const Icon = meta.Icon;

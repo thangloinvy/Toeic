@@ -328,6 +328,7 @@ export function computePersonalBests(
     word_search: null,
     match: null,
     gravity: null,
+    audition: null,
   };
 
   for (const s of sessions) {

@@ -418,7 +418,7 @@ export function buildStudentProgressReport(
     (s) => s.student_id === studentId && (!sinceMs || inRange(s.played_at))
   );
   const missedWords = aggregateTopMissedWords(sessions, approved, 8);
-  const gameSummary = (['word_search', 'match', 'gravity'] as const)
+  const gameSummary = (['word_search', 'match', 'gravity', 'audition'] as const)
     .map((g) => {
       const list = sessions.filter((s) => s.game_type === g);
       if (list.length === 0) return null;

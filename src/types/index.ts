@@ -878,7 +878,7 @@ export interface VocabBulkImportResult {
   cards: VocabCardRecord[];
 }
 
-export type VocabGameType = 'word_search' | 'match' | 'gravity';
+export type VocabGameType = 'word_search' | 'match' | 'gravity' | 'audition';
 
 export interface VocabGameSessionRecord {
   id: string;
