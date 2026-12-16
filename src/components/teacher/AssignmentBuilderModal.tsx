@@ -113,6 +113,9 @@ interface AssignmentBuilderModalProps {
   editingAssignment?: AssignmentRecord | null;
   initialQuestions?: QuestionRecord[];
   initialViewMode?: 'edit' | 'preview';
+  startWithImport?: boolean;
+  previewProgress?: { submitted: number; total: number };
+  onPublishDraft?: () => void;
   onCreate: (
     assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
     questions: DraftQuestionInput[]
@@ -182,6 +185,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   editingAssignment,
   initialQuestions,
   initialViewMode = 'edit',
+  startWithImport = false,
+  previewProgress,
+  onPublishDraft,
   onCreate,
   onUpdate,
   onSaveDraftAndPreview,
@@ -205,12 +211,12 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [allowStudentToggleMask, setAllowStudentToggleMask] = useState<boolean>(true);
 
   const [questions, setQuestions] = useState<EditableQuestionDraft[]>([]);
-  const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'bank-preview'>(initialViewMode === 'preview' ? 'bank-preview' : 'edit');
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
   const [editingDraft, setEditingDraft] = useState<EditableQuestionDraft | null>(null);
 
   const [sourceMode, setSourceMode] = useState<'error_bank' | 'manual' | 'group3' | 'bulk'>('error_bank');
-  const [smartImportOpen, setSmartImportOpen] = useState(false);
+  const [smartImportOpen, setSmartImportOpen] = useState(startWithImport);
   const [selectedEbIds, setSelectedEbIds] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -279,7 +285,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setGhStatusMsg('');
     setEditingQuestionIdx(null);
     setEditingDraft(null);
-    setViewMode(initialViewMode);
+    setViewMode(initialViewMode === 'preview' ? 'bank-preview' : 'edit');
+    setSmartImportOpen(startWithImport);
     setGrpAudio('');
     setGrpAudioScript('');
     setGrpPassage('');
@@ -431,6 +438,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     editingAssignment,
     initialQuestions,
     initialViewMode,
+    startWithImport,
     preselectedErrorIds,
     drillPreset,
     defaultFolderId,
@@ -1125,10 +1133,39 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
   };
 
+  const questionEditor = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (viewMode !== 'edit' || editingQuestionIdx === null) return;
+    questionEditor.current?.scrollIntoView({ block: 'center' });
+    questionEditor.current?.querySelector<HTMLElement>('textarea, input')?.focus({ preventScroll: true });
+  }, [editingQuestionIdx, viewMode]);
+
+  if (open && viewMode !== 'edit') {
+    const fromBank = viewMode === 'bank-preview';
+    return (
+      <AssignmentPreviewPane
+        title={title}
+        code={code}
+        type={type}
+        track={track}
+        timeLimit={Math.max(1, Number(timeLimit) || 15)}
+        studentName={selectedStudentName}
+        showResultImmediately={showResultImmediately}
+        questions={questions}
+        savedStatus={fromBank ? editingAssignment?.status ?? 'published' : undefined}
+        progress={fromBank ? previewProgress : undefined}
+        onPublish={fromBank ? onPublishDraft : undefined}
+        onEditQuestion={handleOpenQuestionEditor}
+        onEdit={() => setViewMode('edit')}
+        onBack={fromBank ? onClose : () => setViewMode('edit')}
+      />
+    );
+  }
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => { if (!smartImportOpen && !audioMappingProposals) onClose(); }}
       title={editingAssignment ? `Đề ${editingAssignment.code}` : 'Tạo đề mới'}
       maxWidthClass="max-w-4xl"
       bodyClassName="p-3 sm:p-5"
@@ -1136,11 +1173,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       <div className="exam-editor space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="atelier-chip inline-flex items-center gap-2 px-3 text-sm"
-            aria-pressed={viewMode === 'edit'} onClick={() => setViewMode('edit')}>
+            aria-pressed={true} onClick={() => setViewMode('edit')}>
             <Pencil size={15} />Soạn đề
           </button>
           <button type="button" className="atelier-chip inline-flex items-center gap-2 px-3 text-sm"
-            aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>
+            aria-pressed={false} onClick={() => setViewMode('preview')}>
             <Eye size={15} />Xem trước ({questions.length} câu)
           </button>
         </div>
@@ -1151,19 +1188,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         ) : null}
 
-        {viewMode === 'preview' ? (
-          <AssignmentPreviewPane
-            title={title}
-            code={code}
-            type={type}
-            timeLimit={Math.max(1, Number(timeLimit) || 15)}
-            studentName={selectedStudentName}
-            showResultImmediately={showResultImmediately}
-            questions={questions}
-            onEditQuestion={handleOpenQuestionEditor}
-            onBackToEdit={() => setViewMode('edit')}
-          />
-        ) : (
           <div className="space-y-5">
 
         <section className="exam-fields">
@@ -2261,7 +2285,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             </div>
 
             {editingQuestionIdx !== null && editingDraft ? (
-              <div className="p-3.5 rounded-xl border-2 border-blue-300 bg-blue-50/40 space-y-3">
+              <div ref={questionEditor} className="p-3.5 rounded-xl border-2 border-blue-300 bg-blue-50/40 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-blue-900">
                     Đang sửa câu #{editingQuestionIdx + 1}
@@ -2868,7 +2892,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         ) : null}
           </div>
-        )}
 
         {/* Pre-flight Checklist nhanh trước khi lưu */}
         {questions.length > 0 ? (
@@ -2911,7 +2934,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         {!hasRecipient && <p className="text-sm text-[var(--atelier-caution)]">Chọn người nhận trước khi lưu đề.</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
           <div>
-            {viewMode === 'edit' ? (
               <button
                 type="button"
                 disabled={questions.length === 0}
@@ -2921,16 +2943,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 <Eye className="w-3.5 h-3.5" />
                 <span>Xem trước đề ({questions.length} câu)</span>
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setViewMode('edit')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Quay lại chỉnh sửa</span>
-              </button>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

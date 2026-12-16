@@ -138,7 +138,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       return false;
     }
   });
-  const sidebarTheme = 'light' as const;
+  const sidebarTheme = activeTab === 'assignments' ? 'dark' : 'light';
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [focusedAnalyticsStudentId, setFocusedAnalyticsStudentId] = useState<

@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpDown,
+  ChevronLeft,
+  FileUp,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -18,6 +21,7 @@ import {
   Pencil,
   Plus,
   Search,
+  SlidersHorizontal,
   Send,
   Trash2,
   Video,
@@ -40,6 +44,7 @@ import {
   StudentRecord,
   TRACK_META,
   WorkspaceSnapshot,
+  ToeicPart,
   isTestStudentAccount,
 } from '../../types';
 import {
@@ -55,6 +60,7 @@ import {
   getFolderSubtreeIds,
 } from '../../utils/assignmentFolderTree';
 import { buildStudentExamLink } from '../../utils/routing';
+import { BookStack } from './assignments/BookCover';
 import { AssignmentRow } from './assignments/AssignmentRow';
 import { EmptySearch } from './assignments/EmptySearch';
 import { audienceLabel, filterBank, matchesClass, statusLabels, type StatusFilter } from './assignments/assignmentBank';
@@ -88,6 +94,8 @@ import {
   LucianKanbanCard,
   LucianKanbanColumn,
 } from '../ui/lucian';
+
+const PAGE_SIZE = 6;
 
 interface AssignmentsTabProps {
   teacherId: string;
@@ -185,10 +193,11 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   const [deleteFolderTarget, setDeleteFolderTarget] =
     useState<AssignmentFolderRecord | null>(null);
 
-  const [localBuilderOpen, setLocalBuilderOpen] = useState(false);
+  const [localBuilderOpen, setLocalBuilderOpen] = useState<'create' | 'import' | null>(null);
   const [editingTarget, setEditingTarget] = useState<{
     assignment: AssignmentRecord;
     viewMode: 'edit' | 'preview';
+    progress?: { submitted: number; total: number };
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssignmentRecord | null>(null);
   const [resetTarget, setResetTarget] = useState<AssignmentRecord | null>(null);
@@ -255,16 +264,44 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     return { audiences, recipients, searchable };
   }, [workspace.assignments, workspace.classes, workspace.students, workspace.classMembers]);
 
-  const { results: filteredAssignments, counts, without } = useMemo(() => filterBank(
-    scoped, selectedFolderKey, folderMatchingIds, searchQuery,
-    layoutMode === 'list' ? statusFilter : 'all', searchable
-  ), [scoped, selectedFolderKey, folderMatchingIds, searchQuery, layoutMode, statusFilter, searchable]);
-
-  const questionCounts = useMemo(() => {
-    const result = new Map<string, number>();
-    for (const q of workspace.questions) result.set(q.assignment_id, (result.get(q.assignment_id) ?? 0) + 1);
+  const questionInfo = useMemo(() => {
+    const result = new Map<string, { count: number; parts: ToeicPart[] }>();
+    for (const q of workspace.questions) {
+      const info = result.get(q.assignment_id) ?? { count: 0, parts: [] as ToeicPart[] };
+      info.count++;
+      if (!info.parts.includes(q.part)) info.parts.push(q.part);
+      result.set(q.assignment_id, info);
+    }
     return result;
   }, [workspace.questions]);
+  const [partFilter, setPartFilter] = useState<ToeicPart | null>(null);
+  const showParts = selectedTrack === 'all' || selectedTrack === 'toeic';
+  const partRows = useMemo(() => !showParts || !partFilter ? scoped : scoped.filter(a =>
+    (a.track ?? 'toeic') === 'toeic' && questionInfo.get(a.id)?.parts.includes(partFilter)
+  ), [scoped, questionInfo, showParts, partFilter]);
+
+  const { results: filteredAssignments, counts, without } = useMemo(() => filterBank(
+    partRows, selectedFolderKey, folderMatchingIds, searchQuery,
+    layoutMode === 'list' ? statusFilter : 'all', searchable
+  ), [partRows, selectedFolderKey, folderMatchingIds, searchQuery, layoutMode, statusFilter, searchable]);
+
+  const [sortByName, setSortByName] = useState(false);
+  const [page, setPage] = useState(0);
+  const toolbarRef = React.useRef<HTMLDivElement>(null);
+  const ordered = useMemo(() => sortByName
+    ? filteredAssignments.toSorted((a, b) => a.title.localeCompare(b.title, 'vi', { numeric: true }))
+    : filteredAssignments, [filteredAssignments, sortByName]);
+  const pageCount = Math.ceil(ordered.length / PAGE_SIZE);
+  const pageIndex = Math.min(page, Math.max(0, pageCount - 1));
+  const start = pageIndex * PAGE_SIZE;
+  const visible = ordered.slice(start, start + PAGE_SIZE);
+  React.useEffect(() => setPage(0),
+    [selectedClassId, selectedTrack, selectedFolderKey, statusFilter, searchQuery, sortByName, partFilter]);
+  const goToPage = (next: number) => {
+    setPage(next);
+    toolbarRef.current?.scrollIntoView({ block: 'start' });
+  };
+
   const submissionsById = useMemo(() => {
     const result = new Map<string, WorkspaceSnapshot['submissions']>();
     for (const sub of workspace.submissions) {
@@ -417,9 +454,9 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   };
 
   const isBuilderOpen =
-    Boolean(builderOpenExternal) || localBuilderOpen || Boolean(editingTarget);
+    Boolean(builderOpenExternal || localBuilderOpen || editingTarget);
   const closeBuilder = () => {
-    setLocalBuilderOpen(false);
+    setLocalBuilderOpen(null);
     setEditingTarget(null);
     onCloseBuilderExternal?.();
   };
@@ -465,7 +502,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
   const create = () => {
     setEditingTarget(null);
-    setLocalBuilderOpen(true);
+    setLocalBuilderOpen('create');
   };
   const sections = [
     { id: 'bank', label: 'Kho đề', icon: FileText },
@@ -476,29 +513,25 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     performCopyZaloInvite(a, workspace.students.find(s => s.id === a.student_id));
 
   return (
-    <div>
+    <div className="assignment-shelf" data-library={section === 'bank'}>
       <header className="bank-heading">
-        <h1>Giao bài &amp; kho đề</h1>
-        {section === 'bank' && (
-          <div className="flex items-center gap-2">
-            <button type="button" className="bank-overview" title="Tiến độ lớp" aria-label="Tiến độ lớp"
-              disabled={!filteredAssignments.length} onClick={() => openProgress(filteredAssignments[0].id)}>
-              <ClipboardCheck size={17} /><span>Tiến độ lớp</span>
-            </button>
-            <button type="button" className="atelier-button" data-variant="primary" onClick={create}>
-              <Plus size={18} />Tạo đề
-            </button>
-          </div>
-        )}
+        {section === 'bank' && <BookStack />}
         <nav aria-label="Loại bài tập">
           {sections.map(({ id, label, icon: Icon }) =>
-            id === 'worksheets' && !onReloadWorkspace ? null : (
+            (id === 'worksheets' && !onReloadWorkspace) || (id === 'bank' && section === 'bank') ? null : (
               <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}>
-                <Icon size={17} />{label}
+                <Icon size={16} />{label}
               </button>
             )
           )}
         </nav>
+        {section === 'bank' && <>
+          <h1>Kho đề</h1>
+          <div className="bank-create">
+            <button type="button" className="bank-main-action" onClick={create}><Plus size={18} />Tạo đề</button>
+            <button type="button" title="Nhập đề" onClick={() => setLocalBuilderOpen('import')}><FileUp size={17} />Nhập đề</button>
+          </div>
+        </>}
       </header>
 
       {onReloadWorkspace && <div hidden={section !== 'worksheets'}>
@@ -527,14 +560,55 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </div>
           )}
 
-          <div className="bank-layout">
-            <aside className="bank-folders" aria-label="Thư mục đề">
+          <div className="bank-toolbar" ref={toolbarRef}>
+            {layoutMode === 'list' && (
+              <div className="bank-filter" role="group" aria-label="Trạng thái đề">
+                {(Object.keys(statusLabels) as StatusFilter[]).map(key => (
+                  <button type="button" key={key} aria-pressed={statusFilter === key} onClick={() => setStatusFilter(key)}>
+                    {statusLabels[key]} <span>{counts[key]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="bank-tools">
+              <label className="relative min-w-0 flex-1">
+                <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input ref={searchField} type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="Tìm theo tên, mã đề…" title="Tìm theo tên, mã đề, lớp hoặc học sinh" aria-label="Tìm theo tên, mã đề, lớp hoặc học sinh" />
+              </label>
+              {showParts && <label className="bank-part" title="Lọc theo phần thi TOEIC" data-active={Boolean(partFilter)}>
+                <SlidersHorizontal size={17} />
+                <select aria-label="Phần thi TOEIC" value={partFilter ?? ''}
+                  onChange={e => setPartFilter(e.target.value ? Number(e.target.value) as ToeicPart : null)}>
+                  <option value="">Tất cả phần thi</option>
+                  {[1, 2, 3, 4, 5, 6, 7].map(part => <option key={part} value={part}>Part {part}</option>)}
+                </select>
+              </label>}
+              <button type="button" className="bank-folder-toggle" aria-expanded={foldersOpen} aria-controls="bank-folders"
+                title={currentFolder} aria-label="Thư mục" onClick={() => setFoldersOpen(!foldersOpen)}>
+                <FolderOpen size={17} /><span>Thư mục</span><ChevronDown size={14} />
+              </button>
+              <button type="button" title="Tiến độ lớp" aria-label="Tiến độ lớp"
+                disabled={!filteredAssignments.length} onClick={() => openProgress(filteredAssignments[0].id)}>
+                <ClipboardCheck size={18} />
+              </button>
+              <div role="group" aria-label="Cách hiển thị">
+                <button type="button" aria-pressed={layoutMode === 'list'} title="Danh sách" aria-label="Danh sách"
+                  onClick={() => setLayoutMode('list')}><List size={18} /></button>
+                <button type="button" aria-pressed={layoutMode === 'kanban'} title="Bảng Kanban" aria-label="Bảng Kanban"
+                  onClick={() => setLayoutMode('kanban')}><LayoutGrid size={17} /></button>
+              </div>
+            </div>
+          </div>
+          {showParts && partFilter && (
+            <button type="button" className="bank-clear-part" onClick={() => setPartFilter(null)} aria-label="Bỏ lọc phần thi">
+              TOEIC · Part {partFilter} <X size={14} />
+            </button>
+          )}
+          <div className="bank-layout" data-folders={foldersOpen}>
+            <aside className="bank-folders" id="bank-folders" aria-label="Thư mục đề" hidden={!foldersOpen}>
               <div className="bank-folder-header">
                 <h2>Thư mục</h2>
-                <button type="button" className="bank-folder-toggle" aria-expanded={foldersOpen}
-                  onClick={() => setFoldersOpen(!foldersOpen)}>
-                  <FolderOpen size={17} /><span className="truncate">{currentFolder}</span><ChevronDown size={16} />
-                </button>
                 {onUpsertFolder ? (
                   <button
                     type="button"
@@ -930,29 +1004,6 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 );
               })()}
 
-              <div className="bank-tools">
-                <label className="relative min-w-0 flex-1">
-                  <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input ref={searchField} type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="Tìm theo tên, mã đề…" title="Tìm theo tên, mã đề, lớp hoặc học sinh" aria-label="Tìm theo tên, mã đề, lớp hoặc học sinh" />
-                </label>
-                <div role="group" aria-label="Cách hiển thị">
-                  <button type="button" aria-pressed={layoutMode === 'list'} title="Danh sách" aria-label="Danh sách"
-                    onClick={() => setLayoutMode('list')}><List size={18} /></button>
-                  <button type="button" aria-pressed={layoutMode === 'kanban'} title="Bảng Kanban" aria-label="Bảng Kanban"
-                    onClick={() => setLayoutMode('kanban')}><LayoutGrid size={17} /></button>
-                </div>
-              </div>
-              {layoutMode === 'list' && (
-                <div className="bank-filter" role="group" aria-label="Trạng thái đề">
-                  {(Object.keys(statusLabels) as StatusFilter[]).map(key => (
-                    <button type="button" key={key} aria-pressed={statusFilter === key} onClick={() => setStatusFilter(key)}>
-                      {statusLabels[key]} <span>{counts[key]}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
               {!filteredAssignments.length ? (
                 !scoped.length && (selectedClassId !== 'all' || selectedTrack !== 'all') ? (
                   <FilteredEmptyBanner selectedClassId={selectedClassId} selectedTrack={selectedTrack}
@@ -969,7 +1020,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     { label: 'thư mục', count: without.folder, remove: () => chooseFolder('all') },
                     { label: 'các bộ lọc trong kho',
                       count: without.query || without.status || without.folder ? 0 : scoped.length,
-                      remove: () => { setSearchQuery(''); setStatusFilter('all'); chooseFolder('all'); } },
+                      remove: () => { setSearchQuery(''); setStatusFilter('all'); setPartFilter(null); chooseFolder('all'); } },
                   ]} />
                 )
               ) : layoutMode === 'kanban' ? (
@@ -1006,19 +1057,27 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   );
                 })()
               ) : (
+                <>
+                <div className="bank-columns">
+                  <button type="button" onClick={() => setSortByName(!sortByName)} aria-pressed={sortByName} title="Sắp xếp theo tên">
+                    Tên đề <ArrowUpDown size={14} />
+                  </button>
+                  <span>Người nhận</span><span>Đã nộp</span><span>Trạng thái</span>
+                </div>
                 <ul aria-label="Danh sách đề">
-                  {filteredAssignments.map(a => {
+                  {visible.map(a => {
+                    const info = questionInfo.get(a.id);
                     const subs = submissionsById.get(a.id) ?? [];
                     const targets = (recipients.get(a.id) ?? []).filter(s => !selectedClassMemberIds || selectedClassMemberIds.has(s.id));
                     return (
                       <AssignmentRow key={a.id} assignment={a} audience={audiences.get(a.id) ?? ''}
-                        questionCount={questionCounts.get(a.id) ?? 0} targets={targets} submissions={subs}
+                        questionCount={info?.count ?? 0} parts={info?.parts ?? []} targets={targets} submissions={subs}
                         tests={subs.filter(s => testStudentIdSet.has(s.student_id)).length}
                         folders={allFolderNodes} copied={copiedExamCode === a.code}
                         pin={a.student_id ? workspace.students.find(s => s.id === a.student_id)?.pin_code : undefined}
                         onDrag={id => { setDraggingAssignId(id); if (!id) setDragOverFolderKey(null); }}
                         move={onMoveAssignmentToFolder}
-                        preview={() => setEditingTarget({ assignment: a, viewMode: 'preview' })}
+                        preview={progress => setEditingTarget({ assignment: a, viewMode: 'preview', progress })}
                         edit={() => setEditingTarget({ assignment: a, viewMode: 'edit' })}
                         audit={() => setKeyAuditAssignment(a)} track={() => openProgress(a.id)}
                         copy={() => handleCopyCleanExamLink(a)} invite={() => copyInvitation(a)}
@@ -1028,6 +1087,13 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     );
                   })}
                 </ul>
+                {pageCount > 1 && <nav className="bank-pages" aria-label="Phân trang kho đề">
+                  <span aria-live="polite">{start + 1}–{start + visible.length} trong {ordered.length} đề</span>
+                  <button type="button" disabled={!pageIndex} aria-label="Trang trước" onClick={() => goToPage(pageIndex - 1)}><ChevronLeft size={17} /></button>
+                  <span>Trang {pageIndex + 1} / {pageCount}</span>
+                  <button type="button" disabled={pageIndex + 1 === pageCount} aria-label="Trang sau" onClick={() => goToPage(pageIndex + 1)}><ChevronRight size={17} /></button>
+                </nav>}
+                </>
               )}
             </div>
           </div>
@@ -1063,8 +1129,19 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 : undefined
             }
             initialViewMode={editingTarget?.viewMode ?? 'edit'}
+            startWithImport={localBuilderOpen === 'import'}
+            previewProgress={editingTarget?.progress}
+            onPublishDraft={editingTarget?.assignment.status === 'draft' ? () => {
+              closeBuilder();
+              openPublishConfirm(editingTarget.assignment);
+            } : undefined}
             onCreate={async (assign, qs) => {
               const created = await onCreateAssignment(assign, qs);
+              setPage(0);
+              setSortByName(false);
+              setPartFilter(null);
+              setStatusFilter('all');
+              setSearchQuery('');
               setRecentId(created.id);
               setSection('bank');
             }}
@@ -1225,7 +1302,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               <b>Giao cho {audiences.get(publishModalTarget.assignment.id)}</b>
               <p className="mt-1 text-sm">{recipients.get(publishModalTarget.assignment.id)?.length ?? 0} học sinh</p>
               <p className="mt-1 text-xs">
-                {questionCounts.get(publishModalTarget.assignment.id) ?? 0} câu · {publishModalTarget.assignment.time_limit_minutes} phút · {' '}
+                {questionInfo.get(publishModalTarget.assignment.id)?.count ?? 0} câu · {publishModalTarget.assignment.time_limit_minutes} phút · {' '}
                 {publishModalTarget.assignment.due_at
                   ? `Hạn nộp ${new Date(publishModalTarget.assignment.due_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}`
                   : 'Không có hạn nộp'}

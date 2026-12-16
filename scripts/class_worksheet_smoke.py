@@ -124,7 +124,7 @@ def check(page):
     expect(panel.get_by_text('New structured draft')).to_be_visible()
     expect(panel).to_contain_text('Bản nháp')
     page.get_by_text('Đọc mở rộng', exact=True).first.click()
-    expect(page.get_by_role('heading', name='Đọc mở rộng (Extensive Reading)')).to_be_visible()
+    expect(page.get_by_role('heading', name='Đọc mở rộng', exact=True)).to_be_visible()
     expect(page.locator('option').filter(has_text=TITLE)).to_have_count(0)
     print('PASS teacher worksheet editor, new draft and separation from extensive reading')
     page.set_viewport_size({'width': 390, 'height': 844})

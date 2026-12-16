@@ -1,0 +1,91 @@
+@import "@fontsource-variable/lora";
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+
+.assignment-shelf, .exam-preview {
+  --bank-ink: #201f36;
+  --bank-sub: #67677c;
+  --bank-line: #e8e7f0;
+  --bank-violet: #6041d7;
+  --bank-green: #117654;
+  --bank-mist: #f3f0ff;
+  --bank-serif: 'Lora Variable', Georgia, serif;
+  --bank-wash: linear-gradient(101deg, #f4f1ff, #eae6ff 54%, #d9d0ff);
+  color: var(--bank-ink);
+  font: 14px/1.5 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: -.014em;
+}
+:is(.book-volume, .book-mini) {
+  --book: #f9b7ce;
+  --book-ink: var(--bank-ink);
+  --motif: var(--book-ink);
+  color: var(--book-ink);
+  overflow: hidden;
+  font-size: 8px;
+}
+[data-subject=Grammar] { --book: #7050e8; --book-ink: white; --motif: #ffcf54; }
+[data-subject=Listening] { --book: #ffcf54; }
+[data-subject=Reading] { --book: #c0f1dc; --motif: #107553; }
+[data-subject=Practice] { --book: #92c7fe; }
+[data-subject=English] { --book: #ff9675; }
+.book-volume {
+  width: 172px;
+  height: 222px;
+  border-radius: 3px 7px 7px 3px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(167deg, #ffffff26, transparent 43%, #16162a15), var(--book);
+  padding: 15px 15px 15px 23px;
+  box-shadow: 2px 9px 12px #271c5929, -1px 22px 27px #2b205a25, 0 1px 3px #21104c30;
+  transform: translate(-50%, -50%) rotate(var(--turn, -5deg));
+  user-select: none;
+}
+.book-volume::before, .book-mini::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 15px;
+  background: linear-gradient(90deg, #1c1b3133, #fff4 12%, #1c1b3110 33%, #1c1b313d 62%, #fff3 86%, transparent);
+}
+.book-volume::after, .book-mini::after {
+  content: ""; position: absolute; bottom: 1px; height: 4px; left: 2px; right: 2px;
+  border-radius: 12px 0 0 12px;
+  background: linear-gradient(#211c4938, #ffffffe8 30%, #ffffffa8 78%, #261c4838);
+}
+.book-volume > div { display: flex; align-items: center; justify-content: space-between; font: 500 8px/1.4 monospace; letter-spacing: .05em; }
+.book-volume b { font: 700 10px 'Be Vietnam Pro', sans-serif; letter-spacing: .13em; }
+.book-volume strong { font: 600 27px/1.35 var(--bank-serif); letter-spacing: -.055em; border-bottom: 1px solid; margin-top: 8px; padding-bottom: 3px; }
+.book-volume > div:last-child { margin-top: auto; }
+.book-volume > div i { height: 8px; width: 29px; background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 2.4px, currentColor 2.4px 5px, transparent 5px 6.5px); }
+.book-motif { position: absolute; width: 84px; height: 84px; left: 64px; top: 96px; display: grid; place-items: center; color: var(--motif); }
+.book-motif svg { transform: rotate(-6deg); }
+.book-motif i { position: absolute; aspect-ratio: 1; border-radius: 50%; border: 1px solid currentColor; opacity: .46; }
+.book-mini {
+  flex: none; width: 42px; height: 53px; display: grid; place-items: center; padding: 0 0 3px 4px;
+  border-radius: 2px 5px 5px 2px; position: relative; background: var(--book); box-shadow: 0 2px 4px #10102210;
+}
+.book-mini::before { width: 6px; }
+.book-mini::after { height: 2px; bottom: 2px; left: 5px; }
+
+.bank-art { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.book-stack { position: absolute; top: 64%; left: 74%; width: 0; height: 0; }
+.book-stack > i {
+  position: absolute; top: 23px; width: 500px; aspect-ratio: 1;
+  transform: translate(-50%, -50%); border: 1px solid #ffffffb0; border-radius: 50%;
+}
+.book-stack > i:nth-child(2) { width: 576px; opacity: .75; }
+.book-stack > i:nth-child(3) { width: 651px; opacity: .65; }
+.book-stack > svg { position: absolute; color: #6843e0; transform: rotate(-10deg); }
+.book-stack > svg:first-of-type { left: -253px; top: -90px; }
+.book-stack > svg:nth-of-type(2) { left: 226px; top: -136px; }
+.book-stack > svg:last-of-type { left: 219px; top: 30px; }
+.book-stack [data-subject=Listening] { --turn: -19deg; left: -130px; top: 32px; }
+.book-stack [data-subject=Reading] { --turn: 15deg; left: 133px; top: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .book-stack .book-volume { animation: bank-open .46s ease-out; }
+  .book-mini { transition: transform .17s; }
+  .bank-row:hover .book-mini { transform: translateY(-2px) rotate(-5deg); }
+}
+@keyframes bank-open { from { opacity: .6; transform: translate(-50%, -40%) rotate(0); } }
