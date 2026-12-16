@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -7,45 +7,153 @@ import {
   Map as MapIcon,
   Target,
 } from 'lucide-react';
-import type { ProgressCalculationResult } from '../../types';
+import { TRACK_META, type ProgressCalculationResult } from '../../types';
+import { calculateMultiTrackProgress } from '../../utils/progressEngine';
+import {
+  buildStudentTrackGoals,
+  type StudentGoalClassHint,
+  type StudentGoalInput,
+  type StudentTrackGoalItem,
+} from '../../utils/studentGoalProfile';
 import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
+import { MultiTrackRoadmapSection } from '../MultiTrackRoadmapSection';
 
 interface CompactJourneyBarProps {
   progressResult: ProgressCalculationResult | null;
-  goalTargetLabel: string;
+  goalTargetLabel?: string;
+  student?:
+    | (StudentGoalInput & {
+        id?: string;
+        name?: string;
+        completed_sessions?: number;
+        total_sessions?: number;
+      })
+    | null;
+  enrolledClasses?: readonly StudentGoalClassHint[];
+  trackGoals?: readonly StudentTrackGoalItem[];
   completedTasksCount: number;
   totalTasksCount: number;
   cumulativeAccuracyPct: number | null;
+  writingCompletedCount?: number;
+  speakingCompletedCount?: number;
+  clinicCompletedCount?: number;
   onNavigateAction?: (target: string) => void;
 }
 
 export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
   progressResult,
   goalTargetLabel,
+  student,
+  enrolledClasses,
+  trackGoals,
   completedTasksCount,
   totalTasksCount,
   cumulativeAccuracyPct,
+  writingCompletedCount = 0,
+  speakingCompletedCount = 0,
+  clinicCompletedCount = 0,
   onNavigateAction,
 }) => {
   const [expanded, setExpanded] = useState(false);
+
+  const effectiveGoals = useMemo(() => {
+    if (trackGoals && trackGoals.length > 0) return trackGoals;
+    if (student) return buildStudentTrackGoals(student, enrolledClasses);
+    return [];
+  }, [trackGoals, student, enrolledClasses]);
+
+  const primaryGoal = effectiveGoals[0] ?? null;
 
   const taskPct =
     totalTasksCount > 0
       ? Math.min(100, Math.max(0, Math.round((completedTasksCount / totalTasksCount) * 100)))
       : 0;
 
-  const currentStationText = progressResult
-    ? `${progressResult.currentMilestone.id}: ${progressResult.currentMilestone.title
-        .replace(/^Mốc\s*\d+\s*·\s*/i, '')
-        .replace(/^M\d+\s*·\s*/i, '')}`
-    : completedTasksCount > 0
-      ? 'Đang vào nhịp luyện tập'
-      : 'Khởi động lộ trình';
+  const { currentStationText, progressBarPct } = useMemo(() => {
+    if (primaryGoal && primaryGoal.track === 'ielts' && progressResult) {
+      const targetBand = primaryGoal.targetNumeric ?? 6.5;
+      const baselineBand =
+        primaryGoal.baselineNumeric ??
+        Math.max(3.5, Number((targetBand - 1.5).toFixed(1)));
+      const currentBand = primaryGoal.currentNumeric ?? baselineBand;
+      const multi = calculateMultiTrackProgress({
+        track: 'ielts',
+        summary: progressResult.summary,
+        ielts: {
+          baselineBand,
+          currentBand,
+          targetBand,
+          listeningBand: primaryGoal.ieltsSkills?.listening ?? null,
+          readingBand: primaryGoal.ieltsSkills?.reading ?? null,
+          writingBand: primaryGoal.ieltsSkills?.writing ?? null,
+          speakingBand: primaryGoal.ieltsSkills?.speaking ?? null,
+          writingCompletedCount,
+          speakingCompletedCount,
+        },
+      });
+      return {
+        currentStationText: multi.headline,
+        progressBarPct: Math.min(100, Math.max(0, Math.round(multi.totalPercent))),
+      };
+    }
 
-  const progressBarPct = Math.min(
-    100,
-    Math.max(0, progressResult ? Math.round(progressResult.totalPercent) : taskPct)
-  );
+    if (primaryGoal && primaryGoal.track === 'thptqg' && progressResult) {
+      const targetScore = primaryGoal.targetNumeric ?? 8.5;
+      const baselineScore =
+        primaryGoal.baselineNumeric ??
+        Math.max(4.0, Number((targetScore - 1.5).toFixed(1)));
+      const currentScore = primaryGoal.currentNumeric ?? baselineScore;
+      const multi = calculateMultiTrackProgress({
+        track: 'thptqg',
+        summary: progressResult.summary,
+        thptqg: {
+          baselineScore,
+          currentScore,
+          targetScore,
+          clinicCompletedCount,
+          recentExamAccuracyPct: cumulativeAccuracyPct,
+        },
+      });
+      return {
+        currentStationText: multi.headline,
+        progressBarPct: Math.min(100, Math.max(0, Math.round(multi.totalPercent))),
+      };
+    }
+
+    if (primaryGoal && primaryGoal.track === 'communication') {
+      return {
+        currentStationText: primaryGoal.currentLabel
+          ? `${primaryGoal.currentLabel} → ${primaryGoal.targetLabel}`
+          : primaryGoal.targetLabel,
+        progressBarPct: taskPct,
+      };
+    }
+
+    const stationText = progressResult
+      ? `${progressResult.currentMilestone.id}: ${progressResult.currentMilestone.title
+          .replace(/^Mốc\s*\d+\s*·\s*/i, '')
+          .replace(/^M\d+\s*·\s*/i, '')}`
+      : completedTasksCount > 0
+        ? 'Đang vào nhịp luyện tập'
+        : 'Khởi động lộ trình';
+
+    const pct = Math.min(
+      100,
+      Math.max(0, progressResult ? Math.round(progressResult.totalPercent) : taskPct)
+    );
+    return { currentStationText: stationText, progressBarPct: pct };
+  }, [
+    primaryGoal,
+    progressResult,
+    writingCompletedCount,
+    speakingCompletedCount,
+    clinicCompletedCount,
+    cumulativeAccuracyPct,
+    taskPct,
+    completedTasksCount,
+  ]);
+
+  const canExpand = Boolean(progressResult || (student && effectiveGoals.length > 0));
 
   return (
     <section
@@ -63,9 +171,26 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
               <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
                 Đích đến
               </div>
-              <div className="text-sm font-extrabold text-[var(--atelier-ink)] tabular-nums">
-                {goalTargetLabel}
-              </div>
+              {effectiveGoals.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                  {effectiveGoals.map((goal) => {
+                    const meta = TRACK_META[goal.track];
+                    return (
+                      <span
+                        key={goal.track}
+                        title={goal.shortBadge}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${meta.badgeClass}`}
+                      >
+                        {goal.compactBadge}
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-sm font-extrabold text-[var(--atelier-ink)] tabular-nums">
+                  {primaryGoal?.shortBadge ?? goalTargetLabel ?? 'TOEIC 600+'}
+                </div>
+              )}
             </div>
           </div>
 
@@ -115,7 +240,7 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
           ) : null}
         </div>
 
-        {progressResult ? (
+        {canExpand ? (
           <button
             type="button"
             data-testid="compact-journey-toggle"
@@ -145,14 +270,29 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
         />
       </div>
 
-      {expanded && progressResult ? (
+      {expanded && canExpand ? (
         <div className="p-4 sm:p-5 bg-[var(--atelier-paper)] border-t border-[var(--atelier-rule)]">
-          <MilestoneRoadmapCard
-            result={progressResult}
-            viewerRole="student"
-            completedTasksCount={completedTasksCount}
-            onNavigateAction={onNavigateAction}
-          />
+          {student && effectiveGoals.length > 0 ? (
+            <MultiTrackRoadmapSection
+              student={student}
+              enrolledClasses={enrolledClasses}
+              progressResult={progressResult}
+              viewerRole="student"
+              completedTasksCount={completedTasksCount}
+              writingCompletedCount={writingCompletedCount}
+              speakingCompletedCount={speakingCompletedCount}
+              clinicCompletedCount={clinicCompletedCount}
+              recentExamAccuracyPct={cumulativeAccuracyPct}
+              onNavigateAction={onNavigateAction}
+            />
+          ) : progressResult ? (
+            <MilestoneRoadmapCard
+              result={progressResult}
+              viewerRole="student"
+              completedTasksCount={completedTasksCount}
+              onNavigateAction={onNavigateAction}
+            />
+          ) : null}
         </div>
       ) : null}
     </section>

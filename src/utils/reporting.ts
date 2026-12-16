@@ -20,6 +20,10 @@ import {
 import { autoTagErrorQuestion, shouldAutoRefreshListeningDiagnosis } from './errorAutoTagger';
 import { formatScaledScoreLabel } from './examScoringEngine';
 import { resolveListeningScript } from './listeningScriptParser';
+import {
+  formatStudentGoalsHeadline,
+  resolveStudentActiveTracks,
+} from './studentGoalProfile';
 
 export type ExamSkillScope = 'listening_only' | 'reading_only' | 'mixed';
 
@@ -599,6 +603,10 @@ export function buildZaloReportText(params: {
       ? '[BÁO CÁO HỌC TẬP IELTS 1-1]'
       : assignment.track === 'thptqg'
       ? '[BÁO CÁO ĐỀ THI THPT QUỐC GIA]'
+      : assignment.track === 'communication'
+      ? '[BÁO CÁO GIAO TIẾP & PHẢN XẠ]'
+      : assignment.track === 'speed_reading'
+      ? '[BÁO CÁO ĐỌC NHANH]'
       : '[BÁO CÁO HỌC TẬP TOEIC]';
 
   const isListeningOnly = diagnostics.examSkillScope === 'listening_only';
@@ -607,14 +615,13 @@ export function buildZaloReportText(params: {
 
   return [
     reportHeader,
-    `• Học sinh: ${student.name}${assignment.track === 'ielts' || assignment.track === 'thptqg' ? '' : ` (Mục tiêu ${student.target_score})`}`,
+    `• Học sinh: ${student.name}${assignment.track === 'toeic' ? ` (Mục tiêu ${student.target_score})` : ''}`,
     `• Bài luyện tập: ${assignment.title}`,
     `• Kết quả: ${submission.score_correct}/${submission.score_total} câu đúng (${pct}%)${scaledScoreStr ? ` → Quy đổi: ${scaledScoreStr}` : ''}`,
     isListeningOnly
       ? `• Điểm nghẽn Nghe hiểu: ${wrongCount} câu sai · ${diagnostics.redFlags.switchedCorrectToWrongRows.length} đổi Đúng → Sai${topTrap ? ` · Bẫy chính: ${topTrap.label}` : ''}`
       : `• Thời gian hoàn thành: ${formatDurationVi(submission.total_seconds)} (Mục tiêu Reading: ${formatSmartDuration(diagnostics.readingTotalTargetSeconds || assignment.time_limit_minutes * 60)})`,
-    assignment.track !== 'ielts' &&
-    assignment.track !== 'thptqg' &&
+    assignment.track === 'toeic' &&
     currentTotal > 0
       ? `• Điểm tiến bộ hiện tại: ${currentTotal}/${student.target_score}${delta > 0 ? ` (+${delta} so với đầu vào ${initialTotal})` : ''}`
       : null,
@@ -661,11 +668,18 @@ export function buildStudentOverallZaloReport(params: {
       ? top3.map(([t, c], i) => `  ${i + 1}. ${t} (${c} câu yếu)`).join('\n')
       : '  (Đang cập nhật dữ liệu phân tích lỗi)';
 
+  const hasToeic = resolveStudentActiveTracks(student).includes('toeic');
+  const goalsHeadline = formatStudentGoalsHeadline(student);
+
   return [
     `[TỔNG KẾT TIẾN ĐỘ · FLUENCY COACH]`,
     `• Học sinh: ${student.name}`,
-    `• Điểm hiện tại: ${currentTotal} (L ${student.current_listening} / R ${student.current_reading})`,
-    `• Tiến bộ: ${delta >= 0 ? `+${delta}` : delta} điểm so với đầu vào ${initialTotal} • Mục tiêu: ${student.target_score}`,
+    ...(hasToeic
+      ? [
+          `• Điểm hiện tại: ${currentTotal} (L ${student.current_listening} / R ${student.current_reading})`,
+          `• Tiến bộ: ${delta >= 0 ? `+${delta}` : delta} điểm so với đầu vào ${initialTotal} • Mục tiêu: ${goalsHeadline}`,
+        ]
+      : [`• Mục tiêu cá nhân: ${goalsHeadline}`]),
     `• Số câu yếu chưa khắc phục: ${studentErrors.length} câu`,
     `• Top 3 lỗi cần tập trung:\n${topText}`,
   ].join('\n');

@@ -80,7 +80,11 @@ import {
   calculateStudentProgress,
 } from '../../utils/progressEngine';
 import { formatDateVi, getTodayDateString } from '../../utils/srs';
-import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
+import {
+  buildStudentTrackGoals,
+  resolveStudentActiveTracks,
+} from '../../utils/studentGoalProfile';
+import { MultiTrackRoadmapSection } from '../MultiTrackRoadmapSection';
 import { UpdateMilestoneModal } from '../UpdateMilestoneModal';
 import { Modal } from '../ui/Modal';
 import { WeaknessPrescriptionSection } from './WeaknessPrescriptionSection';
@@ -378,6 +382,49 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
     return summary ? calculateStudentProgress(summary) : null;
   }, [workspace, student]);
 
+  const studentEnrolledClasses = useMemo(() => {
+    if (!student) return [];
+    const memberIds = new Set(
+      (workspace.classMembers ?? [])
+        .filter((m) => m.student_id === student.id)
+        .map((m) => m.class_id)
+    );
+    return (workspace.classes ?? []).filter((c) => !c.is_archived && memberIds.has(c.id));
+  }, [student, workspace.classMembers, workspace.classes]);
+
+  const studentActiveTracks = useMemo(
+    () => (student ? resolveStudentActiveTracks(student, studentEnrolledClasses) : []),
+    [student, studentEnrolledClasses]
+  );
+
+  const studentHasToeic = studentActiveTracks.includes('toeic');
+
+  const studentTrackGoals = useMemo(
+    () => (student ? buildStudentTrackGoals(student, studentEnrolledClasses) : []),
+    [student, studentEnrolledClasses]
+  );
+
+  const writingCompletedCount = useMemo(
+    () => writingSubmissions.filter((s) => s.workflow_status === 'completed').length,
+    [writingSubmissions]
+  );
+
+  const speakingCompletedCount = useMemo(
+    () => speakingSubmissions.filter((s) => s.workflow_status === 'completed').length,
+    [speakingSubmissions]
+  );
+
+  const submissionAccuracyChartData = useMemo(() => {
+    return [...studentSubmissions]
+      .filter((s) => s.score_total > 0)
+      .sort((a, b) => a.submitted_at.localeCompare(b.submitted_at))
+      .map((s) => ({
+        label: formatDateVi(String(s.submitted_at)).slice(0, 5),
+        accuracy: Math.round((s.score_correct / s.score_total) * 100),
+        scoreText: `${s.score_correct}/${s.score_total}`,
+      }));
+  }, [studentSubmissions]);
+
   const handleExportStudentCsv = () => {
     if (!student) return;
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -566,10 +613,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-slate-500 font-medium">Lộ trình:</span>
-            {(student.active_tracks && student.active_tracks.length > 0
-              ? student.active_tracks
-              : (['toeic'] as const)
-            ).map((tr) => {
+            {studentActiveTracks.map((tr) => {
               const meta = TRACK_META[tr];
               return (
                 <span
@@ -582,60 +626,38 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
               );
             })}
 
-            {(() => {
-              const memberClassIds = new Set(
-                (workspace.classMembers ?? [])
-                  .filter((m) => m.student_id === student.id)
-                  .map((m) => m.class_id)
-              );
-              const stuClasses = (workspace.classes ?? []).filter((c) =>
-                memberClassIds.has(c.id)
-              );
-              if (stuClasses.length === 0) return null;
-              return (
-                <>
-                  <span className="text-slate-300">|</span>
-                  <span className="text-slate-500 font-medium">Lớp:</span>
-                  {stuClasses.map((cls) => {
-                    const opt = getClassColorOption(cls.color);
-                    return (
-                      <span
-                        key={cls.id}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium border ${opt.pillClass}`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
-                        {cls.name}
-                      </span>
-                    );
-                  })}
-                </>
-              );
-            })()}
+            {studentEnrolledClasses.length > 0 && (
+              <>
+                <span className="text-slate-300">|</span>
+                <span className="text-slate-500 font-medium">Lớp:</span>
+                {studentEnrolledClasses.map((cls) => {
+                  const opt = getClassColorOption(cls.color);
+                  return (
+                    <span
+                      key={cls.id}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium border ${opt.pillClass}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
+                      {cls.name}
+                    </span>
+                  );
+                })}
+              </>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-slate-600">
-            {student.track_targets?.ielts && (
-              <span>
-                IELTS: <b>{student.track_targets.ielts.current_overall ?? '—'}</b> →{' '}
-                <b className="text-rose-700">
-                  {student.track_targets.ielts.target_overall ?? '—'}
-                </b>
+            {studentTrackGoals.map((goal) => (
+              <span key={goal.track}>
+                {goal.label}:{' '}
+                {goal.currentLabel ? (
+                  <>
+                    <b>{goal.currentLabel}</b> →{' '}
+                  </>
+                ) : null}
+                <b className="text-slate-900">{goal.targetLabel}</b>
               </span>
-            )}
-            {student.track_targets?.thptqg && (
-              <span>
-                THPT QG: <b>{student.track_targets.thptqg.current_score ?? '—'}</b> →{' '}
-                <b className="text-emerald-700">
-                  {student.track_targets.thptqg.target_score ?? '—'}
-                </b>
-              </span>
-            )}
-            {student.track_targets?.communication && (
-              <span>
-                Giao tiếp: <b>{student.track_targets.communication.current_level}</b> →{' '}
-                <b>{student.track_targets.communication.target_goal}</b>
-              </span>
-            )}
+            ))}
           </div>
         </div>
       ) : null}
@@ -656,13 +678,20 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         />
       )}
 
-      {/* Lộ trình Tiến độ Mục tiêu (0% -> 100%, 5 Cột mốc, 4 Trọng số & 3 Cờ đỏ) */}
-      {student && milestoneProgress ? (
-        <MilestoneRoadmapCard
-          result={milestoneProgress}
+      {/* Lộ trình Tiến độ Mục tiêu (TOEIC / IELTS / THPT QG / Giao tiếp) */}
+      {student && (milestoneProgress || !studentHasToeic) ? (
+        <MultiTrackRoadmapSection
+          student={student}
+          enrolledClasses={studentEnrolledClasses}
+          progressResult={milestoneProgress}
           viewerRole="teacher"
+          writingCompletedCount={writingCompletedCount}
+          speakingCompletedCount={speakingCompletedCount}
+          recentExamAccuracyPct={studentSubmissions.length > 0 ? avgAccuracy : null}
           onOpenUpdateModal={(tab) => setMilestoneModal({ open: true, tab })}
+          onOpenTrackProfileModal={() => setTrackProfileModal({ open: true, student })}
           onCopyZalo={() => {
+            if (!milestoneProgress) return;
             const txt = buildMilestoneZaloSummary(milestoneProgress);
             navigator.clipboard?.writeText(txt).then(() => {
               onNotify('Đã sao chép tóm tắt Tiến độ Lộ trình gửi Zalo!');
@@ -714,22 +743,53 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       {/* 4 KPI Cards */}
       {student ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print-break-inside-avoid">
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
-              <span>Điểm hiện tại / Mục tiêu</span>
-              <Target className="w-4 h-4 text-blue-600" />
+          {studentHasToeic && studentTrackGoals.length === 1 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
+                <span>Điểm hiện tại / Mục tiêu</span>
+                <Target className="w-4 h-4 text-blue-600" />
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold text-slate-900 tabular-nums">{currentTotal}</span>
+                <span className="text-sm text-slate-400 tabular-nums">/ {student.target_score}</span>
+                <span className="ml-auto text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 tabular-nums">
+                  {delta >= 0 ? `+${delta}` : delta}
+                </span>
+              </div>
+              <div className="mt-2 text-xs text-slate-600 tabular-nums">
+                Listening <b>{student.current_listening}</b> • Reading <b>{student.current_reading}</b>
+              </div>
             </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900 tabular-nums">{currentTotal}</span>
-              <span className="text-sm text-slate-400 tabular-nums">/ {student.target_score}</span>
-              <span className="ml-auto text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 tabular-nums">
-                {delta >= 0 ? `+${delta}` : delta}
-              </span>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
+                <span>Mục tiêu học tập</span>
+                <Target className="w-4 h-4 text-indigo-600" />
+              </div>
+              {studentTrackGoals[0] ? (
+                <div className="mt-2 space-y-1.5">
+                  <div className="text-base font-bold text-slate-900 leading-snug">
+                    {studentTrackGoals[0].currentLabel
+                      ? `${studentTrackGoals[0].label}: ${studentTrackGoals[0].currentLabel} → ${studentTrackGoals[0].targetLabel}`
+                      : studentTrackGoals[0].shortBadge}
+                  </div>
+                  {studentTrackGoals.length > 1 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {studentTrackGoals.slice(1).map((g) => (
+                        <span
+                          key={g.track}
+                          title={g.shortBadge}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${TRACK_META[g.track].badgeClass}`}
+                        >
+                          {g.compactBadge}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
-            <div className="mt-2 text-xs text-slate-600 tabular-nums">
-              Listening <b>{student.current_listening}</b> • Reading <b>{student.current_reading}</b>
-            </div>
-          </div>
+          )}
 
           <div className="bg-white border border-slate-200 rounded-xl p-4">
             <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
@@ -795,51 +855,88 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print-break-inside-avoid">
-        {/* Score Line Chart */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
-          <h2 className="text-sm font-bold text-slate-900">
-            Biểu đồ tiến độ điểm theo thời gian
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5 mb-4">
-            Listening, Reading và Tổng điểm qua các mốc kiểm tra
-          </p>
-          <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={studentCps} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis
-                  dataKey="recorded_at"
-                  tickFormatter={(v) => formatDateVi(String(v)).slice(0, 5)}
-                  tick={{ fontSize: 11, fill: '#64748b' }}
-                />
-                <YAxis
-                  domain={[0, (max: number) => Math.min(990, Math.max(650, Math.ceil((max + 50) / 50) * 50))]}
-                  tick={{ fontSize: 11, fill: '#64748b' }}
-                />
-                <Tooltip
-                  contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                {student ? (
-                  <ReferenceLine
-                    y={student.target_score}
-                    stroke="#94a3b8"
-                    strokeDasharray="4 4"
-                    label={{
-                      value: `Mục tiêu ${student.target_score}`,
-                      position: 'insideTopRight',
-                      fill: '#64748b',
-                      fontSize: 11,
-                    }}
+        {/* Score / Accuracy Line Chart */}
+        {studentHasToeic || studentCps.length > 0 ? (
+          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
+            <h2 className="text-sm font-bold text-slate-900">
+              Biểu đồ tiến độ điểm theo thời gian
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5 mb-4">
+              Listening, Reading và Tổng điểm qua các mốc kiểm tra
+            </p>
+            <div className="h-[260px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={studentCps} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis
+                    dataKey="recorded_at"
+                    tickFormatter={(v) => formatDateVi(String(v)).slice(0, 5)}
+                    tick={{ fontSize: 11, fill: '#64748b' }}
                   />
-                ) : null}
-                <Line type="monotone" dataKey="total" name="Tổng điểm" stroke="#0f172a" strokeWidth={2.5} dot={{ r: 4 }} />
-                <Line type="monotone" dataKey="listening" name="Listening" stroke="#2563eb" strokeWidth={2} />
-                <Line type="monotone" dataKey="reading" name="Reading" stroke="#059669" strokeWidth={2} />
-              </LineChart>
-            </ResponsiveContainer>
+                  <YAxis
+                    domain={[0, (max: number) => Math.min(990, Math.max(650, Math.ceil((max + 50) / 50) * 50))]}
+                    tick={{ fontSize: 11, fill: '#64748b' }}
+                  />
+                  <Tooltip
+                    contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  {student && studentHasToeic ? (
+                    <ReferenceLine
+                      y={student.target_score}
+                      stroke="#94a3b8"
+                      strokeDasharray="4 4"
+                      label={{
+                        value: `Mục tiêu ${student.target_score}`,
+                        position: 'insideTopRight',
+                        fill: '#64748b',
+                        fontSize: 11,
+                      }}
+                    />
+                  ) : null}
+                  <Line type="monotone" dataKey="total" name="Tổng điểm" stroke="#0f172a" strokeWidth={2.5} dot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="listening" name="Listening" stroke="#2563eb" strokeWidth={2} />
+                  <Line type="monotone" dataKey="reading" name="Reading" stroke="#059669" strokeWidth={2} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
+            <h2 className="text-sm font-bold text-slate-900">
+              Biểu đồ độ chính xác theo thời gian
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5 mb-4">
+              Tỷ lệ câu đúng (%) qua các bài kiểm tra nộp online
+            </p>
+            {submissionAccuracyChartData.length === 0 ? (
+              <div className="h-[260px] flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-xs text-slate-500 px-4 text-center">
+                Chưa có bài kiểm tra nộp online để vẽ biểu đồ độ chính xác
+              </div>
+            ) : (
+              <div className="h-[260px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={submissionAccuracyChartData} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
+                    <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11, fill: '#64748b' }} />
+                    <Tooltip
+                      contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="accuracy"
+                      name="Độ chính xác (%)"
+                      stroke="#4f46e5"
+                      strokeWidth={2.5}
+                      dot={{ r: 4 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Top Root Error Tags BarChart */}
         <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">

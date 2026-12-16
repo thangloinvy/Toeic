@@ -39,6 +39,7 @@ import { Modal } from '../../ui/Modal';
 import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
 import { StudentTrackProfileModal } from './StudentTrackProfileModal';
 import { TestStudentControlCard } from './TestStudentControlCard';
+import { buildStudentTrackGoals } from '../../../utils/studentGoalProfile';
 
 interface TeacherClassesWorkspaceProps {
   teacherId: string;
@@ -923,7 +924,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     .filter((m) => m.student_id === stu.id)
                     .map((m) => classMap.get(m.class_id))
                     .filter((c): c is ClassRecord => Boolean(c && !c.is_archived));
-                  const tracks = stu.active_tracks ?? ['toeic'];
+                  const goals = buildStudentTrackGoals(stu, stuClasses);
 
                   return (
                     <tr key={stu.id} className="hover:bg-slate-50/60">
@@ -1006,12 +1007,16 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       </td>
                       <td className="py-3 px-3">
                         <div className="flex flex-wrap gap-1">
-                          {tracks.map((tr) => (
+                          {goals.map((g) => (
                             <span
-                              key={tr}
-                              className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold"
+                              key={g.track}
+                              title={g.shortBadge}
+                              className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                                TRACK_META[g.track]?.badgeClass ??
+                                'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              }`}
                             >
-                              {TRACK_META[tr]?.shortLabel ?? tr}
+                              {g.compactBadge}
                             </span>
                           ))}
                         </div>

@@ -7,11 +7,13 @@ import {
 } from 'lucide-react';
 import type { LucianBentoMiniBar, LucianTimelineItem } from '../ui/lucian';
 import type { StudentProgressCohort } from '../../utils/studentProgressPeriods';
+import type { StudentTrackId } from '../../types';
 import { StudentProgressPeriods } from './StudentProgressPeriods';
 
 interface StudentCockpitSidebarProps {
   progressCohort: StudentProgressCohort | null;
   today: string;
+  activeTracks?: readonly StudentTrackId[];
   speedBars?: readonly LucianBentoMiniBar[];
   feedbackItems: readonly LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
   collapsedAutoGradedItems?: readonly LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
@@ -21,6 +23,7 @@ interface StudentCockpitSidebarProps {
 export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
   progressCohort,
   today,
+  activeTracks,
   speedBars = [],
   feedbackItems,
   collapsedAutoGradedItems = [],
@@ -162,7 +165,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
         )}
       </div>
 
-      <StudentProgressPeriods cohort={progressCohort} today={today} speedBars={speedBars} />
+      <StudentProgressPeriods cohort={progressCohort} today={today} speedBars={speedBars} activeTracks={activeTracks} />
     </aside>
   );
 };

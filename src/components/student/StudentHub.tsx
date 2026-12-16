@@ -41,6 +41,11 @@ import { practiceLevel, recommendTask, type StudyBudget } from '../../utils/coac
 import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
 import { buildStudentProgressCohort, hasReleasedExamScore } from '../../utils/studentProgressPeriods';
 import {
+  buildStudentTrackGoals,
+  formatStudentGoalsHeadline,
+  resolveStudentActiveTracks,
+} from '../../utils/studentGoalProfile';
+import {
   getSavedStudentSessionSync,
   hasActiveStudentSession,
   saveStudentSessionSync,
@@ -148,9 +153,12 @@ const SelfPracticeDrill = lazyWithRetry(
   () => import('../SelfPracticeDrill').then((m) => ({ default: m.SelfPracticeDrill })),
   'SelfPracticeDrill',
 );
-const MilestoneRoadmapCard = lazyWithRetry(
-  () => import('../MilestoneRoadmapCard').then((m) => ({ default: m.MilestoneRoadmapCard })),
-  'MilestoneRoadmapCard',
+const MultiTrackRoadmapSection = lazyWithRetry(
+  () =>
+    import('../MultiTrackRoadmapSection').then((m) => ({
+      default: m.MultiTrackRoadmapSection,
+    })),
+  'MultiTrackRoadmapSection',
 );
 const StudentSpeedReadingTab = lazyWithRetry(
   () =>
@@ -1259,13 +1267,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     ]
   );
 
-  const activeTracks: StudentTrackId[] = useMemo(() => {
-    const raw = hubData?.student.active_tracks;
-    return raw && raw.length > 0 ? raw : ['toeic'];
-  }, [hubData?.student.active_tracks]);
+  const enrolledClasses = hubData?.classes ?? [];
+  const activeTracks: StudentTrackId[] = useMemo(
+    () => resolveStudentActiveTracks(hubData?.student, enrolledClasses),
+    [hubData?.student, enrolledClasses]
+  );
+
+  const studentTrackGoals = useMemo(
+    () => buildStudentTrackGoals(hubData?.student, enrolledClasses),
+    [hubData?.student, enrolledClasses]
+  );
 
   const hasToeicTrack = activeTracks.includes('toeic');
-  const enrolledClasses = hubData?.classes ?? [];
 
   useEffect(() => {
     if (activeTracks.length <= 1 && trackFilter !== 'all') {
@@ -1474,27 +1487,30 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return total > 0 ? Math.round((correct / total) * 100) : null;
   }, [publishedAssignments]);
 
-  const primaryGoalTargetLabel = useMemo(() => {
-    if (!hubData) return 'TOEIC 600+';
-    const stu = hubData.student;
-    if (hasToeicTrack) {
-      const target = stu.target_score > 0 ? stu.target_score : 600;
-      return `TOEIC ${target}+`;
-    }
-    if (activeTracks.includes('ielts')) {
-      const target = stu.track_targets?.ielts?.target_overall ?? 6.5;
-      return `IELTS ${target > 0 ? target.toFixed(1) : '6.5'}`;
-    }
-    if (activeTracks.includes('thptqg')) {
-      const target = stu.track_targets?.thptqg?.target_score ?? 8.5;
-      return `THPT ${target > 0 ? target.toFixed(1) : '8.5'}/10`;
-    }
-    return stu.track_targets?.communication?.target_goal || 'Mục tiêu cá nhân';
-  }, [hubData, hasToeicTrack, activeTracks]);
+  const primaryGoalTargetLabel = useMemo(
+    () =>
+      hubData
+        ? formatStudentGoalsHeadline(hubData.student, enrolledClasses)
+        : 'TOEIC 600+',
+    [hubData, enrolledClasses]
+  );
+
+  const writingCompletedCount = useMemo(
+    () => scopedWritingTasks.filter((w) => w.submission?.workflow_status === 'completed').length,
+    [scopedWritingTasks]
+  );
+  const speakingCompletedCount = useMemo(
+    () => scopedSpeakingTasks.filter((s) => s.submission?.workflow_status === 'completed').length,
+    [scopedSpeakingTasks]
+  );
+  const clinicCompletedCount = useMemo(
+    () => scopedStructureClinics.filter((c) => c.submission?.workflow_status === 'completed').length,
+    [scopedStructureClinics]
+  );
 
   const progressCohort = useMemo(
-    () => buildStudentProgressCohort(publishedAssignments, today, Date.now()),
-    [publishedAssignments, today],
+    () => buildStudentProgressCohort(publishedAssignments, today, Date.now(), activeTracks),
+    [publishedAssignments, today, activeTracks],
   );
 
   const speedWpmBars: LucianBentoMiniBar[] = useMemo(() => {
@@ -2163,36 +2179,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </span>
           );
         })}
-        {hasToeicTrack && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
-            <Target className="w-3 h-3 text-emerald-600" />
-            {currentTotalScore > 0
-              ? `TOEIC ${currentTotalScore}/${hubData.student.target_score}`
-              : `Đích TOEIC ${hubData.student.target_score}`}
-          </span>
-        )}
-        {activeTracks.includes('ielts') && hubData.student.track_targets?.ielts && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 tabular-nums">
-            <Target className="w-3 h-3 text-rose-600" />
-            IELTS {hubData.student.track_targets.ielts.current_overall ?? '—'} →{' '}
-            {hubData.student.track_targets.ielts.target_overall ?? '—'}
-          </span>
-        )}
-        {activeTracks.includes('thptqg') && hubData.student.track_targets?.thptqg && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
-            <Target className="w-3 h-3 text-emerald-600" />
-            THPT QG {hubData.student.track_targets.thptqg.current_score ?? '—'} →{' '}
-            {hubData.student.track_targets.thptqg.target_score ?? '—'}/10
-          </span>
-        )}
-        {activeTracks.includes('communication') &&
-          hubData.student.track_targets?.communication && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
-              <Target className="w-3 h-3 text-amber-600" />
-              {hubData.student.track_targets.communication.current_level} →{' '}
-              {hubData.student.track_targets.communication.target_goal}
+        {studentTrackGoals.map((goal) => {
+          const meta = TRACK_META[goal.track];
+          return (
+            <span
+              key={`goal-${goal.track}`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${meta.badgeClass}`}
+            >
+              <Target className="w-3 h-3 shrink-0" />
+              {goal.currentLabel
+                ? `${goal.label} ${goal.currentLabel} → ${goal.targetLabel}`
+                : goal.shortBadge}
             </span>
-          )}
+          );
+        })}
       </div>
       <div className="pt-1 border-t border-[var(--ux-border)]">
         <StudentFontScaleControl compact />
@@ -2532,7 +2532,33 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </div>
               ) : null}
 
-              {/* Khối 1: Bản đồ kỹ năng của Em */}
+              {/* Khối 1: Lộ trình Mục tiêu theo hệ học & Bản đồ kỹ năng */}
+              {(progressResult || !hasToeicTrack) ? (
+                <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Lộ trình mục tiêu..." />}>
+                  <MultiTrackRoadmapSection
+                    student={hubData.student}
+                    enrolledClasses={enrolledClasses}
+                    progressResult={progressResult}
+                    viewerRole="student"
+                    completedTasksCount={unifiedSummary.completedCount}
+                    writingCompletedCount={writingCompletedCount}
+                    speakingCompletedCount={speakingCompletedCount}
+                    clinicCompletedCount={clinicCompletedCount}
+                    recentExamAccuracyPct={cumulativeAccuracyPct}
+                    onNavigateAction={(target) => {
+                      if (
+                        target === 'srs' ||
+                        target === 'arcade' ||
+                        target === 'insights' ||
+                        target === 'reading'
+                      ) {
+                        setActiveTab(target);
+                      }
+                    }}
+                  />
+                </Suspense>
+              ) : null}
+
               {(() => {
                 const testedParts = partHealthScores.filter((p) => p.level !== 'no_data');
                 const strongParts = testedParts.filter((p) => p.effectiveAccuracy >= 75);
@@ -2617,63 +2643,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           )}
                         </div>
                       </div>
-                    ) : (
-                      <div className="bg-white border border-indigo-200 rounded-2xl p-5 space-y-3">
-                        <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-                          <Target className="w-4 h-4 text-indigo-600" />
-                          <span>Lộ trình &amp; Mục tiêu cá nhân của Em</span>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                          {activeTracks.includes('ielts') && (
-                            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
-                              <div className="font-bold text-rose-900">IELTS Academic / General</div>
-                              <div className="text-rose-800">
-                                Hiện tại: <b>{hubData.student.track_targets?.ielts?.current_overall ?? '—'}</b> → Mục tiêu:{' '}
-                                <b>{hubData.student.track_targets?.ielts?.target_overall ?? '—'}</b>
-                              </div>
-                            </div>
-                          )}
-                          {activeTracks.includes('thptqg') && (
-                            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
-                              <div className="font-bold text-emerald-900">Tiếng Anh THPT Quốc gia</div>
-                              <div className="text-emerald-800">
-                                Hiện tại: <b>{hubData.student.track_targets?.thptqg?.current_score ?? '—'}</b> → Mục tiêu:{' '}
-                                <b>{hubData.student.track_targets?.thptqg?.target_score ?? '—'}/10</b>
-                              </div>
-                            </div>
-                          )}
-                          {activeTracks.includes('communication') && (
-                            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
-                              <div className="font-bold text-amber-950">Giao tiếp &amp; Phản xạ</div>
-                              <div className="text-amber-900">
-                                {hubData.student.track_targets?.communication?.current_level ?? 'Cơ bản'} →{' '}
-                                <b>{hubData.student.track_targets?.communication?.target_goal ?? 'Giao tiếp tự tin'}</b>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Khối 1: Lộ trình 0% -> 100% đầy đủ + Bản đồ kỹ năng */}
-                    {progressResult ? (
-                      <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Lộ trình 0% -> 100%..." />}>
-                        <MilestoneRoadmapCard
-                          result={progressResult}
-                          viewerRole="student"
-                          completedTasksCount={unifiedSummary.completedCount}
-                          onNavigateAction={(target) => {
-                            if (
-                              target === 'srs' ||
-                              target === 'arcade' ||
-                              target === 'insights' ||
-                              target === 'reading'
-                            ) {
-                              setActiveTab(target);
-                            }
-                          }}
-                        />
-                      </Suspense>
                     ) : null}
 
                     {/* Khối 2: Các câu & dạng bài em cần luyện thêm */}
@@ -2687,7 +2656,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           <span>Các câu &amp; dạng bài em cần luyện thêm</span>
                         </h2>
                         <p className="text-xs text-[var(--atelier-muted)] mt-0.5">
-                          Hệ thống tự gom theo từng Part &amp; dạng bài từ các câu sai hoặc đánh dấu khoanh đại. Làm đúng {masteryThreshold} lần liên tiếp, câu yếu sẽ tự động được xoá khỏi danh sách này.
+                          {hasToeicTrack
+                            ? `Hệ thống tự gom theo từng Part & dạng bài từ các câu sai hoặc đánh dấu khoanh đại. Làm đúng ${masteryThreshold} lần liên tiếp, câu yếu sẽ tự động được xoá khỏi danh sách này.`
+                            : `Hệ thống tự gom theo từng dạng bài từ các câu sai hoặc đánh dấu khoanh đại. Làm đúng ${masteryThreshold} lần liên tiếp, câu yếu sẽ tự động được xoá khỏi danh sách này.`}
                         </p>
                       </div>
 
@@ -2989,6 +2960,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 <StudentCockpitSidebar
                   progressCohort={progressCohort}
                   today={today}
+                  activeTracks={activeTracks}
                   speedBars={speedWpmBars}
                   feedbackItems={writtenFeedbackItems}
                   collapsedAutoGradedItems={collapsedAutoGradedItems}
@@ -3005,9 +2977,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <CompactJourneyBar
                 progressResult={progressResult}
                 goalTargetLabel={primaryGoalTargetLabel}
+                student={hubData.student}
+                enrolledClasses={enrolledClasses}
+                trackGoals={studentTrackGoals}
                 completedTasksCount={unifiedSummary.completedCount}
                 totalTasksCount={unifiedSummary.totalCount}
                 cumulativeAccuracyPct={cumulativeAccuracyPct}
+                writingCompletedCount={writingCompletedCount}
+                speakingCompletedCount={speakingCompletedCount}
+                clinicCompletedCount={clinicCompletedCount}
                 onNavigateAction={(target) => {
                   if (
                     target === 'srs' ||

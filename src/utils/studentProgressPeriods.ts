@@ -1,4 +1,4 @@
-import type { AssignmentType, StudentHubAssignmentItem } from '../types';
+import type { AssignmentType, StudentHubAssignmentItem, StudentTrackId } from '../types';
 import { getAttemptDateKey } from './transferMasteryEngine';
 
 export type StudentProgressPeriod = 7 | 30;
@@ -45,12 +45,18 @@ export function buildStudentProgressCohort(
   assignments: readonly StudentHubAssignmentItem[],
   today: string,
   now: number,
+  activeTracks?: readonly StudentTrackId[],
 ): StudentProgressCohort | null {
+  const allowedTracks =
+    activeTracks && activeTracks.length > 0 ? new Set<string>(activeTracks) : null;
   const first = firstDateKey(today, 30);
   const candidates: (StudentProgressAttempt & { type: AssignmentType })[] = [];
   for (const assignment of assignments) {
     const sub = assignment.latest_submission;
-    if (assignment.status !== 'published' || assignment.track !== 'toeic' ||
+    const matchesTrack = allowedTracks
+      ? typeof assignment.track === 'string' && allowedTracks.has(assignment.track)
+      : assignment.track === 'toeic';
+    if (assignment.status !== 'published' || !matchesTrack ||
         assignment.module_type !== 'standard_exam' ||
         !Object.hasOwn(PROGRESS_ASSIGNMENT_LABELS, assignment.type) ||
         !sub?.id || sub.status !== 'reviewed' || !hasReleasedExamScore(assignment) ||

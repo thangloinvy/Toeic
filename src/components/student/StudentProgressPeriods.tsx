@@ -8,12 +8,15 @@ import {
   type StudentProgressCohort,
   type StudentProgressPeriod,
 } from '../../utils/studentProgressPeriods';
+import type { StudentTrackId } from '../../types';
+import { getProgressPeriodCopy } from '../../utils/studentGoalProfile';
 import './studentProgressPeriods.css';
 
 interface Props {
   cohort: StudentProgressCohort | null;
   today: string;
   speedBars: readonly LucianBentoMiniBar[];
+  activeTracks?: readonly StudentTrackId[];
 }
 
 const RANGES = [7, 30] as const;
@@ -23,9 +26,10 @@ const FORMAT_DATE = new Intl.DateTimeFormat('vi-VN', {
 });
 const FORMAT_PCT = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 
-export function StudentProgressPeriods({ cohort, today, speedBars }: Props) {
+export function StudentProgressPeriods({ cohort, today, speedBars, activeTracks }: Props) {
   const [period, setPeriod] = useState<StudentProgressPeriod>(7);
   const name = useId();
+  const copy = getProgressPeriodCopy(activeTracks);
   const attempts = selectStudentProgressPeriod(cohort, today, period);
   const visible = attempts.slice(-MAX_POINTS);
   const latest = visible.at(-1);
@@ -40,7 +44,7 @@ export function StudentProgressPeriods({ cohort, today, speedBars }: Props) {
     <section data-testid="student-performance-chart" className="today-side-block student-period-progress" aria-labelledby={`${name}-title`}>
       <div className="today-side-title flex items-center gap-2">
         <BarChart3 className="size-4 shrink-0" aria-hidden="true" />
-        <h2 id={`${name}-title`}>Tiến độ luyện TOEIC</h2>
+        <h2 id={`${name}-title`}>{copy.title}</h2>
       </div>
 
       <fieldset className="student-period-switch">
@@ -66,7 +70,7 @@ export function StudentProgressPeriods({ cohort, today, speedBars }: Props) {
         {!latest ? (
           <p className="student-period-empty">
             {cohort ? 'Chưa có bài được công bố và duyệt trong nhóm này để so sánh.'
-              : 'Chưa có bài TOEIC nào được công bố và duyệt trong 30 ngày qua đủ điều kiện so sánh.'}
+              : copy.emptyMessage}
           </p>
         ) : (
           <>
@@ -108,7 +112,7 @@ export function StudentProgressPeriods({ cohort, today, speedBars }: Props) {
         )}
       </div>
 
-      <p className="student-period-note">Tính lần nộp mới nhất của mỗi bài đã công bố và duyệt. So sánh tỷ lệ câu đúng theo cùng loại và số câu, không phải điểm TOEIC quy đổi.</p>
+      <p className="student-period-note">{copy.disclaimer}</p>
 
       {speedBars.length > 0 && (
         <details className="student-period-detail student-period-speed">

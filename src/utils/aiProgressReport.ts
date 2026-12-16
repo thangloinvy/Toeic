@@ -30,6 +30,11 @@ import {
   buildStudentProgressSummaryFromWorkspace,
   calculateStudentProgress,
 } from './progressEngine';
+import {
+  buildStudentTrackGoals,
+  formatStudentGoalsHeadline,
+  resolveStudentActiveTracks,
+} from './studentGoalProfile';
 import { recomputeAllStudentTagMastery } from './transferMasteryEngine';
 import { aggregateTopMissedWords } from './vocabGames';
 
@@ -514,17 +519,25 @@ export function buildStudentProgressReport(
   };
 
   // ---------------- Dựng JSON ----------------
+  const activeTracks = resolveStudentActiveTracks(student);
+  const hasToeicTrack = activeTracks.includes('toeic');
+  const isToeicOnly = activeTracks.length === 1 && hasToeicTrack;
+  const trackGoals = buildStudentTrackGoals(student);
+  const goalsHeadline = formatStudentGoalsHeadline(student);
   const targetText = `${student.current_listening + student.current_reading} → ${student.target_score}`;
   const sessionLabel = manual.sessionNumber.trim() || '[Số]';
   const progressSummary = buildStudentProgressSummaryFromWorkspace(ws, studentId);
-  const milestoneProgress = progressSummary ? calculateStudentProgress(progressSummary) : null;
+  const milestoneProgress =
+    hasToeicTrack && progressSummary ? calculateStudentProgress(progressSummary) : null;
 
   const json: Record<string, unknown> = {
-    report_type: 'toeic_student_progress_report',
+    report_type: isToeicOnly ? 'toeic_student_progress_report' : 'student_progress_report',
     generated_at: new Date().toISOString(),
     scope: { since: manual.sinceDate || 'toàn bộ lịch sử', submissions_included: subs.length },
     ai_instructions: {
-      role: 'Bạn là chuyên gia luyện thi TOEIC 1-1. Dữ liệu dưới đây của MỘT học sinh, đã ẩn danh (không PIN/ID).',
+      role: isToeicOnly
+        ? 'Bạn là chuyên gia luyện thi TOEIC 1-1. Dữ liệu dưới đây của MỘT học sinh, đã ẩn danh (không PIN/ID).'
+        : 'Bạn là chuyên gia huấn luyện tiếng Anh 1-1 (IELTS / THPT QG / Giao tiếp / TOEIC). Dữ liệu dưới đây của MỘT học sinh, đã ẩn danh (không PIN/ID).',
       tasks: [
         'Chẩn đoán 3 nguyên nhân gốc rễ lớn nhất (ưu tiên lỗi lặp lại, đã được GV duyệt nhãn).',
         'Phân biệt lỗi kiến thức, lỗi kỹ năng (nghe/đọc trước 8s), lỗi hành vi (khoanh đại, đổi đáp án, quá giờ).',
@@ -541,6 +554,8 @@ export function buildStudentProgressReport(
     student: {
       alias: 'HS',
       name: student.name,
+      active_tracks: activeTracks,
+      track_goals: trackGoals.map((g) => g.shortBadge),
       current_listening: student.current_listening,
       current_reading: student.current_reading,
       target_score: student.target_score,
@@ -628,7 +643,11 @@ export function buildStudentProgressReport(
   }
   L.push('## 1. Bối cảnh & Ngữ liệu');
   L.push(
-    `- Mục tiêu: ${targetText} (LC hiện ${student.current_listening} / RC hiện ${student.current_reading}) | Đã học: ${manual.sessionNumber || '?'}/${manual.totalSessions || '?'} buổi`
+    `- Mục tiêu: ${goalsHeadline}${
+      hasToeicTrack
+        ? ` (${targetText} · LC hiện ${student.current_listening} / RC hiện ${student.current_reading})`
+        : ''
+    } | Đã học: ${manual.sessionNumber || '?'}/${manual.totalSessions || '?'} buổi`
   );
   L.push(
     `- Thời lượng buổi tới: ${manual.nextSessionMinutes || '?'} phút | BTVN buổi trước: ${HOMEWORK_LABEL[manual.homeworkStatus]}`
