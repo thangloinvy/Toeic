@@ -963,19 +963,30 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
   };
 
+  // Optimistic override: ô tích đổi ngay khi bấm, không chờ tải lại toàn bộ workspace.
+  const [assignedOverride, setAssignedOverride] = useState<Record<string, string[]>>({});
+  const getAssignedIds = (book: ReadingBookRecord): string[] =>
+    assignedOverride[book.id] ?? book.assigned_student_ids ?? [];
+
   const handleToggleAssignedStudent = async (book: ReadingBookRecord, stuId: string) => {
-    const current = book.assigned_student_ids ?? [];
-    const next = current.includes(stuId)
-      ? current.filter((id) => id !== stuId)
-      : [...current, stuId];
+    const previous = getAssignedIds(book);
+    const next = previous.includes(stuId)
+      ? previous.filter((id) => id !== stuId)
+      : [...previous, stuId];
+    setAssignedOverride((m) => ({ ...m, [book.id]: next }));
     try {
       await dataService.upsertReadingBook(teacherId, {
         ...book,
         assigned_student_ids: next,
       });
       await onReloadWorkspace();
+      setAssignedOverride((m) => {
+        const { [book.id]: _drop, ...rest } = m;
+        return rest;
+      });
       onNotify('Đã cập nhật danh sách học sinh được giao sách.');
     } catch (err) {
+      setAssignedOverride((m) => ({ ...m, [book.id]: previous }));
       onNotify(err instanceof Error ? err.message : 'Lỗi cập nhật học sinh.', 'error');
     }
   };
@@ -1501,7 +1512,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             >
               {books.map((b) => {
                 const isSelected = selectedBook?.id === b.id;
-                const assignedCount = (b.assigned_student_ids ?? []).length;
+                const assignedCount = getAssignedIds(b).length;
                 const audienceLabel = assignedCount > 0 ? `${assignedCount} HS` : 'Chưa giao HS';
                 return (
                   <button
@@ -1598,7 +1609,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       className="h-9 pl-3 pr-8 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] text-sm font-semibold text-slate-900"
                     >
                       {books.map((b) => {
-                        const assignedCount = (b.assigned_student_ids ?? []).length;
+                        const assignedCount = getAssignedIds(b).length;
                         const audienceLabel = assignedCount > 0 ? `${assignedCount} HS` : 'Chưa giao HS';
                         return (
                           <option key={b.id} value={b.id}>
@@ -1755,7 +1766,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       }`}
                     >
                       <Settings2 className="w-3.5 h-3.5" />
-                      <span>Giao sách ({(selectedBook.assigned_student_ids ?? []).length})</span>
+                      <span>Giao sách ({getAssignedIds(selectedBook).length})</span>
                     </button>
                   ) : null}
                   <span>
@@ -1805,7 +1816,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {students.map((stu) => {
-                        const checked = (selectedBook.assigned_student_ids ?? []).includes(stu.id);
+                        const checked = getAssignedIds(selectedBook).includes(stu.id);
                         return (
                           <label
                             key={stu.id}
@@ -2125,13 +2136,13 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   </span>
 
                   <span className="text-slate-500">
-                    {(selectedBook.assigned_student_ids ?? []).length === 0
+                    {getAssignedIds(selectedBook).length === 0
                       ? 'Chưa giao cho học sinh nào (tích chọn tên bên dưới)'
-                      : `Đang giao cho ${selectedBook.assigned_student_ids.length} học sinh`}
+                      : `Đang giao cho ${getAssignedIds(selectedBook).length} học sinh`}
                   </span>
 
                   {students.map((stu) => {
-                    const checked = (selectedBook.assigned_student_ids ?? []).includes(stu.id);
+                    const checked = getAssignedIds(selectedBook).includes(stu.id);
                     return (
                       <label
                         key={stu.id}
