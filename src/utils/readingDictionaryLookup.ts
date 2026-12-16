@@ -1,5 +1,8 @@
+import { generateEnglishLemmaCandidates } from './englishLemmatizer';
+
 export interface ReadingDictionaryLookupResult {
   word: string;
+  matchedLemma?: string;
   phonetic: string;
   partOfSpeech: string;
   definitionEn: string;
@@ -97,59 +100,69 @@ export async function lookupEnglishWordDefinition(
     return fallbackResult;
   }
 
+  const candidates = generateEnglishLemmaCandidates(normalized).slice(0, 3);
+  if (candidates.length === 0) {
+    lookupCache.set(cacheKey, fallbackResult);
+    return fallbackResult;
+  }
+
   try {
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId =
-      controller && typeof setTimeout !== 'undefined'
-        ? setTimeout(() => controller.abort(), 3500)
-        : null;
-    const response = await fetch(
-      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cacheKey)}`,
-      controller ? { signal: controller.signal } : undefined
-    );
-    if (timeoutId) clearTimeout(timeoutId);
-    if (!response.ok) {
-      lookupCache.set(cacheKey, fallbackResult);
-      return fallbackResult;
-    }
-    const payload = (await response.json()) as Array<{
-      word?: string;
-      phonetic?: string;
-      phonetics?: Array<{ text?: string }>;
-      meanings?: Array<{
-        partOfSpeech?: string;
-        definitions?: Array<{ definition?: string; example?: string }>;
+    for (const candidate of candidates) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId =
+        controller && typeof setTimeout !== 'undefined'
+          ? setTimeout(() => controller.abort(), 3500)
+          : null;
+      const response = await fetch(
+        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(candidate)}`,
+        controller ? { signal: controller.signal } : undefined
+      );
+      if (timeoutId) clearTimeout(timeoutId);
+      if (!response.ok) {
+        continue;
+      }
+      const payload = (await response.json()) as Array<{
+        word?: string;
+        phonetic?: string;
+        phonetics?: Array<{ text?: string }>;
+        meanings?: Array<{
+          partOfSpeech?: string;
+          definitions?: Array<{ definition?: string; example?: string }>;
+        }>;
       }>;
-    }>;
-    const first = Array.isArray(payload) ? payload[0] : undefined;
-    if (!first) {
-      lookupCache.set(cacheKey, fallbackResult);
-      return fallbackResult;
+      const first = Array.isArray(payload) ? payload[0] : undefined;
+      if (!first) continue;
+
+      const phonetic =
+        first.phonetic?.trim() ||
+        first.phonetics?.find((p) => Boolean(p?.text?.trim()))?.text?.trim() ||
+        '';
+      const firstMeaning = first.meanings?.find(
+        (m) => Array.isArray(m.definitions) && m.definitions.length > 0
+      );
+      const pos = firstMeaning?.partOfSpeech?.trim() || '';
+      const firstDef = firstMeaning?.definitions?.[0];
+      const definitionEn = firstDef?.definition?.trim() || '';
+      const exampleSentence =
+        firstMeaning?.definitions?.find((d) => Boolean(d.example?.trim()))?.example?.trim() || '';
+
+      const result: ReadingDictionaryLookupResult = {
+        word: normalized,
+        matchedLemma: candidate !== cacheKey ? candidate : undefined,
+        phonetic,
+        partOfSpeech: pos,
+        definitionEn,
+        exampleSentence,
+        source: definitionEn || phonetic ? 'dictionaryapi' : 'fallback',
+      };
+      lookupCache.set(cacheKey, result);
+      if (candidate !== cacheKey) {
+        lookupCache.set(candidate, result);
+      }
+      return result;
     }
-
-    const phonetic =
-      first.phonetic?.trim() ||
-      first.phonetics?.find((p) => Boolean(p?.text?.trim()))?.text?.trim() ||
-      '';
-    const firstMeaning = first.meanings?.find(
-      (m) => Array.isArray(m.definitions) && m.definitions.length > 0
-    );
-    const pos = firstMeaning?.partOfSpeech?.trim() || '';
-    const firstDef = firstMeaning?.definitions?.[0];
-    const definitionEn = firstDef?.definition?.trim() || '';
-    const exampleSentence =
-      firstMeaning?.definitions?.find((d) => Boolean(d.example?.trim()))?.example?.trim() || '';
-
-    const result: ReadingDictionaryLookupResult = {
-      word: normalized,
-      phonetic,
-      partOfSpeech: pos,
-      definitionEn,
-      exampleSentence,
-      source: definitionEn || phonetic ? 'dictionaryapi' : 'fallback',
-    };
-    lookupCache.set(cacheKey, result);
-    return result;
+    lookupCache.set(cacheKey, fallbackResult);
+    return fallbackResult;
   } catch {
     return fallbackResult;
   }

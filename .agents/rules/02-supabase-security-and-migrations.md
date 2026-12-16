@@ -6,8 +6,8 @@ description: Supabase SQL migration numbering (post-026), idempotency standards,
 # 02 — Supabase Security & SQL Migrations (`toeic-1on1-coach`)
 
 ## 1. Migration Baseline, Database-as-Code & Numbering
-- **Mốc migration hiện tại:** `000_base_schema.sql` .. `051_cloud_daily_sessions_fsrs_and_momentum.sql` (chứa toàn bộ schema gốc, chuỗi bảo mật RLS `022–024`, dọn Preview RPC ở `025`, test student `026`, cloud pedagogy & rate limit `027`, idempotent exam `028`, Extensive Reading v1.8.0 `029–037`, teacher grading queue & error bank integrity `038–040`, video/text worksheets `041–049`, zero-trust solo-owner hardening & quick login `050`, và cloud daily sessions / FSRS / momentum alerts `051`).
-- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`052_<ten_mo_ta>.sql`**.
+- **Mốc migration hiện tại:** `000_base_schema.sql` .. `052_ai_usage_logs_extended_actions.sql` (chứa toàn bộ schema gốc, chuỗi bảo mật RLS `022–024`, dọn Preview RPC ở `025`, test student `026`, cloud pedagogy & rate limit `027`, idempotent exam `028`, Extensive Reading v1.8.0 `029–037`, teacher grading queue & error bank integrity `038–040`, video/text worksheets `041–049`, zero-trust solo-owner hardening & quick login `050`, cloud daily sessions / FSRS / momentum alerts `051`, và mở rộng action `ai_usage_logs` cho Teacher AI Co-Pilot v2 `052`).
+- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`053_<ten_mo_ta>.sql`**.
 - **TUYỆT ĐỐI KHÔNG chạy SQL bằng tay trên trình duyệt (Supabase SQL Editor) cho môi trường production.** Mọi thay đổi schema / RPC bắt buộc thực hiện qua file trong `supabase/migrations/`:
   1. Kiểm thử cục bộ trên Docker Postgres 17 bằng `npm run db:start` / `npm run db:reset` (`supabase start` / `supabase db reset`).
   2. Chạy `npm run db:types` (`supabase gen types typescript --local --schema public > src/types/database.generated.ts`) để cập nhật type cho mọi `.rpc(...)` thông qua `src/types/supabaseDatabase.ts`.

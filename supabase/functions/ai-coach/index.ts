@@ -24,6 +24,9 @@ type AiProvider = 'gemini' | 'openai' | 'openrouter';
 type AiAction =
   | 'grade_reading_submission'
   | 'generate_twin_questions'
+  | 'grade_writing_submission'
+  | 'grade_video_worksheet'
+  | 'generate_student_report'
   | 'extract_reading_activities'
   | 'classify_reading_structure'
   | 'match_reading_audio_tracks';
@@ -93,7 +96,7 @@ function resolveProviderConfig(provider: AiProvider): {
     }
     return {
       provider,
-      model: customModel || 'google/gemini-3.5-flash-lite',
+      model: customModel || 'google/gemini-2.5-flash',
       apiKey,
     };
   }
@@ -290,12 +293,7 @@ async function insertUsageLogBestEffort(params: {
       },
       body: JSON.stringify({
         teacher_id: params.teacherId,
-        action:
-          params.action === 'extract_reading_activities' ||
-          params.action === 'classify_reading_structure' ||
-          params.action === 'match_reading_audio_tracks'
-            ? 'grade_reading_submission'
-            : params.action,
+        action: params.action,
         provider: params.provider,
         model: params.model,
         prompt_tokens: Math.max(0, Math.round(params.promptTokens)),
@@ -1716,6 +1714,361 @@ async function handleListGitHubRepoAudio(
   };
 }
 
+function buildGradeWritingPrompts(payload: Record<string, unknown>): {
+  systemPrompt: string;
+  userPrompt: string;
+} {
+  const taskTitle = String(payload.taskTitle ?? 'IELTS Writing Task').slice(0, 200);
+  const taskType = String(payload.taskType ?? 'ielts_task2').slice(0, 60);
+  const track = String(payload.track ?? 'ielts').slice(0, 40);
+  const promptText = String(payload.promptText ?? '').slice(0, 3000);
+  const rubricText = String(payload.rubricText ?? '').slice(0, 1500);
+  const minWords = Math.max(20, Math.round(Number(payload.minWords ?? 250) || 250));
+  const studentName = String(payload.studentName ?? 'Học sinh').slice(0, 100);
+  const draftText = String(payload.draftText ?? '').slice(0, 14_000);
+  const availableTagCodes = Array.isArray(payload.availableTagCodes)
+    ? payload.availableTagCodes.slice(0, 15).map((c) => String(c ?? '').trim().toUpperCase()).filter(Boolean)
+    : ['GRM', 'LEX', 'COH', 'TR'];
+
+  const systemPrompt = `Bạn là trợ lý chấm bài IELTS Writing / THPTQG chuyên nghiệp hỗ trợ GIÁO VIÊN (giáo viên sẽ duyệt và chỉnh sửa lại trước khi gửi học sinh).
+Hãy chấm nháp công tâm, chặt chẽ theo 4 tiêu chí IELTS (bước 0.5, từ 0.0 đến 9.0): Task Achievement/Response, Coherence & Cohesion, Lexical Resource, Grammatical Range & Accuracy.
+Chọn tối đa 6 câu/cụm từ quan trọng nhất cần sửa trong bài làm và trích NGUYÊN VĂN (exact substring) vào trường "quote" để hệ thống tự tô màu trên bài học sinh.
+Chỉ dùng mã lỗi trong danh sách: ${availableTagCodes.join(', ')}.
+Viết toàn bộ nhận xét ("overall_feedback", "comment", "better_suggestion") bằng tiếng Việt súc tích, sư phạm; "sample_upgrade_text" viết 1 đoạn mẫu nâng cấp bằng tiếng Anh (Band 7.5+).
+
+Trả về DUY NHẤT 1 JSON object:
+{
+  "criteria_scores": {
+    "task_achievement": 6.0,
+    "coherence_cohesion": 6.0,
+    "lexical_resource": 6.0,
+    "grammar_accuracy": 6.0,
+    "overall_band": 6.0,
+    "scale_10_score": 7.5
+  },
+  "overall_feedback": "Nhận xét tổng quan ngắn gọn 3-5 câu cho học sinh.",
+  "sample_upgrade_text": "One upgraded Band 7.5+ English paragraph...",
+  "suggested_annotations": [
+    {
+      "quote": "exact substring from student essay",
+      "tag_code": "${availableTagCodes[0] ?? 'GRM'}",
+      "comment": "Giải thích lỗi ngắn gọn bằng tiếng Việt",
+      "better_suggestion": "Cách viết tự nhiên / chính xác hơn bằng tiếng Anh",
+      "must_fix": true
+    }
+  ]
+}`;
+
+  const userPrompt = JSON.stringify(
+    {
+      taskTitle,
+      taskType,
+      track,
+      minWords,
+      studentName,
+      promptText,
+      rubricText: rubricText || undefined,
+      availableTagCodes,
+      draftText,
+    },
+    null,
+    2
+  );
+
+  return { systemPrompt, userPrompt };
+}
+
+function buildGradeVideoWorksheetPrompts(payload: Record<string, unknown>): {
+  systemPrompt: string;
+  userPrompt: string;
+} {
+  const worksheetTitle = String(payload.worksheetTitle ?? 'Phiếu bài tập Video').slice(0, 200);
+  const teacherGuidance = String(payload.teacherGuidance ?? '').slice(0, 2000);
+  const studentName = String(payload.studentName ?? 'Học sinh').slice(0, 100);
+  const rawItems = Array.isArray(payload.items) ? payload.items.slice(0, 30) : [];
+  const items = rawItems.map((it) => {
+    const obj = it && typeof it === 'object' ? (it as Record<string, unknown>) : {};
+    return {
+      index: Math.round(Number(obj.index ?? 0) || 0),
+      question: String(obj.question ?? '').slice(0, 400),
+      studentAnswer: String(obj.studentAnswer ?? '').slice(0, 1200),
+      referenceAnswer: obj.referenceAnswer ? String(obj.referenceAnswer).slice(0, 800) : undefined,
+    };
+  });
+
+  const systemPrompt = `Bạn là trợ lý chấm nháp câu tự luận trong Phiếu Video / Văn bản cho GIÁO VIÊN (giáo viên sẽ xác nhận thủ công sau đó).
+Đánh giá từng câu tự luận của học sinh theo 3 mức: "correct" (đúng trọng tâm), "partial" (có ý đúng nhưng thiếu chi tiết hoặc lỗi diễn đạt), "incorrect" (sai ý hoặc bỏ trống).
+Giữ nguyên chính xác "index" của từng câu. Nhận xét từng câu ("note") và "overall_feedback" viết bằng tiếng Việt ngắn gọn, khích lệ, rõ ý cần sửa.
+
+Trả về DUY NHẤT 1 JSON object:
+{
+  "overall_feedback": "Nhận xét chung 2-3 câu cho toàn phiếu bài tập.",
+  "items": [
+    {
+      "index": 0,
+      "status": "correct" | "partial" | "incorrect",
+      "note": "Ghi chú ngắn gọn cho câu này"
+    }
+  ]
+}`;
+
+  const userPrompt = JSON.stringify(
+    {
+      worksheetTitle,
+      teacherGuidance: teacherGuidance || undefined,
+      studentName,
+      items,
+    },
+    null,
+    2
+  );
+
+  return { systemPrompt, userPrompt };
+}
+
+function buildGenerateStudentReportPrompts(
+  payload: Record<string, unknown>,
+  asPlainMarkdown: boolean
+): {
+  systemPrompt: string;
+  userPrompt: string;
+} {
+  const studentName = String(payload.studentName ?? 'Học sinh').slice(0, 120);
+  const reportMarkdown = String(payload.reportMarkdown ?? '').slice(0, 28_000);
+  const focusInstruction = String(payload.focusInstruction ?? '').slice(0, 800);
+
+  if (asPlainMarkdown) {
+    const systemPrompt = `Bạn là chuyên gia cố vấn sư phạm TOEIC / IELTS / THPTQG đồng hành cùng GIÁO VIÊN 1-kèm-1.
+Dựa trên dữ liệu chẩn đoán đa kỹ năng dưới đây của học sinh ${studentName}, hãy viết báo cáo phân tích & giáo án buổi học kế tiếp bằng tiếng Việt rõ ràng theo định dạng Markdown gồm 4 mục:
+## 1. Tổng quan tiến độ & Điểm mạnh
+## 2. Nút thắt & Lỗi tái phạm cần xử lý ngay
+## 3. Giáo án chi tiết cho buổi học kế tiếp (chia theo phút)
+## 4. Đoạn tóm tắt gửi Phụ huynh (3-4 câu ngắn gọn, tích cực, dựa trên số liệu thật)
+Tuyệt đối không bịa số liệu ngoài báo cáo đầu vào.`;
+
+    const userPrompt = focusInstruction
+      ? `Yêu cầu ưu tiên từ Giáo viên: ${focusInstruction}\n\n${reportMarkdown}`
+      : reportMarkdown;
+
+    return { systemPrompt, userPrompt };
+  }
+
+  const systemPrompt = `Bạn là chuyên gia cố vấn sư phạm TOEIC / IELTS / THPTQG đồng hành cùng GIÁO VIÊN 1-kèm-1.
+Dựa trên dữ liệu chẩn đoán của học sinh ${studentName}, trả về DUY NHẤT 1 JSON object:
+{
+  "coaching_markdown": "Báo cáo Markdown đầy đủ gồm 4 mục (Điểm mạnh, Nút thắt, Giáo án buổi tới, Tóm tắt phụ huynh)",
+  "parent_summary": "3-4 câu tóm tắt ngắn gọn bằng tiếng Việt để gửi phụ huynh",
+  "next_session_plan": ["Bước 1...", "Bước 2...", "Bước 3..."]
+}`;
+
+  const userPrompt = focusInstruction
+    ? `Yêu cầu ưu tiên từ Giáo viên: ${focusInstruction}\n\n${reportMarkdown}`
+    : reportMarkdown;
+
+  return { systemPrompt, userPrompt };
+}
+
+function createStreamingReportResponse(params: {
+  providerCfg: { provider: AiProvider; model: string; apiKey: string };
+  systemPrompt: string;
+  userPrompt: string;
+  authCtx: { teacherId: string; supabaseUrl: string; serviceRoleKey: string };
+  action: AiAction;
+  todayUsed: number;
+  dailyLimit: number;
+  startedAt: number;
+}): Response {
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const sendEvent = (obj: Record<string, unknown>) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+      };
+
+      let fullText = '';
+      let promptTokens = 0;
+      let completionTokens = 0;
+      let totalTokens = 0;
+      const usedModel = params.providerCfg.model;
+
+      try {
+        if (params.providerCfg.provider === 'gemini') {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            usedModel.replace(/^models\//i, '')
+          )}:streamGenerateContent?alt=sse&key=${encodeURIComponent(params.providerCfg.apiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: params.systemPrompt }] },
+              contents: [{ role: 'user', parts: [{ text: params.userPrompt }] }],
+              generationConfig: {
+                temperature: 0.35,
+                maxOutputTokens: 2800,
+              },
+            }),
+            signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+          });
+          if (!res.ok || !res.body) {
+            throw new Error(`Gemini Stream HTTP ${res.status}`);
+          }
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            const lines = buf.split('\n');
+            buf = lines.pop() ?? '';
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const payloadStr = line.slice(5).trim();
+              if (!payloadStr || payloadStr === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(payloadStr) as {
+                  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+                  usageMetadata?: {
+                    promptTokenCount?: number;
+                    candidatesTokenCount?: number;
+                    totalTokenCount?: number;
+                  };
+                };
+                const delta =
+                  parsed.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+                if (delta) {
+                  fullText += delta;
+                  sendEvent({ delta });
+                }
+                if (parsed.usageMetadata) {
+                  promptTokens = Number(parsed.usageMetadata.promptTokenCount ?? promptTokens);
+                  completionTokens = Number(
+                    parsed.usageMetadata.candidatesTokenCount ?? completionTokens
+                  );
+                  totalTokens = Number(
+                    parsed.usageMetadata.totalTokenCount ?? promptTokens + completionTokens
+                  );
+                }
+              } catch {
+                // ignore partial SSE JSON
+              }
+            }
+          }
+        } else {
+          const endpoint =
+            params.providerCfg.provider === 'openrouter'
+              ? 'https://openrouter.ai/api/v1/chat/completions'
+              : 'https://api.openai.com/v1/chat/completions';
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${params.providerCfg.apiKey}`,
+          };
+          if (params.providerCfg.provider === 'openrouter') {
+            headers['HTTP-Referer'] = 'https://fluencycoach.vercel.app';
+            headers['X-Title'] = 'Fluency Coach';
+          }
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              model: usedModel,
+              temperature: 0.35,
+              max_tokens: 2800,
+              stream: true,
+              messages: [
+                { role: 'system', content: params.systemPrompt },
+                { role: 'user', content: params.userPrompt },
+              ],
+            }),
+            signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+          });
+          if (!res.ok || !res.body) {
+            throw new Error(`${params.providerCfg.provider.toUpperCase()} Stream HTTP ${res.status}`);
+          }
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            const lines = buf.split('\n');
+            buf = lines.pop() ?? '';
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const payloadStr = line.slice(5).trim();
+              if (!payloadStr || payloadStr === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(payloadStr) as {
+                  choices?: Array<{ delta?: { content?: string } }>;
+                };
+                const delta = parsed.choices?.[0]?.delta?.content ?? '';
+                if (delta) {
+                  fullText += delta;
+                  sendEvent({ delta });
+                }
+              } catch {
+                // ignore partial SSE chunk
+              }
+            }
+          }
+        }
+
+        const latencyMs = Date.now() - params.startedAt;
+        await insertUsageLogBestEffort({
+          supabaseUrl: params.authCtx.supabaseUrl,
+          serviceRoleKey: params.authCtx.serviceRoleKey,
+          teacherId: params.authCtx.teacherId,
+          action: params.action,
+          provider: params.providerCfg.provider,
+          model: usedModel,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          latencyMs,
+          status: 'ok',
+          metadata: { streamed: true },
+        });
+
+        sendEvent({
+          done: true,
+          coaching_markdown: fullText,
+          meta: {
+            provider: params.providerCfg.provider,
+            model: usedModel,
+            latency_ms: latencyMs,
+            usage: {
+              prompt_tokens: promptTokens,
+              completion_tokens: completionTokens,
+              total_tokens: totalTokens,
+              today_used: params.todayUsed + 1,
+              daily_limit: params.dailyLimit,
+            },
+          },
+        });
+      } catch (err) {
+        sendEvent({
+          error: err instanceof Error ? err.message : 'Lỗi streaming AI Co-Pilot.',
+        });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      ...CORS_HEADERS,
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+    },
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -1772,6 +2125,9 @@ Deno.serve(async (req: Request) => {
     if (
       requestedAction !== 'grade_reading_submission' &&
       requestedAction !== 'generate_twin_questions' &&
+      requestedAction !== 'grade_writing_submission' &&
+      requestedAction !== 'grade_video_worksheet' &&
+      requestedAction !== 'generate_student_report' &&
       requestedAction !== 'extract_reading_activities' &&
       requestedAction !== 'classify_reading_structure' &&
       requestedAction !== 'match_reading_audio_tracks'
@@ -1783,6 +2139,7 @@ Deno.serve(async (req: Request) => {
       );
     }
     action = requestedAction;
+    const wantsStream = body.stream === true && action === 'generate_student_report';
 
     const providerCfg = resolveProviderConfig(providerName);
     providerName = providerCfg.provider;
@@ -1818,16 +2175,36 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (wantsStream) {
+      const streamPrompts = buildGenerateStudentReportPrompts(payloadObj, true);
+      return createStreamingReportResponse({
+        providerCfg,
+        systemPrompt: streamPrompts.systemPrompt,
+        userPrompt: streamPrompts.userPrompt,
+        authCtx,
+        action,
+        todayUsed,
+        dailyLimit,
+        startedAt,
+      });
+    }
+
     const prompts =
       action === 'grade_reading_submission'
         ? buildGradeReadingPrompts(payloadObj)
         : action === 'generate_twin_questions'
           ? buildGenerateTwinPrompts(payloadObj)
-          : action === 'classify_reading_structure'
-            ? buildClassifyReadingStructurePrompts(payloadObj)
-            : action === 'match_reading_audio_tracks'
-              ? await buildMatchReadingAudioPrompts(payloadObj, providerCfg.provider)
-              : buildExtractReadingActivitiesPrompts(payloadObj);
+          : action === 'grade_writing_submission'
+            ? buildGradeWritingPrompts(payloadObj)
+            : action === 'grade_video_worksheet'
+              ? buildGradeVideoWorksheetPrompts(payloadObj)
+              : action === 'generate_student_report'
+                ? buildGenerateStudentReportPrompts(payloadObj, false)
+                : action === 'classify_reading_structure'
+                  ? buildClassifyReadingStructurePrompts(payloadObj)
+                  : action === 'match_reading_audio_tracks'
+                    ? await buildMatchReadingAudioPrompts(payloadObj, providerCfg.provider)
+                    : buildExtractReadingActivitiesPrompts(payloadObj);
 
     const completion = await callConfiguredLlm({
       provider: providerCfg.provider,

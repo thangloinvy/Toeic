@@ -106,7 +106,12 @@ import {
 } from '../../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { AnalyzedAnswerRow } from '../../utils/reporting';
-import { buildStudentHubLink } from '../../utils/routing';
+import {
+  buildStudentHubLink,
+  parseCurrentRoute,
+  parseTeacherUrlState,
+  syncTeacherUrlState,
+} from '../../utils/routing';
 import { getTodayDateString } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
 
@@ -123,7 +128,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   onOpenStudentLink,
   onNotify,
 }) => {
-  const [activeTab, setActiveTab] = useState<TeacherTab>('submissions');
+  const [activeTab, setActiveTab] = useState<TeacherTab>(
+    () => parseTeacherUrlState().tab ?? 'submissions'
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
@@ -198,7 +205,28 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
   const [resetDemoOpen, setResetDemoOpen] = useState(false);
-  const [selectedClassId, setSelectedClassId] = useState<string | 'all'>('all');
+  const [selectedClassId, setSelectedClassId] = useState<string | 'all'>(
+    () => parseTeacherUrlState().classId ?? 'all'
+  );
+  const teacherPrevTabRef = useRef<TeacherTab>(activeTab);
+  useEffect(() => {
+    const mode = teacherPrevTabRef.current !== activeTab ? 'push' : 'replace';
+    teacherPrevTabRef.current = activeTab;
+    syncTeacherUrlState({ tab: activeTab, classId: selectedClassId }, mode);
+  }, [activeTab, selectedClassId]);
+  useEffect(() => {
+    const onPopState = () => {
+      if (parseCurrentRoute().portal !== 'teacher') return;
+      const next = parseTeacherUrlState();
+      if (next.tab) {
+        teacherPrevTabRef.current = next.tab;
+        setActiveTab(next.tab);
+      }
+      setSelectedClassId(next.classId ?? 'all');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [selectedTrack, setSelectedTrack] = useState<AssignmentTrack | 'all'>('all');
   const [writingInitialSubTab, setWritingInitialSubTab] = useState<
     'grading' | 'tasks' | 'tags_bank' | 'clinic' | undefined

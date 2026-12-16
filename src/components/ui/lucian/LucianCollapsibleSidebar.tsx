@@ -79,8 +79,9 @@ export function LucianCollapsibleSidebar<T extends string = string>({
 
       {headerSlot}
 
-      <div
+      <nav
         ref={navRef}
+        aria-label="Điều hướng Cổng Giáo viên"
         className="relative flex-1 overflow-y-auto px-2.5 py-4 space-y-5 clean-scroll"
       >
         {/* Sliding active pill */}
@@ -126,6 +127,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
                       else btnRefs.current.delete(item.id);
                     }}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => onSelect(item.id)}
                     title={item.tooltip || (collapsed ? item.label : undefined)}
                     className={`relative z-10 group w-full h-[44px] flex items-center rounded-[13px] text-[13.5px] transition-colors ${
@@ -177,7 +179,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
             </div>
           </div>
         ))}
-      </div>
+      </nav>
 
       {footerSlot}
     </aside>

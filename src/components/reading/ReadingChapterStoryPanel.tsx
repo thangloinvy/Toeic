@@ -608,7 +608,7 @@ export const ReadingChapterStoryPanel: React.FC<
     themeMode === 'sepia'
       ? 'bg-[#FBF6EC] border-[#E4D7BE]'
       : themeMode === 'dark'
-        ? 'bg-[#181A20] border-slate-700'
+        ? 'bg-[#181A20] border-slate-700 [--atelier-focus:var(--atelier-citrus)]'
         : 'bg-white border-slate-200';
   const themeHeaderClass =
     themeMode === 'sepia'

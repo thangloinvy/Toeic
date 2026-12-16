@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Check, CheckCircle2, KeyRound, Minus, X } from 'lucide-react';
+import { Check, CheckCircle2, KeyRound, Minus, Sparkles, X } from 'lucide-react';
+import { aiCoachService } from '../../../services/modules/aiCoachService';
 import {
   VIDEO_WORKSHEET_LIMITS,
   type TeacherVideoWorksheetSubmission,
@@ -88,6 +89,8 @@ function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSub
 }
 
 function VideoFeedbackForm({
+  worksheetTitle,
+  teacherGuidance,
   submission,
   questions,
   answerKeys,
@@ -98,6 +101,8 @@ function VideoFeedbackForm({
   onSaveGrading,
   onDirty,
 }: {
+  worksheetTitle: string;
+  teacherGuidance?: string | null;
   submission: TeacherVideoWorksheetSubmission;
   questions: readonly string[];
   answerKeys: VideoWorksheetAnswerKeyMap;
@@ -114,6 +119,7 @@ function VideoFeedbackForm({
   const [gradingDirty, setGradingDirty] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [gradingSavedMsg, setGradingSavedMsg] = useState('');
+  const [aiDraftBusy, setAiDraftBusy] = useState(false);
   const [error, setError] = useState('');
   const saving = useRef(false);
 
@@ -176,6 +182,55 @@ function VideoFeedbackForm({
     setGradingDirty(true);
     setGradingSavedMsg('');
     setError('');
+  }
+
+  async function handleAiDraftOpenQuestions() {
+    if (aiDraftBusy || busy) return;
+    const openItems = summary.items
+      .filter((it) => !it.hidden && it.kind === 'open')
+      .map((it) => ({
+        index: it.index,
+        question: questions[it.index] ?? `Câu ${it.index + 1}`,
+        studentAnswer: submission.answers[it.index] ?? '',
+        referenceAnswer: it.correctAnswer || undefined,
+      }));
+    if (openItems.length === 0) return;
+
+    setAiDraftBusy(true);
+    setError('');
+    setGradingSavedMsg('');
+    try {
+      const res = await aiCoachService.gradeVideoWorksheetDraft({
+        worksheetTitle,
+        teacherGuidance: teacherGuidance ?? undefined,
+        studentName: submission.student_name,
+        items: openItems,
+      });
+      setLocalGrades((prev) => {
+        const next: VideoWorksheetGradeMap = { ...prev };
+        for (const item of res.data.items) {
+          next[String(item.index)] = {
+            status: item.status,
+            source: 'teacher',
+            ...(item.note ? { note: item.note } : {}),
+          };
+        }
+        return next;
+      });
+      if (res.data.overall_feedback && !draft.trim()) {
+        setDraft(res.data.overall_feedback);
+      }
+      setGradingDirty(true);
+      setGradingSavedMsg(
+        `AI đã chấm nháp ${res.data.items.length} câu tự luận (${res.meta.model}). Thầy/cô rà soát và bấm Xác nhận hoàn tất.`
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : 'Không gọi được AI chấm nháp phiếu video.'
+      );
+    } finally {
+      setAiDraftBusy(false);
+    }
   }
 
   async function handleSaveGradingAction(confirm: boolean) {
@@ -384,6 +439,17 @@ function VideoFeedbackForm({
 
         <div className="space-y-2 rounded-lg border border-[var(--atelier-rule)] bg-white p-3">
           <div className="flex flex-wrap items-center gap-2">
+            {summary.openTotal > 0 ? (
+              <button
+                type="button"
+                className={videoTeacherButton}
+                disabled={busy || aiDraftBusy}
+                onClick={() => void handleAiDraftOpenQuestions()}
+              >
+                <Sparkles className="size-4 text-indigo-600" aria-hidden="true" />
+                {aiDraftBusy ? 'AI đang chấm nháp…' : 'AI Chấm nháp tự luận'}
+              </button>
+            ) : null}
             <button
               type="button"
               className={videoTeacherButton}
@@ -578,6 +644,8 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
               {rows.map(submission => (
                 <VideoFeedbackForm
                   key={submission.id}
+                  worksheetTitle={assignment.title}
+                  teacherGuidance={assignment.teacher_guidance}
                   submission={submission}
                   questions={assignment.questions}
                   answerKeys={answerKeys}

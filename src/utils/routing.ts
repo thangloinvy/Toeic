@@ -1,9 +1,166 @@
+import type { TeacherTab } from '../types';
+
+export type StudentHubRouteTabId =
+  | 'assignments'
+  | 'insights'
+  | 'srs'
+  | 'arcade'
+  | 'reading'
+  | 'speed-reading'
+  | 'writing'
+  | 'speaking';
+
+export type StudentFocusedRoomKind =
+  | 'video'
+  | 'error_redo'
+  | 'listening_redo'
+  | 'practice';
+
+export const VALID_TEACHER_TABS: readonly TeacherTab[] = [
+  'classes',
+  'assignments',
+  'submissions',
+  'error-bank',
+  'vocab',
+  'reading',
+  'analytics',
+  'writing',
+  'speaking',
+  'speed-reading',
+];
+
+export const VALID_STUDENT_HUB_TABS: readonly StudentHubRouteTabId[] = [
+  'assignments',
+  'insights',
+  'srs',
+  'arcade',
+  'reading',
+  'speed-reading',
+  'writing',
+  'speaking',
+];
+
+const VALID_FOCUSED_ROOMS: readonly StudentFocusedRoomKind[] = [
+  'video',
+  'error_redo',
+  'listening_redo',
+  'practice',
+];
+
 export interface ParsedRoute {
   portal: 'teacher' | 'student' | 'student_vocab' | 'student_hub';
   assignmentCode: string | null;
   studentId?: string | null;
   bookId?: string | null;
   quickToken?: string | null;
+}
+
+export function parseTeacherUrlState(search?: string): {
+  tab: TeacherTab | null;
+  classId: string | null;
+} {
+  const rawSearch =
+    search !== undefined
+      ? search
+      : typeof window !== 'undefined'
+        ? window.location.search
+        : '';
+  const params = new URLSearchParams(rawSearch);
+  const rawTab = params.get('tab')?.trim() ?? '';
+  const tab = (VALID_TEACHER_TABS as readonly string[]).includes(rawTab)
+    ? (rawTab as TeacherTab)
+    : null;
+  const rawClass = params.get('class')?.trim() ?? '';
+  const classId = rawClass && rawClass !== 'all' ? rawClass : null;
+  return { tab, classId };
+}
+
+export function syncTeacherUrlState(
+  params: { tab: TeacherTab; classId?: string | 'all' },
+  mode: 'push' | 'replace' = 'push'
+): void {
+  if (typeof window === 'undefined' || window.location.protocol === 'file:') return;
+  if (parseCurrentRoute().portal !== 'teacher') return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('tab', params.tab);
+  if (params.classId && params.classId !== 'all') {
+    url.searchParams.set('class', params.classId);
+  } else {
+    url.searchParams.delete('class');
+  }
+  const nextRel = `${url.pathname}${url.search}${url.hash}`;
+  const currentRel = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextRel === currentRel) return;
+  if (mode === 'push') {
+    window.history.pushState({ portal: 'teacher', tab: params.tab }, '', nextRel);
+  } else {
+    window.history.replaceState({ portal: 'teacher', tab: params.tab }, '', nextRel);
+  }
+}
+
+export function parseStudentHubUrlState(search?: string): {
+  tab: StudentHubRouteTabId | null;
+  room: StudentFocusedRoomKind | null;
+  bookId: string | null;
+} {
+  const rawSearch =
+    search !== undefined
+      ? search
+      : typeof window !== 'undefined'
+        ? window.location.search
+        : '';
+  const params = new URLSearchParams(rawSearch);
+  const rawTab = params.get('tab')?.trim() ?? '';
+  const tab = (VALID_STUDENT_HUB_TABS as readonly string[]).includes(rawTab)
+    ? (rawTab as StudentHubRouteTabId)
+    : null;
+  const rawRoom = params.get('room')?.trim() ?? '';
+  const room = (VALID_FOCUSED_ROOMS as readonly string[]).includes(rawRoom)
+    ? (rawRoom as StudentFocusedRoomKind)
+    : null;
+  const rawBookId = params.get('bookId')?.trim() ?? '';
+  return { tab, room, bookId: rawBookId || null };
+}
+
+export function syncStudentHubUrlState(
+  params: {
+    tab: StudentHubRouteTabId;
+    room?: StudentFocusedRoomKind | null;
+    bookId?: string | null;
+  },
+  mode: 'push' | 'replace' = 'push'
+): void {
+  if (typeof window === 'undefined' || window.location.protocol === 'file:') return;
+  if (parseCurrentRoute().portal !== 'student_hub') return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('quick_token');
+  url.searchParams.set('tab', params.tab);
+  if (params.room) {
+    url.searchParams.set('room', params.room);
+  } else {
+    url.searchParams.delete('room');
+  }
+  if (params.bookId) {
+    url.searchParams.set('bookId', params.bookId);
+  } else {
+    url.searchParams.delete('bookId');
+  }
+  const nextRel = `${url.pathname}${url.search}${url.hash}`;
+  const currentRel = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextRel === currentRel) return;
+  if (mode === 'push') {
+    window.history.pushState(
+      { portal: 'student_hub', tab: params.tab, room: params.room ?? null },
+      '',
+      nextRel
+    );
+  } else {
+    window.history.replaceState(
+      { portal: 'student_hub', tab: params.tab, room: params.room ?? null },
+      '',
+      nextRel
+    );
+  }
 }
 
 export function parseCurrentRoute(): ParsedRoute {

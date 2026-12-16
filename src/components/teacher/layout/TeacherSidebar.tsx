@@ -1,22 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   BarChart3,
   BookOpen,
-  ChevronUp,
-  Database,
-  Download,
   FolderKanban,
   Inbox,
   Layers,
   Link2,
-  LogOut,
   Mic,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
   PenTool,
-  RotateCcw,
-  Upload,
+  Sun,
   Users,
   Zap,
 } from 'lucide-react';
@@ -49,7 +45,18 @@ export interface SidebarNavGroup {
 
 export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
   {
-    title: 'LỚP HỌC & VẬN HÀNH',
+    title: 'HÔM NAY & CHẤM BÀI',
+    items: [
+      {
+        id: 'submissions',
+        label: 'Hộp thư & Chấm bài',
+        icon: Inbox,
+        badgeKey: 'unreadSubmissions',
+      },
+    ],
+  },
+  {
+    title: 'LỚP HỌC & CHẨN ĐOÁN',
     items: [
       {
         id: 'classes',
@@ -57,35 +64,25 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         icon: Users,
       },
       {
-        id: 'submissions',
-        label: 'Hộp thư & Chấm bài',
-        icon: Inbox,
-        badgeKey: 'unreadSubmissions',
+        id: 'error-bank',
+        label: 'Kho Câu yếu',
+        icon: FolderKanban,
+        badgeKey: 'pendingErrorTagReviewCount',
       },
       {
-        id: 'assignments',
-        label: 'Giao bài & Kho đề',
-        icon: Link2,
+        id: 'analytics',
+        label: 'Phân tích & Lộ trình',
+        icon: BarChart3,
       },
     ],
   },
   {
-    title: 'PHÒNG HỌC LIỆU (STUDIOS)',
+    title: 'KHO ĐỀ & TỪ VỰNG – ĐỌC',
     items: [
       {
-        id: 'writing',
-        label: 'IELTS Writing Studio',
-        icon: PenTool,
-      },
-      {
-        id: 'speaking',
-        label: 'Speaking & Shadowing',
-        icon: Mic,
-      },
-      {
-        id: 'speed-reading',
-        label: 'Đọc nhanh (Speed Lab)',
-        icon: Zap,
+        id: 'assignments',
+        label: 'Giao bài & Kho đề',
+        icon: Link2,
       },
       {
         id: 'reading',
@@ -102,18 +99,22 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
     ],
   },
   {
-    title: 'PHÂN TÍCH & CHẨN ĐOÁN',
+    title: 'PHÒNG LUYỆN KỸ NĂNG',
     items: [
       {
-        id: 'error-bank',
-        label: 'Kho Câu yếu',
-        icon: FolderKanban,
-        badgeKey: 'pendingErrorTagReviewCount',
+        id: 'writing',
+        label: 'IELTS Writing Studio',
+        icon: PenTool,
       },
       {
-        id: 'analytics',
-        label: 'Phân tích & Lộ trình',
-        icon: BarChart3,
+        id: 'speaking',
+        label: 'Speaking & Shadowing',
+        icon: Mic,
+      },
+      {
+        id: 'speed-reading',
+        label: 'Đọc nhanh (Speed Lab)',
+        icon: Zap,
       },
     ],
   },
@@ -147,13 +148,6 @@ interface TeacherSidebarProps {
   onSignOut: () => void;
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'GV';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
 export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   teacher,
   activeTab,
@@ -169,9 +163,9 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   badgeTooltips,
   isLiveSupabase,
   onOpenSupabaseSettings,
-  onExportJson,
-  onImportJsonClick,
-  onOpenResetDemo,
+  onExportJson: _onExportJson,
+  onImportJsonClick: _onImportJsonClick,
+  onOpenResetDemo: _onOpenResetDemo,
   onSignOut,
 }) => {
   const [brandName, setBrandName] = useState<string>(() => {
@@ -183,29 +177,6 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   });
   const [editingBrand, setEditingBrand] = useState(false);
   const [brandDraft, setBrandDraft] = useState(brandName);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const accountWrapRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!accountMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (
-        accountWrapRef.current &&
-        !accountWrapRef.current.contains(e.target as Node)
-      ) {
-        setAccountMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAccountMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [accountMenuOpen]);
 
   const commitBrandName = () => {
     const clean = brandDraft.trim() || DEFAULT_BRAND_NAME;
@@ -346,180 +317,61 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
 
   const railFooterSlot = (
     <div
-      ref={accountWrapRef}
-      className={`relative px-2.5 pt-2.5 pb-4 border-t shrink-0 ${
+      className={`px-2.5 pt-2.5 pb-3 border-t shrink-0 ${
         isLightRail
           ? 'border-[var(--ux-line)] bg-[var(--ux-surface-2)]/70'
           : 'border-white/10 bg-black/15'
       }`}
     >
-      {accountMenuOpen ? (
-        <div
-          className={`absolute bottom-full mb-2 z-50 w-60 bg-[var(--ux-card)] border border-[var(--ux-border)] rounded-xl shadow-xl p-1.5 text-xs ${
-            collapsed ? 'left-2' : 'left-2.5 right-2.5'
-          }`}
-        >
-          <div className="px-2.5 py-2 border-b border-[var(--ux-border)] mb-1">
-            <div className="font-semibold text-[var(--ux-ink)] truncate">
-              {teacher.name}
-            </div>
-            <div className="text-[11px] text-[var(--ux-muted)] truncate">
-              {teacher.email}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setAccountMenuOpen(false);
-              onOpenSupabaseSettings();
-            }}
-            className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Database className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-              <span>Cấu hình Supabase Live</span>
-            </span>
+      <div
+        className={`flex items-center ${
+          collapsed ? 'justify-center' : 'justify-between gap-2 px-1.5'
+        }`}
+      >
+        {!collapsed ? (
+          <div className="min-w-0 flex items-center gap-1.5 text-[11px]">
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
+              className={`w-2 h-2 rounded-full shrink-0 ${
                 isLiveSupabase ? 'bg-emerald-500' : 'bg-amber-500'
               }`}
             />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setAccountMenuOpen(false);
-              onExportJson();
-            }}
-            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium"
-          >
-            <Download className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-            <span>Xuất sao lưu JSON</span>
-          </button>
-
-          {!isLiveSupabase ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountMenuOpen(false);
-                  onImportJsonClick();
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium"
-              >
-                <Upload className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-                <span>Nhập dữ liệu JSON</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountMenuOpen(false);
-                  onOpenResetDemo();
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-                <span>Khôi phục dữ liệu mẫu</span>
-              </button>
-            </>
-          ) : null}
-
-          <div className="px-2.5 py-1.5 mt-1 border-t border-[var(--ux-border)] text-[11px] text-[var(--ux-muted)] flex items-center justify-between">
-            <span>Phiên bản hệ thống</span>
-            <span className="font-mono font-medium">v{__APP_VERSION__}</span>
-          </div>
-
-          {onToggleSidebarTheme ? (
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMenuOpen(false);
-                onToggleSidebarTheme();
-              }}
-              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 mt-0.5 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium"
-            >
-              <span>
-                {sidebarTheme === 'light'
-                  ? 'Đổi Sidebar nền Tối (#040)'
-                  : 'Đổi Sidebar nền Sáng (#417)'}
-              </span>
-            </button>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => {
-              setAccountMenuOpen(false);
-              onSignOut();
-            }}
-            className="w-full flex items-center gap-2 px-2.5 py-2 mt-0.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Đăng xuất</span>
-          </button>
-        </div>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={() => setAccountMenuOpen((v) => !v)}
-        title={
-          collapsed
-            ? `${teacher.name} (${isLiveSupabase ? 'Live' : 'Demo'})`
-            : 'Tùy chọn tài khoản & hệ thống'
-        }
-        className={`w-full flex items-center gap-2.5 rounded-xl p-1.5 transition-colors text-left ${
-          isLightRail ? 'hover:bg-[var(--ux-surface-3)]/70' : 'hover:bg-white/10'
-        } ${collapsed ? 'justify-center' : ''}`}
-      >
-        <div
-          className={`relative w-8 h-8 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0 ${
-            isLightRail
-              ? 'bg-[var(--ux-ink)] text-white'
-              : 'bg-white/15 text-white'
-          }`}
-        >
-          {getInitials(teacher.name)}
-          <span
-            className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ${
-              isLightRail ? 'ring-white' : 'ring-[#231d38]'
-            } ${isLiveSupabase ? 'bg-emerald-400' : 'bg-amber-400'}`}
-          />
-        </div>
-
-        {!collapsed ? (
-          <>
-            <div className="min-w-0 flex-1">
-              <div
-                className={`text-xs font-semibold truncate ${
-                  isLightRail ? 'text-[var(--ux-ink)]' : 'text-white'
-                }`}
-              >
-                {teacher.name}
-              </div>
-              <div
-                className={`text-[11px] flex items-center gap-1.5 ${
-                  isLightRail ? 'text-[var(--ux-ink-2)]' : 'text-white/65'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isLiveSupabase ? 'bg-emerald-500' : 'bg-amber-500'
-                  }`}
-                />
-                <span>{isLiveSupabase ? 'Live' : 'Demo Sandbox'}</span>
-              </div>
-            </div>
-            <ChevronUp
-              className={`w-3.5 h-3.5 shrink-0 ${
-                isLightRail ? 'text-[var(--ux-ink-2)]' : 'text-white/55'
+            <span
+              className={`truncate font-semibold ${
+                isLightRail ? 'text-[var(--ux-ink-2)]' : 'text-white/80'
               }`}
-            />
-          </>
+            >
+              {isLiveSupabase ? 'Supabase Live' : 'Demo Sandbox'} · v{__APP_VERSION__}
+            </span>
+          </div>
         ) : null}
-      </button>
+        {onToggleSidebarTheme ? (
+          <button
+            type="button"
+            onClick={onToggleSidebarTheme}
+            title={
+              sidebarTheme === 'light'
+                ? 'Chuyển Sidebar nền Tối'
+                : 'Chuyển Sidebar nền Sáng'
+            }
+            aria-label={
+              sidebarTheme === 'light'
+                ? 'Chuyển Sidebar nền Tối'
+                : 'Chuyển Sidebar nền Sáng'
+            }
+            className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg transition-colors ${
+              isLightRail
+                ? 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-surface-3)]/80'
+                : 'text-white/75 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            {sidebarTheme === 'light' ? (
+              <Moon className="w-4 h-4" />
+            ) : (
+              <Sun className="w-4 h-4" />
+            )}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 

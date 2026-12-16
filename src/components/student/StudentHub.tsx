@@ -56,6 +56,12 @@ import { errorRedoService } from '../../services/modules/errorRedoService';
 import { videoWorksheetService } from '../../services/modules/videoWorksheetService';
 import type { StudentVideoWorksheetSummary, VideoWorksheetSubmission } from '../../types/videoWorksheet';
 import { clearVideoWorksheetDrafts } from '../../utils/studentVideoWorksheetDraft';
+import {
+  parseCurrentRoute,
+  parseStudentHubUrlState,
+  syncStudentHubUrlState,
+  type StudentFocusedRoomKind,
+} from '../../utils/routing';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
   extractRealReadingFeedbackQuote,
@@ -407,7 +413,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [hubData, setHubData] = useState<StudentHubPayload | null>(null);
 
   const [activeTab, setActiveTab] = useState<StudentHubTabId>(
-    bookId ? 'reading' : 'assignments'
+    () => parseStudentHubUrlState().tab ?? (bookId ? 'reading' : 'assignments')
   );
   const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -480,6 +486,60 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [activeErrorRedo, setActiveErrorRedo] = useState<ErrorRedoTaskRecord | null>(
     null
   );
+
+  // Sync StudentHub URL (?tab, ?room, ?bookId) and handle mobile edge-swipe Back safely
+  const activeFocusedRoomKind: StudentFocusedRoomKind | null = videoAssignmentId
+    ? 'video'
+    : activeErrorRedo
+      ? 'error_redo'
+      : activeListeningRedo
+        ? 'listening_redo'
+        : activeSelfPractice
+          ? 'practice'
+          : null;
+  const studentUrlPrevRef = useRef<{
+    tab: StudentHubTabId;
+    room: StudentFocusedRoomKind | null;
+  }>({ tab: activeTab, room: null });
+
+  useEffect(() => {
+    if (!hubData) return;
+    const prev = studentUrlPrevRef.current;
+    const enteringRoom = prev.room === null && activeFocusedRoomKind !== null;
+    const switchingTab = prev.tab !== activeTab && activeFocusedRoomKind === null;
+    const mode: 'push' | 'replace' = enteringRoom || switchingTab ? 'push' : 'replace';
+    studentUrlPrevRef.current = { tab: activeTab, room: activeFocusedRoomKind };
+    syncStudentHubUrlState(
+      {
+        tab: activeTab,
+        room: activeFocusedRoomKind,
+        bookId: activeTab === 'reading' ? readingFocusBookId : null,
+      },
+      mode
+    );
+  }, [hubData, activeTab, activeFocusedRoomKind, readingFocusBookId]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (parseCurrentRoute().portal !== 'student_hub') return;
+      const next = parseStudentHubUrlState();
+      if (!next.room) {
+        setOpenVideoWorksheet(null);
+        setActiveErrorRedo(null);
+        setActiveListeningRedo(null);
+        setActiveSelfPractice(null);
+      }
+      if (next.tab) {
+        studentUrlPrevRef.current = { tab: next.tab, room: next.room };
+        setActiveTab(next.tab);
+      }
+      if (next.tab === 'reading') {
+        setReadingFocusBookId(next.bookId);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [progressResult, setProgressResult] = useState<ProgressCalculationResult | null>(null);
   const [dailyGuidedOpen, setDailyGuidedOpen] = useState(false);
   const [dailyGuidedMode, setDailyGuidedMode] = useState<'run' | 'summary'>('run');

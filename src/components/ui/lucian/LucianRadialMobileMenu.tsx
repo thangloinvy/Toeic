@@ -70,7 +70,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
             style={{ background: 'var(--ux-grad)' }}
             className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-extrabold text-white"
           >
-            EC
+            FC
           </span>
           <span className="text-base font-extrabold tracking-tight">
             {brandTitle}
@@ -86,7 +86,10 @@ export function LucianRadialMobileMenu<T extends string = string>({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6 clean-scroll">
+      <nav
+        aria-label="Điều hướng Cổng Giáo viên"
+        className="flex-1 overflow-y-auto px-5 py-5 space-y-6 clean-scroll"
+      >
         {groups.map((grp, grpIdx) => (
           <div key={grp.title} className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-white/50 px-1">
@@ -101,6 +104,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => {
                       onSelect(item.id);
                       onClose();
@@ -143,7 +147,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
             </div>
           </div>
         ))}
-      </div>
+      </nav>
 
       {footerSlot ? (
         <div className="px-5 py-4 border-t border-white/10 shrink-0 bg-black/20">

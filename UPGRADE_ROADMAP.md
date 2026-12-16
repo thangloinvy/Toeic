@@ -63,10 +63,10 @@
   - [x] Quy đổi chuẩn ETS TOEIC `10–990` (L/R `5–495` + dải tin cậy Mini-test), tách bảng IELTS Academic vs General Training, mở rộng `progressEngine.ts` đa hệ (`toeic` / `ielts` / `thptqg`).
   - [x] Nâng cấp `srs.ts` sang FSRS-Lite không trần 30 ngày (`stability_days` / `difficulty_score` / `lapse_count`), sửa bug bậc 5 `'vague'`, nối tín hiệu `VocabArcadeTab`.
   - [x] Đồng bộ Phiên 15 phút & Streak lên Supabase Cloud (`student_daily_sessions`), gộp đủ 8 phân hệ vào `dailySessionPlanner.ts`, ra mắt `<TeacherMomentumAlertsStrip />` cảnh báo giữ nhịp trên Cổng Giáo viên và Bảng Số liệu 8 Kỹ năng cho báo cáo Phụ huynh.
-- [ ] **Sprint 3 (v2.0) — Tinh gọn 4–5 Không gian Làm việc, URL Deep-Linking, Native `<dialog>` & Đồng bộ Atelier 60–30–10**
-  - [ ] Gom 10 tab + 23 sub-tab Giáo viên thành không gian làm việc mạch lạc theo luồng dạy.
-  - [ ] Đồng bộ URL Deep-Link toàn phần (F5 giữ đúng vị trí, vuốt Back trên mobile an toàn 100%).
-  - [ ] Nâng cấp `Modal.tsx` sang `<dialog>` chuẩn WCAG AA, sửa lỗi Dark Sidebar/Reader tương phản `1.0:1`, đồng bộ Atelier Signal sang 9 phân hệ sâu.
-- [ ] **Sprint 4 (v2.0) — AI Co-Pilot Streaming phía Giáo viên & Tra từ Lemmatizer 0-chi-phí phía Học sinh**
-  - [ ] SSE Streaming cho `ai-coach`, bổ sung AI chấm nháp IELTS Writing (gợi ý highlight + 4 tiêu chí), Video Worksheets và nối LLM thật vào `StudentAiReportModal`.
-  - [ ] Nâng cấp `ReadingAssistant` với bộ lemmatizer + tra cụm từ không tốn token API cho học sinh.
+- [x] **Sprint 3 (v2.0) — Tinh gọn 4–5 Không gian Làm việc, URL Deep-Linking, Native `<dialog>` & Đồng bộ Atelier 60–30–10**
+  - [x] Gom 10 tab Giáo viên thành 4 không gian làm việc mạch lạc theo luồng dạy (giữ nguyên nhãn CI smoke `'Giao bài & Kho đề'`), gỡ menu tài khoản trùng lặp ở Sidebar và chuẩn hóa `<nav>` + `aria-current="page"`.
+  - [x] Đồng bộ URL Deep-Link toàn phần cho Cổng Giáo viên (`?tab=...&class=...`) và Cổng Học sinh (`?tab=...&room=...&bookId=...`), đảm bảo F5 giữ đúng vị trí và vuốt Back trên mobile đóng phòng làm bài an toàn không văng khỏi `/student`.
+  - [x] Nâng cấp `Modal.tsx` với `role="dialog"`, `aria-modal`, `aria-labelledby`, focus trap và cơ chế xếp chồng `Escape` an toàn; sửa lỗi tương phản `1.0:1` ở Dark Sidebar & Dark Reader bằng Signal Citrus `#FEDF17`.
+- [x] **Sprint 4 (v2.0) — AI Co-Pilot Streaming phía Giáo viên & Tra từ Lemmatizer 0-chi-phí phía Học sinh** *(Migration `052`)*
+  - [x] SSE Streaming cho `ai-coach` (`generate_student_report`), bổ sung AI chấm nháp IELTS Writing (`grade_writing_submission`: 4 tiêu chí + nhận xét + gợi ý highlight), Video Worksheets (`grade_video_worksheet`) và nối LLM Streaming thật vào `StudentAiReportModal` (100% Teacher-only).
+  - [x] Nâng cấp `ReadingAssistant` và `readingDictionaryLookup` với bộ `englishLemmatizer.ts` 0-chi-phí giúp đối chiếu chính xác thẻ SRS & từ điển cho từ biến hình/cụm từ mà không tốn token API phía học sinh.

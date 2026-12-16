@@ -486,6 +486,12 @@
 .atelier-shell .lucian-rail-hl, .atelier-shell .lucian-mhdr-bar span {
   transition: transform var(--atelier-fast) var(--atelier-ease);
 }
+.lucian-rail, .lucian-radial-overlay {
+  --atelier-focus: var(--atelier-citrus);
+}
+.atelier-shell .lucian-rail-hl::before {
+  background: var(--atelier-citrus);
+}
 .atelier-shell .lucian-account-popover {
   animation: atelier-arrive var(--atelier-enter) var(--atelier-reveal) both;
 }

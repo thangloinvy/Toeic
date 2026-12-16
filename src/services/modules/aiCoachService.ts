@@ -8,7 +8,10 @@ import {
   buildDemoAiExtractReadingActivities,
   buildDemoAiMatchReadingAudio,
   buildDemoAiReadingDraft,
+  buildDemoAiStudentReportSynthesis,
   buildDemoAiTwinQuestions,
+  buildDemoAiVideoWorksheetDraft,
+  buildDemoAiWritingDraft,
   compactAudioContextIdsForAiRequest,
   compactSectionIdsForAiRequest,
   restoreAudioContextIdsFromAiResponse,
@@ -17,7 +20,10 @@ import {
   sanitizeAiExtractReadingActivitiesResponse,
   sanitizeAiMatchReadingAudioResponse,
   sanitizeAiReadingGradingResponse,
+  sanitizeAiStudentReportSynthesisResponse,
   sanitizeAiTwinQuestionsResponse,
+  sanitizeAiVideoWorksheetGradingResponse,
+  sanitizeAiWritingGradingResponse,
   stripBase64ImagesForAiPrompt,
   type AiClassifyReadingStructureRequest,
   type AiClassifyReadingStructureResponse,
@@ -30,8 +36,14 @@ import {
   type AiMatchReadingAudioResponse,
   type AiReadingGradingDraftResponse,
   type AiReadingGradingRequest,
+  type AiStudentReportSynthesisRequest,
+  type AiStudentReportSynthesisResponse,
   type AiTwinQuestionsRequest,
   type AiTwinQuestionsResponse,
+  type AiVideoWorksheetGradingDraftResponse,
+  type AiVideoWorksheetGradingRequest,
+  type AiWritingGradingDraftResponse,
+  type AiWritingGradingRequest,
 } from '../../utils/aiCoachHelpers';
 
 export interface AiCoachResponseEnvelope<T> {
@@ -50,6 +62,9 @@ async function invokeAiCoachEdgeFunction<T>(
   action:
     | 'grade_reading_submission'
     | 'generate_twin_questions'
+    | 'grade_writing_submission'
+    | 'grade_video_worksheet'
+    | 'generate_student_report'
     | 'extract_reading_activities'
     | 'classify_reading_structure'
     | 'match_reading_audio_tracks',
@@ -126,7 +141,7 @@ async function invokeAiCoachEdgeFunction<T>(
 
   const meta: AiCoachMeta = {
     provider: parsed.meta?.provider ?? 'gemini',
-    model: parsed.meta?.model ?? 'gemini-3.5-flash-lite',
+    model: parsed.meta?.model ?? 'gemini-2.5-flash',
     latency_ms: Number(parsed.meta?.latency_ms ?? 0),
     usage: {
       prompt_tokens: Number(parsed.meta?.usage?.prompt_tokens ?? 0),
@@ -373,7 +388,7 @@ export const aiCoachService = {
       data: { matches: allMatches },
       meta: latestMeta ?? {
         provider: 'gemini',
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-2.5-flash',
         latency_ms: 0,
         usage: {
           prompt_tokens: 0,
@@ -381,6 +396,245 @@ export const aiCoachService = {
           total_tokens: 0,
           today_used: 0,
           daily_limit: 100,
+        },
+      },
+    };
+  },
+
+  async gradeWritingSubmissionDraft(
+    request: AiWritingGradingRequest
+  ): Promise<AiCoachResponseEnvelope<AiWritingGradingDraftResponse>> {
+    if (!isLiveSupabaseMode()) {
+      return {
+        data: buildDemoAiWritingDraft(request),
+        meta: {
+          provider: 'demo',
+          model: 'demo-adapter',
+          latency_ms: 140,
+          usage: {
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: 0,
+            today_used: 1,
+            daily_limit: 100,
+          },
+        },
+      };
+    }
+
+    const { raw, meta } =
+      await invokeAiCoachEdgeFunction<AiWritingGradingDraftResponse>(
+        'grade_writing_submission',
+        request
+      );
+    return {
+      data: sanitizeAiWritingGradingResponse(raw, request.availableTagCodes),
+      meta,
+    };
+  },
+
+  async gradeVideoWorksheetDraft(
+    request: AiVideoWorksheetGradingRequest
+  ): Promise<AiCoachResponseEnvelope<AiVideoWorksheetGradingDraftResponse>> {
+    if (!isLiveSupabaseMode()) {
+      return {
+        data: buildDemoAiVideoWorksheetDraft(request),
+        meta: {
+          provider: 'demo',
+          model: 'demo-adapter',
+          latency_ms: 120,
+          usage: {
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: 0,
+            today_used: 1,
+            daily_limit: 100,
+          },
+        },
+      };
+    }
+
+    const validIndexes = new Set(request.items.map((it) => it.index));
+    const { raw, meta } =
+      await invokeAiCoachEdgeFunction<AiVideoWorksheetGradingDraftResponse>(
+        'grade_video_worksheet',
+        request
+      );
+    return {
+      data: sanitizeAiVideoWorksheetGradingResponse(raw, validIndexes),
+      meta,
+    };
+  },
+
+  async synthesizeStudentProgressReport(
+    request: AiStudentReportSynthesisRequest,
+    options?: { onDelta?: (delta: string, fullSoFar: string) => void }
+  ): Promise<AiCoachResponseEnvelope<AiStudentReportSynthesisResponse>> {
+    if (!isLiveSupabaseMode()) {
+      const demo = buildDemoAiStudentReportSynthesis(request);
+      if (options?.onDelta) {
+        const chunks = demo.coaching_markdown.match(/[\s\S]{1,48}/g) ?? [demo.coaching_markdown];
+        let acc = '';
+        for (const ch of chunks) {
+          acc += ch;
+          options.onDelta(ch, acc);
+        }
+      }
+      return {
+        data: demo,
+        meta: {
+          provider: 'demo',
+          model: 'demo-adapter',
+          latency_ms: 150,
+          usage: {
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: 0,
+            today_used: 1,
+            daily_limit: 100,
+          },
+        },
+      };
+    }
+
+    const sb = getSupabaseClient();
+    const cfg = getSupabaseConfig();
+    if (!sb || !cfg.url || !cfg.anonKey) {
+      throw new Error('Chưa cấu hình kết nối Supabase cho AI Co-Pilot.');
+    }
+    const { data: sessionData, error: sessionErr } = await sb.auth.getSession();
+    const accessToken = sessionData?.session?.access_token?.trim();
+    if (sessionErr || !accessToken) {
+      throw new Error(
+        'Chỉ tài khoản Giáo viên đã đăng nhập Supabase Auth mới được gọi AI Co-Pilot.'
+      );
+    }
+
+    const useStream = Boolean(options?.onDelta);
+    const res = await fetch(`${cfg.url}/functions/v1/ai-coach`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: cfg.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        action: 'generate_student_report',
+        payload: request,
+        stream: useStream,
+      }),
+      signal: AbortSignal.timeout(55_000),
+    });
+
+    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (!res.ok) {
+      const parsedErr = (await res.json().catch(() => null)) as { message?: string } | null;
+      throw new Error(
+        parsedErr?.message?.trim() || `AI Co-Pilot gặp lỗi (HTTP ${res.status}).`
+      );
+    }
+
+    if (useStream && contentType.includes('text/event-stream') && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let fullText = '';
+      let finalMeta: AiCoachMeta = {
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        latency_ms: 0,
+        usage: {
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          total_tokens: 0,
+          today_used: 1,
+          daily_limit: 100,
+        },
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === '[DONE]') continue;
+          try {
+            const evt = JSON.parse(jsonStr) as {
+              delta?: string;
+              done?: boolean;
+              coaching_markdown?: string;
+              error?: string;
+              meta?: Partial<AiCoachMeta>;
+            };
+            if (evt.error) {
+              throw new Error(evt.error);
+            }
+            if (typeof evt.delta === 'string' && evt.delta.length > 0) {
+              fullText += evt.delta;
+              options?.onDelta?.(evt.delta, fullText);
+            }
+            if (evt.done) {
+              if (evt.coaching_markdown && !fullText) {
+                fullText = evt.coaching_markdown;
+                options?.onDelta?.(fullText, fullText);
+              }
+              if (evt.meta) {
+                finalMeta = {
+                  provider: evt.meta.provider ?? finalMeta.provider,
+                  model: evt.meta.model ?? finalMeta.model,
+                  latency_ms: Number(evt.meta.latency_ms ?? 0),
+                  usage: {
+                    prompt_tokens: Number(evt.meta.usage?.prompt_tokens ?? 0),
+                    completion_tokens: Number(evt.meta.usage?.completion_tokens ?? 0),
+                    total_tokens: Number(evt.meta.usage?.total_tokens ?? 0),
+                    today_used: Number(evt.meta.usage?.today_used ?? 1),
+                    daily_limit: Number(evt.meta.usage?.daily_limit ?? 100),
+                  },
+                };
+              }
+            }
+          } catch (e) {
+            if (e instanceof Error && !/JSON/i.test(e.message)) throw e;
+          }
+        }
+      }
+
+      return {
+        data: sanitizeAiStudentReportSynthesisResponse(fullText),
+        meta: finalMeta,
+      };
+    }
+
+    const parsed = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      message?: string;
+      data?: unknown;
+      meta?: Partial<AiCoachMeta>;
+    } | null;
+    if (!parsed?.ok) {
+      throw new Error(parsed?.message || 'AI Co-Pilot không thể tổng hợp báo cáo.');
+    }
+    const sanitized = sanitizeAiStudentReportSynthesisResponse(parsed.data);
+    if (options?.onDelta && sanitized.coaching_markdown) {
+      options.onDelta(sanitized.coaching_markdown, sanitized.coaching_markdown);
+    }
+    return {
+      data: sanitized,
+      meta: {
+        provider: parsed.meta?.provider ?? 'gemini',
+        model: parsed.meta?.model ?? 'gemini-2.5-flash',
+        latency_ms: Number(parsed.meta?.latency_ms ?? 0),
+        usage: {
+          prompt_tokens: Number(parsed.meta?.usage?.prompt_tokens ?? 0),
+          completion_tokens: Number(parsed.meta?.usage?.completion_tokens ?? 0),
+          total_tokens: Number(parsed.meta?.usage?.total_tokens ?? 0),
+          today_used: Number(parsed.meta?.usage?.today_used ?? 1),
+          daily_limit: Number(parsed.meta?.usage?.daily_limit ?? 100),
         },
       },
     };

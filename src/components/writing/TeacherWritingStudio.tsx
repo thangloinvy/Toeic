@@ -54,6 +54,7 @@ import {
 } from '../../services/modules/writingService';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import { structureClinicService } from '../../services/modules/structureClinicService';
+import { aiCoachService } from '../../services/modules/aiCoachService';
 import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import {
   BASE64_IMAGE_BLOCK_MESSAGE,
@@ -277,6 +278,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   const [sampleUpgradeText, setSampleUpgradeText] = useState('');
   const [teacherFinalComment, setTeacherFinalComment] = useState('');
   const [savingGrade, setSavingGrade] = useState(false);
+  const [aiGradingWriting, setAiGradingWriting] = useState(false);
   const [showDiffComparison, setShowDiffComparison] = useState(true);
   const [handDrawnInkMode, setHandDrawnInkMode] = useState(false);
 
@@ -620,6 +622,93 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
     () => computeErrorSummaryCounts(draftAnnotations),
     [draftAnnotations]
   );
+
+  const handleAiDraftGradeWriting = async () => {
+    if (!activeSub || !activeTask || aiGradingWriting) return;
+    if (!activeSub.draft1_text.trim()) {
+      onNotify('Bài làm chưa có nội dung để AI gợi ý chấm nháp.', 'info');
+      return;
+    }
+    setAiGradingWriting(true);
+    try {
+      const res = await aiCoachService.gradeWritingSubmissionDraft({
+        taskTitle: activeTask.title,
+        taskType: activeTask.task_type,
+        track: activeTask.track,
+        promptText: activeTask.prompt_text,
+        rubricText: activeTask.rubric_notes ?? undefined,
+        minWords: activeTask.min_words ?? 250,
+        studentName: activeStudent?.name ?? 'Học sinh',
+        draftText: activeSub.draft1_text,
+        availableTagCodes: activeTags.map((t) => t.code),
+      });
+      const draft = res.data;
+      setCriteriaScores((prev) => ({
+        ...prev,
+        ...draft.criteria_scores,
+      }));
+      setManualOverallOverride(false);
+      if (draft.overall_feedback) {
+        setTeacherOverallFeedback(draft.overall_feedback);
+      }
+      if (draft.sample_upgrade_text) {
+        setSampleUpgradeText(draft.sample_upgrade_text);
+      }
+
+      if (draft.suggested_annotations.length > 0) {
+        const paragraphs = activeSub.draft1_text.split('\n');
+        const mapped: WritingAnnotation[] = [];
+        for (let i = 0; i < draft.suggested_annotations.length; i++) {
+          const sug = draft.suggested_annotations[i];
+          const needle = sug.quote.trim();
+          if (!needle) continue;
+          let foundPIdx = -1;
+          let startOffset = -1;
+          for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+            const idx = paragraphs[pIdx].toLowerCase().indexOf(needle.toLowerCase());
+            if (idx >= 0) {
+              foundPIdx = pIdx;
+              startOffset = idx;
+              break;
+            }
+          }
+          if (foundPIdx < 0 || startOffset < 0) continue;
+          const endOffset = startOffset + needle.length;
+          const overlaps = [...draftAnnotations, ...mapped].some(
+            (existing) =>
+              existing.paragraph_idx === foundPIdx &&
+              Math.max(existing.start_offset, startOffset) < Math.min(existing.end_offset, endOffset)
+          );
+          if (overlaps) continue;
+          mapped.push({
+            id: `ai-ann-${Date.now()}-${i}`,
+            paragraph_idx: foundPIdx,
+            start_offset: startOffset,
+            end_offset: endOffset,
+            selected_text: paragraphs[foundPIdx].slice(startOffset, endOffset),
+            tag_code: sug.tag_code,
+            comment: sug.comment,
+            better_suggestion: sug.better_suggestion,
+            must_fix: sug.must_fix,
+          });
+        }
+        if (mapped.length > 0) {
+          setDraftAnnotations((prev) => [...prev, ...mapped]);
+        }
+      }
+      onNotify(
+        `AI đã điền nháp 4 tiêu chí & nhận xét (${res.meta.model}). Thầy/cô rà soát trước khi lưu!`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không gọi được AI gợi ý chấm nháp Writing.',
+        'error'
+      );
+    } finally {
+      setAiGradingWriting(false);
+    }
+  };
 
   const handleParagraphMouseUp = (
     pIdx: number,
@@ -1556,9 +1645,20 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
 
                 {/* 4 IELTS Criteria + Final Verdict */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Chấm điểm 4 tiêu chí IELTS (bước 0.5) & Quyết định
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Chấm điểm 4 tiêu chí IELTS (bước 0.5) &amp; Quyết định
+                    </h3>
+                    <button
+                      type="button"
+                      disabled={aiGradingWriting || savingGrade}
+                      onClick={() => void handleAiDraftGradeWriting()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold disabled:opacity-50 transition-colors"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{aiGradingWriting ? 'AI đang chấm nháp...' : 'AI Gợi ý chấm nháp'}</span>
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     {(

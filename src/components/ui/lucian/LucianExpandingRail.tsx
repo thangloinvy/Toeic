@@ -71,8 +71,9 @@ export function LucianExpandingRail<T extends string = string>({
     >
       {headerSlot}
 
-      <div
+      <nav
         ref={navContainerRef}
+        aria-label="Điều hướng Cổng Giáo viên"
         className="relative flex-1 overflow-y-auto px-2.5 py-4 space-y-5 clean-scroll"
       >
         {/* Sliding highlight bar */}
@@ -112,6 +113,7 @@ export function LucianExpandingRail<T extends string = string>({
                       else itemRefs.current.delete(item.id);
                     }}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => onSelect(item.id)}
                     title={item.tooltip || (collapsed ? item.label : undefined)}
                     className={`relative z-10 group w-full h-[46px] flex items-center rounded-[15px] text-sm font-semibold transition-colors ${
@@ -174,7 +176,7 @@ export function LucianExpandingRail<T extends string = string>({
             </div>
           </div>
         ))}
-      </div>
+      </nav>
 
       {footerSlot}
     </aside>

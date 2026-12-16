@@ -7,6 +7,7 @@ import {
 } from '../../types';
 import { writingService } from '../../services/modules/writingService';
 import { speakingService } from '../../services/modules/speakingService';
+import { aiCoachService } from '../../services/modules/aiCoachService';
 import {
   AiProgressReportResult,
   AiReportManualInput,
@@ -46,7 +47,10 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
 }) => {
   const [studentId, setStudentId] = useState('');
   const [manual, setManual] = useState<AiReportManualInput>(EMPTY_AI_REPORT_MANUAL);
-  const [tab, setTab] = useState<'md' | 'json'>('md');
+  const [tab, setTab] = useState<'md' | 'json' | 'ai'>('md');
+  const [aiDraftMarkdown, setAiDraftMarkdown] = useState('');
+  const [aiDraftMeta, setAiDraftMeta] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
   const [error, setError] = useState('');
   const [writingSubmissions, setWritingSubmissions] = useState<
     WritingSubmissionRecord[]
@@ -120,6 +124,52 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
     try {
       await navigator.clipboard.writeText(report.markdown);
       onNotify('Đã copy báo cáo Markdown — dán thẳng vào ChatGPT/Gemini!', 'success');
+    } catch {
+      onNotify('Không copy được, hãy chọn văn bản và copy thủ công.', 'error');
+    }
+  };
+
+  const generateAiReportInline = async () => {
+    if (!report || aiGenerating) return;
+    setAiGenerating(true);
+    setAiDraftMarkdown('');
+    setAiDraftMeta('');
+    setTab('ai');
+    setError('');
+    const studentName =
+      workspace.students.find((s) => s.id === effectiveStudentId)?.name ?? 'Học sinh';
+    try {
+      const res = await aiCoachService.synthesizeStudentProgressReport(
+        {
+          studentName,
+          reportMarkdown: report.markdown,
+          focusInstruction: manual.nextSessionRequests?.trim() || undefined,
+        },
+        {
+          onDelta: (_delta, fullSoFar) => {
+            setAiDraftMarkdown(fullSoFar);
+          },
+        }
+      );
+      if (res.data.coaching_markdown) {
+        setAiDraftMarkdown(res.data.coaching_markdown);
+      }
+      setAiDraftMeta(`${res.meta.provider} · ${res.meta.model}`);
+      onNotify('AI Co-Pilot đã tổng hợp xong nhận xét & giáo án buổi tới!', 'success');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Không gọi được AI Co-Pilot tổng hợp báo cáo.'
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const copyAiSynthesis = async () => {
+    if (!aiDraftMarkdown.trim()) return;
+    try {
+      await navigator.clipboard.writeText(aiDraftMarkdown);
+      onNotify('Đã copy nhận xét AI Co-Pilot!', 'success');
     } catch {
       onNotify('Không copy được, hãy chọn văn bản và copy thủ công.', 'error');
     }
@@ -206,6 +256,10 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
                   <button type="button" onClick={() => setTab('json')} className={`px-3 py-1 rounded-md font-medium ${tab === 'json' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600'}`}>
                     JSON đầy đủ
                   </button>
+                  <button type="button" onClick={() => setTab('ai')} className={`px-3 py-1 rounded-md font-medium ${tab === 'ai' ? 'bg-white shadow-xs text-indigo-700 font-bold' : 'text-slate-600'}`}>
+                    <Sparkles className="w-3.5 h-3.5 inline mr-1" />
+                    Nhận xét AI {aiGenerating ? '…' : ''}
+                  </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
                   <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 font-semibold text-indigo-800">
@@ -218,11 +272,51 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
                 </div>
               </div>
 
-              <pre className="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] leading-relaxed overflow-auto max-h-[52vh] whitespace-pre-wrap break-words">
-                {tab === 'md' ? report.markdown : jsonText}
-              </pre>
+              {tab === 'ai' ? (
+                <div className="p-4 rounded-xl bg-slate-950 text-slate-100 text-xs leading-relaxed overflow-auto max-h-[52vh] whitespace-pre-wrap break-words space-y-2">
+                  {aiDraftMeta ? (
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                      AI Co-Pilot · {aiDraftMeta}
+                    </div>
+                  ) : null}
+                  {aiDraftMarkdown ? (
+                    <div>{aiDraftMarkdown}</div>
+                  ) : aiGenerating ? (
+                    <div className="text-indigo-200 animate-pulse">
+                      Đang phân tích dữ liệu đa kỹ năng và viết nhận xét trực tiếp...
+                    </div>
+                  ) : (
+                    <div className="text-slate-400">
+                      Bấm nút &quot;Tạo nhận xét AI ngay trên web&quot; bên dưới để AI Co-Pilot đọc toàn bộ dữ liệu và tổng hợp nhận xét + giáo án buổi tới ngay tại đây.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <pre className="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] leading-relaxed overflow-auto max-h-[52vh] whitespace-pre-wrap break-words">
+                  {tab === 'md' ? report.markdown : jsonText}
+                </pre>
+              )}
 
               <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={aiGenerating}
+                  onClick={() => void generateAiReportInline()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-violet-600 rounded-lg hover:bg-violet-700 disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {aiGenerating ? 'AI đang viết...' : 'Tạo nhận xét AI ngay trên web'}
+                </button>
+                {aiDraftMarkdown.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => void copyAiSynthesis()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-violet-800 bg-violet-50 border border-violet-200 rounded-lg hover:bg-violet-100"
+                  >
+                    <ClipboardCopy className="w-3.5 h-3.5" />
+                    Copy Nhận xét AI
+                  </button>
+                ) : null}
                 <button type="button" onClick={() => void copyMarkdown()} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">
                   <ClipboardCopy className="w-3.5 h-3.5" />
                   Copy Markdown

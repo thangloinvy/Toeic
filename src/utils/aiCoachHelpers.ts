@@ -1786,3 +1786,298 @@ export function buildDemoAiMatchReadingAudio(
     }),
   };
 }
+
+// ============================================================================
+// TEACHER AI CO-PILOT v2: WRITING, VIDEO WORKSHEET & STREAMING STUDENT REPORT
+// ============================================================================
+
+export interface AiWritingGradingRequest {
+  taskTitle: string;
+  taskType: string;
+  track: string;
+  promptText: string;
+  rubricText?: string;
+  minWords: number;
+  studentName: string;
+  draftText: string;
+  availableTagCodes: string[];
+}
+
+export interface AiWritingSuggestedAnnotation {
+  quote: string;
+  tag_code: string;
+  comment: string;
+  better_suggestion: string;
+  must_fix: boolean;
+}
+
+export interface AiWritingGradingDraftResponse {
+  criteria_scores: {
+    task_achievement: number;
+    coherence_cohesion: number;
+    lexical_resource: number;
+    grammar_accuracy: number;
+    overall_band: number;
+    scale_10_score?: number;
+  };
+  overall_feedback: string;
+  sample_upgrade_text: string;
+  suggested_annotations: AiWritingSuggestedAnnotation[];
+}
+
+function clampIeltsHalfBand(raw: unknown, fallback = 6.0): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  const clamped = Math.max(0, Math.min(9, n));
+  return Math.round(clamped * 2) / 2;
+}
+
+export function sanitizeAiWritingGradingResponse(
+  raw: unknown,
+  availableTagCodes: readonly string[]
+): AiWritingGradingDraftResponse {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const scObj =
+    obj.criteria_scores && typeof obj.criteria_scores === 'object'
+      ? (obj.criteria_scores as Record<string, unknown>)
+      : {};
+
+  const ta = clampIeltsHalfBand(scObj.task_achievement, 6.0);
+  const cc = clampIeltsHalfBand(scObj.coherence_cohesion, 6.0);
+  const lr = clampIeltsHalfBand(scObj.lexical_resource, 6.0);
+  const ga = clampIeltsHalfBand(scObj.grammar_accuracy, 6.0);
+  const avg = Math.round(((ta + cc + lr + ga) / 4) * 2) / 2;
+  const overall = clampIeltsHalfBand(scObj.overall_band, avg);
+
+  const rawScale10 = Number(scObj.scale_10_score);
+  const scale10 =
+    Number.isFinite(rawScale10) && rawScale10 >= 0 && rawScale10 <= 10
+      ? Math.round(rawScale10 * 4) / 4
+      : undefined;
+
+  const validTags = new Set(
+    availableTagCodes.map((c) => c.trim().toUpperCase()).filter(Boolean)
+  );
+  const fallbackTag = availableTagCodes[0]?.trim().toUpperCase() || 'GRM';
+
+  const rawAnns = Array.isArray(obj.suggested_annotations) ? obj.suggested_annotations : [];
+  const suggested_annotations: AiWritingSuggestedAnnotation[] = [];
+  for (const item of rawAnns.slice(0, 10)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const quote = String(rec.quote ?? '').trim().slice(0, 260);
+    if (!quote) continue;
+    const rawTag = String(rec.tag_code ?? '').trim().toUpperCase();
+    const tag_code = validTags.size === 0 || validTags.has(rawTag) ? rawTag || fallbackTag : fallbackTag;
+    suggested_annotations.push({
+      quote,
+      tag_code,
+      comment: String(rec.comment ?? '').trim().slice(0, 420),
+      better_suggestion: String(rec.better_suggestion ?? '').trim().slice(0, 420),
+      must_fix: rec.must_fix !== false,
+    });
+  }
+
+  return {
+    criteria_scores: {
+      task_achievement: ta,
+      coherence_cohesion: cc,
+      lexical_resource: lr,
+      grammar_accuracy: ga,
+      overall_band: overall,
+      ...(scale10 !== undefined ? { scale_10_score: scale10 } : {}),
+    },
+    overall_feedback: String(obj.overall_feedback ?? '').trim().slice(0, 2000),
+    sample_upgrade_text: String(obj.sample_upgrade_text ?? '').trim().slice(0, 2000),
+    suggested_annotations,
+  };
+}
+
+export function buildDemoAiWritingDraft(
+  req: AiWritingGradingRequest
+): AiWritingGradingDraftResponse {
+  const words = req.draftText.trim().split(/\s+/).filter(Boolean).length;
+  const meetsLen = words >= Math.max(40, req.minWords * 0.8);
+  const ta = meetsLen ? 6.5 : 5.5;
+  const cc = 6.0;
+  const lr = 6.0;
+  const ga = 6.0;
+  const overall = Math.round(((ta + cc + lr + ga) / 4) * 2) / 2;
+  const firstSentence =
+    req.draftText
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .find((s) => s.length >= 18) ?? req.draftText.trim().slice(0, 120);
+
+  return {
+    criteria_scores: {
+      task_achievement: ta,
+      coherence_cohesion: cc,
+      lexical_resource: lr,
+      grammar_accuracy: ga,
+      overall_band: overall,
+      ...(req.track === 'thptqg' ? { scale_10_score: meetsLen ? 7.75 : 6.75 } : {}),
+    },
+    overall_feedback: `[Demo AI Draft] Bài viết của ${req.studentName} (${words} từ) trả lời đúng hướng đề "${req.taskTitle}". Giáo viên nên kiểm tra thêm mạch liên kết giữa các đoạn và nâng cấp từ vựng học thuật trước khi chốt điểm.`,
+    sample_upgrade_text:
+      'While convenience is a major driver of modern habits, long-term sustainability requires deliberate institutional policies alongside individual responsibility.',
+    suggested_annotations: firstSentence
+      ? [
+          {
+            quote: firstSentence.slice(0, 140),
+            tag_code: req.availableTagCodes[0] || 'LEX',
+            comment: 'Câu mở đầu rõ ý nhưng có thể nâng cấp cấu trúc học thuật hơn (Demo AI gợi ý).',
+            better_suggestion: 'Diễn đạt lại bằng mệnh đề nhượng bộ (While / Although...) để tăng điểm GRA & LR.',
+            must_fix: true,
+          },
+        ]
+      : [],
+  };
+}
+
+export interface AiVideoWorksheetGradingItemInput {
+  index: number;
+  question: string;
+  studentAnswer: string;
+  referenceAnswer?: string;
+}
+
+export interface AiVideoWorksheetGradingRequest {
+  worksheetTitle: string;
+  teacherGuidance?: string;
+  studentName: string;
+  items: AiVideoWorksheetGradingItemInput[];
+}
+
+export interface AiVideoWorksheetGradingItemResult {
+  index: number;
+  status: 'correct' | 'partial' | 'incorrect';
+  note: string;
+}
+
+export interface AiVideoWorksheetGradingDraftResponse {
+  overall_feedback: string;
+  items: AiVideoWorksheetGradingItemResult[];
+}
+
+export function sanitizeAiVideoWorksheetGradingResponse(
+  raw: unknown,
+  validIndexes: ReadonlySet<number>
+): AiVideoWorksheetGradingDraftResponse {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const seen = new Set<number>();
+  const items: AiVideoWorksheetGradingItemResult[] = [];
+
+  for (const entry of rawItems) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const idx = Math.round(Number(rec.index));
+    if (!Number.isFinite(idx) || !validIndexes.has(idx) || seen.has(idx)) continue;
+    seen.add(idx);
+    const rawStatus = String(rec.status ?? '').trim().toLowerCase();
+    const status: 'correct' | 'partial' | 'incorrect' =
+      rawStatus === 'correct' || rawStatus === 'partial' || rawStatus === 'incorrect'
+        ? rawStatus
+        : 'partial';
+    items.push({
+      index: idx,
+      status,
+      note: String(rec.note ?? '').trim().slice(0, 480),
+    });
+  }
+
+  return {
+    overall_feedback: String(obj.overall_feedback ?? '').trim().slice(0, 1500),
+    items,
+  };
+}
+
+export function buildDemoAiVideoWorksheetDraft(
+  req: AiVideoWorksheetGradingRequest
+): AiVideoWorksheetGradingDraftResponse {
+  return {
+    overall_feedback: `[Demo AI Draft] ${req.studentName} đã hoàn thành ${req.items.length} câu tự luận cho phiếu "${req.worksheetTitle}". Thầy/cô vui lòng rà soát lại các câu đánh dấu Một phần/Chưa đạt trước khi xác nhận.`,
+    items: req.items.map((it) => {
+      const ansLen = it.studentAnswer.trim().length;
+      const status: 'correct' | 'partial' | 'incorrect' =
+        ansLen >= 25 ? 'correct' : ansLen >= 8 ? 'partial' : 'incorrect';
+      return {
+        index: it.index,
+        status,
+        note:
+          status === 'correct'
+            ? 'Ý trả lời khá đầy đủ, đúng trọng tâm câu hỏi.'
+            : status === 'partial'
+              ? 'Có ý đúng nhưng cần bổ sung chi tiết từ video/văn bản.'
+              : 'Câu trả lời quá ngắn hoặc bỏ trống, cần học viên bổ sung.',
+      };
+    }),
+  };
+}
+
+export interface AiStudentReportSynthesisRequest {
+  studentName: string;
+  reportMarkdown: string;
+  focusInstruction?: string;
+}
+
+export interface AiStudentReportSynthesisResponse {
+  coaching_markdown: string;
+  parent_summary: string;
+  next_session_plan: string[];
+}
+
+export function sanitizeAiStudentReportSynthesisResponse(
+  raw: unknown
+): AiStudentReportSynthesisResponse {
+  if (typeof raw === 'string') {
+    return {
+      coaching_markdown: raw.trim().slice(0, 12_000),
+      parent_summary: '',
+      next_session_plan: [],
+    };
+  }
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const plan = Array.isArray(obj.next_session_plan)
+    ? obj.next_session_plan
+        .map((x) => String(x ?? '').trim().slice(0, 260))
+        .filter(Boolean)
+        .slice(0, 10)
+    : [];
+  return {
+    coaching_markdown: String(obj.coaching_markdown ?? '').trim().slice(0, 12_000),
+    parent_summary: String(obj.parent_summary ?? '').trim().slice(0, 2000),
+    next_session_plan: plan,
+  };
+}
+
+export function buildDemoAiStudentReportSynthesis(
+  req: AiStudentReportSynthesisRequest
+): AiStudentReportSynthesisResponse {
+  const coaching_markdown = [
+    `## Nhận xét tổng hợp & Giáo án 1-1 cho ${req.studentName} (Demo AI)`,
+    '',
+    '### 1. Điểm mạnh nổi bật',
+    '- Học viên duy trì tương tác trên nền tảng Fluency Coach và có dữ liệu chẩn đoán rõ ràng theo từng kỹ năng.',
+    '',
+    '### 2. Nút thắt cần tháo gỡ ngay buổi tới',
+    '- Khóa các câu sai tái phạm trong Error Bank trước khi tăng độ khó đề mới.',
+    '- Giữ nhịp ôn từ vựng SRS hàng ngày (ưu tiên chiều Việt → Anh) để tránh dồn nợ thẻ.',
+    '',
+    '### 3. Gợi ý cấu trúc buổi học kế tiếp',
+    '1. **10 phút đầu:** Chữa 3–5 câu bẫy trọng tâm và yêu cầu học viên tự giải thích lại lý do.',
+    '2. **25 phút giữa:** Luyện tập có định giờ trên kỹ năng yếu nhất (Nghe/Đọc/Viết).',
+    '3. **10 phút cuối:** Chốt 10 từ khóa trọng tâm và giao bài tập Đọc mở rộng / Video phù hợp.',
+  ].join('\n');
+
+  return {
+    coaching_markdown,
+    parent_summary: `Tóm tắt tiến độ ${req.studentName}: Học viên đang bám lộ trình tốt, tuần tới sẽ tập trung khóa lỗi sai lặp lại và giữ đều nhịp ôn từ vựng hàng ngày.`,
+    next_session_plan: [
+      '10p: Chữa 3–5 câu lỗi trọng tâm trong Error Bank',
+      '25p: Luyện kỹ năng yếu nhất theo đúng áp lực thời gian',
+      '10p: Chốt từ vựng SRS & giao bài tập giữ nhịp',
+    ],
+  };
+}
