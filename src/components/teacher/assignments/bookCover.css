@@ -1,9 +1,3 @@
-@import "@fontsource-variable/lora";
-@import "@fontsource/be-vietnam-pro/400.css";
-@import "@fontsource/be-vietnam-pro/500.css";
-@import "@fontsource/be-vietnam-pro/600.css";
-@import "@fontsource/be-vietnam-pro/700.css";
-
 .assignment-shelf, .exam-preview {
   --bank-ink: #201f36;
   --bank-sub: #67677c;
@@ -11,7 +5,7 @@
   --bank-violet: #6041d7;
   --bank-green: #117654;
   --bank-mist: #f3f0ff;
-  --bank-serif: 'Lora Variable', Georgia, serif;
+  --bank-serif: var(--atelier-font-display);
   --bank-wash: linear-gradient(101deg, #f4f1ff, #eae6ff 54%, #d9d0ff);
   color: var(--bank-ink);
   font: 14px/1.5 'Be Vietnam Pro', system-ui, sans-serif;

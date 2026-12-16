@@ -34,6 +34,7 @@ def check(build: Path, hide=False, keep_draft=True):
     }
     latest_revision = 1
     hidden = []
+    signed_in = set()
     reads = {pin: [] for pin in LEARNERS}
     opens = {pin: [] for pin in LEARNERS}
     submissions = []
@@ -64,7 +65,12 @@ def check(build: Path, hide=False, keep_draft=True):
         student = {'id': user_id, 'name': 'Synthetic learner', 'active_tracks': ['toeic'],
                    'is_test_student': True, 'current_listening': 100, 'current_reading': 100, 'target_score': 500}
         if name == 'login_student_hub':
-            assert args['p_pin'] == pin
+            if pin in signed_in:
+                # Reopening the worksheet restores the learner's session without retaining a PIN.
+                assert args['p_pin'] == '' and request.headers.get('x-student-token') == token
+            else:
+                assert args['p_pin'] == pin
+                signed_in.add(pin)
             return route.fulfill(headers=headers, json={
                 'student': student, 'assignments': [], 'vocab_cards': [], 'classes': [],
                 'session_token': token, 'session_expires_at': '2099-01-01T00:00:00Z',
