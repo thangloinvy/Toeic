@@ -6,6 +6,7 @@ import {
   Loader2,
   Plus,
   Save,
+  Shuffle,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -14,7 +15,11 @@ import { dataService } from '../../../services/dataService';
 import { assertNoBase64MediaUrl, resolveAudioUrl } from '../../../services/audioUrlService';
 import { compressReadingIllustrationToWebp } from '../../../utils/readingMinerUImporter';
 import { insertSectionMarkdownImage } from '../../../utils/readingSectionImageEditor';
-import { detectMatchingUpgradeFromActivity } from '../../../utils/matchingBoardHelper';
+import {
+  detectMatchingUpgradeFromActivity,
+  normalizeMatchingAnswerMap,
+  normalizeMatchingItems,
+} from '../../../utils/matchingBoardHelper';
 import {
   buildReadingWordSearchPayload,
   extractWordSearchTargetWords,
@@ -1437,6 +1442,45 @@ export const ReadingActivityEditorModal: React.FC<
         answerKey && !Array.isArray(answerKey) && typeof answerKey === 'object'
           ? (answerKey as Record<string, string>)
           : {};
+      const normalizedLefts = normalizeMatchingItems(lefts, 'left');
+      const normalizedRights = normalizeMatchingItems(rights, 'right');
+      const normalizedKeyObj = normalizeMatchingAnswerMap(
+        keyObj,
+        normalizedLefts,
+        normalizedRights
+      );
+
+      const handleShuffleRightItems = () => {
+        if (rights.length < 2) return;
+        const tagged = rights.map((item, origIdx) => ({ item, origIdx }));
+        for (let i = tagged.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = tagged[i];
+          tagged[i] = tagged[j];
+          tagged[j] = tmp;
+        }
+        // Đảm bảo thứ tự thực sự thay đổi khi có >= 2 thẻ
+        if (tagged.every((entry, idx) => entry.origIdx === idx)) {
+          const first = tagged[0];
+          tagged[0] = tagged[tagged.length - 1];
+          tagged[tagged.length - 1] = first;
+        }
+        const oldToNewRightId = new Map<string, string>();
+        const nextRights = tagged.map((entry, idx) => {
+          const newId = idx < 26 ? String.fromCharCode(97 + idx) : `r${idx + 1}`;
+          oldToNewRightId.set(entry.item.id, newId);
+          return { ...entry.item, id: newId };
+        });
+        updatePayload({ ...p, right_items: nextRights });
+        const remappedKey: Record<string, string> = {};
+        for (const li of lefts) {
+          const curRight = normalizedKeyObj[li.id] ?? keyObj[li.id];
+          if (!curRight) continue;
+          const mappedRight = oldToNewRightId.get(curRight) ?? curRight;
+          remappedKey[li.id] = mappedRight;
+        }
+        setAnswerKey(remappedKey);
+      };
 
       const removeLeftItem = (idx: number) => {
         const removedId = lefts[idx]?.id;
@@ -1506,10 +1550,10 @@ export const ReadingActivityEditorModal: React.FC<
                   className="flex-1 min-w-0 px-2 py-1 text-xs border border-slate-200 rounded-lg"
                 />
                 <select
-                  value={keyObj[li.id] ?? ''}
+                  value={normalizedKeyObj[li.id] ?? keyObj[li.id] ?? ''}
                   onChange={(e) => {
                     const nextVal = e.target.value;
-                    const nextKey = { ...keyObj };
+                    const nextKey = { ...normalizedKeyObj };
                     if (nextVal) nextKey[li.id] = nextVal;
                     else delete nextKey[li.id];
                     setAnswerKey(nextKey);
@@ -1541,30 +1585,43 @@ export const ReadingActivityEditorModal: React.FC<
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-slate-800">
                 Cột Phải ({rights.length})
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const used = new Set(rights.map((x) => x.id));
-                  let code = 97 + rights.length;
-                  let nextId =
-                    code <= 122 ? String.fromCharCode(code) : `r${rights.length + 1}`;
-                  while (used.has(nextId)) {
-                    code += 1;
-                    nextId = code <= 122 ? String.fromCharCode(code) : `r${code}`;
-                  }
-                  updatePayload({
-                    ...p,
-                    right_items: [...rights, { id: nextId, text: '' }],
-                  });
-                }}
-                className="text-xs font-bold text-indigo-700 hover:underline"
-              >
-                + Thêm phải
-              </button>
+              <div className="flex items-center gap-2.5">
+                {rights.length >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={handleShuffleRightItems}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
+                    title="Xáo trộn ngẫu nhiên thứ tự cột Phải và tự động giữ đúng liên kết đáp án"
+                  >
+                    <Shuffle className="w-3 h-3" />
+                    <span>Xáo trộn cột Phải</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const used = new Set(rights.map((x) => x.id));
+                    let code = 97 + rights.length;
+                    let nextId =
+                      code <= 122 ? String.fromCharCode(code) : `r${rights.length + 1}`;
+                    while (used.has(nextId)) {
+                      code += 1;
+                      nextId = code <= 122 ? String.fromCharCode(code) : `r${code}`;
+                    }
+                    updatePayload({
+                      ...p,
+                      right_items: [...rights, { id: nextId, text: '' }],
+                    });
+                  }}
+                  className="text-xs font-bold text-indigo-700 hover:underline"
+                >
+                  + Thêm phải
+                </button>
+              </div>
             </div>
             {rights.map((ri, idx) => (
               <div key={`${ri.id}-${idx}`} className="flex items-center gap-1.5">

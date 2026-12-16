@@ -24,7 +24,12 @@ import {
   safeParseLooseJson,
 } from './bulkInputNormalizer';
 import { normalizeClozePassageTokens, tokenizeHighlightPassage } from './readingEngine';
-import { extractMatchingPairsFromLines } from './matchingBoardHelper';
+import {
+  extractMatchingPairsFromLines,
+  normalizeMatchingToken,
+  resolveLeftItemId,
+  resolveRightItemId,
+} from './matchingBoardHelper';
 import {
   buildReadingWordSearchPayload,
   extractWordSearchTargetWords,
@@ -2627,26 +2632,45 @@ export function parseBulkTypedActivityContent(
       };
     }
 
-    const left_items: Array<{ id: string; text: string }> = [];
-    const right_items: Array<{ id: string; text: string }> = [];
-    for (const line of bodyLines) {
-      const clean = stripMarkdownFormatting(line).trim();
-      const numM = clean.match(/^(\d{1,2})[.):]?\s+(.+)$/);
-      if (numM) {
-        left_items.push({ id: numM[1], text: numM[2].trim() });
-        continue;
-      }
-      const letM = clean.match(/^([a-zA-Z])[.):]?\s+(.+)$/);
-      if (letM) {
-        right_items.push({ id: letM[1].toLowerCase(), text: letM[2].trim() });
+    const extracted = extractMatchingPairsFromLines(bodyLines, instructionHint);
+    let left_items: Array<{ id: string; text: string }> = extracted?.leftItems ?? [];
+    let right_items: Array<{ id: string; text: string }> = extracted?.rightItems ?? [];
+
+    if (left_items.length === 0 || right_items.length === 0) {
+      left_items = [];
+      right_items = [];
+      for (const line of bodyLines) {
+        const clean = stripMarkdownFormatting(line).trim();
+        const numM = clean.match(/^(\d{1,2})[.):]?\s+(.+)$/);
+        if (numM) {
+          left_items.push({ id: numM[1], text: numM[2].trim() });
+          continue;
+        }
+        const letM = clean.match(/^([a-zA-Z])[.):]?\s+(.+)$/);
+        if (letM) {
+          right_items.push({ id: letM[1].toLowerCase(), text: letM[2].trim() });
+        }
       }
     }
+
     if (left_items.length > 0 && right_items.length > 0) {
       const ansObj: Record<string, string> = {};
+      for (const [rawKey, rawVal] of Object.entries(trailingMap)) {
+        const lId = resolveLeftItemId(rawKey, left_items);
+        if (!left_items.some((l) => l.id === lId)) continue;
+        const rId = resolveRightItemId(rawVal, right_items);
+        if (right_items.some((r) => r.id === rId)) {
+          ansObj[lId] = rId;
+        }
+      }
       for (const l of left_items) {
-        const mapped = trailingMap[l.id]?.toLowerCase();
-        if (mapped && right_items.some((r) => r.id === mapped)) {
-          ansObj[l.id] = mapped;
+        if (ansObj[l.id]) continue;
+        const mapped = trailingMap[l.id] ?? trailingMap[normalizeMatchingToken(l.id)];
+        if (mapped) {
+          const rId = resolveRightItemId(mapped, right_items);
+          if (right_items.some((r) => r.id === rId)) {
+            ansObj[l.id] = rId;
+          }
         }
       }
       return {

@@ -11,7 +11,8 @@ import {
   resolveRightItemId,
   unpairByRightId,
 } from '../matchingBoardHelper';
-import { parseReadingBulkInput } from '../readingBulkParser';
+import { parseReadingBulkInput, parseBulkTypedActivityContent } from '../readingBulkParser';
+import { evaluateReadingActivity } from '../readingEngine';
 import { auditReadingBookHealth } from '../readingBookHealthDoctor';
 import { parseMinerUMarkdownToChapters } from '../readingMinerUImporter';
 import type {
@@ -262,5 +263,62 @@ const health = auditReadingBookHealth({
 });
 assert.equal(health.sectionVocabExtractions.length, 1);
 assert.equal(health.sectionVocabExtractions[0].activitiesToCreate.length, 2);
+
+// 16. evaluateReadingActivity grades matching with full normalizeMatchingToken parity (case, parens, dots, pipe variants)
+const tokenMatchingAct: ReadingActivityRecord = {
+  id: 'act-match-token-parity',
+  section_id: 'sec-vocab',
+  sort_order: 1,
+  title: '1 VOCABULARY',
+  instruction: 'Match the words with their definitions.',
+  activity_type: 'matching',
+  grading_mode: 'auto',
+  payload: {
+    left_items: [
+      { id: '1', text: 'greedy' },
+      { id: '2', text: 'slaves' },
+      { id: '3', text: 'earl' },
+    ],
+    right_items: [
+      { id: 'a', text: 'the title of a nobleman' },
+      { id: 'd', text: 'people who are not free' },
+      { id: 'g', text: 'wanting more and more' },
+    ],
+  },
+  answer_key: { '1.': '(G)', '2': 'D.|g', '3': 'A' },
+};
+const evalMatchParity = evaluateReadingActivity(tokenMatchingAct, {
+  '1': 'g',
+  '(2)': '(d)',
+  '3': 'a.',
+});
+assert.equal(evalMatchParity.hasKey, true);
+assert.equal(evalMatchParity.score, 3);
+assert.equal(evalMatchParity.total, 3);
+assert.equal(evalMatchParity.itemCorrectMap['1.'], true);
+assert.equal(evalMatchParity.itemCorrectMap['1'], true);
+assert.equal(evalMatchParity.itemCorrectMap['2'], true);
+assert.equal(evalMatchParity.itemCorrectMap['3'], true);
+
+// 17. parseBulkTypedActivityContent('matching') on 2-column text handles dotless definitions starting with lowercase "a ..."
+const dotlessBulkMatch = parseBulkTypedActivityContent(
+  'matching',
+  `1. earl
+A. the title of a nobleman
+2. cave
+B. a large hole in the side of a hill
+3. stream
+a very small river
+Answers:
+1. a
+2. b`,
+  'Match the words'
+);
+assert.ok(dotlessBulkMatch);
+assert.equal(dotlessBulkMatch.itemCount, 3);
+const dotlessPayload = dotlessBulkMatch.payload as MatchingPayload;
+assert.equal(dotlessPayload.right_items.length, 2);
+assert.equal(dotlessPayload.right_items[1].text, 'a large hole in the side of a hill');
+assert.deepEqual(dotlessBulkMatch.answerKey, { '1': 'a', '2': 'b' });
 
 console.log('✓ matchingBoardHelper.test.ts: All assertions passed!');

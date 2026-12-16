@@ -74,6 +74,7 @@ import {
   computeAverageReadingWpm,
   stripMarkdownForEvidenceMatching,
 } from '../../utils/readingWpmHelper';
+import { countWordsInText } from '../../utils/readingEngine';
 import { resolveEffectiveSectionAudio } from '../../utils/readingAudioSegmenter';
 import { speakEnglishWord } from '../../utils/vocabStudy';
 import { resolveReadingSectionState } from '../../machines';
@@ -1705,11 +1706,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   const chooseEvidenceQuestion = (label: string) =>
                     setActiveEvidenceQuestionBySec(prev => ({ ...prev, [secKey]: label }));
                   const curMarks = evidenceMarksBySec[secKey] ?? [];
-                  if (qLabels.length === 0 && curMarks.length === 0) return null;
+                  const hasReadableStoryText = isWorksheet
+                    ? Boolean(activeSectionPlainPassage?.trim())
+                    : countWordsInText(activeSectionPlainPassage ?? '') >= 15;
+                  if ((!hasStoryPanel || !hasReadableStoryText || qLabels.length === 0) && curMarks.length === 0) {
+                    return null;
+                  }
 
                   return (
                     <div className="w-full space-y-2 pt-1">
-                      {hasStoryPanel && qLabels.length > 0 ? (
+                      {hasStoryPanel && hasReadableStoryText && qLabels.length > 0 ? (
                         isWorksheet ? (
                           <label className="inline-flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
                             Tô sáng cho:

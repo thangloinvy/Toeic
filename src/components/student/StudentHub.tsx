@@ -1628,7 +1628,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           note: noteText,
           actionLabel: 'Mở xem lời phê',
           onAction: () => handleOpenFeedbackNotification(n),
-          sortIso: n.sent_at,
+          sortIso: n.sent_at ?? n.created_at ?? '',
         });
       }
 
@@ -1703,7 +1703,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               studentId: hubData?.student.id ?? studentId ?? null,
             });
           },
-          sortIso: sub.submitted_at,
+          sortIso: sub.submitted_at ?? '',
         };
 
         if (isRedo || Boolean(teacherWritten)) {
@@ -1741,7 +1741,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             setWritingInitialSection('essays');
             setActiveTab('writing');
           },
-          sortIso: sub.updated_at,
+          sortIso: sub.updated_at ?? '',
         });
       }
 
@@ -1776,7 +1776,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             setWritingInitialClinicId(sc.id);
             setActiveTab('writing');
           },
-          sortIso: sub.updated_at,
+          sortIso: sub.updated_at ?? '',
         });
       }
 
@@ -1803,7 +1803,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           note: sub.teacher_overall_feedback || null,
           actionLabel: 'Nghe góp ý',
           onAction: () => setActiveTab('speaking'),
-          sortIso: sub.updated_at,
+          sortIso: sub.updated_at ?? '',
         });
       }
 
@@ -1821,7 +1821,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               : r.module_type === 'exam' || r.module_type === 'weakness_drill'
                 ? ['exam']
                 : ['all'];
-        const sortIso = r.resolved_at ?? r.created_at;
+        const sortIso = r.resolved_at ?? r.created_at ?? '';
         written.push({
           id: `tl-issue-${r.id}`,
           categories,
@@ -1882,10 +1882,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         const ua = a.isUnread ? 0 : 1;
         const ub = b.isUnread ? 0 : 1;
         if (ua !== ub) return ua - ub;
-        return b.sortIso.localeCompare(a.sortIso);
+        return String(b.sortIso ?? '').localeCompare(String(a.sortIso ?? ''));
       });
 
-      autoCollapsed.sort((a, b) => b.sortIso.localeCompare(a.sortIso));
+      autoCollapsed.sort((a, b) =>
+        String(b.sortIso ?? '').localeCompare(String(a.sortIso ?? ''))
+      );
 
       return {
         writtenFeedbackItems: written.slice(0, 15),

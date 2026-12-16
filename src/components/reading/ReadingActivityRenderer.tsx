@@ -1565,11 +1565,14 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         rightItems={p.right_items}
         value={ansMap}
         answerKey={keyMap}
+        itemExplanations={activity.item_explanations}
+        showExplanations={isExplainVisible || showTeacherSamples}
         interactive={interactive}
         isReview={isReview}
         hasKey={evaluation.hasKey}
         opinionOnly={activity.grading_mode === 'opinion_only'}
         onChange={onChange ? (next) => onChange(next) : undefined}
+        onJumpToEvidence={onJumpToEvidence}
         onQuickSaveWord={
           onQuickSaveVocabWord
             ? (draft) =>

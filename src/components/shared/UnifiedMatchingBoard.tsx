@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   GripVertical,
+  MapPin,
   MousePointerClick,
   Plus,
   RotateCcw,
@@ -64,6 +65,25 @@ export interface ActivePointerDragPreview {
   clientY: number;
 }
 
+function findScrollableVerticalAncestor(el: EventTarget | null): HTMLElement | null {
+  let cur: HTMLElement | null =
+    el && typeof (el as HTMLElement).parentElement !== 'undefined'
+      ? ((el as HTMLElement).parentElement as HTMLElement | null)
+      : null;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const style = window.getComputedStyle(cur);
+    const overflowY = style.overflowY;
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      cur.scrollHeight > cur.clientHeight + 2
+    ) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
 interface UsePointerMatchDragOptions {
   enabled: boolean;
   onDragStartTile?: (tileId: string) => void;
@@ -75,7 +95,8 @@ interface UsePointerMatchDragOptions {
 /**
  * Bộ điều khiển Kéo-Thả dựa trên Pointer Events thống nhất cho cả Chuột, Trackpad & Cảm ứng.
  * - Di chuyển < 8px -> giữ nguyên như Click/Tap cực nhạy (không bị trình duyệt nuốt sự kiện).
- * - Di chuyển >= 8px -> hiển thị thẻ nổi (Floating Ghost) theo con trỏ và nhận diện ô đích qua elementsFromPoint.
+ * - Di chuyển >= 8px -> khóa bôi đen chữ, hiển thị thẻ nổi (Floating Ghost), tự cuộn khung khi chạm mép
+ *   và nhận diện ô đích qua elementsFromPoint.
  * - Trên màn hình cảm ứng (touch), kéo từ nút Grip (⠿) để không xung đột thao tác cuộn trang; chạm thẻ vẫn chọn tức thì.
  */
 export function usePointerMatchDrag({
@@ -99,6 +120,11 @@ export function usePointerMatchDrag({
     lastHoverId: string | null;
   } | null>(null);
 
+  const scrollContainerRef = useRef<HTMLElement | null>(null);
+  const pointerPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const rafAutoScrollRef = useRef<number | null>(null);
+  const prevBodyUserSelectRef = useRef<string | null>(null);
+
   const suppressNextClickUntilRef = useRef<number>(0);
 
   const callbacksRef = useRef({
@@ -114,24 +140,103 @@ export function usePointerMatchDrag({
     onDragCancel,
   };
 
+  const stopAutoScroll = useCallback(() => {
+    if (rafAutoScrollRef.current !== null) {
+      window.cancelAnimationFrame(rafAutoScrollRef.current);
+      rafAutoScrollRef.current = null;
+    }
+  }, []);
+
+  const restoreBodyUserSelect = useCallback(() => {
+    if (prevBodyUserSelectRef.current !== null) {
+      document.body.style.userSelect = prevBodyUserSelectRef.current;
+      prevBodyUserSelectRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!enabled) {
       sessionRef.current = null;
+      scrollContainerRef.current = null;
+      stopAutoScroll();
+      restoreBodyUserSelect();
       setDragPreview(null);
       setHoveredTileId(null);
     }
-  }, [enabled]);
+  }, [enabled, stopAutoScroll, restoreBodyUserSelect]);
 
   useEffect(() => {
     const cleanup = () => {
       sessionRef.current = null;
+      scrollContainerRef.current = null;
+      stopAutoScroll();
+      restoreBodyUserSelect();
       setDragPreview(null);
       setHoveredTileId(null);
+    };
+
+    const runAutoScrollStep = () => {
+      const s = sessionRef.current;
+      if (!s || !s.active) {
+        rafAutoScrollRef.current = null;
+        return;
+      }
+
+      const container = scrollContainerRef.current;
+      const { x, y } = pointerPosRef.current;
+      const edgePx = 60;
+      const maxSpeed = 10;
+      let delta = 0;
+
+      if (container) {
+        const rect = container.getBoundingClientRect();
+        if (y < rect.top + edgePx && container.scrollTop > 0) {
+          const ratio = Math.min(1, Math.max(0, (rect.top + edgePx - y) / edgePx));
+          delta = -Math.max(2, Math.round(ratio * maxSpeed));
+        } else if (
+          y > rect.bottom - edgePx &&
+          container.scrollTop + container.clientHeight < container.scrollHeight
+        ) {
+          const ratio = Math.min(1, Math.max(0, (y - (rect.bottom - edgePx)) / edgePx));
+          delta = Math.max(2, Math.round(ratio * maxSpeed));
+        }
+        if (delta !== 0) {
+          container.scrollTop += delta;
+        }
+      } else {
+        const vh = window.innerHeight || 0;
+        if (y < edgePx && window.scrollY > 0) {
+          const ratio = Math.min(1, Math.max(0, (edgePx - y) / edgePx));
+          delta = -Math.max(2, Math.round(ratio * maxSpeed));
+        } else if (
+          y > vh - edgePx &&
+          window.scrollY + vh < document.documentElement.scrollHeight
+        ) {
+          const ratio = Math.min(1, Math.max(0, (y - (vh - edgePx)) / edgePx));
+          delta = Math.max(2, Math.round(ratio * maxSpeed));
+        }
+        if (delta !== 0) {
+          window.scrollBy(0, delta);
+        }
+      }
+
+      if (delta !== 0) {
+        const nextHover = resolveMatchTileIdAtPoint(x, y, s.tileId);
+        if (nextHover !== s.lastHoverId) {
+          s.lastHoverId = nextHover;
+          setHoveredTileId(nextHover);
+          callbacksRef.current.onDragHoverTile?.(nextHover, s.tileId);
+        }
+      }
+
+      rafAutoScrollRef.current = window.requestAnimationFrame(runAutoScrollStep);
     };
 
     const handlePointerMove = (e: PointerEvent) => {
       const s = sessionRef.current;
       if (!s || e.pointerId !== s.pointerId) return;
+
+      pointerPosRef.current = { x: e.clientX, y: e.clientY };
 
       const dx = e.clientX - s.startX;
       const dy = e.clientY - s.startY;
@@ -142,6 +247,18 @@ export function usePointerMatchDrag({
         if (distSq < threshold * threshold) return;
         s.active = true;
         suppressNextClickUntilRef.current = performance.now() + 260;
+        try {
+          window.getSelection()?.removeAllRanges();
+        } catch {
+          // ignore
+        }
+        if (prevBodyUserSelectRef.current === null) {
+          prevBodyUserSelectRef.current = document.body.style.userSelect;
+          document.body.style.userSelect = 'none';
+        }
+        if (rafAutoScrollRef.current === null) {
+          rafAutoScrollRef.current = window.requestAnimationFrame(runAutoScrollStep);
+        }
         callbacksRef.current.onDragStartTile?.(s.tileId);
       }
 
@@ -200,11 +317,12 @@ export function usePointerMatchDrag({
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerCancel);
     return () => {
+      cleanup();
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, []);
+  }, [stopAutoScroll, restoreBodyUserSelect]);
 
   const beginTilePointerDown = useCallback(
     (e: React.PointerEvent<HTMLElement>, tileId: string, label: string) => {
@@ -220,6 +338,8 @@ export function usePointerMatchDrag({
         return;
       }
 
+      scrollContainerRef.current = findScrollableVerticalAncestor(e.currentTarget);
+      pointerPosRef.current = { x: e.clientX, y: e.clientY };
       sessionRef.current = {
         pointerId: e.pointerId,
         pointerType: e.pointerType || 'mouse',
@@ -396,12 +516,15 @@ interface UnifiedReadingMatchingBoardProps {
   rightItems: ReadingMatchingPairItem[];
   value: Record<string, string>;
   answerKey?: Record<string, string>;
+  itemExplanations?: Record<string, string>;
+  showExplanations?: boolean;
   interactive: boolean;
   isReview: boolean;
   hasKey: boolean;
   opinionOnly?: boolean;
   onChange?: (next: Record<string, string>) => void;
   onQuickSaveWord?: (draft: { word: string; meaning: string }) => void;
+  onJumpToEvidence?: (evidenceText: string) => void;
 }
 
 function isShortEnglishVocabTerm(raw: string): boolean {
@@ -425,12 +548,15 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
   rightItems: rawRightItems,
   value: rawValue,
   answerKey: rawAnswerKey = {},
+  itemExplanations,
+  showExplanations = true,
   interactive,
   isReview,
   hasKey,
   opinionOnly = false,
   onChange,
   onQuickSaveWord,
+  onJumpToEvidence,
 }) => {
   const leftItems = useMemo(
     () => normalizeMatchingItems(rawLeftItems, 'left'),
@@ -468,16 +594,71 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
   const [flashLeftId, setFlashLeftId] = useState<string | null>(null);
   const [shakeTokens, setShakeTokens] = useState<string[]>([]);
 
+  const flashTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+  const prevModeRef = useRef({ interactive, isReview, isCompactVocabStyle });
+
   useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const prev = prevModeRef.current;
+    prevModeRef.current = { interactive, isReview, isCompactVocabStyle };
+
     if (isReview) {
       setViewMode('columns');
+      return;
     }
-  }, [isReview]);
+
+    const isNowVocabTaking = interactive && !isReview && isCompactVocabStyle;
+    const wasVocabTaking = prev.interactive && !prev.isReview && prev.isCompactVocabStyle;
+    if (isNowVocabTaking && !wasVocabTaking) {
+      setViewMode('vocab_grid');
+      setOpenPickerLeftId(null);
+    }
+  }, [interactive, isReview, isCompactVocabStyle]);
 
   const rightById = useMemo(
     () => new Map(rightItems.map((r) => [r.id, r])),
     [rightItems]
   );
+
+  const expectedLeftsByRightId = useMemo(() => {
+    const map = new Map<string, ReadingMatchingPairItem[]>();
+    if (!hasKey || opinionOnly) return map;
+    for (const li of leftItems) {
+      const expectedRightId = answerKey[li.id];
+      if (!expectedRightId) continue;
+      const arr = map.get(expectedRightId) ?? [];
+      arr.push(li);
+      map.set(expectedRightId, arr);
+    }
+    return map;
+  }, [answerKey, leftItems, hasKey, opinionOnly]);
+
+  const normalizedExplanationByLeftId = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!itemExplanations) return map;
+    for (const li of leftItems) {
+      const direct = itemExplanations[li.id];
+      if (direct?.trim()) {
+        map.set(li.id, direct.trim());
+        continue;
+      }
+      const normLeft = normalizeMatchingToken(li.id);
+      const fuzzyEntry = Object.entries(itemExplanations).find(
+        ([k, v]) => normalizeMatchingToken(k) === normLeft && String(v ?? '').trim()
+      );
+      if (fuzzyEntry?.[1]?.trim()) {
+        map.set(li.id, fuzzyEntry[1].trim());
+      }
+    }
+    return map;
+  }, [itemExplanations, leftItems]);
 
   const leftListByRightId = useMemo(() => {
     const map = new Map<string, Array<{ item: ReadingMatchingPairItem; idx: number }>>();
@@ -502,7 +683,11 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       const next = commitMatchingPair(value, leftId, rightId, leftItems, rightItems);
       if (rightId) {
         setFlashLeftId(leftId);
-        window.setTimeout(() => {
+        if (flashTimerRef.current !== null) {
+          window.clearTimeout(flashTimerRef.current);
+        }
+        flashTimerRef.current = window.setTimeout(() => {
+          flashTimerRef.current = null;
           setFlashLeftId((cur) => (cur === leftId ? null : cur));
         }, 280);
       }
@@ -512,6 +697,17 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
     },
     [interactive, onChange, value, leftItems, rightItems]
   );
+
+  const triggerShake = useCallback((pair: string[]) => {
+    setShakeTokens(pair);
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+    }
+    shakeTimerRef.current = window.setTimeout(() => {
+      shakeTimerRef.current = null;
+      setShakeTokens([]);
+    }, 420);
+  }, []);
 
   const handleUnpairRight = useCallback(
     (rightId: string) => {
@@ -528,7 +724,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
 
       if (!selectedTile) {
         setSelectedTile({ side, id });
-        if (side === 'left') {
+        if (side === 'left' && viewMode === 'columns') {
           setOpenPickerLeftId((cur) => (cur === id ? null : id));
         } else {
           setOpenPickerLeftId(null);
@@ -550,8 +746,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
             `${side === 'left' ? 'L' : 'R'}:${selectedTile.id}`,
             `${side === 'left' ? 'L' : 'R'}:${id}`,
           ];
-          setShakeTokens(pair);
-          window.setTimeout(() => setShakeTokens([]), 420);
+          triggerShake(pair);
         }
         setSelectedTile({ side, id });
         if (side === 'left' && viewMode === 'columns') {
@@ -566,7 +761,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       const rightId = side === 'right' ? id : selectedTile.id;
       commitPair(leftId, rightId);
     },
-    [interactive, selectedTile, commitPair, viewMode]
+    [interactive, selectedTile, commitPair, viewMode, triggerShake]
   );
 
   const pointerDrag = usePointerMatchDrag({
@@ -575,14 +770,13 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       setDraggingToken(tok);
       setOpenPickerLeftId(null);
     },
-      onDropTile: (rawSource, rawTarget) => {
+    onDropTile: (rawSource, rawTarget) => {
       setDraggingToken(null);
       const src = parseReadingMatchTileToken(rawSource);
       const dst = parseReadingMatchTileToken(rawTarget);
       if (!src || !dst) return;
       if (src.side === dst.side) {
-        setShakeTokens([rawSource, rawTarget]);
-        window.setTimeout(() => setShakeTokens([]), 420);
+        triggerShake([rawSource, rawTarget]);
         return;
       }
       const leftId = src.side === 'left' ? src.id : dst.id;
@@ -693,161 +887,176 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       ) : null}
 
       {viewMode === 'vocab_grid' && !isReview ? (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 @[540px]:grid-cols-3 gap-2.5">
-            {leftItems.map((li, idx) => {
-              const pairedRightId = value[li.id] ?? '';
-              const pairedRightObj = pairedRightId ? rightById.get(pairedRightId) : undefined;
-              const tileToken = `L:${li.id}`;
-              const isSelected =
-                selectedTile?.side === 'left' && selectedTile.id === li.id;
-              const isDropTarget =
-                pointerDrag.hoveredTileId === tileToken &&
-                activeDragParsed?.side === 'right';
-              const shortTerm = isShortEnglishVocabTerm(li.text);
-              const cardStateClass = pairedRightId
-                ? `border-2 ${MATCH_PAIR_COLORS[idx % MATCH_PAIR_COLORS.length]}`
-                : 'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 px-1">
+              Từ / Mục cần nối ({leftItems.length})
+            </div>
+            <div className="grid grid-cols-2 @[540px]:grid-cols-3 gap-2.5">
+              {leftItems.map((li, idx) => {
+                const pairedRightId = value[li.id] ?? '';
+                const pairedRightObj = pairedRightId ? rightById.get(pairedRightId) : undefined;
+                const tileToken = `L:${li.id}`;
+                const isSelected =
+                  selectedTile?.side === 'left' && selectedTile.id === li.id;
+                const isDropTarget =
+                  pointerDrag.hoveredTileId === tileToken &&
+                  activeDragParsed?.side === 'right';
+                const shortTerm = isShortEnglishVocabTerm(li.text);
+                const cardStateClass = pairedRightId
+                  ? `border-2 ${MATCH_PAIR_COLORS[idx % MATCH_PAIR_COLORS.length]}`
+                  : 'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
 
-              return (
-                <InteractiveMatchTile
-                  key={tileToken}
-                  tileId={tileToken}
-                  dragLabel={`${li.id}. ${li.text}`}
-                  draggable={interactive}
-                  disabled={!interactive}
-                  isSelected={isSelected}
-                  isDropTarget={isDropTarget}
-                  isBeingDragged={draggingToken === tileToken}
-                  isSuccess={flashLeftId === li.id}
-                  isWrong={shakeTokens.includes(tileToken)}
-                  badgeText={`TRÁI · ${li.id}`}
-                  badgeClassName="bg-indigo-100 text-indigo-700"
-                  stateClassName={cardStateClass}
-                  showGrip={interactive}
-                  onPointerStartDrag={pointerDrag.beginTilePointerDown}
-                  shouldSuppressClick={pointerDrag.shouldSuppressClick}
-                  onSelect={() => handleCardSelect('left', li.id)}
-                  className="min-h-[96px] p-3 pt-8 flex flex-col items-center justify-center text-center gap-1.5"
-                >
-                  <div className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug break-words">
-                    {li.text}
-                  </div>
-                  {shortTerm ? (
-                    <button
-                      type="button"
-                      data-no-match-drag="true"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void speakEnglishWord(li.text);
-                      }}
-                      className="p-1 rounded-full hover:bg-indigo-100 text-indigo-600"
-                      title="Nghe phát âm"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
-                  ) : null}
-                  {pairedRightId ? (
-                    <div
-                      data-no-match-drag="true"
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 border border-slate-200 text-[10px] font-extrabold text-slate-800 max-w-full"
-                    >
-                      <span className="truncate">
-                        ↔ ({pairedRightId}) {pairedRightObj?.text ?? ''}
-                      </span>
-                      {interactive ? (
-                        <button
-                          type="button"
-                          onClick={() => commitPair(li.id, '')}
-                          className="text-rose-600 hover:text-rose-800 shrink-0"
-                          title="Gỡ cặp"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      ) : null}
+                return (
+                  <InteractiveMatchTile
+                    key={tileToken}
+                    tileId={tileToken}
+                    dragLabel={`${li.id}. ${li.text}`}
+                    draggable={interactive}
+                    disabled={!interactive}
+                    isSelected={isSelected}
+                    isDropTarget={isDropTarget}
+                    isBeingDragged={draggingToken === tileToken}
+                    isSuccess={flashLeftId === li.id}
+                    isWrong={shakeTokens.includes(tileToken)}
+                    badgeText={`TRÁI · ${li.id}`}
+                    badgeClassName="bg-indigo-100 text-indigo-700"
+                    stateClassName={cardStateClass}
+                    showGrip={interactive}
+                    onPointerStartDrag={pointerDrag.beginTilePointerDown}
+                    shouldSuppressClick={pointerDrag.shouldSuppressClick}
+                    onSelect={() => handleCardSelect('left', li.id)}
+                    className="min-h-[96px] p-3 pt-8 flex flex-col items-center justify-center text-center gap-1.5"
+                  >
+                    <div className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug break-words">
+                      {li.text}
                     </div>
-                  ) : null}
-                </InteractiveMatchTile>
-              );
-            })}
-
-            {rightItems.map((ri) => {
-              const matchedLeftEntries = leftListByRightId.get(ri.id) ?? [];
-              const firstMatchIdx = matchedLeftEntries[0]?.idx;
-              const tileToken = `R:${ri.id}`;
-              const isSelected =
-                selectedTile?.side === 'right' && selectedTile.id === ri.id;
-              const isDropTarget =
-                pointerDrag.hoveredTileId === tileToken &&
-                activeDragParsed?.side === 'left';
-              const cardStateClass =
-                firstMatchIdx !== undefined
-                  ? `border-2 ${MATCH_PAIR_COLORS[firstMatchIdx % MATCH_PAIR_COLORS.length]} opacity-85`
-                  : 'bg-slate-50/90 border-2 border-slate-200 hover:border-emerald-400 text-slate-900';
-
-              return (
-                <InteractiveMatchTile
-                  key={tileToken}
-                  tileId={tileToken}
-                  dragLabel={`${ri.id}. ${ri.text}`}
-                  draggable={interactive}
-                  disabled={!interactive}
-                  isSelected={isSelected}
-                  isDropTarget={isDropTarget}
-                  isBeingDragged={draggingToken === tileToken}
-                  isSuccess={
-                    Boolean(flashLeftId) &&
-                    matchedLeftEntries.some((m) => m.item.id === flashLeftId)
-                  }
-                  isWrong={shakeTokens.includes(tileToken)}
-                  badgeText={`PHẢI · ${ri.id}`}
-                  badgeClassName="bg-emerald-100 text-emerald-700"
-                  stateClassName={cardStateClass}
-                  showGrip={interactive}
-                  onPointerStartDrag={pointerDrag.beginTilePointerDown}
-                  shouldSuppressClick={pointerDrag.shouldSuppressClick}
-                  onSelect={() => handleCardSelect('right', ri.id)}
-                  className="min-h-[96px] p-3 pt-8 flex flex-col items-center justify-center text-center gap-1.5"
-                >
-                  <div className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug break-words">
-                    {ri.text}
-                  </div>
-                  {matchedLeftEntries.length > 0 ? (
-                    <div
-                      data-no-match-drag="true"
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex flex-wrap items-center justify-center gap-1"
-                    >
-                      {matchedLeftEntries.map(({ item, idx }) => (
+                    {shortTerm ? (
+                      <button
+                        type="button"
+                        data-no-match-drag="true"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void speakEnglishWord(li.text);
+                        }}
+                        className="p-1 rounded-full hover:bg-indigo-100 text-indigo-600"
+                        title="Nghe phát âm"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : null}
+                    {pairedRightId ? (
+                      <div
+                        data-no-match-drag="true"
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full inline-flex items-start justify-between gap-1.5 px-2 py-1 rounded-xl bg-white/95 border border-slate-200 text-[10.5px] font-bold text-slate-800 text-left"
+                      >
                         <span
-                          key={item.id}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
-                            MATCH_CHIP_COLORS[idx % MATCH_CHIP_COLORS.length]
-                          }`}
+                          className="line-clamp-2 leading-snug break-words min-w-0 flex-1"
+                          title={pairedRightObj?.text ?? ''}
                         >
-                          <span>↔ {item.id}</span>
-                          {interactive ? (
-                            <button
-                              type="button"
-                              onClick={() => commitPair(item.id, '')}
-                              className="hover:text-rose-700"
-                              title={`Gỡ nối với ${item.id}`}
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          ) : null}
+                          ↔ ({pairedRightId}) {pairedRightObj?.text ?? ''}
                         </span>
-                      ))}
+                        {interactive ? (
+                          <button
+                            type="button"
+                            onClick={() => commitPair(li.id, '')}
+                            className="text-rose-600 hover:text-rose-800 shrink-0 mt-0.5"
+                            title="Gỡ cặp"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </InteractiveMatchTile>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-slate-200/80">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 px-1">
+              Nghĩa / Thẻ ghép ({rightItems.length})
+            </div>
+            <div className="grid grid-cols-2 @[540px]:grid-cols-3 gap-2.5">
+              {rightItems.map((ri) => {
+                const matchedLeftEntries = leftListByRightId.get(ri.id) ?? [];
+                const firstMatchIdx = matchedLeftEntries[0]?.idx;
+                const tileToken = `R:${ri.id}`;
+                const isSelected =
+                  selectedTile?.side === 'right' && selectedTile.id === ri.id;
+                const isDropTarget =
+                  pointerDrag.hoveredTileId === tileToken &&
+                  activeDragParsed?.side === 'left';
+                const cardStateClass =
+                  firstMatchIdx !== undefined
+                    ? `border-2 ${MATCH_PAIR_COLORS[firstMatchIdx % MATCH_PAIR_COLORS.length]} opacity-85`
+                    : 'bg-slate-50/90 border-2 border-slate-200 hover:border-emerald-400 text-slate-900';
+
+                return (
+                  <InteractiveMatchTile
+                    key={tileToken}
+                    tileId={tileToken}
+                    dragLabel={`${ri.id}. ${ri.text}`}
+                    draggable={interactive}
+                    disabled={!interactive}
+                    isSelected={isSelected}
+                    isDropTarget={isDropTarget}
+                    isBeingDragged={draggingToken === tileToken}
+                    isSuccess={
+                      Boolean(flashLeftId) &&
+                      matchedLeftEntries.some((m) => m.item.id === flashLeftId)
+                    }
+                    isWrong={shakeTokens.includes(tileToken)}
+                    badgeText={`PHẢI · ${ri.id}`}
+                    badgeClassName="bg-emerald-100 text-emerald-700"
+                    stateClassName={cardStateClass}
+                    showGrip={interactive}
+                    onPointerStartDrag={pointerDrag.beginTilePointerDown}
+                    shouldSuppressClick={pointerDrag.shouldSuppressClick}
+                    onSelect={() => handleCardSelect('right', ri.id)}
+                    className="min-h-[96px] p-3 pt-8 flex flex-col items-center justify-center text-center gap-1.5"
+                  >
+                    <div className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug break-words">
+                      {ri.text}
                     </div>
-                  ) : null}
-                </InteractiveMatchTile>
-              );
-            })}
+                    {matchedLeftEntries.length > 0 ? (
+                      <div
+                        data-no-match-drag="true"
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex flex-wrap items-center justify-center gap-1"
+                      >
+                        {matchedLeftEntries.map(({ item, idx }) => (
+                          <span
+                            key={item.id}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                              MATCH_CHIP_COLORS[idx % MATCH_CHIP_COLORS.length]
+                            }`}
+                          >
+                            <span>↔ {item.id}</span>
+                            {interactive ? (
+                              <button
+                                type="button"
+                                onClick={() => commitPair(item.id, '')}
+                                className="hover:text-rose-700"
+                                title={`Gỡ nối với ${item.id}`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            ) : null}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </InteractiveMatchTile>
+                );
+              })}
+            </div>
           </div>
         </div>
       ) : (
-      <div className="grid grid-cols-1 @[640px]:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 @[520px]:grid-cols-2 gap-3 items-start">
         {/* Left Column: Prompts + Attached Slot + Inline Quick-Picker */}
         <div className="space-y-2.5">
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
@@ -877,6 +1086,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
               : undefined;
             const pairedRightObj = pairedRightId ? rightById.get(pairedRightId) : undefined;
             const shortTerm = isShortEnglishVocabTerm(li.text);
+            const explanationText = normalizedExplanationByLeftId.get(li.id) ?? '';
 
             let cardStateClass =
               'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
@@ -931,91 +1141,81 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                   </div>
 
                   {/* Bottom Attachment Slot (Readable Full Text + Easy Change/Unlink) */}
-                  <div
-                    data-no-match-drag="true"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {pairedRightId ? (
-                      <div
-                        className={`flex items-start justify-between gap-2 rounded-xl px-2.5 py-2 border text-xs ${
-                          showReviewState
-                            ? isCorrect
-                              ? 'bg-emerald-100/70 border-emerald-300 text-emerald-950'
-                              : 'bg-rose-100/70 border-rose-300 text-rose-950'
-                            : 'bg-white/90 border-slate-200 text-slate-800'
-                        }`}
-                      >
-                        <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold shrink-0">
-                            {pairedRightId}
-                          </span>
-                          <span className="leading-snug break-words font-medium">
-                            {pairedRightObj?.text ?? `Mục (${pairedRightId})`}
-                          </span>
-                        </div>
-
-                        {interactive ? (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenPickerLeftId((cur) => (cur === li.id ? null : li.id))
-                              }
-                              className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 text-[11px] font-bold"
-                              title="Đổi sang đáp án khác"
-                            >
-                              Đổi
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => commitPair(li.id, '')}
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-800 text-[11px] font-bold"
-                              title="Gỡ cặp nối này"
-                            >
-                              <X className="w-3 h-3" />
-                              <span>Gỡ</span>
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : interactive ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (selectedTile?.side === 'right') {
-                            commitPair(li.id, selectedTile.id);
-                          } else {
-                            setSelectedTile({ side: 'left', id: li.id });
-                            setOpenPickerLeftId((cur) => (cur === li.id ? null : li.id));
-                          }
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed text-xs font-semibold transition-colors ${
-                          isDropTarget
-                            ? 'border-indigo-500 bg-indigo-100/80 text-indigo-900'
-                            : isPickerOpen
-                              ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
-                              : 'border-slate-300 bg-slate-50/80 hover:border-indigo-400 hover:bg-indigo-50/50 text-slate-500 hover:text-indigo-700'
-                        }`}
-                      >
-                        <span>
-                          {selectedTile?.side === 'right'
-                            ? `Bấm để nối với (${selectedTile.id})`
-                            : isDropTarget
-                              ? 'Thả vào đây để nối cặp!'
-                              : 'Chạm chọn đáp án hoặc kéo thẻ vào đây'}
+                  {pairedRightId ? (
+                    <div
+                      data-no-match-drag="true"
+                      onClick={(e) => e.stopPropagation()}
+                      className={`flex items-start justify-between gap-2 rounded-xl px-2.5 py-2 border text-xs ${
+                        showReviewState
+                          ? isCorrect
+                            ? 'bg-emerald-100/70 border-emerald-300 text-emerald-950'
+                            : 'bg-rose-100/70 border-rose-300 text-rose-950'
+                          : 'bg-white/90 border-slate-200 text-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold shrink-0">
+                          {pairedRightId}
                         </span>
-                        {isPickerOpen ? (
-                          <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                      </button>
-                    ) : (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-[11px] text-slate-500 italic">
-                        Chưa nối đáp án
+                        <span className="leading-snug break-words font-medium">
+                          {pairedRightObj?.text ?? `Mục (${pairedRightId})`}
+                        </span>
                       </div>
-                    )}
-                  </div>
+
+                      {interactive ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextOpen = openPickerLeftId === li.id ? null : li.id;
+                              setOpenPickerLeftId(nextOpen);
+                              setSelectedTile(nextOpen ? { side: 'left', id: li.id } : null);
+                            }}
+                            className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 text-[11px] font-bold"
+                            title="Đổi sang đáp án khác"
+                          >
+                            Đổi
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => commitPair(li.id, '')}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-800 text-[11px] font-bold"
+                            title="Gỡ cặp nối này"
+                          >
+                            <X className="w-3 h-3" />
+                            <span>Gỡ</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : interactive ? (
+                    <div
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed text-xs font-semibold transition-colors ${
+                        isDropTarget
+                          ? 'border-indigo-500 bg-indigo-100/80 text-indigo-900'
+                          : isPickerOpen
+                            ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
+                            : 'border-slate-300 bg-slate-50/80 hover:border-indigo-400 hover:bg-indigo-50/50 text-slate-500 hover:text-indigo-700'
+                      }`}
+                    >
+                      <span>
+                        {selectedTile?.side === 'right'
+                          ? `Bấm để nối với (${selectedTile.id})`
+                          : isDropTarget
+                            ? 'Thả vào đây để nối cặp!'
+                            : 'Chạm chọn đáp án hoặc kéo thẻ vào đây'}
+                      </span>
+                      {isPickerOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                    </div>
+                  ) : (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-[11px] text-slate-500 italic">
+                      Chưa nối đáp án
+                    </div>
+                  )}
 
                   {/* Explicit Review Breakdown: Student Choice vs Correct Key */}
                   {showReviewState ? (
@@ -1060,6 +1260,46 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                         >
                           <Plus className="w-3 h-3" />
                           <span>Lưu SRS</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : isReview && shortTerm && onQuickSaveWord && pairedRightObj?.text ? (
+                    <div
+                      data-no-match-drag="true"
+                      className="pt-0.5 flex justify-end"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onQuickSaveWord({
+                            word: li.text.replace(/^\d+[.)]\s*/, '').trim(),
+                            meaning: pairedRightObj.text,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] font-bold text-indigo-700"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Lưu SRS</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {isReview && showExplanations && explanationText ? (
+                    <div
+                      data-no-match-drag="true"
+                      onClick={(e) => e.stopPropagation()}
+                      className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <span>💡 Giải thích: {explanationText}</span>
+                      {onJumpToEvidence ? (
+                        <button
+                          type="button"
+                          onClick={() => onJumpToEvidence(explanationText)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 shrink-0"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>Tìm trong truyện</span>
                         </button>
                       ) : null}
                     </div>
@@ -1137,6 +1377,8 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
 
           {rightItems.map((ri) => {
             const matchedLeftEntries = leftListByRightId.get(ri.id) ?? [];
+            const expectedLefts = expectedLeftsByRightId.get(ri.id) ?? [];
+            const showRightReviewState = isReview && hasKey && !opinionOnly;
             const firstMatchIdx = matchedLeftEntries[0]?.idx;
             const isSelected =
               selectedTile?.side === 'right' && selectedTile.id === ri.id;
@@ -1146,10 +1388,24 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
               activeDragParsed?.side === 'left';
             const isBeingDragged = draggingToken === tileToken;
 
-            const cardStateClass =
+            let cardStateClass =
               firstMatchIdx !== undefined
                 ? `border-2 ${MATCH_PAIR_COLORS[firstMatchIdx % MATCH_PAIR_COLORS.length]} opacity-85`
                 : 'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
+            if (showRightReviewState) {
+              const allMatchedCorrect =
+                matchedLeftEntries.length > 0 &&
+                matchedLeftEntries.every(
+                  ({ item }) =>
+                    normalizeMatchingToken(answerKey[item.id]) ===
+                    normalizeMatchingToken(ri.id)
+                );
+              cardStateClass = allMatchedCorrect
+                ? 'bg-emerald-50/70 border-2 border-emerald-400 text-emerald-950'
+                : matchedLeftEntries.length > 0
+                  ? 'bg-rose-50/60 border-2 border-rose-300 text-rose-950'
+                  : 'bg-white border-2 border-slate-200 text-slate-900';
+            }
 
             return (
               <InteractiveMatchTile
@@ -1183,32 +1439,46 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                   </div>
                 </div>
 
-                {matchedLeftEntries.length > 0 ? (
+                {matchedLeftEntries.length > 0 || (showRightReviewState && expectedLefts.length > 0) ? (
                   <div
                     data-no-match-drag="true"
                     onClick={(e) => e.stopPropagation()}
                     className="mt-2 flex flex-wrap items-center gap-1.5"
                   >
-                    {matchedLeftEntries.map(({ item, idx }) => (
-                      <span
-                        key={item.id}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
-                          MATCH_CHIP_COLORS[idx % MATCH_CHIP_COLORS.length]
-                        }`}
-                      >
-                        <span>↔ Câu {item.id}</span>
-                        {interactive ? (
-                          <button
-                            type="button"
-                            onClick={() => commitPair(item.id, '')}
-                            className="hover:text-rose-700"
-                            title={`Gỡ nối với câu ${item.id}`}
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        ) : null}
+                    {matchedLeftEntries.map(({ item, idx }) => {
+                      const chipCorrect =
+                        showRightReviewState &&
+                        normalizeMatchingToken(answerKey[item.id]) ===
+                          normalizeMatchingToken(ri.id);
+                      const chipClass = showRightReviewState
+                        ? chipCorrect
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                          : 'bg-rose-100 text-rose-900 border-rose-400'
+                        : MATCH_CHIP_COLORS[idx % MATCH_CHIP_COLORS.length];
+                      return (
+                        <span
+                          key={item.id}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${chipClass}`}
+                        >
+                          <span>↔ Câu {item.id}</span>
+                          {interactive ? (
+                            <button
+                              type="button"
+                              onClick={() => commitPair(item.id, '')}
+                              className="hover:text-rose-700"
+                              title={`Gỡ nối với câu ${item.id}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          ) : null}
+                        </span>
+                      );
+                    })}
+                    {showRightReviewState && expectedLefts.length > 0 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                        ✓ Đáp án của câu {expectedLefts.map((l) => l.id).join(', ')}
                       </span>
-                    ))}
+                    ) : null}
                     {interactive && matchedLeftEntries.length > 1 ? (
                       <button
                         type="button"

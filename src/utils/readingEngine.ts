@@ -1,8 +1,16 @@
 import {
   isManualReadingGradingMode,
+  MatchingPayload,
   ReadingActivityRecord,
   ReadingStudentActivityAnswer,
 } from '../types/reading';
+import {
+  normalizeMatchingAnswerMap,
+  normalizeMatchingItems,
+  normalizeMatchingToken,
+  resolveLeftItemId,
+  resolveRightItemId,
+} from './matchingBoardHelper';
 
 export interface HighlightPassageToken {
   index: number;
@@ -311,8 +319,68 @@ export function evaluateReadingActivity(
   }
 
   if (
+    activity.activity_type === 'matching' &&
+    !Array.isArray(key) &&
+    typeof key === 'object'
+  ) {
+    const keyObj = key as Record<string, string>;
+    const ansObj =
+      studentAnswer && !Array.isArray(studentAnswer) && typeof studentAnswer === 'object'
+        ? (studentAnswer as Record<string, string>)
+        : {};
+    const payload = activity.payload as MatchingPayload | undefined;
+    const leftItems = normalizeMatchingItems(payload?.left_items, 'left');
+    const rightItems = normalizeMatchingItems(payload?.right_items, 'right');
+    const normAns = normalizeMatchingAnswerMap(ansObj, leftItems, rightItems);
+
+    let score = 0;
+    const entries = Object.entries(keyObj);
+    for (const [rawK, rawExpected] of entries) {
+      const canonicalLeftId = resolveLeftItemId(rawK, leftItems);
+      const normKeyTok = normalizeMatchingToken(rawK);
+
+      let rawActual: unknown = ansObj[rawK];
+      if (rawActual === undefined || String(rawActual).trim() === '') {
+        rawActual = canonicalLeftId ? normAns[canonicalLeftId] : undefined;
+      }
+      if (rawActual === undefined || String(rawActual).trim() === '') {
+        const matchedEntry = Object.entries(ansObj).find(
+          ([ak]) => normalizeMatchingToken(ak) === normKeyTok
+        );
+        rawActual = matchedEntry?.[1];
+      }
+
+      const actualCanonical = resolveRightItemId(rawActual, rightItems);
+      const actualTok = normalizeMatchingToken(actualCanonical || rawActual);
+
+      const variants = splitAcceptedGapVariants(String(rawExpected ?? ''));
+      const ok =
+        Boolean(actualTok) &&
+        variants.some((variant) => {
+          const variantCanonical = resolveRightItemId(variant, rightItems);
+          const expectedTok = normalizeMatchingToken(variantCanonical || variant);
+          return Boolean(expectedTok) && actualTok === expectedTok;
+        });
+
+      itemCorrectMap[rawK] = ok;
+      if (canonicalLeftId && canonicalLeftId !== rawK) {
+        itemCorrectMap[canonicalLeftId] = ok;
+      }
+      if (ok) score += 1;
+    }
+
+    return {
+      score,
+      total: entries.length,
+      hasKey: true,
+      isTeacherReview: false,
+      isOpinionOnly: false,
+      itemCorrectMap,
+    };
+  }
+
+  if (
     (activity.activity_type === 'fill_word_bank' ||
-      activity.activity_type === 'matching' ||
       activity.activity_type === 'inline_choice') &&
     !Array.isArray(key) &&
     typeof key === 'object'

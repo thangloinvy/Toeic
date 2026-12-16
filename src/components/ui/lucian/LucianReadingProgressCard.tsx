@@ -210,6 +210,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
         {tocItems.length > 1 ? (
           <div className="overflow-x-auto clean-scroll pb-0.5">
             <LucianSlidingPillTabs
+              size="sm"
               items={tocItems}
               value={activeSecId}
               onChange={handleSelectSection}

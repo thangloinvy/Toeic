@@ -72,6 +72,28 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
   const wrongCountRef = useRef(0);
   const penaltyDeciRef = useRef(0);
   const missedWordsRef = useRef<string[]>([]);
+  const pendingTimersRef = useRef<number[]>([]);
+
+  const clearAllTimers = useCallback(() => {
+    for (const id of pendingTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    pendingTimersRef.current = [];
+  }, []);
+
+  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      pendingTimersRef.current = pendingTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    pendingTimersRef.current.push(id);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearAllTimers();
+    };
+  }, [clearAllTimers]);
 
   const actualPairs = Math.min(pairTarget, poolCards.length) as 6 | 8;
 
@@ -84,6 +106,7 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
 
   const startNewRound = useCallback(
     (nextPairs?: 6 | 8, nextMode?: MatchPairMode) => {
+      clearAllTimers();
       if (nextPairs) setPairTarget(nextPairs);
       if (nextMode) setMatchMode(nextMode);
       setSelectedTileId(null);
@@ -103,7 +126,7 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
       startMsRef.current = performance.now();
       setRoundSeed((s) => s + 1);
     },
-    []
+    [clearAllTimers]
   );
 
   useEffect(() => {
@@ -150,7 +173,7 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
         };
         const snapshotMatched = { ...matchedCardIdsRef.current };
 
-        window.setTimeout(() => {
+        scheduleTimer(() => {
           setSuccessFlashPair((prev) => prev.filter((id) => !pairIds.includes(id)));
           setMatchedCardIds(snapshotMatched);
 
@@ -203,12 +226,12 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
           new Set([...missedWordsRef.current, tileA.card.word, tileB.card.word])
         );
 
-        window.setTimeout(() => {
+        scheduleTimer(() => {
           setWrongShakePair((prev) => prev.filter((id) => !pairIds.includes(id)));
         }, 420);
       }
     },
-    [tiles, soundEnabled, totalPairs, fastestSeconds, bestScore, onCompleteSession]
+    [tiles, soundEnabled, totalPairs, fastestSeconds, bestScore, onCompleteSession, scheduleTimer]
   );
 
   const handleTileClick = (tileId: string) => {
@@ -357,14 +380,21 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
 
       {/* Compact Board Fitting Laptop Screen Without Scrolling */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-        {tiles.map((tile) => {
-          const isMatched = Boolean(matchedCardIds[tile.cardId]);
-          const isSelected = selectedTileId === tile.tileId;
-          const isSuccess = successFlashPair.includes(tile.tileId);
-          const isWrong = wrongShakePair.includes(tile.tileId);
-          const isBeingDragged = draggingTileId === tile.tileId;
-          const isDropTarget =
-            pointerDrag.hoveredTileId === tile.tileId && draggingTileId !== tile.tileId;
+        {(() => {
+          const draggedTile = draggingTileId
+            ? tiles.find((t) => t.tileId === draggingTileId) ?? null
+            : null;
+          return tiles.map((tile) => {
+            const isMatched = Boolean(matchedCardIds[tile.cardId]);
+            const isSelected = selectedTileId === tile.tileId;
+            const isSuccess = successFlashPair.includes(tile.tileId);
+            const isWrong = wrongShakePair.includes(tile.tileId);
+            const isBeingDragged = draggingTileId === tile.tileId;
+            const isDropTarget = Boolean(
+              draggedTile &&
+                draggedTile.side !== tile.side &&
+                pointerDrag.hoveredTileId === tile.tileId
+            );
 
           if (isMatched) {
             return (
@@ -431,7 +461,8 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
               )}
             </InteractiveMatchTile>
           );
-        })}
+          });
+        })()}
       </div>
     </div>
   );
