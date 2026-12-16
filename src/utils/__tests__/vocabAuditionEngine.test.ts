@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as THREE from 'three';
 import {
   AUDITION_SWEET_SPOT,
   AUDITION_TRACKS,
@@ -19,12 +20,15 @@ import {
 } from '../vocabGames';
 import {
   AUDITION_AVATAR_PRESETS,
+  getVrmLocalAxisSign,
   pickRivalAvatarPreset,
 } from '../vrmDanceChoreography';
 import {
   MIXAMO_VRM_RIG_MAP,
+  computeMixamoHipsScale,
   inferAuditionDanceSlotFromFilename,
   normalizeMixamoBoneName,
+  stabilizeDanceClipRootMotion,
 } from '../mixamoVrmRetarget';
 
 console.log('Running vocabAuditionEngine.test.ts...');
@@ -322,6 +326,61 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(stageSrc.includes('Reflector'));
   assert.ok(stageSrc.includes('crossFadeTo'));
   console.log('✓ Test 9 passed: Mixamo FBX retargeting, manifest.json & Bloom/Reflector stage verified');
+}
+
+// 10. Built-in .vrma MoCap Pack, VRM 0.0 Axis Conjugation, Scale Fix & Root Stabilizer
+{
+  const rootDir = process.cwd();
+  const animDir = path.join(rootDir, 'public/models/audition/animations');
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(animDir, 'manifest.json'), 'utf8')
+  ) as { clips: Record<string, string> };
+
+  const requiredSlots = ['idle', 'groove', 'great', 'perfect', 'fever', 'miss'] as const;
+  for (const slot of requiredSlots) {
+    const file = manifest.clips[slot];
+    assert.ok(file && file.endsWith('.vrma'), `Slot ${slot} must reference a .vrma clip`);
+    const fullPath = path.join(animDir, file);
+    assert.ok(fs.existsSync(fullPath), `Missing VRMA file ${file}`);
+    const header = fs.readFileSync(fullPath).subarray(0, 4).toString('ascii');
+    assert.equal(header, 'glTF', `${file} must be valid binary glTF/VRMA`);
+  }
+
+  assert.equal(inferAuditionDanceSlotFromFilename('Salsa_Great.vrma'), 'great');
+  assert.equal(inferAuditionDanceSlotFromFilename('Breakdance_Fever.vrma'), 'fever');
+  assert.equal(inferAuditionDanceSlotFromFilename('Dance_Loop.vrma'), 'groove');
+  assert.equal(inferAuditionDanceSlotFromFilename('Idle_No_Loop.vrma'), 'miss');
+
+  assert.equal(getVrmLocalAxisSign('0'), -1);
+  assert.equal(getVrmLocalAxisSign('1'), 1);
+  assert.equal(getVrmLocalAxisSign(undefined), 1);
+
+  const cmScale = computeMixamoHipsScale(0.92, 100);
+  assert.ok(Math.abs(cmScale - 0.0092) < 1e-6, `Expected ~0.0092 scale for cm Mixamo, got ${cmScale}`);
+  assert.equal(computeMixamoHipsScale(0.92, 0), 1);
+
+  const hipsTrack = new THREE.VectorKeyframeTrack(
+    'Normalized_J_Bip_C_Hips.position',
+    [0, 0.5, 1.0],
+    [
+      0.8, 0.95, -0.4,
+      2.5, 1.12, 1.2,
+      0.8, 0.10, -0.4,
+    ]
+  );
+  const clip = new THREE.AnimationClip('test_stabilize', 1.0, [hipsTrack]);
+  stabilizeDanceClipRootMotion(clip, 'Normalized_J_Bip_C_Hips', {
+    maxHorizontalRadius: 0.32,
+    minHipsY: 0.35,
+  });
+  const vals = Array.from(hipsTrack.values);
+  assert.ok(Math.abs(vals[0]) < 1e-6 && Math.abs(vals[2]) < 1e-6, 'Frame 0 centered at X/Z origin');
+  const frame1R = Math.hypot(vals[3], vals[5]);
+  assert.ok(frame1R <= 0.3201, `Runaway X/Z drift clamped to <= 0.32m (got ${frame1R})`);
+  assert.ok(Math.abs(vals[4] - 1.12) < 1e-5, 'Vertical bounce Y preserved');
+  assert.ok(Math.abs(vals[7] - 0.35) < 1e-5, 'Extreme floor sinking clamped to minHipsY');
+
+  console.log('✓ Test 10 passed: 6 .vrma MoCap files, VRM 0.0 axis sign, cm FBX scale & root stabilizer verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

@@ -1,0 +1,14 @@
+Audition 3D Built-in Dance Animations Attribution
+==================================================
+
+1. Quaternius Universal Animation Library 1 & 2 (idle.vrma, groove.vrma, miss.vrma)
+   - License: CC0-1.0 (Public Domain, https://creativecommons.org/publicdomain/zero/1.0/)
+   - Author: Quaternius (https://quaternius.com/)
+   - VRMA conversion by Sanami/open-vrma (CC0-1.0, https://huggingface.co/datasets/Sanami/open-vrma)
+
+2. CMU Graphics Lab Motion Capture Database (great.vrma = cmu/61_12, perfect.vrma = cmu/60_15, fever.vrma = cmu/85_03)
+   - License: LicenseRef-CMU-Mocap (http://mocap.cs.cmu.edu/faqs.php)
+   - Required Credit:
+     The data used in this project was obtained from mocap.cs.cmu.edu.
+     The database was created with funding from NSF EIA-0196217.
+   - BVH conversion by Bruce Hahne (cgspeed), VRMA conversion by Sanami/open-vrma.

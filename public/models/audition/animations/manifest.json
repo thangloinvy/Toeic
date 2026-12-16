@@ -1,4 +1,11 @@
 {
-  "clips": {},
-  "note": "Thả file nhảy Mixamo .fbx (FBX Binary, Without Skin, 30fps) vào thư mục này rồi khai báo tên file trong mục clips (ví dụ: \"groove\": \"groove.fbx\", \"perfect\": \"perfect.fbx\", \"fever\": \"fever.fbx\", \"idle\": \"idle.fbx\", \"miss\": \"miss.fbx\")."
+  "clips": {
+    "idle": "idle.vrma",
+    "groove": "groove.vrma",
+    "great": "great.vrma",
+    "perfect": "perfect.vrma",
+    "fever": "fever.vrma",
+    "miss": "miss.vrma"
+  },
+  "note": "Tích hợp sẵn 6 điệu nhảy MoCap chuẩn .vrma (Quaternius CC0 + CMU MoCap). Có thể thay bằng file Mixamo .fbx (FBX Binary, Without Skin, 30fps) hoặc .vrma tùy chỉnh."
 }

@@ -119,6 +119,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   >({});
   const [mixamoClipLabels, setMixamoClipLabels] = useState<string[]>([]);
   const [loadedMixamoSlots, setLoadedMixamoSlots] = useState<AuditionDanceState[]>([]);
+  const [lobbyPreviewState, setLobbyPreviewState] = useState<AuditionDanceState>('groove');
   const customDanceUrlsRef = useRef<string[]>([]);
 
   useEffect(() => {
@@ -528,10 +529,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     e.target.value = '';
     if (files.length === 0) return;
 
-    const validFbx = files.filter((f) => /\.fbx$/i.test(f.name));
-    if (validFbx.length === 0) {
+    const validClips = files.filter((f) => /\.(fbx|vrma)$/i.test(f.name));
+    if (validClips.length === 0) {
       setCustomAvatarNotice({
-        msg: 'Vui lòng chọn file động tác nhảy định dạng .fbx tải từ Mixamo (Without Skin, 30fps).',
+        msg: 'Vui lòng chọn file động tác nhảy định dạng .vrma hoặc Mixamo .fbx (Without Skin, 30fps).',
         isError: true,
       });
       return;
@@ -544,8 +545,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     const nextMap: Partial<Record<AuditionDanceState, string>> = {};
     const labels: string[] = [];
 
-    if (validFbx.length === 1) {
-      const f = validFbx[0];
+    if (validClips.length === 1) {
+      const f = validClips[0];
       const url = URL.createObjectURL(f);
       createdUrls.push(url);
       const inferred = inferAuditionDanceSlotFromFilename(f.name);
@@ -561,7 +562,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       labels.push(f.name);
     } else {
       const fallbackQueue: AuditionDanceState[] = ['groove', 'perfect', 'fever', 'idle', 'great', 'miss'];
-      for (const f of validFbx) {
+      for (const f of validClips) {
         const url = URL.createObjectURL(f);
         createdUrls.push(url);
         const inferred =
@@ -577,7 +578,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     setCustomDanceClips(nextMap);
     setMixamoClipLabels(labels);
     setCustomAvatarNotice({
-      msg: `Đã nạp ${validFbx.length} file nhảy Mixamo (.fbx). Vũ công 3D sẽ chuyển động theo MoCap thật!`,
+      msg: `Đã nạp ${validClips.length} file MoCap (.vrma / .fbx). Vũ công 3D sẽ chuyển động theo MoCap thật!`,
       isError: false,
     });
   };
@@ -1029,17 +1030,44 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             playerAvatarUrl={activePlayerAvatarUrl}
             rivalName={rivalProfile?.name ?? null}
             rivalAvatarUrl={activeRivalAvatarUrl}
-            playerDanceState="groove"
-            rivalDanceState="groove"
-            isFever={false}
-            combo={3}
+            playerDanceState={lobbyPreviewState}
+            rivalDanceState={lobbyPreviewState === 'miss' ? 'groove' : lobbyPreviewState}
+            isFever={lobbyPreviewState === 'fever'}
+            combo={lobbyPreviewState === 'miss' ? 0 : 4}
+            bpm={track.bpm}
             getBeatFloat={() => performance.now() / 560}
             getBeatPulse={() => Math.abs(Math.sin(performance.now() / 280)) * 0.6}
             hitBurstNonce={0}
             lastGrade={null}
             isCustomUpload={Boolean(customAvatarUrl)}
+            customDanceClips={customDanceClips}
             onCustomAvatarStatus={(msg, isError) => setCustomAvatarNotice({ msg, isError })}
+            onMixamoStatusChange={setLoadedMixamoSlots}
           />
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/15 px-2 py-1">
+            {(
+              [
+                { id: 'groove', label: 'Nhảy Groove' },
+                { id: 'great', label: 'Salsa Great' },
+                { id: 'perfect', label: 'Spin Perfect' },
+                { id: 'fever', label: 'Breakdance Fever' },
+                { id: 'miss', label: 'Trượt Miss' },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => setLobbyPreviewState(btn.id)}
+                className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold transition-colors ${
+                  lobbyPreviewState === btn.id
+                    ? 'bg-pink-500 text-white shadow-[0_0_12px_rgba(236,72,153,0.5)]'
+                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
           <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
             <div className="rounded-2xl bg-slate-950/80 backdrop-blur-md border border-white/15 px-3.5 py-2 pointer-events-auto">
               <div className="flex items-center gap-2">
@@ -1354,21 +1382,21 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   <div className="text-[11px] font-bold text-slate-200 inline-flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                     <span>
-                      Điệu nhảy MoCap (Mixamo .fbx):{' '}
+                      Điệu nhảy MoCap (.vrma / Mixamo .fbx):{' '}
                       {mixamoClipLabels.length > 0
                         ? `${mixamoClipLabels.length} file đã nạp`
                         : loadedMixamoSlots.length > 0
-                          ? `Sẵn sàng ${loadedMixamoSlots.length} điệu`
+                          ? `${loadedMixamoSlots.length} điệu MoCap (.vrma) sẵn sàng`
                           : '4 tổ hợp Idol tích hợp sẵn'}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-300/35 text-[11px] font-bold text-indigo-100">
                       <Upload className="w-3 h-3 text-amber-300" />
-                      <span>Nạp điệu nhảy Mixamo (.fbx)</span>
+                      <span>Nạp điệu nhảy (.vrma / .fbx)</span>
                       <input
                         type="file"
-                        accept=".fbx"
+                        accept=".fbx,.vrma"
                         multiple
                         onChange={handleSelectMixamoFbxFiles}
                         className="sr-only"

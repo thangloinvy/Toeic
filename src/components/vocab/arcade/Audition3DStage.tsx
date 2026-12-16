@@ -25,7 +25,7 @@ import {
 } from '../../../utils/vrmDanceChoreography';
 import {
   fetchAuditionAnimationManifest,
-  loadMixamoClipForVrm,
+  loadAuditionDanceClipForVrm,
 } from '../../../utils/mixamoVrmRetarget';
 
 interface Audition3DStageProps {
@@ -177,7 +177,7 @@ function createHaloAndWings(
   const primaryMat = new THREE.MeshBasicMaterial({
     color: trimColor,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.28,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -185,7 +185,7 @@ function createHaloAndWings(
   const innerMat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.14,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -272,7 +272,7 @@ async function attachMixamoClipsToVrm(
 
   const results = await Promise.all(
     entries.map(async ([slot, url]) => {
-      const clip = await loadMixamoClipForVrm(url, vrm, `audition_${slot}`);
+      const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}`);
       return { slot, clip };
     })
   );
@@ -340,6 +340,10 @@ async function loadDancerActorIntoScene(params: {
 
     const hipsNode = vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Hips);
     const initialHipsY = hipsNode ? hipsNode.position.y : 0.92;
+
+    const isVrm0 = vrm.meta?.metaVersion === '0';
+    wingsGroup.position.set(0, 0.14, isVrm0 ? 0.14 : -0.14);
+    wingsGroup.rotation.y = isVrm0 ? Math.PI : 0;
 
     const attachBone =
       vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.UpperChest) ??
@@ -560,6 +564,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     getBeatPulse,
   };
 
+  const callbacksRef = useRef({
+    onCustomAvatarStatus,
+    onMixamoStatusChange,
+  });
+  callbacksRef.current = {
+    onCustomAvatarStatus,
+    onMixamoStatusChange,
+  };
+
   const burstRef = useRef(0);
   useEffect(() => {
     if (hitBurstNonce > 0) {
@@ -606,7 +619,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     renderer.shadowMap.enabled = quality === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 0.96;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -614,22 +627,22 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     scene.background = new THREE.Color('#090d24');
     scene.fog = new THREE.FogExp2('#090d24', 0.044);
 
-    // Studio IBL environment so skin, eyes & glossy anime outfits reflect clean studio light
+    // Studio IBL environment calibrated so MToon skin & outfits stay vibrant without glare
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = quality === 'high' ? 0.65 : 0.45;
+    scene.environmentIntensity = quality === 'high' ? 0.28 : 0.22;
     roomEnv.dispose();
 
     const hasRival = Boolean(rivalName);
     const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 60);
-    camera.position.set(0, 1.34, hasRival ? 3.65 : 2.9);
+    camera.position.set(0, 1.24, hasRival ? 3.25 : 2.55);
 
-    // 3-Point Idol Beauty Lighting + Dual Neon Backlight Rim
-    scene.add(new THREE.HemisphereLight('#f8fafc', '#312e81', 1.12));
+    // 3-Point Idol Beauty Lighting calibrated for crisp anime faces & clean rim separation
+    scene.add(new THREE.HemisphereLight('#f1f5f9', '#1e1b4b', 0.62));
 
-    const beautyKey = new THREE.DirectionalLight('#fff8f0', 2.05);
+    const beautyKey = new THREE.DirectionalLight('#fffaf2', 1.15);
     beautyKey.position.set(1.5, 3.4, 4.6);
     if (quality === 'high') {
       beautyKey.castShadow = true;
@@ -639,28 +652,28 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     }
     scene.add(beautyKey);
 
-    const fillLight = new THREE.DirectionalLight('#dbeafe', 0.92);
+    const fillLight = new THREE.DirectionalLight('#dbeafe', 0.45);
     fillLight.position.set(-2.3, 2.2, 3.5);
     scene.add(fillLight);
 
-    // Soft warm frontal Idol Face Light so character expressions shine clearly
-    const idolFaceLight = new THREE.PointLight('#fffbeb', 1.35, 5.5);
+    // Soft warm frontal Idol Face Light without overexposing MToon skin
+    const idolFaceLight = new THREE.PointLight('#fffbeb', 0.42, 4.8);
     idolFaceLight.position.set(0, 1.72, 2.25);
     scene.add(idolFaceLight);
 
-    const rimLeft = new THREE.PointLight(accentHex, 4.6, 15);
+    const rimLeft = new THREE.PointLight(accentHex, 1.6, 15);
     rimLeft.position.set(-2.2, 2.45, -1.65);
     scene.add(rimLeft);
 
-    const rimRight = new THREE.PointLight(secondaryHex, 4.6, 15);
+    const rimRight = new THREE.PointLight(secondaryHex, 1.6, 15);
     rimRight.position.set(2.2, 2.45, -1.65);
     scene.add(rimRight);
 
-    // Glossy Audition Dancefloor (+ live Reflector mirror surface in High tier)
+    // Glossy Audition Dancefloor (+ dark mirror Reflector in High tier)
     let reflector: Reflector | null = null;
     if (quality === 'high') {
       reflector = new Reflector(new THREE.CircleGeometry(6.8, 48), {
-        color: '#252d52',
+        color: '#121733',
         textureWidth: 512,
         textureHeight: 512,
         clipBias: 0.003,
@@ -677,7 +690,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         roughness: 0.18,
         metalness: 0.78,
         transparent: quality === 'high',
-        opacity: quality === 'high' ? 0.64 : 1,
+        opacity: quality === 'high' ? 0.74 : 1,
       })
     );
     floor.position.y = -0.1;
@@ -710,10 +723,10 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     grid.position.y = 0.006;
     scene.add(grid);
 
-    // 16-bar 3D Neon LED Equalizer Wall
+    // 16-bar 3D Neon LED Equalizer Wall recessed further back with controlled glow
     const eqBars: THREE.Mesh[] = [];
     const eqGroup = new THREE.Group();
-    eqGroup.position.set(0, 0, -4.1);
+    eqGroup.position.set(0, 0, -5.8);
     for (let i = 0; i < 16; i++) {
       const barColor = i % 2 === 0 ? accentHex : secondaryHex;
       const bar = new THREE.Mesh(
@@ -721,8 +734,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         new THREE.MeshStandardMaterial({
           color: barColor,
           emissive: barColor,
-          emissiveIntensity: 1.35,
-          roughness: 0.2,
+          emissiveIntensity: 0.48,
+          roughness: 0.35,
         })
       );
       bar.position.set((i - 7.5) * 0.5, 0.5, 0);
@@ -739,7 +752,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: quality === 'high' ? 0.11 : 0.065,
+          opacity: quality === 'high' ? 0.042 : 0.03,
           side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
@@ -791,7 +804,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     burstRing.position.y = 0.032;
     scene.add(burstRing);
 
-    // High-tier Post-Processing Pipeline (UnrealBloomPass calibrated with threshold 0.80 so faces stay clean)
+    // High-tier Post-Processing Pipeline (high threshold 0.96 so faces & outfits stay sharp and glare-free)
     let composer: EffectComposer | null = null;
     let bloomPass: UnrealBloomPass | null = null;
     if (quality === 'high') {
@@ -799,9 +812,9 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       composer.addPass(new RenderPass(scene, camera));
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(width, height),
-        0.42,
-        0.55,
-        0.80
+        0.18,
+        0.35,
+        0.96
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -829,7 +842,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     let rafId = 0;
     let lastMs = performance.now();
     let elapsedTotal = 0;
-    const camTargetPos = new THREE.Vector3(0, 1.32, hasRival ? 3.65 : 2.9);
+    const camTargetPos = new THREE.Vector3(0, 1.24, hasRival ? 3.25 : 2.55);
 
     const renderFrame = (nowMs: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
@@ -844,17 +857,17 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       stageRing.scale.setScalar(1 + pulse * 0.07);
       stageRingMat.opacity = 0.52 + pulse * 0.38;
       outerRing.scale.setScalar(1 + (1 - pulse) * 0.04);
-      rimLeft.intensity = 3.6 + pulse * (snap.isFever ? 6.2 : 3.2);
-      rimRight.intensity = 3.6 + (1 - pulse) * 3.2;
+      rimLeft.intensity = 1.3 + pulse * (snap.isFever ? 1.8 : 1.0);
+      rimRight.intensity = 1.3 + (1 - pulse) * 1.0;
 
       if (bloomPass) {
-        const targetStrength = snap.isFever ? 0.62 : snap.playerDanceState === 'perfect' ? 0.52 : 0.4;
+        const targetStrength = snap.isFever ? 0.28 : snap.playerDanceState === 'perfect' ? 0.22 : 0.16;
         bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, targetStrength, 0.08);
       }
 
       for (let i = 0; i < eqBars.length; i++) {
         const wave = Math.abs(Math.sin(beat * 1.4 + i * 0.55));
-        const scaleY = 0.85 + wave * (snap.isFever ? 3.3 : 2.2) + pulse * 0.95;
+        const scaleY = 0.35 + wave * (snap.isFever ? 1.55 : 1.15) + pulse * 0.4;
         eqBars[i].scale.y = scaleY;
         eqBars[i].position.y = scaleY / 2;
       }
@@ -903,7 +916,13 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               const prevAction = actor.activeActionState
                 ? actor.actions[actor.activeActionState]
                 : null;
-              resolvedMixamo.action.reset().play();
+              resolvedMixamo.action.reset();
+              if (phaseOffset > 0 && resolvedMixamo.action.getClip().duration > 0.2) {
+                resolvedMixamo.action.time =
+                  (resolvedMixamo.action.getClip().duration * 0.37) %
+                  resolvedMixamo.action.getClip().duration;
+              }
+              resolvedMixamo.action.play();
               if (prevAction && prevAction !== resolvedMixamo.action) {
                 prevAction.crossFadeTo(resolvedMixamo.action, 0.25, false);
               }
@@ -943,23 +962,23 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       updateActor(stageRef.current.playerActor, snap.playerDanceState, 0);
       updateActor(stageRef.current.rivalActor, snap.rivalDanceState, Math.PI * 0.35);
 
-      // Cinematic Audition Hero Framing Camera (cycles subtly between 3/4 sweep & close-up accent)
+      // Cinematic Audition Hero Framing Camera (tighter hero framing with subtle 3/4 sweep)
       const camPhase = Math.floor(Math.max(0, beat) / 8) % 3;
-      const baseZ = hasRival ? 3.7 : 2.92;
+      const baseZ = hasRival ? 3.25 : 2.55;
       const feverZoom =
         snap.isFever || snap.playerDanceState === 'perfect'
-          ? -0.44
+          ? -0.28
           : camPhase === 2 && !hasRival
-            ? -0.22
+            ? -0.16
             : 0;
-      const sweepAmplitude = hasRival ? 0.42 : 0.62;
+      const sweepAmplitude = hasRival ? 0.34 : 0.5;
       camTargetPos.set(
         Math.sin(beat * 0.22) * sweepAmplitude,
-        1.28 + Math.cos(beat * 0.16) * 0.11,
+        1.22 + Math.cos(beat * 0.16) * 0.07,
         baseZ + feverZoom
       );
       camera.position.lerp(camTargetPos, 0.06);
-      camera.lookAt(0, 0.96, 0);
+      camera.lookAt(0, 0.94, 0);
 
       if (composer) {
         composer.render();
@@ -1063,10 +1082,10 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         setLoadingModels(false);
 
         const loadedSlots = Object.keys(nextPlayer.actions) as AuditionDanceState[];
-        onMixamoStatusChange?.(loadedSlots);
+        callbacksRef.current.onMixamoStatusChange?.(loadedSlots);
 
         if (isCustomUpload) {
-          onCustomAvatarStatus?.(
+          callbacksRef.current.onCustomAvatarStatus?.(
             nextPlayer.vrm
               ? 'Đã nạp thành công nhân vật Anime VRM (hỗ trợ biểu cảm & SpringBone tóc/váy)!'
               : nextPlayer.mixer
@@ -1080,7 +1099,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         if (cancelled) return;
         setLoadingModels(false);
         if (isCustomUpload) {
-          onCustomAvatarStatus?.(
+          callbacksRef.current.onCustomAvatarStatus?.(
             'Không đọc được file .vrm/.glb này. Hãy thử lại bằng file VRM/GLB hợp lệ.',
             true
           );
@@ -1097,8 +1116,6 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     rivalAvatarUrl,
     isCustomUpload,
     customDanceClips,
-    onCustomAvatarStatus,
-    onMixamoStatusChange,
     sceneGeneration,
   ]);
 

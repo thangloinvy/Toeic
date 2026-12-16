@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
+import {
+  VRMAnimation,
+  VRMAnimationLoaderPlugin,
+  VRMLookAtQuaternionProxy,
+  createVRMAnimationClip,
+} from '@pixiv/three-vrm-animation';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AuditionDanceState } from './vocabAuditionEngine';
 
 /**
@@ -78,7 +85,7 @@ export function normalizeMixamoBoneName(rawName: string): string {
 }
 
 /**
- * Infers which Audition dance slot a user-uploaded or manifest Mixamo .fbx filename belongs to.
+ * Infers which Audition dance slot a user-uploaded or manifest .fbx/.vrma filename belongs to.
  */
 export function inferAuditionDanceSlotFromFilename(
   filename: string
@@ -86,15 +93,78 @@ export function inferAuditionDanceSlotFromFilename(
   const stem = filename
     .trim()
     .toLowerCase()
-    .replace(/\.fbx$/i, '');
+    .replace(/\.(fbx|vrma)$/i, '');
   if (!stem) return null;
-  if (/(miss|defeat|fail|sad|stumble)/.test(stem)) return 'miss';
-  if (/(fever|fire|party|samba|uprock)/.test(stem)) return 'fever';
-  if (/(perfect|finish|freeze|flair|spin|star|win)/.test(stem)) return 'perfect';
-  if (/(great|house|jazz|pop|lock)/.test(stem)) return 'great';
+  if (/(miss|defeat|fail|sad|stumble|no_loop)/.test(stem)) return 'miss';
+  if (/(fever|fire|party|samba|uprock|breakdance|85_03|cheer)/.test(stem)) return 'fever';
+  if (/(perfect|finish|freeze|flair|spin|star|win|60_15)/.test(stem)) return 'perfect';
+  if (/(great|house|jazz|pop|lock|salsa|kpop|61_12)/.test(stem)) return 'great';
   if (/(idle|stand|wait|bounce)/.test(stem)) return 'idle';
-  if (/(groove|hiphop|hip_hop|hip-hop|dance|wave)/.test(stem)) return 'groove';
+  if (/(groove|hiphop|hip_hop|hip-hop|dance|wave|disco|charleston)/.test(stem)) return 'groove';
   return null;
+}
+
+/**
+ * Computes hips position scale between VRM local rest hips height (meters) and source animation hips height (e.g. cm in Mixamo FBX).
+ */
+export function computeMixamoHipsScale(
+  vrmHipsHeight: number,
+  motionHipsHeight: number
+): number {
+  if (
+    !Number.isFinite(vrmHipsHeight) ||
+    !Number.isFinite(motionHipsHeight) ||
+    vrmHipsHeight <= 0.001 ||
+    motionHipsHeight <= 0.001
+  ) {
+    return 1;
+  }
+  const rawRatio = vrmHipsHeight / motionHipsHeight;
+  return Math.min(5, Math.max(0.001, rawRatio));
+}
+
+/**
+ * Re-centers root motion horizontally onto the stage spotlight and clamps runaway X/Z drift
+ * while preserving natural vertical bounce and preventing extreme floor sinking.
+ */
+export function stabilizeDanceClipRootMotion(
+  clip: THREE.AnimationClip,
+  hipsNodeName: string,
+  options?: { maxHorizontalRadius?: number; minHipsY?: number }
+): THREE.AnimationClip {
+  if (!hipsNodeName) return clip;
+  const maxR = options?.maxHorizontalRadius ?? 0.32;
+  const minY = options?.minHipsY ?? 0.35;
+  const targetTrackName = `${hipsNodeName}.position`;
+
+  const posTrack = clip.tracks.find(
+    (track) =>
+      track instanceof THREE.VectorKeyframeTrack &&
+      track.name === targetTrackName
+  ) as THREE.VectorKeyframeTrack | undefined;
+
+  if (!posTrack || posTrack.values.length < 3) {
+    return clip;
+  }
+
+  const originX = posTrack.values[0];
+  const originZ = posTrack.values[2];
+
+  for (let i = 0; i < posTrack.values.length; i += 3) {
+    let dx = posTrack.values[i] - originX;
+    let dz = posTrack.values[i + 2] - originZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist > maxR && dist > 1e-6) {
+      const k = maxR / dist;
+      dx *= k;
+      dz *= k;
+    }
+    posTrack.values[i] = dx;
+    posTrack.values[i + 1] = Math.max(minY, posTrack.values[i + 1]);
+    posTrack.values[i + 2] = dz;
+  }
+
+  return clip;
 }
 
 function findMixamoBoneNode(asset: THREE.Group, targetCanonical: string): THREE.Object3D | null {
@@ -128,13 +198,14 @@ export function retargetMixamoClipToVrm(
   const motionHipsNode = findMixamoBoneNode(asset, 'mixamorigHips');
   const motionHipsHeight = motionHipsNode ? Math.abs(motionHipsNode.position.y) : 1;
   const vrmHipsNode = vrm.humanoid.getNormalizedBoneNode(VRMHumanBoneName.Hips);
-  const vrmHipsY = vrmHipsNode
-    ? vrmHipsNode.getWorldPosition(new THREE.Vector3()).y
-    : 0.92;
-  const vrmRootY = vrm.scene.getWorldPosition(new THREE.Vector3()).y;
-  const vrmHipsHeight = Math.max(0.25, Math.abs(vrmHipsY - vrmRootY));
-  const rawRatio = motionHipsHeight > 0.001 ? vrmHipsHeight / motionHipsHeight : 1;
-  const hipsPositionScale = Math.min(2.5, Math.max(0.4, rawRatio));
+  const restHipsY = vrm.humanoid.normalizedRestPose?.hips?.position?.[1];
+  const localHipsY =
+    typeof restHipsY === 'number' && restHipsY > 0.1
+      ? restHipsY
+      : vrmHipsNode && Math.abs(vrmHipsNode.position.y) > 0.1
+        ? Math.abs(vrmHipsNode.position.y)
+        : 0.92;
+  const hipsPositionScale = computeMixamoHipsScale(localHipsY, motionHipsHeight);
 
   const isVrm0 = vrm.meta?.metaVersion === '0';
   const restRotationInverse = new THREE.Quaternion();
@@ -204,13 +275,38 @@ export function retargetMixamoClipToVrm(
   }
 
   if (tracks.length === 0) return null;
-  return new THREE.AnimationClip(clipName, sourceClip.duration, tracks);
+  const rawClip = new THREE.AnimationClip(clipName, sourceClip.duration, tracks);
+  const hipsNodeName = vrmHipsNode?.name ?? '';
+  return stabilizeDanceClipRootMotion(rawClip, hipsNodeName);
+}
+
+function isGlbMagicHeader(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 4) return false;
+  const bytes = new Uint8Array(buffer, 0, 4);
+  return bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46;
+}
+
+function ensureLookAtQuaternionProxy(vrm: VRM): void {
+  if (!vrm.lookAt) return;
+  const existing = vrm.scene.children.find(
+    (obj) => obj instanceof VRMLookAtQuaternionProxy
+  );
+  if (existing) {
+    if (!existing.name) {
+      existing.name = 'VRMLookAtQuaternionProxy';
+    }
+    return;
+  }
+  const proxy = new VRMLookAtQuaternionProxy(vrm.lookAt);
+  proxy.name = 'VRMLookAtQuaternionProxy';
+  vrm.scene.add(proxy);
 }
 
 /**
- * Fetches & parses a Mixamo .fbx file safely (rejects HTML SPA fallbacks) and retargets it onto a VRM.
+ * Fetches & parses either an official .vrma VRM Animation (glTF binary) OR a Mixamo .fbx clip,
+ * retargets it onto the target VRM humanoid rig, and stabilizes horizontal root drift.
  */
-export async function loadMixamoClipForVrm(
+export async function loadAuditionDanceClipForVrm(
   url: string,
   vrm: VRM,
   clipName: string
@@ -230,12 +326,39 @@ export async function loadMixamoClipForVrm(
       return null;
     }
 
-    const loader = new FBXLoader();
-    const asset = loader.parse(buffer, url);
+    if (isGlbMagicHeader(buffer)) {
+      ensureLookAtQuaternionProxy(vrm);
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.register((parser) => new VRMAnimationLoaderPlugin(parser));
+      const gltf = await gltfLoader.parseAsync(buffer, url);
+      const vrmAnimations = gltf.userData?.vrmAnimations as VRMAnimation[] | undefined;
+      const vrmAnimation = vrmAnimations?.[0];
+      if (!vrmAnimation) return null;
+
+      const vrmaClip = createVRMAnimationClip(vrmAnimation, vrm);
+      vrmaClip.name = clipName;
+      const hipsNodeName =
+        vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Hips)?.name ?? '';
+      return stabilizeDanceClipRootMotion(vrmaClip, hipsNodeName);
+    }
+
+    const fbxLoader = new FBXLoader();
+    const asset = fbxLoader.parse(buffer, url);
     return retargetMixamoClipToVrm(asset, vrm, clipName);
   } catch {
     return null;
   }
+}
+
+/**
+ * Backwards-compatible alias for loadAuditionDanceClipForVrm.
+ */
+export async function loadMixamoClipForVrm(
+  url: string,
+  vrm: VRM,
+  clipName: string
+): Promise<THREE.AnimationClip | null> {
+  return loadAuditionDanceClipForVrm(url, vrm, clipName);
 }
 
 const VALID_DANCE_SLOTS: ReadonlySet<AuditionDanceState> = new Set([
