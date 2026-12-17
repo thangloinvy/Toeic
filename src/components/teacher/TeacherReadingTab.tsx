@@ -123,6 +123,7 @@ import {
   extractAutoActivitiesFromExerciseMarkdown,
   extractReferencedChapterNumbers,
 } from '../../utils/readingZipSmartOrganizer';
+import { ReadingPaperHeading, ReadingPaperSwitch, ReadingPaperTitle } from '../reading/ReadingPaper';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
 import {
   assertNoBase64MediaUrl,
@@ -344,6 +345,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     null
   );
   const pendingSelectSecIdRef = useRef<string | null>(null);
+  const [previewTools, setPreviewTools] = useState<HTMLDivElement | null>(null);
+  const [previewPane, setPreviewPane] = useState<'story' | 'exercises'>('story');
+  const [previewAnswers, setPreviewAnswers] = useState(false);
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false);
   const [secAudioDraft, setSecAudioDraft] = useState('');
   const [savingSecAudio, setSavingSecAudio] = useState(false);
@@ -4096,81 +4100,82 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
       <Modal
         open={studentPreviewOpen && Boolean(activeEditorSection)}
-        onClose={() => setStudentPreviewOpen(false)}
+        onClose={() => { setStudentPreviewOpen(false); setPreviewAnswers(false); setPreviewPane('story'); }}
         title={`Xem thử như Học sinh — ${activeEditorSection?.title ?? ''}`}
         subtitle={selectedBook ? `${worksheetId ? 'Phiếu' : 'Sách'}: ${selectedBook.title}` : undefined}
-        maxWidthClass="max-w-6xl"
-        bodyClassName="p-4 sm:p-5 overflow-y-auto"
+        maxWidthClass={worksheetId ? 'max-w-6xl' : 'max-w-[96rem]'}
+        bodyClassName={worksheetId ? 'p-4 sm:p-5 overflow-y-auto' : 'edition-preview'}
       >
-        {activeEditorSection && selectedBook ? (
-          editorActivities.length > 0 && (previewPassage || activeEditorSection.content_markdown?.trim()) ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-7 min-w-0">
-                <ReadingChapterStoryPanel
-                  plainPassage={previewPassage}
-                  layoutMode={worksheetId ? 'split' : undefined}
-                  section={activeEditorSection}
-                  bookAudioUrl={selectedBook.audio_url}
-                  allBookSections={bookSections}
-                  characterSections={bookSections.filter(
-                    (s) => isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
+        {activeEditorSection && selectedBook && (() => {
+          const story = Boolean(previewPassage || activeEditorSection.content_markdown?.trim() ||
+            resolveEffectiveSectionAudio(activeEditorSection, selectedBook.audio_url, bookSections));
+          const split = story && editorActivities.length > 0;
+          const storyPanel = story ? (
+            <ReadingChapterStoryPanel
+              plainPassage={previewPassage}
+              paper={!worksheetId}
+              toolOutlet={previewTools}
+              onRevealStory={() => setPreviewPane('story')}
+              layoutMode={split ? 'split' : 'full'}
+              section={activeEditorSection}
+              bookAudioUrl={selectedBook.audio_url}
+              allBookSections={bookSections}
+              characterSections={bookSections.filter(
+                (s) => isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
+              )}
+              isSubmittedView={false}
+            />
+          ) : null;
+          return (
+            <>
+              {!worksheetId && (
+                <div className="edition-spine">
+                  <ReadingPaperTitle title={selectedBook.title} />
+                  <div className="edition-reader-tools" ref={setPreviewTools} />
+                  {editorActivities.length > 0 && (
+                    <button className="edition-answer-toggle" type="button" aria-pressed={previewAnswers}
+                      onClick={() => { setPreviewAnswers(value => !value); setPreviewPane('exercises'); }}>
+                      {previewAnswers ? 'Ẩn đáp án' : 'Hiện đáp án'}
+                    </button>
                   )}
-                  isSubmittedView={false}
-                />
-              </div>
-              <div className="lg:col-span-5 space-y-4 min-w-0">
-                {editorActivities.map((act) => (
-                  <div
-                    key={act.id}
-                    className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs"
-                  >
-                    <ReadingActivityRenderer
-                      activity={act}
-                      mode="preview"
-                      value={undefined}
-                      showAnswerPreview
-                      passageInWorksheetPane={Boolean(previewPassage)}
-                      sectionPassage={previewPassage ?? activeEditorSection.content_markdown ?? ''}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {activeEditorSection.content_markdown?.trim() ||
-              resolveEffectiveSectionAudio(
-                activeEditorSection,
-                selectedBook.audio_url,
-                bookSections
-              ) ? (
-                <ReadingChapterStoryPanel
-                  section={activeEditorSection}
-                  bookAudioUrl={selectedBook.audio_url}
-                  allBookSections={bookSections}
-                  characterSections={bookSections.filter(
-                    (s) => isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
-                  )}
-                  isSubmittedView={false}
-                />
-              ) : null}
-              {editorActivities.map((act) => (
-                <div
-                  key={act.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs"
-                >
-                  <ReadingActivityRenderer
-                    activity={act}
-                    mode="preview"
-                    value={undefined}
-                    showAnswerPreview
-                    sectionPassage={activeEditorSection.content_markdown ?? ''}
-                  />
                 </div>
-              ))}
-            </div>
-          )
-        ) : null}
+              )}
+              {!worksheetId && split && <ReadingPaperSwitch pane={previewPane} onChange={setPreviewPane} />}
+              <div data-reader-panes={!worksheetId && split || undefined}
+                data-mobile-pane={!worksheetId && split ? previewPane : undefined}
+                className={worksheetId ? split ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'
+                  : split ? 'edition-spread' : 'edition-single'}>
+                {storyPanel ? (
+                  <div data-reader-pane={worksheetId ? undefined : 'story'}
+                    className={worksheetId && split ? 'lg:col-span-7 min-w-0' : 'min-w-0'}>
+                    {storyPanel}
+                  </div>
+                ) : null}
+                {editorActivities.length > 0 && (
+                  <div data-reader-pane={worksheetId ? undefined : 'exercises'}
+                    className={worksheetId ? 'lg:col-span-5 space-y-4 min-w-0' : 'edition-preview-exercises'}>
+                    {!worksheetId && !story && <ReadingPaperHeading section={activeEditorSection} />}
+                    {!worksheetId && <h3 className="edition-exercise-title">Bài tập đọc hiểu</h3>}
+                    {editorActivities.map(act => (
+                      <div key={act.id} className={worksheetId ? 'bg-white border border-slate-200 rounded-2xl p-4 shadow-xs' : undefined}>
+                        <ReadingActivityRenderer
+                          activity={act}
+                          presentation={!worksheetId ? 'paper' : undefined}
+                          mode="preview"
+                          value={undefined}
+                          showAnswerPreview={Boolean(worksheetId) || previewAnswers}
+                          showTeacherSamples={!worksheetId && previewAnswers}
+                          passageInWorksheetPane={Boolean(previewPassage)}
+                          sectionPassage={previewPassage ?? activeEditorSection.content_markdown ?? ''}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          );
+        })()}
       </Modal>
 
       <QuickAddVocabModal
