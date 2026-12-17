@@ -1,7 +1,6 @@
 import { LessonCoachPanel } from './LessonCoachPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   BarChart3,
   BookOpen,
   Check,
@@ -15,8 +14,6 @@ import {
   EyeOff,
   FilterX,
   Flame,
-  Headphones,
-  MonitorPlay,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -27,7 +24,6 @@ import {
   Trash2,
   Unlock,
   UserCheck,
-  Users,
   Wand2,
   X,
   Zap,
@@ -138,6 +134,15 @@ import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabMo
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
+import { ClassHotspotCard } from './errorbank/ClassHotspotCard';
+import { ErrorBankOverview } from './errorbank/ErrorBankOverview';
+import { PersonalProfileHeader } from './errorbank/PersonalProfileHeader';
+import {
+  buildStudentRoster,
+  describePickedOption,
+  summarizeRoster,
+  type PickedOptionInfo,
+} from '../../utils/errorBankInsights';
 import type { ListeningRedoCandidateInput } from './listening-redo/AssignListeningRedoModal';
 
 const ErrorBankReportModal = lazyWithRetry(
@@ -275,6 +280,7 @@ interface ClassHotspotGroup {
   uniqueStudents: Array<{
     student: StudentRecord;
     pickedOption: string;
+    pickInfo: PickedOptionInfo;
     wrongCount: number;
   }>;
   topWrongOption: string | null;
@@ -506,6 +512,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [taughtFilter, setTaughtFilter] = useState<'all' | 'untaught' | 'taught'>('all');
   const [removedByRegradeIds, setRemovedByRegradeIds] = useState<Record<string, boolean>>({});
   const [openKeyEditorById, setOpenKeyEditorById] = useState<Record<string, boolean>>({});
+  const [openDetailById, setOpenDetailById] = useState<Record<string, boolean>>({});
+  const [hotspotMultiOnly, setHotspotMultiOnly] = useState(false);
 
   const questionsById = useMemo(
     () => new Map(questions.map((q) => [q.id, q])),
@@ -894,40 +902,6 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     return { untaught, taught, total: activeStudentErrors.length };
   }, [activeStudentErrors, taughtMap]);
 
-  const scopedSummaryBreakdown = useMemo(() => {
-    let totalActive = 0;
-    let totalMastered = 0;
-    const perStu = new Map<
-      string,
-      { student: StudentRecord; activeCount: number; untaughtCount: number }
-    >();
-    for (const eb of scopedErrorBank) {
-      if (eb.status === 'mastered') {
-        totalMastered += 1;
-        continue;
-      }
-      totalActive += 1;
-      const stu = scopedStudentMap.get(eb.student_id);
-      if (!stu) continue;
-      const cur = perStu.get(stu.id) ?? {
-        student: stu,
-        activeCount: 0,
-        untaughtCount: 0,
-      };
-      cur.activeCount += 1;
-      if (!getErrorTaughtState(eb, taughtMap).taught) {
-        cur.untaughtCount += 1;
-      }
-      perStu.set(stu.id, cur);
-    }
-    const studentChips = Array.from(perStu.values()).sort(
-      (a, b) =>
-        b.activeCount - a.activeCount ||
-        a.student.name.localeCompare(b.student.name, 'vi')
-    );
-    return { totalActive, totalMastered, studentChips };
-  }, [scopedErrorBank, scopedStudentMap, taughtMap]);
-
   const handleToggleTaught = async (item: ErrorBankRecord) => {
     const cur = getErrorTaughtState(item, taughtMap);
     const nextTaught = !cur.taught;
@@ -1130,7 +1104,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       const rep = items[0];
       const byStu = new Map<
         string,
-        { student: StudentRecord; pickedOption: string; wrongCount: number }
+        {
+          student: StudentRecord;
+          pickedOption: string;
+          pickInfo: PickedOptionInfo;
+          wrongCount: number;
+        }
       >();
       const wrongOptFreq = new Map<string, number>();
       let totalMissCount = 0;
@@ -1148,6 +1127,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           byStu.set(stu.id, {
             student: stu,
             pickedOption: picked,
+            pickInfo: describePickedOption(eb),
             wrongCount: Math.max(1, eb.wrong_count ?? 1),
           });
         }
@@ -1198,6 +1178,37 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     () => classHotspots.filter((h) => h.uniqueStudents.length >= 2).length,
     [classHotspots]
   );
+
+  const visibleClassHotspots = useMemo(
+    () =>
+      hotspotMultiOnly
+        ? classHotspots.filter((h) => h.uniqueStudents.length >= 2)
+        : classHotspots,
+    [classHotspots, hotspotMultiOnly]
+  );
+
+  const hotspotCountByStudent = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const h of classHotspots) {
+      if (h.uniqueStudents.length < 2) continue;
+      for (const u of h.uniqueStudents) {
+        map.set(u.student.id, (map.get(u.student.id) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [classHotspots]);
+
+  const studentRoster = useMemo(
+    () =>
+      buildStudentRoster({
+        students: scopedStudents,
+        errors: scopedErrorBank.filter((e) => !removedByRegradeIds[e.id]),
+        isTaught: (eb) => getErrorTaughtState(eb, taughtMap).taught,
+        hotspotCountByStudent,
+      }),
+    [scopedStudents, scopedErrorBank, removedByRegradeIds, taughtMap, hotspotCountByStudent]
+  );
+  const rosterTotals = useMemo(() => summarizeRoster(studentRoster), [studentRoster]);
 
   const handleSaveAnswerLoopRange = async (
     item: ErrorBankRecord,
@@ -2313,68 +2324,25 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         </div>
       ) : null}
 
-      {/* Transparent Sidebar Counter Summary Strip */}
-      <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2 shadow-2xs">
-        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 mr-1">
-          <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 tabular-nums">
-            {scopedSummaryBreakdown.totalActive}
-          </span>
-          <span>
-            Tổng tồn đọng: {scopedSummaryBreakdown.totalActive} câu chưa làm chủ
-          </span>
-        </span>
-
-        {scopedSummaryBreakdown.studentChips.length > 0 ? (
-          <>
-            <span className="text-slate-300 select-none">→</span>
-            {scopedSummaryBreakdown.studentChips.map((sc) => {
-              const isSelected = viewMode === 'individual' && sc.student.id === activeStudent?.id;
-              return (
-                <button
-                  key={sc.student.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedStudentId(sc.student.id);
-                    if (sc.student.id !== initialStudentId) {
-                      onClearFocusFilter?.();
-                    }
-                    setViewMode('individual');
-                  }}
-                  title={`Xem danh sách ${sc.activeCount} câu chưa làm chủ của ${sc.student.name}`}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
-                    isSelected
-                      ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-2xs'
-                      : 'bg-white text-slate-800 border-[var(--ux-line)] hover:border-[var(--ux-accent)]/60'
-                  }`}
-                >
-                  <span>
-                    {sc.student.name}: {sc.activeCount} câu
-                  </span>
-                  <span
-                    className={`text-[11px] font-semibold ${
-                      isSelected ? 'text-white/90' : 'text-amber-700'
-                    }`}
-                  >
-                    ({sc.untaughtCount} chưa giảng)
-                  </span>
-                </button>
-              );
-            })}
-          </>
-        ) : (
-          <span className="text-xs text-slate-500">
-            Không có câu yếu tồn đọng nào trong phạm vi lọc hiện tại.
-          </span>
-        )}
-
-        <span
-          title="Số câu học sinh đã tự làm đúng liên tiếp đủ 2/2 lần"
-          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#EBFBF5] text-[#0D6E50] border border-[#119C72]/30 tabular-nums"
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 text-[#119C72]" />
-          <span>Đã làm chủ (Mastered): {scopedSummaryBreakdown.totalMastered} câu</span>
-        </span>
-      </div>
+      <ErrorBankOverview
+        totals={rosterTotals}
+        roster={studentRoster}
+        multiHotspotCount={multiStudentHotspotsCount}
+        selectedStudentId={viewMode === 'individual' ? (activeStudent?.id ?? null) : null}
+        scopeLabel={
+          selectedClassId !== 'all'
+            ? classes.find((c) => c.id === selectedClassId)?.name
+            : undefined
+        }
+        onSelectStudent={(id) => {
+          setSelectedStudentId(id);
+          if (id !== initialStudentId) {
+            onClearFocusFilter?.();
+          }
+          setViewMode('individual');
+        }}
+        onOpenHotspots={() => setViewMode('class_hotspots')}
+      />
 
       {/* Mode Switcher (Lucian #270 Elastic Tabs) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2411,59 +2379,6 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         ) : null}
       </div>
 
-      {/* Student Selector Pills Strip (Always visible in Individual Mode) */}
-      {viewMode === 'individual' && sortedScopedStudents.length > 0 ? (
-        <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-extrabold uppercase tracking-wide text-slate-500 px-1.5 inline-flex items-center gap-1">
-            <Users className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
-            <span>Chọn học viên:</span>
-          </span>
-          {sortedScopedStudents.map((stu) => {
-            const cnt = studentCountsMap.get(stu.id)?.active ?? 0;
-            const isSel = stu.id === activeStudent?.id;
-            return (
-              <button
-                key={stu.id}
-                type="button"
-                onClick={() => {
-                  setSelectedStudentId(stu.id);
-                  if (stu.id !== initialStudentId) {
-                    onClearFocusFilter?.();
-                  }
-                }}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                  isSel
-                    ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-xs'
-                    : 'bg-white text-slate-700 border-[var(--ux-line)] hover:border-[var(--ux-accent)]/50'
-                }`}
-              >
-                <span>{stu.name}</span>
-                {isTestStudentAccount(stu) ? (
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                      isSel ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-800 border border-violet-300'
-                    }`}
-                  >
-                    TEST
-                  </span>
-                ) : null}
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
-                    isSel
-                      ? 'bg-white/20 text-white'
-                      : cnt > 0
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-emerald-50 text-emerald-700'
-                  }`}
-                >
-                  {cnt} câu yếu
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
       {sortedScopedStudents.length === 0 ? (
         <FilteredEmptyBanner
           selectedClassId={selectedClassId}
@@ -2483,93 +2398,39 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             }) : undefined} />
           {/* Personal Diagnostic Summary Banner + 1-Click Personal Drill */}
           <div className="rounded-2xl border border-[var(--ux-line)] bg-gradient-to-br from-white via-[#FAF9F7] to-[#F3F1FC] p-4 sm:p-5 space-y-4 shadow-2xs">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                    Hồ sơ Câu yếu của {activeStudent.name}
-                  </h2>
-                  {(activeStudent.active_tracks ?? ['toeic']).map((tr) => (
-                    <span
-                      key={tr}
-                      className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-[var(--ux-accent)] border border-indigo-200"
-                    >
-                      {TRACK_META[tr]?.label ?? tr.toUpperCase()}
-                    </span>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 font-bold tabular-nums">
-                    Mới sai: {studentStatusStats.newest}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold tabular-nums">
-                    Đang ôn: {studentStatusStats.reviewing}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-bold tabular-nums">
-                    Đã xử lý (Resolved): {studentStatusStats.resolved}
-                  </span>
-                  {studentStatusStats.relapsed > 0 ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-900 font-extrabold tabular-nums">
-                      Tái phát (Relapsed): {studentStatusStats.relapsed}
-                    </span>
-                  ) : null}
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold tabular-nums">
-                    Đã làm chủ: {studentStatusStats.mastered}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={listeningRedoCandidatesForActiveStudent.length === 0}
-                  onClick={() => {
-                    setListeningRedoSeedIds(null);
-                    setListeningRedoModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45 shadow-xs transition-opacity"
-                  title={
-                    listeningRedoCandidatesForActiveStudent.length === 0
-                      ? 'Học viên chưa có câu Listening yếu (Part 1-4) trong lựa chọn hiện tại'
-                      : 'Giao bài Làm lại 2 bước (Chép chính tả câu chốt + Nghe làm lại câu sai)'
-                  }
-                >
-                  <Headphones className="w-4 h-4" />
-                  <span>
-                    Yêu cầu Làm lại Câu Nghe sai (
-                    {listeningRedoCandidatesForActiveStudent.length})
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={studentStatusStats.active === 0}
-                  onClick={() => {
-                    const activeList = activeStudentErrors.filter(
-                      (f) => f.status !== 'mastered'
-                    );
-                    const readingItems =
-                      selectedIdList.length > 0
-                        ? activeStudentErrors.filter(
-                            (e) => selectedIdList.includes(e.id) && e.part >= 5
-                          )
-                        : activeList.filter((e) => e.part >= 5);
-                    if (readingItems.length > 0 && onCreateAssignment) {
-                      setReadingRedoSeedItems(readingItems);
-                      setReadingRedoModalOpen(true);
-                    } else {
-                      handleBuildPersonalStudentDrill();
-                    }
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>
-                    Giao Làm lại Câu Đọc (2 bước)
-                  </span>
-                </button>
-              </div>
-            </div>
+            <PersonalProfileHeader
+              student={activeStudent}
+              trackLabels={(activeStudent.active_tracks ?? ['toeic']).map(
+                (tr) => TRACK_META[tr]?.label ?? tr.toUpperCase()
+              )}
+              stats={studentStatusStats}
+              teaching={studentTeachingStats}
+              priorityHint={
+                studentTopWeaknesses[0]
+                  ? `Part ${studentTopWeaknesses[0].part} · ${studentTopWeaknesses[0].prescription.weaknessTitle}`
+                  : null
+              }
+              listeningRedoCount={listeningRedoCandidatesForActiveStudent.length}
+              onListeningRedo={() => {
+                setListeningRedoSeedIds(null);
+                setListeningRedoModalOpen(true);
+              }}
+              onReadingRedo={() => {
+                const activeList = activeStudentErrors.filter((f) => f.status !== 'mastered');
+                const readingItems =
+                  selectedIdList.length > 0
+                    ? activeStudentErrors.filter(
+                        (e) => selectedIdList.includes(e.id) && e.part >= 5
+                      )
+                    : activeList.filter((e) => e.part >= 5);
+                if (readingItems.length > 0 && onCreateAssignment) {
+                  setReadingRedoSeedItems(readingItems);
+                  setReadingRedoModalOpen(true);
+                } else {
+                  handleBuildPersonalStudentDrill();
+                }
+              }}
+            />
 
             {/* Cụm Lỗi Trọng tâm (Error Cluster Cards) + Dual Remediation Buttons */}
             {errorClusters.length > 0 ? (
@@ -3538,13 +3399,31 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       ) : (
         /* Mode B: Class Common Traps (Điểm nóng Câu sai theo Lớp) */
         <div className="space-y-4">
-          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
-              <Flame className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>
-                Đang gom nhóm <b>{classHotspots.length} câu hỏi</b> từ{' '}
-                <b>{scopedStudents.length} học viên</b> (ưu tiên câu nhiều bạn cùng mắc bẫy nhất).
-              </span>
+          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-base font-extrabold text-slate-900 inline-flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>Điểm nóng theo lớp</span>
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Gom các câu mà nhiều học viên cùng sai, cho biết các bạn đã chọn đáp án nào để
+                  chữa chung đúng chỗ. Hiện có{' '}
+                  <b className="tabular-nums">{classHotspots.length}</b> câu từ{' '}
+                  <b className="tabular-nums">{scopedStudents.length}</b> học viên,{' '}
+                  <b className="tabular-nums text-rose-700">{multiStudentHotspotsCount}</b> câu có từ 2
+                  bạn cùng sai.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hotspotMultiOnly}
+                  onChange={(e) => setHotspotMultiOnly(e.target.checked)}
+                  className="rounded border-slate-300 text-[var(--ux-accent)]"
+                />
+                <span>Chỉ hiện câu từ 2 bạn trở lên cùng sai</span>
+              </label>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -3558,17 +3437,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Lọc theo Part">
                 <button
                   type="button"
                   onClick={() => setPartFilter('all')}
-                  className={`px-2 py-1 rounded-lg text-xs font-bold border ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                     partFilter === 'all'
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-white text-slate-600 border-slate-200'
                   }`}
                 >
-                  All
+                  Tất cả Part
                 </button>
                 {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
                   <button
@@ -3588,14 +3467,26 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             </div>
           </div>
 
-          {classHotspots.length === 0 ? (
-            <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center text-sm text-slate-500">
-              Chưa ghi nhận điểm nóng câu sai chung nào trong lớp / hệ học đang chọn.
+          {visibleClassHotspots.length === 0 ? (
+            <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center text-sm text-slate-500 space-y-2">
+              <p className="font-semibold text-slate-700">
+                {classHotspots.length === 0
+                  ? 'Chưa ghi nhận điểm nóng câu sai chung nào trong lớp / hệ học đang chọn.'
+                  : 'Không có câu nào có từ 2 bạn trở lên cùng sai.'}
+              </p>
+              {hotspotMultiOnly && classHotspots.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setHotspotMultiOnly(false)}
+                  className="text-xs font-bold text-[var(--ux-accent)] hover:underline"
+                >
+                  Hiện cả các câu mới 1 bạn sai ({classHotspots.length})
+                </button>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-3.5">
-              {classHotspots.map((hotspot, hIdx) => {
-                const isMulti = hotspot.uniqueStudents.length >= 2;
+              {visibleClassHotspots.map((hotspot, hIdx) => {
                 const crossHotspotMedia =
                   hotspot.part <= 4
                     ? resolveQuestionRealAudioAndScript(
@@ -3658,98 +3549,39 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     : { script: '', source: 'none' as const };
 
                 return (
-                  <div
+                  <ClassHotspotCard
                     key={hotspot.key}
-                    className={`bg-white border rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs ${
-                      isMulti ? 'border-rose-300 bg-rose-50/15' : 'border-[var(--ux-line)]'
-                    }`}
+                    rank={hIdx + 1}
+                    hotspot={hotspot}
+                    picks={hotspot.uniqueStudents.map((u) => ({
+                      student: u.student,
+                      info: u.pickInfo,
+                      wrongCount: u.wrongCount,
+                    }))}
+                    classSize={scopedStudents.length}
+                    expanded={Boolean(openDetailById[hotspot.key])}
+                    keyEditorOpen={Boolean(openKeyEditorById[hotspot.key])}
+                    onToggleExpanded={() =>
+                      setOpenDetailById((prev) => {
+                        const nextOpen = !(prev[hotspot.key] || openKeyEditorById[hotspot.key]);
+                        if (!nextOpen) {
+                          setOpenKeyEditorById((k) => ({ ...k, [hotspot.key]: false }));
+                        }
+                        return { ...prev, [hotspot.key]: nextOpen };
+                      })
+                    }
+                    onToggleKeyEditor={() =>
+                      setOpenKeyEditorById((prev) => ({
+                        ...prev,
+                        [hotspot.key]: !prev[hotspot.key],
+                      }))
+                    }
+                    onProject={() => {
+                      setProjectionShowAnswer(false);
+                      setProjectionHotspot(hotspot);
+                    }}
+                    onBuildDrill={() => handleBuildHotspotDrill(hotspot)}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold">
-                          #{hIdx + 1} · Part {hotspot.part}
-                        </span>
-                        <span className="text-xs font-bold text-slate-800">
-                          {hotspot.sourceLabel}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold border tabular-nums ${
-                            isMulti
-                              ? 'bg-rose-100 text-rose-800 border-rose-300'
-                              : 'bg-slate-100 text-slate-700 border-slate-200'
-                          }`}
-                        >
-                          <AlertTriangle className="w-3 h-3" />
-                          <span>{hotspot.uniqueStudents.length} HS cùng sai</span>
-                        </span>
-                        {hotspot.topWrongOption ? (
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-950 border border-amber-300">
-                            Bẫy phổ biến nhất: chọn ({hotspot.topWrongOption})
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenKeyEditorById((prev) => ({
-                              ...prev,
-                              [hotspot.key]: !prev[hotspot.key],
-                            }));
-                          }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                            openKeyEditorById[hotspot.key]
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
-                          }`}
-                          title="Sửa đáp án chuẩn của câu hỏi này & tự động chấm lại điểm"
-                        >
-                          <span>🔑 Sửa đáp án đề (đang là: {hotspot.correctOption || '?'})</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProjectionShowAnswer(false);
-                            setProjectionHotspot(hotspot);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition-colors"
-                        >
-                          <MonitorPlay className="w-3.5 h-3.5" />
-                          <span>Chiếu chữa chung trên lớp</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBuildHotspotDrill(hotspot)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
-                        >
-                          <Target className="w-3.5 h-3.5" />
-                          <span>
-                            Giao bài ôn lại cho đúng {hotspot.uniqueStudents.length} bạn bị sai
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Affected student chips */}
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="font-bold text-slate-500 mr-1">
-                        Học viên mắc bẫy:
-                      </span>
-                      {hotspot.uniqueStudents.map((u) => (
-                        <span
-                          key={u.student.id}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-900 font-semibold"
-                        >
-                          <span>{u.student.name}</span>
-                          <span className="text-[11px] font-extrabold text-rose-700">
-                            (chọn {u.pickedOption})
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-
                     {(() => {
                       const repItem = hotspot.items[0];
                       const linkedHotspotQ = repItem ? resolveLinkedQuestion(repItem) : undefined;
@@ -3816,7 +3648,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         />
                       );
                     })()}
-                  </div>
+                  </ClassHotspotCard>
                 );
               })}
             </div>
