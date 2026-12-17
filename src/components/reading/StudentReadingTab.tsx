@@ -1,8 +1,10 @@
+import './bookActivityProgress.css';
+import { buildBookActivityProgress, describeSectionActivityProgress } from './bookActivityProgress';
 import { ReadingQuestionNavigator, ReadingQuestionSteps } from './ReadingQuestionNavigator';
 import { buildReadingNavigation, readingNavKey, type ReadingNavRow } from './readingQuestionNavigator';
 import { ReadingPaperDisclosure, ReadingPaperHeading, ReadingPaperMenu, ReadingPaperSwitch, ReadingPaperTitle } from './ReadingPaper';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -495,6 +497,19 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   );
 
   const isWorksheet = Boolean(bookDetail?.book.worksheet_class_id);
+  const bookMenuRef = useRef<HTMLDetailsElement>(null);
+  const bookTocId = useId();
+  const [bookTocOpen, setBookTocOpen] = useState(false);
+  useEffect(() => setBookTocOpen(false), [activeBookId]);
+  const progressBookEnabled = !isWorksheet && /^a christmas carol$/iu.test(bookDetail?.book.title.trim() ?? '');
+  const bookActivityProgress = useMemo(() => progressBookEnabled && bookDetail
+    ? buildBookActivityProgress(bookDetail.sections, bookDetail.activities, submissionBySecId, draftAnswersBySec)
+    : undefined, [progressBookEnabled, bookDetail, submissionBySecId, draftAnswersBySec]);
+  const openBookProgress = () => {
+    if (!bookMenuRef.current) return;
+    bookMenuRef.current.open = true;
+    bookMenuRef.current.querySelector('summary')?.focus({ preventScroll: true });
+  };
   const evidenceQuestionLabels = useMemo(
     () => extractQuestionLabelsFromActivities(activeActivities, isWorksheet),
     [activeActivities, isWorksheet]
@@ -1229,7 +1244,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5 shadow-2xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+          {bookActivityProgress ? <div className="min-w-0 flex-1">
+            <p className="book-activity-contents-title">Tiến độ theo từng phần</p>
+            <p className="book-activity-contents-note">Bản nháp và mục chỉ đọc không tính là đã nộp.</p>
+          </div> : <div className="flex items-center gap-3 min-w-0 flex-1">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 shrink-0">
               {isWorksheet ? 'Tiến độ phiếu' : 'Tiến trình đọc sách'}
             </span>
@@ -1244,7 +1262,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 {completedCount}/{totalSectionsCount} ({progressPercent}%)
               </span>
             </div>
-          </div>
+          </div>}
 
           <div className="hidden sm:flex items-center gap-1 shrink-0">
             <button
@@ -1288,6 +1306,35 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 )
               ) || secHasActivityAudio;
 
+            const hasUnreadFeedback = feedbackNotifications.some(n =>
+              isReadingFeedbackModule(n.module_type) && !n.seen_at &&
+              (n.section_key === sec.id || (sub && n.source_id === sub.id)));
+            const progress = bookActivityProgress?.bySection.get(sec.id);
+            const navigate = (button: HTMLButtonElement) => {
+              if (locked) return;
+              const menu = button.closest('details');
+              if (menu?.open) {
+                menu.open = false;
+                menu.querySelector('summary')?.focus({ preventScroll: true });
+              }
+              setActiveSectionId(sec.id);
+            };
+            if (progress) {
+              return <button key={sec.id} ref={active ? activeSectionPillRef : undefined} type="button"
+                data-book-activity-toc-row aria-current={active ? 'step' : undefined} disabled={locked}
+                onClick={event => navigate(event.currentTarget)}>
+                <span className="book-activity-order" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
+                <span className="book-activity-section-name">{sec.title}
+                  {secHasAudio && !locked && <Headphones className="book-activity-inline-icon" aria-label="Có audio" />}
+                  {hasUnreadFeedback && !locked && <span className="book-activity-new">Mới</span>}
+                </span>
+                <span className="book-activity-state" data-state={progress.state}>
+                  {describeSectionActivityProgress(progress)}
+                  {isSubmissionRedoPendingForStudent(sub) && !locked && progress.state !== 'read_only'
+                    ? ' · Cần sửa lại' : ''}
+                </span>
+              </button>;
+            }
             return (
               <button
                 key={sec.id}
@@ -1295,14 +1342,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 type="button"
                 disabled={locked}
                 aria-current={active ? 'step' : undefined}
-                onClick={event => {
-                  const menu = event.currentTarget.closest('details');
-                  if (menu?.open) {
-                    menu.open = false;
-                    menu.querySelector('summary')?.focus({ preventScroll: true });
-                  }
-                  setActiveSectionId(sec.id);
-                }}
+                onClick={event => navigate(event.currentTarget)}
                 title={`${sec.title} • ${isWorksheet ? 'Bài tập' : READING_CATEGORY_LABELS[sec.category]}`}
                 className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left inline-flex items-center gap-2 text-xs sm:text-[13px] shrink-0 transition-all ${
                   locked
@@ -1370,12 +1410,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </span>
                 ) : null}
 
-                {feedbackNotifications.some(
-                  (n) =>
-                    isReadingFeedbackModule(n.module_type) &&
-                    !n.seen_at &&
-                    (n.section_key === sec.id || (sub && n.source_id === sub.id))
-                ) ? (
+                {hasUnreadFeedback ? (
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                       active ? 'bg-violet-400 text-white' : 'bg-violet-600 text-white'
@@ -1454,8 +1489,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         return isWorksheet ? bookContents : (
           <div className="edition-spine">
             <ReadingPaperTitle title={bookDetail.book.title} onBack={goBack} />
-            <ReadingPaperMenu>
-              {bookContents}
+            <ReadingPaperMenu detailsRef={bookMenuRef} onOpenChange={setBookTocOpen}>
+              <div id={bookTocId}>
+                {bookContents}
+              </div>
               <div className="edition-menu-actions">
                 <button type="button" onClick={() => setInsightsModalTab('analytics')}>
                   <BarChart3 aria-hidden className="size-4" />Tiến độ WPM
@@ -1467,6 +1504,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               </div>
             </ReadingPaperMenu>
             <div className="edition-reader-tools" ref={setPaperTools} />
+            {bookActivityProgress && bookActivityProgress.total > 0 && (
+              <button type="button" className="book-activity-overview" data-testid="book-activity-progress"
+                aria-expanded={bookTocOpen} aria-controls={bookTocId} onClick={openBookProgress}>
+                <span className="book-activity-open-label">
+                  Đã nộp {bookActivityProgress.submitted}/{bookActivityProgress.total} hoạt động
+                </span>
+                <span aria-hidden="true" className="book-activity-overview-track"
+                  style={{ '--activity-progress': `${bookActivityProgress.submitted / bookActivityProgress.total * 100}%` } as React.CSSProperties} />
+                <span className="book-activity-overview-detail">Xem từng phần <ChevronRight aria-hidden="true" /></span>
+              </button>
+            )}
           </div>
         );
       })()}

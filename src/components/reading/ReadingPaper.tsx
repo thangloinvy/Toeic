@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { BookOpen, List } from 'lucide-react';
 import { READING_CATEGORY_LABELS, type ReadingSectionRecord } from '../../types';
 
@@ -13,14 +13,17 @@ export function ReadingPaperHeading({ section }: { section: ReadingSectionRecord
   );
 }
 
-export function ReadingPaperDisclosure({ children, label, className, icon }: {
+export function ReadingPaperDisclosure({ children, label, className, icon, detailsRef, onOpenChange }: {
   children: ReactNode;
   label: string;
   className: string;
   icon?: ReactNode;
+  detailsRef?: Ref<HTMLDetailsElement>;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <details className={className} data-escape-disclosure
+    <details className={className} ref={detailsRef} data-escape-disclosure
+      onToggle={onOpenChange ? event => onOpenChange(event.currentTarget.open) : undefined}
       onKeyDown={event => {
         if (event.key !== 'Escape' || !event.currentTarget.open) return;
         event.stopPropagation();
@@ -37,8 +40,11 @@ export function ReadingPaperDisclosure({ children, label, className, icon }: {
   );
 }
 
-export function ReadingPaperMenu({ children }: { children: ReactNode }) {
-  return <ReadingPaperDisclosure className="edition-book-menu" label="Mục lục" icon={<List className="size-4" aria-hidden />}>
+export function ReadingPaperMenu({ children, detailsRef, onOpenChange }: {
+  children: ReactNode; detailsRef?: Ref<HTMLDetailsElement>; onOpenChange?: (open: boolean) => void;
+}) {
+  return <ReadingPaperDisclosure className="edition-book-menu" label="Mục lục" icon={<List className="size-4" aria-hidden />}
+    detailsRef={detailsRef} onOpenChange={onOpenChange}>
     {children}
   </ReadingPaperDisclosure>;
 }
