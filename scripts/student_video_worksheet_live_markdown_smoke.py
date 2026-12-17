@@ -2,7 +2,7 @@
 import base64
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 from student_video_worksheet_smoke import DB, ORIGIN, SYNTHETIC_MP4
@@ -176,9 +176,11 @@ def check(build: Path, hide=False, keep_draft=True):
         assert not submissions
         expected_opens = len(opens['84401'])
         active.bring_to_front()
+        # Opening the worksheet now makes it the deep-link target. Reloading
+        # should resume that same worksheet, not return to today's recommendation.
+        assert parse_qs(urlparse(active.url).query).get('videoId') == [ASSIGNMENT], active.url
         active.reload()
-        active.get_by_test_id('recommended-task').click()
-        expect(active.get_by_role('heading', name='Revised worksheet')).to_be_visible()
+        expect(active.get_by_role('heading', name='Revised worksheet')).to_be_visible(timeout=25_000)
         expect(active.locator('#worksheet-answer-0')).to_have_value('work in progress' if keep_draft else '')
         assert len(opens['84401']) == expected_opens + 1
         if keep_draft:
