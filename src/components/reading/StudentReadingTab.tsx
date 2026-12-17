@@ -1,5 +1,5 @@
 import './bookActivityProgress.css';
-import { buildBookActivityProgress, describeSectionActivityProgress } from './bookActivityProgress';
+import { buildBookActivityProgress, describeSectionActivityProgress, hasActivityResponse } from './bookActivityProgress';
 import { ReadingQuestionNavigator, ReadingQuestionSteps } from './ReadingQuestionNavigator';
 import { buildReadingNavigation, readingNavKey, type ReadingNavRow } from './readingQuestionNavigator';
 import { ReadingPaperDisclosure, ReadingPaperHeading, ReadingPaperMenu, ReadingPaperSwitch, ReadingPaperTitle } from './ReadingPaper';
@@ -65,7 +65,9 @@ import {
 import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
-import { ReadingActivityRenderer } from './ReadingActivityRenderer';
+import { ReadingActivityRenderer, renderRichTextWithInlineImages } from './ReadingActivityRenderer';
+import { getBeforeReadingPassage } from './beforeReadingPassage';
+import { BeforeReadingWorkspace } from './BeforeReadingWorkspace';
 import { ReadingBookCover } from './ReadingBookCover';
 import {
   LiveTimedReadingSnapshot,
@@ -750,6 +752,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     [draftAnswersBySec, activeSectionId]
   );
 
+  const beforeReadingEnabled = progressBookEnabled && activeSection?.category === 'pre_reading'
+    && /^before reading$/iu.test(activeSection.title.trim()) && activeActivities.length > 0;
+  const [beforeStep, setBeforeStep] = useState<{ section: string; stepId: string }>();
+  const chosenBeforeStep = beforeStep?.section === activeSectionId ? beforeStep?.stepId : undefined;
+  const beforeIndex = chosenBeforeStep === '__review__' ? activeActivities.length
+    : Math.max(0, activeActivities.findIndex(act => act.id === chosenBeforeStep));
+
   const [navSelection, setNavSelection] = useState<{ section: string; key: string; request: number }>();
   const [readingPosition, setReadingPosition] = useState<{ section: string; value: number }>();
   const navWorkspace = useRef<HTMLDivElement>(null);
@@ -759,7 +768,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     [isWorksheet, isSubmittedView, activeActivities, currentSectionAnswers]
   );
   const navigationRows = useMemo(() => navigationGroups.flatMap(group => group.rows), [navigationGroups]);
-  const navigationEnabled = navigationRows.length >= 8;
+  const navigationEnabled = !beforeReadingEnabled && navigationRows.length >= 8;
   const selectedRow = navigationRows.find(row =>
     navSelection?.section === activeSectionId && readingNavKey(row) === navSelection.key
   ) ?? navigationRows[0];
@@ -1657,6 +1666,143 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
             );
 
+            const exerciseSections = activeActivities.length > 0
+                    ? activeActivities.map((act, idx) => {
+                        const rendererMode = isSubmittedView ? 'review' : 'taking';
+                        const displayVal = currentSectionAnswers[act.id];
+                        const movedPassage = beforeReadingEnabled ? getBeforeReadingPassage(act) : undefined;
+                        const navGroup = navigationEnabled ? navigationGroups.find(group => group.id === act.id) : undefined;
+                        const navLabels = new Map(navGroup?.rows.flatMap(row =>
+                          row.itemId === null ? [] : [[row.itemId, row.label] as const]));
+                        const isActExplainOpen =
+                          expandedActivityExplanations[act.id] ?? showAllExplanations;
+
+                        return {
+                          id: act.id,
+                          label: act.title?.trim() || `Phần ${idx + 1}`,
+                          content: (
+                            <div
+                              data-reading-nav-activity={navigationEnabled ? act.id : undefined}
+                              data-reading-nav-active={navGroup ? act.id === selectedRow?.activityId : undefined}
+                              tabIndex={navigationEnabled ? -1 : undefined}
+                              style={
+                                isSubmittedView
+                                  ? {
+                                      fontSize:
+                                        reviewFont === 'sm'
+                                          ? '16px'
+                                          : reviewFont === 'lg'
+                                            ? '20px'
+                                            : '18px',
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <ReadingActivityRenderer
+                                key={act.id}
+                                activity={movedPassage?.instruction ? { ...act, instruction: movedPassage.instruction } : act}
+                                itemNavigation={navGroup ? {
+                                  labels: navLabels,
+                                  activeItemId: selectedRow?.activityId === act.id ? selectedRow.itemId : null,
+                                  standalone: selectedRow?.activityId === act.id && Boolean(selectedRow.standalone),
+                                } : undefined}
+                                presentation={!isWorksheet ? 'paper' : undefined}
+                                mode={rendererMode}
+                                bookId={bookDetail.book.id}
+                                bookTitle={bookDetail.book.title}
+                                sectionTitle={activeSection.title}
+                                studentId={student.id}
+                                studentName={student.name}
+                                value={displayVal}
+                                onChange={(next) => handleActivityAnswerChange(act.id, next)}
+                                teacherItemNote={getActivityGeneralNote(
+                                  activeSub?.teacher_item_notes,
+                                  act.id
+                                )}
+                                teacherItemNotes={activeSub?.teacher_item_notes}
+                                submissionStatus={activeSub?.status}
+                                submissionGradingStatus={activeSub?.grading_status}
+                                manualEvaluation={activeSub?.manual_evaluations?.[act.id]}
+                                remediationState={(() => {
+                                  const raw =
+                                    activeSub?.answers?.[
+                                      getMultiSelectRemediationAnswerKey(act.id)
+                                    ];
+                                  return isMultiSelectRemediationState(raw) ? raw : null;
+                                })()}
+                                savingRemediation={savingRemediationActId === act.id}
+                                externalSelectedEvidence={
+                                  pickedEvidenceSignal &&
+                                  pickedEvidenceSignal.activityId === act.id
+                                    ? {
+                                        itemId: pickedEvidenceSignal.itemId,
+                                        text: pickedEvidenceSignal.text,
+                                        nonce: pickedEvidenceSignal.nonce,
+                                      }
+                                    : null
+                                }
+                                onActiveEvidenceTargetChange={(itemId) =>
+                                  setActiveEvidenceTarget(
+                                    itemId ? { activityId: act.id, itemId } : null
+                                  )
+                                }
+                                onJumpToEvidence={
+                                  hasStoryPanel ? handleJumpToEvidence : undefined
+                                }
+                                sectionPassage={activeSectionPlainPassage}
+                                passageInWorksheetPane={Boolean(worksheetPassage || movedPassage)}
+                                onQuickSaveVocabWord={(draft) =>
+                                  setStudentProposeDraft({
+                                    word: draft.word,
+                                    meaning: draft.meaning,
+                                    example_sentence: draft.exampleSentence ?? '',
+                                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                                  })
+                                }
+                                onSaveMultiSelectRemediation={(nextState) =>
+                                  handleSaveMultiSelectRemediation(act.id, nextState)
+                                }
+                                isRedoRequired={isActiveRedoPending}
+                                redoDrafts={redoDrafts}
+                                onRedoDraftChange={(compositeKey, val) =>
+                                  setRedoDrafts((prev) => ({
+                                    ...prev,
+                                    [compositeKey]: val,
+                                  }))
+                                }
+                                onBlockedPaste={() =>
+                                  onNotify?.(
+                                    'Em hãy tự gõ câu bằng lời của mình để ghi nhớ cấu trúc sâu hơn nhé!',
+                                    'info'
+                                  )
+                                }
+                                explanationOpen={isSubmittedView ? isActExplainOpen : undefined}
+                                onToggleExplanation={
+                                  isSubmittedView
+                                    ? () =>
+                                        setExpandedActivityExplanations((prev) => ({
+                                          ...prev,
+                                          [act.id]: !isActExplainOpen,
+                                        }))
+                                    : undefined
+                                }
+                              />
+                            </div>
+                          ),
+                        };
+                      })
+                    : [
+                        {
+                          id: 'empty-act',
+                          label: 'Nội dung',
+                          content: (
+                            <div className="text-[15.5px] text-[var(--ux-ink-2)]">
+                              Mục này chưa có câu hỏi hoạt động kèm theo.
+                            </div>
+                          ),
+                        },
+                      ];
+
             const readingProgressCardNode = (
               <LucianReadingProgressCard
                 title={!isWorksheet || isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
@@ -1821,142 +1967,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   );
                   })()}
                 </>}
-                sections={
-                  activeActivities.length > 0
-                    ? activeActivities.map((act, idx) => {
-                        const rendererMode = isSubmittedView ? 'review' : 'taking';
-                        const displayVal = currentSectionAnswers[act.id];
-                        const navGroup = navigationEnabled ? navigationGroups.find(group => group.id === act.id) : undefined;
-                        const navLabels = new Map(navGroup?.rows.flatMap(row =>
-                          row.itemId === null ? [] : [[row.itemId, row.label] as const]));
-                        const isActExplainOpen =
-                          expandedActivityExplanations[act.id] ?? showAllExplanations;
-
-                        return {
-                          id: act.id,
-                          label: act.title?.trim() || `Phần ${idx + 1}`,
-                          content: (
-                            <div
-                              data-reading-nav-activity={navigationEnabled ? act.id : undefined}
-                              data-reading-nav-active={navGroup ? act.id === selectedRow?.activityId : undefined}
-                              tabIndex={navigationEnabled ? -1 : undefined}
-                              style={
-                                isSubmittedView
-                                  ? {
-                                      fontSize:
-                                        reviewFont === 'sm'
-                                          ? '16px'
-                                          : reviewFont === 'lg'
-                                            ? '20px'
-                                            : '18px',
-                                    }
-                                  : undefined
-                              }
-                            >
-                              <ReadingActivityRenderer
-                                activity={act}
-                                itemNavigation={navGroup ? {
-                                  labels: navLabels,
-                                  activeItemId: selectedRow?.activityId === act.id ? selectedRow.itemId : null,
-                                  standalone: selectedRow?.activityId === act.id && Boolean(selectedRow.standalone),
-                                } : undefined}
-                                presentation={!isWorksheet ? 'paper' : undefined}
-                                mode={rendererMode}
-                                bookId={bookDetail.book.id}
-                                bookTitle={bookDetail.book.title}
-                                sectionTitle={activeSection.title}
-                                studentId={student.id}
-                                studentName={student.name}
-                                value={displayVal}
-                                onChange={(next) => handleActivityAnswerChange(act.id, next)}
-                                teacherItemNote={getActivityGeneralNote(
-                                  activeSub?.teacher_item_notes,
-                                  act.id
-                                )}
-                                teacherItemNotes={activeSub?.teacher_item_notes}
-                                submissionStatus={activeSub?.status}
-                                submissionGradingStatus={activeSub?.grading_status}
-                                manualEvaluation={activeSub?.manual_evaluations?.[act.id]}
-                                remediationState={(() => {
-                                  const raw =
-                                    activeSub?.answers?.[
-                                      getMultiSelectRemediationAnswerKey(act.id)
-                                    ];
-                                  return isMultiSelectRemediationState(raw) ? raw : null;
-                                })()}
-                                savingRemediation={savingRemediationActId === act.id}
-                                externalSelectedEvidence={
-                                  pickedEvidenceSignal &&
-                                  pickedEvidenceSignal.activityId === act.id
-                                    ? {
-                                        itemId: pickedEvidenceSignal.itemId,
-                                        text: pickedEvidenceSignal.text,
-                                        nonce: pickedEvidenceSignal.nonce,
-                                      }
-                                    : null
-                                }
-                                onActiveEvidenceTargetChange={(itemId) =>
-                                  setActiveEvidenceTarget(
-                                    itemId ? { activityId: act.id, itemId } : null
-                                  )
-                                }
-                                onJumpToEvidence={
-                                  hasStoryPanel ? handleJumpToEvidence : undefined
-                                }
-                                sectionPassage={activeSectionPlainPassage}
-                                passageInWorksheetPane={Boolean(worksheetPassage)}
-                                onQuickSaveVocabWord={(draft) =>
-                                  setStudentProposeDraft({
-                                    word: draft.word,
-                                    meaning: draft.meaning,
-                                    example_sentence: draft.exampleSentence ?? '',
-                                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
-                                  })
-                                }
-                                onSaveMultiSelectRemediation={(nextState) =>
-                                  handleSaveMultiSelectRemediation(act.id, nextState)
-                                }
-                                isRedoRequired={isActiveRedoPending}
-                                redoDrafts={redoDrafts}
-                                onRedoDraftChange={(compositeKey, val) =>
-                                  setRedoDrafts((prev) => ({
-                                    ...prev,
-                                    [compositeKey]: val,
-                                  }))
-                                }
-                                onBlockedPaste={() =>
-                                  onNotify?.(
-                                    'Em hãy tự gõ câu bằng lời của mình để ghi nhớ cấu trúc sâu hơn nhé!',
-                                    'info'
-                                  )
-                                }
-                                explanationOpen={isSubmittedView ? isActExplainOpen : undefined}
-                                onToggleExplanation={
-                                  isSubmittedView
-                                    ? () =>
-                                        setExpandedActivityExplanations((prev) => ({
-                                          ...prev,
-                                          [act.id]: !isActExplainOpen,
-                                        }))
-                                    : undefined
-                                }
-                              />
-                            </div>
-                          ),
-                        };
-                      })
-                    : [
-                        {
-                          id: 'empty-act',
-                          label: 'Nội dung',
-                          content: (
-                            <div className="text-[15.5px] text-[var(--ux-ink-2)]">
-                              Mục này chưa có câu hỏi hoạt động kèm theo.
-                            </div>
-                          ),
-                        },
-                      ]
-                }
+                sections={exerciseSections}
               />
             );
 
@@ -2380,6 +2391,29 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               />
               </div>
             ) : null;
+
+            if (beforeReadingEnabled) {
+              const activity = activeActivities[beforeIndex];
+              const passage = activity ? getBeforeReadingPassage(activity) : undefined;
+              return <div data-book-section>
+                {redoBannerNode}
+                {teacherFeedbackNode}
+                <BeforeReadingWorkspace key={activeSection.id} title={activeSection.title}
+                  position={beforeIndex} review={isSubmittedView}
+                  onSelect={index => setBeforeStep({ section: activeSection.id, stepId: activeActivities[index]?.id ?? '__review__' })}
+                  steps={activeActivities.map((act, index) => ({
+                    id: act.id, title: act.title?.trim() || `Hoạt động ${index + 1}`,
+                    answered: hasActivityResponse(act, currentSectionAnswers[act.id]),
+                  }))}
+                  passage={passage ? <>
+                    <h3>{passage.title || 'Đoạn đọc'}</h3>
+                    {renderRichTextWithInlineImages(passage.text, 'before-reading-passage-body')}
+                  </> : undefined}
+                  question={exerciseSections[beforeIndex]?.content}
+                  footer={actionFooterNode}
+                />
+              </div>;
+            }
 
             return (
               <>

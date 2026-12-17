@@ -57,14 +57,15 @@ export function ReadingPaperTitle({ title, onBack }: { title: string; onBack?: (
     : <span className="edition-book-title">{label}</span>;
 }
 
-export function ReadingPaperSwitch({ pane, onChange }: {
+export function ReadingPaperSwitch({ pane, onChange, labels = ['Bài đọc', 'Bài tập'] }: {
   pane: 'story' | 'exercises';
   onChange: (pane: 'story' | 'exercises') => void;
+  labels?: [string, string];
 }) {
   return (
     <div className="edition-mobile-switch" role="group" aria-label="Khung đọc">
-      <button type="button" aria-pressed={pane === 'story'} onClick={() => onChange('story')}>Bài đọc</button>
-      <button type="button" aria-pressed={pane === 'exercises'} onClick={() => onChange('exercises')}>Bài tập</button>
+      <button type="button" aria-pressed={pane === 'story'} onClick={() => onChange('story')}>{labels[0]}</button>
+      <button type="button" aria-pressed={pane === 'exercises'} onClick={() => onChange('exercises')}>{labels[1]}</button>
     </div>
   );
 }
