@@ -1,3 +1,4 @@
+-- Verified by supabase/tests/teacher_queue.sql ('Never-submitted auto-only draft included').
 -- 062: Teacher grading queue must not count reading drafts that a student has
 -- never submitted (status = 'in_progress', submitted_at IS NULL, never reviewed)
 -- and that contain only auto-graded answers (no open/typed answer to grade).
