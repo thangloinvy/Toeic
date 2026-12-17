@@ -140,6 +140,7 @@ import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { StudentErrorBoundary } from './StudentErrorBoundary';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
 import { StudentReadingShelfCard } from './StudentReadingShelfCard';
+import { StudentWorkspaceNavBar, type WorkspaceQuickLink } from './StudentWorkspaceNavBar';
 import { selectStudentReadingShelf } from '../../utils/studentReadingShelf';
 import { Badge } from '../ui/badge';
 import './studentToday.css';
@@ -233,7 +234,7 @@ export type StudentHubTabId =
   | 'speed-reading'
   | 'writing'
   | 'speaking';
-type PrimaryNavTab = 'assignments' | 'vocab' | 'reading' | 'skills' | 'insights';
+type PrimaryNavTab = 'assignments' | 'vocab' | 'skills' | 'insights';
 type AssignmentFilter = 'todo' | 'redo' | 'completed';
 
 const COCKPIT_KIND_META: Record<
@@ -2042,8 +2043,28 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       onOpenExam,
     ]);
 
-  const primaryNavItems: readonly LucianPillTabItem<PrimaryNavTab>[] = useMemo(() => {
-    const items: LucianPillTabItem<PrimaryNavTab>[] = [
+  const writingPendingCount = useMemo(
+    () =>
+      scopedWritingTasks.filter((w) => w.submission?.workflow_status !== 'completed')
+        .length +
+      scopedStructureClinics.filter(
+        (c) => c.submission?.workflow_status !== 'completed'
+      ).length,
+    [scopedWritingTasks, scopedStructureClinics]
+  );
+
+  const speakingPendingCount = useMemo(
+    () =>
+      scopedSpeakingTasks.filter((s) => s.submission?.workflow_status !== 'completed')
+        .length,
+    [scopedSpeakingTasks]
+  );
+
+  const skillsBadgeCount =
+    writingPendingCount + speakingPendingCount + readingShelf.activeCount;
+
+  const primaryNavItems: readonly LucianPillTabItem<PrimaryNavTab>[] = useMemo(
+    () => [
       {
         id: 'assignments',
         label: 'Hôm nay',
@@ -2055,32 +2076,23 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         icon: Layers,
         badge: dueVocabCount > 0 ? dueVocabCount : null,
       },
-    ];
-    if (hasAssignedReadingBooks) {
-      items.push({
-        id: 'reading',
-        label: 'Đọc sách',
-        icon: BookOpen,
-        badge: readingShelf.activeCount > 0 ? readingShelf.activeCount : null,
-      });
-    }
-    items.push(
       {
         id: 'skills',
         label: 'Luyện kỹ năng',
         icon: Sparkles,
+        badge: skillsBadgeCount > 0 ? skillsBadgeCount : null,
       },
       {
         id: 'insights',
         label: 'Phân tích',
         icon: BarChart3,
-      }
-    );
-    return items;
-  }, [dueVocabCount, hasAssignedReadingBooks, readingShelf.activeCount]);
+      },
+    ],
+    [dueVocabCount, skillsBadgeCount]
+  );
 
-  const mobileNavItems: readonly LucianNotchedTabItem<PrimaryNavTab>[] = useMemo(() => {
-    const items: LucianNotchedTabItem<PrimaryNavTab>[] = [
+  const mobileNavItems: readonly LucianNotchedTabItem<PrimaryNavTab>[] = useMemo(
+    () => [
       {
         id: 'assignments',
         label: 'Hôm nay',
@@ -2092,29 +2104,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         icon: Layers,
         badge: dueVocabCount,
       },
-    ];
-    if (hasAssignedReadingBooks) {
-      items.push({
-        id: 'reading',
-        label: 'Đọc sách',
-        icon: BookOpen,
-        badge: readingShelf.activeCount,
-      });
-    }
-    items.push(
       {
         id: 'skills',
         label: 'Kỹ năng',
         icon: Sparkles,
+        badge: skillsBadgeCount,
       },
       {
         id: 'insights',
         label: 'Phân tích',
         icon: BarChart3,
-      }
-    );
-    return items;
-  }, [dueVocabCount, hasAssignedReadingBooks, readingShelf.activeCount]);
+      },
+    ],
+    [dueVocabCount, skillsBadgeCount]
+  );
 
   const vocabSubTabItems: readonly LucianElasticTabItem<'srs' | 'arcade'>[] = useMemo(
     () => [
@@ -2135,44 +2138,34 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const skillSubTabItems: readonly LucianElasticTabItem<
     'writing' | 'speaking' | 'reading' | 'speed-reading'
-  >[] = useMemo(() => {
-    const items: LucianElasticTabItem<
-      'writing' | 'speaking' | 'reading' | 'speed-reading'
-    >[] = [
+  >[] = useMemo(
+    () => [
       {
         id: 'writing',
         label: 'Writing & Clinic',
         icon: PenTool,
-        badge:
-          writingTasks.filter((w) => w.submission?.workflow_status !== 'completed')
-            .length +
-            structureClinics.filter(
-              (c) => c.submission?.workflow_status !== 'completed'
-            ).length || null,
+        badge: writingPendingCount > 0 ? writingPendingCount : null,
       },
       {
         id: 'speaking',
         label: 'Speaking',
         icon: Mic,
-        badge:
-          speakingTasks.filter((s) => s.submission?.workflow_status !== 'completed')
-            .length || null,
+        badge: speakingPendingCount > 0 ? speakingPendingCount : null,
       },
-    ];
-    if (!hasAssignedReadingBooks) {
-      items.push({
+      {
         id: 'reading',
         label: 'Đọc mở rộng',
         icon: BookOpen,
-      });
-    }
-    items.push({
-      id: 'speed-reading',
-      label: 'Đọc nhanh',
-      icon: Zap,
-    });
-    return items;
-  }, [writingTasks, structureClinics, speakingTasks, hasAssignedReadingBooks]);
+        badge: readingShelf.activeCount > 0 ? readingShelf.activeCount : null,
+      },
+      {
+        id: 'speed-reading',
+        label: 'Đọc nhanh',
+        icon: Zap,
+      },
+    ],
+    [writingPendingCount, speakingPendingCount, readingShelf.activeCount]
+  );
 
   const cardFilterTabs: readonly LucianElasticTabItem<AssignmentFilter>[] = useMemo(
     () => [
@@ -2224,18 +2217,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const primaryNavTab: PrimaryNavTab =
     inWorksheet ? 'assignments' : activeTab === 'srs' || activeTab === 'arcade'
       ? 'vocab'
-      : activeTab === 'reading' && hasAssignedReadingBooks
-        ? 'reading'
-        : activeTab === 'writing' ||
-            activeTab === 'speaking' ||
-            activeTab === 'reading' ||
-            activeTab === 'speed-reading'
-          ? 'skills'
-          : activeTab === 'insights'
-            ? 'insights'
-            : 'assignments';
+      : activeTab === 'writing' ||
+          activeTab === 'speaking' ||
+          activeTab === 'reading' ||
+          activeTab === 'speed-reading'
+        ? 'skills'
+        : activeTab === 'insights'
+          ? 'insights'
+          : 'assignments';
 
   const isFocusedRoom = Boolean(activeSelfPractice || videoAssignmentId);
+
+  const defaultSkillSubTab: StudentHubTabId =
+    scopedWritingTasks.length === 0 &&
+    scopedStructureClinics.length === 0 &&
+    scopedSpeakingTasks.length === 0 &&
+    hasAssignedReadingBooks
+      ? 'reading'
+      : 'writing';
 
   const handlePrimaryTabChange = (next: PrimaryNavTab) => {
     if (next === 'assignments') {
@@ -2253,31 +2252,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       }
       return;
     }
-    if (next === 'reading') {
-      if (inWorksheet) {
-        void loadUnifiedExtras(activePin, hubData.student.id);
-      }
-      if (readingShelf.allBooks.length === 1) {
-        handleOpenReadingBook(readingShelf.allBooks[0].bookId);
-      } else {
-        handleOpenReadingBookshelf();
-      }
-      return;
-    }
     if (next === 'skills') {
       if (inWorksheet) {
         setReadingFocusBookId(null);
         setReadingFocusSectionId(null);
-        setActiveTab('writing');
+        setActiveTab(defaultSkillSubTab);
         return;
       }
       if (
         activeTab !== 'writing' &&
         activeTab !== 'speaking' &&
-        activeTab !== 'speed-reading' &&
-        (hasAssignedReadingBooks || activeTab !== 'reading')
+        activeTab !== 'reading' &&
+        activeTab !== 'speed-reading'
       ) {
-        setActiveTab('writing');
+        setActiveTab(defaultSkillSubTab);
       }
       return;
     }
@@ -2675,6 +2663,40 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           ) : (
             <div className="space-y-5">
+              <StudentWorkspaceNavBar
+                onBackHome={() => handlePrimaryTabChange('assignments')}
+                quickLinks={[
+                  {
+                    id: 'vocab',
+                    label: 'Từ vựng',
+                    icon: Layers,
+                    badge: dueVocabCount > 0 ? dueVocabCount : null,
+                    onClick: () => handlePrimaryTabChange('vocab'),
+                  },
+                  ...(hasAssignedReadingBooks
+                    ? [
+                        {
+                          id: 'reading',
+                          label: 'Đọc mở rộng',
+                          icon: BookOpen,
+                          badge: readingShelf.activeCount > 0 ? readingShelf.activeCount : null,
+                          onClick: () =>
+                            readingShelf.allBooks.length === 1
+                              ? handleOpenReadingBook(readingShelf.allBooks[0].bookId)
+                              : handleOpenReadingBookshelf(),
+                        } satisfies WorkspaceQuickLink,
+                      ]
+                    : []),
+                  {
+                    id: 'skills',
+                    label: 'Luyện kỹ năng',
+                    icon: Sparkles,
+                    badge: skillsBadgeCount > 0 ? skillsBadgeCount : null,
+                    onClick: () => handlePrimaryTabChange('skills'),
+                  },
+                ]}
+              />
+
               {(hubData.student.active_tracks ?? ['toeic']).length > 1 ? (
                 <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-xs">
                   <span className="text-xs font-bold text-[var(--atelier-muted)] px-1">
@@ -3271,13 +3293,39 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         ) : activeTab === 'srs' || activeTab === 'arcade' ? (
           <StudentErrorBoundary key="vocab" scope="Từ vựng & Arcade" compact>
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <LucianElasticTabs
-                items={vocabSubTabItems}
-                value={activeTab}
-                onChange={(sub) => setActiveTab(sub)}
-              />
-            </div>
+            <StudentWorkspaceNavBar
+              onBackHome={() => handlePrimaryTabChange('assignments')}
+              centerSlot={
+                <LucianElasticTabs
+                  items={vocabSubTabItems}
+                  value={activeTab}
+                  onChange={(sub) => setActiveTab(sub)}
+                />
+              }
+              quickLinks={[
+                ...(hasAssignedReadingBooks
+                  ? [
+                      {
+                        id: 'reading',
+                        label: 'Đọc mở rộng',
+                        icon: BookOpen,
+                        badge: readingShelf.activeCount > 0 ? readingShelf.activeCount : null,
+                        onClick: () =>
+                          readingShelf.allBooks.length === 1
+                            ? handleOpenReadingBook(readingShelf.allBooks[0].bookId)
+                            : handleOpenReadingBookshelf(),
+                      } satisfies WorkspaceQuickLink,
+                    ]
+                  : []),
+                {
+                  id: 'skills',
+                  label: 'Luyện kỹ năng',
+                  icon: Sparkles,
+                  badge: skillsBadgeCount > 0 ? skillsBadgeCount : null,
+                  onClick: () => handlePrimaryTabChange('skills'),
+                },
+              ]}
+            />
 
             {activeTab === 'srs' ? (
               <div className="max-w-3xl mx-auto">
@@ -3331,25 +3379,45 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         ) : (
           <StudentErrorBoundary key={`skills-${activeTab}`} scope="Kỹ năng" compact>
           <div className="space-y-4">
-            {!inWorksheet && primaryNavTab === 'skills' && <div className="flex flex-wrap items-center justify-between gap-3">
-              <LucianElasticTabs
-                items={skillSubTabItems}
-                value={
-                  activeTab === 'speaking' ||
-                  activeTab === 'reading' ||
-                  activeTab === 'speed-reading'
-                    ? activeTab
-                    : 'writing'
+            {!inWorksheet && (
+              <StudentWorkspaceNavBar
+                onBackHome={() => handlePrimaryTabChange('assignments')}
+                centerSlot={
+                  <LucianElasticTabs
+                    items={skillSubTabItems}
+                    value={
+                      activeTab === 'speaking' ||
+                      activeTab === 'reading' ||
+                      activeTab === 'speed-reading'
+                        ? activeTab
+                        : 'writing'
+                    }
+                    onChange={(sub) => {
+                      if (sub === 'reading') {
+                        setReadingFocusBookId(null);
+                        setReadingFocusSectionId(null);
+                      }
+                      setActiveTab(sub);
+                    }}
+                  />
                 }
-                onChange={(sub) => {
-                  if (sub === 'reading') {
-                    setReadingFocusBookId(null);
-                    setReadingFocusSectionId(null);
-                  }
-                  setActiveTab(sub);
-                }}
+                quickLinks={[
+                  {
+                    id: 'vocab',
+                    label: 'Từ vựng',
+                    icon: Layers,
+                    badge: dueVocabCount > 0 ? dueVocabCount : null,
+                    onClick: () => handlePrimaryTabChange('vocab'),
+                  },
+                  {
+                    id: 'insights',
+                    label: 'Phân tích',
+                    icon: BarChart3,
+                    onClick: () => handlePrimaryTabChange('insights'),
+                  },
+                ]}
               />
-            </div>}
+            )}
 
             {activeTab === 'reading' ? (
               <Suspense fallback={<WorkspacePanelSkeleton title={inWorksheet ? 'Đang mở phiếu bài tập...' : 'Đang mở Đọc mở rộng...'} />}>

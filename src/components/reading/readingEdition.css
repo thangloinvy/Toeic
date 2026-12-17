@@ -51,6 +51,18 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.edition-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--folio-rule);
+  border-radius: .5rem !important;
+  background: #ffffffbf;
+  color: var(--folio-ink);
+  font: 700 .78rem/1 var(--atelier-font-ui, system-ui);
+  flex-shrink: 0;
+}
 .edition-book-menu { padding-inline-start: .95rem; border-inline-start: 1px solid var(--folio-rule); }
 .edition-book-menu > summary { cursor: pointer; list-style: none; }
 .edition-book-menu > summary::-webkit-details-marker { display: none; }

@@ -1506,6 +1506,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         );
         return isWorksheet ? bookContents : (
           <div className="edition-spine">
+            <button
+              type="button"
+              data-testid="reading-back-to-shelf-btn"
+              onClick={goBack}
+              className="edition-back-btn"
+              aria-label="Quay về Tủ sách Đọc mở rộng"
+            >
+              <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+              <span>Tủ sách</span>
+            </button>
             <ReadingPaperTitle title={bookDetail.book.title} onBack={goBack} />
             <ReadingPaperMenu detailsRef={bookMenuRef} onOpenChange={setBookTocOpen}>
               <div id={bookTocId}>
