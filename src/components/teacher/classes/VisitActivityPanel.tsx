@@ -346,6 +346,11 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
               </ul>
             </div>
           ) : null}
+
+          <p className="text-[11px] text-slate-400">
+            Dữ liệu trước ngày bật theo dõi được suy ra từ các lần đăng nhập và lần làm bài đã lưu
+            (nhãn &ldquo;dữ liệu cũ&rdquo;), nên chỉ mang tính tham khảo.
+          </p>
         </div>
       ) : null}
     </section>

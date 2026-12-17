@@ -202,6 +202,8 @@ export const VISIT_TAB_LABELS: Record<string, string> = {
   writing: 'Writing',
   speaking: 'Speaking',
   'speed-reading': 'Đọc nhanh',
+  legacy_login: 'Đăng nhập (dữ liệu cũ)',
+  legacy_activity: 'Làm bài (dữ liệu cũ)',
 };
 
 export function labelVisitTab(tab: string | null | undefined): string {
