@@ -81,6 +81,7 @@ interface ReadingActivityRendererProps {
   showAnswerPreview?: boolean;
   showTeacherSamples?: boolean;
   presentation?: "paper";
+  itemNavigation?: { activeItemId: string | null; standalone: boolean; labels: ReadonlyMap<string, string> };
   teacherItemNote?: string;
   teacherItemNotes?: ReadingTeacherItemNotesMap;
   isRedoRequired?: boolean;
@@ -505,6 +506,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   sectionPassage,
   passageInWorksheetPane = false,
   onQuickSaveVocabWord,
+  itemNavigation,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
@@ -813,6 +815,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // ==========================================================================
   // 1b. MULTIPLE_CHOICE (A/B/C/D trắc nghiệm 1 đáp án)
   // ==========================================================================
+  const navAnchor = (id: string, filterable = true) => itemNavigation ? {
+    'data-reading-nav-anchor': id,
+    'data-reading-item-active': filterable && itemNavigation.standalone ? itemNavigation.activeItemId === id : undefined,
+    tabIndex: -1,
+  } : {};
+
   const renderMultipleChoice = () => {
     const p = activity.payload as MultipleChoicePayload;
     const items = p?.items ?? [];
@@ -858,12 +866,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           return (
             <div
               key={item.id || qIdx}
+              {...navAnchor(item.id)}
               className={`p-4 rounded-2xl border space-y-3 transition-colors ${cardTone}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="text-[15px] sm:text-base font-bold text-slate-900 leading-relaxed">
                   <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 mr-2 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-extrabold text-indigo-800">
-                    {item.id || qIdx + 1}
+                    {itemNavigation?.labels.get(item.id) ?? (item.id || qIdx + 1)}
                   </span>
                   <span>{item.prompt}</span>
                 </div>
@@ -1016,11 +1025,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           return (
             <div
               key={item.id}
+              {...navAnchor(item.id)}
               className={`p-3.5 rounded-xl border flex flex-col gap-2.5 ${cardTone}`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="text-sm text-slate-800 leading-relaxed">
-                  <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                  <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
                   {item.text}
                 </div>
 
@@ -1220,7 +1230,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       }
 
       return (
-        <span className="inline-flex flex-wrap items-center gap-1.5 align-baseline mx-1">
+        <span {...(inlineLabel ? navAnchor(blankId, false) : {})} className="inline-flex flex-wrap items-center gap-1.5 align-baseline mx-1">
           {inlineLabel ? (
             <span className="text-xs font-bold text-slate-400">({inlineLabel})</span>
           ) : null}
@@ -1338,10 +1348,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               return (
                 <div
                   key={item.id}
+                  {...navAnchor(item.id)}
                   className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose space-y-2"
                 >
                   <div>
-                    <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                    <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
                     {segments.length > 1 ? (
                       <>
                         <span>{segments[0]}</span>
@@ -1377,10 +1388,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             {p.items.map((item, idx) => (
               <div
                 key={item.id}
+                  {...navAnchor(item.id)}
                 className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
               >
                 <div className="text-sm text-slate-800 leading-relaxed">
-                  <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                  <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
                   {renderUnderlinedSentence(item.text)}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1621,9 +1633,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           return (
             <div
               key={item.id}
+              {...navAnchor(item.id)}
               className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose"
             >
-              <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+              <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
               <span>{before}</span>
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded-xl bg-slate-100 border border-slate-200 align-baseline">
                 {item.options.map((opt, oIdx) => {
@@ -1947,7 +1960,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ) : null}
 
         {/* Choice Prompt (Speaker A vs Speaker B) */}
-        {p.choice_prompt ? (
+        {p.choice_prompt && !itemNavigation?.standalone ? (
           <div className="space-y-2">
             <div className="text-xs font-bold text-slate-700">
               {p.choice_prompt.label}
@@ -1992,11 +2005,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 ? extractUnscrambleTokensFromPrompt(q.prompt)
                 : null;
               return (
-                <div key={q.id} className="space-y-2" data-paper-question={presentation === "paper" || undefined}>
+                <div key={q.id} {...navAnchor(q.id)} className="space-y-2" data-paper-question={presentation === "paper" || undefined}>
                   <label data-numbered={presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) || undefined}
                     htmlFor={interactive && !chipTokens ? `${openQuestionId}-${qIdx}` : undefined}
                     className="block text-sm sm:text-base font-bold text-[#16151B] whitespace-pre-line break-words">
-                    {presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) && <b className="edition-question-number">{qIdx + 1}.</b>}
+                    {presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) && <b className="edition-question-number">{itemNavigation?.labels.get(q.id) ?? qIdx + 1}.</b>}
                     {q.prompt}
                   </label>
                   {interactive ? (
