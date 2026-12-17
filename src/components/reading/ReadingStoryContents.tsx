@@ -29,13 +29,14 @@ export function getStoryJumps(blocks: readonly StoryBlock[]): StoryJump[] {
 }
 
 interface ReadingStoryContentsProps {
+  compact?: boolean;
   jumps: readonly StoryJump[];
   storyRoot: RefObject<HTMLDivElement | null>;
   idForJump: (index: number) => string;
   theme: 'light' | 'dark' | 'sepia';
 }
 
-export function ReadingStoryContents({ jumps, storyRoot, idForJump, theme }: ReadingStoryContentsProps) {
+export function ReadingStoryContents({ jumps, storyRoot, idForJump, theme, compact }: ReadingStoryContentsProps) {
   const [current, setCurrent] = useState<number | null>(null);
   useEffect(() => {
     const root = storyRoot.current;
@@ -78,12 +79,24 @@ export function ReadingStoryContents({ jumps, storyRoot, idForJump, theme }: Rea
     theme === 'sepia' ? 'bg-[#E4D7BE] text-[#1F160E]' : 'bg-[var(--atelier-inset)]';
   return (
     <nav aria-label="Mục lục bài đọc" data-testid="reading-story-contents"
-      className={`px-4 py-2.5 border-b ${panelTone}`}>
-      <details>
+      className={compact ? "edition-contents" : `px-4 py-2.5 border-b ${panelTone}`}>
+      <details
+        data-escape-disclosure={compact || undefined}
+        onKeyDown={event => {
+          if (!compact || event.key !== 'Escape' || !event.currentTarget.open) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }}
+        onBlur={event => {
+          if (compact && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }}
+      >
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold [list-style:revert]">
-          <List className="ms-1 me-2 inline size-4 align-middle" aria-hidden="true" />Mục lục bài đọc
+          <List className="ms-1 me-2 inline size-4 align-middle" aria-hidden="true" />Mục lục<span className={compact ? "sr-only" : undefined}> bài đọc</span>
         </summary>
-        <ul className="flex max-h-56 flex-col overflow-y-auto py-1">
+        <ul className={`flex max-h-56 flex-col overflow-y-auto py-1 ${compact ? panelTone : ""}`}>
           {jumps.map(jump => (
             <li key={jump.index} className={jump.nested ? 'ps-3' : undefined}>
               <a href={`#${idForJump(jump.index)}`}
@@ -94,6 +107,7 @@ export function ReadingStoryContents({ jumps, storyRoot, idForJump, theme }: Rea
                   event.preventDefault();
                   const target = document.getElementById(idForJump(jump.index));
                   if (!target || !storyRoot.current?.contains(target)) return;
+                  if (compact) event.currentTarget.closest('details')?.removeAttribute('open');
                   target.focus({ preventScroll: true });
                   target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
                 }}>

@@ -1,3 +1,6 @@
+import './readingEdition.css';
+import { ReadingPaperHeading } from './ReadingPaper';
+import { Modal } from '../ui/Modal';
 import { ReadingStoryContents, getStoryJumps } from './ReadingStoryContents';
 import { ReadingAssistant } from './ReadingAssistant';
 import type { VocabCardRecord } from '../../types';
@@ -69,6 +72,10 @@ export type SplitLayoutChoice = 'balanced' | 'story_wide' | 'story_full';
 interface ReadingChapterStoryPanelProps {
   section: ReadingSectionRecord;
   plainPassage?: string;
+  paper?: boolean;
+  toolOutlet?: HTMLDivElement | null;
+  settingsContent?: React.ReactNode;
+  onRevealStory?: () => void;
   vocabCards?: VocabCardRecord[];
   bookAudioUrl?: string | null;
   allBookSections?: ReadonlyArray<
@@ -124,6 +131,10 @@ export const ReadingChapterStoryPanel: React.FC<
 > = ({
   section,
   plainPassage,
+  paper = false,
+  toolOutlet,
+  settingsContent,
+  onRevealStory,
   nonCopyableEvidenceLabels = false,
   vocabCards = [],
   bookAudioUrl = null,
@@ -144,6 +155,10 @@ export const ReadingChapterStoryPanel: React.FC<
   onQuickSaveGlossaryWord,
   onTimedReadingUpdate,
 }) => {
+  const toolsId = useId();
+  const audioControlsId = useId();
+  const [audioControlsOpen, setAudioControlsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const storyText = useRef<HTMLDivElement>(null);
   const wordCount = Math.max(0, section.word_count ?? 0);
   const storyMarkdown = section.content_markdown?.trim() ?? '';
@@ -394,13 +409,12 @@ export const ReadingChapterStoryPanel: React.FC<
     }
   }, [elapsed, running, finalizedWpm, liveTimerRef]);
 
-  // Close zoom lightbox or glossary popover on Escape
+  // The zoom dialog handles its own Escape via the shared modal stack.
   useEffect(() => {
-    if (!zoomedImage && !activePopover && !characterDrawerOpen) return;
+    if (zoomedImage || (!activePopover && !characterDrawerOpen)) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (zoomedImage) setZoomedImage(null);
-        else if (activePopover) setActivePopover(null);
+        if (activePopover) setActivePopover(null);
         else if (characterDrawerOpen) setCharacterDrawerOpen(false);
       }
     };
@@ -603,6 +617,8 @@ export const ReadingChapterStoryPanel: React.FC<
         ? 'text-[19px] leading-[1.82]'
         : 'text-[17px] leading-[1.78]';
 
+  const firstIllustration = blocks.findIndex(block => block.kind === 'image');
+  const isBook = paper;
   // Theme styles
   const themeCardClass =
     themeMode === 'sepia'
@@ -835,16 +851,54 @@ export const ReadingChapterStoryPanel: React.FC<
     });
   };
 
+  const paperControls = isBook ? (
+    <>
+      {resolvedAudioUrl && (
+        <button type="button" className="edition-hear"
+          aria-controls={audioControlsId}
+          onClick={() => {
+            onRevealStory?.();
+            setAudioControlsOpen(true);
+            void togglePlayChapterAudio();
+          }}>
+          <span>{audioPlaying ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}</span>
+          {audioPlaying ? 'Tạm dừng' : 'Nghe chương'}
+        </button>
+      )}
+      <button type="button" className="edition-tools-toggle" aria-label="Tùy chỉnh bài đọc"
+        aria-expanded={toolsOpen} aria-controls={toolsId}
+        onClick={() => { onRevealStory?.(); setToolsOpen(open => !open); }}>Aa</button>
+      {onChangeSplitLayoutChoice && (
+        <button type="button" className="edition-wide-toggle" aria-pressed={splitLayoutChoice === 'story_full'}
+          onClick={() => {
+            onRevealStory?.();
+            onChangeSplitLayoutChoice(splitLayoutChoice === 'story_full' ? 'balanced' : 'story_full');
+          }}>{splitLayoutChoice === 'story_full' ? 'Hai cột' : 'Đọc rộng'}</button>
+      )}
+    </>
+  ) : null;
   return (
     <div
       data-testid="reading-chapter-story-panel"
+      data-edition={isBook ? themeMode : undefined}
+      data-type-size={isBook ? fontSize : undefined}
       className={`border-2 rounded-2xl overflow-hidden shadow-2xs transition-colors ${themeCardClass}`}
     >
-      {/* Top Bar: Story Header + Character Drawer + Theme + Split Ratio + Timed Reading */}
+      {paperControls && (toolOutlet ? createPortal(paperControls, toolOutlet) : null)}
+      {isBook && hasStoryContent && !storyExpanded && (
+        <button type="button" onClick={() => setStoryExpanded(true)}>Mở bài đọc</button>
+      )}
       <div
+        id={toolsId}
+        hidden={isBook && !toolsOpen && !running && !elapsed && !finalizedWpm}
         className={`px-4 sm:px-5 py-3 border-b flex flex-wrap items-center justify-between gap-2.5 ${themeHeaderClass}`}
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div hidden={isBook && !toolsOpen} className="flex flex-wrap items-center gap-2">
+          {isBook && storyJumps.length > 1 && storyExpanded && <ReadingStoryContents key={section.id}
+            jumps={storyJumps} storyRoot={storyText} idForJump={idForJump} theme={themeMode} compact />}
+          {settingsContent}
+          {isBook && wordCount > 0 && <span className={`text-xs ${themeHeadingClass}`}>{wordCount.toLocaleString('vi-VN')} từ</span>}
+          {!isBook && <>
           <span
             className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold ${themeHeadingClass}`}
           >
@@ -859,6 +913,7 @@ export const ReadingChapterStoryPanel: React.FC<
             </span>
           ) : null}
 
+          </>}
           {characterSections.length > 0 && !(isCharacterIntro && layoutMode === 'full') ? (
             <button
               type="button"
@@ -875,6 +930,7 @@ export const ReadingChapterStoryPanel: React.FC<
           <div className="inline-flex items-center gap-0.5 bg-white/80 p-0.5 rounded-lg border border-slate-200">
             <button
               type="button"
+              aria-pressed={themeMode === 'light'}
               onClick={() => changeThemeMode('light')}
               className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
                 themeMode === 'light'
@@ -888,6 +944,7 @@ export const ReadingChapterStoryPanel: React.FC<
             </button>
             <button
               type="button"
+              aria-pressed={themeMode === 'sepia'}
               onClick={() => changeThemeMode('sepia')}
               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                 themeMode === 'sepia'
@@ -900,6 +957,7 @@ export const ReadingChapterStoryPanel: React.FC<
             </button>
             <button
               type="button"
+              aria-pressed={themeMode === 'dark'}
               onClick={() => changeThemeMode('dark')}
               className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
                 themeMode === 'dark'
@@ -917,6 +975,7 @@ export const ReadingChapterStoryPanel: React.FC<
             <div className="hidden lg:inline-flex items-center gap-0.5 bg-white/80 p-0.5 rounded-lg border border-slate-200">
               <button
                 type="button"
+                aria-pressed={splitLayoutChoice === 'balanced'}
                 onClick={() => onChangeSplitLayoutChoice('balanced')}
                 className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
                   splitLayoutChoice === 'balanced'
@@ -930,6 +989,7 @@ export const ReadingChapterStoryPanel: React.FC<
               </button>
               <button
                 type="button"
+                aria-pressed={splitLayoutChoice === 'story_wide'}
                 onClick={() => onChangeSplitLayoutChoice('story_wide')}
                 className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                   splitLayoutChoice === 'story_wide'
@@ -942,6 +1002,7 @@ export const ReadingChapterStoryPanel: React.FC<
               </button>
               <button
                 type="button"
+                aria-pressed={splitLayoutChoice === 'story_full'}
                 onClick={() => onChangeSplitLayoutChoice('story_full')}
                 className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
                   splitLayoutChoice === 'story_full'
@@ -959,6 +1020,8 @@ export const ReadingChapterStoryPanel: React.FC<
           {hasStoryContent ? (
             <button
               type="button"
+              aria-expanded={storyExpanded}
+              aria-label={storyExpanded ? 'Thu gọn bài đọc' : 'Mở bài đọc'}
               onClick={() => setStoryExpanded((v) => !v)}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700"
             >
@@ -1056,6 +1119,8 @@ export const ReadingChapterStoryPanel: React.FC<
       {resolvedAudioUrl ? (
         <div
           data-testid="reading-chapter-audio-player"
+          id={audioControlsId}
+          hidden={isBook && !audioControlsOpen}
           className="px-4 py-2.5 bg-indigo-50/95 border-b border-indigo-200 flex flex-wrap items-center gap-2.5 shadow-2xs"
         >
           <audio
@@ -1148,7 +1213,7 @@ export const ReadingChapterStoryPanel: React.FC<
             }}
           />
 
-          <button
+          {!isBook && <button
             type="button"
             onClick={() => void togglePlayChapterAudio()}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-2xs shrink-0"
@@ -1169,8 +1234,7 @@ export const ReadingChapterStoryPanel: React.FC<
                 <span>Nghe truyện</span>
               </>
             )}
-          </button>
-
+          </button>}
           <button
             type="button"
             onClick={rewindAudio5s}
@@ -1212,6 +1276,12 @@ export const ReadingChapterStoryPanel: React.FC<
             </span>
           </div>
 
+          {isBook ? (
+            <select aria-label="Tốc độ nghe" className="edition-rate"
+              value={audioRate} onChange={event => changeAudioRate(Number(event.target.value))}>
+              {[0.75, 0.9, 1, 1.15].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+            </select>
+          ) : (
           <div className="inline-flex items-center gap-0.5 bg-white p-0.5 rounded-lg border border-indigo-200 shrink-0">
             {[0.75, 0.9, 1, 1.15].map((r) => (
               <button
@@ -1229,6 +1299,7 @@ export const ReadingChapterStoryPanel: React.FC<
             ))}
           </div>
 
+          )}
           {segEndSec !== null ? (
             <span className="text-[10px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200 tabular-nums">
               Mốc {formatAudioTimestamp(segStartSec)}–{formatAudioTimestamp(segEndSec)}
@@ -1311,16 +1382,16 @@ export const ReadingChapterStoryPanel: React.FC<
             allowListeningCloze={allowListeningCloze}
           />
         )}
-      {hasStoryContent && storyExpanded && storyJumps.length > 1 && (
+      {!isBook && hasStoryContent && storyExpanded && storyJumps.length > 1 && (
         <ReadingStoryContents key={section.id} jumps={storyJumps} storyRoot={storyText}
           idForJump={idForJump} theme={themeMode} />
       )}
       {hasStoryContent && storyExpanded ? (
         <div ref={storyText}
           data-testid={plainPassage ? 'worksheet-reading-passage' : undefined}
-          tabIndex={plainPassage ? 0 : undefined}
-          role={plainPassage ? 'region' : undefined}
-          aria-label={plainPassage ? 'Văn bản của phiếu bài tập' : undefined}
+          tabIndex={0}
+          role="region"
+          aria-label={plainPassage ? 'Văn bản của phiếu bài tập' : `Bài đọc: ${section.title}`}
           className={`editorial-reading-prose p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${
             layoutMode === 'split'
               ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)] overflow-y-auto'
@@ -1329,6 +1400,7 @@ export const ReadingChapterStoryPanel: React.FC<
                 : 'max-h-[75vh] overflow-y-auto'
           }`}
         >
+          {isBook && <ReadingPaperHeading section={section} />}
           {blocks.map((blk, idx) => {
             const footnoteMap = blockFootnoteMaps[idx] ?? new Map();
 
@@ -1356,41 +1428,28 @@ export const ReadingChapterStoryPanel: React.FC<
 
             if (blk.kind === 'image') {
               return (
-                <figure key={idx} className="my-3 flex flex-col items-center">
-                  <div className="relative group w-full flex justify-center">
+                <figure key={idx} className="edition-plate">
+                  <button
+                    type="button"
+                    aria-label={blk.alt ? `Phóng to: ${blk.alt}` : 'Phóng to hình ảnh'}
+                    onClick={event => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      setZoomScale(1);
+                      setZoomedImage({ url: blk.url, alt: blk.alt });
+                    }}
+                  >
                     <img
                       src={blk.url}
                       alt={blk.alt}
-                      loading="eager"
+                      loading={idx === firstIllustration && idx < 4 ? 'eager' : 'lazy'}
                       decoding="async"
                       referrerPolicy="no-referrer"
-                      onClick={() => {
-                        setZoomScale(1);
-                        setZoomedImage({ url: blk.url, alt: blk.alt });
-                      }}
-                      className={
-                        isCharacterIntro
-                          ? 'w-full max-w-4xl max-h-[82vh] h-auto object-contain rounded-xl border border-slate-200 shadow-sm bg-white cursor-zoom-in transition-transform'
-                          : 'w-full max-h-[540px] h-auto object-contain rounded-xl border border-slate-200 shadow-xs bg-slate-50 cursor-zoom-in transition-transform'
-                      }
+                      className={isCharacterIntro ? 'max-h-[82vh]' : 'max-h-[540px]'}
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setZoomScale(1);
-                        setZoomedImage({ url: blk.url, alt: blk.alt });
-                      }}
-                      className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-bold shadow-xs transition-opacity opacity-85 group-hover:opacity-100"
-                      title="Phóng to hình ảnh"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                      <span>Phóng to</span>
-                    </button>
-                  </div>
+                    <span aria-hidden="true"><ZoomIn className="size-4" /></span>
+                  </button>
                   {blk.alt && !/^minh họa chương truyện$/i.test(blk.alt) ? (
-                    <figcaption className="mt-1.5 text-xs text-slate-500 italic">
-                      {blk.alt}
-                    </figcaption>
+                    <figcaption>{blk.alt}</figcaption>
                   ) : null}
                 </figure>
               );
@@ -1700,24 +1759,14 @@ export const ReadingChapterStoryPanel: React.FC<
           )
         : null}
 
-      {/* Image Zoom Lightbox Modal (Portaled at z-[1000] above Character Drawer) */}
+      {/* The shared modal stack traps focus and restores the original plate on close. */}
       {zoomedImage && typeof document !== 'undefined'
         ? createPortal(
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Phóng to hình minh họa"
-              onClick={() => setZoomedImage(null)}
-              className="fixed inset-0 z-[1000] bg-slate-950/90 backdrop-blur-xs flex flex-col p-4 sm:p-6"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="flex flex-wrap items-center justify-between gap-2 pb-3 text-white"
-              >
-                <div className="text-xs sm:text-sm font-bold text-slate-200 truncate max-w-md">
-                  {zoomedImage.alt}
-                </div>
-                <div className="flex items-center gap-1.5">
+            <div className="fixed inset-0 z-[1000]">
+              <Modal open title={zoomedImage.alt || 'Phóng to hình minh họa'}
+                onClose={() => setZoomedImage(null)} maxWidthClass="max-w-6xl"
+                bodyClassName="flex flex-col bg-slate-950">
+                <div className="flex flex-wrap items-center justify-center gap-1.5 p-2 text-white">
                   <button
                     type="button"
                     onClick={() =>
@@ -1747,33 +1796,21 @@ export const ReadingChapterStoryPanel: React.FC<
                     <ZoomIn className="w-3.5 h-3.5" />
                     <span>Phóng to</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoomedImage(null)}
-                    className="ml-1 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
-                  >
-                    <X className="w-4 h-4" />
-                    <span>Đóng</span>
-                  </button>
                 </div>
-              </div>
-
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="flex-1 overflow-auto flex items-center justify-center p-2"
-              >
-                <img
-                  src={zoomedImage.url}
-                  alt={zoomedImage.alt}
-                  referrerPolicy="no-referrer"
-                  style={{
-                    width: zoomScale === 1 ? 'auto' : `${Math.round(zoomScale * 100)}%`,
-                    maxWidth: zoomScale === 1 ? '100%' : 'none',
-                    maxHeight: zoomScale === 1 ? '85vh' : 'none',
-                  }}
-                  className="rounded-xl shadow-2xl object-contain bg-white transition-all"
-                />
-              </div>
+                <div className="min-h-0 overflow-auto p-2" tabIndex={0} role="region" aria-label="Hình minh họa">
+                  <img
+                    src={zoomedImage.url}
+                    alt={zoomedImage.alt}
+                    referrerPolicy="no-referrer"
+                    style={{
+                      width: zoomScale === 1 ? 'auto' : `${Math.round(zoomScale * 100)}%`,
+                      maxWidth: zoomScale === 1 ? '100%' : 'none',
+                      maxHeight: zoomScale === 1 ? 'calc(90dvh - 10rem)' : 'none',
+                    }}
+                    className="mx-auto rounded-lg object-contain"
+                  />
+                </div>
+              </Modal>
             </div>,
             document.body
           )

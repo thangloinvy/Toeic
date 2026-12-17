@@ -1,0 +1,64 @@
+import type { ReactNode } from 'react';
+import { BookOpen, List } from 'lucide-react';
+import { READING_CATEGORY_LABELS, type ReadingSectionRecord } from '../../types';
+
+export function ReadingPaperHeading({ section }: { section: ReadingSectionRecord }) {
+  // Display a chapter number as a kicker only when the source title explicitly has one.
+  const numbered = section.title.match(/^((?:chapter|chương)\s+\d+)\s*[:–—-]\s*(.+)$/iu);
+  return (
+    <header className="edition-chapter">
+      <p>{numbered?.[1] ?? (section.category === 'chapter_check' ? 'Đọc truyện' : READING_CATEGORY_LABELS[section.category])}</p>
+      <h2>{numbered?.[2] ?? section.title}</h2>
+    </header>
+  );
+}
+
+export function ReadingPaperDisclosure({ children, label, className, icon }: {
+  children: ReactNode;
+  label: string;
+  className: string;
+  icon?: ReactNode;
+}) {
+  return (
+    <details className={className} data-escape-disclosure
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return;
+        event.stopPropagation();
+        event.preventDefault();
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}>
+      <summary>{icon}{label}</summary>
+      {children}
+    </details>
+  );
+}
+
+export function ReadingPaperMenu({ children }: { children: ReactNode }) {
+  return <ReadingPaperDisclosure className="edition-book-menu" label="Mục lục" icon={<List className="size-4" aria-hidden />}>
+    {children}
+  </ReadingPaperDisclosure>;
+}
+
+export function ReadingPaperTitle({ title, onBack }: { title: string; onBack?: () => void }) {
+  const label = <><BookOpen className="size-6 shrink-0" aria-hidden /><span>{title}</span></>;
+  return onBack
+    ? <button className="edition-book-title" type="button" onClick={onBack}
+        aria-label={`Về tủ sách: ${title}`} title="Về tủ sách">{label}</button>
+    : <span className="edition-book-title">{label}</span>;
+}
+
+export function ReadingPaperSwitch({ pane, onChange }: {
+  pane: 'story' | 'exercises';
+  onChange: (pane: 'story' | 'exercises') => void;
+}) {
+  return (
+    <div className="edition-mobile-switch" role="group" aria-label="Khung đọc">
+      <button type="button" aria-pressed={pane === 'story'} onClick={() => onChange('story')}>Bài đọc</button>
+      <button type="button" aria-pressed={pane === 'exercises'} onClick={() => onChange('exercises')}>Bài tập</button>
+    </div>
+  );
+}
