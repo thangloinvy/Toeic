@@ -32,6 +32,7 @@ import {
   isBlockedSpeakingUrl,
 } from '../../utils/speakingMediaResolver';
 import { SpeakingPractice } from './SpeakingPractice';
+import { FluencyMascot } from '../reading/FluencyMascot';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 import {
   fluency432Machine,
@@ -86,6 +87,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
   // Link submission form
   const [recordingUrl, setRecordingUrl] = useState('');
+  const [speakingGuideDismissed, setSpeakingGuideDismissed] = useState(false);
   const [externalScore, setExternalScore] = useState('');
   const [screenshotUrl, setScreenshotUrl] = useState('');
   const [studentNote, setStudentNote] = useState('');
@@ -117,6 +119,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
   const openTaskWorkspace = useCallback((task: StudentSpeakingHubTaskItem) => {
     setActiveTask(task);
+    setSpeakingGuideDismissed(false);
     sendP2({
       type: 'LOAD_TASK',
       prepSeconds: task.prep_seconds || 60,
@@ -238,6 +241,9 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     const canViewScript =
       activeTask.show_script_before_submit || attempts.length > 0;
     const redoNeeded = sub?.workflow_status === 'needs_redo';
+    const showSpeakingGuide = !sub && !speakingGuideDismissed && !submitting &&
+      !recordingUrl.trim() && p2Phase !== 'speak' && p2Phase !== 'done' &&
+      f432State.status === 'idle';
 
     return (
       <div className="space-y-4">
@@ -282,6 +288,17 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 }}
               />
             </div>
+
+            {showSpeakingGuide && (
+              <div className="fluency-mascot-heading" data-testid="speaking-prep-mascot">
+                <FluencyMascot variant="welcome" />
+                <p className="fluency-mascot-hint">
+                  {activeTask.model_audio_url
+                    ? 'Nghe bài mẫu, rồi nói thử thành tiếng.'
+                    : 'Đọc yêu cầu của bài, rồi nói thử thành tiếng.'}
+                </p>
+              </div>
+            )}
 
             {activeTask.prompts?.topic ? (
               <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
@@ -400,6 +417,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 </div>
                 <a
                   href={activeTask.external_practice_tool_url}
+                  onClick={() => setSpeakingGuideDismissed(true)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700"
@@ -618,6 +636,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   required
                   value={recordingUrl}
                   onChange={(e) => setRecordingUrl(e.target.value)}
+                  onFocus={() => setSpeakingGuideDismissed(true)}
                   placeholder="https://voca.ro/... hoặc https://drive.google.com/file/d/.../view"
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
                 />
