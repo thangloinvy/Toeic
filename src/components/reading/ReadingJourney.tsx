@@ -22,7 +22,13 @@ export function ReadingJourney({ journey, hasActivities, onNext, onContents }: {
     <ol>
       <li className="reading-journey-done">
         <span className="reading-journey-marker" aria-hidden><Check size={15} /></span>
-        <div><strong>{current.title}</strong><small>{hasActivities ? 'Đã nộp' : 'Đã đánh dấu đọc'}</small></div>
+        <div>
+          <strong>{current.title}</strong>
+          <small>{hasActivities ? 'Đã nộp' : 'Đã đánh dấu đọc'}</small>
+          <small className="fluency-mascot-hint">
+            {hasActivities ? 'Em có thể xem lại bài bên dưới.' : 'Tiến độ đọc đã được lưu.'}
+          </small>
+        </div>
         <FluencyMascot variant="milestone" />
       </li>
       {next ? <li className="reading-journey-next">

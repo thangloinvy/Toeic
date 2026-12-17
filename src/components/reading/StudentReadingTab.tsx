@@ -1025,12 +1025,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             <FluencyMascot variant="reading" />
             <div>
               <p className="atelier-kicker mb-1">Thư viện cá nhân</p>
-            <h2
-              className="text-2xl font-semibold text-slate-900 tracking-tight"
-              style={{ fontFamily: 'var(--atelier-font-display)' }}
-            >
-              Tủ sách Đọc mở rộng
-            </h2>
+              <h2
+                className="text-2xl font-semibold text-slate-900 tracking-tight"
+                style={{ fontFamily: 'var(--atelier-font-display)' }}
+              >
+                Tủ sách Đọc mở rộng
+              </h2>
+              <p className="fluency-mascot-hint">Chọn sách để đọc tiếp từ phần em đang học.</p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-[var(--atelier-muted)]">
