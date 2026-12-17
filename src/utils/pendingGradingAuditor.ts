@@ -11,6 +11,7 @@ import {
 } from '../types';
 import {
   getActivityGeneralNote,
+  getReadingWorkflowMeta,
   hasAnyQuestionFeedbackInActivity,
   isSubmissionRedoPendingForStudent,
   isSubmissionRedoResubmitted,
@@ -258,10 +259,24 @@ export function auditReadingSubmissionPendingParts(
   const effectiveUngradedOpenParts =
     ungradedOpenParts.length > 0 ? ungradedOpenParts : manualPendingParts;
 
+  // A draft the student never submitted (and the teacher never reviewed) that only
+  // has auto-graded answers is still the student's turn — nothing for the teacher to
+  // grade, so it must not appear as teacher work (parity with SQL 062). Typed
+  // free-text drafts stay visible so open answers are never dropped.
+  const isUnsubmittedDraft =
+    sub.status === 'in_progress' &&
+    answeredOpenParts.length === 0 &&
+    !sub.submitted_at &&
+    !sub.teacher_reviewed_at &&
+    !sub.teacher_feedback?.trim() &&
+    !localReviewedAt &&
+    !getReadingWorkflowMeta(notes)?.redo_required &&
+    !notes[READING_SECTION_REVIEWED_KEY];
   if (
-    answeredParts.length === 0 &&
-    manualPendingParts.length === 0 &&
-    sub.status === 'in_progress'
+    isUnsubmittedDraft ||
+    (answeredParts.length === 0 &&
+      manualPendingParts.length === 0 &&
+      sub.status === 'in_progress')
   ) {
     return {
       isPending: false,
