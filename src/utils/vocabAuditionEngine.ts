@@ -2,6 +2,13 @@ import type { AuditionSongRecord } from '../types';
 import { recoverPlayableAudioSrc } from './audioPlaybackHelper';
 import { fetchAssetBuffer } from './auditionAssetCache';
 import {
+  chunkSelectionToIndices,
+  describeChunkSelection,
+  pickAuditionChunkSelection,
+  segmentWordIntoChunks,
+  type AuditionWordChunk,
+} from './auditionWordChunks';
+import {
   AUDITION_DUCK_LEVEL,
   computeAuditionLoopRegion,
   computeBeatFloat,
@@ -354,6 +361,14 @@ export interface AuditionTurnPlan {
   activeTargetSlice: string;
   isFullWord: boolean;
   isFinishMove: boolean;
+  /** Learning chunks of the whole word (prefix / root / suffix / syllable). */
+  chunks?: AuditionWordChunk[];
+  /** Indices into `chunks` the learner must type this turn (empty for the 1 random-letter turn). */
+  targetChunkIndices?: number[];
+  /** true when the turn asks for whole chunks (>= 2 letters) instead of random letters. */
+  isChunked?: boolean;
+  /** e.g. "Gốc từ" or "Tiền tố + Gốc từ". */
+  chunkSummary?: string;
 }
 
 /**
@@ -450,6 +465,9 @@ export function computeAuditionTurnPlan(params: {
   const turnIdx = Math.max(0, Math.min(totalTurns - 1, params.turnIndex));
   const allNonSpace = pickAuditionRandomIndices(cleanWord, totalLetters);
 
+  const chunks = segmentWordIntoChunks(cleanWord);
+  const allChunkIndices = chunks.map((_, i) => i);
+
   if (params.progressiveEnabled === false || params.promptMode === 'battle_recall') {
     return {
       stageLevel: turnIdx + 1,
@@ -460,6 +478,10 @@ export function computeAuditionTurnPlan(params: {
       isFullWord: true,
       isFinishMove:
         turnIdx === totalTurns - 1 || totalLetters >= 11 || /\s/.test(cleanWord),
+      chunks,
+      targetChunkIndices: allChunkIndices,
+      isChunked: false,
+      chunkSummary: describeChunkSelection(chunks, allChunkIndices),
     };
   }
 
@@ -478,11 +500,28 @@ export function computeAuditionTurnPlan(params: {
     requiredLetters = Math.min(totalLetters, Math.max(turnIdx + 1, interpolated));
   }
 
-  const isFullWord = requiredLetters >= totalLetters;
-  const effectiveSeed = (params.seed ?? 1337) + turnIdx * 7919;
-  const targetIndices = isFullWord
-    ? allNonSpace
-    : pickAuditionRandomIndices(cleanWord, requiredLetters, effectiveSeed);
+  // 1 letter => random (keeps the warm-up playful). 2+ letters => whole learning CHUNKS chosen by a fixed rule.
+  let isFullWord = requiredLetters >= totalLetters;
+  let targetIndices: number[];
+  let targetChunkIndices: number[] = [];
+  let isChunked = false;
+  if (isFullWord) {
+    targetIndices = allNonSpace;
+    targetChunkIndices = allChunkIndices;
+  } else if (requiredLetters <= 1) {
+    const effectiveSeed = (params.seed ?? 1337) + turnIdx * 7919;
+    targetIndices = pickAuditionRandomIndices(cleanWord, requiredLetters, effectiveSeed);
+  } else {
+    targetChunkIndices = pickAuditionChunkSelection(chunks, requiredLetters);
+    targetIndices = chunkSelectionToIndices(chunks, targetChunkIndices, cleanWord);
+    requiredLetters = targetIndices.length;
+    isFullWord = requiredLetters >= totalLetters;
+    isChunked = !isFullWord;
+    if (isFullWord) {
+      targetIndices = allNonSpace;
+      targetChunkIndices = allChunkIndices;
+    }
+  }
   const activeTargetSlice = targetIndices.map((i) => cleanWord[i]).join('');
   const isFinishMove =
     turnIdx === totalTurns - 1 ||
@@ -498,6 +537,10 @@ export function computeAuditionTurnPlan(params: {
     activeTargetSlice,
     isFullWord,
     isFinishMove,
+    chunks,
+    targetChunkIndices,
+    isChunked,
+    chunkSummary: describeChunkSelection(chunks, targetChunkIndices),
   };
 }
 
@@ -683,6 +726,8 @@ export interface AuditionCharSlot {
   isAutoFilled?: boolean;
   isTargetKey?: boolean;
   targetOrderIndex?: number;
+  /** Index into the word's chunk list (for grouped rendering). */
+  chunkIndex?: number;
 }
 
 /**
@@ -698,6 +743,7 @@ export function buildAuditionCharSlots(
     | {
         targetIndices?: readonly number[];
         wrongFlashOrderIndex?: number | null;
+        chunks?: readonly AuditionWordChunk[];
       }
 ): AuditionCharSlot[] {
   const chars = Array.from(String(targetWord ?? '').trim());
@@ -714,7 +760,15 @@ export function buildAuditionCharSlots(
     const typedLetters = Array.from(String(typedValue ?? '').replace(/\s+/g, ''));
     const wrongOrderIdx = requiredLettersOrOptions.wrongFlashOrderIndex ?? null;
 
-    return chars.map((ch, idx) => {
+    const chunkList = requiredLettersOrOptions.chunks ?? [];
+    const chunkOfChar = (idx: number): number | undefined => {
+      for (let c = 0; c < chunkList.length; c++) {
+        if (idx >= chunkList[c].start && idx < chunkList[c].end) return c;
+      }
+      return undefined;
+    };
+
+    const built = chars.map((ch, idx): AuditionCharSlot => {
       if (ch === ' ') {
         return {
           char: ' ',
@@ -754,6 +808,12 @@ export function buildAuditionCharSlots(
         targetOrderIndex: orderIdx,
       };
     });
+    if (chunkList.length > 0) {
+      built.forEach((slot, idx) => {
+        slot.chunkIndex = chunkOfChar(idx);
+      });
+    }
+    return built;
   }
 
   const requiredLetters =
@@ -1633,19 +1693,26 @@ export class AuditionBeatAudioEngine {
     }
   }
 
-  /** Downloads + decodes clips ahead of time (one at a time) so words play with zero delay. */
-  public async prefetchVoiceClips(urls: string[]): Promise<void> {
+  /** Downloads + decodes one clip. Resolves false when the clip is missing / blocked. */
+  public async probeVoiceClip(url: string): Promise<boolean> {
     const ctx = this.ensureContext();
-    if (!ctx) return;
-    for (const url of urls) {
-      if (this.voiceBuffers.has(url)) continue;
-      try {
-        const bytes = await fetchAssetBuffer(url, { sizeHint: 32 * 1024 });
-        this.voiceBuffers.set(url, await ctx.decodeAudioData(bytes.slice(0)));
-      } catch {
-        // missing / blocked clip: the game falls back to the device voice for this word
-      }
+    if (!ctx) return false;
+    if (this.voiceBuffers.has(url)) return true;
+    try {
+      const bytes = await fetchAssetBuffer(url, { sizeHint: 32 * 1024 });
+      this.voiceBuffers.set(url, await ctx.decodeAudioData(bytes.slice(0)));
+      return true;
+    } catch {
+      return false;
     }
+  }
+
+  /** Decodes clips ahead of time (one at a time). Stops at the first failure and reports it. */
+  public async prefetchVoiceClips(urls: string[]): Promise<boolean> {
+    for (const url of urls) {
+      if (!(await this.probeVoiceClip(url))) return false;
+    }
+    return true;
   }
 
   // ----------------------------------------------------------------------------------------------

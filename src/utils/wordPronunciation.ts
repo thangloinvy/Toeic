@@ -9,13 +9,24 @@
  */
 
 const STORAGE_KEY = 'audition_pron_clip_urls_v1';
+const DISABLED_KEY = 'audition_pron_clips_disabled_until_v1';
+const DISABLED_FOR_MS = 24 * 60 * 60 * 1000;
 const API_BASE = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
 
 type UrlMap = Record<string, string>;
 
 let stored: UrlMap | null = null;
 const inflight = new Map<string, Promise<string | null>>();
-let clipsDisabledForSession = false;
+let clipsDisabledForSession = readDisabledFlag();
+
+function readDisabledFlag(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    return Number(localStorage.getItem(DISABLED_KEY) ?? 0) > Date.now();
+  } catch {
+    return false;
+  }
+}
 
 function loadStored(): UrlMap {
   if (stored) return stored;
@@ -60,8 +71,16 @@ export function pickPronunciationAudioUrl(payload: unknown): string | null {
   return https.find((u) => /-us\./i.test(u)) ?? https[0] ?? null;
 }
 
+/** Stops all clip traffic for this session AND the next 24h (so a blocked/missing CDN never spams requests). */
 export function disablePronunciationClipsForSession(): void {
   clipsDisabledForSession = true;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(DISABLED_KEY, String(Date.now() + DISABLED_FOR_MS));
+    }
+  } catch {
+    // ignore
+  }
 }
 
 export function arePronunciationClipsEnabled(): boolean {
@@ -111,10 +130,37 @@ export function resolvePronunciationClipUrl(word: string): Promise<string | null
   return task;
 }
 
-/** Resolves clip URLs for a deck in the background (max 2 requests at a time). */
-export async function prefetchPronunciationClipUrls(words: string[]): Promise<Map<string, string>> {
+/**
+ * Resolves clip URLs for a deck. The FIRST URL is verified with `probe` (a real download test);
+ * if it fails the whole feature is switched off, so at most one failing request is ever made.
+ */
+export async function prefetchPronunciationClipUrls(
+  words: string[],
+  probe?: (url: string) => Promise<boolean>
+): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const queue = Array.from(new Set(words.map((w) => normalizePronunciationWord(w)).filter(Boolean))) as string[];
+  if (clipsDisabledForSession) return out;
+  const queue = Array.from(
+    new Set(words.map((w) => normalizePronunciationWord(w)).filter(Boolean))
+  ) as string[];
+
+  // 1) Find + verify the first clip before touching the rest
+  let verified = !probe;
+  while (!verified && queue.length > 0 && !clipsDisabledForSession) {
+    const next = queue.shift()!;
+    const url = await resolvePronunciationClipUrl(next);
+    if (!url) continue;
+    if (await probe!(url)) {
+      out.set(next, url);
+      verified = true;
+    } else {
+      disablePronunciationClipsForSession();
+      return out;
+    }
+  }
+  if (!verified) return out;
+
+  // 2) Remaining words, 2 at a time
   const worker = async (): Promise<void> => {
     while (queue.length > 0 && !clipsDisabledForSession) {
       const next = queue.shift();

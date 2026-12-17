@@ -53,6 +53,7 @@ import {
   gradeAuditionTiming,
   simulateRivalBotTurn,
   type AuditionBattleMode,
+  type AuditionCharSlot,
   type AuditionDanceState,
   type AuditionGrade,
   type AuditionGraphicsQuality,
@@ -63,6 +64,7 @@ import {
   type AuditionTrackSpec,
 } from '../../../utils/vocabAuditionEngine';
 import { AUDITION_DUCK_LEVEL } from '../../../utils/auditionMusicMath';
+import { AUDITION_CHUNK_LABELS, type AuditionChunkKind } from '../../../utils/auditionWordChunks';
 import {
   arePronunciationClipsEnabled,
   disablePronunciationClipsForSession,
@@ -116,6 +118,14 @@ const GRADE_STYLE: Record<AuditionGrade, string> = {
   COOL: 'from-emerald-300 to-teal-400 text-slate-950 shadow-[0_0_20px_rgba(52,211,153,0.7)]',
   BAD: 'from-slate-300 to-slate-400 text-slate-900',
   MISS: 'from-rose-500 to-red-600 text-white shadow-[0_0_24px_rgba(244,63,94,0.7)]',
+};
+
+const CHUNK_STYLE: Record<AuditionChunkKind, { target: string; label: string }> = {
+  prefix: { target: 'border-violet-300/60 bg-violet-400/10', label: 'text-violet-300' },
+  root: { target: 'border-sky-300/60 bg-sky-400/10', label: 'text-sky-300' },
+  suffix: { target: 'border-fuchsia-300/60 bg-fuchsia-400/10', label: 'text-fuchsia-300' },
+  syllable: { target: 'border-teal-300/60 bg-teal-400/10', label: 'text-teal-300' },
+  word: { target: 'border-cyan-300/40 bg-cyan-400/5', label: 'text-cyan-300' },
 };
 
 export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
@@ -476,9 +486,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         ? buildAuditionCharSlots(currentCard.word, typedInput, promptMode, {
             targetIndices: currentTurnPlan.targetIndices,
             wrongFlashOrderIndex: wrongFlashOrderIdx,
+            chunks: currentTurnPlan.chunks,
           })
         : [],
-    [currentCard, currentTurnPlan.targetIndices, promptMode, typedInput, wrongFlashOrderIdx]
+    [
+      currentCard,
+      currentTurnPlan.chunks,
+      currentTurnPlan.targetIndices,
+      promptMode,
+      typedInput,
+      wrongFlashOrderIdx,
+    ]
   );
 
   const isFever = combo >= 4;
@@ -1023,9 +1041,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     engine.unlockAudio();
     engine.stopPreview(200);
     setPreviewingTrackId(null);
-    void prefetchPronunciationClipUrls(picked.map((card) => card.word)).then((urlMap) => {
+    void prefetchPronunciationClipUrls(
+      picked.map((card) => card.word),
+      (url) => engine.probeVoiceClip(url)
+    ).then((urlMap) => {
       urlMap.forEach((url, word) => pronUrlMapRef.current.set(word, url));
-      void engine.prefetchVoiceClips(Array.from(urlMap.values()));
+      void engine.prefetchVoiceClips(Array.from(urlMap.values())).then((ok) => {
+        if (!ok) disablePronunciationClipsForSession();
+      });
     });
     if (track.audioUrl) {
       setMusicLoadFraction(0);
@@ -1381,6 +1404,57 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             ? maskKeywordInSentence(currentCard.example_sentence, currentCard.word)
             : '';
 
+          const renderKeycap = (slot: AuditionCharSlot, idx: number) => {
+              if (slot.char === ' ') {
+                return <div key={idx} className="w-3" aria-hidden="true" />;
+              }
+              const letter =
+                slot.typedChar !== null
+                  ? slot.typedChar
+                  : slot.hintChar !== null
+                    ? slot.hintChar
+                    : slot.isTargetKey
+                      ? '?'
+                      : '•';
+
+              let keycapClass =
+                'bg-white/[0.04] border-white/10 text-slate-400/80 shadow-inner';
+              if (slot.status === 'correct') {
+                keycapClass =
+                  'bg-gradient-to-b from-emerald-300 via-green-500 to-emerald-700 border-emerald-200 text-white shadow-[0_0_16px_rgba(16,185,129,0.75)] scale-105';
+              } else if (slot.status === 'wrong') {
+                keycapClass =
+                  'bg-gradient-to-b from-rose-400 via-red-600 to-rose-800 border-rose-200 text-white shadow-[0_0_18px_rgba(244,63,94,0.88)] scale-110 -translate-y-0.5';
+              } else if (slot.isTargetKey) {
+                if (currentTurnPlan.isFinishMove) {
+                  keycapClass = slot.isNextCursor
+                    ? 'bg-gradient-to-b from-amber-300 via-orange-500 to-rose-600 border-amber-100 text-slate-950 ring-2 ring-amber-300/80 shadow-[0_0_20px_rgba(245,158,11,0.8)] scale-110 -translate-y-0.5'
+                    : 'bg-gradient-to-b from-amber-300/95 via-orange-500/95 to-rose-600/95 border-amber-200/80 text-slate-950 shadow-[0_3px_12px_rgba(244,63,94,0.45)] -translate-y-0.5';
+                } else {
+                  keycapClass = slot.isNextCursor
+                    ? 'bg-gradient-to-b from-sky-300 via-blue-500 to-blue-700 border-white text-white ring-2 ring-cyan-300/90 shadow-[0_0_18px_rgba(56,189,248,0.8)] scale-110 -translate-y-0.5'
+                    : 'bg-gradient-to-b from-sky-400 via-blue-500 to-blue-700 border-sky-200/80 text-white shadow-[0_3px_12px_rgba(37,99,235,0.55)] -translate-y-0.5';
+                }
+              }
+
+              return (
+                <span
+                  key={idx}
+                  data-keycap-status={slot.isTargetKey ? slot.status : 'context'}
+                  className={`relative w-8 h-10 sm:w-9 sm:h-11 rounded-xl border flex items-center justify-center font-mono text-sm sm:text-base font-black transition-all select-none ${keycapClass}`}
+                >
+                  {slot.isTargetKey ? (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-1 top-0.5 h-1.5 rounded-full bg-white/35"
+                    />
+                  ) : null}
+                  <span>{letter}</span>
+                </span>
+              )
+          };
+
+
           return (
             <div
               className={
@@ -1668,7 +1742,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     ? '⚡ Finish Move · Full từ x2 Điểm'
                     : currentTurnPlan.isFullWord
                       ? `Lv.${currentTurnPlan.stageLevel} · Full từ`
-                      : `Lv.${currentTurnPlan.stageLevel} · Gõ ${currentTurnPlan.requiredLetters}/${currentTurnPlan.totalLetters} phím ngẫu nhiên`}
+                      : currentTurnPlan.isChunked
+                        ? `Lv.${currentTurnPlan.stageLevel} · Gõ cụm ${currentTurnPlan.chunkSummary} (${currentTurnPlan.requiredLetters}/${currentTurnPlan.totalLetters} chữ)`
+                        : `Lv.${currentTurnPlan.stageLevel} · Gõ ${currentTurnPlan.requiredLetters}/${currentTurnPlan.totalLetters} phím ngẫu nhiên`}
                 </span>
               )}
               {!introState.isIntro && currentCard.part_of_speech ? (
@@ -1693,9 +1769,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   </div>
                 ) : !currentTurnPlan.isFullWord ? (
                   <div className="text-[11px] font-bold text-sky-300">
-                    {promptMode === 'warmup_hint'
-                      ? `Điền ${currentTurnPlan.requiredLetters} dấu ? màu xanh dương từ trái → phải rồi nhấn SPACE!`
-                      : `Chỉ cần gõ ${currentTurnPlan.requiredLetters} chữ màu xanh dương từ trái → phải rồi nhấn SPACE!`}
+                    {currentTurnPlan.isChunked
+                      ? promptMode === 'warmup_hint'
+                        ? `Điền cụm ${currentTurnPlan.chunkSummary} (${currentTurnPlan.requiredLetters} dấu ?) từ trái → phải rồi nhấn SPACE!`
+                        : `Gõ cụm ${currentTurnPlan.chunkSummary} “${currentTurnPlan.activeTargetSlice}” (${currentTurnPlan.requiredLetters} chữ) rồi nhấn SPACE!`
+                      : promptMode === 'warmup_hint'
+                        ? `Điền ${currentTurnPlan.requiredLetters} dấu ? màu xanh dương rồi nhấn SPACE!`
+                        : `Chỉ cần gõ ${currentTurnPlan.requiredLetters} chữ màu xanh dương rồi nhấn SPACE!`}
                   </div>
                 ) : null}
                 {contextSentence ? (
@@ -1727,56 +1807,47 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               })}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-            {charSlots.map((slot, idx) => {
-              if (slot.char === ' ') {
-                return <div key={idx} className="w-3" aria-hidden="true" />;
+            <div className="flex flex-wrap items-end justify-center gap-x-2 gap-y-1.5">
+            {(() => {
+              const chunks = currentTurnPlan.chunks ?? [];
+              const useGroups =
+                chunks.length > 1 && (currentTurnPlan.isChunked || currentTurnPlan.isFullWord);
+              if (!useGroups) {
+                return charSlots.map((slot, idx) =>
+                  slot.char === ' ' ? <div key={idx} className="w-3" aria-hidden="true" /> : renderKeycap(slot, idx)
+                );
               }
-              const letter =
-                slot.typedChar !== null
-                  ? slot.typedChar
-                  : slot.hintChar !== null
-                    ? slot.hintChar
-                    : slot.isTargetKey
-                      ? '?'
-                      : '•';
-
-              let keycapClass =
-                'bg-white/[0.04] border-white/10 text-slate-400/80 shadow-inner';
-              if (slot.status === 'correct') {
-                keycapClass =
-                  'bg-gradient-to-b from-emerald-300 via-green-500 to-emerald-700 border-emerald-200 text-white shadow-[0_0_16px_rgba(16,185,129,0.75)] scale-105';
-              } else if (slot.status === 'wrong') {
-                keycapClass =
-                  'bg-gradient-to-b from-rose-400 via-red-600 to-rose-800 border-rose-200 text-white shadow-[0_0_18px_rgba(244,63,94,0.88)] scale-110 -translate-y-0.5';
-              } else if (slot.isTargetKey) {
-                if (currentTurnPlan.isFinishMove) {
-                  keycapClass = slot.isNextCursor
-                    ? 'bg-gradient-to-b from-amber-300 via-orange-500 to-rose-600 border-amber-100 text-slate-950 ring-2 ring-amber-300/80 shadow-[0_0_20px_rgba(245,158,11,0.8)] scale-110 -translate-y-0.5'
-                    : 'bg-gradient-to-b from-amber-300/95 via-orange-500/95 to-rose-600/95 border-amber-200/80 text-slate-950 shadow-[0_3px_12px_rgba(244,63,94,0.45)] -translate-y-0.5';
-                } else {
-                  keycapClass = slot.isNextCursor
-                    ? 'bg-gradient-to-b from-sky-300 via-blue-500 to-blue-700 border-white text-white ring-2 ring-cyan-300/90 shadow-[0_0_18px_rgba(56,189,248,0.8)] scale-110 -translate-y-0.5'
-                    : 'bg-gradient-to-b from-sky-400 via-blue-500 to-blue-700 border-sky-200/80 text-white shadow-[0_3px_12px_rgba(37,99,235,0.55)] -translate-y-0.5';
-                }
-              }
-
-              return (
-                <span
-                  key={idx}
-                  data-keycap-status={slot.isTargetKey ? slot.status : 'context'}
-                  className={`relative w-8 h-10 sm:w-9 sm:h-11 rounded-xl border flex items-center justify-center font-mono text-sm sm:text-base font-black transition-all select-none ${keycapClass}`}
-                >
-                  {slot.isTargetKey ? (
+              const targetSet = new Set(currentTurnPlan.targetChunkIndices ?? []);
+              return chunks.map((chunk, ci) => {
+                const inChunk = charSlots
+                  .map((slot, idx) => ({ slot, idx }))
+                  .filter(({ slot }) => slot.chunkIndex === ci && slot.char !== ' ');
+                if (inChunk.length === 0) return null;
+                const isTargetChunk = targetSet.has(ci);
+                const style = CHUNK_STYLE[chunk.kind];
+                return (
+                  <div
+                    key={`chunk-${ci}`}
+                    data-chunk-kind={chunk.kind}
+                    data-chunk-target={isTargetChunk ? 'true' : 'false'}
+                    className={`flex flex-col items-center gap-0.5 rounded-2xl border px-1.5 pt-0.5 pb-1.5 ${
+                      isTargetChunk ? style.target : 'border-transparent opacity-75'
+                    }`}
+                  >
                     <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-1 top-0.5 h-1.5 rounded-full bg-white/35"
-                    />
-                  ) : null}
-                  <span>{letter}</span>
-                </span>
-              );
-            })}
+                      className={`text-[9px] font-extrabold uppercase tracking-wider ${
+                        chunk.kind === 'word' ? 'invisible' : style.label
+                      }`}
+                    >
+                      {AUDITION_CHUNK_LABELS[chunk.kind]}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {inChunk.map(({ slot, idx }) => renderKeycap(slot, idx))}
+                    </div>
+                  </div>
+                );
+              });
+            })()}
             </div>
           )}
 
@@ -2239,7 +2310,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     }`}
                   >
                     {progressiveEnabled
-                      ? '⚡ Tăng dần 1 chữ ngẫu nhiên → Full từ (BẬT)'
+                      ? '⚡ Tăng dần: 1 chữ → cụm (tiền tố · gốc từ · hậu tố) → Full từ (BẬT)'
                       : 'Gõ cả từ ngay từ lượt 1'}
                   </button>
                 </div>

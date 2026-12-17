@@ -430,6 +430,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.equal(turn0.activeTargetSlice, 'budget'[turn0.targetIndices[0]]);
   assert.equal(turn0.isFullWord, false);
 
+  // Turn 2+: whole CHUNKS (root first, then prefix/suffix) instead of random letters
   const turn1 = computeAuditionTurnPlan({
     word: 'agenda',
     turnIndex: 1,
@@ -437,13 +438,35 @@ console.log('Running vocabAuditionEngine.test.ts...');
     progressiveEnabled: true,
     seed: 2026,
   });
-  assert.equal(turn1.requiredLetters, 2);
-  assert.equal(turn1.targetIndices.length, 2);
-  assert.ok(turn1.targetIndices[0] < turn1.targetIndices[1]);
+  assert.equal(turn1.isChunked, true);
+  assert.equal(turn1.activeTargetSlice, 'gen', 'Heaviest syllable (the stressed one) is typed first');
+  assert.equal(turn1.requiredLetters, 3);
+  assert.deepEqual(turn1.targetIndices, [1, 2, 3], 'Chunk letters are contiguous and in reading order');
+  assert.equal(turn1.chunkSummary, 'Âm tiết');
+
+  const prefixed = computeAuditionTurnPlan({
+    word: 'reimbursement',
+    turnIndex: 3,
+    totalTurns: 12,
+    progressiveEnabled: true,
+    seed: 1,
+  });
+  assert.equal(prefixed.isChunked, true);
+  assert.ok(prefixed.chunkSummary?.includes('Gốc từ'));
   assert.equal(
-    turn1.activeTargetSlice,
-    turn1.targetIndices.map((i) => 'agenda'[i]).join('')
+    prefixed.activeTargetSlice,
+    prefixed.targetIndices.map((i) => 'reimbursement'[i]).join('')
   );
+
+  // Same word + same turn is deterministic (no random letters => learnable rule)
+  const again = computeAuditionTurnPlan({
+    word: 'reimbursement',
+    turnIndex: 3,
+    totalTurns: 12,
+    progressiveEnabled: true,
+    seed: 999,
+  });
+  assert.deepEqual(again.targetIndices, prefixed.targetIndices);
 
   const battlePlan = computeAuditionTurnPlan({
     word: 'budget',
