@@ -752,7 +752,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     [draftAnswersBySec, activeSectionId]
   );
 
-  const beforeReadingEnabled = progressBookEnabled && activeSection?.category === 'pre_reading'
+  const beforeReadingEnabled = progressBookEnabled && !isSubmittedView && activeSection?.category === 'pre_reading'
     && /^before reading$/iu.test(activeSection.title.trim()) && activeActivities.length > 0;
   const [beforeStep, setBeforeStep] = useState<{ section: string; stepId: string }>();
   const chosenBeforeStep = beforeStep?.section === activeSectionId ? beforeStep?.stepId : undefined;
