@@ -16,7 +16,6 @@ import {
   FileText,
   Flame,
   Gamepad2,
-  GraduationCap,
   Headphones,
   Layers,
   LogOut,
@@ -2422,18 +2421,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             type="button"
             onClick={() => setActiveTab('assignments')}
             className="flex items-center gap-2.5 shrink-0 text-left focus:outline-none group"
+            aria-label="Fluency Coach: Hôm nay"
           >
-            <div className="atelier-monogram">
-              <GraduationCap className="w-4 h-4" aria-hidden="true" />
-            </div>
-            <div className="hidden lg:block leading-tight">
-              <div className="text-sm font-extrabold tracking-tight text-[var(--ux-ink)]">
-                Fluency Coach
-              </div>
-              <div className="text-[11px] font-medium text-[var(--ux-ink-2)]">
-                Không gian Tự học
-              </div>
-            </div>
+            <img src="/icons/favicon.svg" width={36} height={36} alt="" aria-hidden="true" className="size-9 shrink-0 rounded-[.8rem]" />
+            <span className="hidden lg:block text-[11px] font-medium text-[var(--ux-ink-2)]">Không gian Tự học</span>
           </button>
 
           {/* Center: Single-row 4-Tab Pill Switcher */}

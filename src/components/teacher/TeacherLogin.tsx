@@ -83,13 +83,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
       <div className="atelier-entry-grid w-full">
         <div className="atelier-entry-brand">
           <div className="flex items-center gap-2.5">
-            <div className="atelier-monogram">
-              FC
-            </div>
-            <div>
-              <div className="text-base font-bold text-[var(--atelier-ink)]">Fluency Coach</div>
-              <div className="atelier-kicker">Không gian học và dạy</div>
-            </div>
+            <img src="/icons/fluency-wordmark.webp" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
           </div>
 
           {!isLive ? (

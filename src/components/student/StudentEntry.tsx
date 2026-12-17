@@ -1,6 +1,6 @@
 import { ScoreSignal } from '../ui/ScoreSignal';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, GraduationCap, KeyRound } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { isLiveSupabaseMode, clearForceDemoMode, isForceDemoEnabled, isSupabaseConfigured } from '../../services/supabaseClient';
 import {
   getSavedStudentSessionSync,
@@ -106,15 +106,10 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
         <div className="atelier-entry-grid w-full">
           <div className="atelier-entry-brand">
             <div className="flex items-center gap-2.5">
-              <div className="atelier-monogram">
-                <GraduationCap className="w-5 h-5" />
-              </div>
+              <img src="/icons/fluency-wordmark.webp" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
               <div>
                 <div className="text-base font-bold text-[var(--atelier-ink)]">
                   Cổng Tự Học Học Sinh
-                </div>
-                <div className="atelier-kicker">
-                  Fluency Coach
                 </div>
               </div>
             </div>

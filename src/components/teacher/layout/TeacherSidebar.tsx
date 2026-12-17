@@ -226,7 +226,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           <div
             className="atelier-sidebar-mark w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
           >
-            <span className="text-[11px] font-bold tracking-tight">FC</span>
+            <img src="/icons/favicon.svg" width={28} height={28} alt="" aria-hidden="true" className="size-full rounded-lg" />
           </div>
           {editingBrand ? (
             <input
@@ -285,7 +285,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           title={`${brandName} — Mở rộng Sidebar (⌘B)`}
           className="atelier-sidebar-mark w-8 h-8 rounded-lg flex items-center justify-center hover:opacity-90 transition-opacity"
         >
-          <span className="text-[11px] font-bold tracking-tight">FC</span>
+          <img src="/icons/favicon.svg" width={28} height={28} alt="" aria-hidden="true" className="size-full rounded-lg" />
         </button>
       )}
 
