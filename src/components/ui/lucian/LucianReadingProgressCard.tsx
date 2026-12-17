@@ -10,6 +10,7 @@ export interface LucianReadingSectionItem {
 
 interface LucianReadingProgressCardProps {
   title: string;
+  presentation?: "paper";
   subtitle?: string;
   badge?: string;
   sections: readonly LucianReadingSectionItem[];
@@ -26,6 +27,7 @@ interface LucianReadingProgressCardProps {
  */
 export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps> = ({
   title,
+  presentation,
   subtitle,
   badge,
   sections,
@@ -134,20 +136,20 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
   );
 
   return (
-    <div className={`lucian-card w-full h-auto overflow-hidden ${className}`}>
+    <div data-paper-exercises={presentation === "paper" || undefined} className={`lucian-card w-full h-auto overflow-hidden ${className}`}>
       {/* Linear Top Progress Fill */}
-      <div className="lucian-read-progress-track">
+      {presentation !== 'paper' && <div className="lucian-read-progress-track">
         <div
           className="lucian-read-progress-fill"
           style={{ transform: `scaleX(${progressPct / 100})` }}
         />
-      </div>
+      </div>}
 
       {/* Header + SVG Ring + Sliding Pill TOC */}
-      <div className="px-5 sm:px-7 py-4 sm:py-5 border-b border-[var(--ux-line)] bg-[var(--ux-surface)] space-y-3.5">
+      <div data-paper-exercise-header={presentation === "paper" || undefined} className="px-5 sm:px-7 py-4 sm:py-5 border-b border-[var(--ux-line)] bg-[var(--ux-surface)] space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
-            {badge ? (
+            {badge && presentation !== 'paper' ? (
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] text-[12px] font-bold">
                 {badge}
               </span>
@@ -162,7 +164,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          {presentation !== 'paper' && <div className="flex items-center gap-3 shrink-0">
             {/* SVG Circular Reading Progress Ring */}
             <div
               className="relative w-12 h-12 flex items-center justify-center shrink-0"
@@ -191,7 +193,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
                 />
               </svg>
               <span className="absolute inset-0 flex items-center justify-center">
-                {isCompleted ? (
+                {isCompleted && presentation !== 'paper' ? (
                   <span className="lucian-read-ring-check w-7 h-7 rounded-full bg-[var(--ux-mint)] text-white flex items-center justify-center">
                     <Check className="w-4 h-4 stroke-[3]" />
                   </span>
@@ -202,7 +204,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
                 )}
               </span>
             </div>
-          </div>
+          </div>}
         </div>
 
         {headerExtra ? <div className="w-full">{headerExtra}</div> : null}
@@ -222,6 +224,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
       {/* Scrollable Reading Body */}
       <div
         ref={scrollBoxRef}
+        data-paper-exercise-scroll={presentation === "paper" || undefined}
         onScroll={scheduleRecalcProgress}
         className={`${maxHeightClass} overflow-y-auto overscroll-y-contain px-5 sm:px-7 py-6 space-y-7 text-[16.5px] sm:text-[17.5px] leading-[1.75] text-[var(--ux-ink)] clean-scroll`}
       >
@@ -239,7 +242,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
         ))}
       </div>
 
-      {isCompleted ? (
+      {isCompleted && presentation !== 'paper' ? (
         <div className="border-t border-emerald-200 bg-emerald-50/90 px-5 sm:px-7 py-3 flex items-center gap-2.5 text-emerald-950">
           <CheckCircle2 className="w-4 h-4 text-[var(--ux-mint)] shrink-0" />
           <span className="text-[13.5px] font-bold">{completionMessage}</span>
