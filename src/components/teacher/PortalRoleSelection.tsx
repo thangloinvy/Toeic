@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, GraduationCap, Presentation } from 'lucide-react';
+import { ArrowUpRight, GraduationCap, Presentation } from 'lucide-react';
 import type { Ref } from 'react';
 import './portalRoleSelection.css';
 
@@ -11,8 +11,7 @@ export function PortalRoleSelection({ onStudent, onTeacher, headingRef }: {
     <main className="portal-role-select" data-testid="portal-role-select">
       <div className="portal-role-shell">
         <div className="portal-role-brand">
-          <span className="portal-role-logo"><BookOpen aria-hidden size={20} /></span>
-          <span>Fluency Coach<span className="portal-role-brand-note">KHÔNG GIAN HỌC &amp; DẠY</span></span>
+          <img src="/icons/fluency-wordmark.webp" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
         </div>
         <div className="portal-role-heading">
           <p>CỔNG ĐĂNG NHẬP</p>
