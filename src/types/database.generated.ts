@@ -43,16 +43,43 @@ export type Database = {
                   Relationships: []
                 },"audition_songs": {
                   Row: {
-                    "accent_hex": string,"artist": string,"audio_url": string,"bpm": number,"created_at": string,"first_beat_offset_ms": number,"id": string,"is_active": boolean,"preview_start_sec": number,"secondary_hex": string,"storage_path": string | null,"target_student_ids": string[],"teacher_id": string,"title": string,"updated_at": string,"vibe": string
+                    "accent_hex": string,"artist": string,"audio_url": string,"bpm": number,"created_at": string,"first_beat_offset_ms": number,"id": string,"is_active": boolean,"play_end_sec": number | null,"preview_start_sec": number,"secondary_hex": string,"storage_path": string | null,"target_student_ids": string[],"teacher_id": string,"title": string,"updated_at": string,"vibe": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"first_beat_offset_ms"?: number,"id"?: string,"is_active"?: boolean,"preview_start_sec"?: number,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id": string,"title": string,"updated_at"?: string,"vibe"?: string
+                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"first_beat_offset_ms"?: number,"id"?: string,"is_active"?: boolean,"play_end_sec"?: number | null,"preview_start_sec"?: number,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id": string,"title": string,"updated_at"?: string,"vibe"?: string
                   }
                   Update: {
-                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"first_beat_offset_ms"?: number,"id"?: string,"is_active"?: boolean,"preview_start_sec"?: number,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id"?: string,"title"?: string,"updated_at"?: string,"vibe"?: string
+                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"first_beat_offset_ms"?: number,"id"?: string,"is_active"?: boolean,"play_end_sec"?: number | null,"preview_start_sec"?: number,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id"?: string,"title"?: string,"updated_at"?: string,"vibe"?: string
                   }
                   Relationships: []
+                },"audition_word_attempts": {
+                  Row: {
+                    "attempts_count": number,"avg_timing_offset_ms": number | null,"bad_count": number,"chunk_errors": NonNullable<Json>,"chunk_kinds": string[],"cool_count": number,"created_at": string,"great_count": number,"id": string,"mastery_bucket": string,"miss_count": number,"perfect_count": number,"session_id": string,"student_id": string,"teacher_id": string,"word": string,"word_key": string,"wrong_key_count": number,"wrong_keys": string[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts_count"?: number,"avg_timing_offset_ms"?: number | null,"bad_count"?: number,"chunk_errors"?: NonNullable<Json>,"chunk_kinds"?: string[],"cool_count"?: number,"created_at"?: string,"great_count"?: number,"id"?: string,"mastery_bucket"?: string,"miss_count"?: number,"perfect_count"?: number,"session_id": string,"student_id": string,"teacher_id": string,"word": string,"word_key": string,"wrong_key_count"?: number,"wrong_keys"?: string[]
+                  }
+                  Update: {
+                    "attempts_count"?: number,"avg_timing_offset_ms"?: number | null,"bad_count"?: number,"chunk_errors"?: NonNullable<Json>,"chunk_kinds"?: string[],"cool_count"?: number,"created_at"?: string,"great_count"?: number,"id"?: string,"mastery_bucket"?: string,"miss_count"?: number,"perfect_count"?: number,"session_id"?: string,"student_id"?: string,"teacher_id"?: string,"word"?: string,"word_key"?: string,"wrong_key_count"?: number,"wrong_keys"?: string[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "audition_word_attempts_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "vocab_game_sessions"
+      referencedColumns: ["id"]
+    },
+                    {
+      foreignKeyName: "audition_word_attempts_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"student_daily_sessions": {
                   Row: {
                     "budget_minutes": number,"completed_today_total": number,"date_key": string,"finished_at": string | null,"id": string,"is_all_clear": boolean,"payload": NonNullable<Json>,"remaining_today_total": number,"started_at": string | null,"streak_days": number,"student_id": string,"teacher_id": string,"updated_at": string
@@ -871,14 +898,14 @@ isOneToOne: false
                   ]
                 },"vocab_game_sessions": {
                   Row: {
-                    "accuracy": number | null,"duration_seconds": number,"game_type": string,"id": string,"missed_words": Json | null,"played_at": string,"score": number,"student_id": string
+                    "accuracy": number | null,"audition_summary": Json | null,"duration_seconds": number,"game_type": string,"id": string,"is_completed": boolean,"missed_words": Json | null,"played_at": string,"score": number,"student_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accuracy"?: number | null,"duration_seconds"?: number,"game_type": string,"id"?: string,"missed_words"?: Json | null,"played_at"?: string,"score"?: number,"student_id": string
+                    "accuracy"?: number | null,"audition_summary"?: Json | null,"duration_seconds"?: number,"game_type": string,"id"?: string,"is_completed"?: boolean,"missed_words"?: Json | null,"played_at"?: string,"score"?: number,"student_id": string
                   }
                   Update: {
-                    "accuracy"?: number | null,"duration_seconds"?: number,"game_type"?: string,"id"?: string,"missed_words"?: Json | null,"played_at"?: string,"score"?: number,"student_id"?: string
+                    "accuracy"?: number | null,"audition_summary"?: Json | null,"duration_seconds"?: number,"game_type"?: string,"id"?: string,"is_completed"?: boolean,"missed_words"?: Json | null,"played_at"?: string,"score"?: number,"student_id"?: string
                   }
                   Relationships: [
                     {
@@ -1102,6 +1129,9 @@ isOneToOne: false
 "get_student_audition_assets":
 { Args: { "p_pin"?: string }; Returns: Json
                            },
+"get_student_audition_history":
+{ Args: { "p_limit"?: number,"p_pin"?: string }; Returns: Json
+                           },
 "get_student_audition_songs":
 { Args: { "p_pin"?: string }; Returns: Json
                            },
@@ -1174,6 +1204,9 @@ isOneToOne: false
                            },
 "get_teacher_ai_usage_summary":
 { Args: { "p_days"?: number }; Returns: Json
+                           },
+"get_teacher_student_audition_analytics":
+{ Args: { "p_limit"?: number,"p_student_id"?: string }; Returns: Json
                            },
 "grade_student_vocab_card":
 { Args: { "p_card_id": string,"p_direction"?: string,"p_grade_choice"?: string,"p_is_correct"?: boolean,"p_mastery_level"?: number,"p_next_review_at"?: string,"p_pin"?: string }; Returns: Json
@@ -1269,6 +1302,9 @@ isOneToOne: false
                            },
 "save_and_sync_question_audio_script":
 { Args: { "p_audio_script": string,"p_question_code"?: string,"p_question_id": string }; Returns: Json
+                           },
+"save_audition_session_analytics":
+{ Args: { "p_accuracy"?: number,"p_duration_seconds": number,"p_is_completed"?: boolean,"p_missed_words"?: Json,"p_pin": string,"p_score": number,"p_summary"?: Json,"p_word_results"?: Json }; Returns: Json
                            },
 "save_student_listening_redo_item":
 { Args: { "p_item_progress": Json,"p_question_id": string,"p_redo_task_id": string,"p_student_id": string }; Returns: Json

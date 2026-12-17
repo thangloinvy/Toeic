@@ -1318,6 +1318,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           <StudentSelfStudyReport
             sessions={vocabGameSessions}
             vocabCards={approvedCardsForSelectedStudent}
+            studentId={selectedStudentId !== 'all' ? selectedStudentId : null}
           />
 
           <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">

@@ -350,6 +350,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             bestScore={personalBests.audition?.bestScore ?? null}
             studentName={studentName}
             onCompleteSession={(res) => void handleCompleteGame('audition', res)}
+            onAuditionSessionSaved={onSessionSaved}
             onReviewMissedInFlashcard={onReviewMissedInFlashcard}
             onBackToArcade={() => setActiveGame(null)}
           />

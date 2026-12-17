@@ -13,10 +13,12 @@ import {
   VocabGameType,
 } from '../../types';
 import { aggregateTopMissedWords } from '../../utils/vocabGames';
+import { TeacherAuditionAnalyticsPanel } from './TeacherAuditionAnalyticsPanel';
 
 interface StudentSelfStudyReportProps {
   sessions: VocabGameSessionRecord[];
   vocabCards: VocabCardRecord[];
+  studentId?: string | null;
 }
 
 const GAME_LABELS: Record<VocabGameType, string> = {
@@ -29,6 +31,7 @@ const GAME_LABELS: Record<VocabGameType, string> = {
 export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
   sessions,
   vocabCards,
+  studentId = null,
 }) => {
   const [expanded, setExpanded] = useState(true);
 
@@ -174,6 +177,8 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
               </div>
             </div>
           )}
+
+          <TeacherAuditionAnalyticsPanel fixedStudentId={studentId} compact />
         </div>
       ) : null}
     </div>

@@ -9,6 +9,7 @@ import React, {
 import { createPortal } from 'react-dom';
 import {
   Award,
+  Clock,
   Flame,
   Gamepad2,
   Headphones,
@@ -33,7 +34,9 @@ import type {
   AuditionAvatarAssetRecord,
   AuditionDanceClipRecord,
   AuditionSongRecord,
+  StudentAuditionHistoryPayload,
   VocabCardRecord,
+  VocabGameSessionRecord,
 } from '../../../types';
 import {
   AUDITION_INTRO_BEATS,
@@ -44,12 +47,9 @@ import {
   AuditionBeatAudioEngine,
   applyAuditionKeystroke,
   buildAuditionCharSlots,
-  buildProgressiveAuditionDeck,
   buildTeacherAuditionTrackSpec,
   checkAuditionTurnInput,
   computeAuditionIntroState,
-  computeAuditionTurnPlan,
-  computeProgressiveTurnBeatBudget,
   gradeAuditionTiming,
   simulateRivalBotTurn,
   type AuditionBattleMode,
@@ -62,16 +62,35 @@ import {
   type AuditionPromptMode,
   type AuditionTrackId,
   type AuditionTrackSpec,
+  type AuditionTurnPlan,
+  type TurnBeatBudget,
 } from '../../../utils/vocabAuditionEngine';
 import { AUDITION_DUCK_LEVEL } from '../../../utils/auditionMusicMath';
-import { AUDITION_CHUNK_LABELS, type AuditionChunkKind } from '../../../utils/auditionWordChunks';
+import {
+  AUDITION_FINISH_MOVE_RATIO,
+  AUDITION_PAUSE_MAX_SEC,
+  buildAuditionPostDanceReport,
+  computeAuditionTimingOffsetMs,
+  computeAuditionWordWeakness,
+  computeEffectiveSongDurationSec,
+  createAuditionDirectorState,
+  formatAuditionDurationClock,
+  pickNextAuditionTurn,
+  recordAuditionTurnOutcome,
+  type AuditionDirectorState,
+  type AuditionPostDanceReportData,
+  type AuditionTurnAttemptLog,
+} from '../../../utils/auditionSmartDirector';
+import {
+  AUDITION_CHUNK_LABELS,
+  type AuditionChunkKind,
+} from '../../../utils/auditionWordChunks';
 import {
   arePronunciationClipsEnabled,
   disablePronunciationClipsForSession,
   normalizePronunciationWord,
   prefetchPronunciationClipUrls,
 } from '../../../utils/wordPronunciation';
-import { shuffleArray } from '../../../utils/vocabGames';
 import {
   maskKeywordInSentence,
   speakEnglishWord,
@@ -83,7 +102,7 @@ import {
   type AuditionPresetTier,
 } from '../../../utils/vrmDanceChoreography';
 import { Audition3DStage } from './Audition3DStage';
-import { GameSummaryCard } from './GameSummaryCard';
+import { AuditionPostDanceReport } from './AuditionPostDanceReport';
 
 interface VocabAuditionGameProps {
   poolCards: VocabCardRecord[];
@@ -98,6 +117,7 @@ interface VocabAuditionGameProps {
     accuracy: number;
     missedWords: string[];
   }) => void;
+  onAuditionSessionSaved?: (session: VocabGameSessionRecord) => void;
   onReviewMissedInFlashcard?: (words: string[]) => void;
   onBackToArcade: () => void;
 }
@@ -130,25 +150,30 @@ const CHUNK_STYLE: Record<AuditionChunkKind, { target: string; label: string }> 
 
 export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   poolCards,
-  allCards,
+  allCards: _allCards,
   pin,
   soundEnabled,
   bestScore,
   studentName = 'Bạn',
   onCompleteSession,
+  onAuditionSessionSaved,
   onReviewMissedInFlashcard,
   onBackToArcade,
 }) => {
   const [phase, setPhase] = useState<'setup' | 'playing' | 'summary'>('setup');
   const [trackId, setTrackId] = useState<AuditionTrackId>('seoul_pop');
   const [teacherSongs, setTeacherSongs] = useState<AuditionSongRecord[]>([]);
+  const [auditionHistory, setAuditionHistory] = useState<StudentAuditionHistoryPayload>({
+    sessions: [],
+    word_stats: [],
+  });
   const [previewingTrackId, setPreviewingTrackId] = useState<string | null>(null);
   const [progressiveEnabled, setProgressiveEnabled] = useState(true);
   const [battleMode, setBattleMode] = useState<AuditionBattleMode>('rival_dancer');
   const [promptMode, setPromptMode] = useState<AuditionPromptMode>('full_visible');
   const [paceMode, setPaceMode] = useState<AuditionPaceMode>('normal');
   const [graphicsQuality, setGraphicsQuality] = useState<AuditionGraphicsQuality>('high');
-  const [roundLimit, setRoundLimit] = useState<8 | 12 | 16>(12);
+  const [lobbyDecodedDurationSec, setLobbyDecodedDurationSec] = useState<number | null>(null);
   const [offsetMs, setOffsetMs] = useState<number>(0);
   const [musicMuted, setMusicMuted] = useState(false);
   const [ttsVolume, setTtsVolume] = useState<number>(0.35);
@@ -164,10 +189,34 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [loadedMixamoSlots, setLoadedMixamoSlots] = useState<AuditionDanceState[]>([]);
   const [lobbyPreviewState, setLobbyPreviewState] = useState<AuditionDanceState>('groove');
 
-  // Live session state
+  // Live full-song session state
   const [paused, setPaused] = useState(false);
-  const [deck, setDeck] = useState<VocabCardRecord[]>([]);
-  const [turnIndex, setTurnIndex] = useState(0);
+  const [pauseCountdownSec, setPauseCountdownSec] = useState<number>(AUDITION_PAUSE_MAX_SEC);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [isOutro, setIsOutro] = useState(false);
+  const [activeCard, setActiveCard] = useState<VocabCardRecord | null>(null);
+  const [activeTurnPlan, setActiveTurnPlan] = useState<AuditionTurnPlan>({
+    stageLevel: 1,
+    requiredLetters: 1,
+    totalLetters: 1,
+    targetIndices: [0],
+    activeTargetSlice: '',
+    isFullWord: true,
+    isFinishMove: false,
+  });
+  const [activeBudget, setActiveBudget] = useState<TurnBeatBudget>({
+    measures: 2,
+    totalBeats: 8,
+    isFinishMove: false,
+    durationSec: 4.5,
+  });
+  const [turnNumber, setTurnNumber] = useState(1);
+  const [songClock, setSongClock] = useState({
+    elapsedSec: 0,
+    activeDurationSec: 120,
+    remainingActiveSec: 120,
+    progress: 0,
+  });
   const [typedInput, setTypedInput] = useState('');
   const [wrongFlashOrderIdx, setWrongFlashOrderIdx] = useState<number | null>(null);
   const [wrongResetHint, setWrongResetHint] = useState(false);
@@ -176,6 +225,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [perfectChain, setPerfectChain] = useState(0);
+  const [maxPerfectChain, setMaxPerfectChain] = useState(0);
   const [playerDanceState, setPlayerDanceState] = useState<AuditionDanceState>('groove');
   const [rivalDanceState, setRivalDanceState] = useState<AuditionDanceState>('groove');
   const [hitBurstNonce, setHitBurstNonce] = useState(0);
@@ -196,6 +246,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   });
   const [missedWords, setMissedWords] = useState<string[]>([]);
   const [summaryDurationSec, setSummaryDurationSec] = useState(0);
+  const [summaryCompleted, setSummaryCompleted] = useState(true);
+  const [summaryNewBest, setSummaryNewBest] = useState(false);
+  const [postDanceReport, setPostDanceReport] = useState<AuditionPostDanceReportData | null>(null);
   const [introState, setIntroState] = useState<AuditionIntroState>({
     isIntro: false,
     remainingBeats: 0,
@@ -230,9 +283,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const nativeFullscreenActiveRef = useRef(false);
   const wrongFlashTimerRef = useRef<number | null>(null);
   const introGoTimerRef = useRef<number | null>(null);
+  const turnAdvanceTimerRef = useRef<number | null>(null);
+  const outroTimerRef = useRef<number | null>(null);
   const isComposingRef = useRef(false);
 
   const isIntroRef = useRef(false);
+  const isOutroRef = useRef(false);
   const lastIntroCountdownRef = useRef<'3' | '2' | '1' | 'GO!' | null>(null);
   const turnStartBeatRef = useRef(0);
   const beatProgressRef = useRef(0);
@@ -244,15 +300,24 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const pausedRef = useRef(false);
   pausedRef.current = paused;
 
+  const directorRef = useRef<AuditionDirectorState | null>(null);
+  const turnWrongKeysRef = useRef<string[]>([]);
+  const attemptLogsRef = useRef<AuditionTurnAttemptLog[]>([]);
+  const songClockSyncAtRef = useRef(0);
+
   // Refs synced for timer/RAF turn expiry callback
   const stateRef = useRef({
     phase,
-    turnIndex,
-    deck,
+    turnNumber,
+    activeCard,
+    activeTurnPlan,
+    activeBudget,
     score,
     rivalScore,
     combo,
+    maxCombo,
     perfectChain,
+    maxPerfectChain,
     battleMode,
     paceMode,
     promptMode,
@@ -263,12 +328,16 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   });
   stateRef.current = {
     phase,
-    turnIndex,
-    deck,
+    turnNumber,
+    activeCard,
+    activeTurnPlan,
+    activeBudget,
     score,
     rivalScore,
     combo,
+    maxCombo,
     perfectChain,
+    maxPerfectChain,
     battleMode,
     paceMode,
     promptMode,
@@ -283,8 +352,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     void Promise.all([
       dataService.getStudentAuditionSongs(pin),
       dataService.getStudentAuditionAssets(pin),
+      dataService.getStudentAuditionHistory(pin, 20),
     ])
-      .then(([songRows, assetsPayload]) => {
+      .then(([songRows, assetsPayload, historyPayload]) => {
         if (!active) return;
         setTeacherSongs(songRows);
         if (songRows.length > 0) {
@@ -294,6 +364,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         }
         setTeacherAvatars(assetsPayload.avatars ?? []);
         setTeacherDanceClips(assetsPayload.dance_clips ?? []);
+        setAuditionHistory(historyPayload);
       })
       .catch(() => undefined);
     return () => {
@@ -418,43 +489,32 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     activePlayerAvatar.modelUrl ?? AUDITION_AVATAR_PRESETS[0].modelUrl;
   const activeRivalAvatarUrl = rivalAvatar?.modelUrl ?? null;
 
-  const currentCard = deck[turnIndex] ?? null;
-  const currentTurnPlan = useMemo(
+  const currentCard = activeCard;
+  const currentTurnPlan = activeTurnPlan;
+  const currentBudget = activeBudget;
+
+  const lobbySongPlan = useMemo(
     () =>
-      currentCard
-        ? computeAuditionTurnPlan({
-            word: currentCard.word,
-            turnIndex,
-            totalTurns: deck.length,
-            progressiveEnabled,
-            promptMode,
-            seed: sessionSeed,
-          })
-        : {
-            stageLevel: 1,
-            requiredLetters: 1,
-            totalLetters: 1,
-            targetIndices: [0],
-            activeTargetSlice: '',
-            isFullWord: true,
-            isFinishMove: false,
-          },
-    [currentCard, deck.length, progressiveEnabled, promptMode, sessionSeed, turnIndex]
+      computeEffectiveSongDurationSec({
+        isTeacherTrack: Boolean(track.isTeacherTrack),
+        bpm: track.bpm,
+        firstBeatSec: (track.firstBeatOffsetMs ?? 0) / 1000,
+        decodedDurationSec: track.audioUrl ? lobbyDecodedDurationSec : null,
+        playEndSec: track.playEndSec ?? null,
+      }),
+    [lobbyDecodedDurationSec, track]
   );
 
-  const currentBudget = useMemo(
-    () =>
-      currentCard
-        ? computeProgressiveTurnBeatBudget({
-            word: currentCard.word,
-            requiredLetters: currentTurnPlan.requiredLetters,
-            bpm: track.bpm,
-            pace: paceMode,
-            isFinishMove: currentTurnPlan.isFinishMove,
-          })
-        : { measures: 2, totalBeats: 8, isFinishMove: false, durationSec: 4.5 },
-    [currentCard, currentTurnPlan.isFinishMove, currentTurnPlan.requiredLetters, paceMode, track.bpm]
-  );
+  const weakReadyCount = useMemo(() => {
+    const histMap = new Map(
+      auditionHistory.word_stats.map((w) => [w.word_key.toLowerCase(), w])
+    );
+    return poolCards.filter(
+      (c) =>
+        computeAuditionWordWeakness(c, histMap.get(c.word.trim().toLowerCase())).tier !==
+        'strong'
+    ).length;
+  }, [auditionHistory.word_stats, poolCards]);
 
   const isTypedExactMatch = useMemo(
     () =>
@@ -501,7 +561,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
   const isFever = combo >= 4;
 
-  // Clean up Web Audio & flash timers on unmount
+  // Clean up Web Audio & timers on unmount
   useEffect(() => {
     const engine = audioEngineRef.current;
     return () => {
@@ -511,6 +571,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       }
       if (introGoTimerRef.current !== null) {
         window.clearTimeout(introGoTimerRef.current);
+      }
+      if (turnAdvanceTimerRef.current !== null) {
+        window.clearTimeout(turnAdvanceTimerRef.current);
+      }
+      if (outroTimerRef.current !== null) {
+        window.clearTimeout(outroTimerRef.current);
       }
     };
   }, []);
@@ -535,10 +601,22 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     audioEngineRef.current?.setVoiceVolume(ttsVolume);
   }, [ttsVolume]);
 
-  // Decode the selected song in the lobby so pressing Start is instant
+  // Decode the selected song in the lobby so pressing Start is instant & duration is known
   useEffect(() => {
-    if (phase !== 'setup' || !track.audioUrl) return;
-    void audioEngineRef.current?.prepareTrack(track);
+    if (phase !== 'setup') return;
+    if (!track.audioUrl) {
+      setLobbyDecodedDurationSec(null);
+      return;
+    }
+    let cancelled = false;
+    void audioEngineRef.current?.prepareTrack(track).then(() => {
+      if (!cancelled) {
+        setLobbyDecodedDurationSec(audioEngineRef.current?.getDecodedDurationSec() ?? null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [phase, track]);
 
   const enterFullscreen = useCallback(() => {
@@ -653,82 +731,228 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const finishGame = useCallback(
     (
       finalScore: number,
-      finalGradeCounts: Record<AuditionGrade, number>,
-      finalMissedWords: string[]
+      _finalGradeCounts: Record<AuditionGrade, number>,
+      finalMissedWords: string[],
+      finalMaxCombo: number,
+      finalMaxPerfectChain: number,
+      isCompleted: boolean
     ) => {
+      if (turnAdvanceTimerRef.current !== null) {
+        window.clearTimeout(turnAdvanceTimerRef.current);
+        turnAdvanceTimerRef.current = null;
+      }
+      if (outroTimerRef.current !== null) {
+        window.clearTimeout(outroTimerRef.current);
+        outroTimerRef.current = null;
+      }
+      isOutroRef.current = false;
+      setIsOutro(false);
+      setPaused(false);
+      setExitConfirmOpen(false);
       audioEngineRef.current?.stop(750);
+
       const durationSeconds = Math.max(
         5,
         Math.round((Date.now() - sessionStartMsRef.current) / 1000)
       );
-      const totalHits =
-        finalGradeCounts.PERFECT +
-        finalGradeCounts.GREAT +
-        finalGradeCounts.COOL +
-        finalGradeCounts.BAD;
-      const totalTurns = totalHits + finalGradeCounts.MISS;
-      const accuracy =
-        totalTurns > 0 ? Math.round((totalHits / totalTurns) * 100) : 0;
+      const songDurationSec =
+        audioEngineRef.current?.getSongPlan().activeDurationSec ?? 120;
+      const report = buildAuditionPostDanceReport({
+        attempts: attemptLogsRef.current,
+        score: finalScore,
+        durationSeconds,
+        maxCombo: finalMaxCombo,
+        maxPerfectChain: finalMaxPerfectChain,
+        trackId: track.id,
+        trackTitle: track.title,
+        bpm: track.bpm,
+        paceMode: stateRef.current.paceMode,
+        promptMode: stateRef.current.promptMode,
+        battleMode: stateRef.current.battleMode,
+        songDurationSec,
+        rivalName: rivalProfile?.name ?? null,
+        rivalScore: rivalProfile ? stateRef.current.rivalScore : null,
+        previousSessions: auditionHistory.sessions,
+        isCompleted,
+      });
+
+      const isNewPb =
+        isCompleted && (bestScore == null || finalScore > bestScore);
 
       setSummaryDurationSec(durationSeconds);
+      setSummaryCompleted(isCompleted);
+      setSummaryNewBest(isNewPb);
+      setPostDanceReport(report);
       setPhase('summary');
+
       const finalDidWin =
         stateRef.current.battleMode === 'solo' ||
         finalScore >= stateRef.current.rivalScore;
-      audioEngineRef.current?.playMatchFinishSfx(finalDidWin);
-      onCompleteSession({
-        score: finalScore,
-        durationSeconds,
-        accuracy,
-        missedWords: Array.from(new Set(finalMissedWords)),
-      });
+      audioEngineRef.current?.playMatchFinishSfx(finalDidWin && isCompleted);
+
+      const uniqueMissed = Array.from(new Set(finalMissedWords));
+      if (pin) {
+        void dataService
+          .saveAuditionSessionAnalytics({
+            pin,
+            score: finalScore,
+            durationSeconds,
+            accuracy: report.accuracy,
+            missedWords: uniqueMissed,
+            isCompleted,
+            summary: report.summaryPayload,
+            wordResults: report.wordResultsPayload,
+          })
+          .then((saved) => {
+            setAuditionHistory((prev) => ({
+              ...prev,
+              sessions: [saved, ...prev.sessions].slice(0, 20),
+            }));
+            if (onAuditionSessionSaved) {
+              onAuditionSessionSaved(saved);
+            } else {
+              onCompleteSession({
+                score: finalScore,
+                durationSeconds,
+                accuracy: report.accuracy,
+                missedWords: uniqueMissed,
+              });
+            }
+          })
+          .catch(() => {
+            onCompleteSession({
+              score: finalScore,
+              durationSeconds,
+              accuracy: report.accuracy,
+              missedWords: uniqueMissed,
+            });
+          });
+      } else {
+        onCompleteSession({
+          score: finalScore,
+          durationSeconds,
+          accuracy: report.accuracy,
+          missedWords: uniqueMissed,
+        });
+      }
     },
-    [onCompleteSession]
+    [
+      auditionHistory.sessions,
+      bestScore,
+      onAuditionSessionSaved,
+      onCompleteSession,
+      pin,
+      rivalProfile,
+      track.bpm,
+      track.id,
+      track.title,
+    ]
+  );
+
+  const enterOutroPhase = useCallback(
+    (
+      finalScore: number,
+      finalCounts: Record<AuditionGrade, number>,
+      finalMissed: string[],
+      finalMaxCombo: number,
+      finalMaxPerfectChain: number
+    ) => {
+      if (isOutroRef.current || stateRef.current.phase !== 'playing') return;
+      isOutroRef.current = true;
+      turnResolvedRef.current = true;
+      setIsOutro(true);
+      setPlayerDanceState('perfect');
+      if (stateRef.current.battleMode !== 'solo') {
+        setRivalDanceState('perfect');
+      }
+      setHitBurstNonce((n) => n + 1);
+      audioEngineRef.current?.beginOutro();
+      const outroSec = audioEngineRef.current?.getSongPlan().outroSec ?? 2.4;
+      const waitMs = Math.min(2800, Math.max(1800, Math.round(outroSec * 1000)));
+      if (outroTimerRef.current !== null) {
+        window.clearTimeout(outroTimerRef.current);
+      }
+      outroTimerRef.current = window.setTimeout(() => {
+        outroTimerRef.current = null;
+        if (stateRef.current.phase !== 'playing') return;
+        finishGame(
+          finalScore,
+          finalCounts,
+          finalMissed,
+          finalMaxCombo,
+          finalMaxPerfectChain,
+          true
+        );
+      }, waitMs);
+    },
+    [finishGame]
   );
 
   const advanceOrFinishTurn = useCallback(
     (
-      nextIdx: number,
       finalScore: number,
       finalCounts: Record<AuditionGrade, number>,
-      finalMissed: string[]
+      finalMissed: string[],
+      finalMaxCombo: number,
+      finalMaxPerfectChain: number
     ) => {
-      const currentDeck = stateRef.current.deck;
-      if (nextIdx >= currentDeck.length) {
-        finishGame(finalScore, finalCounts, finalMissed);
+      const director = directorRef.current;
+      const engine = audioEngineRef.current;
+      if (!director || !engine) {
+        finishGame(
+          finalScore,
+          finalCounts,
+          finalMissed,
+          finalMaxCombo,
+          finalMaxPerfectChain,
+          true
+        );
         return;
       }
-      const prevPlan = computeAuditionTurnPlan({
-        word: currentDeck[nextIdx - 1]?.word ?? '',
-        turnIndex: Math.max(0, nextIdx - 1),
-        totalTurns: currentDeck.length,
-        progressiveEnabled: stateRef.current.progressiveEnabled,
+
+      const timeline = engine.getSongTimelineInfo();
+      const next = pickNextAuditionTurn(director, {
+        bpm: track.bpm,
+        paceMode: stateRef.current.paceMode,
         promptMode: stateRef.current.promptMode,
-        seed: stateRef.current.sessionSeed,
-      });
-      const nextPlan = computeAuditionTurnPlan({
-        word: currentDeck[nextIdx]?.word ?? '',
-        turnIndex: nextIdx,
-        totalTurns: currentDeck.length,
         progressiveEnabled: stateRef.current.progressiveEnabled,
-        promptMode: stateRef.current.promptMode,
-        seed: stateRef.current.sessionSeed,
+        activeDurationSec: timeline.activeDurationSec,
+        remainingActiveSec: timeline.remainingActiveSec,
+        elapsedActiveSec: timeline.elapsedSec,
+        isSongInOutro: timeline.isInOutro,
       });
-      if (nextPlan.isFinishMove && !prevPlan.isFinishMove) {
-        audioEngineRef.current?.playFinishMoveAlertSfx();
-      } else if (nextPlan.requiredLetters > prevPlan.requiredLetters) {
-        audioEngineRef.current?.playLevelUpSfx(nextPlan.stageLevel);
+
+      if (next.shouldEnterOutro || !next.entry || !next.plan || !next.budget) {
+        enterOutroPhase(
+          finalScore,
+          finalCounts,
+          finalMissed,
+          finalMaxCombo,
+          finalMaxPerfectChain
+        );
+        return;
+      }
+
+      const prevPlan = stateRef.current.activeTurnPlan;
+      if (next.plan.isFinishMove && !prevPlan.isFinishMove) {
+        engine.playFinishMoveAlertSfx();
+      } else if (next.plan.requiredLetters > prevPlan.requiredLetters) {
+        engine.playLevelUpSfx(next.plan.stageLevel);
       }
 
       if (wrongFlashTimerRef.current !== null) {
         window.clearTimeout(wrongFlashTimerRef.current);
         wrongFlashTimerRef.current = null;
       }
-      turnStartBeatRef.current = audioEngineRef.current?.getCurrentBeatFloat() ?? 0;
+      turnStartBeatRef.current = engine.getCurrentBeatFloat();
       beatProgressRef.current = 0;
       turnResolvedRef.current = false;
       wasTypedExactMatchRef.current = false;
-      setTurnIndex(nextIdx);
+      turnWrongKeysRef.current = [];
+      setActiveCard(next.entry.card);
+      setActiveTurnPlan(next.plan);
+      setActiveBudget(next.budget);
+      setTurnNumber(director.turnIndex + 1);
       setTypedInput('');
       setWrongFlashOrderIdx(null);
       setWrongResetHint(false);
@@ -736,32 +960,19 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         inputRef.current?.focus();
       }, 20);
     },
-    [finishGame]
+    [enterOutroPhase, finishGame, track.bpm]
   );
 
   const resolveTurn = useCallback(
     (reason: 'space' | 'timeout') => {
-      if (turnResolvedRef.current || isIntroRef.current) return;
+      if (turnResolvedRef.current || isIntroRef.current || isOutroRef.current) return;
       const snap = stateRef.current;
-      const card = snap.deck[snap.turnIndex];
+      const card = snap.activeCard;
       if (!card || snap.phase !== 'playing') return;
 
       turnResolvedRef.current = true;
-      const plan = computeAuditionTurnPlan({
-        word: card.word,
-        turnIndex: snap.turnIndex,
-        totalTurns: snap.deck.length,
-        progressiveEnabled: snap.progressiveEnabled,
-        promptMode: snap.promptMode,
-        seed: snap.sessionSeed,
-      });
-      const budget = computeProgressiveTurnBeatBudget({
-        word: card.word,
-        requiredLetters: plan.requiredLetters,
-        bpm: track.bpm,
-        pace: snap.paceMode,
-        isFinishMove: plan.isFinishMove,
-      });
+      const plan = snap.activeTurnPlan;
+      const budget = snap.activeBudget;
       const progress = reason === 'timeout' ? 1.15 : beatProgressRef.current;
       const typedOk =
         reason === 'space' &&
@@ -777,6 +988,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         paceMode: snap.paceMode,
       });
 
+      const timingOffsetMs = computeAuditionTimingOffsetMs(
+        progress,
+        budget.durationSec,
+        reason === 'timeout' || timing.grade === 'MISS'
+      );
+
       audioEngineRef.current?.playHitSfx(timing.grade, {
         perfectChain: timing.nextPerfectChain,
         isFinishMove: budget.isFinishMove,
@@ -791,6 +1008,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       }
 
       const nextScore = snap.score + timing.points;
+      const nextMaxCombo = Math.max(snap.maxCombo, timing.nextCombo);
+      const nextMaxPerfectChain = Math.max(
+        snap.maxPerfectChain,
+        timing.nextPerfectChain
+      );
       const nextCounts = {
         ...snap.gradeCounts,
         [timing.grade]: snap.gradeCounts[timing.grade] + 1,
@@ -798,10 +1020,45 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       const nextMissed =
         timing.grade === 'MISS' ? [...snap.missedWords, card.word] : snap.missedWords;
 
+      const selectedChunkKinds: AuditionChunkKind[] =
+        plan.chunks && plan.targetChunkIndices && plan.targetChunkIndices.length > 0
+          ? plan.targetChunkIndices
+              .map((idx) => plan.chunks?.[idx]?.kind)
+              .filter((k): k is AuditionChunkKind => Boolean(k))
+          : ['word'];
+
+      const wrongKeysSnapshot = [...turnWrongKeysRef.current];
+      attemptLogsRef.current.push({
+        turnIndex: snap.turnNumber - 1,
+        word: card.word,
+        meaning: card.toeic_meaning,
+        partOfSpeech: card.part_of_speech,
+        grade: timing.grade,
+        points: timing.points,
+        timingOffsetMs,
+        wrongKeys: wrongKeysSnapshot,
+        chunkKinds: selectedChunkKinds,
+        chunkSummary: plan.chunkSummary || '',
+        isFullWord: plan.isFullWord,
+        isFinishMove: plan.isFinishMove,
+      });
+
+      if (directorRef.current) {
+        directorRef.current = recordAuditionTurnOutcome(directorRef.current, {
+          wordKey: card.word.trim().toLowerCase(),
+          grade: timing.grade,
+          wrongKeyCount: wrongKeysSnapshot.length,
+          requiredLetters: plan.requiredLetters,
+          isFullWord: plan.isFullWord,
+          isFinishMove: plan.isFinishMove,
+        });
+      }
+
       setScore(nextScore);
       setCombo(timing.nextCombo);
-      setMaxCombo((prev) => Math.max(prev, timing.nextCombo));
+      setMaxCombo(nextMaxCombo);
       setPerfectChain(timing.nextPerfectChain);
+      setMaxPerfectChain(nextMaxPerfectChain);
       setPlayerDanceState(timing.danceState);
       setGradeCounts(nextCounts);
       setMissedWords(nextMissed);
@@ -813,7 +1070,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       if (snap.battleMode !== 'solo') {
         const botRes = simulateRivalBotTurn(
           snap.battleMode,
-          snap.turnIndex,
+          snap.turnNumber - 1,
           budget.isFinishMove
         );
         setRivalScore((prev) => prev + botRes.points);
@@ -829,13 +1086,23 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         revealedWord: timing.grade === 'MISS' ? card.word : undefined,
       });
 
-      // Brief beat-recovery window before loading next word
-      window.setTimeout(() => {
+      // Brief beat-recovery window before loading next word or entering song outro
+      if (turnAdvanceTimerRef.current !== null) {
+        window.clearTimeout(turnAdvanceTimerRef.current);
+      }
+      turnAdvanceTimerRef.current = window.setTimeout(() => {
+        turnAdvanceTimerRef.current = null;
         if (stateRef.current.phase !== 'playing') return;
-        advanceOrFinishTurn(snap.turnIndex + 1, nextScore, nextCounts, nextMissed);
+        advanceOrFinishTurn(
+          nextScore,
+          nextCounts,
+          nextMissed,
+          nextMaxCombo,
+          nextMaxPerfectChain
+        );
       }, timing.grade === 'MISS' ? 950 : 480);
     },
-    [advanceOrFinishTurn, soundEnabled, speakVocabWord, track.bpm, ttsVolume, typedInput]
+    [advanceOrFinishTurn, soundEnabled, speakVocabWord, ttsVolume, typedInput]
   );
 
   const resolveTurnRef = useRef(resolveTurn);
@@ -843,7 +1110,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
   const processAuditionSequence = useCallback(
     (rawChars: string, startingTyped: string) => {
-      if (turnResolvedRef.current || isIntroRef.current || !currentCard) return;
+      if (turnResolvedRef.current || isIntroRef.current || isOutroRef.current || !currentCard) {
+        return;
+      }
       let running = startingTyped;
       for (const ch of Array.from(rawChars)) {
         const res = applyAuditionKeystroke({
@@ -853,6 +1122,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         });
         if (res.outcome === 'ignored') continue;
         if (res.outcome === 'wrong_reset') {
+          if (turnWrongKeysRef.current.length < 16) {
+            turnWrongKeysRef.current.push(ch.toUpperCase());
+          }
           running = '';
           setTypedInput('');
           setWrongResetHint(true);
@@ -918,6 +1190,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     return () => window.removeEventListener('keydown', onWindowKeyDown);
   }, [paused, phase, processAuditionSequence, typedInput]);
 
+  // 60-second Pause cap: auto-resumes when countdown reaches 0
+  useEffect(() => {
+    if (phase !== 'playing' || !paused || exitConfirmOpen) return;
+    const timer = window.setInterval(() => {
+      setPauseCountdownSec((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [exitConfirmOpen, paused, phase]);
+
   // 60 FPS Single Continuous Audition Beat Bar Sweep (No Looping)
   useEffect(() => {
     if (phase !== 'playing' || !currentCard) return;
@@ -925,7 +1206,20 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     let rafId = 0;
     const tick = () => {
       if (!pausedRef.current && audioEngineRef.current) {
-        const beatNow = audioEngineRef.current.getCurrentBeatFloat();
+        const engine = audioEngineRef.current;
+        const beatNow = engine.getCurrentBeatFloat();
+        const nowPerf = performance.now();
+        if (nowPerf - songClockSyncAtRef.current >= 250) {
+          songClockSyncAtRef.current = nowPerf;
+          const tl = engine.getSongTimelineInfo();
+          setSongClock({
+            elapsedSec: tl.elapsedSec,
+            activeDurationSec: tl.activeDurationSec,
+            remainingActiveSec: tl.remainingActiveSec,
+            progress: tl.progress,
+          });
+        }
+
         if (isIntroRef.current) {
           const nextIntro = computeAuditionIntroState(beatNow, turnStartBeatRef.current);
           beatProgressRef.current = 0;
@@ -943,7 +1237,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               nextIntro.countdownLabel !== lastIntroCountdownRef.current
             ) {
               lastIntroCountdownRef.current = nextIntro.countdownLabel;
-              audioEngineRef.current?.playIntroCountdownTick(nextIntro.countdownLabel);
+              engine.playIntroCountdownTick(nextIntro.countdownLabel);
             }
             setIntroState((prev) =>
               prev.isIntro &&
@@ -959,7 +1253,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           isIntroRef.current = false;
           if (lastIntroCountdownRef.current !== 'GO!') {
             lastIntroCountdownRef.current = 'GO!';
-            audioEngineRef.current?.playIntroCountdownTick('GO!');
+            engine.playIntroCountdownTick('GO!');
           }
           setIntroState({
             isIntro: false,
@@ -995,7 +1289,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           beatCountBadgeRef.current.textContent = `1 thanh · Phách ${curBeat}/${totalBeats}`;
         }
 
-        if (!turnResolvedRef.current && elapsedBeats >= totalBeats * 1.03) {
+        if (!turnResolvedRef.current && !isOutroRef.current && elapsedBeats >= totalBeats * 1.03) {
           resolveTurnRef.current('timeout');
         }
       }
@@ -1020,7 +1314,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       if (targetTrack.audioUrl) {
         engine.previewUrl(targetTrack.audioUrl, paceMode, targetTrack.previewStartSec ?? 0);
       } else {
-        engine.start(targetTrack, offsetMs, { paceMode });
+        engine.start(targetTrack, offsetMs, { paceMode, isPreview: true });
       }
       engine.setMuted(musicMuted);
     },
@@ -1028,11 +1322,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   );
 
   const handleStartGame = useCallback(async () => {
-    if (isStartingRef.current) return;
-    const picked = progressiveEnabled
-      ? buildProgressiveAuditionDeck(poolCards, roundLimit, shuffleArray)
-      : shuffleArray(poolCards).slice(0, roundLimit);
-    if (picked.length === 0) return;
+    if (isStartingRef.current || poolCards.length === 0) return;
     const engine = audioEngineRef.current;
     if (!engine) return;
 
@@ -1042,7 +1332,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     engine.stopPreview(200);
     setPreviewingTrackId(null);
     void prefetchPronunciationClipUrls(
-      picked.map((card) => card.word),
+      poolCards.slice(0, 24).map((card) => card.word),
       (url) => engine.probeVoiceClip(url)
     ).then((urlMap) => {
       urlMap.forEach((url, word) => pronUrlMapRef.current.set(word, url));
@@ -1058,9 +1348,61 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     } finally {
       setMusicLoadFraction(null);
     }
-    setSessionSeed(Math.floor(Math.random() * 1_000_000) + 1);
-    setDeck(picked);
-    setTurnIndex(0);
+
+    const seed = Math.floor(Math.random() * 1_000_000) + 1;
+    const initialDirector = createAuditionDirectorState({
+      poolCards,
+      historyStats: auditionHistory.word_stats,
+      seed,
+    });
+    if (initialDirector.cards.length === 0) {
+      isStartingRef.current = false;
+      return;
+    }
+
+    engine.start(track, offsetMs, { paceMode });
+    engine.setMuted(musicMuted);
+    const planInfo = engine.getSongPlan();
+    const firstTurn = pickNextAuditionTurn(initialDirector, {
+      bpm: track.bpm,
+      paceMode,
+      promptMode,
+      progressiveEnabled,
+      activeDurationSec: planInfo.activeDurationSec,
+      remainingActiveSec: planInfo.activeDurationSec,
+      elapsedActiveSec: 0,
+      isSongInOutro: false,
+    });
+
+    if (!firstTurn.entry || !firstTurn.plan || !firstTurn.budget) {
+      engine.stop();
+      isStartingRef.current = false;
+      return;
+    }
+
+    directorRef.current = initialDirector;
+    turnWrongKeysRef.current = [];
+    attemptLogsRef.current = [];
+    if (turnAdvanceTimerRef.current !== null) {
+      window.clearTimeout(turnAdvanceTimerRef.current);
+      turnAdvanceTimerRef.current = null;
+    }
+    if (outroTimerRef.current !== null) {
+      window.clearTimeout(outroTimerRef.current);
+      outroTimerRef.current = null;
+    }
+
+    setSessionSeed(seed);
+    setActiveCard(firstTurn.entry.card);
+    setActiveTurnPlan(firstTurn.plan);
+    setActiveBudget(firstTurn.budget);
+    setTurnNumber(1);
+    setSongClock({
+      elapsedSec: 0,
+      activeDurationSec: planInfo.activeDurationSec,
+      remainingActiveSec: planInfo.activeDurationSec,
+      progress: 0,
+    });
     setTypedInput('');
     setWrongFlashOrderIdx(null);
     setWrongResetHint(false);
@@ -1069,9 +1411,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     setCombo(0);
     setMaxCombo(0);
     setPerfectChain(0);
+    setMaxPerfectChain(0);
     setPlayerDanceState('groove');
     setRivalDanceState('groove');
     setLastCallout(null);
+    setPostDanceReport(null);
+    setSummaryCompleted(true);
+    setSummaryNewBest(false);
     setGradeCounts({
       PERFECT: 0,
       GREAT: 0,
@@ -1081,6 +1427,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     });
     setMissedWords([]);
     setPaused(false);
+    setPauseCountdownSec(AUDITION_PAUSE_MAX_SEC);
+    setExitConfirmOpen(false);
+    setIsOutro(false);
+    isOutroRef.current = false;
 
     turnResolvedRef.current = false;
     beatProgressRef.current = 0;
@@ -1100,21 +1450,21 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     });
     wasTypedExactMatchRef.current = false;
     sessionStartMsRef.current = Date.now();
+    songClockSyncAtRef.current = performance.now();
 
-    engine.start(track, offsetMs, { paceMode });
-    engine.setMuted(musicMuted);
     setPhase('playing');
     isStartingRef.current = false;
     window.setTimeout(() => {
       inputRef.current?.focus();
     }, 60);
   }, [
+    auditionHistory.word_stats,
     musicMuted,
     offsetMs,
     paceMode,
     poolCards,
     progressiveEnabled,
-    roundLimit,
+    promptMode,
     track,
   ]);
 
@@ -1144,20 +1494,43 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     }, 20);
   }, []);
 
+  const handleResumeFromPause = useCallback(() => {
+    audioEngineRef.current?.resume();
+    setPaused(false);
+    setPauseCountdownSec(AUDITION_PAUSE_MAX_SEC);
+    window.setTimeout(() => inputRef.current?.focus(), 30);
+  }, []);
+
+  useEffect(() => {
+    if (phase === 'playing' && paused && !exitConfirmOpen && pauseCountdownSec <= 0) {
+      handleResumeFromPause();
+    }
+  }, [exitConfirmOpen, handleResumeFromPause, pauseCountdownSec, paused, phase]);
+
   const handleTogglePause = () => {
+    if (isOutroRef.current) return;
     if (paused) {
-      audioEngineRef.current?.resume();
-      setPaused(false);
-      window.setTimeout(() => inputRef.current?.focus(), 30);
+      handleResumeFromPause();
     } else {
       audioEngineRef.current?.pause();
+      setPauseCountdownSec(AUDITION_PAUSE_MAX_SEC);
       setPaused(true);
     }
   };
 
   const handleExitStage = useCallback(() => {
+    if (turnAdvanceTimerRef.current !== null) {
+      window.clearTimeout(turnAdvanceTimerRef.current);
+      turnAdvanceTimerRef.current = null;
+    }
+    if (outroTimerRef.current !== null) {
+      window.clearTimeout(outroTimerRef.current);
+      outroTimerRef.current = null;
+    }
     audioEngineRef.current?.stop();
     isIntroRef.current = false;
+    isOutroRef.current = false;
+    setIsOutro(false);
     lastIntroCountdownRef.current = null;
     if (introGoTimerRef.current !== null) {
       window.clearTimeout(introGoTimerRef.current);
@@ -1171,13 +1544,55 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       progress: 1,
     });
     setPaused(false);
+    setExitConfirmOpen(false);
     exitFullscreen();
     setPhase('setup');
   }, [exitFullscreen]);
 
+  const handleRequestExitMidSong = useCallback(() => {
+    if (isOutroRef.current) return;
+    if (!pausedRef.current) {
+      audioEngineRef.current?.pause();
+      setPaused(true);
+    }
+    setExitConfirmOpen(true);
+  }, []);
+
+  const handleCancelMidSongExit = useCallback(() => {
+    setExitConfirmOpen(false);
+    handleResumeFromPause();
+  }, [handleResumeFromPause]);
+
+  const handleConfirmMidSongExit = useCallback(() => {
+    setExitConfirmOpen(false);
+    if (attemptLogsRef.current.length === 0) {
+      handleExitStage();
+      return;
+    }
+    const snap = stateRef.current;
+    finishGame(
+      snap.score,
+      snap.gradeCounts,
+      snap.missedWords,
+      snap.maxCombo,
+      snap.maxPerfectChain,
+      false
+    );
+  }, [finishGame, handleExitStage]);
+
   const handleExitGame = useCallback(() => {
+    if (turnAdvanceTimerRef.current !== null) {
+      window.clearTimeout(turnAdvanceTimerRef.current);
+      turnAdvanceTimerRef.current = null;
+    }
+    if (outroTimerRef.current !== null) {
+      window.clearTimeout(outroTimerRef.current);
+      outroTimerRef.current = null;
+    }
     audioEngineRef.current?.stop();
     isIntroRef.current = false;
+    isOutroRef.current = false;
+    setIsOutro(false);
     lastIntroCountdownRef.current = null;
     if (introGoTimerRef.current !== null) {
       window.clearTimeout(introGoTimerRef.current);
@@ -1191,6 +1606,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       progress: 1,
     });
     setPaused(false);
+    setExitConfirmOpen(false);
     exitFullscreen();
     onBackToArcade();
   }, [exitFullscreen, onBackToArcade]);
@@ -1211,113 +1627,36 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     : 'space-y-4';
 
   const summaryStatsCard =
-    phase === 'summary'
+    phase === 'summary' && postDanceReport
       ? (() => {
-          const totalHits =
-            gradeCounts.PERFECT + gradeCounts.GREAT + gradeCounts.COOL + gradeCounts.BAD;
-          const totalTurns = totalHits + gradeCounts.MISS;
-          const accuracy = totalTurns > 0 ? Math.round((totalHits / totalTurns) * 100) : 0;
           const durationMin = Math.floor(summaryDurationSec / 60);
           const durationRemSec = summaryDurationSec % 60;
           const durationLabel =
             durationMin > 0 ? `${durationMin}p ${durationRemSec}s` : `${durationRemSec}s`;
 
           return (
-            <div className={isFullscreen ? 'max-w-5xl mx-auto w-full space-y-4' : 'space-y-4'}>
-              <div className="rounded-2xl bg-gradient-to-br from-[#0b1028] via-[#1a1548] to-[#0f172a] border border-indigo-500/30 text-white p-5 sm:p-6 shadow-lg space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
-                      Audition 3D · {track.title} ({track.bpm} BPM)
-                    </div>
-                    <h3 className="text-xl font-extrabold mt-0.5">
-                      {rivalProfile
-                        ? score > rivalScore
-                          ? `🏆 Chiến thắng ${rivalProfile.name}!`
-                          : score === rivalScore
-                            ? `🤝 Hòa điểm cùng ${rivalProfile.name}!`
-                            : `🔥 Chưa vượt qua ${rivalProfile.name} — Thử lại ngay!`
-                        : '✨ Hoàn thành sàn diễn Từ vựng 3D!'}
-                    </h3>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {rivalProfile ? (
-                      <div className="flex items-center gap-3 rounded-xl bg-white/10 border border-white/15 px-4 py-2 text-xs font-bold tabular-nums">
-                        <span className="text-amber-300">
-                          {studentName}: {score.toLocaleString('vi-VN')}
-                        </span>
-                        <span className="text-white/40">vs</span>
-                        <span className="text-pink-300">
-                          {rivalProfile.name}: {rivalScore.toLocaleString('vi-VN')}
-                        </span>
-                      </div>
-                    ) : null}
-                    {isFullscreen ? (
-                      <button
-                        type="button"
-                        onClick={exitFullscreen}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white"
-                      >
-                        <Minimize2 className="w-3.5 h-3.5" />
-                        <span>Thu nhỏ</span>
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={handleExitGame}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-xs font-bold text-rose-100"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Thoát</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-xs tabular-nums">
-                  <div className="rounded-xl bg-amber-400/15 border border-amber-300/30 p-2.5">
-                    <div className="text-[10px] font-bold text-amber-200">PERFECT</div>
-                    <div className="text-lg font-black text-amber-300">{gradeCounts.PERFECT}</div>
-                  </div>
-                  <div className="rounded-xl bg-cyan-400/15 border border-cyan-300/30 p-2.5">
-                    <div className="text-[10px] font-bold text-cyan-200">GREAT</div>
-                    <div className="text-lg font-black text-cyan-300">{gradeCounts.GREAT}</div>
-                  </div>
-                  <div className="rounded-xl bg-emerald-400/15 border border-emerald-300/30 p-2.5">
-                    <div className="text-[10px] font-bold text-emerald-200">COOL</div>
-                    <div className="text-lg font-black text-emerald-300">{gradeCounts.COOL}</div>
-                  </div>
-                  <div className="rounded-xl bg-slate-400/15 border border-slate-300/30 p-2.5">
-                    <div className="text-[10px] font-bold text-slate-200">BAD</div>
-                    <div className="text-lg font-black text-slate-200">{gradeCounts.BAD}</div>
-                  </div>
-                  <div className="rounded-xl bg-rose-500/20 border border-rose-400/30 p-2.5">
-                    <div className="text-[10px] font-bold text-rose-200">MISS</div>
-                    <div className="text-lg font-black text-rose-300">{gradeCounts.MISS}</div>
-                  </div>
-                  <div className="rounded-xl bg-violet-500/20 border border-violet-400/30 p-2.5">
-                    <div className="text-[10px] font-bold text-violet-200">MAX COMBO</div>
-                    <div className="text-lg font-black text-violet-200">x{maxCombo}</div>
-                  </div>
-                </div>
-              </div>
-
-              <GameSummaryCard
-                gameTitle="Vocab Audition 3D"
-                score={score}
-                durationLabel={durationLabel}
-                accuracy={accuracy}
-                isNewPersonalBest={bestScore == null || score > bestScore}
-                missedWords={missedWords}
-                allCards={allCards}
-                onPlayAgain={() => setPhase('setup')}
-                onReviewMissedInFlashcard={(words) => {
-                  exitFullscreen();
-                  onReviewMissedInFlashcard?.(words);
-                }}
-                onBackToArcade={handleExitGame}
-              />
-            </div>
+            <AuditionPostDanceReport
+              report={postDanceReport}
+              trackTitle={track.title}
+              bpm={track.bpm}
+              score={score}
+              studentName={studentName}
+              rivalName={rivalProfile?.name ?? null}
+              rivalScore={rivalProfile ? rivalScore : null}
+              maxCombo={maxCombo}
+              maxPerfectChain={maxPerfectChain}
+              durationLabel={durationLabel}
+              isCompleted={summaryCompleted}
+              isNewPersonalBest={summaryNewBest}
+              isFullscreen={isFullscreen}
+              onExitFullscreen={exitFullscreen}
+              onPlayAgain={() => setPhase('setup')}
+              onReviewMissedInFlashcard={(words) => {
+                exitFullscreen();
+                onReviewMissedInFlashcard?.(words);
+              }}
+              onBackToArcade={handleExitGame}
+            />
           );
         })()
       : null;
@@ -1477,13 +1816,32 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
                   <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
                     <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3 py-1.5 sm:px-3.5 sm:py-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                        {studentName} · {turnIndex + 1}/{deck.length}
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                        <span>{studentName} · Lượt {turnNumber}</span>
+                        <span className="text-white/50">·</span>
+                        <span className="tabular-nums text-amber-200">
+                          {formatAuditionDurationClock(songClock.elapsedSec)} /{' '}
+                          {formatAuditionDurationClock(songClock.activeDurationSec)}
+                        </span>
                       </div>
                       <div className="text-lg sm:text-xl font-black text-white tabular-nums">
                         {score.toLocaleString('vi-VN')}
                       </div>
+                      <div className="mt-1 h-1 w-32 sm:w-40 rounded-full bg-white/15 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-pink-400 to-amber-300 transition-all duration-300"
+                          style={{ width: `${Math.round(songClock.progress * 100)}%` }}
+                        />
+                      </div>
                     </div>
+
+                    {!isOutro &&
+                    songClock.remainingActiveSec <=
+                      Math.max(12, songClock.activeDurationSec * AUDITION_FINISH_MOVE_RATIO) ? (
+                      <div className="rounded-2xl px-3 py-1.5 border border-amber-300/60 bg-amber-400/20 backdrop-blur-md text-[11px] font-black text-amber-200 animate-pulse">
+                        ⚡ Cuối bài · Finish Move!
+                      </div>
+                    ) : null}
 
                     {rivalProfile ? (
                       <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-pink-400/30 px-3 py-1.5 sm:px-3.5 sm:py-2">
@@ -1581,9 +1939,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
                     <button
                       type="button"
+                      disabled={isOutro}
                       onClick={handleTogglePause}
                       aria-label={paused ? 'Tiếp tục' : 'Tạm dừng'}
-                      className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white"
+                      className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white disabled:opacity-45"
                     >
                       {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
                     </button>
@@ -1609,9 +1968,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
                     <button
                       type="button"
-                      onClick={handleExitStage}
-                      aria-label="Thoát về sảnh chờ"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors"
+                      disabled={isOutro}
+                      onClick={handleRequestExitMidSong}
+                      aria-label="Thoát giữa bài hát"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors disabled:opacity-45"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       <span>Thoát</span>
@@ -1682,8 +2042,83 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   </div>
                 ) : null}
 
+                {/* Outro Banner when music smoothly fades out at end of song */}
+                {isOutro ? (
+                  <div
+                    data-audition-outro="active"
+                    className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center px-4"
+                  >
+                    <div className="px-6 py-2.5 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-amber-300/50 text-sm sm:text-base font-black text-amber-200 shadow-[0_0_28px_rgba(251,191,36,0.45)] animate-pulse">
+                      🎵 Đang kết bài... Tuyệt vời! Đang tổng hợp thống kê...
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 60-Second Pause Cap Overlay */}
+                {paused && !exitConfirmOpen ? (
+                  <div
+                    data-audition-pause-overlay="true"
+                    className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+                  >
+                    <div className="max-w-sm w-full rounded-2xl bg-[#0e1530] border border-cyan-400/40 p-5 text-center space-y-3 shadow-2xl">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-300/40 text-[11px] font-black uppercase text-cyan-200">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Đang tạm dừng (Tối đa 60s)</span>
+                      </div>
+                      <div className="text-3xl font-black text-white tabular-nums">
+                        Tự tiếp tục sau {pauseCountdownSec}s
+                      </div>
+                      <p className="text-xs text-slate-300">
+                        Nhạc và nhịp nhảy sẽ tự động tiếp tục khi hết 60 giây chờ.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleResumeFromPause}
+                        className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wide hover:brightness-110"
+                      >
+                        Tiếp tục ngay
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Mid-Song Exit Confirmation Modal */}
+                {exitConfirmOpen ? (
+                  <div
+                    data-audition-exit-modal="true"
+                    className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+                  >
+                    <div className="max-w-md w-full rounded-2xl bg-[#111834] border border-rose-400/40 p-5 space-y-3.5 shadow-2xl">
+                      <div className="text-base font-black text-white">
+                        Thoát giữa bài hát?
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Các từ em đã gõ trong lượt vừa rồi vẫn được lưu vào lịch sử từ yếu để ưu tiên ôn tập, nhưng điểm trận này sẽ <b>không tính vào kỷ lục</b>.
+                      </p>
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleCancelMidSongExit}
+                          className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"
+                        >
+                          Tiếp tục nhảy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleConfirmMidSongExit}
+                          className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-xs font-extrabold text-white"
+                        >
+                          {attemptLogsRef.current.length > 0
+                            ? 'Thoát & xem thống kê nhanh'
+                            : 'Thoát về sảnh chờ'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
                 {/* Center Audition Judgment Callout */}
-                {lastCallout ? (
+                {lastCallout && !isOutro ? (
                   <div
                     key={lastCallout.id}
                     className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center justify-center gap-1"
@@ -1719,7 +2154,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   </span>
                 ) : (
                   <>
-                    <span key={`beat-badge-${turnIndex}-${currentBudget.totalBeats}`} ref={beatCountBadgeRef}>
+                    <span key={`beat-badge-${turnNumber}-${currentBudget.totalBeats}`} ref={beatCountBadgeRef}>
                       1 thanh · Phách 1/{currentBudget.totalBeats}
                     </span>{' '}
                     (~{currentBudget.durationSec.toFixed(1)}s)
@@ -1926,7 +2361,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               ref={inputRef}
               type="text"
               value={typedInput}
-              disabled={paused || introState.isIntro}
+              disabled={paused || introState.isIntro || isOutro}
               autoFocus
               autoComplete="off"
               autoCorrect="off"
@@ -1968,7 +2403,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 processAuditionSequence(added, typedInput);
               }}
               onKeyDown={(e) => {
-                if (paused || isIntroRef.current) {
+                if (paused || isIntroRef.current || isOutroRef.current) {
                   if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
                     e.preventDefault();
                   }
@@ -1991,7 +2426,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
             <button
               type="button"
-              disabled={paused || introState.isIntro}
+              disabled={paused || introState.isIntro || isOutro}
               onClick={() => resolveTurn('space')}
               className={`min-h-[48px] px-6 py-3 rounded-2xl font-black text-sm uppercase tracking-wide inline-flex items-center justify-center gap-2 transition-all shrink-0 disabled:opacity-50 ${
                 isTypedExactMatch
@@ -2000,7 +2435,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               }`}
             >
               <Zap className="w-4 h-4" />
-              <span>{introState.isIntro ? 'CHỜ NHẠC...' : 'BEAT (SPACE)'}</span>
+              <span>
+                {isOutro ? 'KẾT BÀI...' : introState.isIntro ? 'CHỜ NHẠC...' : 'BEAT (SPACE)'}
+              </span>
             </button>
           </div>
         </div>
@@ -2375,25 +2812,29 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-slate-300">
-                    Số lượt từ ({poolCards.length} từ sẵn sàng)
+                <div
+                  data-audition-fullsong-card="true"
+                  className="space-y-1.5"
+                >
+                  <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-pink-300" />
+                    <span>Chế độ Trọn bài hát (Smart SRS + Outro)</span>
                   </label>
-                  <div className="flex rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
-                    {([8, 12, 16] as const).map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setRoundLimit(n)}
-                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
-                          roundLimit === n
-                            ? 'bg-indigo-400 text-slate-950'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {n} lượt
-                      </button>
-                    ))}
+                  <div className="rounded-xl bg-gradient-to-r from-pink-500/15 via-indigo-500/15 to-cyan-500/15 border border-pink-400/30 px-3 py-2 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-white">
+                      <span>
+                        Thời lượng: ~{formatAuditionDurationClock(lobbySongPlan.activeDurationSec)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-cyan-200 tabular-nums">
+                        {weakReadyCount}/{poolCards.length} từ yếu
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] text-slate-300 leading-snug">
+                      {lobbySongPlan.shouldLoop
+                        ? 'Nhạc ngắn sẽ lặp đúng ô nhịp đủ 90s · '
+                        : ''}
+                      Tự lặp từ chưa thuộc + Finish Move 15% cuối bài.
+                    </div>
                   </div>
                 </div>
               </div>

@@ -1,9 +1,17 @@
 import type {
   AuditionAvatarAssetRecord,
+  AuditionChunkErrorStat,
   AuditionDanceClipRecord,
+  AuditionSessionSummary,
   AuditionSongRecord,
+  AuditionWordAttemptPayload,
+  AuditionWordHistoryStat,
   StudentAuditionAssetsPayload,
+  StudentAuditionHistoryPayload,
+  TeacherAuditionAnalyticsPayload,
+  VocabGameSessionRecord,
 } from '../../types';
+import type { Json } from '../../types/supabaseDatabase';
 import { getSupabaseClient } from '../supabaseClient';
 import {
   isMissingRpcError,
@@ -108,6 +116,12 @@ export const auditionSongsDomain = {
       ),
       preview_start_sec:
         Math.round(Math.max(0, Math.min(3600, Number(song.preview_start_sec) || 0)) * 100) / 100,
+      play_end_sec:
+        song.play_end_sec != null &&
+        Number.isFinite(Number(song.play_end_sec)) &&
+        Number(song.play_end_sec) >= 30
+          ? Math.round(Math.min(3600, Math.max(30, Number(song.play_end_sec))) * 100) / 100
+          : null,
       accent_hex: song.accent_hex || '#ec4899',
       secondary_hex: song.secondary_hex || '#22d3ee',
       target_student_ids: Array.isArray(song.target_student_ids)
@@ -485,6 +499,128 @@ export const auditionSongsDomain = {
         : [],
       dance_clips: Array.isArray(obj.dance_clips)
         ? (obj.dance_clips as unknown as AuditionDanceClipRecord[])
+        : [],
+    };
+  },
+
+  async saveAuditionSessionAnalytics(params: {
+    pin: string;
+    score: number;
+    durationSeconds: number;
+    accuracy: number | null;
+    missedWords: string[];
+    isCompleted: boolean;
+    summary: AuditionSessionSummary;
+    wordResults: AuditionWordAttemptPayload[];
+  }): Promise<VocabGameSessionRecord> {
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
+    if (!useLiveSupabase()) {
+      const { demoSaveAuditionSessionAnalytics } = await loadDemoStore();
+      return demoSaveAuditionSessionAnalytics({ ...params, pin: effectivePin });
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('save_audition_session_analytics', {
+      p_pin: effectivePin,
+      p_score: Math.max(0, Math.round(params.score)),
+      p_duration_seconds: Math.max(0, Math.round(params.durationSeconds)),
+      p_accuracy:
+        params.accuracy === null || Number.isNaN(params.accuracy)
+          ? undefined
+          : Number(params.accuracy.toFixed(2)),
+      p_missed_words: Array.from(new Set(params.missedWords.filter(Boolean))),
+      p_is_completed: params.isCompleted,
+      p_summary: params.summary as unknown as Json,
+      p_word_results: params.wordResults as unknown as Json,
+    });
+    if (error) throw new Error(error.message);
+    const raw = data as unknown as VocabGameSessionRecord;
+    return {
+      ...raw,
+      accuracy: raw.accuracy !== null && raw.accuracy !== undefined ? Number(raw.accuracy) : null,
+      missed_words: Array.isArray(raw.missed_words) ? raw.missed_words : [],
+      is_completed: raw.is_completed !== false,
+    };
+  },
+
+  async getStudentAuditionHistory(
+    pin?: string | null,
+    limit = 20
+  ): Promise<StudentAuditionHistoryPayload> {
+    const effectivePin = resolveEffectiveStudentPin(pin ?? '');
+    if (!useLiveSupabase()) {
+      const { demoGetStudentAuditionHistory } = await loadDemoStore();
+      return demoGetStudentAuditionHistory(effectivePin, limit);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return { sessions: [], word_stats: [] };
+    const { data, error } = await sb.rpc('get_student_audition_history', {
+      p_pin: effectivePin || undefined,
+      p_limit: limit,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) return { sessions: [], word_stats: [] };
+      console.warn('[getStudentAuditionHistory] warning:', error.message);
+      return { sessions: [], word_stats: [] };
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { sessions: [], word_stats: [] };
+    }
+    const obj = data as Record<string, unknown>;
+    const rawSessions = Array.isArray(obj.sessions)
+      ? (obj.sessions as unknown as VocabGameSessionRecord[])
+      : [];
+    return {
+      sessions: rawSessions.map((s) => ({
+        ...s,
+        accuracy: s.accuracy !== null && s.accuracy !== undefined ? Number(s.accuracy) : null,
+        missed_words: Array.isArray(s.missed_words) ? s.missed_words : [],
+        is_completed: s.is_completed !== false,
+      })),
+      word_stats: Array.isArray(obj.word_stats)
+        ? (obj.word_stats as unknown as AuditionWordHistoryStat[])
+        : [],
+    };
+  },
+
+  async getTeacherStudentAuditionAnalytics(
+    studentId?: string | null,
+    limit = 30
+  ): Promise<TeacherAuditionAnalyticsPayload> {
+    if (!useLiveSupabase()) {
+      const { demoGetTeacherStudentAuditionAnalytics } = await loadDemoStore();
+      return demoGetTeacherStudentAuditionAnalytics(studentId ?? null, limit);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return { sessions: [], weak_words: [], chunk_stats: [] };
+    const { data, error } = await sb.rpc('get_teacher_student_audition_analytics', {
+      p_student_id: studentId || undefined,
+      p_limit: limit,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        return { sessions: [], weak_words: [], chunk_stats: [] };
+      }
+      throw new Error(error.message);
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { sessions: [], weak_words: [], chunk_stats: [] };
+    }
+    const obj = data as Record<string, unknown>;
+    const rawSessions = Array.isArray(obj.sessions)
+      ? (obj.sessions as unknown as VocabGameSessionRecord[])
+      : [];
+    return {
+      sessions: rawSessions.map((s) => ({
+        ...s,
+        accuracy: s.accuracy !== null && s.accuracy !== undefined ? Number(s.accuracy) : null,
+        missed_words: Array.isArray(s.missed_words) ? s.missed_words : [],
+        is_completed: s.is_completed !== false,
+      })),
+      weak_words: Array.isArray(obj.weak_words)
+        ? (obj.weak_words as unknown as AuditionWordHistoryStat[])
+        : [],
+      chunk_stats: Array.isArray(obj.chunk_stats)
+        ? (obj.chunk_stats as unknown as AuditionChunkErrorStat[])
         : [],
     };
   },

@@ -900,15 +900,108 @@ export interface VocabBulkImportResult {
 
 export type VocabGameType = 'word_search' | 'match' | 'gravity' | 'audition';
 
+export type AuditionMasteryBucket = 'mastered' | 'weak' | 'urgent';
+
+export type AuditionChunkStatKind = 'prefix' | 'root' | 'suffix' | 'syllable' | 'word';
+
+export interface AuditionChunkErrorStat {
+  kind: AuditionChunkStatKind;
+  attempts: number;
+  errors: number;
+}
+
+export interface AuditionSessionSummary {
+  track_id?: string;
+  track_title?: string;
+  bpm?: number;
+  pace_mode?: string;
+  prompt_mode?: string;
+  battle_mode?: string;
+  song_duration_sec?: number;
+  played_duration_sec?: number;
+  max_combo?: number;
+  max_perfect_chain?: number;
+  total_turns?: number;
+  grade_counts?: {
+    PERFECT: number;
+    GREAT: number;
+    COOL: number;
+    BAD: number;
+    MISS: number;
+  };
+  rival_name?: string | null;
+  rival_score?: number | null;
+  chunk_stats?: AuditionChunkErrorStat[];
+  mastered_count?: number;
+  weak_count?: number;
+  urgent_count?: number;
+}
+
+export interface AuditionWordAttemptPayload {
+  word: string;
+  meaning?: string;
+  attempts_count: number;
+  perfect_count: number;
+  great_count: number;
+  cool_count: number;
+  bad_count: number;
+  miss_count: number;
+  wrong_key_count: number;
+  wrong_keys: string[];
+  avg_timing_offset_ms: number | null;
+  chunk_kinds: AuditionChunkStatKind[];
+  chunk_errors: Partial<Record<AuditionChunkStatKind, { attempts: number; errors: number }>>;
+  mastery_bucket: AuditionMasteryBucket;
+}
+
+export interface AuditionWordAttemptRecord extends AuditionWordAttemptPayload {
+  id: string;
+  teacher_id?: string;
+  student_id: string;
+  session_id: string;
+  word_key: string;
+  created_at: string;
+}
+
+export interface AuditionWordHistoryStat {
+  word_key: string;
+  word: string;
+  total_attempts: number;
+  clean_hits: number;
+  miss_count: number;
+  bad_count: number;
+  wrong_key_count: number;
+  wrong_keys?: string[];
+  avg_timing_offset_ms: number | null;
+  last_bucket: AuditionMasteryBucket;
+  last_played_at: string;
+  student_id?: string;
+  student_name?: string;
+}
+
 export interface VocabGameSessionRecord {
   id: string;
   student_id: string;
+  student_name?: string;
   game_type: VocabGameType;
   score: number;
   duration_seconds: number;
   accuracy: number | null;
   missed_words: string[];
+  is_completed?: boolean;
+  audition_summary?: AuditionSessionSummary | null;
   played_at: string;
+}
+
+export interface StudentAuditionHistoryPayload {
+  sessions: VocabGameSessionRecord[];
+  word_stats: AuditionWordHistoryStat[];
+}
+
+export interface TeacherAuditionAnalyticsPayload {
+  sessions: VocabGameSessionRecord[];
+  weak_words: AuditionWordHistoryStat[];
+  chunk_stats: AuditionChunkErrorStat[];
 }
 
 export interface AuditionSongRecord {
@@ -924,6 +1017,8 @@ export interface AuditionSongRecord {
   first_beat_offset_ms?: number;
   /** Điểm bắt đầu khi học sinh nghe thử bài (giây), thường là điệp khúc. */
   preview_start_sec?: number;
+  /** Điểm kết thúc tùy chọn (giây) cho bài dài; null = chơi hết file nhạc. */
+  play_end_sec?: number | null;
   accent_hex: string;
   secondary_hex: string;
   target_student_ids?: string[];
@@ -1148,6 +1243,7 @@ export interface WorkspaceSnapshot {
   vocabCards: VocabCardRecord[];
   vocabLibrary?: VocabLibraryRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];
+  auditionWordAttempts?: AuditionWordAttemptRecord[];
   auditionSongs?: AuditionSongRecord[];
   auditionAvatars?: AuditionAvatarAssetRecord[];
   auditionDanceClips?: AuditionDanceClipRecord[];

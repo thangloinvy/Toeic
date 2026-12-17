@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   Check,
   Coins,
   Crosshair,
@@ -29,6 +30,7 @@ import type {
 } from '../../types';
 import { inferAuditionDanceSlotFromFilename } from '../../utils/mixamoVrmRetarget';
 import { AuditionBeatSyncStudio } from './AuditionBeatSyncStudio';
+import { TeacherAuditionAnalyticsPanel } from './TeacherAuditionAnalyticsPanel';
 
 interface TeacherAuditionSongsPanelProps {
   teacherId: string;
@@ -65,7 +67,7 @@ const STAGE_THEME_PRESETS = [
 
 const QUICK_BPM_VALUES = [90, 105, 120, 135, 150] as const;
 
-type AuditionStudioSubTab = 'songs' | 'avatars' | 'dances';
+type AuditionStudioSubTab = 'songs' | 'avatars' | 'dances' | 'analytics';
 
 const DANCE_SLOT_OPTIONS: ReadonlyArray<{
   slot: AuditionDanceSlot;
@@ -105,11 +107,13 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
   const [bpm, setBpm] = useState<number>(115);
   const [firstBeatMs, setFirstBeatMs] = useState<number>(0);
   const [previewStartSec, setPreviewStartSec] = useState<number>(0);
+  const [playEndSec, setPlayEndSec] = useState<number | null>(null);
   // Căn nhịp lại cho bài đã đăng
   const [syncSongId, setSyncSongId] = useState<string | null>(null);
   const [syncBpm, setSyncBpm] = useState<number>(110);
   const [syncFirstBeatMs, setSyncFirstBeatMs] = useState<number>(0);
   const [syncPreviewSec, setSyncPreviewSec] = useState<number>(0);
+  const [syncPlayEndSec, setSyncPlayEndSec] = useState<number | null>(null);
   const [syncSaving, setSyncSaving] = useState(false);
   const [themeId, setThemeId] = useState<string>(STAGE_THEME_PRESETS[0].id);
   const [targetAll, setTargetAll] = useState(true);
@@ -262,6 +266,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         bpm,
         first_beat_offset_ms: firstBeatMs,
         preview_start_sec: previewStartSec,
+        play_end_sec: playEndSec,
         accent_hex: theme.accent,
         secondary_hex: theme.secondary,
         target_student_ids: targetAll ? [] : selectedStudentIds,
@@ -275,6 +280,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
       setUploadedFileName('');
       setFirstBeatMs(0);
       setPreviewStartSec(0);
+      setPlayEndSec(null);
       onNotify?.(`Đã gửi bài "${saved.title}" lên sàn Audition cho học sinh!`, 'success');
     } catch (err) {
       onNotify?.(
@@ -298,6 +304,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         bpm: song.bpm,
         first_beat_offset_ms: song.first_beat_offset_ms ?? 0,
         preview_start_sec: song.preview_start_sec ?? 0,
+        play_end_sec: song.play_end_sec ?? null,
         accent_hex: song.accent_hex,
         secondary_hex: song.secondary_hex,
         target_student_ids: song.target_student_ids ?? [],
@@ -324,6 +331,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
     setSyncBpm(Number(song.bpm) || 110);
     setSyncFirstBeatMs(song.first_beat_offset_ms ?? 0);
     setSyncPreviewSec(song.preview_start_sec ?? 0);
+    setSyncPlayEndSec(song.play_end_sec ?? null);
   };
 
   const handleSaveSongSync = async (song: AuditionSongRecord) => {
@@ -339,6 +347,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         bpm: syncBpm,
         first_beat_offset_ms: syncFirstBeatMs,
         preview_start_sec: syncPreviewSec,
+        play_end_sec: syncPlayEndSec,
         accent_hex: song.accent_hex,
         secondary_hex: song.secondary_hex,
         target_student_ids: song.target_student_ids ?? [],
@@ -675,6 +684,18 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
             <Sparkles className="w-3.5 h-3.5" />
             <span>Điệu nhảy MoCap (.vrma/.fbx)</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setStudioTab('analytics')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
+              studioTab === 'analytics'
+                ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                : 'text-slate-300 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>Thống kê Audition</span>
+          </button>
         </div>
       </div>
 
@@ -781,6 +802,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
               onFirstBeatMsChange={setFirstBeatMs}
               previewStartSec={previewStartSec}
               onPreviewStartSecChange={setPreviewStartSec}
+              playEndSec={playEndSec}
+              onPlayEndSecChange={setPlayEndSec}
               quickBpmValues={QUICK_BPM_VALUES}
             />
 
@@ -962,6 +985,11 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                               ? 'Tất cả HS'
                               : `${targetCount} HS được chọn`}
                           </span>
+                          {song.play_end_sec != null && song.play_end_sec >= 30 ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-bold tabular-nums">
+                              Kết thúc @ {Math.round(song.play_end_sec)}s
+                            </span>
+                          ) : null}
                         </div>
                         <div className="text-xs text-slate-500 truncate mt-0.5">
                           {[song.artist, song.vibe].filter(Boolean).join(' · ') ||
@@ -1027,6 +1055,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                           onFirstBeatMsChange={setSyncFirstBeatMs}
                           previewStartSec={syncPreviewSec}
                           onPreviewStartSecChange={setSyncPreviewSec}
+                          playEndSec={syncPlayEndSec}
+                          onPlayEndSecChange={setSyncPlayEndSec}
                           quickBpmValues={QUICK_BPM_VALUES}
                         />
                         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1584,6 +1614,10 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
             )}
           </div>
         </div>
+      ) : null}
+
+      {studioTab === 'analytics' ? (
+        <TeacherAuditionAnalyticsPanel students={students} />
       ) : null}
     </div>
   );

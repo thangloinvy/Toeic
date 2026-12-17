@@ -12,10 +12,12 @@ import {
   AUDITION_DUCK_LEVEL,
   computeAuditionLoopRegion,
   computeBeatFloat,
+  computeEffectiveSongDurationSec,
   computeNormalizeGain,
   measureRms,
   wrapSongTimeToLoop,
   type AuditionLoopRegion,
+  type AuditionSongDurationPlan,
 } from './auditionMusicMath';
 import { checkTypedVocabAnswer } from './vocabStudy';
 
@@ -49,6 +51,8 @@ export interface AuditionTrackSpec {
   firstBeatOffsetMs?: number;
   /** Giây bắt đầu khi nghe thử (điệp khúc). */
   previewStartSec?: number;
+  /** Điểm kết thúc tùy chọn (giây) cho bài hát dài; null = chơi hết file. */
+  playEndSec?: number | null;
 }
 
 export interface AuditionSpeedProfile {
@@ -139,6 +143,12 @@ export function buildTeacherAuditionTrackSpec(song: AuditionSongRecord): Auditio
     isTeacherTrack: true,
     firstBeatOffsetMs: Math.max(0, Math.min(120000, Math.round(Number(song.first_beat_offset_ms) || 0))),
     previewStartSec: Math.max(0, Math.min(3600, Number(song.preview_start_sec) || 0)),
+    playEndSec:
+      song.play_end_sec != null &&
+      Number.isFinite(Number(song.play_end_sec)) &&
+      Number(song.play_end_sec) >= 30
+        ? Math.min(3600, Number(song.play_end_sec))
+        : null,
   };
 }
 
@@ -998,6 +1008,13 @@ export class AuditionBeatAudioEngine {
   private trackGain: GainNode | null = null;
   private loopRegion: AuditionLoopRegion | null = null;
   private firstBeatSec = 0;
+  private songPlan: AuditionSongDurationPlan = computeEffectiveSongDurationSec({
+    isTeacherTrack: false,
+    bpm: 92,
+  });
+  private outroStarted = false;
+  private songFinished = false;
+  private isPreviewLoop = false;
 
   // Voice clips (recorded pronunciations)
   private voiceBuffers = new Map<string, AudioBuffer>();
@@ -1331,14 +1348,21 @@ export class AuditionBeatAudioEngine {
     if (!decoded || !region || !this.musicBus) return;
     const src = ctx.createBufferSource();
     src.buffer = decoded.buffer;
-    src.loop = true;
-    src.loopStart = region.loopStartSec;
-    src.loopEnd = region.loopEndSec;
+    if (this.songPlan.shouldLoop) {
+      src.loop = true;
+      src.loopStart = region.loopStartSec;
+      src.loopEnd = region.loopEndSec;
+    } else {
+      src.loop = false;
+    }
     const tg = ctx.createGain();
     tg.gain.value = decoded.gain;
     src.connect(tg);
     tg.connect(this.musicBus);
-    src.start(when, wrapSongTimeToLoop(songPos, region));
+    const startOffset = src.loop
+      ? wrapSongTimeToLoop(songPos, region)
+      : Math.max(0, Math.min(Math.max(0, decoded.buffer.duration - 0.1), songPos));
+    src.start(when, startOffset);
     this.source = src;
     this.trackGain = tg;
     this.sessionStartCtxTime = when;
@@ -1348,12 +1372,15 @@ export class AuditionBeatAudioEngine {
   public start(
     track: AuditionTrackSpec,
     offsetMs = 0,
-    options?: { paceMode?: AuditionPaceMode }
+    options?: { paceMode?: AuditionPaceMode; isPreview?: boolean }
   ): void {
     this.hardStop();
     this.track = track;
     this.offsetMs = Math.max(-250, Math.min(250, offsetMs));
     this.paceMode = options?.paceMode ?? 'normal';
+    this.isPreviewLoop = Boolean(options?.isPreview);
+    this.outroStarted = false;
+    this.songFinished = false;
     this.customRecoveryStage = 0;
     this.firstBeatSec = 0;
     this.loopRegion = null;
@@ -1373,7 +1400,15 @@ export class AuditionBeatAudioEngine {
         Math.max(0, buffer.duration - 0.5)
       );
       this.firstBeatSec = firstBeat;
-      this.loopRegion = computeAuditionLoopRegion(buffer.duration, firstBeat, track.bpm);
+      this.songPlan = computeEffectiveSongDurationSec({
+        isTeacherTrack: true,
+        bpm: track.bpm,
+        firstBeatSec: firstBeat,
+        decodedDurationSec: buffer.duration,
+        playEndSec: track.playEndSec ?? null,
+      });
+      this.loopRegion =
+        this.songPlan.loopRegion ?? computeAuditionLoopRegion(buffer.duration, firstBeat, track.bpm);
       // Start slightly before beat 1 so skipped silence never delays the intro
       const lead = Math.min(firstBeat, 0.6);
       this.launchBufferSource(ctx, firstBeat - lead, ctx.currentTime + 0.08);
@@ -1392,8 +1427,12 @@ export class AuditionBeatAudioEngine {
   private startSynthMode(ctx: AudioContext | null): void {
     this.mode = 'synth';
     this.disposeCustomAudioElement();
-    if (!ctx) return;
     this.firstBeatSec = 0;
+    this.songPlan = computeEffectiveSongDurationSec({
+      isTeacherTrack: false,
+      bpm: this.track.bpm,
+    });
+    if (!ctx) return;
     this.sessionStartPos = 0;
     this.sessionStartCtxTime = ctx.currentTime + 0.05;
     this.nextNoteBeat = 0;
@@ -1405,6 +1444,13 @@ export class AuditionBeatAudioEngine {
   private startElementMode(ctx: AudioContext | null, track: AuditionTrackSpec, url: string): void {
     this.mode = 'element';
     this.firstBeatSec = Math.max(0, (track.firstBeatOffsetMs ?? 0) / 1000);
+    this.songPlan = computeEffectiveSongDurationSec({
+      isTeacherTrack: true,
+      bpm: track.bpm,
+      firstBeatSec: this.firstBeatSec,
+      decodedDurationSec: null,
+      playEndSec: track.playEndSec ?? null,
+    });
     const audio = new Audio(url);
     audio.loop = true;
     audio.preload = 'auto';
@@ -1412,6 +1458,18 @@ export class AuditionBeatAudioEngine {
     audio.playbackRate = 1;
     (audio as unknown as { preservesPitch?: boolean }).preservesPitch = true;
     (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    audio.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        this.songPlan = computeEffectiveSongDurationSec({
+          isTeacherTrack: true,
+          bpm: track.bpm,
+          firstBeatSec: this.firstBeatSec,
+          decodedDurationSec: audio.duration,
+          playEndSec: track.playEndSec ?? null,
+        });
+        audio.loop = this.songPlan.shouldLoop;
+      }
+    });
     this.audioEl = audio;
 
     audio.onerror = () => {
@@ -1452,7 +1510,8 @@ export class AuditionBeatAudioEngine {
   public pause(): void {
     if (!this.isPlaying) return;
     this.pausedBeatFloat = this.getCurrentBeatFloat();
-    this.pausedSongTime = this.currentSongTime();
+    this.pausedSongTime =
+      this.mode === 'element' ? (this.audioEl?.currentTime ?? this.pausedSongTime) : this.currentSongTime();
     this.isPlaying = false;
     this.clearScheduler();
     if (this.mode === 'buffer') {
@@ -1718,6 +1777,66 @@ export class AuditionBeatAudioEngine {
   // ----------------------------------------------------------------------------------------------
   // Clock
   // ----------------------------------------------------------------------------------------------
+
+  public getSongPlan(): AuditionSongDurationPlan {
+    return this.songPlan;
+  }
+
+  public getSongTimelineInfo(): {
+    elapsedSec: number;
+    activeDurationSec: number;
+    totalDurationSec: number;
+    remainingActiveSec: number;
+    remainingTotalSec: number;
+    progress: number;
+    isInOutro: boolean;
+    isFinished: boolean;
+  } {
+    const rawSongSec =
+      this.mode === 'element'
+        ? this.isPlaying
+          ? (this.audioEl?.currentTime ?? this.pausedSongTime)
+          : this.pausedSongTime
+        : this.isPlaying
+          ? this.currentSongTime()
+          : this.pausedSongTime;
+
+    const elapsedSec = Math.max(0, rawSongSec - this.firstBeatSec);
+    const activeDurationSec = Math.max(10, this.songPlan.activeDurationSec);
+    const totalDurationSec = Math.max(activeDurationSec, this.songPlan.totalDurationSec);
+    const remainingActiveSec = Math.max(0, activeDurationSec - elapsedSec);
+    const remainingTotalSec = Math.max(0, totalDurationSec - elapsedSec);
+    const progress = Math.max(0, Math.min(1, elapsedSec / activeDurationSec));
+    const isInOutro =
+      !this.isPreviewLoop && (this.outroStarted || elapsedSec >= activeDurationSec);
+    const isFinished =
+      !this.isPreviewLoop && (this.songFinished || elapsedSec >= totalDurationSec);
+
+    return {
+      elapsedSec,
+      activeDurationSec,
+      totalDurationSec,
+      remainingActiveSec,
+      remainingTotalSec,
+      progress,
+      isInOutro,
+      isFinished,
+    };
+  }
+
+  /** Triggers a graceful musical ending + volume fade-out as the song finishes. */
+  public beginOutro(fadeSec?: number): void {
+    if (this.outroStarted) return;
+    this.outroStarted = true;
+    const dur = Math.max(0.8, fadeSec ?? this.songPlan.outroSec);
+    if (this.mode === 'element') {
+      if (this.audioEl) {
+        this.rampElementVolume(this.audioEl, () => 0, dur * 1000);
+      }
+      return;
+    }
+    this.fadeOutBus(dur);
+  }
 
   public getCurrentBeatFloat(): number {
     if (!this.isPlaying) {
@@ -2204,6 +2323,27 @@ export class AuditionBeatAudioEngine {
 
   private scheduleEighthStep(stepIdx: number, time: number): void {
     if (!this.ctx) return;
+
+    if (!this.isPreviewLoop && this.songPlan.mainBars !== null) {
+      const mainSteps = this.songPlan.mainBars * 8;
+      const outroBars = this.songPlan.outroBars ?? 2;
+      const endSteps = (this.songPlan.mainBars + outroBars) * 8;
+      if (stepIdx >= endSteps) {
+        this.songFinished = true;
+        return;
+      }
+      // Natural musical outro: drop drums/bass, sustain warm final tonic chord & fade out
+      if (stepIdx >= mainSteps) {
+        if (stepIdx === mainSteps) {
+          this.outroStarted = true;
+          const tonicHz = this.track.chordRootsHz[0] ?? 261.63;
+          this.triggerOutroChord(time, tonicHz, Math.max(1.8, this.songPlan.outroSec));
+          this.fadeOutBus(Math.max(1.2, this.songPlan.outroSec));
+        }
+        return;
+      }
+    }
+
     const subInBar = ((stepIdx % 8) + 8) % 8; // 8 eighth-notes per 4/4 measure
     const barIdx = Math.floor(stepIdx / 8);
     const trackBpm = Math.max(58, this.track.bpm);
@@ -2402,6 +2542,37 @@ export class AuditionBeatAudioEngine {
         oscGain.connect(filter);
         osc.start(time);
         osc.stop(time + 1.28);
+      }
+    });
+  }
+
+  private triggerOutroChord(time: number, rootHz: number, durationSec: number): void {
+    if (!this.ctx || !this.padBus) return;
+    const dur = Math.max(1.5, durationSec);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 0.7;
+    filter.frequency.setValueAtTime(1600, time);
+    filter.frequency.exponentialRampToValueAtTime(420, time + dur);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(0.14, time + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0008, time + dur);
+    filter.connect(gain);
+    gain.connect(this.padBus);
+    [rootHz, rootHz * 1.25, rootHz * 1.5, rootHz * 2].forEach((hz) => {
+      if (!this.ctx) return;
+      for (const detune of [-6, 6]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz, time);
+        osc.detune.value = detune;
+        const oscGain = this.ctx.createGain();
+        oscGain.gain.value = 0.34;
+        osc.connect(oscGain);
+        oscGain.connect(filter);
+        osc.start(time);
+        osc.stop(time + dur + 0.05);
       }
     });
   }

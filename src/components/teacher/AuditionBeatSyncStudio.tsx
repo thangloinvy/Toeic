@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Crosshair, Flag, Radio, RotateCcw } from 'lucide-react';
+import { Clock, Crosshair, Flag, Radio, RotateCcw } from 'lucide-react';
 import { fetchAssetBuffer } from '../../utils/auditionAssetCache';
 import {
   computeWaveformPeaks,
@@ -17,6 +17,9 @@ interface AuditionBeatSyncStudioProps {
   /** Where students start when previewing the song (usually the chorus). */
   previewStartSec: number;
   onPreviewStartSecChange: (sec: number) => void;
+  /** Optional custom end timestamp (seconds) so long songs don't exceed 4 minutes. */
+  playEndSec?: number | null;
+  onPlayEndSecChange?: (sec: number | null) => void;
   quickBpmValues: readonly number[];
 }
 
@@ -41,6 +44,8 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
   onFirstBeatMsChange,
   previewStartSec,
   onPreviewStartSecChange,
+  playEndSec = null,
+  onPlayEndSecChange,
   quickBpmValues,
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -57,8 +62,8 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
   const playheadRef = useRef(0);
   const clickCtxRef = useRef<AudioContext | null>(null);
   const lastClickBeatRef = useRef(-1);
-  const gridRef = useRef({ bpm, firstBeatMs, previewStartSec, clickCheck });
-  gridRef.current = { bpm, firstBeatMs, previewStartSec, clickCheck };
+  const gridRef = useRef({ bpm, firstBeatMs, previewStartSec, playEndSec, clickCheck });
+  gridRef.current = { bpm, firstBeatMs, previewStartSec, playEndSec, clickCheck };
 
   // Decode once for the waveform (shares the byte cache with the game, so students reuse the download)
   useEffect(() => {
@@ -140,6 +145,13 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
       g.fillStyle = '#22d3ee';
       const px = (snap.previewStartSec / total) * w;
       g.fillRect(px - 1, 0, 3, h);
+      if (snap.playEndSec != null && snap.playEndSec > 0 && snap.playEndSec < total) {
+        const ex = (snap.playEndSec / total) * w;
+        g.fillStyle = 'rgba(15, 23, 42, 0.58)';
+        g.fillRect(ex, 0, Math.max(0, w - ex), h);
+        g.fillStyle = '#f59e0b';
+        g.fillRect(ex - 1, 0, 3, h);
+      }
       const head = (playheadRef.current / total) * w;
       g.fillStyle = '#ffffff';
       g.fillRect(head - 1, 0, 2, h);
@@ -377,6 +389,70 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
             Từ đầu
           </button>
         </div>
+
+        {onPlayEndSecChange ? (
+          <div className="sm:col-span-2 rounded-lg bg-white border border-slate-200 p-2.5 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span>
+                  Kết thúc bài tại giây:{' '}
+                  <span className="text-amber-700">
+                    {playEndSec != null && playEndSec >= 30
+                      ? `${formatSec(playEndSec)} (${Math.round(playEndSec)}s)`
+                      : durationSec > 0
+                        ? `Hết file (${formatSec(durationSec)})`
+                        : 'Hết file'}
+                  </span>
+                </span>
+              </div>
+              {durationSec > 240 ? (
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
+                  Bài dài hơn 4 phút — nên đặt điểm kết thúc ≤ 240s
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="number"
+                min={30}
+                max={3600}
+                step={1}
+                placeholder="Trống = hết bài"
+                value={playEndSec != null ? playEndSec : ''}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  if (!raw) {
+                    onPlayEndSecChange(null);
+                    return;
+                  }
+                  const val = Math.max(30, Math.min(3600, Math.round(Number(raw) * 100) / 100));
+                  onPlayEndSecChange(Number.isFinite(val) ? val : null);
+                }}
+                aria-label="Kết thúc bài tại giây"
+                className="w-28 px-2 py-1 text-xs font-bold rounded border border-slate-200 tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const cur = Math.round(Math.max(30, audioRef.current?.currentTime ?? 0) * 100) / 100;
+                  onPlayEndSecChange(cur >= 30 ? cur : null);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+              >
+                <Flag className="w-3 h-3" />
+                Đặt điểm kết thúc = vị trí đang phát
+              </button>
+              <button
+                type="button"
+                onClick={() => onPlayEndSecChange(null)}
+                className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+              >
+                Hết file
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

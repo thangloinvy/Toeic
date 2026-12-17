@@ -332,6 +332,7 @@ export function computePersonalBests(
   };
 
   for (const s of sessions) {
+    if (s.is_completed === false) continue;
     const cur = result[s.game_type];
     if (!cur) {
       result[s.game_type] = {

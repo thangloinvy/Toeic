@@ -211,3 +211,145 @@ export function computeBeatFloat(params: {
 
 /** Music volume multiplier while a vocabulary word is being spoken. */
 export const AUDITION_DUCK_LEVEL = 0.42;
+
+export const AUDITION_MIN_SONG_SEC = 90;
+export const AUDITION_SYNTH_TARGET_SEC = 120;
+export const AUDITION_SYNTH_OUTRO_BARS = 2;
+export const AUDITION_BUFFER_OUTRO_SEC = 2.6;
+export const AUDITION_FINISH_MOVE_RATIO = 0.15;
+export const AUDITION_REPEAT_COOLDOWN_TURNS = 3;
+export const AUDITION_PAUSE_MAX_SEC = 60;
+
+export interface AuditionSongDurationPlan {
+  isTeacherTrack: boolean;
+  bpm: number;
+  firstBeatSec: number;
+  effectiveEndSec: number;
+  activeDurationSec: number;
+  outroSec: number;
+  totalDurationSec: number;
+  shouldLoop: boolean;
+  loopRegion: AuditionLoopRegion | null;
+  mainBars: number | null;
+  outroBars: number | null;
+}
+
+/**
+ * Computes how long a song should run before entering its outro:
+ * - Synth tracks run a finite ~2-minute groove plus a 2-bar musical outro.
+ * - Teacher MP3 tracks play from firstBeatSec through playEndSec (or end of file).
+ * - Short tracks (< 90s) loop seamlessly on whole bars to reach at least 90 seconds.
+ */
+export function computeEffectiveSongDurationSec(params: {
+  isTeacherTrack: boolean;
+  bpm: number;
+  firstBeatSec?: number;
+  decodedDurationSec?: number | null;
+  playEndSec?: number | null;
+}): AuditionSongDurationPlan {
+  const safeBpm = Math.max(58, Math.min(200, Number(params.bpm) || 92));
+  const beatDur = 60 / safeBpm;
+  const barDur = beatDur * 4;
+
+  if (!params.isTeacherTrack) {
+    const mainBars = Math.max(24, Math.round(AUDITION_SYNTH_TARGET_SEC / barDur));
+    const outroBars = AUDITION_SYNTH_OUTRO_BARS;
+    const activeDurationSec = mainBars * barDur;
+    const outroSec = outroBars * barDur;
+    return {
+      isTeacherTrack: false,
+      bpm: safeBpm,
+      firstBeatSec: 0,
+      effectiveEndSec: activeDurationSec + outroSec,
+      activeDurationSec,
+      outroSec,
+      totalDurationSec: activeDurationSec + outroSec,
+      shouldLoop: false,
+      loopRegion: null,
+      mainBars,
+      outroBars,
+    };
+  }
+
+  const decoded =
+    params.decodedDurationSec != null &&
+    Number.isFinite(params.decodedDurationSec) &&
+    params.decodedDurationSec > 0
+      ? params.decodedDurationSec
+      : null;
+
+  const customEnd =
+    params.playEndSec != null &&
+    Number.isFinite(params.playEndSec) &&
+    params.playEndSec >= 30
+      ? params.playEndSec
+      : null;
+
+  if (decoded !== null) {
+    const rawEnd = customEnd !== null ? Math.min(customEnd, decoded) : decoded;
+    const firstBeat = Math.max(0, Math.min(params.firstBeatSec ?? 0, Math.max(0, rawEnd - 1)));
+    const playableSec = Math.max(8, rawEnd - firstBeat);
+    const loopRegion = computeAuditionLoopRegion(rawEnd, firstBeat, safeBpm);
+
+    if (playableSec < AUDITION_MIN_SONG_SEC) {
+      const unitLen = Math.max(barDur, loopRegion.loopLengthSec);
+      const loops = Math.max(1, Math.ceil(AUDITION_MIN_SONG_SEC / unitLen));
+      const activeDurationSec = loops * unitLen;
+      const outroSec = AUDITION_BUFFER_OUTRO_SEC;
+      return {
+        isTeacherTrack: true,
+        bpm: safeBpm,
+        firstBeatSec: firstBeat,
+        effectiveEndSec: rawEnd,
+        activeDurationSec,
+        outroSec,
+        totalDurationSec: activeDurationSec + outroSec,
+        shouldLoop: true,
+        loopRegion,
+        mainBars: null,
+        outroBars: null,
+      };
+    }
+
+    const outroSec = AUDITION_BUFFER_OUTRO_SEC;
+    return {
+      isTeacherTrack: true,
+      bpm: safeBpm,
+      firstBeatSec: firstBeat,
+      effectiveEndSec: rawEnd,
+      activeDurationSec: playableSec,
+      outroSec,
+      totalDurationSec: playableSec + outroSec,
+      shouldLoop: false,
+      loopRegion,
+      mainBars: null,
+      outroBars: null,
+    };
+  }
+
+  // Fallback when audio is streamed without prior decode
+  const fallbackEnd = customEnd !== null ? Math.max(AUDITION_MIN_SONG_SEC, customEnd) : 150;
+  const firstBeat = Math.max(0, Math.min(params.firstBeatSec ?? 0, Math.max(0, fallbackEnd - 10)));
+  const activeDurationSec = Math.max(AUDITION_MIN_SONG_SEC, fallbackEnd - firstBeat);
+  const outroSec = AUDITION_BUFFER_OUTRO_SEC;
+  return {
+    isTeacherTrack: true,
+    bpm: safeBpm,
+    firstBeatSec: firstBeat,
+    effectiveEndSec: fallbackEnd,
+    activeDurationSec,
+    outroSec,
+    totalDurationSec: activeDurationSec + outroSec,
+    shouldLoop: false,
+    loopRegion: null,
+    mainBars: null,
+    outroBars: null,
+  };
+}
+
+export function formatAuditionDurationClock(seconds: number): string {
+  const safe = Math.max(0, Math.round(Number.isFinite(seconds) ? seconds : 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
