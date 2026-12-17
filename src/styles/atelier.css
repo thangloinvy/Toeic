@@ -566,3 +566,131 @@
     outline-color: Highlight;
   }
 }
+
+/* Student PIN welcome: one small composition, outside the form controls. */
+.atelier-entry-grid.atelier-student-entry-grid {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 34rem;
+}
+.atelier-student-pin-frame {
+  position: relative;
+  isolation: isolate;
+  margin-block-start: 6.5rem;
+  border-top-color: #80b4e3;
+}
+.atelier-student-mascot-stage {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  bottom: calc(100% - .25rem);
+  width: min(70%, 13.5rem);
+  aspect-ratio: 864 / 500;
+  margin: 0 auto !important;
+  background-size: 0 0; /* children sample the three isolated sprite cells */
+  background-repeat: no-repeat;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: end;
+}
+.atelier-student-actor {
+  width: calc(100% / 3);
+  aspect-ratio: 288 / 500;
+  flex: none;
+  background-image: inherit;
+  background-repeat: no-repeat;
+  background-size: 300% 100%;
+  transform-origin: 50% 94%;
+  transition: translate 200ms ease, scale 240ms ease, filter 240ms ease;
+}
+.atelier-student-actor--firefly {
+  background-position: 0 50%;
+  animation: student-firefly-arrives .54s ease-out both;
+}
+.atelier-student-actor--sprout {
+  background-position: 50% 50%;
+  animation: student-sprout-waves .68s .08s ease-out both;
+}
+.atelier-student-actor--sunshine {
+  background-position: 100% 50%;
+  animation: student-sunshine-peeks .56s .17s ease-out both;
+}
+.atelier-student-pin-frame[data-pin-started="true"] .atelier-student-actor--firefly {
+  filter: drop-shadow(4px 2px 5px rgb(253 206 66 / 45%));
+}
+.atelier-student-pin-frame[data-pin-started="true"] .atelier-student-actor--sprout {
+  scale: 1.035;
+}
+.atelier-student-pin-frame[data-pin-started="true"] .atelier-student-actor--sunshine {
+  translate: 0 -3px;
+}
+@keyframes student-firefly-arrives {
+  0% { opacity: 0; transform: translate(-24px, 11px) rotate(-8deg); }
+  68% { opacity: 1; transform: translate(3px, -4px) rotate(3deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes student-sprout-waves {
+  0% { opacity: 0; transform: translateY(13px) rotate(0); }
+  55% { opacity: 1; transform: translateY(-5px) rotate(-8deg); }
+  76% { opacity: 1; transform: rotate(5deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes student-sunshine-peeks {
+  0% { opacity: 0; transform: translate(22px, 11px) rotate(16deg); }
+  70% { opacity: 1; transform: translate(-2px, -3px) rotate(-5deg); }
+  100% { opacity: 1; transform: none; }
+}
+@media (max-width: 767px) {
+  .atelier-student-mascot-stage { width: min(62%, 9.8rem); }
+  .atelier-student-pin-frame { margin-block-start: 4.65rem; }
+}
+@media (max-width: 360px), (max-height: 620px) {
+  .atelier-entry-grid.atelier-student-entry-grid { margin-block-start: .875rem; }
+  .atelier-student-mascot-stage { width: 7.6rem; }
+  .atelier-student-pin-frame { margin-block-start: 3.65rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atelier-student-mascot-stage .atelier-student-actor {
+    animation: none;
+    transition: none;
+    transform: none;
+    rotate: none;
+    translate: none;
+    scale: none;
+  }
+}
+
+/* Idle gestures stay brief and stop; confirmed reading milestones use their own poses. */
+@media (prefers-reduced-motion: no-preference) {
+  .atelier-student-actor--firefly { animation: student-firefly-arrives .54s ease-out both, mascot-idle-sway 4s 1.4s ease-in-out 2; }
+  .atelier-student-actor--sprout { animation: student-sprout-waves .68s .08s ease-out both, mascot-idle-sway 4s 1.1s ease-in-out 2; }
+  .atelier-student-actor--sunshine { animation: student-sunshine-peeks .56s .17s ease-out both, mascot-idle-sway 4s 1.7s ease-in-out 2; }
+  .fluency-mascot[data-fluency-mascot="welcome"],
+  .fluency-mascot[data-mascot-state="shelf"],
+  .fluency-mascot[data-mascot-state="next"],
+  .fluency-mascot[data-mascot-state="waiting"] {
+    transform-origin: 50% 86%;
+    animation: mascot-idle-sway 4s 0s ease-in-out 2;
+  }
+  .fluency-mascot[data-mascot-state="receipt"] { animation: mascot-confirmed-hop .45s ease-out; }
+  .fluency-mascot[data-mascot-state="chapter"] { animation: mascot-chapter-hop .64s ease-out; }
+  .fluency-mascot[data-mascot-state="book"] { animation: mascot-book-cheer .75s ease-out; }
+}
+@keyframes mascot-idle-sway {
+  0%, 18%, 100% { rotate: 0deg; }
+  6% { rotate: -2deg; }
+  12% { rotate: 2deg; }
+}
+@keyframes mascot-confirmed-hop {
+  0%, 100% { translate: 0 0; }
+  42% { translate: 0 -3px; }
+}
+@keyframes mascot-chapter-hop {
+  0%, 100% { translate: 0 0; }
+  42% { translate: 0 -5px; }
+}
+@keyframes mascot-book-cheer {
+  0%, 72%, 100% { translate: 0 0; rotate: 0deg; }
+  35% { translate: 0 -6px; rotate: -4deg; }
+  55% { translate: 0 -3px; rotate: 3deg; }
+}
