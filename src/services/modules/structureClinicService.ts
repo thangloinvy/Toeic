@@ -12,6 +12,7 @@ import type {
 } from '../../types';
 import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import { buildStudentHubLink } from '../../utils/routing';
+import { buildStudentAssignmentLink } from '../../utils/studentAssignmentLinks';
 import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
 import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
@@ -465,13 +466,16 @@ export const structureClinicService = {
 };
 
 export function buildClinicZaloInviteMessage(params: {
+  clinicId?: string;
   clinicTitle: string;
   targetStructure: string;
   recipientLabel: string;
   personalNote?: string | null;
   dueAt?: string | null;
 }): string {
-  const hubUrl = buildStudentHubLink();
+  const hubUrl = params.clinicId
+    ? buildStudentAssignmentLink({ kind: 'structure_clinic', clinicId: params.clinicId })
+    : buildStudentHubLink();
   const lines: string[] = [
     `🩺 PHIẾU CỦNG CỐ CẤU TRÚC: ${params.targetStructure.toUpperCase()}`,
     `👤 Gửi: ${params.recipientLabel}`,
@@ -491,6 +495,6 @@ export function buildClinicZaloInviteMessage(params: {
   if (params.personalNote?.trim()) {
     lines.push(`💬 Lời nhắn của thầy/cô: "${params.personalNote.trim()}"`);
   }
-  lines.push(`🔗 Mở Cổng Học sinh -> Tab Writing -> Phòng khám Cấu trúc: ${hubUrl}`);
+  lines.push(`🔗 Mở thẳng phiếu trên Cổng Học sinh: ${hubUrl}`);
   return lines.join('\n');
 }

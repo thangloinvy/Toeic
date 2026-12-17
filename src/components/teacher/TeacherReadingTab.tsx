@@ -67,6 +67,7 @@ import {
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { FeedbackReceiptBadge } from './FeedbackReceiptBadge';
+import { CopyStudentLinkButton } from './shared/CopyStudentLinkButton';
 import { buildStudentHubLink } from '../../utils/routing';
 import {
   computeAverageReadingWpm,
@@ -1489,6 +1490,16 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           <h1 className="text-xl font-bold text-slate-900">{worksheet?.title ?? 'Không tìm thấy phiếu'}</h1>
           {worksheet && <p className="mt-1 text-sm">Phiếu bài tập · {worksheetClass?.name ?? 'Lớp không còn hoạt động'} · {worksheet.assigned_student_ids.length} người nhận</p>}
         </div>
+        {worksheet ? (
+          <CopyStudentLinkButton
+            target={{ kind: 'text_worksheet', worksheetId: worksheet.id }}
+            title={worksheet.title}
+            isDraft={worksheet.status !== 'published'}
+            showZaloInvite
+            testId="copy-open-worksheet-link"
+            onNotify={onNotify}
+          />
+        ) : null}
       </header> : (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -1836,6 +1847,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   ? selectedBook.status === 'published' ? 'Đã giao · Chuyển về nháp' : 'Giao phiếu cho lớp'
                   : selectedBook.status === 'published' ? '✓ Đang mở' : 'Bản nháp'}
               </button>
+              {!worksheetId ? (
+                <CopyStudentLinkButton
+                  target={{ kind: 'reading_book', bookId: selectedBook.id }}
+                  title={selectedBook.title}
+                  isDraft={selectedBook.status !== 'published'}
+                  showZaloInvite
+                  variant="compact"
+                  testId="copy-reading-book-link"
+                  onNotify={onNotify}
+                />
+              ) : null}
             </div>
 
             <div className="inline-flex bg-[var(--atelier-inset)] p-0.5 rounded-lg border border-[var(--atelier-rule)]">
@@ -2471,6 +2493,28 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
+                          <CopyStudentLinkButton
+                            target={
+                              worksheetId
+                                ? {
+                                    kind: 'text_worksheet',
+                                    worksheetId: selectedBook.id,
+                                    sectionId: sec.id,
+                                  }
+                                : {
+                                    kind: 'reading_book',
+                                    bookId: selectedBook.id,
+                                    sectionId: sec.id,
+                                  }
+                            }
+                            title={selectedBook.title}
+                            subtitle={sec.title}
+                            isDraft={selectedBook.status !== 'published'}
+                            variant="icon"
+                            stopPropagation
+                            testId={`copy-reading-section-link-${sec.id}`}
+                            onNotify={onNotify}
+                          />
                           <button
                             type="button"
                             onClick={(e) => {

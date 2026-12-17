@@ -68,6 +68,7 @@ import {
   syncStudentHubUrlState,
   type StudentFocusedRoomKind,
 } from '../../utils/routing';
+import { parseStudentDeepLink } from '../../utils/studentAssignmentLinks';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
   extractRealReadingFeedbackQuote,
@@ -423,25 +424,45 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [loginError, setLoginError] = useState('');
   const [restoreError, setRestoreError] = useState('');
   const [hubData, setHubData] = useState<StudentHubPayload | null>(null);
+  const initialDeepLink = useMemo(() => parseStudentDeepLink(), []);
 
   const [activeTab, setActiveTab] = useState<StudentHubTabId>(
-    () => parseStudentHubUrlState().tab ?? (bookId ? 'reading' : 'assignments')
+    () => initialDeepLink.tab ?? (bookId ? 'reading' : 'assignments')
   );
   const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
   const [showAllTasks, setShowAllTasks] = useState(false);
   const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
   const [writingInitialSection, setWritingInitialSection] = useState<
     'essays' | 'clinic' | undefined
-  >(undefined);
-  const [writingInitialClinicId, setWritingInitialClinicId] = useState<string | null>(
-    null
+  >(() =>
+    initialDeepLink.tab === 'writing'
+      ? initialDeepLink.clinicId
+        ? 'clinic'
+        : initialDeepLink.taskId
+          ? 'essays'
+          : undefined
+      : undefined
   );
-  const [writingFocusTaskId, setWritingFocusTaskId] = useState<string | null>(null);
+  const [writingInitialClinicId, setWritingInitialClinicId] = useState<string | null>(
+    () => (initialDeepLink.tab === 'writing' ? initialDeepLink.clinicId : null)
+  );
+  const [writingFocusTaskId, setWritingFocusTaskId] = useState<string | null>(
+    () => (initialDeepLink.tab === 'writing' ? initialDeepLink.taskId : null)
+  );
   const [writingFocusToken, setWritingFocusToken] = useState<number>(0);
-  const [speakingFocusTaskId, setSpeakingFocusTaskId] = useState<string | null>(null);
+  const [speakingFocusTaskId, setSpeakingFocusTaskId] = useState<string | null>(
+    () => (initialDeepLink.tab === 'speaking' ? initialDeepLink.taskId : null)
+  );
   const [speakingFocusToken, setSpeakingFocusToken] = useState<number>(0);
-  const [readingFocusBookId, setReadingFocusBookId] = useState<string | null>(bookId);
-  const [readingFocusSectionId, setReadingFocusSectionId] = useState<string | null>(null);
+  const [speedReadingFocusTaskId, setSpeedReadingFocusTaskId] = useState<string | null>(
+    () => (initialDeepLink.tab === 'speed-reading' ? initialDeepLink.taskId : null)
+  );
+  const [readingFocusBookId, setReadingFocusBookId] = useState<string | null>(
+    () => bookId ?? initialDeepLink.bookId
+  );
+  const [readingFocusSectionId, setReadingFocusSectionId] = useState<string | null>(
+    () => initialDeepLink.sectionId
+  );
   const [readingFocusFeedbackToken, setReadingFocusFeedbackToken] = useState<number>(0);
   const [feedbackNotifications, setFeedbackNotifications] = useState<
     StudentFeedbackNotificationRecord[]
@@ -489,9 +510,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
   const [videoWorksheets, setVideoWorksheets] = useState<{ studentId: string; items: StudentVideoWorksheetSummary[] } | null>(null);
   const [videoWorksheetError, setVideoWorksheetError] = useState<string | null>(null);
+  const pendingDeepVideoIdRef = useRef<string | null>(initialDeepLink.videoId);
   const [openVideoWorksheet, setOpenVideoWorksheet] = useState<{ studentId: string; id: string } | null>(null);
   const videoAssignmentId = openVideoWorksheet && openVideoWorksheet.studentId === hubData?.student.id
     ? openVideoWorksheet.id : null;
+
+  useEffect(() => {
+    const stuId = hubData?.student.id;
+    const pendingVideo = pendingDeepVideoIdRef.current;
+    if (!stuId || !pendingVideo) return;
+    pendingDeepVideoIdRef.current = null;
+    setOpenVideoWorksheet({ studentId: stuId, id: pendingVideo });
+  }, [hubData?.student.id]);
   const [activeListeningRedo, setActiveListeningRedo] =
     useState<ListeningRedoWithSubmission | null>(null);
   const [errorRedos, setErrorRedos] = useState<ErrorRedoTaskRecord[]>([]);
@@ -516,6 +546,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   useEffect(() => {
     if (!hubData) return;
+    if (pendingDeepVideoIdRef.current) return;
     const prev = studentUrlPrevRef.current;
     const enteringRoom = prev.room === null && activeFocusedRoomKind !== null;
     const switchingTab = prev.tab !== activeTab && activeFocusedRoomKind === null;
@@ -526,32 +557,66 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         tab: activeTab,
         room: activeFocusedRoomKind,
         bookId: activeTab === 'reading' ? readingFocusBookId : null,
+        sectionId: activeTab === 'reading' && readingFocusBookId ? readingFocusSectionId : null,
+        videoId: activeFocusedRoomKind === 'video' ? videoAssignmentId : null,
+        taskId:
+          activeTab === 'writing'
+            ? writingFocusTaskId
+            : activeTab === 'speaking'
+              ? speakingFocusTaskId
+              : activeTab === 'speed-reading'
+                ? speedReadingFocusTaskId
+                : null,
+        clinicId: activeTab === 'writing' ? writingInitialClinicId : null,
       },
       mode
     );
-  }, [hubData, activeTab, activeFocusedRoomKind, readingFocusBookId]);
+  }, [
+    hubData,
+    activeTab,
+    activeFocusedRoomKind,
+    readingFocusBookId,
+    readingFocusSectionId,
+    videoAssignmentId,
+    writingFocusTaskId,
+    writingInitialClinicId,
+    speakingFocusTaskId,
+    speedReadingFocusTaskId,
+  ]);
 
   useEffect(() => {
     const onPopState = () => {
       if (parseCurrentRoute().portal !== 'student_hub') return;
       const next = parseStudentHubUrlState();
+      const deep = parseStudentDeepLink();
       if (!next.room) {
         setOpenVideoWorksheet(null);
         setActiveErrorRedo(null);
         setActiveListeningRedo(null);
         setActiveSelfPractice(null);
+      } else if (next.room === 'video' && deep.videoId && hubData?.student.id) {
+        setOpenVideoWorksheet({ studentId: hubData.student.id, id: deep.videoId });
       }
       if (next.tab) {
         studentUrlPrevRef.current = { tab: next.tab, room: next.room };
         setActiveTab(next.tab);
       }
       if (next.tab === 'reading') {
-        setReadingFocusBookId(next.bookId);
+        setReadingFocusBookId(deep.bookId ?? next.bookId);
+        setReadingFocusSectionId(deep.sectionId);
+      } else if (next.tab === 'writing') {
+        setWritingFocusTaskId(deep.taskId);
+        setWritingInitialClinicId(deep.clinicId);
+        if (deep.clinicId) setWritingInitialSection('clinic');
+      } else if (next.tab === 'speaking') {
+        setSpeakingFocusTaskId(deep.taskId);
+      } else if (next.tab === 'speed-reading') {
+        setSpeedReadingFocusTaskId(deep.taskId);
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [hubData?.student.id]);
   const [progressResult, setProgressResult] = useState<ProgressCalculationResult | null>(null);
   const [dailyGuidedOpen, setDailyGuidedOpen] = useState(false);
   const [dailyGuidedMode, setDailyGuidedMode] = useState<'run' | 'summary'>('run');
@@ -3191,7 +3256,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <Suspense fallback={<WorkspacePanelSkeleton title={inWorksheet ? 'Đang mở phiếu bài tập...' : 'Đang mở Đọc mở rộng...'} />}>
                 <StudentReadingTab
                   key={hubData.student.id + ':' + (readingFocusBookId ?? '')}
-                  onWorksheetExit={() => handlePrimaryTabChange('assignments')}
+                  onWorksheetExit={() => {
+                    setReadingFocusBookId(null);
+                    setReadingFocusSectionId(null);
+                    handlePrimaryTabChange('assignments');
+                  }}
                   onWorksheetSubmitted={() => void loadUnifiedExtras(activePin, hubData.student.id)}
                   student={{
                     id: hubData.student.id,
@@ -3243,6 +3312,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     name: hubData.student.name,
                   }}
                   pin={activePin}
+                  initialTaskId={speedReadingFocusTaskId}
+                  onInitialTaskConsumed={() => setSpeedReadingFocusTaskId(null)}
                   onNotify={onNotify}
                 />
               </Suspense>
@@ -3269,6 +3340,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   onInitialClinicConsumed={() => {
                     setWritingInitialSection(undefined);
                     setWritingInitialClinicId(null);
+                    setWritingFocusTaskId(null);
                   }}
                   onNotify={onNotify}
                 />
@@ -3291,6 +3363,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   focusFeedbackToken={speakingFocusToken}
                   feedbackNotifications={feedbackNotifications}
                   onFeedbackReceiptUpdated={handleFeedbackReceiptUpdated}
+                  onInitialTaskConsumed={() => setSpeakingFocusTaskId(null)}
                   onNotify={onNotify}
                 />
               </Suspense>

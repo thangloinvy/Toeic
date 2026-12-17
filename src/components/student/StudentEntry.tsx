@@ -8,6 +8,7 @@ import {
   type StoredStudentSession,
 } from '../../utils/studentSessionStorage';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { hasStudentDeepLinkTarget, parseStudentDeepLink } from '../../utils/studentAssignmentLinks';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -96,6 +97,7 @@ interface SignInProps {
 export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput, setPinInput,
   savedSession, loginError, restoreError, loading, handleLogout, loginWithPin }: SignInProps) {
     const [showPin, setShowPin] = useState(false);
+    const hasDeepLink = hasStudentDeepLinkTarget(parseStudentDeepLink());
     const typedLength = pinInput.trim().length;
     const slotCount = Math.max(4, Math.min(6, typedLength || 4));
 
@@ -169,6 +171,15 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                     Nhập mã PIN do giáo viên cấp. Đăng xuất sau khi học nếu em dùng máy chung.
                   </p>
                 </div>
+
+                {hasDeepLink ? (
+                  <div
+                    data-testid="student-deeplink-hint"
+                    className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2.5 text-xs font-medium text-indigo-900"
+                  >
+                    Sau khi nhập mã PIN, hệ thống sẽ mở thẳng bài tập thầy/cô vừa gửi.
+                  </div>
+                ) : null}
 
                 {loginError ? (
                   <div role="alert" className="atelier-dialog-question !border-[var(--atelier-danger)] !bg-[var(--atelier-danger-soft)] !text-[var(--atelier-danger)] text-sm">

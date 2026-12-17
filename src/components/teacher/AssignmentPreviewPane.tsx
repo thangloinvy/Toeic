@@ -8,6 +8,8 @@ import type { EditableQuestionDraft } from '../../utils/bulkParser';
 import { extractQuestionNumber, groupQuestionsForDisplay } from '../../utils/questionGrouping';
 import { statusLabels } from './assignments/assignmentBank';
 import { BookCover } from './assignments/BookCover';
+import { buildStudentExamLink } from '../../utils/routing';
+import { copyTextToClipboard } from '../../utils/studentAssignmentLinks';
 import './assignments/assignmentPreview.css';
 
 interface Props {
@@ -106,13 +108,9 @@ export function AssignmentPreviewPane({
     const timer = window.setTimeout(() => setCopyState('ready'), 2600);
     return () => window.clearTimeout(timer);
   }, [copyState]);
-  const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopyState('done');
-    } catch {
-      setCopyState('failed');
-    }
+  const copyLink = async () => {
+    const ok = await copyTextToClipboard(buildStudentExamLink(code));
+    setCopyState(ok ? 'done' : 'failed');
   };
 
   return (
@@ -127,9 +125,9 @@ export function AssignmentPreviewPane({
         {onPublish ? (
           <button type="button" className="preview-action" onClick={onPublish}><Send size={17} />Giao đề</button>
         ) : savedStatus && code ? (
-          <button type="button" className="preview-action" onClick={copyCode} aria-live="polite">
+          <button type="button" className="preview-action" onClick={copyLink} aria-live="polite">
             {copyState === 'done' ? <Check size={17} /> : <Link2 size={17} />}
-            {copyState === 'done' ? 'Đã chép' : copyState === 'failed' ? 'Không chép được' : 'Sao chép mã đề'}
+            {copyState === 'done' ? 'Đã chép link' : copyState === 'failed' ? 'Không chép được' : 'Sao chép link'}
           </button>
         ) : null}
       </header>

@@ -21,12 +21,16 @@ import { SpeedReadingProgressChart } from './SpeedReadingProgressChart';
 interface StudentSpeedReadingTabProps {
   student: { id: string; name: string };
   pin: string;
+  initialTaskId?: string | null;
+  onInitialTaskConsumed?: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
   student,
   pin,
+  initialTaskId = null,
+  onInitialTaskConsumed,
   onNotify,
 }) => {
   const [payload, setPayload] = useState<StudentSpeedReadingHubPayload | null>(null);
@@ -59,6 +63,21 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
       active = false;
     };
   }, [pin, student.id]);
+
+  useEffect(() => {
+    if (!initialTaskId || !payload) return;
+    const hwMatch = payload.assigned_tasks.find((t) => t.id === initialTaskId);
+    if (hwMatch) {
+      setActiveTask({ task: hwMatch, context: 'homework' });
+      onInitialTaskConsumed?.();
+      return;
+    }
+    const selfMatch = payload.self_practice_tasks.find((t) => t.id === initialTaskId);
+    if (selfMatch) {
+      setActiveTask({ task: selfMatch, context: 'self_practice' });
+      onInitialTaskConsumed?.();
+    }
+  }, [initialTaskId, payload, onInitialTaskConsumed]);
 
   if (activeTask) {
     return (

@@ -88,8 +88,16 @@ export function AssignmentRow({
         <span className="bank-state" data-state={status}>{statusLabels[status]}</span>
         <div className="bank-actions">
           {published ? (
-            <button type="button" className="bank-cta" title={copied ? 'Đã chép' : 'Sao chép link'} onClick={copy}>
-              {copied ? <Check size={17} /> : <Link2 size={17} />}<span className="sr-only">{copied ? 'Đã chép' : 'Sao chép link'}</span>
+            <button
+              type="button"
+              className="bank-cta"
+              data-primary
+              aria-label={copied ? 'Đã chép link' : 'Sao chép link bài tập'}
+              title={copied ? 'Đã chép link' : 'Sao chép link gửi học sinh'}
+              onClick={copy}
+            >
+              {copied ? <Check size={16} /> : <Link2 size={16} />}
+              <span>{copied ? 'Đã chép' : 'Chép link'}</span>
             </button>
           ) : status === 'draft' ? (
             <button type="button" className="bank-cta" data-primary title="Giao đề" onClick={publish}><Send size={16} /><span>Giao đề</span></button>
@@ -116,8 +124,12 @@ export function AssignmentRow({
             <button type="button" onClick={showPreview}><FileText />Xem trước</button>
             <button type="button" onClick={track}><Users />Tiến độ</button>
             <button type="button" onClick={open}><FlaskConical />Mở đề học sinh</button>
-            {published ? <button type="button" onClick={invite}><Copy />Chép lời mời Zalo</button>
-              : <button type="button" onClick={copy}><Link2 />{copied ? 'Đã chép' : 'Chép link thử'}</button>}
+            {published ? (
+              <>
+                <button type="button" onClick={copy}><Link2 />{copied ? 'Đã chép link' : 'Chép link'}</button>
+                <button type="button" onClick={invite}><Copy />Chép lời mời Zalo</button>
+              </>
+            ) : <button type="button" onClick={copy}><Link2 />{copied ? 'Đã chép' : 'Chép link thử'}</button>}
           </div>
           <div className="flex flex-wrap items-center gap-1 border-t border-[var(--atelier-rule)] pt-2">
             {move && folders.length > 0 && (

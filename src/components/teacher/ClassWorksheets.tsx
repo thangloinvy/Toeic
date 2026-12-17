@@ -4,6 +4,7 @@ import { dataService } from '../../services/dataService';
 import type { WorkspaceSnapshot } from '../../types';
 import { canConvertToWorksheet, getWorksheetRoster } from '../../utils/classWorksheet';
 import type { ParsedReadingBookDraft } from '../../utils/readingBulkParser';
+import { CopyStudentLinkButton } from './shared/CopyStudentLinkButton';
 
 interface Props {
   teacherId: string;
@@ -138,7 +139,18 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
         <div><h3 className="break-words font-bold">{book.title}</h3>
           <p className="text-sm">{book.status === 'published' ? 'Đã giao' : 'Bản nháp'} · {classes.find(c => c.id === book.worksheet_class_id)?.name ?? 'Lớp không còn hoạt động'} · {book.assigned_student_ids.length} người nhận</p>
         </div>
-        <button type="button" className={secondary} onClick={() => open(book.id)}>Mở phiếu &amp; chấm bài</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyStudentLinkButton
+            target={{ kind: 'text_worksheet', worksheetId: book.id }}
+            title={book.title}
+            isDraft={book.status !== 'published'}
+            showZaloInvite
+            variant="compact"
+            testId={`copy-worksheet-link-${book.id}`}
+            onNotify={notify}
+          />
+          <button type="button" className={secondary} onClick={() => open(book.id)}>Mở phiếu &amp; chấm bài</button>
+        </div>
       </div>)}
     </section>
   );

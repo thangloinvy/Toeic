@@ -46,6 +46,7 @@ interface StudentSpeakingPortalProps {
   focusFeedbackToken?: number;
   feedbackNotifications?: StudentFeedbackNotificationRecord[];
   onFeedbackReceiptUpdated?: (record: StudentFeedbackNotificationRecord) => void;
+  onInitialTaskConsumed?: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -58,6 +59,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
   focusFeedbackToken = 0,
   feedbackNotifications = [],
   onFeedbackReceiptUpdated,
+  onInitialTaskConsumed,
   onNotify,
 }) => {
   const [hub, setHub] = useState<StudentSpeakingHubPayload | null>(null);
@@ -140,8 +142,9 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
       ) ?? null;
     if (found) {
       openTaskWorkspace(found);
+      onInitialTaskConsumed?.();
     }
-  }, [initialTaskId, focusFeedbackToken, hub?.tasks, openTaskWorkspace]);
+  }, [initialTaskId, focusFeedbackToken, hub?.tasks, openTaskWorkspace, onInitialTaskConsumed]);
 
   // Part 2 atomic countdown effect
   useEffect(() => {

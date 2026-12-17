@@ -127,6 +127,10 @@ export function syncStudentHubUrlState(
     tab: StudentHubRouteTabId;
     room?: StudentFocusedRoomKind | null;
     bookId?: string | null;
+    sectionId?: string | null;
+    videoId?: string | null;
+    taskId?: string | null;
+    clinicId?: string | null;
   },
   mode: 'push' | 'replace' = 'push'
 ): void {
@@ -144,6 +148,26 @@ export function syncStudentHubUrlState(
     url.searchParams.set('bookId', params.bookId);
   } else {
     url.searchParams.delete('bookId');
+  }
+  if (params.sectionId) {
+    url.searchParams.set('sectionId', params.sectionId);
+  } else {
+    url.searchParams.delete('sectionId');
+  }
+  if (params.videoId) {
+    url.searchParams.set('videoId', params.videoId);
+  } else {
+    url.searchParams.delete('videoId');
+  }
+  if (params.taskId) {
+    url.searchParams.set('taskId', params.taskId);
+  } else {
+    url.searchParams.delete('taskId');
+  }
+  if (params.clinicId) {
+    url.searchParams.set('clinicId', params.clinicId);
+  } else {
+    url.searchParams.delete('clinicId');
   }
   const nextRel = `${url.pathname}${url.search}${url.hash}`;
   const currentRel = `${window.location.pathname}${window.location.search}${window.location.hash}`;

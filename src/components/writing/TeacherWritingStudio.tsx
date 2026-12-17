@@ -67,6 +67,7 @@ import { WritingIntegrityPanel } from './WritingIntegrityPanel';
 import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
+import { CopyStudentLinkButton } from '../teacher/shared/CopyStudentLinkButton';
 import {
   LucianSelectionAction,
   LucianSelectionTooltip,
@@ -1863,23 +1864,36 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => openEditTaskModal(task)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Sửa</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTaskTarget(task)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Xóa</span>
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <CopyStudentLinkButton
+                    target={{ kind: 'writing_task', taskId: task.id }}
+                    title={task.title}
+                    timeLimitMinutes={task.time_limit_minutes}
+                    dueAt={task.due_at}
+                    isDraft={task.status !== 'published'}
+                    showZaloInvite
+                    variant="compact"
+                    testId={`copy-writing-link-${task.id}`}
+                    onNotify={onNotify}
+                  />
+                  <div className="flex items-center gap-2 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => openEditTaskModal(task)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Sửa</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTaskTarget(task)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Xóa</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );

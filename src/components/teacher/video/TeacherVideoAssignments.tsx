@@ -9,6 +9,7 @@ import { videoTeacherButton, videoTeacherPrimary } from './TeacherVideoDialog';
 import { TeacherVideoPublishedEditor } from './TeacherVideoPublishedEditor';
 import { TeacherVideoSubmissions } from './TeacherVideoSubmissions';
 import { startTeacherVideoRequest } from './teacherVideoRequest';
+import { CopyStudentLinkButton } from '../shared/CopyStudentLinkButton';
 
 type Panel =
   | { type: 'published'; row: VideoWorksheet }
@@ -147,6 +148,15 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <CopyStudentLinkButton
+                    target={{ kind: 'video_worksheet', videoId: item.id }}
+                    title={item.title}
+                    isDraft={item.status !== 'published'}
+                    showZaloInvite
+                    variant="compact"
+                    testId={`copy-video-link-${item.id}`}
+                    onNotify={onNotify}
+                  />
                   <button type="button" className={videoTeacherButton} disabled={opening !== null}
                     onClick={event => void openDetails('answer_keys', item, event.currentTarget)}>
                     <KeyRound className="size-4" aria-hidden="true" /> Đáp án

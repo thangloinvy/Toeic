@@ -49,6 +49,7 @@ import {
   buildClinicZaloInviteMessage,
   structureClinicService,
 } from '../../../services/modules/structureClinicService';
+import { CopyStudentLinkButton } from '../../teacher/shared/CopyStudentLinkButton';
 import { feedbackReceiptService } from '../../../services/modules/feedbackReceiptService';
 import {
   DUE_DATE_PRESETS,
@@ -612,6 +613,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       if (stu) recipientParts.push(stu.name);
     }
     const text = buildClinicZaloInviteMessage({
+      clinicId: clinic.id,
       clinicTitle: clinic.title,
       targetStructure: clinic.target_structure,
       recipientLabel:
@@ -863,14 +865,25 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyZaloInvite(clinic)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy link &amp; lời dặn gửi Zalo</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <CopyStudentLinkButton
+                        target={{ kind: 'structure_clinic', clinicId: clinic.id }}
+                        title={clinic.title}
+                        dueAt={clinic.due_at}
+                        isDraft={clinic.status !== 'published'}
+                        variant="compact"
+                        testId={`copy-clinic-link-${clinic.id}`}
+                        onNotify={onNotify}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyZaloInvite(clinic)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy link &amp; lời dặn gửi Zalo</span>
+                      </button>
+                    </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       {findMatchingSeedForClinic(clinic.target_structure) ? (

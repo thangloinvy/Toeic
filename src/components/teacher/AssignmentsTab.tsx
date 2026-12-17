@@ -60,6 +60,10 @@ import {
   getFolderSubtreeIds,
 } from '../../utils/assignmentFolderTree';
 import { buildStudentExamLink } from '../../utils/routing';
+import {
+  buildStudentAssignmentInviteMessage,
+  copyTextToClipboard,
+} from '../../utils/studentAssignmentLinks';
 import { BookStack } from './assignments/BookCover';
 import { AssignmentRow } from './assignments/AssignmentRow';
 import { EmptySearch } from './assignments/EmptySearch';
@@ -463,41 +467,40 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
   const performCopyZaloInvite = (assign: AssignmentRecord, student?: StudentRecord) => {
     const link = buildStudentExamLink(assign.code);
-    const msg = [
-      `Chào ${student?.name ?? 'em'}, thầy/cô gửi bài luyện tập TOEIC mới:`,
-      `• Bài: ${assign.title}`,
-      `• Thời gian: ${assign.time_limit_minutes} phút`,
-      `• Link làm bài: ${link}`,
-      student ? `• Mã PIN vào bài: ${student.pin_code}` : null,
-      `Làm xong bấm Nộp bài để hệ thống gửi kết quả tự động nhé!`,
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const trackShort = TRACK_META[assign.track ?? 'toeic']?.shortLabel;
+    const msg = buildStudentAssignmentInviteMessage({
+      target: { kind: 'exam', code: assign.code },
+      title: assign.title,
+      recipientName: student?.name,
+      trackLabel: trackShort,
+      timeLimitMinutes: assign.time_limit_minutes,
+      dueAt: assign.due_at,
+      studentPin: student?.pin_code,
+      link,
+    });
 
-    if (!navigator.clipboard) {
-      onNotify(link, 'info');
-      return;
-    }
-    navigator.clipboard.writeText(msg)
-      .then(() => onNotify(student ? 'Đã chép lời mời kèm mã PIN.' : 'Đã chép lời mời gửi học sinh.'))
-      .catch(() => onNotify(`Link bài tập: ${link}`));
+    void copyTextToClipboard(msg).then((ok) => {
+      if (ok) {
+        onNotify(student ? 'Đã chép lời mời kèm mã PIN.' : 'Đã chép lời mời gửi học sinh.');
+      } else {
+        onNotify(`Link bài tập: ${link}`, 'info');
+      }
+    });
   };
 
   const handleCopyCleanExamLink = (assign: AssignmentRecord) => {
     const link = buildStudentExamLink(assign.code);
-    if (!navigator.clipboard) {
-      onNotify(link, 'info');
-      return;
-    }
-    navigator.clipboard.writeText(link)
-      .then(() => {
+    void copyTextToClipboard(link).then((ok) => {
+      if (ok) {
         setCopiedExamCode(assign.code);
         window.setTimeout(() => {
           setCopiedExamCode((prev) => (prev === assign.code ? null : prev));
         }, 1800);
         onNotify(`Đã sao chép đường dẫn đề ${assign.code}.`);
-      })
-      .catch(() => onNotify(`Link bài tập: ${link}`, 'info'));
+      } else {
+        onNotify(`Link bài tập: ${link}`, 'info');
+      }
+    });
   };
 
   const create = () => {

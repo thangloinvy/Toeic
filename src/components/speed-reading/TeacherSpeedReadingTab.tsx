@@ -49,7 +49,8 @@ import {
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { ClassroomProjectorModal } from './ClassroomProjectorModal';
-import { buildStudentHubLink } from '../../utils/routing';
+import { CopyStudentLinkButton } from '../teacher/shared/CopyStudentLinkButton';
+import { buildStudentAssignmentLink } from '../../utils/studentAssignmentLinks';
 
 interface TeacherSpeedReadingTabProps {
   teacherId: string;
@@ -500,10 +501,29 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     <Maximize2 className="w-3.5 h-3.5" />
                     <span>Trình chiếu trên lớp</span>
                   </button>
+                  <CopyStudentLinkButton
+                    target={{ kind: 'speed_reading_task', taskId: t.id }}
+                    title={t.title}
+                    dueAt={t.due_at}
+                    isDraft={t.status !== 'published'}
+                    showZaloInvite
+                    variant="compact"
+                    testId={`copy-speed-reading-link-${t.id}`}
+                    onNotify={onNotify}
+                  />
                   <button
                     type="button"
-                    onClick={() => window.open(buildStudentHubLink(), '_blank', 'noopener')}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
+                    onClick={() =>
+                      window.open(
+                        buildStudentAssignmentLink({
+                          kind: 'speed_reading_task',
+                          taskId: t.id,
+                        }),
+                        '_blank',
+                        'noopener'
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Mở link Học sinh</span>
