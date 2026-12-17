@@ -1,0 +1,9 @@
+.fluency-mascot { position:relative;display:inline-block;flex:none;width:clamp(2.55rem,7vw,3.8rem);aspect-ratio:4/5;overflow:hidden;border-radius:.8rem;background:#f8e7d1;vertical-align:middle;pointer-events:none }
+.fluency-mascot img { position:absolute;top:-13%;left:0;width:300%;height:160%;max-width:none;object-fit:fill }
+.fluency-mascot--welcome img { left:-100% }
+.fluency-mascot--milestone img { left:-200% }
+.fluency-mascot-heading { display:flex;align-items:center;gap:.65rem;min-width:0 }
+.fluency-mascot-heading > :not(.fluency-mascot) { min-width:0 }
+.today-intro .fluency-mascot-heading { width:fit-content;max-width:100% }
+.reading-journey-done .fluency-mascot { justify-self:end }
+@media (max-width:425px) { .reading-journey .reading-journey-done { grid-template-columns:1.55rem minmax(0,1fr) auto } }

@@ -1,3 +1,4 @@
+import { FluencyMascot } from './FluencyMascot';
 import { ReadingJourney } from './ReadingJourney';
 import { getReadingJourney } from './readingJourney';
 import './bookActivityProgress.css';
@@ -1020,14 +1021,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="atelier-kicker mb-1">Thư viện cá nhân</p>
+          <div className="fluency-mascot-heading">
+            <FluencyMascot variant="reading" />
+            <div>
+              <p className="atelier-kicker mb-1">Thư viện cá nhân</p>
             <h2
               className="text-2xl font-semibold text-slate-900 tracking-tight"
               style={{ fontFamily: 'var(--atelier-font-display)' }}
             >
               Tủ sách Đọc mở rộng
             </h2>
+            </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-[var(--atelier-muted)]">
             <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
