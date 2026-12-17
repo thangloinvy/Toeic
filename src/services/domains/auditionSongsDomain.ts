@@ -93,7 +93,8 @@ export const auditionSongsDomain = {
     teacherId: string,
     song: Omit<AuditionSongRecord, 'id' | 'created_at' | 'teacher_id'> & { id?: string }
   ): Promise<AuditionSongRecord> {
-    const cleanBpm = Math.max(60, Math.min(200, Math.round(Number(song.bpm) || 110)));
+    const cleanBpm =
+      Math.round(Math.max(60, Math.min(200, Number(song.bpm) || 110)) * 100) / 100;
     const payload = {
       title: song.title.trim(),
       artist: (song.artist ?? '').trim(),
@@ -101,6 +102,12 @@ export const auditionSongsDomain = {
       audio_url: song.audio_url.trim(),
       storage_path: song.storage_path ?? null,
       bpm: cleanBpm,
+      first_beat_offset_ms: Math.max(
+        0,
+        Math.min(120000, Math.round(Number(song.first_beat_offset_ms) || 0))
+      ),
+      preview_start_sec:
+        Math.round(Math.max(0, Math.min(3600, Number(song.preview_start_sec) || 0)) * 100) / 100,
       accent_hex: song.accent_hex || '#ec4899',
       secondary_hex: song.secondary_hex || '#22d3ee',
       target_student_ids: Array.isArray(song.target_student_ids)

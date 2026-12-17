@@ -10,7 +10,6 @@ import {
   Pause,
   Play,
   Plus,
-  Radio,
   Sparkles,
   Trash2,
   Unlock,
@@ -28,6 +27,7 @@ import type {
   StudentRecord,
 } from '../../types';
 import { inferAuditionDanceSlotFromFilename } from '../../utils/mixamoVrmRetarget';
+import { AuditionBeatSyncStudio } from './AuditionBeatSyncStudio';
 
 interface TeacherAuditionSongsPanelProps {
   teacherId: string;
@@ -102,6 +102,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
   const [storagePath, setStoragePath] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [bpm, setBpm] = useState<number>(115);
+  const [firstBeatMs, setFirstBeatMs] = useState<number>(0);
+  const [previewStartSec, setPreviewStartSec] = useState<number>(0);
   const [themeId, setThemeId] = useState<string>(STAGE_THEME_PRESETS[0].id);
   const [targetAll, setTargetAll] = useState(true);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -128,7 +130,6 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
   const [dcUploading, setDcUploading] = useState(false);
   const [dcSaving, setDcSaving] = useState(false);
 
-  const tapTimestampsRef = useRef<number[]>([]);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
 
@@ -219,28 +220,6 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
     }
   };
 
-  const handleTapBpm = () => {
-    const now = performance.now();
-    const list = tapTimestampsRef.current;
-    if (list.length > 0 && now - list[list.length - 1] > 2200) {
-      tapTimestampsRef.current = [now];
-      return;
-    }
-    const next = [...list, now].slice(-6);
-    tapTimestampsRef.current = next;
-    if (next.length >= 2) {
-      let sum = 0;
-      for (let i = 1; i < next.length; i++) {
-        sum += next[i] - next[i - 1];
-      }
-      const avgMs = sum / (next.length - 1);
-      if (avgMs > 150) {
-        const estimated = Math.max(60, Math.min(200, Math.round(60000 / avgMs)));
-        setBpm(estimated);
-      }
-    }
-  };
-
   const toggleStudentTarget = (id: string) => {
     setSelectedStudentIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -274,6 +253,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         audio_url: audioUrl.trim(),
         storage_path: storagePath,
         bpm,
+        first_beat_offset_ms: firstBeatMs,
+        preview_start_sec: previewStartSec,
         accent_hex: theme.accent,
         secondary_hex: theme.secondary,
         target_student_ids: targetAll ? [] : selectedStudentIds,
@@ -285,7 +266,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
       setAudioUrl('');
       setStoragePath(null);
       setUploadedFileName('');
-      tapTimestampsRef.current = [];
+      setFirstBeatMs(0);
+      setPreviewStartSec(0);
       onNotify?.(`Đã gửi bài "${saved.title}" lên sàn Audition cho học sinh!`, 'success');
     } catch (err) {
       onNotify?.(
@@ -307,6 +289,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         audio_url: song.audio_url,
         storage_path: song.storage_path,
         bpm: song.bpm,
+        first_beat_offset_ms: song.first_beat_offset_ms ?? 0,
+        preview_start_sec: song.preview_start_sec ?? 0,
         accent_hex: song.accent_hex,
         secondary_hex: song.secondary_hex,
         target_student_ids: song.target_student_ids ?? [],
@@ -740,60 +724,19 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
               />
 
-              {audioUrl.trim() ? (
-                <audio
-                  controls
-                  src={audioUrl}
-                  className="w-full h-9"
-                  preload="metadata"
-                />
-              ) : null}
             </div>
 
-            {/* BPM + Tap BPM Helper */}
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-bold text-slate-800">
-                  Tốc độ gốc bài hát (BPM): <span className="text-indigo-700">{bpm}</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={handleTapBpm}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pink-600 hover:bg-pink-700 active:scale-95 text-white text-[11px] font-extrabold transition-all"
-                >
-                  <Radio className="w-3 h-3" />
-                  <span>Gõ theo nhịp (Tap BPM)</span>
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="number"
-                  min={60}
-                  max={200}
-                  value={bpm}
-                  onChange={(e) =>
-                    setBpm(Math.max(60, Math.min(200, Number(e.target.value) || 110)))
-                  }
-                  className="w-20 px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 bg-white tabular-nums"
-                />
-                <div className="flex flex-wrap items-center gap-1">
-                  {QUICK_BPM_VALUES.map((val) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setBpm(val)}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                        bpm === val
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300'
-                      }`}
-                    >
-                      {val}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            {/* Căn nhịp chính xác với nhạc thật: Tap theo vị trí bài hát, waveform, điểm nghe thử */}
+            <AuditionBeatSyncStudio
+              audioUrl={audioUrl}
+              bpm={bpm}
+              onBpmChange={setBpm}
+              firstBeatMs={firstBeatMs}
+              onFirstBeatMsChange={setFirstBeatMs}
+              previewStartSec={previewStartSec}
+              onPreviewStartSecChange={setPreviewStartSec}
+              quickBpmValues={QUICK_BPM_VALUES}
+            />
 
             {/* Stage Theme Colors */}
             <div>

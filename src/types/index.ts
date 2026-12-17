@@ -920,6 +920,10 @@ export interface AuditionSongRecord {
   audio_url: string;
   storage_path?: string | null;
   bpm: number;
+  /** Giây (ms) từ đầu file tới beat 1 thực sự của bài; 0 nếu nhạc vào nhịp ngay. */
+  first_beat_offset_ms?: number;
+  /** Điểm bắt đầu khi học sinh nghe thử bài (giây), thường là điệp khúc. */
+  preview_start_sec?: number;
   accent_hex: string;
   secondary_hex: string;
   target_student_ids?: string[];

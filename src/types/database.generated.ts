@@ -43,14 +43,14 @@ export type Database = {
                   Relationships: []
                 },"audition_songs": {
                   Row: {
-                    "accent_hex": string,"artist": string,"audio_url": string,"bpm": number,"created_at": string,"id": string,"is_active": boolean,"secondary_hex": string,"storage_path": string | null,"target_student_ids": string[],"teacher_id": string,"title": string,"updated_at": string,"vibe": string
+                    "accent_hex": string,"artist": string,"audio_url": string,"bpm": number,"created_at": string,"first_beat_offset_ms": number,"id": string,"is_active": boolean,"preview_start_sec": number,"secondary_hex": string,"storage_path": string | null,"target_student_ids": string[],"teacher_id": string,"title": string,"updated_at": string,"vibe": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"id"?: string,"is_active"?: boolean,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id": string,"title": string,"updated_at"?: string,"vibe"?: string
+                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"first_beat_offset_ms"?: number,"id"?: string,"is_active"?: boolean,"preview_start_sec"?: number,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id": string,"title": string,"updated_at"?: string,"vibe"?: string
                   }
                   Update: {
-                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"id"?: string,"is_active"?: boolean,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id"?: string,"title"?: string,"updated_at"?: string,"vibe"?: string
+                    "accent_hex"?: string,"artist"?: string,"audio_url"?: string,"bpm"?: number,"created_at"?: string,"first_beat_offset_ms"?: number,"id"?: string,"is_active"?: boolean,"preview_start_sec"?: number,"secondary_hex"?: string,"storage_path"?: string | null,"target_student_ids"?: string[],"teacher_id"?: string,"title"?: string,"updated_at"?: string,"vibe"?: string
                   }
                   Relationships: []
                 },"student_daily_sessions": {

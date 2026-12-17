@@ -1,5 +1,15 @@
 import type { AuditionSongRecord } from '../types';
 import { recoverPlayableAudioSrc } from './audioPlaybackHelper';
+import { fetchAssetBuffer } from './auditionAssetCache';
+import {
+  AUDITION_DUCK_LEVEL,
+  computeAuditionLoopRegion,
+  computeBeatFloat,
+  computeNormalizeGain,
+  measureRms,
+  wrapSongTimeToLoop,
+  type AuditionLoopRegion,
+} from './auditionMusicMath';
 import { checkTypedVocabAnswer } from './vocabStudy';
 
 export type AuditionTrackId =
@@ -28,6 +38,10 @@ export interface AuditionTrackSpec {
   audioUrl?: string | null;
   artist?: string;
   isTeacherTrack?: boolean;
+  /** Offset (ms) từ đầu file nhạc tới beat 1 thực sự. */
+  firstBeatOffsetMs?: number;
+  /** Giây bắt đầu khi nghe thử (điệp khúc). */
+  previewStartSec?: number;
 }
 
 export interface AuditionSpeedProfile {
@@ -99,7 +113,8 @@ export function computeEffectiveAuditionBpm(
 }
 
 export function buildTeacherAuditionTrackSpec(song: AuditionSongRecord): AuditionTrackSpec {
-  const bpm = Math.max(60, Math.min(200, Math.round(Number(song.bpm) || 110)));
+  // Keep 2 decimals: rounding to a whole BPM would let the beat grid drift away from the real drums
+  const bpm = Math.round(Math.max(60, Math.min(200, Number(song.bpm) || 110)) * 100) / 100;
   return {
     id: `teacher:${song.id}`,
     title: song.title,
@@ -115,6 +130,8 @@ export function buildTeacherAuditionTrackSpec(song: AuditionSongRecord): Auditio
     bassLineHz: [73.42, 73.42, 55.0, 65.41, 61.74, 61.74, 49.0, 61.74],
     audioUrl: song.audio_url,
     isTeacherTrack: true,
+    firstBeatOffsetMs: Math.max(0, Math.min(120000, Math.round(Number(song.first_beat_offset_ms) || 0))),
+    previewStartSec: Math.max(0, Math.min(3600, Number(song.preview_start_sec) || 0)),
   };
 }
 
@@ -864,32 +881,90 @@ export function simulateRivalBotTurn(
 }
 
 /**
- * Zero-dependency Web Audio API beat synthesizer + HTML5 real-audio sync engine + authentic Audition Online SFX.
+ * Zero-dependency Web Audio engine for Audition 3D.
+ *
+ * Music modes (picked automatically, best first):
+ *  1. `buffer`  – teacher MP3 decoded once, played through ONE AudioContext clock (sample-accurate, phase-locked
+ *                 beat grid via first-beat offset, whole-bar seamless loop, loudness normalised).
+ *  2. `element` – streaming <audio> fallback when the file cannot be fetched/decoded (CORS, exotic codec).
+ *  3. `synth`   – built-in synthesised tracks (kick/snare/hat/bass/pads with reverb + sidechain pump).
+ *
+ * Mixer buses:  [buffer | synth | drums] -> musicBus (session fade) -> musicVolume (user volume · duck · mute)
+ *               -> masterBus -> limiter -> speakers;   sfxGain -> compressor -> masterBus;  voiceGain -> masterBus.
+ * NOTE: there is deliberately NO metronome/tick sound while playing — only the music itself.
  */
+export type AuditionAudioMode = 'synth' | 'buffer' | 'element';
+
+const MUSIC_BASE_GAIN = 0.52;
+const SFX_BASE_GAIN = 0.82;
+const VOICE_BASE_GAIN = 1.3;
+const ELEMENT_BASE_VOLUME = 0.92;
+
 export class AuditionBeatAudioEngine {
   private ctx: AudioContext | null = null;
-  private musicGain: GainNode | null = null;
+  private masterBus: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private musicVolume: GainNode | null = null;
+  private bassBus: GainNode | null = null;
+  private padBus: GainNode | null = null;
+  private drumBus: GainNode | null = null;
+  private reverbSend: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private voiceGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
   private track: AuditionTrackSpec = AUDITION_TRACKS[0];
   private paceMode: AuditionPaceMode = 'normal';
   private schedulerId: number | null = null;
   private isPlaying = false;
   private muted = false;
   private offsetMs = 0;
+  private mode: AuditionAudioMode = 'synth';
 
+  private volumes = { music: 1, sfx: 1, voice: 0.35 };
+  private duckLevel = 1;
+  private duckTimer: number | null = null;
+
+  // Streaming <audio> fallback + lobby preview
   private audioEl: HTMLAudioElement | null = null;
   private previewAudioEl: HTMLAudioElement | null = null;
   private customBlobUrls: string[] = [];
-  private metronomeOnCustomAudio = false;
   private customRecoveryStage = 0;
 
-  private startAudioTime = 0;
+  // Decoded-buffer playback (single clock)
+  private decoded: { url: string; buffer: AudioBuffer; gain: number } | null = null;
+  private preparing = new Map<string, Promise<boolean>>();
+  private source: AudioBufferSourceNode | null = null;
+  private trackGain: GainNode | null = null;
+  private loopRegion: AuditionLoopRegion | null = null;
+  private firstBeatSec = 0;
+
+  // Voice clips (recorded pronunciations)
+  private voiceBuffers = new Map<string, AudioBuffer>();
+  private voiceSource: AudioBufferSourceNode | null = null;
+
+  // Shared timeline (all modes): songTime = sessionStartPos + (ctx.now - sessionStartCtxTime)
+  private sessionStartCtxTime = 0;
+  private sessionStartPos = 0;
+  private pausedSongTime = 0;
   private pausedBeatFloat = 0;
   private nextNoteBeat = 0;
 
   private getBeatDurationSec(): number {
-    // Keep both real audio and built-in tracks locked to original 1.0x BPM so bar duration matches durationSec 1:1
+    // Locked to the song's original 1.0x BPM so bar duration matches durationSec 1:1
     return 60 / Math.max(58, this.track.bpm);
+  }
+
+  private getOutputLatencySec(): number {
+    const c = this.ctx as (AudioContext & { outputLatency?: number }) | null;
+    if (!c) return 0;
+    const v = c.outputLatency ?? c.baseLatency ?? 0;
+    return Number.isFinite(v) ? Math.max(0, Math.min(0.35, v)) : 0;
+  }
+
+  private currentSongTime(): number {
+    if (!this.ctx) return this.pausedSongTime;
+    return this.sessionStartPos + (this.ctx.currentTime - this.sessionStartCtxTime);
   }
 
   private ensureContext(): AudioContext | null {
@@ -899,25 +974,84 @@ export class AuditionBeatAudioEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtor) return null;
-      this.ctx = new AudioCtor();
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.muted ? 0 : 0.52;
-      this.musicGain.connect(this.ctx.destination);
+      const ctx = new AudioCtor();
+      this.ctx = ctx;
 
-      this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.muted ? 0 : 0.82;
-      if (typeof this.ctx.createDynamicsCompressor === 'function') {
-        const comp = this.ctx.createDynamicsCompressor();
+      // Master: gain -> soft limiter -> speakers (prevents clipping when music + SFX + voice stack up)
+      this.masterBus = ctx.createGain();
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -5;
+        limiter.knee.value = 5;
+        limiter.ratio.value = 14;
+        limiter.attack.value = 0.002;
+        limiter.release.value = 0.18;
+        this.masterBus.connect(limiter);
+        limiter.connect(ctx.destination);
+      } else {
+        this.masterBus.connect(ctx.destination);
+      }
+
+      // Music chain
+      this.musicVolume = ctx.createGain();
+      this.musicVolume.connect(this.masterBus);
+      this.musicBus = ctx.createGain();
+      this.musicBus.connect(this.musicVolume);
+      this.drumBus = ctx.createGain();
+      this.drumBus.connect(this.musicBus);
+      this.bassBus = ctx.createGain();
+      this.bassBus.connect(this.musicBus);
+      this.padBus = ctx.createGain();
+      this.padBus.connect(this.musicBus);
+
+      // Reverb (generated impulse response) for pads / plucks / snare tail
+      this.reverbSend = ctx.createGain();
+      this.reverbSend.gain.value = 0.34;
+      if (typeof ctx.createConvolver === 'function') {
+        const convolver = ctx.createConvolver();
+        const irLength = Math.floor(ctx.sampleRate * 1.5);
+        const ir = ctx.createBuffer(2, irLength, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = ir.getChannelData(ch);
+          for (let i = 0; i < irLength; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLength, 2.7);
+          }
+        }
+        convolver.buffer = ir;
+        const reverbReturn = ctx.createGain();
+        reverbReturn.gain.value = 0.55;
+        this.reverbSend.connect(convolver);
+        convolver.connect(reverbReturn);
+        reverbReturn.connect(this.musicBus);
+      }
+      this.padBus.connect(this.reverbSend);
+
+      // Shared white-noise buffer for drums
+      const noiseLen = ctx.sampleRate * 2;
+      this.noiseBuffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+      const noiseData = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < noiseLen; i++) noiseData[i] = Math.random() * 2 - 1;
+
+      // SFX chain (compressor keeps Spacebar strike crisp over loud songs)
+      this.sfxGain = ctx.createGain();
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const comp = ctx.createDynamicsCompressor();
         comp.threshold.value = -10;
         comp.knee.value = 12;
         comp.ratio.value = 4;
         comp.attack.value = 0.002;
         comp.release.value = 0.12;
         this.sfxGain.connect(comp);
-        comp.connect(this.ctx.destination);
+        comp.connect(this.masterBus);
       } else {
-        this.sfxGain.connect(this.ctx.destination);
+        this.sfxGain.connect(this.masterBus);
       }
+
+      // Voice chain
+      this.voiceGain = ctx.createGain();
+      this.voiceGain.connect(this.masterBus);
+
+      this.applyVolumes(0);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => undefined);
@@ -925,113 +1059,517 @@ export class AuditionBeatAudioEngine {
     return this.ctx;
   }
 
+  private applyVolumes(timeConstant = 0.03): void {
+    const ctx = this.ctx;
+    if (ctx) {
+      const now = ctx.currentTime;
+      this.musicVolume?.gain.setTargetAtTime(
+        this.muted ? 0 : MUSIC_BASE_GAIN * this.volumes.music * this.duckLevel,
+        now,
+        timeConstant
+      );
+      this.sfxGain?.gain.setTargetAtTime(
+        this.muted ? 0 : SFX_BASE_GAIN * this.volumes.sfx,
+        now,
+        timeConstant
+      );
+      this.voiceGain?.gain.setTargetAtTime(
+        this.muted ? 0 : VOICE_BASE_GAIN * this.volumes.voice,
+        now,
+        timeConstant
+      );
+    }
+    const elementVol = this.getElementVolume();
+    if (this.audioEl) this.audioEl.volume = elementVol;
+    if (this.previewAudioEl) this.previewAudioEl.volume = elementVol;
+  }
+
+  private getElementVolume(): number {
+    if (this.muted) return 0;
+    return Math.max(0, Math.min(1, ELEMENT_BASE_VOLUME * this.volumes.music * this.duckLevel));
+  }
+
+  /** Call synchronously inside the user's click so iOS/Safari allow audio later (after async loading). */
+  public unlockAudio(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const src = ctx.createBufferSource();
+      src.buffer = silent;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // ignore
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // Mixer
+  // ----------------------------------------------------------------------------------------------
+
+  public setMusicVolume(volume: number): void {
+    this.volumes.music = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
+    this.applyVolumes();
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.volumes.sfx = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
+    this.applyVolumes();
+  }
+
+  public setVoiceVolume(volume: number): void {
+    this.volumes.voice = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.35));
+    this.applyVolumes();
+  }
+
+  /** Lowers the music while a vocabulary word is spoken, then eases it back. */
+  public duckMusic(level: number = AUDITION_DUCK_LEVEL, holdMs = 1400): void {
+    this.duckLevel = Math.max(0.1, Math.min(1, level));
+    this.applyVolumes(0.04);
+    if (this.duckTimer !== null) window.clearTimeout(this.duckTimer);
+    this.duckTimer = window.setTimeout(() => this.releaseDuck(), Math.max(200, holdMs));
+  }
+
+  public releaseDuck(): void {
+    if (this.duckTimer !== null) {
+      window.clearTimeout(this.duckTimer);
+      this.duckTimer = null;
+    }
+    if (this.duckLevel === 1) return;
+    this.duckLevel = 1;
+    this.applyVolumes(0.22);
+  }
+
+  public setOffsetMs(offsetMs: number): void {
+    this.offsetMs = Math.max(-250, Math.min(250, offsetMs));
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.applyVolumes(0.02);
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // Loading
+  // ----------------------------------------------------------------------------------------------
+
+  /**
+   * Downloads (cached) + decodes the track so the game can start on a single sample-accurate clock.
+   * Resolves with the mode that will be used. Never rejects.
+   */
+  public prepareTrack(
+    track: AuditionTrackSpec,
+    onProgress?: (fraction: number) => void
+  ): Promise<AuditionAudioMode> {
+    const url = track.audioUrl?.trim();
+    if (!url) {
+      onProgress?.(1);
+      return Promise.resolve('synth');
+    }
+    if (this.decoded?.url === url) {
+      onProgress?.(1);
+      return Promise.resolve('buffer');
+    }
+    let pending = this.preparing.get(url);
+    if (!pending) {
+      pending = this.decodeTrack(url, onProgress).finally(() => {
+        this.preparing.delete(url);
+      });
+      this.preparing.set(url, pending);
+    }
+    return pending.then((ok) => {
+      onProgress?.(1);
+      return ok ? 'buffer' : 'element';
+    });
+  }
+
+  private async decodeTrack(
+    url: string,
+    onProgress?: (fraction: number) => void
+  ): Promise<boolean> {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return false;
+      const bytes = await fetchAssetBuffer(url, {
+        sizeHint: 4 * 1024 * 1024,
+        onProgress: (p) => onProgress?.(p.fraction * 0.85),
+      });
+      onProgress?.(0.88);
+      const audioBuffer = await ctx.decodeAudioData(bytes.slice(0));
+      const channels: Float32Array[] = [audioBuffer.getChannelData(0)];
+      if (audioBuffer.numberOfChannels > 1) channels.push(audioBuffer.getChannelData(1));
+      this.decoded = {
+        url,
+        buffer: audioBuffer,
+        gain: computeNormalizeGain(measureRms(channels)),
+      };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Duration (s) of the currently decoded song, if any. */
+  public getDecodedDurationSec(): number | null {
+    return this.decoded?.buffer.duration ?? null;
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // Transport
+  // ----------------------------------------------------------------------------------------------
+
+  private clearScheduler(): void {
+    if (this.schedulerId !== null) {
+      window.clearInterval(this.schedulerId);
+      this.schedulerId = null;
+    }
+  }
+
+  private beginFadeIn(seconds: number): void {
+    if (!this.ctx || !this.musicBus) return;
+    const now = this.ctx.currentTime;
+    const g = this.musicBus.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(0.0001, now);
+    g.linearRampToValueAtTime(1, now + Math.max(0.02, seconds));
+  }
+
+  private fadeOutBus(seconds: number): void {
+    if (!this.ctx || !this.musicBus) return;
+    const now = this.ctx.currentTime;
+    const g = this.musicBus.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(0.0001, g.value), now);
+    g.linearRampToValueAtTime(0.0001, now + Math.max(0.02, seconds));
+  }
+
+  private stopSource(fadeSeconds: number): void {
+    const src = this.source;
+    const tg = this.trackGain;
+    this.source = null;
+    this.trackGain = null;
+    if (!src || !this.ctx) return;
+    try {
+      src.stop(this.ctx.currentTime + fadeSeconds + 0.03);
+    } catch {
+      // already stopped
+    }
+    src.onended = () => {
+      try {
+        src.disconnect();
+        tg?.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+  }
+
+  private launchBufferSource(ctx: AudioContext, songPos: number, when: number): void {
+    const decoded = this.decoded;
+    const region = this.loopRegion;
+    if (!decoded || !region || !this.musicBus) return;
+    const src = ctx.createBufferSource();
+    src.buffer = decoded.buffer;
+    src.loop = true;
+    src.loopStart = region.loopStartSec;
+    src.loopEnd = region.loopEndSec;
+    const tg = ctx.createGain();
+    tg.gain.value = decoded.gain;
+    src.connect(tg);
+    tg.connect(this.musicBus);
+    src.start(when, wrapSongTimeToLoop(songPos, region));
+    this.source = src;
+    this.trackGain = tg;
+    this.sessionStartCtxTime = when;
+    this.sessionStartPos = songPos;
+  }
+
   public start(
     track: AuditionTrackSpec,
     offsetMs = 0,
-    options?: { paceMode?: AuditionPaceMode; metronomeOnCustomAudio?: boolean }
+    options?: { paceMode?: AuditionPaceMode }
   ): void {
-    this.stop();
-    this.stopPreview();
+    this.hardStop();
     this.track = track;
-    this.offsetMs = offsetMs;
+    this.offsetMs = Math.max(-250, Math.min(250, offsetMs));
     this.paceMode = options?.paceMode ?? 'normal';
-    this.metronomeOnCustomAudio = options?.metronomeOnCustomAudio ?? false;
     this.customRecoveryStage = 0;
+    this.firstBeatSec = 0;
+    this.loopRegion = null;
+    this.pausedBeatFloat = 0;
+    this.pausedSongTime = 0;
+    this.nextNoteBeat = 0;
 
     const ctx = this.ensureContext();
     this.isPlaying = true;
-    this.pausedBeatFloat = 0;
-    this.nextNoteBeat = 0;
+    const url = track.audioUrl?.trim();
 
-    if (track.audioUrl && typeof Audio !== 'undefined') {
-      const audio = new Audio(track.audioUrl);
-      audio.loop = true;
-      audio.preload = 'auto';
-      audio.volume = this.muted ? 0 : 0.92;
-      audio.playbackRate = 1;
-      (audio as unknown as { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
-      (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
-      this.audioEl = audio;
-
-      audio.onerror = () => {
-        if (!this.isPlaying || this.audioEl !== audio || !track.audioUrl) return;
-        const stage = this.customRecoveryStage;
-        this.customRecoveryStage += 1;
-        if (stage >= 2) {
-          // Graceful synth fallback if remote URL is unreachable
-          this.disposeCustomAudioElement();
-          if (ctx) {
-            this.startAudioTime = ctx.currentTime + 0.05;
-            this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
-          }
-          return;
-        }
-        void recoverPlayableAudioSrc(track.audioUrl, stage).then((res) => {
-          if (!this.isPlaying || this.audioEl !== audio || !res) return;
-          if (res.isObjectUrl) {
-            this.customBlobUrls.push(res.src);
-          }
-          audio.src = res.src;
-          audio.playbackRate = 1;
-          void audio.play().catch(() => undefined);
-        });
-      };
-
-      void audio.play().catch(() => {
-        // Fallback to synth scheduler only if element fails before playing
-        if (this.isPlaying && ctx && !this.schedulerId) {
-          this.startAudioTime = ctx.currentTime + 0.05;
-          this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
-        }
-      });
-
-      if (ctx) {
-        this.startAudioTime = ctx.currentTime + 0.05;
-        this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
-      }
+    if (url && ctx && this.decoded?.url === url) {
+      this.mode = 'buffer';
+      const buffer = this.decoded.buffer;
+      const firstBeat = Math.min(
+        Math.max(0, (track.firstBeatOffsetMs ?? 0) / 1000),
+        Math.max(0, buffer.duration - 0.5)
+      );
+      this.firstBeatSec = firstBeat;
+      this.loopRegion = computeAuditionLoopRegion(buffer.duration, firstBeat, track.bpm);
+      // Start slightly before beat 1 so skipped silence never delays the intro
+      const lead = Math.min(firstBeat, 0.6);
+      this.launchBufferSource(ctx, firstBeat - lead, ctx.currentTime + 0.08);
+      this.beginFadeIn(0.4);
       return;
     }
 
+    if (url && typeof Audio !== 'undefined') {
+      this.startElementMode(ctx, track, url);
+      return;
+    }
+
+    this.startSynthMode(ctx);
+  }
+
+  private startSynthMode(ctx: AudioContext | null): void {
+    this.mode = 'synth';
+    this.disposeCustomAudioElement();
     if (!ctx) return;
-    this.startAudioTime = ctx.currentTime + 0.05;
+    this.firstBeatSec = 0;
+    this.sessionStartPos = 0;
+    this.sessionStartCtxTime = ctx.currentTime + 0.05;
+    this.nextNoteBeat = 0;
+    this.beginFadeIn(0.45);
+    this.clearScheduler();
     this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
   }
 
-  public previewUrl(url: string, _paceMode: AuditionPaceMode = 'normal'): void {
-    this.stopPreview();
-    if (!url.trim() || typeof Audio === 'undefined') return;
+  private startElementMode(ctx: AudioContext | null, track: AuditionTrackSpec, url: string): void {
+    this.mode = 'element';
+    this.firstBeatSec = Math.max(0, (track.firstBeatOffsetMs ?? 0) / 1000);
     const audio = new Audio(url);
     audio.loop = true;
-    audio.volume = this.muted ? 0 : 0.92;
+    audio.preload = 'auto';
+    audio.volume = this.getElementVolume();
     audio.playbackRate = 1;
-    (audio as unknown as { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
+    (audio as unknown as { preservesPitch?: boolean }).preservesPitch = true;
     (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
-    this.previewAudioEl = audio;
-    void audio.play().catch(() => undefined);
+    this.audioEl = audio;
+
+    audio.onerror = () => {
+      if (!this.isPlaying || this.audioEl !== audio || !track.audioUrl) return;
+      const stage = this.customRecoveryStage;
+      this.customRecoveryStage += 1;
+      if (stage >= 2) {
+        // Graceful synth fallback if the remote URL is unreachable
+        this.startSynthMode(ctx);
+        return;
+      }
+      void recoverPlayableAudioSrc(track.audioUrl, stage).then((res) => {
+        if (!this.isPlaying || this.audioEl !== audio || !res) return;
+        if (res.isObjectUrl) {
+          this.customBlobUrls.push(res.src);
+        }
+        audio.src = res.src;
+        audio.playbackRate = 1;
+        void audio.play().catch(() => undefined);
+      });
+    };
+
+    void audio.play().catch(() => {
+      if (this.isPlaying && this.audioEl === audio) this.startSynthMode(ctx);
+    });
   }
 
-  public stopPreview(): void {
-    if (this.previewAudioEl) {
-      try {
-        this.previewAudioEl.pause();
-        this.previewAudioEl.src = '';
-      } catch {
-        // ignore cleanup error
-      }
-      this.previewAudioEl = null;
+  /** Stops everything immediately (used before starting a new session). */
+  private hardStop(): void {
+    this.isPlaying = false;
+    this.clearScheduler();
+    this.stopSource(0.02);
+    this.disposeCustomAudioElement();
+    this.stopPreview();
+    this.stopVoice();
+  }
+
+  public pause(): void {
+    if (!this.isPlaying) return;
+    this.pausedBeatFloat = this.getCurrentBeatFloat();
+    this.pausedSongTime = this.currentSongTime();
+    this.isPlaying = false;
+    this.clearScheduler();
+    if (this.mode === 'buffer') {
+      this.fadeOutBus(0.06);
+      this.stopSource(0.06);
+    } else if (this.mode === 'synth') {
+      this.fadeOutBus(0.06);
+    } else if (this.audioEl) {
+      this.audioEl.pause();
     }
   }
 
-  private disposeCustomAudioElement(): void {
-    if (this.audioEl) {
-      try {
-        this.audioEl.onerror = null;
-        this.audioEl.pause();
-        this.audioEl.src = '';
-      } catch {
-        // ignore cleanup error
+  public resume(): void {
+    if (this.isPlaying) return;
+    const ctx = this.ensureContext();
+    this.isPlaying = true;
+    if (this.mode === 'element') {
+      if (this.audioEl) {
+        this.audioEl.playbackRate = 1;
+        void this.audioEl.play().catch(() => undefined);
       }
-      this.audioEl = null;
+      return;
+    }
+    if (!ctx) return;
+    if (this.mode === 'buffer') {
+      this.launchBufferSource(ctx, this.pausedSongTime, ctx.currentTime + 0.05);
+      this.beginFadeIn(0.18);
+      return;
+    }
+    this.sessionStartPos = 0;
+    this.sessionStartCtxTime = ctx.currentTime - this.pausedSongTime;
+    this.nextNoteBeat = Math.ceil(this.pausedBeatFloat * 2) / 2;
+    this.beginFadeIn(0.18);
+    this.clearScheduler();
+    this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
+  }
+
+  /** Stops playback with a short fade so exits / game-over never click or cut off abruptly. */
+  public stop(fadeMs = 90): void {
+    const fade = Math.max(0, fadeMs) / 1000;
+    const wasActive = this.isPlaying;
+    this.isPlaying = false;
+    this.clearScheduler();
+    if (wasActive && fade > 0) {
+      this.fadeOutBus(fade);
+    }
+    this.stopSource(fade);
+    this.disposeCustomAudioElement(fade > 0 ? fadeMs : 0);
+    this.stopPreview(fade > 0 ? Math.min(fadeMs, 200) : 0);
+    this.stopVoice();
+  }
+
+  /** Releases decoded audio + closes the AudioContext (call when leaving the game for good). */
+  public dispose(): void {
+    this.hardStop();
+    this.releaseDuck();
+    this.decoded = null;
+    this.preparing.clear();
+    this.voiceBuffers.clear();
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.masterBus = null;
+    this.musicBus = null;
+    this.musicVolume = null;
+    this.bassBus = null;
+    this.padBus = null;
+    this.drumBus = null;
+    this.reverbSend = null;
+    this.sfxGain = null;
+    this.voiceGain = null;
+    this.noiseBuffer = null;
+    if (ctx) {
+      void ctx.close().catch(() => undefined);
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // Lobby preview (starts at the teacher's chosen chorus point, fades in/out)
+  // ----------------------------------------------------------------------------------------------
+
+  public previewUrl(url: string, _paceMode: AuditionPaceMode = 'normal', startSec = 0): void {
+    this.stopPreview();
+    if (!url.trim() || typeof Audio === 'undefined') return;
+    const audio = new Audio(url);
+    const jumpTo = Math.max(0, startSec);
+    audio.loop = true;
+    audio.volume = 0;
+    audio.playbackRate = 1;
+    (audio as unknown as { preservesPitch?: boolean }).preservesPitch = true;
+    (audio as unknown as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    audio.addEventListener('loadedmetadata', () => {
+      if (jumpTo > 0 && jumpTo < (audio.duration || 0) - 2) {
+        audio.currentTime = jumpTo;
+      }
+    });
+    audio.addEventListener('timeupdate', () => {
+      if (jumpTo > 0 && audio.currentTime > jumpTo + 30) {
+        audio.currentTime = jumpTo;
+      }
+    });
+    this.previewAudioEl = audio;
+    void audio.play().catch(() => undefined);
+    this.rampElementVolume(audio, () => this.getElementVolume(), 420);
+  }
+
+  private rampElementVolume(
+    audio: HTMLAudioElement,
+    target: () => number,
+    durationMs: number
+  ): void {
+    const startedAt = performance.now();
+    const startVol = audio.volume;
+    const timer = window.setInterval(() => {
+      const t = Math.min(1, (performance.now() - startedAt) / Math.max(30, durationMs));
+      try {
+        audio.volume = Math.max(0, Math.min(1, startVol + (target() - startVol) * t));
+      } catch {
+        window.clearInterval(timer);
+        return;
+      }
+      if (t >= 1) window.clearInterval(timer);
+    }, 30);
+  }
+
+  private fadeOutAndDispose(audio: HTMLAudioElement, fadeMs: number): void {
+    const startedAt = performance.now();
+    const startVol = audio.volume;
+    const timer = window.setInterval(() => {
+      const t = Math.min(1, (performance.now() - startedAt) / Math.max(30, fadeMs));
+      try {
+        audio.volume = Math.max(0, startVol * (1 - t));
+      } catch {
+        // ignore
+      }
+      if (t >= 1) {
+        window.clearInterval(timer);
+        try {
+          audio.pause();
+          audio.src = '';
+        } catch {
+          // ignore cleanup error
+        }
+      }
+    }, 30);
+  }
+
+  public stopPreview(fadeMs = 0): void {
+    const audio = this.previewAudioEl;
+    this.previewAudioEl = null;
+    if (!audio) return;
+    if (fadeMs > 0) {
+      this.fadeOutAndDispose(audio, fadeMs);
+      return;
+    }
+    try {
+      audio.pause();
+      audio.src = '';
+    } catch {
+      // ignore cleanup error
+    }
+  }
+
+  private disposeCustomAudioElement(fadeMs = 0): void {
+    const audio = this.audioEl;
+    this.audioEl = null;
+    if (audio) {
+      audio.onerror = null;
+      if (fadeMs > 0) {
+        this.fadeOutAndDispose(audio, fadeMs);
+      } else {
+        try {
+          audio.pause();
+          audio.src = '';
+        } catch {
+          // ignore cleanup error
+        }
+      }
     }
     for (const url of this.customBlobUrls) {
       try {
@@ -1043,81 +1581,105 @@ export class AuditionBeatAudioEngine {
     this.customBlobUrls = [];
   }
 
-  public pause(): void {
-    if (!this.isPlaying) return;
-    this.pausedBeatFloat = this.getCurrentBeatFloat();
-    this.isPlaying = false;
-    if (this.audioEl) {
-      this.audioEl.pause();
-    }
-    if (this.schedulerId !== null) {
-      window.clearInterval(this.schedulerId);
-      this.schedulerId = null;
+  // ----------------------------------------------------------------------------------------------
+  // Voice clips (recorded pronunciations routed through the mixer + auto-ducking)
+  // ----------------------------------------------------------------------------------------------
+
+  public stopVoice(): void {
+    const src = this.voiceSource;
+    this.voiceSource = null;
+    if (!src) return;
+    src.onended = null;
+    try {
+      src.stop();
+      src.disconnect();
+    } catch {
+      // ignore
     }
   }
 
-  public resume(): void {
-    if (this.isPlaying) return;
+  /** Resolves true when the clip is playing (false => caller should fall back to the device voice). */
+  public async playVoiceClip(url: string): Promise<boolean> {
+    if (this.volumes.voice <= 0.005) return true;
     const ctx = this.ensureContext();
-    this.isPlaying = true;
-    if (this.audioEl) {
-      this.audioEl.playbackRate = 1;
-      void this.audioEl.play().catch(() => undefined);
-    }
-    if (ctx) {
-      this.startAudioTime = ctx.currentTime - this.pausedBeatFloat * this.getBeatDurationSec();
-      this.nextNoteBeat = Math.ceil(this.pausedBeatFloat * 2) / 2;
-      this.schedulerId = window.setInterval(() => this.schedulerTick(), 25);
+    if (!ctx || !this.voiceGain) return false;
+    try {
+      let buffer = this.voiceBuffers.get(url);
+      if (!buffer) {
+        const bytes = await fetchAssetBuffer(url, { sizeHint: 32 * 1024 });
+        buffer = await ctx.decodeAudioData(bytes.slice(0));
+        this.voiceBuffers.set(url, buffer);
+        if (this.voiceBuffers.size > 40) {
+          const oldest = this.voiceBuffers.keys().next().value;
+          if (oldest !== undefined) this.voiceBuffers.delete(oldest);
+        }
+      }
+      this.stopVoice();
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(this.voiceGain);
+      this.voiceSource = src;
+      this.duckMusic(AUDITION_DUCK_LEVEL, buffer.duration * 1000 + 300);
+      src.onended = () => {
+        if (this.voiceSource === src) {
+          this.voiceSource = null;
+          this.releaseDuck();
+        }
+      };
+      src.start();
+      return true;
+    } catch {
+      return false;
     }
   }
 
-  public stop(): void {
-    this.isPlaying = false;
-    this.disposeCustomAudioElement();
-    this.stopPreview();
-    if (this.schedulerId !== null) {
-      window.clearInterval(this.schedulerId);
-      this.schedulerId = null;
+  /** Downloads + decodes clips ahead of time (one at a time) so words play with zero delay. */
+  public async prefetchVoiceClips(urls: string[]): Promise<void> {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    for (const url of urls) {
+      if (this.voiceBuffers.has(url)) continue;
+      try {
+        const bytes = await fetchAssetBuffer(url, { sizeHint: 32 * 1024 });
+        this.voiceBuffers.set(url, await ctx.decodeAudioData(bytes.slice(0)));
+      } catch {
+        // missing / blocked clip: the game falls back to the device voice for this word
+      }
     }
   }
 
-  public setOffsetMs(offsetMs: number): void {
-    this.offsetMs = Math.max(-250, Math.min(250, offsetMs));
-  }
-
-  public setMuted(muted: boolean): void {
-    this.muted = muted;
-    if (this.audioEl) {
-      this.audioEl.volume = muted ? 0 : 0.92;
-    }
-    if (this.previewAudioEl) {
-      this.previewAudioEl.volume = muted ? 0 : 0.92;
-    }
-    if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.52, this.ctx.currentTime, 0.02);
-    }
-    if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(muted ? 0 : 0.82, this.ctx.currentTime, 0.02);
-    }
-  }
+  // ----------------------------------------------------------------------------------------------
+  // Clock
+  // ----------------------------------------------------------------------------------------------
 
   public getCurrentBeatFloat(): number {
     if (!this.isPlaying) {
       return this.pausedBeatFloat;
     }
-    if (this.audioEl && !this.audioEl.paused && this.audioEl.readyState >= 2) {
-      // audioEl.currentTime advances naturally at playbackRate, matching track base BPM
-      const elapsedSongSec = Math.max(0, this.audioEl.currentTime - this.offsetMs / 1000);
-      return elapsedSongSec * (Math.max(58, this.track.bpm) / 60);
+    if (this.mode === 'element') {
+      const audio = this.audioEl;
+      if (audio && !audio.paused && audio.readyState >= 2) {
+        return computeBeatFloat({
+          songTimeSec: audio.currentTime,
+          firstBeatSec: this.firstBeatSec,
+          userOffsetSec: this.offsetMs / 1000,
+          latencySec: this.getOutputLatencySec(),
+          bpm: this.track.bpm,
+        });
+      }
+      // Not audible yet: hold at beat 0 so the intro never counts down before the music starts
+      return 0;
     }
     if (!this.ctx) {
       return this.pausedBeatFloat;
     }
-    const elapsedSec = Math.max(
-      0,
-      this.ctx.currentTime - this.startAudioTime - this.offsetMs / 1000
-    );
-    return elapsedSec / this.getBeatDurationSec();
+    return computeBeatFloat({
+      songTimeSec: this.currentSongTime(),
+      firstBeatSec: this.firstBeatSec,
+      userOffsetSec: this.offsetMs / 1000,
+      latencySec: this.getOutputLatencySec(),
+      bpm: this.track.bpm,
+    });
   }
 
   public getBeatPulse(): number {
@@ -1441,23 +2003,6 @@ export class AuditionBeatAudioEngine {
     });
   }
 
-  public playBeatCountdownTick(beatInMeasure: 1 | 2 | 3 | 4): void {
-    if (this.muted) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(beatInMeasure === 4 ? 1320 : 880, now);
-    gain.gain.setValueAtTime(beatInMeasure === 4 ? 0.14 : 0.075, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.065);
-  }
-
   public playLevelUpSfx(level: number): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
@@ -1547,6 +2092,10 @@ export class AuditionBeatAudioEngine {
     }
   }
 
+  // ----------------------------------------------------------------------------------------------
+  // Built-in synth tracks (kick / snare / hat / bass / pads with reverb + sidechain pump)
+  // ----------------------------------------------------------------------------------------------
+
   private playNoiseBurst(startTime: number, duration: number, cutoffHz: number, volume: number): void {
     if (!this.ctx || !this.sfxGain) return;
     const length = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
@@ -1571,172 +2120,222 @@ export class AuditionBeatAudioEngine {
   }
 
   private schedulerTick(): void {
-    if (!this.isPlaying || !this.ctx || !this.musicGain) return;
-    const usingCustomAudio =
-      Boolean(this.audioEl && !this.audioEl.paused && this.audioEl.readyState >= 2);
-    if (usingCustomAudio && !this.metronomeOnCustomAudio) {
-      return;
-    }
+    if (!this.isPlaying || !this.ctx || this.mode !== 'synth') return;
 
     const lookAheadSec = 0.12;
     const beatDur = this.getBeatDurationSec();
-    const currentBeat = (this.ctx.currentTime - this.startAudioTime) / beatDur;
+    const currentBeat = (this.ctx.currentTime - this.sessionStartCtxTime) / beatDur;
 
     while (this.nextNoteBeat <= currentBeat + lookAheadSec / beatDur) {
-      const audioTime = this.startAudioTime + this.nextNoteBeat * beatDur;
+      const audioTime = this.sessionStartCtxTime + this.nextNoteBeat * beatDur;
       if (audioTime >= this.ctx.currentTime - 0.02) {
-        if (usingCustomAudio) {
-          const beatIdx = Math.round(this.nextNoteBeat);
-          if (Math.abs(this.nextNoteBeat - beatIdx) < 0.05) {
-            this.triggerWoodblockMetronome(audioTime, beatIdx % 4 === 0);
-          }
-        } else {
-          this.scheduleEighthStep(Math.round(this.nextNoteBeat * 2), audioTime);
-        }
+        this.scheduleEighthStep(Math.round(this.nextNoteBeat * 2), audioTime);
       }
       this.nextNoteBeat += 0.5;
     }
   }
 
-  private triggerWoodblockMetronome(time: number, isDownbeat: boolean): void {
-    if (!this.ctx || !this.sfxGain) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(isDownbeat ? 1120 : 840, time);
-    gain.gain.setValueAtTime(isDownbeat ? 0.11 : 0.055, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-    osc.start(time);
-    osc.stop(time + 0.05);
-  }
-
   private scheduleEighthStep(stepIdx: number, time: number): void {
-    if (!this.ctx || !this.musicGain) return;
+    if (!this.ctx) return;
     const subInBar = ((stepIdx % 8) + 8) % 8; // 8 eighth-notes per 4/4 measure
     const barIdx = Math.floor(stepIdx / 8);
     const trackBpm = Math.max(58, this.track.bpm);
+    const energetic = trackBpm >= 120 || this.paceMode === 'fast' || this.paceMode === 'crazy';
 
     // Kick on beats 1 & 3 (plus upbeat kick on high speed/BPM)
-    if (
-      subInBar === 0 ||
-      subInBar === 4 ||
-      ((trackBpm >= 120 || this.paceMode === 'fast' || this.paceMode === 'crazy') && subInBar === 6)
-    ) {
+    if (subInBar === 0 || subInBar === 4 || (energetic && subInBar === 6)) {
       this.triggerKick(time);
     }
-    // Snare on beats 2 & 4
+    // Snare/clap on beats 2 & 4
     if (subInBar === 2 || subInBar === 6) {
       this.triggerSnare(time);
     }
-    // Hi-hat on offbeats / eighths
-    if (subInBar % 2 === 1 || trackBpm >= 105) {
-      this.triggerHat(time, subInBar % 2 === 1 ? 0.09 : 0.045);
+    // Hi-hat: closed on eighths, open hat on the off-beat before the bar turns
+    if (subInBar === 7) {
+      this.triggerHat(time, 0.07, true);
+    } else if (subInBar % 2 === 1 || trackBpm >= 105) {
+      this.triggerHat(time, subInBar % 2 === 1 ? 0.085 : 0.04, false);
     }
     // Groove synth bass
-    const bassFreq = this.track.bassLineHz[subInBar % this.track.bassLineHz.length];
-    this.triggerBass(time, bassFreq);
+    this.triggerBass(time, this.track.bassLineHz[subInBar % this.track.bassLineHz.length]);
 
-    // Extra K-pop synth pluck arp on fast/crazy speeds so faster speeds sound noticeably sharper
+    // Extra K-pop synth pluck arp on fast/crazy speeds
     if ((this.paceMode === 'fast' || this.paceMode === 'crazy') && subInBar % 2 === 1) {
       const rootHz = this.track.chordRootsHz[barIdx % this.track.chordRootsHz.length];
       this.triggerPluck(time, rootHz * 2);
     }
 
-    // Warm chord stab on beat 1 of each bar
+    // Lush chord pad on beat 1 of each bar
     if (subInBar === 0) {
       const rootHz = this.track.chordRootsHz[barIdx % this.track.chordRootsHz.length];
       this.triggerChord(time, rootHz);
     }
   }
 
+  /** Short filtered noise hit, returns the output gain so callers can also send it to the reverb. */
+  private noiseHit(
+    time: number,
+    duration: number,
+    filterType: 'highpass' | 'bandpass' | 'lowpass',
+    freq: number,
+    q: number,
+    volume: number,
+    dest: AudioNode
+  ): GainNode | null {
+    if (!this.ctx || !this.noiseBuffer) return null;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(time, Math.random() * 1.6, duration + 0.02);
+    return gain;
+  }
+
+  /** Sidechain "pump": pads and bass duck on every kick like a club mix. */
+  private sidechainPump(time: number): void {
+    for (const bus of [this.bassBus, this.padBus]) {
+      if (!bus) continue;
+      bus.gain.setValueAtTime(0.5, time);
+      bus.gain.linearRampToValueAtTime(1, time + 0.17);
+    }
+  }
+
   private triggerKick(time: number): void {
-    if (!this.ctx || !this.musicGain) return;
+    if (!this.ctx || !this.drumBus) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(145, time);
-    osc.frequency.exponentialRampToValueAtTime(42, time + 0.14);
-    gain.gain.setValueAtTime(0.65, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.24);
+    osc.frequency.setValueAtTime(155, time);
+    osc.frequency.exponentialRampToValueAtTime(44, time + 0.13);
+    gain.gain.setValueAtTime(0.95, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.3);
     osc.connect(gain);
-    gain.connect(this.musicGain);
+    gain.connect(this.drumBus);
     osc.start(time);
-    osc.stop(time + 0.25);
+    osc.stop(time + 0.32);
+    // Beater click
+    this.noiseHit(time, 0.014, 'bandpass', 3200, 1.1, 0.32, this.drumBus);
+    this.sidechainPump(time);
   }
 
   private triggerSnare(time: number): void {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(210, time);
-    osc.frequency.exponentialRampToValueAtTime(95, time + 0.09);
-    gain.gain.setValueAtTime(0.24, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start(time);
-    osc.stop(time + 0.13);
+    if (!this.ctx || !this.drumBus) return;
+    const body = this.ctx.createOscillator();
+    const bodyGain = this.ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(205, time);
+    body.frequency.exponentialRampToValueAtTime(115, time + 0.09);
+    bodyGain.gain.setValueAtTime(0.2, time);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+    body.connect(bodyGain);
+    bodyGain.connect(this.drumBus);
+    body.start(time);
+    body.stop(time + 0.13);
+    // Noise crack + clap-style tail with a touch of reverb
+    const crack = this.noiseHit(time, 0.17, 'highpass', 1700, 0.7, 0.34, this.drumBus);
+    if (crack && this.reverbSend) {
+      const send = this.ctx.createGain();
+      send.gain.value = 0.28;
+      crack.connect(send);
+      send.connect(this.reverbSend);
+    }
   }
 
-  private triggerHat(time: number, vol: number): void {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(6400, time);
-    gain.gain.setValueAtTime(vol, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start(time);
-    osc.stop(time + 0.04);
+  private triggerHat(time: number, volume: number, open: boolean): void {
+    if (!this.drumBus) return;
+    this.noiseHit(time, open ? 0.13 : 0.04, 'highpass', 7600, 0.5, volume, this.drumBus);
   }
 
   private triggerBass(time: number, freq: number): void {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
+    if (!this.ctx || !this.bassBus) return;
+    const saw = this.ctx.createOscillator();
+    const square = this.ctx.createOscillator();
+    saw.type = 'sawtooth';
+    square.type = 'square';
+    saw.frequency.setValueAtTime(freq, time);
+    square.frequency.setValueAtTime(freq * 2, time);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 5;
+    filter.frequency.setValueAtTime(1100, time);
+    filter.frequency.exponentialRampToValueAtTime(230, time + 0.16);
     const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(freq, time);
-    gain.gain.setValueAtTime(0.14, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start(time);
-    osc.stop(time + 0.19);
+    gain.gain.setValueAtTime(0.17, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
+    const squareGain = this.ctx.createGain();
+    squareGain.gain.value = 0.35;
+    saw.connect(filter);
+    square.connect(squareGain);
+    squareGain.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.bassBus);
+    saw.start(time);
+    square.start(time);
+    saw.stop(time + 0.21);
+    square.stop(time + 0.21);
   }
 
   private triggerPluck(time: number, freq: number): void {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
+    if (!this.ctx || !this.padBus) return;
+    const tri = this.ctx.createOscillator();
+    const saw = this.ctx.createOscillator();
+    tri.type = 'triangle';
+    saw.type = 'sawtooth';
+    tri.frequency.setValueAtTime(freq, time);
+    saw.frequency.setValueAtTime(freq, time);
+    saw.detune.value = 7;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(3400, time);
+    filter.frequency.exponentialRampToValueAtTime(900, time + 0.12);
     const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, time);
-    gain.gain.setValueAtTime(0.08, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start(time);
-    osc.stop(time + 0.12);
+    gain.gain.setValueAtTime(0.09, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+    tri.connect(filter);
+    saw.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.padBus);
+    tri.start(time);
+    saw.start(time);
+    tri.stop(time + 0.15);
+    saw.stop(time + 0.15);
   }
 
   private triggerChord(time: number, rootHz: number): void {
-    if (!this.ctx || !this.musicGain) return;
-    [rootHz, rootHz * 1.25, rootHz * 1.5].forEach((hz) => {
-      if (!this.ctx || !this.musicGain) return;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(hz, time);
-      gain.gain.setValueAtTime(0.065, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.45);
-      osc.connect(gain);
-      gain.connect(this.musicGain);
-      osc.start(time);
-      osc.stop(time + 0.46);
+    if (!this.ctx || !this.padBus) return;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(900, time);
+    filter.frequency.exponentialRampToValueAtTime(2200, time + 0.35);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(0.09, time + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 1.25);
+    filter.connect(gain);
+    gain.connect(this.padBus);
+    [rootHz, rootHz * 1.25, rootHz * 1.5, rootHz * 2].forEach((hz) => {
+      if (!this.ctx) return;
+      for (const detune of [-7, 7]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(hz, time);
+        osc.detune.value = detune;
+        const oscGain = this.ctx.createGain();
+        oscGain.gain.value = 0.3;
+        osc.connect(oscGain);
+        oscGain.connect(filter);
+        osc.start(time);
+        osc.stop(time + 1.28);
+      }
     });
   }
 }

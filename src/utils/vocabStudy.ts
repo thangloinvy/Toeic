@@ -72,7 +72,44 @@ export function buildMixedDirectionsForQueue(
   return cards.map((card) => pickMixedCardDirection(card, randomFn));
 }
 
-export function speakEnglishWord(word: string, rate = 0.95, volume = 1): void {
+let cachedBestEnglishVoice: SpeechSynthesisVoice | null | undefined;
+
+/**
+ * Picks the most natural en-US voice the device offers (neural/online voices beat the robotic default).
+ */
+function pickBestEnglishVoice(): SpeechSynthesisVoice | null {
+  if (cachedBestEnglishVoice !== undefined && cachedBestEnglishVoice !== null) {
+    return cachedBestEnglishVoice;
+  }
+  try {
+    const voices = window.speechSynthesis.getVoices();
+    if (voices.length === 0) return null;
+    const english = voices.filter((v) => /^en[-_]US/i.test(v.lang));
+    const pool = english.length > 0 ? english : voices.filter((v) => /^en/i.test(v.lang));
+    const score = (v: SpeechSynthesisVoice): number => {
+      const name = v.name.toLowerCase();
+      let s = 0;
+      if (/natural|neural|online/.test(name)) s += 6;
+      if (/google us english|samantha|ava|allison|aria|jenny|zoe|evan/.test(name)) s += 4;
+      if (!v.localService) s += 2;
+      if (/en[-_]us/i.test(v.lang)) s += 1;
+      if (/compact|novelty|whisper|bad news|bells|boing|bubbles|cellos|deranged|good news|hysterical|organ|trinoids|zarvox/.test(name)) s -= 8;
+      return s;
+    };
+    const best = [...pool].sort((a, b) => score(b) - score(a))[0] ?? null;
+    cachedBestEnglishVoice = best;
+    return best;
+  } catch {
+    return null;
+  }
+}
+
+export function speakEnglishWord(
+  word: string,
+  rate = 0.95,
+  volume = 1,
+  hooks?: { onStart?: () => void; onEnd?: () => void }
+): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   const clean = word.trim();
   if (!clean) return;
@@ -82,8 +119,15 @@ export function speakEnglishWord(word: string, rate = 0.95, volume = 1): void {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = 'en-US';
+    const voice = pickBestEnglishVoice();
+    if (voice) utter.voice = voice;
     utter.rate = rate;
     utter.volume = safeVolume;
+    if (hooks?.onStart) utter.onstart = hooks.onStart;
+    if (hooks?.onEnd) {
+      utter.onend = hooks.onEnd;
+      utter.onerror = hooks.onEnd;
+    }
     window.speechSynthesis.speak(utter);
   } catch {
     // ignore speech errors

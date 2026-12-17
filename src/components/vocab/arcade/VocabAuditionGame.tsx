@@ -62,6 +62,13 @@ import {
   type AuditionTrackId,
   type AuditionTrackSpec,
 } from '../../../utils/vocabAuditionEngine';
+import { AUDITION_DUCK_LEVEL } from '../../../utils/auditionMusicMath';
+import {
+  arePronunciationClipsEnabled,
+  disablePronunciationClipsForSession,
+  normalizePronunciationWord,
+  prefetchPronunciationClipUrls,
+} from '../../../utils/wordPronunciation';
 import { shuffleArray } from '../../../utils/vocabGames';
 import {
   maskKeywordInSentence,
@@ -127,7 +134,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [teacherSongs, setTeacherSongs] = useState<AuditionSongRecord[]>([]);
   const [previewingTrackId, setPreviewingTrackId] = useState<string | null>(null);
   const [progressiveEnabled, setProgressiveEnabled] = useState(true);
-  const [metronomeOnCustomAudio, setMetronomeOnCustomAudio] = useState(true);
   const [battleMode, setBattleMode] = useState<AuditionBattleMode>('rival_dancer');
   const [promptMode, setPromptMode] = useState<AuditionPromptMode>('full_visible');
   const [paceMode, setPaceMode] = useState<AuditionPaceMode>('normal');
@@ -136,6 +142,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [offsetMs, setOffsetMs] = useState<number>(0);
   const [musicMuted, setMusicMuted] = useState(false);
   const [ttsVolume, setTtsVolume] = useState<number>(0.35);
+  const [musicVolume, setMusicVolume] = useState<number>(1);
+  const [sfxVolume, setSfxVolume] = useState<number>(1);
+  const [musicLoadFraction, setMusicLoadFraction] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sessionSeed, setSessionSeed] = useState<number>(1337);
   const [selectedAvatarKey, setSelectedAvatarKey] = useState<string>('shibu');
@@ -218,7 +227,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const turnStartBeatRef = useRef(0);
   const beatProgressRef = useRef(0);
   const turnResolvedRef = useRef(false);
-  const lastCountdownTickRef = useRef(-1);
+  const isStartingRef = useRef(false);
+  const pronUrlMapRef = useRef<Map<string, string>>(new Map());
   const wasTypedExactMatchRef = useRef(false);
   const sessionStartMsRef = useRef(Date.now());
   const pausedRef = useRef(false);
@@ -477,7 +487,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   useEffect(() => {
     const engine = audioEngineRef.current;
     return () => {
-      engine?.stop();
+      engine?.dispose();
       if (wrongFlashTimerRef.current !== null) {
         window.clearTimeout(wrongFlashTimerRef.current);
       }
@@ -494,6 +504,24 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   useEffect(() => {
     audioEngineRef.current?.setOffsetMs(offsetMs);
   }, [offsetMs]);
+
+  useEffect(() => {
+    audioEngineRef.current?.setMusicVolume(musicVolume);
+  }, [musicVolume]);
+
+  useEffect(() => {
+    audioEngineRef.current?.setSfxVolume(sfxVolume);
+  }, [sfxVolume]);
+
+  useEffect(() => {
+    audioEngineRef.current?.setVoiceVolume(ttsVolume);
+  }, [ttsVolume]);
+
+  // Decode the selected song in the lobby so pressing Start is instant
+  useEffect(() => {
+    if (phase !== 'setup' || !track.audioUrl) return;
+    void audioEngineRef.current?.prepareTrack(track);
+  }, [phase, track]);
 
   const enterFullscreen = useCallback(() => {
     setIsFullscreen(true);
@@ -579,13 +607,38 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     };
   }, [exitFullscreen, isFullscreen]);
 
+  /** Recorded clip when available (routed through the mixer + auto-ducking), else the best device voice. */
+  const speakVocabWord = useCallback(
+    (word: string) => {
+      const engine = audioEngineRef.current;
+      if (!engine) return;
+      const fallback = () => {
+        engine.duckMusic(AUDITION_DUCK_LEVEL, 1700);
+        speakEnglishWord(word, 0.95, ttsVolume, { onEnd: () => engine.releaseDuck() });
+      };
+      const key = normalizePronunciationWord(word);
+      const clipUrl = key ? pronUrlMapRef.current.get(key) : undefined;
+      if (clipUrl && arePronunciationClipsEnabled()) {
+        void engine.playVoiceClip(clipUrl).then((ok) => {
+          if (!ok) {
+            disablePronunciationClipsForSession();
+            fallback();
+          }
+        });
+        return;
+      }
+      fallback();
+    },
+    [ttsVolume]
+  );
+
   const finishGame = useCallback(
     (
       finalScore: number,
       finalGradeCounts: Record<AuditionGrade, number>,
       finalMissedWords: string[]
     ) => {
-      audioEngineRef.current?.stop();
+      audioEngineRef.current?.stop(750);
       const durationSeconds = Math.max(
         5,
         Math.round((Date.now() - sessionStartMsRef.current) / 1000)
@@ -656,7 +709,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       turnStartBeatRef.current = audioEngineRef.current?.getCurrentBeatFloat() ?? 0;
       beatProgressRef.current = 0;
       turnResolvedRef.current = false;
-      lastCountdownTickRef.current = -1;
       wasTypedExactMatchRef.current = false;
       setTurnIndex(nextIdx);
       setTypedInput('');
@@ -717,7 +769,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         audioEngineRef.current?.playFeverStartSfx();
       }
       if (soundEnabled && ttsVolume > 0.01 && timing.grade !== 'MISS') {
-        speakEnglishWord(card.word, 0.95, ttsVolume);
+        speakVocabWord(card.word);
       }
 
       const nextScore = snap.score + timing.points;
@@ -765,7 +817,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         advanceOrFinishTurn(snap.turnIndex + 1, nextScore, nextCounts, nextMissed);
       }, timing.grade === 'MISS' ? 950 : 480);
     },
-    [advanceOrFinishTurn, soundEnabled, track.bpm, ttsVolume, typedInput]
+    [advanceOrFinishTurn, soundEnabled, speakVocabWord, track.bpm, ttsVolume, typedInput]
   );
 
   const resolveTurnRef = useRef(resolveTurn);
@@ -925,20 +977,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           beatCountBadgeRef.current.textContent = `1 thanh · Phách ${curBeat}/${totalBeats}`;
         }
 
-        // Gentle 4-beat countdown leading into the 78% Golden Sweet Spot
-        const sweetBeat = Math.max(3, Math.round(totalBeats * AUDITION_SWEET_SPOT));
-        const intBeat = Math.floor(elapsedBeats);
-        if (
-          !turnResolvedRef.current &&
-          intBeat >= sweetBeat - 3 &&
-          intBeat <= sweetBeat &&
-          intBeat !== lastCountdownTickRef.current
-        ) {
-          lastCountdownTickRef.current = intBeat;
-          const beatInBar = Math.min(4, Math.max(1, 4 - (sweetBeat - intBeat))) as 1 | 2 | 3 | 4;
-          audioEngineRef.current?.playBeatCountdownTick(beatInBar);
-        }
-
         if (!turnResolvedRef.current && elapsedBeats >= totalBeats * 1.03) {
           resolveTurnRef.current('timeout');
         }
@@ -962,7 +1000,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       setTrackId(targetTrack.id);
       setPreviewingTrackId(targetTrack.id);
       if (targetTrack.audioUrl) {
-        engine.previewUrl(targetTrack.audioUrl, paceMode);
+        engine.previewUrl(targetTrack.audioUrl, paceMode, targetTrack.previewStartSec ?? 0);
       } else {
         engine.start(targetTrack, offsetMs, { paceMode });
       }
@@ -971,13 +1009,32 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     [musicMuted, offsetMs, paceMode, previewingTrackId]
   );
 
-  const handleStartGame = useCallback(() => {
+  const handleStartGame = useCallback(async () => {
+    if (isStartingRef.current) return;
     const picked = progressiveEnabled
       ? buildProgressiveAuditionDeck(poolCards, roundLimit, shuffleArray)
       : shuffleArray(poolCards).slice(0, roundLimit);
     if (picked.length === 0) return;
+    const engine = audioEngineRef.current;
+    if (!engine) return;
 
+    isStartingRef.current = true;
+    // Unlock audio synchronously inside the click (iOS/Safari), then load + decode the song before the countdown
+    engine.unlockAudio();
+    engine.stopPreview(200);
     setPreviewingTrackId(null);
+    void prefetchPronunciationClipUrls(picked.map((card) => card.word)).then((urlMap) => {
+      urlMap.forEach((url, word) => pronUrlMapRef.current.set(word, url));
+      void engine.prefetchVoiceClips(Array.from(urlMap.values()));
+    });
+    if (track.audioUrl) {
+      setMusicLoadFraction(0);
+    }
+    try {
+      await engine.prepareTrack(track, (fraction) => setMusicLoadFraction(fraction));
+    } finally {
+      setMusicLoadFraction(null);
+    }
     setSessionSeed(Math.floor(Math.random() * 1_000_000) + 1);
     setDeck(picked);
     setTurnIndex(0);
@@ -1018,21 +1075,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       countdownLabel: 'READY',
       progress: 0,
     });
-    lastCountdownTickRef.current = -1;
     wasTypedExactMatchRef.current = false;
     sessionStartMsRef.current = Date.now();
 
-    audioEngineRef.current?.start(track, offsetMs, {
-      paceMode,
-      metronomeOnCustomAudio,
-    });
-    audioEngineRef.current?.setMuted(musicMuted);
+    engine.start(track, offsetMs, { paceMode });
+    engine.setMuted(musicMuted);
     setPhase('playing');
+    isStartingRef.current = false;
     window.setTimeout(() => {
       inputRef.current?.focus();
     }, 60);
   }, [
-    metronomeOnCustomAudio,
     musicMuted,
     offsetMs,
     paceMode,
@@ -1402,6 +1455,31 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           {q.label}
                         </button>
                       ))}
+                    </div>
+
+                    <div className="hidden xl:flex items-center gap-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] font-bold text-slate-200">
+                      <span>Nhạc {Math.round(musicVolume * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(musicVolume * 100)}
+                        onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
+                        aria-label="Âm lượng nhạc nền"
+                        className="w-14 accent-pink-400"
+                      />
+                      <span>Hiệu ứng {Math.round(sfxVolume * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(sfxVolume * 100)}
+                        onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
+                        aria-label="Âm lượng hiệu ứng"
+                        className="w-14 accent-amber-400"
+                      />
                     </div>
 
                     <div className="hidden md:flex items-center gap-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] font-bold text-slate-200">
@@ -1966,15 +2044,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   <div className="space-y-1.5 rounded-2xl bg-pink-500/10 border border-pink-400/35 p-2.5">
                     <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-pink-200">
                       <span>🎵 Nhạc Giáo viên gửi cho em ({teacherTracks.length})</span>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-[10.5px] font-semibold text-pink-100">
-                        <input
-                          type="checkbox"
-                          checked={metronomeOnCustomAudio}
-                          onChange={(e) => setMetronomeOnCustomAudio(e.target.checked)}
-                          className="accent-pink-400"
-                        />
-                        <span>Gõ phách dẫn nhịp</span>
-                      </label>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {teacherTracks.map((t) => {
@@ -2292,6 +2361,40 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
+                    <Music2 className="w-3.5 h-3.5 text-pink-300" />
+                    <span>Âm lượng nhạc nền: {Math.round(musicVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(musicVolume * 100)}
+                    onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
+                    aria-label="Chỉnh âm lượng nhạc nền"
+                    className="w-40 accent-pink-400"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
+                    <Zap className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Âm lượng hiệu ứng (Space, chuông): {Math.round(sfxVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(sfxVolume * 100)}
+                    onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
+                    aria-label="Chỉnh âm lượng hiệu ứng"
+                    className="w-40 accent-amber-400"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
                     <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
                     <span>Bù trễ tai nghe Bluetooth: {offsetMs >= 0 ? `+${offsetMs}` : offsetMs} ms</span>
                   </span>
@@ -2405,11 +2508,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               {!isFullscreen ? (
                 <button
                   type="button"
+                  disabled={musicLoadFraction !== null}
                   onClick={() => {
                     enterFullscreen();
-                    handleStartGame();
+                    void handleStartGame();
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-300/45 text-cyan-100 text-xs sm:text-sm font-extrabold transition-all"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-300/45 text-cyan-100 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50"
                 >
                   <Maximize2 className="w-4 h-4" />
                   <span>Chơi Toàn màn hình</span>
@@ -2418,11 +2522,16 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
               <button
                 type="button"
-                onClick={handleStartGame}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black shadow-[0_0_28px_rgba(236,72,153,0.45)] transition-all"
+                disabled={musicLoadFraction !== null}
+                onClick={() => void handleStartGame()}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black shadow-[0_0_28px_rgba(236,72,153,0.45)] transition-all disabled:opacity-70 disabled:cursor-wait"
               >
                 <Gamepad2 className="w-4 h-4" />
-                <span>Bắt đầu lên sàn nhảy!</span>
+                <span>
+                  {musicLoadFraction !== null
+                    ? `Đang tải nhạc ${Math.round(musicLoadFraction * 100)}%...`
+                    : 'Bắt đầu lên sàn nhảy!'}
+                </span>
               </button>
             </div>
           </div>
