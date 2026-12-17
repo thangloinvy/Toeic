@@ -134,5 +134,10 @@ begin
   perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000002',true);
   if not (public.teacher_grading_queue('{"showTests":true}') @> '{"globalTotal":0,"items":[],"groups":[]}')
     then raise exception 'Teacher isolation failed'; end if;
+
+  perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+  if not (public.get_teacher_student_momentum_alerts(3) @> '{"ok":true}') then
+    raise exception 'Momentum alerts RPC failed';
+  end if;
 end $$;
 rollback;
