@@ -1,0 +1,23 @@
+.reading-journey {
+  --journey-ink:#0d2143;--journey-sky:#80b4e3;--journey-paper:#fffdfa;--journey-line:#d3deea;
+  color:var(--journey-ink);background:var(--journey-paper);border-block:1px solid var(--journey-line);
+  width:100%;min-width:0;padding:clamp(.8rem,2vw,1.6rem) clamp(.65rem,3vw,2.1rem);
+}
+.reading-journey header{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:.6rem 1rem;padding-bottom:.75rem}
+.reading-journey header p{font-size:.69rem;letter-spacing:.15em;font-weight:800;color:#48627d}
+.reading-journey h2{font-family:'Lora Variable',Georgia,serif;font-size:clamp(1.5rem,3vw,2.25rem);font-weight:700;line-height:1.2}
+.reading-journey ol{position:relative;list-style:none;padding:0;margin:0}
+.reading-journey ol::before{content:"";position:absolute;top:1rem;bottom:1rem;left:1.08rem;border-left:1px solid #8eaac5}
+.reading-journey li{position:relative;display:grid;grid-template-columns:1.55rem minmax(0,1fr) auto;align-items:center;gap:.55rem;padding:.37rem .4rem;min-height:2.55rem}
+.reading-journey li > div{min-width:0;display:grid;gap:.06rem;overflow-wrap:anywhere}
+.reading-journey li strong{font-size:.91rem;font-weight:680}
+.reading-journey li small{font-size:.73rem;color:#425672}
+.reading-journey .reading-journey-marker{width:1.35rem;height:1.35rem;background:var(--journey-paper);border:1px solid #8eaac5;border-radius:999px;display:grid;place-content:center;z-index:1}
+.reading-journey-done .reading-journey-marker{background:var(--journey-sky);border-color:var(--journey-ink)}
+.reading-journey .reading-journey-next{background:#fff4b1;border-radius:.55rem;margin-block:.125rem}
+.reading-journey-next .reading-journey-marker{background:#fedf17;border-color:#a18000}
+.reading-journey-continue{display:inline-flex;align-items:center;justify-content:center;gap:.36rem;min-height:2.75rem;border-radius:.5rem;padding:.3rem .72rem;background:#fedf17;color:var(--journey-ink);font-weight:800;font-size:.84rem;white-space:nowrap}
+.reading-journey-continue:hover{background:#f1cc00}
+.reading-journey-link{display:inline-flex;align-items:center;gap:.34rem;min-height:2.5rem;text-align:left;font-size:.83rem;font-weight:730;text-decoration:underline;text-underline-offset:.15em}
+.reading-journey button:focus-visible{outline:2px solid var(--journey-ink);outline-offset:2px}
+@media(max-width:425px){.reading-journey li{grid-template-columns:1.55rem minmax(0,1fr)}.reading-journey-continue{grid-column:2;justify-self:start}.reading-journey header{align-items:center}}

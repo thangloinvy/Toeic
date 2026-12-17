@@ -1,3 +1,5 @@
+import { ReadingJourney } from './ReadingJourney';
+import { getReadingJourney } from './readingJourney';
 import './bookActivityProgress.css';
 import { buildBookActivityProgress, describeSectionActivityProgress, hasActivityResponse } from './bookActivityProgress';
 import { ReadingQuestionNavigator, ReadingQuestionSteps } from './ReadingQuestionNavigator';
@@ -957,6 +959,35 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
     return null;
   }, [orderedSections, activeSection]);
+
+  const journey = progressBookEnabled && isSubmittedView && !isActiveRedoPending && activeSection
+    ? getReadingJourney(orderedSections, activeSection.id) : undefined;
+  const journeyDestination = useRef<string | null>(null);
+  const openJourneyNext = (id: string) => {
+    if (journey?.next?.id !== id || !journey.next.is_unlocked) return;
+    journeyDestination.current = id;
+    setSplitLayoutChoice('balanced');
+    setMobilePane('story');
+    setActiveSectionId(id);
+  };
+  useEffect(() => {
+    if (!activeSectionId || journeyDestination.current !== activeSectionId) return;
+    journeyDestination.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      const story = storyContainerRef.current;
+      const scrollers = story?.querySelectorAll<HTMLElement>('[data-edition], .editorial-reading-prose');
+      scrollers?.forEach(element => { element.scrollTop = 0; });
+      const heading = story?.querySelector<HTMLElement>('h1, h2') ??
+        document.querySelector<HTMLElement>('[data-book-section] h2, .reading-edition .edition-chapter h2');
+      const target = heading ?? story;
+      if (target) {
+        target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeSectionId]);
 
   // ==========================================================================
   // VIEW 1: BOOKSHELF LIST
@@ -2039,7 +2070,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                         <span>Đã đọc xong mục này</span>
                       </span>
-                      {nextUnlockedSection ? (
+                      {!journey && nextUnlockedSection ? (
                         <button
                           type="button"
                           onClick={() => setActiveSectionId(nextUnlockedSection.id)}
@@ -2130,7 +2161,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             : 'Gửi lại bản sửa cho Thầy/Cô'}
                         </span>
                       </button>
-                    ) : nextUnlockedSection ? (
+                    ) : !journey && nextUnlockedSection ? (
                       <button
                         type="button"
                         onClick={() => setActiveSectionId(nextUnlockedSection.id)}
@@ -2436,6 +2467,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
             return (
               <>
+                {journey && <div data-book-section><ReadingJourney journey={journey}
+                  hasActivities={hasActivities} onNext={openJourneyNext} onContents={openBookProgress} /></div>}
                 {(isWorksheet || !hasStoryPanel) && sectionControlsNode}
                 {!isWorksheet && !hasStoryPanel && <ReadingPaperHeading section={activeSection} />}
                 {!isWorksheet && isSplitLayout && !storyOnly && (
