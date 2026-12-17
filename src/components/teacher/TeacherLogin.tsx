@@ -74,7 +74,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     }
   };
 
-  if (!roleChosen) {
+  if (isLive && !roleChosen) {
     return <PortalRoleSelection onStudent={onOpenStudentHub} onTeacher={() => changeView(true)} headingRef={headingRef} />;
   }
 
@@ -108,8 +108,8 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             <h1 className="atelier-display" ref={headingRef} tabIndex={-1}>
               Đăng nhập Giáo viên
             </h1>
-            <button type="button" className="atelier-link text-sm font-semibold" disabled={loading}
-              onClick={() => changeView(false)}>← Chọn lại vai trò</button>
+            {isLive && <button type="button" className="atelier-link text-sm font-semibold" disabled={loading}
+              onClick={() => changeView(false)}>← Chọn lại vai trò</button>}
             <p className="text-sm text-[var(--atelier-muted)] leading-relaxed">
               {isLive
                 ? 'Đăng nhập để truy cập không gian giảng dạy, giao bài và theo dõi học viên 1-1 của bạn.'
