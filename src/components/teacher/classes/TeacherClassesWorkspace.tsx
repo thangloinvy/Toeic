@@ -39,6 +39,7 @@ import { Modal } from '../../ui/Modal';
 import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
 import { StudentTrackProfileModal } from './StudentTrackProfileModal';
 import { TestStudentControlCard } from './TestStudentControlCard';
+import { VisitActivityPanel, VisitChip, useTeacherVisitSummary } from './VisitActivityPanel';
 import { buildStudentTrackGoals } from '../../../utils/studentGoalProfile';
 
 interface TeacherClassesWorkspaceProps {
@@ -89,6 +90,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 }) => {
   const [showArchived, setShowArchived] = useState(false);
   const [rosterSearch, setRosterSearch] = useState('');
+  const visitSummary = useTeacherVisitSummary();
 
   // Create / Edit Class Modal
   const [classModalOpen, setClassModalOpen] = useState(false);
@@ -866,6 +868,14 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
         </div>
       ) : null}
 
+      <VisitActivityPanel
+        rows={visitSummary.rows}
+        loading={visitSummary.loading}
+        error={visitSummary.error}
+        onReload={() => void visitSummary.reload()}
+        selectedClassId={selectedClassId}
+      />
+
       {/* Roster Table */}
       <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
@@ -931,6 +941,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       <td className="py-3 px-4 font-semibold text-slate-900">
                         <div className="flex flex-wrap items-center gap-2">
                           <span>{stu.name}</span>
+                          <VisitChip row={visitSummary.byStudent.get(stu.id)} />
                           {(pendingCountByStudentId?.get(stu.id) ?? 0) > 0 ? (
                             <button
                               type="button"

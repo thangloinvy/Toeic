@@ -59,6 +59,7 @@ import { issueReportService } from '../../services/modules/issueReportService';
 import { listeningRedoService } from '../../services/modules/listeningRedoService';
 import { errorRedoService } from '../../services/modules/errorRedoService';
 import { videoWorksheetService } from '../../services/modules/videoWorksheetService';
+import { visitService } from '../../services/modules/visitService';
 import type { StudentVideoWorksheetSummary, VideoWorksheetSubmission } from '../../types/videoWorksheet';
 import { clearVideoWorksheetDrafts } from '../../utils/studentVideoWorksheetDraft';
 import {
@@ -770,6 +771,26 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const activeStudentRef = useRef(hubData?.student.id);
   activeTabRef.current = activeTab;
   activeStudentRef.current = hubData?.student.id;
+
+  // Ghi nhận lượt vào web (giáo viên xem được ở "Hoạt động truy cập"); lỗi thì bỏ qua.
+  const visitStudentId = hubData?.student.id;
+  useEffect(() => {
+    if (!visitStudentId) return;
+    void visitService.recordStudentVisit({ tab: activeTab, studentId: visitStudentId });
+  }, [visitStudentId, activeTab]);
+  useEffect(() => {
+    if (!visitStudentId) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void visitService.recordStudentVisit({
+          tab: activeTabRef.current,
+          studentId: visitStudentId,
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [visitStudentId]);
   const loginWithPin = useCallback(
     async (rawPin: string, silent = false) => {
       const clean = rawPin.trim();

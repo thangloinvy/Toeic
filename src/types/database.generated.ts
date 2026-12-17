@@ -1483,6 +1483,15 @@ isOneToOne: false
                            },
 "get_teacher_student_momentum_alerts":
 { Args: { "p_inactive_days"?: number }; Returns: Json
+                           },
+"record_student_visit":
+{ Args: { "p_device"?: string,"p_tab"?: string }; Returns: Json
+                           },
+"get_teacher_student_visit_summary":
+{ Args: { "p_days"?: number }; Returns: Json
+                           },
+"get_teacher_student_visit_heatmap":
+{ Args: { "p_days"?: number,"p_student_id"?: string }; Returns: Json
                            }
           }
           Enums: {
