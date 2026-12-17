@@ -110,6 +110,10 @@ begin
   select * into audit from teacher_queue.reading_state(part,false);
   if audit.state is not null then raise exception 'Empty draft included'; end if;
   part.answers := '{"a":{"checked":true}}';
+  part.submitted_at := null;
+  select * into audit from teacher_queue.reading_state(part,false);
+  if audit.state is not null then raise exception 'Never-submitted auto-only draft included'; end if;
+  part.submitted_at := now();
   select * into audit from teacher_queue.reading_state(part,false);
   if audit.state is distinct from 'needs_homework_review' then raise exception 'Auto activity'; end if;
   select * into audit from teacher_queue.reading_state(part,true);
