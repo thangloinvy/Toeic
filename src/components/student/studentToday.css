@@ -7,7 +7,7 @@
 }
 .today-intro-meta > :first-child { color: var(--atelier-ink); }
 .today-intro-meta > :not(:first-child)::before { content: '·'; margin-inline-end: .65rem; }
-.today-intro h1, .today-masthead-title, .today-feed h2, .today-side-title {
+.today-intro h1, .today-masthead-title, .today-feed h2, .today-reading-shelf h2, .today-side-title {
   font-family: var(--atelier-font-display);
   overflow-wrap: anywhere;
   letter-spacing: -.03em;
@@ -72,7 +72,8 @@
 .today-workbench { display: grid; align-items: start; min-width: 0; gap: clamp(1rem, 2.5vw, 2.1rem); }
 .today-feed, .today-side { min-width: 0; }
 .today-feed-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .5rem; }
-.today-feed h2 { font-size: clamp(1.375rem, 2.55vw, 1.875rem); line-height: 1.15; }
+.today-feed h2, .today-reading-shelf h2 { font-size: clamp(1.375rem, 2.55vw, 1.875rem); line-height: 1.15; }
+.today-reading-shelf { display: grid; gap: .65rem; min-width: 0; }
 .today-feed-filters { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .4rem .75rem; }
 .today-feed-filters > * { min-width: 0; max-width: 100%; }
 .today-ledger {

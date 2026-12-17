@@ -115,6 +115,7 @@ import {
 interface StudentReadingTabProps {
   onWorksheetExit?: () => void;
   onWorksheetSubmitted?: () => void;
+  onExitBook?: () => void;
   student: { id: string; name: string };
   pin: string;
   initialBookId?: string | null;
@@ -132,6 +133,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   pin,
   onWorksheetExit,
   onWorksheetSubmitted,
+  onExitBook,
   initialBookId = null,
   initialSectionId = null,
   focusFeedbackToken = 0,
@@ -1158,7 +1160,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     );
   }
 
-  const goBack = () => isWorksheet && onWorksheetExit ? onWorksheetExit() : setActiveBookId(null);
+  const goBack = () => {
+    if (isWorksheet && onWorksheetExit) {
+      onWorksheetExit();
+      return;
+    }
+    setActiveBookId(null);
+    onExitBook?.();
+  };
   const completedCount = Array.from(submissionBySecId.values()).filter(
     (s) => s.status === 'submitted' || s.status === 'reviewed'
   ).length;
