@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useId, useEffect, useMemo, useRef, useState } from 'react';
+import { ReadingPaperDisclosure } from './ReadingPaper';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 import {
   ArrowDown,
@@ -79,6 +80,7 @@ interface ReadingActivityRendererProps {
   onChange?: (next: ReadingStudentActivityAnswer) => void;
   showAnswerPreview?: boolean;
   showTeacherSamples?: boolean;
+  presentation?: "paper";
   teacherItemNote?: string;
   teacherItemNotes?: ReadingTeacherItemNotesMap;
   isRedoRequired?: boolean;
@@ -477,6 +479,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   onChange,
   showAnswerPreview = false,
   showTeacherSamples = false,
+  presentation,
   teacherItemNote,
   teacherItemNotes,
   isRedoRequired = false,
@@ -1889,6 +1892,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // ==========================================================================
   // 8. SHORT_ANSWER (Hội thoại / Reading Box / Trả lời câu hỏi mở / Thảo luận)
   // ==========================================================================
+  const openQuestionId = useId();
   const renderShortAnswer = () => {
     const p = activity.payload as ShortAnswerPayload;
     const ans: ShortAnswerStudentResponse =
@@ -1980,7 +1984,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Open Questions */}
         {p.questions && p.questions.length > 0 ? (
-          <div className="space-y-4">
+          <div className="space-y-4" data-paper-questions={presentation === "paper" || undefined}>
             {p.questions.map((q, qIdx) => {
               const studentAnsText = responses[q.id] ?? '';
               const existingRedoText = ans.redo_rewrites?.[q.id];
@@ -1988,8 +1992,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 ? extractUnscrambleTokensFromPrompt(q.prompt)
                 : null;
               return (
-                <div key={q.id} className="space-y-2">
-                  <label className="block text-sm sm:text-base font-bold text-[#16151B] whitespace-pre-line break-words">
+                <div key={q.id} className="space-y-2" data-paper-question={presentation === "paper" || undefined}>
+                  <label data-numbered={presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) || undefined}
+                    htmlFor={interactive && !chipTokens ? `${openQuestionId}-${qIdx}` : undefined}
+                    className="block text-sm sm:text-base font-bold text-[#16151B] whitespace-pre-line break-words">
+                    {presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) && <b className="edition-question-number">{qIdx + 1}.</b>}
                     {q.prompt}
                   </label>
                   {interactive ? (
@@ -2006,6 +2013,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       />
                     ) : (
                       <textarea
+                        id={`${openQuestionId}-${qIdx}`}
+                        className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         rows={2}
                         value={studentAnsText}
                         onChange={(e) =>
@@ -2013,8 +2022,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                             responses: { ...responses, [q.id]: e.target.value },
                           })
                         }
-                        placeholder={q.placeholder ?? 'Type your answer in English...'}
-                        className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        placeholder={q.placeholder ?? (presentation === "paper" ? undefined : 'Type your answer in English...')}
                       />
                     )
                   ) : (
@@ -2164,18 +2172,40 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     );
   };
 
+  const activityMeta = (
+    <div className="flex flex-wrap items-center gap-2 shrink-0">
+      <LucianQuestionFeedbackButton
+        moduleType="extensive_reading"
+        containerId={bookId ?? activity.section_id}
+        containerTitle={[bookTitle, sectionTitle].filter(Boolean).join(' · ') || 'Sách Đọc mở rộng'}
+        itemId={activity.id}
+        itemLabel={activity.title || `Hoạt động Đọc (${activity.activity_type})`}
+        studentId={studentId}
+        studentName={studentName}
+        compact
+        contextSnapshot={{
+          question_text: activity.instruction,
+          student_answer: value ? JSON.stringify(value).slice(0, 400) : null,
+        }}
+      />
+      {renderModeBadge()}
+    </div>
+  );
+
   return (
     <div
+      data-paper-activity={presentation === "paper" || undefined}
       className={`bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4 ${
         mode === 'review' || isReview
           ? 'reading-review-enlarged text-base leading-relaxed'
           : ''
       }`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
+      <div data-activity-instruction className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
         <div className="space-y-1">
           {activity.title ? (
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
+            <div className={presentation === 'paper' && /^reading comprehension$/iu.test(activity.title.trim())
+              ? 'sr-only' : 'text-[11px] font-extrabold uppercase tracking-wider text-indigo-600'}>
               {activity.title}
             </div>
           ) : null}
@@ -2192,23 +2222,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             </h3>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <LucianQuestionFeedbackButton
-            moduleType="extensive_reading"
-            containerId={bookId ?? activity.section_id}
-            containerTitle={[bookTitle, sectionTitle].filter(Boolean).join(' · ') || 'Sách Đọc mở rộng'}
-            itemId={activity.id}
-            itemLabel={activity.title || `Hoạt động Đọc (${activity.activity_type})`}
-            studentId={studentId}
-            studentName={studentName}
-            compact
-            contextSnapshot={{
-              question_text: activity.instruction,
-              student_answer: value ? JSON.stringify(value).slice(0, 400) : null,
-            }}
-          />
-          {renderModeBadge()}
-        </div>
+        {presentation === 'paper' ? (
+          <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
+            {activityMeta}
+          </ReadingPaperDisclosure>
+        ) : activityMeta}
       </div>
 
       {activity.payload?.audio_url?.trim() ? (() => {

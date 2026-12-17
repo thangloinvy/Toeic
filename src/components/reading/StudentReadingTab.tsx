@@ -1,3 +1,4 @@
+import { ReadingPaperDisclosure, ReadingPaperHeading, ReadingPaperMenu, ReadingPaperSwitch, ReadingPaperTitle } from './ReadingPaper';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -221,6 +222,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [timedReadingBySec, setTimedReadingBySec] = useState<
     Record<string, { durationSeconds: number; wpm: number }>
   >({});
+  const [paperTools, setPaperTools] = useState<HTMLDivElement | null>(null);
+  const [mobilePane, setMobilePane] = useState<'story' | 'exercises'>('story');
+  useEffect(() => setMobilePane('story'), [activeSectionId]);
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
   const [highlightedEvidence, setHighlightedEvidence] = useState<{
     query: string;
@@ -233,11 +237,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const handleJumpToEvidence = useCallback((query: string) => {
     const clean = query.trim();
     if (!clean) return;
+    setMobilePane('story');
     setHighlightedEvidence({ query: clean, nonce: Date.now() });
-    storyContainerRef.current?.scrollIntoView({
-      behavior: 'smooth',
+    window.requestAnimationFrame(() => storyContainerRef.current?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       block: 'nearest',
-    });
+    }));
   }, []);
 
   const bookVaultCount = useMemo(
@@ -1111,108 +1116,78 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      {/* #415 Dynamic Breadcrumb */}
-      <LucianBreadcrumb
-        homeLabel={isWorksheet ? 'Bài tập của em' : 'Tủ sách Đọc mở rộng'}
-        onHomeClick={goBack}
-        items={[
-          {
-            id: 'shelf',
-            label: isWorksheet ? 'Phiếu bài tập' : 'Đọc mở rộng',
-            onClick: goBack,
-          },
-          {
-            id: `book-${bookDetail.book.id}`,
-            label: bookDetail.book.title,
-            onClick: activeSection
-              ? () => {
-                  const firstOrdered = [...bookDetail.sections].sort(
-                    (a, b) => a.sort_order - b.sort_order
-                  )[0];
-                  setActiveSectionId(firstOrdered?.id ?? null);
-                }
-              : undefined,
-          },
-          ...(activeSection
-            ? [
-                {
-                  id: `cat-${activeSection.category}`,
-                  label: isWorksheet ? 'Bài tập' : READING_CATEGORY_LABELS[activeSection.category],
-                },
-                {
-                  id: `sec-${activeSection.id}`,
-                  label: activeSection.title,
-                  current: true,
-                },
-              ]
-            : []),
-        ]}
-      />
+    <div className={isWorksheet ? 'space-y-4' : 'reading-edition space-y-3'}>
+      {isWorksheet && (
+        <>
+          {/* #415 Dynamic Breadcrumb */}
+          <LucianBreadcrumb
+            homeLabel={isWorksheet ? 'Bài tập của em' : 'Tủ sách Đọc mở rộng'}
+            onHomeClick={goBack}
+            items={[
+              {
+                id: 'shelf',
+                label: isWorksheet ? 'Phiếu bài tập' : 'Đọc mở rộng',
+                onClick: goBack,
+              },
+              {
+                id: `book-${bookDetail.book.id}`,
+                label: bookDetail.book.title,
+                onClick: activeSection
+                  ? () => {
+                      const firstOrdered = [...bookDetail.sections].sort(
+                        (a, b) => a.sort_order - b.sort_order
+                      )[0];
+                      setActiveSectionId(firstOrdered?.id ?? null);
+                    }
+                  : undefined,
+              },
+              ...(activeSection
+                ? [
+                    {
+                      id: `cat-${activeSection.category}`,
+                      label: isWorksheet ? 'Bài tập' : READING_CATEGORY_LABELS[activeSection.category],
+                    },
+                    {
+                      id: `sec-${activeSection.id}`,
+                      label: activeSection.title,
+                      current: true,
+                    },
+                  ]
+                : []),
+            ]}
+          />
 
-      {/* Book Top Bar */}
-      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={goBack}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--atelier-inset)] hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{isWorksheet ? 'Bài tập của em' : 'Tủ sách'}</span>
-          </button>
-          {!isWorksheet ? (
-            <ReadingBookCover
-              title={bookDetail.book.title}
-              coverUrl={bookDetail.book.cover_url}
-              level={bookDetail.book.level}
-              size="mini"
-              className="rounded-lg shadow-xs"
-            />
-          ) : null}
-          <div className="min-w-0">
-            <div
-              className="text-sm sm:text-base font-semibold text-slate-900 truncate"
-              style={!isWorksheet ? { fontFamily: 'var(--atelier-font-display)' } : undefined}
-            >
-              {bookDetail.book.title}
+          {/* Book Top Bar */}
+          <div data-book-header className="bg-white border border-[var(--atelier-rule)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={goBack}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--atelier-inset)] hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{isWorksheet ? 'Bài tập của em' : 'Tủ sách'}</span>
+              </button>
+              <div className="min-w-0">
+                <div
+                  className="text-sm sm:text-base font-semibold text-slate-900 truncate"
+                  style={!isWorksheet ? { fontFamily: 'var(--atelier-font-display)' } : undefined}
+                >
+                  {bookDetail.book.title}
+                </div>
+                <div className="text-[11px] text-[var(--atelier-muted)]">
+                  Hoàn thành <b>{completedCount}</b>/{totalSectionsCount} mục
+                  {lastAutoSavedAt ? ` • Tự động lưu nháp lúc ${lastAutoSavedAt}` : ''}
+                </div>
+              </div>
             </div>
-            <div className="text-[11px] text-[var(--atelier-muted)]">
-              Hoàn thành <b>{completedCount}</b>/{totalSectionsCount} mục
-              {lastAutoSavedAt ? ` • Tự động lưu nháp lúc ${lastAutoSavedAt}` : ''}
-            </div>
+
           </div>
-        </div>
-
-        {!isWorksheet && <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setInsightsModalTab('analytics')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 transition-colors"
-            title="Xem biểu đồ tốc độ đọc WPM & độ chính xác qua từng chương"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Tiến độ WPM</span>
-            {bookAvgWpm > 0 ? (
-              <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold tabular-nums">
-                {bookAvgWpm}
-              </span>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setInsightsModalTab('vault')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-900 transition-colors"
-            title="Xem toàn bộ từ vựng trong sách & Ôn nhanh 60 giây"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
-            <span>Kho từ sách ({bookVaultCount})</span>
-          </button>
-        </div>}
-      </div>
-
+        </>
+      )}
       {/* Top Horizontal Progress & Section Navigation Strip */}
+      {(() => {
+        const bookContents = (
       <div
         data-testid="reading-horizontal-progress-strip"
         className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5 shadow-2xs"
@@ -1283,7 +1258,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 ref={active ? activeSectionPillRef : undefined}
                 type="button"
                 disabled={locked}
-                onClick={() => setActiveSectionId(sec.id)}
+                aria-current={active ? 'step' : undefined}
+                onClick={event => {
+                  const menu = event.currentTarget.closest('details');
+                  if (menu?.open) {
+                    menu.open = false;
+                    menu.querySelector('summary')?.focus({ preventScroll: true });
+                  }
+                  setActiveSectionId(sec.id);
+                }}
                 title={`${sec.title} • ${isWorksheet ? 'Bài tập' : READING_CATEGORY_LABELS[sec.category]}`}
                 className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left inline-flex items-center gap-2 text-xs sm:text-[13px] shrink-0 transition-all ${
                   locked
@@ -1431,6 +1414,27 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         </div>
       </div>
 
+        );
+        return isWorksheet ? bookContents : (
+          <div className="edition-spine">
+            <ReadingPaperTitle title={bookDetail.book.title} onBack={goBack} />
+            <ReadingPaperMenu>
+              {bookContents}
+              <div className="edition-menu-actions">
+                <button type="button" onClick={() => setInsightsModalTab('analytics')}>
+                  <BarChart3 aria-hidden className="size-4" />Tiến độ WPM
+                  {bookAvgWpm > 0 ? ` · ${bookAvgWpm}` : ''}
+                </button>
+                <button type="button" onClick={() => setInsightsModalTab('vault')}>
+                  <BookOpen aria-hidden className="size-4" />Kho từ sách ({bookVaultCount})
+                </button>
+              </div>
+            </ReadingPaperMenu>
+            <div className="edition-reader-tools" ref={setPaperTools} />
+          </div>
+        );
+      })()}
+
       {/* Main Workspace: Split-Screen Left (Story + Images) / Right (Exercises) */}
       <section className="space-y-4">
         {activeSection ? (
@@ -1455,6 +1459,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               ),
             });
             const isSplitLayout = sectionState.isSplitLayout;
+            const storyOnly = splitLayoutChoice === 'story_full';
 
             const redoBannerNode =
               isSubmittedView && isActiveRedoPending ? (
@@ -1568,131 +1573,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
             );
 
-            const storyPanelNode = hasStoryPanel ||
-              Boolean(
-                resolveEffectiveSectionAudio(
-                  activeSection,
-                  bookDetail.book.audio_url,
-                  bookDetail.sections
-                )
-              ) ? (
-              <div ref={storyContainerRef}>
-              <ReadingChapterStoryPanel
-                vocabCards={vocabCards}
-                section={activeSection}
-                plainPassage={worksheetPassage}
-                nonCopyableEvidenceLabels={isWorksheet}
-                bookAudioUrl={bookDetail.book.audio_url}
-                allBookSections={bookDetail.sections}
-                characterSections={characterSections}
-                evidenceMarks={
-                  activeSectionId ? (evidenceMarksBySec[activeSectionId] ?? []) : []
-                }
-                allowListeningCloze={
-                  Boolean(
-                    /\blistening\b/i.test(activeSection.title) ||
-                      activeActivities.some(
-                        (a) =>
-                          Boolean(a.payload?.audio_url?.trim()) ||
-                          /\blistening\b/i.test(a.title ?? '')
-                      )
-                  )
-                }
-                layoutMode={
-                  isSplitLayout && splitLayoutChoice !== 'story_full' ? 'split' : 'full'
-                }
-                splitLayoutChoice={isSplitLayout ? splitLayoutChoice : undefined}
-                onChangeSplitLayoutChoice={
-                  isSplitLayout ? setSplitLayoutChoice : undefined
-                }
-                onQuickSaveGlossaryWord={(draft) => {
-                  setStudentProposeDraft({
-                    word: draft.word,
-                    meaning: draft.meaning,
-                    example_sentence: draft.exampleSentence,
-                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
-                  });
-                }}
-                savedDurationSeconds={
-                  timedReadingBySec[activeSection.id]?.durationSeconds ??
-                  activeSub?.reading_duration_seconds ??
-                  0
-                }
-                savedWpm={
-                  timedReadingBySec[activeSection.id]?.wpm ??
-                  activeSub?.reading_wpm ??
-                  0
-                }
-                isSubmittedView={isSubmittedView}
-                fontSize={reviewFont}
-                highlightForEvidenceActive={Boolean(activeEvidenceTarget)}
-                highlightedEvidence={highlightedEvidence}
-                liveTimerRef={liveStoryTimerRef}
-                onTimedReadingUpdate={(durationSeconds, wpm, isFinalized) => {
-                  setTimedReadingBySec((prev) => {
-                    const existing = prev[activeSection.id];
-                    if (
-                      existing &&
-                      existing.durationSeconds === durationSeconds &&
-                      existing.wpm === wpm
-                    ) {
-                      return prev;
-                    }
-                    return {
-                      ...prev,
-                      [activeSection.id]: { durationSeconds, wpm },
-                    };
-                  });
-                  if (isFinalized && activeBookId) {
-                    void dataService
-                      .saveStudentReadingSection({
-                        pin,
-                        bookId: activeBookId,
-                        sectionId: activeSection.id,
-                        answers: currentSectionAnswers,
-                        status: isSubmittedView ? 'submitted' : 'in_progress',
-                        timeSpentSeconds:
-                          sectionElapsedRef.current[activeSection.id] ?? 0,
-                        readingDurationSeconds: durationSeconds,
-                        readingWpm: wpm,
-                      })
-                      .then((saved) => {
-                        setBookDetail((prev) => {
-                          if (!prev) return prev;
-                          const exists = prev.submissions.some(
-                            (s) => s.section_id === saved.section_id
-                          );
-                          return {
-                            ...prev,
-                            submissions: exists
-                              ? prev.submissions.map((s) =>
-                                  s.section_id === saved.section_id ? saved : s
-                                )
-                              : [...prev.submissions, saved],
-                          };
-                        });
-                        onNotify?.(`Đã ghi nhận tốc độ đọc: ${wpm} WPM!`, 'success');
-                      })
-                      .catch(() => undefined);
-                  }
-                }}
-              />
-              </div>
-            ) : null;
-
             const readingProgressCardNode = (
               <LucianReadingProgressCard
-                title={isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
+                title={!isWorksheet || isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
+                presentation={!isWorksheet ? 'paper' : undefined}
                 badge={
                   isSplitLayout
                     ? `${activeActivities.length} hoạt động`
                     : isWorksheet ? 'Phiếu bài tập' : READING_CATEGORY_LABELS[activeSection.category]
                 }
                 subtitle={
-                  isSubmittedView
+                  !isWorksheet && !isSubmittedView ? undefined : isSubmittedView
                     ? 'Bôi đen cụm từ tiếng Anh bất kỳ để tô sáng hoặc đề xuất thêm vào thẻ Flashcard SRS.'
                     : isSplitLayout
-                      ? isWorksheet ? 'Đọc văn bản và hoàn thành các bài tập.' : 'Đọc văn bản bên trái và hoàn thành các bài tập bên dưới.'
+                      ? isWorksheet ? 'Đọc văn bản và hoàn thành các bài tập.' : undefined
                       : 'Cuộn đọc kỹ từng hoạt động và hoàn thành bài nộp ở phía dưới.'
                 }
                 completionMessage={isWorksheet ? 'Em đã xem hết phần này.' : 'Em đã xem trọn vẹn toàn bộ mục đọc này!'}
@@ -1713,7 +1607,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     return null;
                   }
 
-                  return (
+                  const evidenceControls = (
                     <div className="w-full space-y-2 pt-1">
                       {hasStoryPanel && hasReadableStoryText && qLabels.length > 0 ? (
                         isWorksheet ? (
@@ -1829,6 +1723,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       ) : null}
                     </div>
                   );
+                  return isWorksheet ? evidenceControls : (
+                    <ReadingPaperDisclosure label="Tô sáng" className="edition-evidence">
+                      {evidenceControls}
+                    </ReadingPaperDisclosure>
+                  );
                 })()}
                 sections={
                   activeActivities.length > 0
@@ -1858,6 +1757,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             >
                               <ReadingActivityRenderer
                                 activity={act}
+                                presentation={!isWorksheet ? 'paper' : undefined}
                                 mode={rendererMode}
                                 bookId={bookDetail.book.id}
                                 bookTitle={bookDetail.book.title}
@@ -1958,7 +1858,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             );
 
             const actionFooterNode = (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" data-paper-footer={!isWorksheet || undefined}>
+                {!isWorksheet && lastAutoSavedAt && !isSubmittedView && (
+                  <span role="status" className="edition-save-status">Đã lưu nháp lúc {lastAutoSavedAt}</span>
+                )}
                 {!hasActivities ? (
                   !isSubmittedView ? (
                     <>
@@ -2109,19 +2012,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               </div>
             );
 
-            return (
-              <>
-                {/* Section Status & Font Control Banner */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
-                      {isWorksheet ? 'Phiếu bài tập' : READING_CATEGORY_LABELS[activeSection.category]}
+            const sectionControlsNode = (
+                <div data-book-section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                  {isWorksheet && (
+                    <div>
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">Phiếu bài tập</div>
+                      <h2 className="text-lg font-extrabold text-slate-900">{activeSection.title}</h2>
                     </div>
-                    <h2 className="text-lg font-extrabold text-slate-900">
-                      {activeSection.title}
-                    </h2>
-                  </div>
-
+                  )}
                   {isSubmittedView && activeSub ? (
                     <div className="flex flex-wrap items-center gap-2">
                       {activeSub.auto_total > 0 ? (
@@ -2191,6 +2089,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             <button
                               key={k}
                               type="button"
+                              aria-pressed={reviewFont === k}
                               onClick={() => changeReviewFont(k)}
                               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                 reviewFont === k
@@ -2215,7 +2114,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Lưu từ mới vào Kho chung</span>
+                        <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
                       </button>
                     </div>
                   ) : (
@@ -2226,6 +2125,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             <button
                               key={k}
                               type="button"
+                              aria-pressed={reviewFont === k}
                               onClick={() => changeReviewFont(k)}
                               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                 reviewFont === k
@@ -2250,18 +2150,141 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Lưu từ mới vào Kho chung</span>
+                        <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
                       </button>
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <span className={`${isWorksheet ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 text-xs text-slate-500`}>
                         <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
                         <span>
-                          Tô đen từ bất kỳ hoặc bấm nút để lưu ngay vào Kho chung &amp; SRS
+                          {isWorksheet ? 'Tô đen từ bất kỳ hoặc bấm nút để lưu ngay vào Kho chung & SRS' : 'Bôi đen một từ để lưu vào Kho chung.'}
                         </span>
                       </span>
                     </div>
                   )}
                 </div>
+            );
+            const storyPanelNode = hasStoryPanel ||
+              Boolean(
+                resolveEffectiveSectionAudio(
+                  activeSection,
+                  bookDetail.book.audio_url,
+                  bookDetail.sections
+                )
+              ) ? (
+              <div ref={storyContainerRef}>
+              <ReadingChapterStoryPanel
+                vocabCards={vocabCards}
+                section={activeSection}
+                plainPassage={worksheetPassage}
+                paper={!isWorksheet}
+                toolOutlet={paperTools}
+                settingsContent={!isWorksheet ? sectionControlsNode : undefined}
+                onRevealStory={!isWorksheet ? () => setMobilePane('story') : undefined}
+                nonCopyableEvidenceLabels={isWorksheet}
+                bookAudioUrl={bookDetail.book.audio_url}
+                allBookSections={bookDetail.sections}
+                characterSections={characterSections}
+                evidenceMarks={
+                  activeSectionId ? (evidenceMarksBySec[activeSectionId] ?? []) : []
+                }
+                allowListeningCloze={
+                  Boolean(
+                    /\blistening\b/i.test(activeSection.title) ||
+                      activeActivities.some(
+                        (a) =>
+                          Boolean(a.payload?.audio_url?.trim()) ||
+                          /\blistening\b/i.test(a.title ?? '')
+                      )
+                  )
+                }
+                layoutMode={
+                  isSplitLayout && splitLayoutChoice !== 'story_full' ? 'split' : 'full'
+                }
+                splitLayoutChoice={isSplitLayout ? splitLayoutChoice : undefined}
+                onChangeSplitLayoutChoice={
+                  isSplitLayout ? setSplitLayoutChoice : undefined
+                }
+                onQuickSaveGlossaryWord={(draft) => {
+                  setStudentProposeDraft({
+                    word: draft.word,
+                    meaning: draft.meaning,
+                    example_sentence: draft.exampleSentence,
+                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                  });
+                }}
+                savedDurationSeconds={
+                  timedReadingBySec[activeSection.id]?.durationSeconds ??
+                  activeSub?.reading_duration_seconds ??
+                  0
+                }
+                savedWpm={
+                  timedReadingBySec[activeSection.id]?.wpm ??
+                  activeSub?.reading_wpm ??
+                  0
+                }
+                isSubmittedView={isSubmittedView}
+                fontSize={reviewFont}
+                highlightForEvidenceActive={Boolean(activeEvidenceTarget)}
+                highlightedEvidence={highlightedEvidence}
+                liveTimerRef={liveStoryTimerRef}
+                onTimedReadingUpdate={(durationSeconds, wpm, isFinalized) => {
+                  setTimedReadingBySec((prev) => {
+                    const existing = prev[activeSection.id];
+                    if (
+                      existing &&
+                      existing.durationSeconds === durationSeconds &&
+                      existing.wpm === wpm
+                    ) {
+                      return prev;
+                    }
+                    return {
+                      ...prev,
+                      [activeSection.id]: { durationSeconds, wpm },
+                    };
+                  });
+                  if (isFinalized && activeBookId) {
+                    void dataService
+                      .saveStudentReadingSection({
+                        pin,
+                        bookId: activeBookId,
+                        sectionId: activeSection.id,
+                        answers: currentSectionAnswers,
+                        status: isSubmittedView ? 'submitted' : 'in_progress',
+                        timeSpentSeconds:
+                          sectionElapsedRef.current[activeSection.id] ?? 0,
+                        readingDurationSeconds: durationSeconds,
+                        readingWpm: wpm,
+                      })
+                      .then((saved) => {
+                        setBookDetail((prev) => {
+                          if (!prev) return prev;
+                          const exists = prev.submissions.some(
+                            (s) => s.section_id === saved.section_id
+                          );
+                          return {
+                            ...prev,
+                            submissions: exists
+                              ? prev.submissions.map((s) =>
+                                  s.section_id === saved.section_id ? saved : s
+                                )
+                              : [...prev.submissions, saved],
+                          };
+                        });
+                        onNotify?.(`Đã ghi nhận tốc độ đọc: ${wpm} WPM!`, 'success');
+                      })
+                      .catch(() => undefined);
+                  }
+                }}
+              />
+              </div>
+            ) : null;
 
+            return (
+              <>
+                {(isWorksheet || !hasStoryPanel) && sectionControlsNode}
+                {!isWorksheet && !hasStoryPanel && <ReadingPaperHeading section={activeSection} />}
+                {!isWorksheet && isSplitLayout && !storyOnly && (
+                  <ReadingPaperSwitch pane={mobilePane} onChange={setMobilePane} />
+                )}
                 {/* #058 Reading Progress Card + MinerU Story Reader + #220 Selection Highlighter Tooltip */}
                 <LucianSelectionTooltip
                   enabled={isSubmittedView || Boolean(worksheetPassage || activeSection.content_markdown?.trim())}
@@ -2381,36 +2404,44 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     ] as LucianSelectionAction[]
                   }
                 >
-                  {isSplitLayout && splitLayoutChoice === 'story_full' ? (
-                    <div className="max-w-5xl mx-auto space-y-4">
-                      {storyPanelNode}
-                      {teacherFeedbackNode}
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => setSplitLayoutChoice('balanced')}
-                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs"
-                        >
-                          <span>Làm bài tập chương này ({activeActivities.length})</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ) : isSplitLayout ? (
+                  {isSplitLayout ? (
                     <div
-                      data-testid="reading-split-workspace"
-                      className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+                      data-reader-panes={(!isWorksheet && !storyOnly) || undefined}
+                      data-mobile-pane={!isWorksheet && !storyOnly ? mobilePane : undefined}
+                      data-wide={!isWorksheet && splitLayoutChoice === 'story_wide' || undefined}
+                      data-testid={storyOnly ? undefined : 'reading-split-workspace'}
+                      className={!isWorksheet ? (storyOnly ? 'edition-single space-y-4' : 'edition-spread') : storyOnly ? 'max-w-5xl mx-auto space-y-4' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'}
                     >
                       <div
+                        data-reader-pane={isWorksheet ? undefined : "story"}
+                        tabIndex={isWorksheet ? undefined : -1}
                         className={
-                          splitLayoutChoice === 'story_wide'
+                          storyOnly ? 'min-w-0' : splitLayoutChoice === 'story_wide'
                             ? 'lg:col-span-7 xl:col-span-8 lg:sticky lg:top-[5.25rem] min-w-0'
                             : 'lg:col-span-6 lg:sticky lg:top-[5.25rem] min-w-0'
                         }
                       >
                         {storyPanelNode}
                       </div>
+                      {storyOnly && (
+                        <>
+                          {teacherFeedbackNode}
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setSplitLayoutChoice('balanced')}
+                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs"
+                            >
+                              <span>Làm bài tập chương này ({activeActivities.length})</span>
+                              <ArrowRight className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </>
+                      )}
                       <div
+                        hidden={storyOnly}
+                        data-reader-pane={isWorksheet ? undefined : "exercises"}
+                        tabIndex={isWorksheet ? undefined : -1}
                         className={
                           splitLayoutChoice === 'story_wide'
                             ? 'lg:col-span-5 xl:col-span-4 space-y-4 min-w-0'
@@ -2418,19 +2449,19 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         }
                       >
                         {redoBannerNode}
-                        {teacherFeedbackNode}
+                        {!storyOnly && teacherFeedbackNode}
                         {readingProgressCardNode}
                         {actionFooterNode}
                       </div>
                     </div>
                   ) : hasStoryPanel && !hasActivities ? (
-                    <div className="max-w-5xl mx-auto space-y-4">
+                    <div className="max-w-5xl mx-auto space-y-4 edition-single">
                       {storyPanelNode}
                       {teacherFeedbackNode}
                       {actionFooterNode}
                     </div>
                   ) : (
-                    <div className="max-w-4xl mx-auto space-y-4">
+                    <div className="max-w-4xl mx-auto space-y-4 edition-single">
                       {storyPanelNode}
                       {redoBannerNode}
                       {teacherFeedbackNode}
