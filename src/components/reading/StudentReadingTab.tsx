@@ -963,6 +963,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   const journey = progressBookEnabled && isSubmittedView && !isActiveRedoPending && activeSection
     ? getReadingJourney(orderedSections, activeSection.id) : undefined;
+  // Completion comes from actual submissions and all required sections, not the last page visited.
+  const chapterDone = Boolean(journey?.current.category === 'chapter_check' && activeSection &&
+    (!activeActivities.length || bookActivityProgress?.bySection.get(activeSection.id)?.submitted === activeActivities.length));
+  const journeyBookDone = Boolean(journey && bookActivityProgress && bookActivityProgress.total > 0 &&
+    bookActivityProgress.submitted === bookActivityProgress.total &&
+    orderedSections.filter(section => section.category !== 'vocabulary' || (bookActivityProgress.bySection.get(section.id)?.total ?? 0) > 0)
+      .every(section => {
+        const sub = submissionBySecId.get(section.id);
+        return section.is_unlocked && !retryingSections[section.id] &&
+          (sub?.status === 'submitted' || sub?.status === 'reviewed') &&
+          !isSubmissionRedoPendingForStudent(sub);
+      }));
   const journeyDestination = useRef<string | null>(null);
   const openJourneyNext = (id: string) => {
     if (journey?.next?.id !== id || !journey.next.is_unlocked) return;
@@ -1017,12 +1029,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
 
     const isSingleBook = books.length === 1;
+    const hasBookInProgress = books.some(item =>
+      item.in_progress_sections > 0 || (item.completed_sections > 0 && item.completed_sections < item.total_sections));
 
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="fluency-mascot-heading">
-            <FluencyMascot variant="reading" />
+            <FluencyMascot variant="reading" state={hasBookInProgress ? 'next' : 'shelf'} />
             <div>
               <p className="atelier-kicker mb-1">Thư viện cá nhân</p>
               <h2
@@ -2473,7 +2487,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             return (
               <>
                 {journey && <div data-book-section><ReadingJourney journey={journey}
-                  hasActivities={hasActivities} onNext={openJourneyNext} onContents={openBookProgress} /></div>}
+                  hasActivities={hasActivities} chapterDone={chapterDone} bookDone={journeyBookDone} onNext={openJourneyNext} onContents={openBookProgress} /></div>}
                 {(isWorksheet || !hasStoryPanel) && sectionControlsNode}
                 {!isWorksheet && !hasStoryPanel && <ReadingPaperHeading section={activeSection} />}
                 {!isWorksheet && isSplitLayout && !storyOnly && (
