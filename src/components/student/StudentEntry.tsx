@@ -1,4 +1,3 @@
-import { ScoreSignal } from '../ui/ScoreSignal';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { isLiveSupabaseMode, clearForceDemoMode, isForceDemoEnabled, isSupabaseConfigured } from '../../services/supabaseClient';
@@ -15,6 +14,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { SplitAuthBackdrop } from '../ui/magic';
 import type { StudentHubProps } from './StudentHub';
+import studentWelcomeMascots from './student-welcome-mascots.webp';
 
 const Workspace = lazyWithRetry(() => import('./StudentHub').then(m => ({ default: m.StudentHub })), 'StudentHub');
 
@@ -301,13 +301,20 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
           <SplitAuthBackdrop
             kicker="Fluency Coach"
-            headline="Từng bài, từng bước."
-            description="Khi vào lớp, mục Hôm nay sẽ chỉ cho em việc nên làm trước."
-            highlights={['Bài tập 1-1', 'Flashcard FSRS', 'Vocab Arcade 3D']}
+            headline="Chào em!"
+            description="Sau khi vào lớp, em sẽ thấy bài nên làm trước ở mục Hôm nay."
+            className="atelier-student-welcome"
           >
-            <div className="atelier-signal--entry">
-              <ScoreSignal />
-            </div>
+            <img
+              src={studentWelcomeMascots}
+              alt=""
+              width={864}
+              height={500}
+              decoding="async"
+              draggable={false}
+              className="atelier-student-welcome-art"
+              data-testid="student-welcome-mascots"
+            />
           </SplitAuthBackdrop>
         </div>
 
