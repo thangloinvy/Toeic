@@ -330,6 +330,28 @@
 .atelier-signal--entry { max-width: 25rem; }
 .atelier-signal--entry .atelier-signal svg { max-height: clamp(6rem, 19vw, 13rem); }
 .atelier-signal--entry .atelier-signal-caption { background: rgb(30 41 59 / .88); padding: .25rem .45rem; border-radius: .25rem; }
+.atelier-masthead.atelier-student-welcome {
+  background: radial-gradient(ellipse at 58% 83%, #42638a 0%, #233e61 40%, #0d2143 82%);
+}
+.atelier-student-welcome-art {
+  display: block;
+  width: min(100%, 26rem);
+  height: auto;
+  margin-inline: auto;
+  pointer-events: none;
+  user-select: none;
+}
+@media (max-width: 767px) {
+  .atelier-masthead.atelier-student-welcome {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+    align-items: center;
+    gap: clamp(.35rem, 2vw, .75rem);
+  }
+  .atelier-student-welcome .atelier-display { font-size: 1.28rem; }
+  .atelier-student-welcome .atelier-entry-index { display: none; }
+  .atelier-student-welcome p { font-size: .75rem; }
+}
 .atelier-entry-index {
   display: inline-flex;
   align-items: center;
