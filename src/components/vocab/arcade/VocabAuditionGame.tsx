@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   Flame,
@@ -187,6 +195,19 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const beatCountBadgeRef = useRef<HTMLSpanElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const gameContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // ONE persistent WebGL stage for the whole session: its DOM host is physically moved between
+  // the lobby slot and the playing slot, so dancers are never re-created when the phase changes.
+  const stageHostRef = useRef<HTMLDivElement | null>(null);
+  if (!stageHostRef.current && typeof document !== 'undefined') {
+    const host = document.createElement('div');
+    host.className = 'w-full h-full';
+    host.dataset.auditionStageHost = 'true';
+    stageHostRef.current = host;
+  }
+  const [lobbySlot, setLobbySlot] = useState<HTMLDivElement | null>(null);
+  const [playSlot, setPlaySlot] = useState<HTMLDivElement | null>(null);
+  const [stageReady, setStageReady] = useState(false);
   const nativeFullscreenActiveRef = useRef(false);
   const wrongFlashTimerRef = useRef<number | null>(null);
   const introGoTimerRef = useRef<number | null>(null);
@@ -1225,6 +1246,70 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         })()
       : null;
 
+  useLayoutEffect(() => {
+    const host = stageHostRef.current;
+    if (!host) return;
+    const target = phase === 'setup' ? lobbySlot : phase === 'playing' ? playSlot : null;
+    if (target) {
+      if (host.parentElement !== target) target.appendChild(host);
+      setStageReady(true);
+    } else if (host.parentElement) {
+      host.parentElement.removeChild(host);
+    }
+  }, [phase, lobbySlot, playSlot]);
+
+  // Detach the host on unmount so the stage (and its GPU resources) is disposed cleanly
+  useEffect(() => {
+    const host = stageHostRef.current;
+    return () => {
+      host?.parentElement?.removeChild(host);
+    };
+  }, []);
+
+  const isLobbyStage = phase === 'setup';
+  const lobbyBeatFloat = () =>
+    previewingTrackId && audioEngineRef.current
+      ? audioEngineRef.current.getCurrentBeatFloat()
+      : (performance.now() / 1000) * (stageBpm / 60);
+  const lobbyBeatPulse = () => {
+    const b = lobbyBeatFloat();
+    return Math.max(0, 1 - (b - Math.floor(b)) * 2.2);
+  };
+
+  const stageElement = (
+    <Audition3DStage
+      quality={graphicsQuality}
+      accentHex={track.accentHex}
+      secondaryHex={track.secondaryHex}
+      playerName={studentName}
+      playerAvatarUrl={activePlayerAvatarUrl}
+      playerOutfitTint={activePlayerAvatar.outfitTint ?? null}
+      rivalName={rivalProfile?.name ?? null}
+      rivalAvatarUrl={activeRivalAvatarUrl}
+      rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
+      playerDanceState={isLobbyStage ? lobbyPreviewState : playerDanceState}
+      rivalDanceState={
+        isLobbyStage
+          ? lobbyPreviewState === 'miss'
+            ? 'groove'
+            : lobbyPreviewState
+          : rivalDanceState
+      }
+      isFever={isLobbyStage ? lobbyPreviewState === 'fever' : isFever}
+      combo={isLobbyStage ? (lobbyPreviewState === 'miss' ? 0 : 4) : combo}
+      bpm={stageBpm}
+      paceMode={paceMode}
+      getBeatFloat={isLobbyStage ? lobbyBeatFloat : getBeatFloat}
+      getBeatPulse={isLobbyStage ? lobbyBeatPulse : getBeatPulse}
+      hitBurstNonce={isLobbyStage ? 0 : hitBurstNonce}
+      lastGrade={isLobbyStage ? null : (lastCallout?.grade ?? null)}
+      isFullscreen={!isLobbyStage && isFullscreen}
+      customDanceClips={teacherDanceClipMap}
+      onMixamoStatusChange={setLoadedMixamoSlots}
+      active={phase !== 'summary'}
+    />
+  );
+
   return (
     <div
       ref={gameContainerRef}
@@ -1232,6 +1317,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       className={rootContainerClass}
     >
       {phase === 'summary' ? summaryStatsCard : null}
+
+      {stageReady && stageHostRef.current
+        ? createPortal(stageElement, stageHostRef.current)
+        : null}
 
       {phase === 'playing' && currentCard ? (
         (() => {
@@ -1255,30 +1344,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     : 'relative flex-1 min-h-[250px] w-full p-2'
                 }
               >
-                <Audition3DStage
-                  quality={graphicsQuality}
-                  accentHex={track.accentHex}
-                  secondaryHex={track.secondaryHex}
-                  playerName={studentName}
-                  playerAvatarUrl={activePlayerAvatarUrl}
-                  playerOutfitTint={activePlayerAvatar.outfitTint ?? null}
-                  rivalName={rivalProfile?.name ?? null}
-                  rivalAvatarUrl={activeRivalAvatarUrl}
-                  rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
-                  playerDanceState={playerDanceState}
-                  rivalDanceState={rivalDanceState}
-                  isFever={isFever}
-                  combo={combo}
-                  bpm={stageBpm}
-                  paceMode={paceMode}
-                  getBeatFloat={getBeatFloat}
-                  getBeatPulse={getBeatPulse}
-                  hitBurstNonce={hitBurstNonce}
-                  lastGrade={lastCallout?.grade ?? null}
-                  isFullscreen={isFullscreen}
-                  customDanceClips={teacherDanceClipMap}
-                  onMixamoStatusChange={setLoadedMixamoSlots}
-                />
+                <div ref={setPlaySlot} className="w-full h-full" data-audition-stage-slot="playing" />
 
                 {/* Top Left Floating Scoreboard */}
                 <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
@@ -1809,40 +1875,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               : 'relative h-[280px] sm:h-[330px] w-full p-2'
           }
         >
-          <Audition3DStage
-            quality={graphicsQuality}
-            accentHex={track.accentHex}
-            secondaryHex={track.secondaryHex}
-            playerName={studentName}
-            playerAvatarUrl={activePlayerAvatarUrl}
-            playerOutfitTint={activePlayerAvatar.outfitTint ?? null}
-            rivalName={rivalProfile?.name ?? null}
-            rivalAvatarUrl={activeRivalAvatarUrl}
-            rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
-            playerDanceState={lobbyPreviewState}
-            rivalDanceState={lobbyPreviewState === 'miss' ? 'groove' : lobbyPreviewState}
-            isFever={lobbyPreviewState === 'fever'}
-            combo={lobbyPreviewState === 'miss' ? 0 : 4}
-            bpm={stageBpm}
-            paceMode={paceMode}
-            getBeatFloat={() =>
-              previewingTrackId && audioEngineRef.current
-                ? audioEngineRef.current.getCurrentBeatFloat()
-                : (performance.now() / 1000) * (stageBpm / 60)
-            }
-            getBeatPulse={() => {
-              const b =
-                previewingTrackId && audioEngineRef.current
-                  ? audioEngineRef.current.getCurrentBeatFloat()
-                  : (performance.now() / 1000) * (stageBpm / 60);
-              return Math.max(0, 1 - (b - Math.floor(b)) * 2.2);
-            }}
-            hitBurstNonce={0}
-            lastGrade={null}
-            isFullscreen={false}
-            customDanceClips={teacherDanceClipMap}
-            onMixamoStatusChange={setLoadedMixamoSlots}
-          />
+          <div ref={setLobbySlot} className="w-full h-full" data-audition-stage-slot="lobby" />
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/15 px-2 py-1">
             {(
               [

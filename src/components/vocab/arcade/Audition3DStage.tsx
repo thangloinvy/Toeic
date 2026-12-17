@@ -31,6 +31,10 @@ import {
   loadAuditionDanceClipForVrm,
 } from '../../../utils/mixamoVrmRetarget';
 import {
+  AUDITION_DEFAULT_VRM_SIZE_HINT,
+  fetchAssetBuffer,
+} from '../../../utils/auditionAssetCache';
+import {
   createAuditionHandTrailRig,
   type AuditionHandTrailRig,
 } from '../../../utils/auditionHandTrailVfx';
@@ -58,9 +62,13 @@ interface Audition3DStageProps {
   isFullscreen?: boolean;
   customDanceClips?: Partial<Record<AuditionDanceState, string>>;
   onMixamoStatusChange?: (loadedSlots: AuditionDanceState[]) => void;
+  /** When false the WebGL loop idles (stage kept alive but hidden, e.g. on the summary screen). */
+  active?: boolean;
 }
 
 interface LoadedDancerActor {
+  /** Identity of the inputs this actor was built from (url + outfit tint + quality + clips). */
+  key: string;
   vrm: VRM | null;
   root: THREE.Object3D;
   initialHipsY: number;
@@ -208,6 +216,11 @@ function disposeLoadedActor(
   if (!actor) return;
   actor.mixer?.stopAllAction();
   actor.vrmMixer?.stopAllAction();
+  actor.mixer?.uncacheRoot(actor.root);
+  actor.vrmMixer?.uncacheRoot(actor.root);
+  for (const action of Object.values(actor.actions)) {
+    if (action) actor.vrmMixer?.uncacheClip(action.getClip());
+  }
   actor.handTrails?.dispose(scene);
   if (scene) {
     scene.remove(actor.root);
@@ -220,8 +233,40 @@ function disposeLoadedActor(
   (actor.contactShadowMesh.material as THREE.Material).dispose();
   if (actor.vrm) {
     VRMUtils.deepDispose(actor.vrm.scene);
+  } else {
+    actor.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const mat = mesh.material;
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+      else mat?.dispose();
+    });
   }
 }
+
+const PLAYER_SPOT_SOLO = { x: 0, z: 0.15 } as const;
+const PLAYER_SPOT_DUEL = { x: -0.68, z: 0.18 } as const;
+const RIVAL_SPOT = { x: 0.68, z: -0.14 } as const;
+
+function placeActor(actor: LoadedDancerActor, x: number, z: number): void {
+  actor.root.position.x = x;
+  actor.root.position.z = z;
+  actor.haloMesh.position.x = x;
+  actor.haloMesh.position.z = z;
+  actor.contactShadowMesh.position.x = x;
+  actor.contactShadowMesh.position.z = z;
+}
+
+function attachActorToScene(scene: THREE.Scene, actor: LoadedDancerActor): void {
+  if (actor.root.parent !== scene) scene.add(actor.root);
+  if (actor.haloMesh.parent !== scene) scene.add(actor.haloMesh);
+  if (actor.contactShadowMesh.parent !== scene) scene.add(actor.contactShadowMesh);
+  if (actor.handTrails && actor.handTrails.group.parent !== scene) {
+    scene.add(actor.handTrails.group);
+  }
+}
+
+const yieldToMain = (): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, 0));
 
 async function attachMixamoClipsToVrm(
   vrm: VRM,
@@ -265,6 +310,7 @@ async function attachMixamoClipsToVrm(
 
 async function loadDancerActorIntoScene(params: {
   url: string;
+  actorKey: string;
   xPos: number;
   zPos: number;
   trimColor: string;
@@ -275,9 +321,12 @@ async function loadDancerActorIntoScene(params: {
   enableHandTrails: boolean;
   quality: AuditionGraphicsQuality;
   sparkleTexture: THREE.CanvasTexture | null;
+  /** 0..1 overall progress for THIS dancer (download ~70%, parse ~15%, clips/rig ~15%). */
+  onProgress?: (fraction: number) => void;
 }): Promise<LoadedDancerActor> {
   const {
     url,
+    actorKey,
     xPos,
     zPos,
     trimColor,
@@ -288,10 +337,20 @@ async function loadDancerActorIntoScene(params: {
     enableHandTrails,
     quality,
     sparkleTexture,
+    onProgress,
   } = params;
   const loader = createVrmLoader();
 
-  const gltf = await loader.loadAsync(url);
+  // Bytes come from the shared cache (one network request per file, progress streamed)
+  const buffer = await fetchAssetBuffer(url, {
+    sizeHint: AUDITION_DEFAULT_VRM_SIZE_HINT,
+    onProgress: (p) => onProgress?.(p.fraction * 0.7),
+  });
+  onProgress?.(0.72);
+  await yieldToMain();
+  const gltf = await loader.parseAsync(buffer.slice(0), '');
+  onProgress?.(0.86);
+  await yieldToMain();
   const vrm = (gltf.userData?.vrm as VRM | undefined) ?? null;
 
   const { haloMesh, contactShadowMesh } =
@@ -327,6 +386,7 @@ async function loadDancerActorIntoScene(params: {
     const initialHipsY = hipsNode ? hipsNode.position.y : 0.92;
 
     const { vrmMixer, actions } = await attachMixamoClipsToVrm(vrm, clipUrls);
+    onProgress?.(0.98);
     const handTrails = enableHandTrails
       ? createAuditionHandTrailRig({
           vrm,
@@ -337,7 +397,9 @@ async function loadDancerActorIntoScene(params: {
         })
       : null;
 
+    onProgress?.(1);
     return {
+      key: actorKey,
       vrm,
       root: vrm.scene,
       initialHipsY,
@@ -383,7 +445,9 @@ async function loadDancerActorIntoScene(params: {
       })
     : null;
 
+  onProgress?.(1);
   return {
+    key: actorKey,
     vrm: null,
     root: model,
     initialHipsY: 0,
@@ -556,6 +620,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     isFullscreen = false,
     customDanceClips,
     onMixamoStatusChange,
+    active = true,
   } = props;
 
   const playerTintKey = `${playerOutfitTint?.clothHex ?? ''}|${playerOutfitTint?.hairHex ?? ''}`;
@@ -563,8 +628,13 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [loadingModels, setLoadingModels] = useState(false);
+  const [loadProgress, setLoadProgress] = useState<{
+    player: number | null;
+    rival: number | null;
+  }>({ player: null, rival: null });
+  const [loadingOverlayVisible, setLoadingOverlayVisible] = useState(false);
   const [sceneGeneration, setSceneGeneration] = useState(0);
+  const themeApplyRef = useRef<((accent: string, secondary: string) => void) | null>(null);
 
   const liveRef = useRef({
     playerDanceState,
@@ -575,6 +645,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     paceMode,
     getBeatFloat,
     getBeatPulse,
+    hasRival: Boolean(rivalName),
+    active,
   });
   liveRef.current = {
     playerDanceState,
@@ -585,6 +657,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     paceMode,
     getBeatFloat,
     getBeatPulse,
+    hasRival: Boolean(rivalName),
+    active,
   };
 
   const callbacksRef = useRef({
@@ -658,9 +732,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     scene.environmentIntensity = quality === 'high' ? 0.28 : 0.22;
     roomEnv.dispose();
 
-    const hasRival = Boolean(rivalName);
     const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 60);
-    camera.position.set(0, 1.24, hasRival ? 3.25 : 2.55);
+    camera.position.set(0, 1.24, liveRef.current.hasRival ? 3.25 : 2.55);
 
     // 3-Point Idol Beauty Lighting calibrated for crisp anime faces & clean rim separation
     scene.add(new THREE.HemisphereLight('#f1f5f9', '#1e1b4b', 0.62));
@@ -730,14 +803,12 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     stageRing.position.y = 0.012;
     scene.add(stageRing);
 
-    const outerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.25, 0.02, 10, 64),
-      new THREE.MeshBasicMaterial({
-        color: secondaryHex,
-        transparent: true,
-        opacity: 0.45,
-      })
-    );
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: secondaryHex,
+      transparent: true,
+      opacity: 0.45,
+    });
+    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(3.25, 0.02, 10, 64), outerRingMat);
     outerRing.rotation.x = Math.PI / 2;
     outerRing.position.y = 0.01;
     scene.add(outerRing);
@@ -787,6 +858,42 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     const beamLeft = buildBeam(accentHex, -1.9);
     const beamRight = buildBeam(secondaryHex, 1.9);
     scene.add(beamLeft, beamRight);
+
+    // Live theme recolor: switching songs only tints existing objects (no scene / dancer rebuild)
+    let themeAccent = accentHex;
+    let themeSecondary = secondaryHex;
+    const gridColors = grid.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    themeApplyRef.current = (accent: string, secondary: string) => {
+      if (accent === themeAccent && secondary === themeSecondary) return;
+      if (gridColors) {
+        const prev = new THREE.Color(themeAccent);
+        const next = new THREE.Color(accent);
+        for (let i = 0; i < gridColors.count; i++) {
+          if (
+            Math.abs(gridColors.getX(i) - prev.r) < 1e-4 &&
+            Math.abs(gridColors.getY(i) - prev.g) < 1e-4 &&
+            Math.abs(gridColors.getZ(i) - prev.b) < 1e-4
+          ) {
+            gridColors.setXYZ(i, next.r, next.g, next.b);
+          }
+        }
+        gridColors.needsUpdate = true;
+      }
+      rimLeft.color.set(accent);
+      rimRight.color.set(secondary);
+      stageRingMat.color.set(accent);
+      outerRingMat.color.set(secondary);
+      eqBars.forEach((bar, i) => {
+        const c = i % 2 === 0 ? accent : secondary;
+        const mat = bar.material as THREE.MeshStandardMaterial;
+        mat.color.set(c);
+        mat.emissive.set(c);
+      });
+      (beamLeft.material as THREE.MeshBasicMaterial).color.set(accent);
+      (beamRight.material as THREE.MeshBasicMaterial).color.set(secondary);
+      themeAccent = accent;
+      themeSecondary = secondary;
+    };
 
     // Soft Glowing Star Sparkle Particles
     const sparkleTexture = createSoftSparkleTexture();
@@ -866,9 +973,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     let rafId = 0;
     let lastMs = performance.now();
     let elapsedTotal = 0;
-    const camTargetPos = new THREE.Vector3(0, 1.24, hasRival ? 3.25 : 2.55);
+    const camTargetPos = new THREE.Vector3(0, 1.24, liveRef.current.hasRival ? 3.25 : 2.55);
 
     const renderFrame = (nowMs: number) => {
+      if (!liveRef.current.active) {
+        // Stage kept alive but hidden (summary screen): idle without touching the GPU
+        lastMs = nowMs;
+        rafId = window.requestAnimationFrame(renderFrame);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
       lastMs = nowMs;
       elapsedTotal += dt;
@@ -1009,14 +1122,14 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
 
       // Cinematic Audition Hero Framing Camera (tighter hero framing with subtle 3/4 sweep)
       const camPhase = Math.floor(Math.max(0, beat) / 8) % 3;
-      const baseZ = hasRival ? 3.25 : 2.55;
+      const baseZ = liveRef.current.hasRival ? 3.25 : 2.55;
       const feverZoom =
         snap.isFever || snap.playerDanceState === 'perfect'
           ? -0.28
-          : camPhase === 2 && !hasRival
+          : camPhase === 2 && !liveRef.current.hasRival
             ? -0.16
             : 0;
-      const sweepAmplitude = hasRival ? 0.34 : 0.5;
+      const sweepAmplitude = liveRef.current.hasRival ? 0.34 : 0.5;
       camTargetPos.set(
         Math.sin(beat * 0.22) * sweepAmplitude,
         1.22 + Math.cos(beat * 0.16) * 0.07,
@@ -1038,6 +1151,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     return () => {
       window.cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      themeApplyRef.current = null;
       disposeLoadedActor(scene, stageRef.current.playerActor);
       disposeLoadedActor(scene, stageRef.current.rivalActor);
       stageRef.current = {
@@ -1064,101 +1178,202 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         else if (mat) mat.dispose();
       });
       renderer.dispose();
+      // Release the GPU context immediately (browsers cap live WebGL contexts at ~16)
+      renderer.forceContextLoss();
       container.innerHTML = '';
     };
-  }, [quality, accentHex, secondaryHex, rivalName]);
+    // Accent / secondary colors are applied live by themeApplyRef; rival presence by liveRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quality]);
 
-  // 2. Load VRM idols + optional Mixamo .fbx dance clips
+  // 2. Load VRM idols + dance clips PER DANCER (player / rival load independently, are cached,
+  //    and are only reloaded when their own model / outfit / quality / clips change)
+  const clipsKey = JSON.stringify(customDanceClips ?? {});
+  const hasRivalActor = Boolean(rivalName && rivalAvatarUrl);
+
+  const setRoleProgress = React.useCallback((role: 'player' | 'rival', percent: number | null) => {
+    setLoadProgress((prev) => (prev[role] === percent ? prev : { ...prev, [role]: percent }));
+  }, []);
+
+  // 2a. Player dancer
   useEffect(() => {
-    if (quality === 'lite_2d') return;
+    if (quality === 'lite_2d' || sceneGeneration === 0) {
+      setRoleProgress('player', null);
+      return;
+    }
     const scene = stageRef.current.scene;
     if (!scene) return;
 
+    const key = `${playerAvatarUrl}|${playerTintKey}|${quality}|${clipsKey}`;
+    const existing = stageRef.current.playerActor;
+    if (existing && existing.key === key) {
+      attachActorToScene(scene, existing);
+      setRoleProgress('player', null);
+      return;
+    }
+
     let cancelled = false;
-    setLoadingModels(true);
+    setRoleProgress('player', 0);
 
-    const hasRival = Boolean(rivalName && rivalAvatarUrl);
-    const playerX = hasRival ? -0.68 : 0;
-    const playerZ = hasRival ? 0.18 : 0.15;
-
-    void fetchAuditionAnimationManifest()
-      .then((manifestClips) => {
-        const mergedClips: Partial<Record<AuditionDanceState, string>> = {
-          ...manifestClips,
-          ...(customDanceClips ?? {}),
-        };
-        return Promise.all([
-          loadDancerActorIntoScene({
-            url: playerAvatarUrl,
-            xPos: playerX,
-            zPos: playerZ,
-            trimColor: '#fde047',
-            castShadow: quality === 'high',
-            shadowTexture: stageRef.current.shadowTexture,
-            clipUrls: mergedClips,
-            outfitTint: playerOutfitTint,
-            enableHandTrails: true,
-            quality,
-            sparkleTexture: stageRef.current.sparkleTexture,
-          }),
-          hasRival && rivalAvatarUrl
-            ? loadDancerActorIntoScene({
-                url: rivalAvatarUrl,
-                xPos: 0.68,
-                zPos: -0.14,
-                trimColor: '#38bdf8',
-                castShadow: quality === 'high',
-                shadowTexture: stageRef.current.shadowTexture,
-                clipUrls: mergedClips,
-                outfitTint: rivalOutfitTint,
-                enableHandTrails: false,
-                quality,
-                sparkleTexture: null,
-              }).catch(() => null)
-            : Promise.resolve(null),
-        ]);
-      })
-      .then(([nextPlayer, nextRival]) => {
-        if (cancelled) {
-          disposeLoadedActor(null, nextPlayer);
-          disposeLoadedActor(null, nextRival);
-          return;
-        }
-        disposeLoadedActor(scene, stageRef.current.playerActor);
-        disposeLoadedActor(scene, stageRef.current.rivalActor);
-
-        scene.add(nextPlayer.root, nextPlayer.haloMesh, nextPlayer.contactShadowMesh);
-        if (nextPlayer.handTrails) {
-          scene.add(nextPlayer.handTrails.group);
-        }
-        if (nextRival) {
-          scene.add(nextRival.root, nextRival.haloMesh, nextRival.contactShadowMesh);
-        }
-        stageRef.current.playerActor = nextPlayer;
-        stageRef.current.rivalActor = nextRival;
-        setLoadingModels(false);
-
-        const loadedSlots = Object.keys(nextPlayer.actions) as AuditionDanceState[];
-        callbacksRef.current.onMixamoStatusChange?.(loadedSlots);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setLoadingModels(false);
+    void (async () => {
+      const manifestClips = await fetchAuditionAnimationManifest();
+      const mergedClips: Partial<Record<AuditionDanceState, string>> = {
+        ...manifestClips,
+        ...(customDanceClips ?? {}),
+      };
+      const spot = liveRef.current.hasRival ? PLAYER_SPOT_DUEL : PLAYER_SPOT_SOLO;
+      const actor = await loadDancerActorIntoScene({
+        url: playerAvatarUrl,
+        actorKey: key,
+        xPos: spot.x,
+        zPos: spot.z,
+        trimColor: '#fde047',
+        castShadow: quality === 'high',
+        shadowTexture: stageRef.current.shadowTexture,
+        clipUrls: mergedClips,
+        outfitTint: playerOutfitTint,
+        enableHandTrails: true,
+        quality,
+        sparkleTexture: stageRef.current.sparkleTexture,
+        onProgress: (fraction) => {
+          if (!cancelled) setRoleProgress('player', Math.round(fraction * 100));
+        },
       });
+      if (cancelled || stageRef.current.scene !== scene) {
+        disposeLoadedActor(null, actor);
+        return;
+      }
+      disposeLoadedActor(scene, stageRef.current.playerActor);
+      attachActorToScene(scene, actor);
+      stageRef.current.playerActor = actor;
+      setRoleProgress('player', null);
+      callbacksRef.current.onMixamoStatusChange?.(
+        Object.keys(actor.actions) as AuditionDanceState[]
+      );
+    })().catch(() => {
+      if (!cancelled) setRoleProgress('player', null);
+    });
 
     return () => {
       cancelled = true;
     };
+    // customDanceClips is represented by clipsKey; tint objects by their *TintKey strings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quality, playerAvatarUrl, playerTintKey, clipsKey, sceneGeneration, setRoleProgress]);
+
+  // 2b. Rival dancer (optional)
+  useEffect(() => {
+    if (quality === 'lite_2d' || sceneGeneration === 0) {
+      setRoleProgress('rival', null);
+      return;
+    }
+    const scene = stageRef.current.scene;
+    if (!scene) return;
+
+    if (!hasRivalActor || !rivalAvatarUrl) {
+      if (stageRef.current.rivalActor) {
+        disposeLoadedActor(scene, stageRef.current.rivalActor);
+        stageRef.current.rivalActor = null;
+      }
+      setRoleProgress('rival', null);
+      return;
+    }
+
+    const key = `${rivalAvatarUrl}|${rivalTintKey}|${quality}|${clipsKey}`;
+    const existing = stageRef.current.rivalActor;
+    if (existing && existing.key === key) {
+      attachActorToScene(scene, existing);
+      setRoleProgress('rival', null);
+      return;
+    }
+
+    let cancelled = false;
+    setRoleProgress('rival', 0);
+
+    void (async () => {
+      const manifestClips = await fetchAuditionAnimationManifest();
+      const mergedClips: Partial<Record<AuditionDanceState, string>> = {
+        ...manifestClips,
+        ...(customDanceClips ?? {}),
+      };
+      const actor = await loadDancerActorIntoScene({
+        url: rivalAvatarUrl,
+        actorKey: key,
+        xPos: RIVAL_SPOT.x,
+        zPos: RIVAL_SPOT.z,
+        trimColor: '#38bdf8',
+        castShadow: quality === 'high',
+        shadowTexture: stageRef.current.shadowTexture,
+        clipUrls: mergedClips,
+        outfitTint: rivalOutfitTint,
+        enableHandTrails: false,
+        quality,
+        sparkleTexture: null,
+        onProgress: (fraction) => {
+          if (!cancelled) setRoleProgress('rival', Math.round(fraction * 100));
+        },
+      });
+      if (cancelled || stageRef.current.scene !== scene) {
+        disposeLoadedActor(null, actor);
+        return;
+      }
+      disposeLoadedActor(scene, stageRef.current.rivalActor);
+      attachActorToScene(scene, actor);
+      stageRef.current.rivalActor = actor;
+      setRoleProgress('rival', null);
+    })().catch(() => {
+      if (!cancelled) setRoleProgress('rival', null);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     quality,
-    playerAvatarUrl,
-    playerTintKey,
-    rivalName,
+    hasRivalActor,
     rivalAvatarUrl,
     rivalTintKey,
-    customDanceClips,
+    clipsKey,
     sceneGeneration,
+    setRoleProgress,
   ]);
+
+  // 2c. Re-spot the player when a rival joins / leaves (no reload needed)
+  useEffect(() => {
+    const player = stageRef.current.playerActor;
+    if (!player) return;
+    const spot = hasRivalActor ? PLAYER_SPOT_DUEL : PLAYER_SPOT_SOLO;
+    placeActor(player, spot.x, spot.z);
+  }, [hasRivalActor, sceneGeneration, loadProgress.player]);
+
+  // 2d. Live theme colors (song change must NOT rebuild the whole WebGL scene or reload dancers)
+  useEffect(() => {
+    themeApplyRef.current?.(accentHex, secondaryHex);
+  }, [accentHex, secondaryHex, sceneGeneration]);
+
+  const activeProgressValues = [loadProgress.player, loadProgress.rival].filter(
+    (v): v is number => v !== null
+  );
+  const isLoadingModels = activeProgressValues.length > 0;
+  const overallPercent = isLoadingModels
+    ? Math.min(
+        99,
+        Math.round(
+          activeProgressValues.reduce((sum, v) => sum + v, 0) / activeProgressValues.length
+        )
+      )
+    : 100;
+
+  // Only reveal the loading card if loading is not instant (cached models stay flicker-free)
+  useEffect(() => {
+    if (!isLoadingModels) {
+      setLoadingOverlayVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoadingOverlayVisible(true), 160);
+    return () => window.clearTimeout(timer);
+  }, [isLoadingModels]);
 
   if (quality === 'lite_2d' || webglFailed) {
     return <LiteNeonStage2D {...props} />;
@@ -1175,11 +1390,36 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         className="w-full h-full"
         aria-label="Sân khấu Audition 3D"
       />
-      {loadingModels ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#090d24]/60 backdrop-blur-xs">
-          <div className="inline-flex items-center gap-2 rounded-full bg-slate-950/90 border border-cyan-400/40 px-4 py-2 text-xs font-bold text-cyan-200 shadow-lg">
-            <span className="w-3.5 h-3.5 rounded-full border-2 border-cyan-300 border-t-transparent animate-spin" />
-            <span>Đang gọi vũ công Anime 3D lên sân khấu...</span>
+      {loadingOverlayVisible && isLoadingModels ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#090d24]/55 backdrop-blur-xs">
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={overallPercent}
+            aria-label="Tiến độ tải nhân vật 3D"
+            className="w-[min(86%,300px)] rounded-2xl bg-slate-950/90 border border-cyan-400/40 px-4 py-3 shadow-lg space-y-2"
+          >
+            <div className="flex items-center justify-between gap-3 text-xs font-bold text-cyan-200">
+              <span className="inline-flex items-center gap-2">
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-cyan-300 border-t-transparent animate-spin" />
+                Đang gọi vũ công 3D lên sân khấu...
+              </span>
+              <span className="tabular-nums text-cyan-100">{overallPercent}%</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-cyan-300 via-sky-400 to-fuchsia-400 transition-[width] duration-200"
+                style={{ width: `${overallPercent}%` }}
+              />
+            </div>
+            <div className="text-[10px] font-semibold text-slate-400">
+              {overallPercent < 72
+                ? 'Đang tải mô hình nhân vật (lần sau sẽ mở ngay từ bộ nhớ đệm)'
+                : overallPercent < 90
+                  ? 'Đang dựng nhân vật & bộ xương...'
+                  : 'Đang nạp điệu nhảy...'}
+            </div>
           </div>
         </div>
       ) : null}

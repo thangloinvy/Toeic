@@ -1,5 +1,6 @@
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
+import { preloadAuditionAssets } from '../../../utils/auditionAssetPreload';
 import {
   ArrowLeft,
   Award,
@@ -127,6 +128,11 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   onNotify,
 }) => {
   const [activeGame, setActiveGame] = useState<VocabGameType | null>(null);
+
+  // Warm the Audition 3D chunk + character/animation files in the background while the student browses games.
+  useEffect(() => {
+    preloadAuditionAssets({ mode: 'idle' });
+  }, []);
   const [sourceMode, setSourceMode] = useState<VocabGameSourceMode>('due_or_weak');
   const [soundEnabled, setSoundEnabled] = useState(true);
 
@@ -363,6 +369,13 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
                   interactive
                   tone={meta.spotTone}
                   className="p-5 flex flex-col"
+                  {...(gameKey === 'audition'
+                    ? {
+                        onPointerEnter: () => preloadAuditionAssets({ mode: 'eager' }),
+                        onFocusCapture: () => preloadAuditionAssets({ mode: 'eager' }),
+                        onTouchStart: () => preloadAuditionAssets({ mode: 'eager' }),
+                      }
+                    : {})}
                 >
                   <div className="flex flex-col justify-between gap-4 h-full">
                     <div className="space-y-3">

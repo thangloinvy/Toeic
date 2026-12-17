@@ -8,6 +8,7 @@ import {
 } from '@pixiv/three-vrm-animation';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { fetchAssetBuffer } from './auditionAssetCache';
 import type { AuditionDanceState } from './vocabAuditionEngine';
 
 /**
@@ -302,8 +303,68 @@ function ensureLookAtQuaternionProxy(vrm: VRM): void {
   vrm.scene.add(proxy);
 }
 
+type ParsedClipSource =
+  | { kind: 'vrma'; animation: VRMAnimation }
+  | { kind: 'fbx'; asset: THREE.Group };
+
 /**
- * Fetches & parses either an official .vrma VRM Animation (glTF binary) OR a Mixamo .fbx clip,
+ * Parsed (VRMA / FBX) animation sources are VRM-independent, so each URL is downloaded + parsed once
+ * and then retargeted cheaply onto every dancer (player, rival, re-loads after outfit/quality changes).
+ */
+const clipSourceCache = new Map<string, Promise<ParsedClipSource | null>>();
+
+async function parseClipSource(url: string): Promise<ParsedClipSource | null> {
+  const buffer = await fetchAssetBuffer(url, { sizeHint: 120 * 1024 });
+  if (buffer.byteLength < 64) return null;
+
+  // Guard against HTML error pages served with 200 status
+  const headText = new TextDecoder('utf-8', { fatal: false })
+    .decode(buffer.slice(0, 64))
+    .trimStart();
+  if (headText.startsWith('<!') || headText.toLowerCase().startsWith('<html')) {
+    return null;
+  }
+
+  if (isGlbMagicHeader(buffer)) {
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.register((parser) => new VRMAnimationLoaderPlugin(parser));
+    const gltf = await gltfLoader.parseAsync(buffer.slice(0), url);
+    const vrmAnimations = gltf.userData?.vrmAnimations as VRMAnimation[] | undefined;
+    const animation = vrmAnimations?.[0];
+    return animation ? { kind: 'vrma', animation } : null;
+  }
+
+  const fbxLoader = new FBXLoader();
+  const asset = fbxLoader.parse(buffer.slice(0), url);
+  return { kind: 'fbx', asset };
+}
+
+export function loadAuditionClipSource(url: string): Promise<ParsedClipSource | null> {
+  let pending = clipSourceCache.get(url);
+  if (!pending) {
+    pending = parseClipSource(url).catch(() => null);
+    clipSourceCache.set(url, pending);
+    void pending.then((result) => {
+      if (!result && clipSourceCache.get(url) === pending) {
+        clipSourceCache.delete(url);
+      }
+    });
+  }
+  return pending;
+}
+
+/** Downloads + parses a clip ahead of time (no VRM needed) so the first dance is instant. */
+export async function warmAuditionClip(url: string): Promise<void> {
+  await loadAuditionClipSource(url);
+}
+
+export function clearAuditionClipCache(): void {
+  clipSourceCache.clear();
+  manifestCache.clear();
+}
+
+/**
+ * Loads an official .vrma VRM Animation (glTF binary) OR a Mixamo .fbx clip (cached + parsed once),
  * retargets it onto the target VRM humanoid rig, and stabilizes horizontal root drift.
  */
 export async function loadAuditionDanceClipForVrm(
@@ -312,39 +373,19 @@ export async function loadAuditionDanceClipForVrm(
   clipName: string
 ): Promise<THREE.AnimationClip | null> {
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const contentType = res.headers.get('content-type') ?? '';
-    if (contentType.includes('text/html')) return null;
+    const source = await loadAuditionClipSource(url);
+    if (!source) return null;
 
-    const buffer = await res.arrayBuffer();
-    if (buffer.byteLength < 64) return null;
-
-    // Guard against HTML error pages served with 200 status
-    const headText = new TextDecoder('utf-8', { fatal: false }).decode(buffer.slice(0, 64)).trimStart();
-    if (headText.startsWith('<!') || headText.toLowerCase().startsWith('<html')) {
-      return null;
-    }
-
-    if (isGlbMagicHeader(buffer)) {
+    if (source.kind === 'vrma') {
       ensureLookAtQuaternionProxy(vrm);
-      const gltfLoader = new GLTFLoader();
-      gltfLoader.register((parser) => new VRMAnimationLoaderPlugin(parser));
-      const gltf = await gltfLoader.parseAsync(buffer, url);
-      const vrmAnimations = gltf.userData?.vrmAnimations as VRMAnimation[] | undefined;
-      const vrmAnimation = vrmAnimations?.[0];
-      if (!vrmAnimation) return null;
-
-      const vrmaClip = createVRMAnimationClip(vrmAnimation, vrm);
+      const vrmaClip = createVRMAnimationClip(source.animation, vrm);
       vrmaClip.name = clipName;
       const hipsNodeName =
         vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Hips)?.name ?? '';
       return stabilizeDanceClipRootMotion(vrmaClip, hipsNodeName);
     }
 
-    const fbxLoader = new FBXLoader();
-    const asset = fbxLoader.parse(buffer, url);
-    return retargetMixamoClipToVrm(asset, vrm, clipName);
+    return retargetMixamoClipToVrm(source.asset, vrm, clipName);
   } catch {
     return null;
   }
@@ -370,11 +411,35 @@ const VALID_DANCE_SLOTS: ReadonlySet<AuditionDanceState> = new Set([
   'miss',
 ]);
 
+const MANIFEST_TTL_MS = 5 * 60 * 1000;
+const manifestCache = new Map<
+  string,
+  { ts: number; promise: Promise<Partial<Record<AuditionDanceState, string>>> }
+>();
+
 /**
  * Reads `/models/audition/animations/manifest.json` cleanly (returns empty map if no clips are configured).
+ * Memoized for a few minutes so lobby -> game -> rematch never re-fetches it.
  */
-export async function fetchAuditionAnimationManifest(
+export function fetchAuditionAnimationManifest(
   manifestUrl = '/models/audition/animations/manifest.json'
+): Promise<Partial<Record<AuditionDanceState, string>>> {
+  const cached = manifestCache.get(manifestUrl);
+  if (cached && Date.now() - cached.ts < MANIFEST_TTL_MS) {
+    return cached.promise;
+  }
+  const promise = readAuditionAnimationManifest(manifestUrl);
+  manifestCache.set(manifestUrl, { ts: Date.now(), promise });
+  void promise.then((result) => {
+    if (Object.keys(result).length === 0 && manifestCache.get(manifestUrl)?.promise === promise) {
+      manifestCache.delete(manifestUrl);
+    }
+  });
+  return promise;
+}
+
+async function readAuditionAnimationManifest(
+  manifestUrl: string
 ): Promise<Partial<Record<AuditionDanceState, string>>> {
   try {
     const res = await fetch(manifestUrl, { cache: 'no-cache' });
