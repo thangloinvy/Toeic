@@ -3033,7 +3033,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </div>
                 <div className="fluency-mascot-heading">
                   <FluencyMascot variant="welcome" />
-                  <h1>Hôm nay học gì?</h1>
+                  <div>
+                    <h1>Hôm nay học gì?</h1>
+                    <p className="fluency-mascot-hint">Em có thể bắt đầu từ mục Việc tiếp theo bên dưới.</p>
+                  </div>
                 </div>
                 {videoWorksheetError === hubData.student.id && (
                   <button className="today-text-action" type="button" onClick={handleRefreshHub}>
