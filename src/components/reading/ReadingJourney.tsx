@@ -1,3 +1,4 @@
+import { FluencyMascot } from './FluencyMascot';
 import { useId } from 'react';
 import { ArrowRight, BookOpen, Check, Lock } from 'lucide-react';
 import type { getReadingJourney } from './readingJourney';
@@ -22,6 +23,7 @@ export function ReadingJourney({ journey, hasActivities, onNext, onContents }: {
       <li className="reading-journey-done">
         <span className="reading-journey-marker" aria-hidden><Check size={15} /></span>
         <div><strong>{current.title}</strong><small>{hasActivities ? 'Đã nộp' : 'Đã đánh dấu đọc'}</small></div>
+        <FluencyMascot variant="milestone" />
       </li>
       {next ? <li className="reading-journey-next">
         <span className="reading-journey-marker" aria-hidden>{next.is_unlocked ? <ArrowRight size={15} /> : <Lock size={14} />}</span>

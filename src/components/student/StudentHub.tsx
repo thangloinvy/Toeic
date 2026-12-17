@@ -1,3 +1,4 @@
+import { FluencyMascot } from '../reading/FluencyMascot';
 import {
   EXAM_DRAFT_TTL_MS,
   FALLBACK_LS_DRAFT_PREFIX,
@@ -3030,7 +3031,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <span>{formatVietnameseWeekdayDate(new Date())}</span>
                   <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
                 </div>
-                <h1>Hôm nay học gì?</h1>
+                <div className="fluency-mascot-heading">
+                  <FluencyMascot variant="welcome" />
+                  <h1>Hôm nay học gì?</h1>
+                </div>
                 {videoWorksheetError === hubData.student.id && (
                   <button className="today-text-action" type="button" onClick={handleRefreshHub}>
                     Chưa tải được bài video · Thử lại
