@@ -1,4 +1,4 @@
-.fluency-mascot { position:relative;display:inline-block;flex:none;width:clamp(2.55rem,7vw,3.8rem);aspect-ratio:4/5;overflow:hidden;border-radius:.8rem;background:#f8e7d1;vertical-align:middle;pointer-events:none }
+.fluency-mascot { position:relative;display:inline-block;flex:none;width:clamp(2.55rem,7vw,3.8rem);aspect-ratio:4/5;overflow:hidden;border-radius:.8rem;background:transparent;vertical-align:middle;pointer-events:none }
 .fluency-mascot img { position:absolute;top:-13%;left:0;width:300%;height:160%;max-width:none;object-fit:fill }
 .fluency-mascot--welcome img { left:-100% }
 .fluency-mascot--milestone img { left:-200% }
