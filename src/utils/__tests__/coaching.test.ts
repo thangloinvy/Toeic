@@ -138,5 +138,16 @@ async function checkPersistenceAndPages() {
   equal(await load(),1);
   cache.invalidate(['answers']);
   equal(await load(),2);
+
+  let secReads = 0;
+  const loadSecInbox = () => cache.read('reading_sections:inbox', async () => ++secReads);
+  equal(await loadSecInbox(), 1);
+  equal(await loadSecInbox(), 1);
+  cache.invalidate(['reading_sections']);
+  equal(await loadSecInbox(), 2);
+
+  cache.invalidate();
+  equal(await load(), 3);
+  equal(await loadSecInbox(), 3);
 }
 void checkPersistenceAndPages().then(() => console.log('Coaching, weekly totals, persistence and pagination passed.'));

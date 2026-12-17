@@ -100,3 +100,62 @@ export function selectTrackedReadingStudents<
     legacySubmittedOnlyIds: new Set(legacyStudents.map((s) => s.id)),
   };
 }
+
+/**
+ * Normalizes a book's `assigned_student_ids`: trims non-empty strings,
+ * removes duplicates while preserving order, and optionally filters out
+ * orphaned/deleted student IDs not present in `validStudentIds`.
+ */
+export function sanitizeAssignedStudentIds(
+  ids: readonly string[] | null | undefined,
+  validStudentIds?: ReadonlySet<string>
+): string[] {
+  if (!ids || ids.length === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of ids) {
+    if (typeof raw !== 'string') continue;
+    const clean = raw.trim();
+    if (!clean || seen.has(clean)) continue;
+    if (validStudentIds && !validStudentIds.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+/**
+ * Returns the next assigned student list after toggling `studentId`.
+ */
+export function toggleAssignedStudentId(
+  currentIds: readonly string[] | null | undefined,
+  studentId: string,
+  validStudentIds?: ReadonlySet<string>
+): string[] {
+  const sanitized = sanitizeAssignedStudentIds(currentIds, validStudentIds);
+  const cleanTarget = studentId.trim();
+  if (!cleanTarget) return sanitized;
+  if (sanitized.includes(cleanTarget)) {
+    return sanitized.filter((id) => id !== cleanTarget);
+  }
+  if (validStudentIds && !validStudentIds.has(cleanTarget)) {
+    return sanitized;
+  }
+  return [...sanitized, cleanTarget];
+}
+
+/**
+ * Order-insensitive comparison of two assigned-student lists.
+ */
+export function sameAssignedStudentIds(
+  a: readonly string[] | null | undefined,
+  b: readonly string[] | null | undefined
+): boolean {
+  const setA = new Set(sanitizeAssignedStudentIds(a));
+  const setB = new Set(sanitizeAssignedStudentIds(b));
+  if (setA.size !== setB.size) return false;
+  for (const id of setA) {
+    if (!setB.has(id)) return false;
+  }
+  return true;
+}

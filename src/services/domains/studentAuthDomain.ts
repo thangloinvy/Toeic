@@ -219,44 +219,46 @@ export const studentAuthDomain = {
     ] = await Promise.all([
       cache.read('students', () => readAllPages(sb.from('students').select('*', { count: 'exact' }).order('created_at', { ascending: true }).order('id'))),
       cache.read('score_checkpoints', () => readAllPages(sb.from('score_checkpoints').select('*', { count: 'exact' }).order('recorded_at', { ascending: true }).order('id'))),
-      cache.read('student_score_checkpoints', () => inboxOnly
+      inboxOnly
         ? Promise.resolve({ data: [], error: null, count: 0 })
-        : readAllPages(sb.from('student_score_checkpoints').select('*', { count: 'exact' }).order('recorded_at', { ascending: false }).order('id'))),
-      cache.read('assignment_folders', () => inboxOnly
+        : cache.read('student_score_checkpoints', () => readAllPages(sb.from('student_score_checkpoints').select('*', { count: 'exact' }).order('recorded_at', { ascending: false }).order('id'))),
+      inboxOnly
         ? Promise.resolve({ data: [], error: null, count: 0 })
-        : readAllPages(sb.from('assignment_folders').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
+        : cache.read('assignment_folders', () => readAllPages(sb.from('assignment_folders').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
       cache.read('assignments', () => readAllPages(sb.from('assignments').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
       cache.read('questions', () => readAllPages(sb.from('questions').select('*', { count: 'exact' }).order('order_index', { ascending: true }).order('id'))),
-      cache.read('submissions', () => inboxOnly
+      inboxOnly
         ? Promise.resolve({ data: [], error: null, count: 0 })
-        : readAllPages(sb.from('submissions').select('*', { count: 'exact' }).order('submitted_at', { ascending: false }).order('id'))),
-      cache.read('submission_answers', () => inboxOnly
+        : cache.read('submissions', () => readAllPages(sb.from('submissions').select('*', { count: 'exact' }).order('submitted_at', { ascending: false }).order('id'))),
+      inboxOnly
         ? Promise.resolve({ data: [], error: null, count: 0 })
-        : readAllPages(sb.from('submission_answers').select('*', { count: 'exact' }).order('id'))),
+        : cache.read('submission_answers', () => readAllPages(sb.from('submission_answers').select('*', { count: 'exact' }).order('id'))),
       cache.read('error_bank', () => readAllPages(sb.from('error_bank').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
-      cache.read('student_tag_attempts', () => inboxOnly
+      inboxOnly
         ? Promise.resolve({ data: [], error: null, count: 0 })
-        : readAllPages(sb.from('student_tag_attempts').select('*', { count: 'exact' }).order('attempted_at', { ascending: false }).order('id'))),
-      cache.read('student_tag_mastery', () => inboxOnly
+        : cache.read('student_tag_attempts', () => readAllPages(sb.from('student_tag_attempts').select('*', { count: 'exact' }).order('attempted_at', { ascending: false }).order('id'))),
+      inboxOnly
         ? Promise.resolve({ data: [], error: null, count: 0 })
-        : readAllPages(sb.from('student_tag_mastery').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+        : cache.read('student_tag_mastery', () => readAllPages(sb.from('student_tag_mastery').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
       cache.read('vocab_cards', () => readAllPages(sb.from('vocab_cards').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
       cache.read('vocab_library', () => readAllPages(sb.from('vocab_library').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
-      cache.read('vocab_game_sessions', async () => inboxOnly ? { data: [], error: null } :
-        await sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100)),
+      inboxOnly
+        ? Promise.resolve({ data: [], error: null })
+        : cache.read('vocab_game_sessions', async () =>
+            await sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100)),
       cache.read('reading_books', () => readAllPages(sb.from('reading_books').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
-      cache.read('reading_sections', () => inboxOnly
-        ? readAllPages(sb.from('reading_sections')
+      inboxOnly
+        ? cache.read('reading_sections:inbox', () => readAllPages(sb.from('reading_sections')
             .select('id,book_id,category,title,sort_order,is_unlocked,word_count', { count: 'exact' })
-            .order('sort_order').order('id'))
-        : readAllPages(sb.from('reading_sections').select('*', { count: 'exact' }).order('sort_order').order('id'))),
-      cache.read('reading_activities', () => inboxOnly
-        ? readAllPages(sb.from('reading_activities').select('id,section_id,sort_order,title,activity_type,grading_mode', { count: 'exact' })
-            .order('sort_order').order('id'))
-        : readAllPages(sb.from('reading_activities').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
-      cache.read('reading_submissions', () => inboxOnly
+            .order('sort_order').order('id')))
+        : cache.read('reading_sections', () => readAllPages(sb.from('reading_sections').select('*', { count: 'exact' }).order('sort_order').order('id'))),
+      inboxOnly
+        ? cache.read('reading_activities:inbox', () => readAllPages(sb.from('reading_activities').select('id,section_id,sort_order,title,activity_type,grading_mode', { count: 'exact' })
+            .order('sort_order').order('id')))
+        : cache.read('reading_activities', () => readAllPages(sb.from('reading_activities').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
+      inboxOnly
         ? Promise.resolve({ data: [], error: null, count: 0 })
-        : readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+        : cache.read('reading_submissions', () => readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
       cache.read('classes', () => classTrackService.fetchClassesAndMembers()),
     ]);
 

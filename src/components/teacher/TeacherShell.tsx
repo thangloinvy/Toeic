@@ -279,9 +279,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const onMissingQueue = useCallback(() => setLegacyQueue(true), []);
   const serverQueue = dataService.isLiveSupabase() && !legacyQueue;
   const inboxOnly = activeTab === 'submissions' && serverQueue;
+  const inboxOnlyRef = useRef(inboxOnly);
+  inboxOnlyRef.current = inboxOnly;
   // Keep a single persistent WorkspaceCache per teacher so switching tabs NEVER discards already-loaded tables
   const cache = useMemo(() => new WorkspaceCache(), [teacher.id]);
-  const fullWorkspaceLoadedRef = useRef(false);
+  const fullWorkspaceCacheRef = useRef<WorkspaceCache | null>(null);
   const [loadedCache, setLoadedCache] = useState<WorkspaceCache | null>(null);
   const workspaceRequest = useRef(0);
   // Local mutations make the cached server snapshot stale.
@@ -289,20 +291,22 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     cache.invalidate();
     applySnapshot(update);
   }, [cache]);
-  const loadWorkspace = useCallback(async (tables?: readonly string[]) => {
+  const runWorkspaceLoad = useCallback(async (invalidateTables?: readonly string[] | 'all') => {
     const request = ++workspaceRequest.current;
-    if (tables !== undefined) {
-      cache.invalidate(tables);
+    if (invalidateTables === 'all') {
+      cache.invalidate();
+    } else if (Array.isArray(invalidateTables)) {
+      cache.invalidate(invalidateTables);
     }
-    const effectiveInboxOnly = inboxOnly && !fullWorkspaceLoadedRef.current;
+    const effectiveInboxOnly = inboxOnlyRef.current && fullWorkspaceCacheRef.current !== cache;
     try {
       setLoadError('');
       const snap = await dataService.fetchWorkspace(cache, effectiveInboxOnly);
       if (request !== workspaceRequest.current) return;
-      if (!effectiveInboxOnly) fullWorkspaceLoadedRef.current = true;
+      if (!effectiveInboxOnly) fullWorkspaceCacheRef.current = cache;
       setLoadedCache(cache);
       applySnapshot(snap);
-      if (tables) return;
+      if (Array.isArray(invalidateTables)) return;
       void issueReportService
         .getOpenCount()
         .then(setOpenIssuesCount)
@@ -313,7 +317,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     } finally {
       if (request === workspaceRequest.current) setLoading(false);
     }
-  }, [cache, inboxOnly]);
+  }, [cache]);
+  const loadWorkspace = useCallback(async (tables?: readonly string[]) => {
+    await runWorkspaceLoad(tables ?? 'all');
+  }, [runWorkspaceLoad]);
 
   const {
     queueController,
@@ -347,8 +354,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
   useEffect(() => {
     clearStudentFontScaleFromDocument();
-    void loadWorkspace();
-  }, [teacher.id, loadWorkspace]);
+    void runWorkspaceLoad();
+  }, [teacher.id, inboxOnly, runWorkspaceLoad]);
 
   // Đồng bộ 2 chiều real-time: Kho Câu yếu (error_bank), Từ vựng chung (vocab_cards / vocab_library)
   useEffect(() => {

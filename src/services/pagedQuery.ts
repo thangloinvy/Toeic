@@ -23,8 +23,14 @@ export class WorkspaceCache {
   private queries = new Map<string, Promise<unknown>>();
 
   invalidate(tables?: readonly string[]) {
-    if (tables) tables.forEach(table => this.queries.delete(table));
-    else this.queries.clear();
+    if (tables) {
+      tables.forEach((table) => {
+        this.queries.delete(table);
+        this.queries.delete(`${table}:inbox`);
+      });
+    } else {
+      this.queries.clear();
+    }
   }
 
   read<T>(table: string, fetch: () => Promise<T>): Promise<T> {

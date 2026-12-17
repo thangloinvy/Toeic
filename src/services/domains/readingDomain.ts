@@ -30,6 +30,7 @@ import {
   safeDeleteReadingSectionsHelper,
   safeMoveReadingSectionsToNewBookHelper,
   seedEllisIslandBookHelper,
+  updateReadingBookAssignedStudents,
   uploadReadingMediaImageHelper,
 } from './readingImportHelper';
 import {
@@ -441,6 +442,8 @@ export const readingDomain = {
       audioColErr
     );
   },
+
+  updateReadingBookAssignedStudents,
 
   async deleteReadingBook(bookId: string): Promise<void> {
     if (!useLiveSupabase()) {

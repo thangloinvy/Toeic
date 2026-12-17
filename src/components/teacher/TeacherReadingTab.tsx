@@ -132,7 +132,12 @@ import {
   formatAudioTimestamp,
   resolveEffectiveSectionAudio,
 } from '../../utils/readingAudioSegmenter';
-import { selectTrackedReadingStudents } from '../../utils/readingProgressHelper';
+import {
+  sameAssignedStudentIds,
+  sanitizeAssignedStudentIds,
+  selectTrackedReadingStudents,
+  toggleAssignedStudentId,
+} from '../../utils/readingProgressHelper';
 import type { ReadingBookEditorTab } from './reading/ReadingBookEditorModal';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
@@ -233,7 +238,7 @@ interface TeacherReadingTabProps {
   onClearFilters?: () => void;
   feedbackReceipts?: StudentFeedbackNotificationRecord[];
   onMarkFollowupSeen?: (notificationId: string) => Promise<void> | void;
-  onReloadWorkspace: () => Promise<void>;
+  onReloadWorkspace: (tables?: readonly string[]) => Promise<void>;
   onSaveVocabCard: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
@@ -423,10 +428,81 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     setAssignPickerOpen(false);
   }, [selectedBookId]);
 
-  const selectedBook = useMemo(
+  const validStudentIdSet = useMemo(
+    () => new Set(workspace.students.map((s) => s.id)),
+    [workspace.students]
+  );
+
+  // Optimistic override + per-book coalescing queue: tích nhiều học sinh liên tiếp không bao giờ mất tick hay ghi đè chéo.
+  const [assignedOverride, setAssignedOverride] = useState<Record<string, string[]>>({});
+  const [savingAssignedBookIds, setSavingAssignedBookIds] = useState<Record<string, boolean>>({});
+  const latestAssignedRef = useRef<Record<string, string[]>>({});
+  const inflightAssignedRef = useRef<Set<string>>(new Set());
+  const baselineAssignedRef = useRef<Record<string, string[]>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const getAssignedIds = (book: ReadingBookRecord): string[] =>
+    sanitizeAssignedStudentIds(
+      assignedOverride[book.id] ?? book.assigned_student_ids,
+      validStudentIdSet
+    );
+
+  useEffect(() => {
+    setAssignedOverride((prev) => {
+      if (Object.keys(prev).length === 0) return prev;
+      let changed = false;
+      const next: Record<string, string[]> = {};
+      for (const [bookId, ids] of Object.entries(prev)) {
+        if (inflightAssignedRef.current.has(bookId)) {
+          next[bookId] = ids;
+          continue;
+        }
+        const serverBook = books.find((b) => b.id === bookId);
+        if (
+          serverBook &&
+          sameAssignedStudentIds(
+            sanitizeAssignedStudentIds(serverBook.assigned_student_ids, validStudentIdSet),
+            ids
+          )
+        ) {
+          changed = true;
+          continue;
+        }
+        next[bookId] = ids;
+      }
+      return changed ? next : prev;
+    });
+  }, [books, savingAssignedBookIds, validStudentIdSet]);
+
+  const rawSelectedBook = useMemo(
     () => books.find((b) => b.id === selectedBookId) ?? null,
     [books, selectedBookId]
   );
+
+  const selectedBook = useMemo(() => {
+    if (!rawSelectedBook) return null;
+    const effectiveIds = sanitizeAssignedStudentIds(
+      assignedOverride[rawSelectedBook.id] ?? rawSelectedBook.assigned_student_ids,
+      validStudentIdSet
+    );
+    return { ...rawSelectedBook, assigned_student_ids: effectiveIds };
+  }, [rawSelectedBook, assignedOverride, validStudentIdSet]);
+
+  const selectedAssignedIds = selectedBook ? getAssignedIds(selectedBook) : [];
+  const visibleStudentIdSet = useMemo(
+    () => new Set(students.map((s) => s.id)),
+    [students]
+  );
+  const hiddenAssignedCount = selectedAssignedIds.filter(
+    (id) => !visibleStudentIdSet.has(id)
+  ).length;
 
   const {
     trackedStudents,
@@ -963,31 +1039,90 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
   };
 
-  // Optimistic override: ô tích đổi ngay khi bấm, không chờ tải lại toàn bộ workspace.
-  const [assignedOverride, setAssignedOverride] = useState<Record<string, string[]>>({});
-  const getAssignedIds = (book: ReadingBookRecord): string[] =>
-    assignedOverride[book.id] ?? book.assigned_student_ids ?? [];
-
   const handleToggleAssignedStudent = async (book: ReadingBookRecord, stuId: string) => {
-    const previous = getAssignedIds(book);
-    const next = previous.includes(stuId)
-      ? previous.filter((id) => id !== stuId)
-      : [...previous, stuId];
-    setAssignedOverride((m) => ({ ...m, [book.id]: next }));
+    const bookId = book.id;
+    const rawBook = books.find((b) => b.id === bookId) ?? book;
+    const serverIds = sanitizeAssignedStudentIds(
+      rawBook.assigned_student_ids,
+      validStudentIdSet
+    );
+
+    if (!inflightAssignedRef.current.has(bookId)) {
+      baselineAssignedRef.current[bookId] = serverIds;
+    }
+
+    const currentIds = latestAssignedRef.current[bookId] ?? getAssignedIds(rawBook);
+    const nextIds = toggleAssignedStudentId(currentIds, stuId, validStudentIdSet);
+    latestAssignedRef.current[bookId] = nextIds;
+    setAssignedOverride((prev) => ({ ...prev, [bookId]: nextIds }));
+
+    if (inflightAssignedRef.current.has(bookId)) {
+      return;
+    }
+
+    inflightAssignedRef.current.add(bookId);
+    setSavingAssignedBookIds((prev) => ({ ...prev, [bookId]: true }));
+    let lastCommitted: string[] | null = null;
+
     try {
-      await dataService.upsertReadingBook(teacherId, {
-        ...book,
-        assigned_student_ids: next,
-      });
-      await onReloadWorkspace();
-      setAssignedOverride((m) => {
-        const { [book.id]: _drop, ...rest } = m;
-        return rest;
-      });
-      onNotify('Đã cập nhật danh sách học sinh được giao sách.');
+      while (true) {
+        const target = latestAssignedRef.current[bookId];
+        if (!target) break;
+        const saved = await dataService.updateReadingBookAssignedStudents(bookId, target);
+        const committed = sanitizeAssignedStudentIds(
+          saved.assigned_student_ids,
+          validStudentIdSet
+        );
+        lastCommitted = committed;
+        baselineAssignedRef.current[bookId] = committed;
+
+        if (latestAssignedRef.current[bookId] !== target) {
+          continue;
+        }
+
+        await onReloadWorkspace(['reading_books']);
+
+        if (latestAssignedRef.current[bookId] !== target) {
+          continue;
+        }
+
+        delete latestAssignedRef.current[bookId];
+        delete baselineAssignedRef.current[bookId];
+        if (mountedRef.current) {
+          onNotify(
+            committed.length === 0
+              ? `Đã bỏ giao sách "${book.title}" cho tất cả học sinh.`
+              : `Đã cập nhật: giao sách "${book.title}" cho ${committed.length} học sinh.`
+          );
+        }
+        break;
+      }
     } catch (err) {
-      setAssignedOverride((m) => ({ ...m, [book.id]: previous }));
-      onNotify(err instanceof Error ? err.message : 'Lỗi cập nhật học sinh.', 'error');
+      const fallback = baselineAssignedRef.current[bookId] ?? serverIds;
+      delete latestAssignedRef.current[bookId];
+      delete baselineAssignedRef.current[bookId];
+      if (mountedRef.current) {
+        if (lastCommitted !== null) {
+          setAssignedOverride((prev) => ({ ...prev, [bookId]: fallback }));
+          void onReloadWorkspace(['reading_books']);
+        } else {
+          setAssignedOverride((prev) => {
+            if (!(bookId in prev)) return prev;
+            const { [bookId]: _drop, ...rest } = prev;
+            return rest;
+          });
+        }
+        onNotify(err instanceof Error ? err.message : 'Lỗi cập nhật học sinh.', 'error');
+      }
+    } finally {
+      inflightAssignedRef.current.delete(bookId);
+      if (mountedRef.current) {
+        setSavingAssignedBookIds((prev) => {
+          if (!(bookId in prev)) return prev;
+          const { [bookId]: _drop, ...rest } = prev;
+          return rest;
+        });
+      }
     }
   };
 
@@ -1766,7 +1901,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       }`}
                     >
                       <Settings2 className="w-3.5 h-3.5" />
-                      <span>Giao sách ({getAssignedIds(selectedBook).length})</span>
+                      <span>Giao sách ({selectedAssignedIds.length})</span>
+                      {savingAssignedBookIds[selectedBook.id] ? (
+                        <span className="text-[10px] opacity-80 font-normal">Đang lưu…</span>
+                      ) : null}
                     </button>
                   ) : null}
                   <span>
@@ -1798,11 +1936,33 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               </div>
 
               {assignPickerOpen && !worksheetId ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+                <div
+                  data-testid="reading-assign-picker"
+                  className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-800">
-                      Chọn học sinh được giao &amp; theo dõi trong sách &ldquo;{selectedBook.title}&rdquo;:
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-800">
+                        Chọn học sinh được giao &amp; theo dõi trong sách &ldquo;{selectedBook.title}&rdquo; ({selectedAssignedIds.length} HS):
+                      </span>
+                      {savingAssignedBookIds[selectedBook.id] ? (
+                        <span className="text-[11px] font-semibold text-indigo-600">Đang lưu…</span>
+                      ) : null}
+                      {hiddenAssignedCount > 0 ? (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-amber-800 font-semibold">
+                          <span>(+{hiddenAssignedCount} HS ở lớp/hệ khác)</span>
+                          {onClearFilters ? (
+                            <button
+                              type="button"
+                              onClick={onClearFilters}
+                              className="underline hover:text-amber-950 font-bold"
+                            >
+                              Hiện tất cả
+                            </button>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </div>
                     <button
                       type="button"
                       onClick={() => setAssignPickerOpen(false)}
@@ -1816,7 +1976,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {students.map((stu) => {
-                        const checked = getAssignedIds(selectedBook).includes(stu.id);
+                        const checked = selectedAssignedIds.includes(stu.id);
                         return (
                           <label
                             key={stu.id}
@@ -1828,6 +1988,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                           >
                             <input
                               type="checkbox"
+                              data-testid={`reading-assign-checkbox-${stu.id}`}
                               checked={checked}
                               onChange={() => void handleToggleAssignedStudent(selectedBook, stu.id)}
                               className="rounded border-slate-300 text-indigo-600"
@@ -2136,20 +2297,27 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   </span>
 
                   <span className="text-slate-500">
-                    {getAssignedIds(selectedBook).length === 0
+                    {selectedAssignedIds.length === 0
                       ? 'Chưa giao cho học sinh nào (tích chọn tên bên dưới)'
-                      : `Đang giao cho ${getAssignedIds(selectedBook).length} học sinh`}
+                      : `Đang giao cho ${selectedAssignedIds.length} học sinh`}
+                    {hiddenAssignedCount > 0 ? ` (+${hiddenAssignedCount} HS ở lớp/hệ khác)` : ''}
+                    {savingAssignedBookIds[selectedBook.id] ? ' · Đang lưu…' : ''}
                   </span>
 
                   {students.map((stu) => {
-                    const checked = getAssignedIds(selectedBook).includes(stu.id);
+                    const checked = selectedAssignedIds.includes(stu.id);
                     return (
                       <label
                         key={stu.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
                       >
                         <input
                           type="checkbox"
+                          data-testid={`reading-assign-checkbox-${stu.id}`}
                           checked={checked}
                           onChange={() =>
                             void handleToggleAssignedStudent(selectedBook, stu.id)
@@ -2157,6 +2325,11 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                           className="rounded border-slate-300 text-indigo-600"
                         />
                         <span className="font-semibold text-slate-700">{stu.name}</span>
+                        {stu.is_test_student ? (
+                          <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                            TEST
+                          </span>
+                        ) : null}
                       </label>
                     );
                   })}

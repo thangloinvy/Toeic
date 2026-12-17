@@ -2844,6 +2844,28 @@ export function demoUpsertReadingBook(
   return created;
 }
 
+export function demoUpdateReadingBookAssignedStudents(
+  bookId: string,
+  assignedStudentIds: string[]
+): ReadingBookRecord {
+  const snap = loadDemoSnapshot();
+  const cleanIds = Array.from(
+    new Set(assignedStudentIds.map((id) => id.trim()).filter(Boolean))
+  );
+  const list = snap.readingBooks ?? [];
+  const prev = list.find((b) => b.id === bookId);
+  if (!prev) {
+    throw new Error('Không tìm thấy sách đọc mở rộng trong dữ liệu demo.');
+  }
+  const updated: ReadingBookRecord = {
+    ...prev,
+    assigned_student_ids: cleanIds,
+  };
+  snap.readingBooks = list.map((b) => (b.id === bookId ? updated : b));
+  saveDemoSnapshot(snap);
+  return updated;
+}
+
 export function demoDeleteReadingBook(bookId: string): void {
   const snap = loadDemoSnapshot();
   const secIds = new Set(

@@ -499,3 +499,31 @@ export async function convertToClassWorksheet(book: ReadingBookRecord, target: W
   }
   return data as ReadingBookRecord;
 }
+
+export async function updateReadingBookAssignedStudents(
+  bookId: string,
+  assignedStudentIds: string[]
+): Promise<ReadingBookRecord> {
+  const cleanIds = Array.from(
+    new Set(assignedStudentIds.map((id) => id.trim()).filter(Boolean))
+  );
+  if (!useLiveSupabase()) {
+    const { demoUpdateReadingBookAssignedStudents } = await loadDemoStore();
+    return demoUpdateReadingBookAssignedStudents(bookId, cleanIds);
+  }
+  const sb = getSupabaseClient()!;
+  const { data, error } = await sb
+    .from('reading_books')
+    .update({ assigned_student_ids: cleanIds })
+    .eq('id', bookId)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  const saved = data as ReadingBookRecord;
+  return {
+    ...saved,
+    assigned_student_ids: Array.isArray(saved.assigned_student_ids)
+      ? saved.assigned_student_ids
+      : [],
+  };
+}

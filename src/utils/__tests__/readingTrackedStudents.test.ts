@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { selectTrackedReadingStudents } from '../readingProgressHelper';
+import {
+  sameAssignedStudentIds,
+  sanitizeAssignedStudentIds,
+  selectTrackedReadingStudents,
+  toggleAssignedStudentId,
+} from '../readingProgressHelper';
 
 interface TestStudent {
   id: string;
@@ -87,4 +92,30 @@ assert.deepEqual(
   ['huy', 'test-qa']
 );
 
-console.log('PASS readingTrackedStudents: assigned-only filtering, legacy real-student fallback & filter isolation');
+// 6. Sanitization drops duplicate, empty & orphaned/deleted student IDs
+const validIds = new Set(allStudents.map((s) => s.id));
+assert.deepEqual(
+  sanitizeAssignedStudentIds([' huy ', '', 'huy', 'deleted-stu', 'phuc'], validIds),
+  ['huy', 'phuc']
+);
+assert.deepEqual(
+  sanitizeAssignedStudentIds(['huy', 'huy', 'deleted-stu']),
+  ['huy', 'deleted-stu']
+);
+
+// 7. Sequential multi-student toggle progression: 0 -> 1 -> 2 -> 3 -> untick 1
+let list: string[] = [];
+list = toggleAssignedStudentId(list, 'huy', validIds);
+assert.deepEqual(list, ['huy']);
+list = toggleAssignedStudentId(list, 'phuc', validIds);
+assert.deepEqual(list, ['huy', 'phuc']);
+list = toggleAssignedStudentId(list, 'ngoc', validIds);
+assert.deepEqual(list, ['huy', 'phuc', 'ngoc']);
+list = toggleAssignedStudentId(list, 'phuc', validIds);
+assert.deepEqual(list, ['huy', 'ngoc']);
+
+// 8. Order-insensitive comparison of assigned student lists
+assert.equal(sameAssignedStudentIds(['huy', 'ngoc'], ['ngoc', 'huy', 'huy']), true);
+assert.equal(sameAssignedStudentIds(['huy'], ['huy', 'phuc']), false);
+
+console.log('PASS readingTrackedStudents: assigned-only filtering, legacy real-student fallback, filter isolation & multi-student toggle');
