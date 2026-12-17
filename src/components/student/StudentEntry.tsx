@@ -12,7 +12,6 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { SplitAuthBackdrop } from '../ui/magic';
 import type { StudentHubProps } from './StudentHub';
 import studentWelcomeMascots from './student-welcome-mascots.webp';
 
@@ -103,7 +102,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
     return (
       <div className="atelier-entry flex flex-col justify-between pb-5">
-        <div className="atelier-entry-grid w-full">
+        <div className="atelier-entry-grid atelier-student-entry-grid w-full">
           <div className="atelier-entry-brand">
             <div className="flex items-center gap-2.5">
               <img src="/icons/fluency-wordmark.webp" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
@@ -125,8 +124,19 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
           <form
             onSubmit={handleLoginSubmit}
-            className="atelier-panel p-4 sm:p-6 lg:p-7 space-y-4 min-w-0"
+            className="atelier-panel atelier-student-pin-frame p-4 sm:p-6 lg:p-7 space-y-4 min-w-0"
+            data-pin-started={typedLength > 0 ? 'true' : undefined}
           >
+            <div
+              aria-hidden="true"
+              className="atelier-student-mascot-stage"
+              data-testid="student-welcome-mascots"
+              style={{ backgroundImage: `url(${studentWelcomeMascots})` }}
+            >
+              <span className="atelier-student-actor atelier-student-actor--firefly" />
+              <span className="atelier-student-actor atelier-student-actor--sprout" />
+              <span className="atelier-student-actor atelier-student-actor--sunshine" />
+            </div>
             {hasActiveStudentSession(savedSession) && restoreError ? (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
                 <div className="text-xs font-bold text-amber-950">
@@ -163,7 +173,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                     Đăng nhập bằng Mã PIN
                   </h1>
                   <p className="text-sm text-[var(--atelier-muted)] leading-relaxed">
-                    Nhập mã PIN do giáo viên cấp. Đăng xuất sau khi học nếu em dùng máy chung.
+                    Chào em! Nhập mã PIN do giáo viên cấp. Đăng xuất sau khi học nếu em dùng máy chung.
                   </p>
                 </div>
 
@@ -298,24 +308,6 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
               </>
             )}
           </form>
-
-          <SplitAuthBackdrop
-            kicker="Fluency Coach"
-            headline="Chào em!"
-            description="Sau khi vào lớp, em sẽ thấy bài nên làm trước ở mục Hôm nay."
-            className="atelier-student-welcome"
-          >
-            <img
-              src={studentWelcomeMascots}
-              alt=""
-              width={864}
-              height={500}
-              decoding="async"
-              draggable={false}
-              className="atelier-student-welcome-art"
-              data-testid="student-welcome-mascots"
-            />
-          </SplitAuthBackdrop>
         </div>
 
         <div className="text-center text-xs text-[var(--atelier-muted)] pt-5">
