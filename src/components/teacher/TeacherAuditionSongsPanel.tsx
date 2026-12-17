@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Coins,
+  Crosshair,
   Disc3,
   Eye,
   EyeOff,
@@ -104,6 +105,12 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
   const [bpm, setBpm] = useState<number>(115);
   const [firstBeatMs, setFirstBeatMs] = useState<number>(0);
   const [previewStartSec, setPreviewStartSec] = useState<number>(0);
+  // Căn nhịp lại cho bài đã đăng
+  const [syncSongId, setSyncSongId] = useState<string | null>(null);
+  const [syncBpm, setSyncBpm] = useState<number>(110);
+  const [syncFirstBeatMs, setSyncFirstBeatMs] = useState<number>(0);
+  const [syncPreviewSec, setSyncPreviewSec] = useState<number>(0);
+  const [syncSaving, setSyncSaving] = useState(false);
   const [themeId, setThemeId] = useState<string>(STAGE_THEME_PRESETS[0].id);
   const [targetAll, setTargetAll] = useState(true);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -308,6 +315,45 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         err instanceof Error ? err.message : 'Không cập nhật được trạng thái bài hát.',
         'error'
       );
+    }
+  };
+
+  const openSongSync = (song: AuditionSongRecord) => {
+    stopPreviewAudio();
+    setSyncSongId(song.id);
+    setSyncBpm(Number(song.bpm) || 110);
+    setSyncFirstBeatMs(song.first_beat_offset_ms ?? 0);
+    setSyncPreviewSec(song.preview_start_sec ?? 0);
+  };
+
+  const handleSaveSongSync = async (song: AuditionSongRecord) => {
+    setSyncSaving(true);
+    try {
+      const updated = await dataService.upsertAuditionSong(teacherId, {
+        id: song.id,
+        title: song.title,
+        artist: song.artist,
+        vibe: song.vibe,
+        audio_url: song.audio_url,
+        storage_path: song.storage_path,
+        bpm: syncBpm,
+        first_beat_offset_ms: syncFirstBeatMs,
+        preview_start_sec: syncPreviewSec,
+        accent_hex: song.accent_hex,
+        secondary_hex: song.secondary_hex,
+        target_student_ids: song.target_student_ids ?? [],
+        is_active: song.is_active !== false,
+      });
+      setSongs((prev) => prev.map((s) => (s.id === song.id ? updated : s)));
+      setSyncSongId(null);
+      onNotify?.(`Đã lưu căn nhịp cho bài "${updated.title}".`, 'success');
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không lưu được căn nhịp bài hát.',
+        'error'
+      );
+    } finally {
+      setSyncSaving(false);
     }
   };
 
@@ -898,7 +944,18 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                             {song.title}
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10.5px] font-extrabold tabular-nums">
-                            {song.bpm} BPM
+                            {Number(song.bpm)} BPM
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                              (song.first_beat_offset_ms ?? 0) > 0 || (song.preview_start_sec ?? 0) > 0
+                                ? 'bg-pink-50 text-pink-700 border-pink-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {(song.first_beat_offset_ms ?? 0) > 0 || (song.preview_start_sec ?? 0) > 0
+                              ? `Beat 1 @ ${((song.first_beat_offset_ms ?? 0) / 1000).toFixed(2)}s`
+                              : 'Chưa căn nhịp'}
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10.5px] font-semibold">
                             {targetCount === 0
@@ -914,6 +971,19 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     </div>
 
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => (syncSongId === song.id ? setSyncSongId(null) : openSongSync(song))}
+                        title="Căn nhịp lại bằng Tap + sóng âm"
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                          syncSongId === song.id
+                            ? 'bg-pink-600 text-white border-pink-600'
+                            : 'bg-pink-50 text-pink-700 border-pink-200 hover:bg-pink-100'
+                        }`}
+                      >
+                        <Crosshair className="w-3.5 h-3.5" />
+                        <span>Căn nhịp</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleToggleActive(song)}
@@ -946,6 +1016,39 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
+
+                    {syncSongId === song.id ? (
+                      <div className="basis-full w-full space-y-2.5 pt-1">
+                        <AuditionBeatSyncStudio
+                          audioUrl={song.audio_url}
+                          bpm={syncBpm}
+                          onBpmChange={setSyncBpm}
+                          firstBeatMs={syncFirstBeatMs}
+                          onFirstBeatMsChange={setSyncFirstBeatMs}
+                          previewStartSec={syncPreviewSec}
+                          onPreviewStartSecChange={setSyncPreviewSec}
+                          quickBpmValues={QUICK_BPM_VALUES}
+                        />
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSyncSongId(null)}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncSaving}
+                            onClick={() => void handleSaveSongSync(song)}
+                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-extrabold"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{syncSaving ? 'Đang lưu...' : 'Lưu căn nhịp'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
