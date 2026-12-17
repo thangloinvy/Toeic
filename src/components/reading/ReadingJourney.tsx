@@ -4,9 +4,11 @@ import { ArrowRight, BookOpen, Check, Lock } from 'lucide-react';
 import type { getReadingJourney } from './readingJourney';
 import './readingJourney.css';
 
-export function ReadingJourney({ journey, hasActivities, onNext, onContents }: {
+export function ReadingJourney({ journey, hasActivities, chapterDone, bookDone, onNext, onContents }: {
   journey: NonNullable<ReturnType<typeof getReadingJourney>>;
   hasActivities: boolean;
+  chapterDone: boolean;
+  bookDone: boolean;
   onNext: (sectionId: string) => void;
   onContents: () => void;
 }) {
@@ -25,11 +27,14 @@ export function ReadingJourney({ journey, hasActivities, onNext, onContents }: {
         <div>
           <strong>{current.title}</strong>
           <small>{hasActivities ? 'Đã nộp' : 'Đã đánh dấu đọc'}</small>
+          {bookDone ? <small>Em đã hoàn thành cả cuốn sách.</small> : chapterDone ? <small>Em đã hoàn thành chương này.</small> : null}
           <small className="fluency-mascot-hint">
             {hasActivities ? 'Em có thể xem lại bài bên dưới.' : 'Tiến độ đọc đã được lưu.'}
           </small>
         </div>
-        <FluencyMascot variant="milestone" />
+        {!bookDone && next && !next.is_unlocked
+          ? <FluencyMascot variant="reading" state="waiting" />
+          : <FluencyMascot variant="milestone" state={bookDone ? 'book' : chapterDone ? 'chapter' : 'receipt'} />}
       </li>
       {next ? <li className="reading-journey-next">
         <span className="reading-journey-marker" aria-hidden>{next.is_unlocked ? <ArrowRight size={15} /> : <Lock size={14} />}</span>
