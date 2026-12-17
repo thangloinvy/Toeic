@@ -1,5 +1,6 @@
 import { ScoreSignal } from '../ui/ScoreSignal';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { PortalRoleSelection } from './PortalRoleSelection';
 import { ArrowRight, Database, Eye, EyeOff, GraduationCap, Lock, Mail, Sparkles, UserCheck } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { TeacherProfile } from '../../types';
@@ -25,6 +26,17 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   onOpenStudentDemo,
   onNotify: _onNotify,
 }) => {
+  const [roleChosen, setRoleChosen] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const movedView = useRef(false);
+  useEffect(() => {
+    if (!movedView.current) return;
+    headingRef.current?.focus({ preventScroll: true });
+  }, [roleChosen]);
+  const changeView = (next: boolean) => {
+    movedView.current = true;
+    setRoleChosen(next);
+  };
   const isLive = dataService.isLiveSupabase();
   const [email, setEmail] = useState(() => (isLive ? '' : DEMO_TEACHER_EMAIL_HINT));
   const [password, setPassword] = useState(() => (isLive ? '' : DEMO_TEACHER_PASSWORD_HINT));
@@ -62,6 +74,10 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     }
   };
 
+  if (isLive && !roleChosen) {
+    return <PortalRoleSelection onStudent={onOpenStudentHub} onTeacher={() => changeView(true)} headingRef={headingRef} />;
+  }
+
   return (
     <div className="atelier-entry flex flex-col justify-between pb-4">
       <div className="atelier-entry-grid w-full">
@@ -89,9 +105,11 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             <Badge variant="secondary" className="bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] font-bold uppercase tracking-wider text-[10px]">
               Cổng Giáo viên
             </Badge>
-            <h1 className="atelier-display">
+            <h1 className="atelier-display" ref={headingRef} tabIndex={-1}>
               Đăng nhập Giáo viên
             </h1>
+            {isLive && <button type="button" className="atelier-link text-sm font-semibold" disabled={loading}
+              onClick={() => changeView(false)}>← Chọn lại vai trò</button>}
             <p className="text-sm text-[var(--atelier-muted)] leading-relaxed">
               {isLive
                 ? 'Đăng nhập để truy cập không gian giảng dạy, giao bài và theo dõi học viên 1-1 của bạn.'
