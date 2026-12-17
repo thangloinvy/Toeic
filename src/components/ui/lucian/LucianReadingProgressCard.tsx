@@ -15,6 +15,9 @@ interface LucianReadingProgressCardProps {
   badge?: string;
   sections: readonly LucianReadingSectionItem[];
   headerExtra?: React.ReactNode;
+  footerExtra?: React.ReactNode;
+  hideSectionTabs?: boolean;
+  navigationRoot?: React.Ref<HTMLDivElement>;
   completionMessage?: string;
   maxHeightClass?: string;
   className?: string;
@@ -32,6 +35,9 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
   badge,
   sections,
   headerExtra,
+  footerExtra,
+  hideSectionTabs = false,
+  navigationRoot,
   completionMessage = 'Tuyệt vời! Bạn đã đọc trọn vẹn tài liệu này.',
   maxHeightClass = 'max-h-[72vh]',
   className = '',
@@ -136,7 +142,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
   );
 
   return (
-    <div data-paper-exercises={presentation === "paper" || undefined} className={`lucian-card w-full h-auto overflow-hidden ${className}`}>
+    <div ref={navigationRoot} data-paper-exercises={presentation === "paper" || undefined} className={`lucian-card w-full h-auto overflow-hidden ${className}`}>
       {/* Linear Top Progress Fill */}
       {presentation !== 'paper' && <div className="lucian-read-progress-track">
         <div
@@ -193,7 +199,8 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
                 />
               </svg>
               <span className="absolute inset-0 flex items-center justify-center">
-                {isCompleted && presentation !== 'paper' ? (
+                {footerExtra}
+      {isCompleted && presentation !== 'paper' ? (
                   <span className="lucian-read-ring-check w-7 h-7 rounded-full bg-[var(--ux-mint)] text-white flex items-center justify-center">
                     <Check className="w-4 h-4 stroke-[3]" />
                   </span>
@@ -209,7 +216,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
 
         {headerExtra ? <div className="w-full">{headerExtra}</div> : null}
 
-        {tocItems.length > 1 ? (
+        {!hideSectionTabs && tocItems.length > 1 ? (
           <div className="overflow-x-auto clean-scroll pb-0.5">
             <LucianSlidingPillTabs
               size="sm"
@@ -242,6 +249,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
         ))}
       </div>
 
+      {footerExtra}
       {isCompleted && presentation !== 'paper' ? (
         <div className="border-t border-emerald-200 bg-emerald-50/90 px-5 sm:px-7 py-3 flex items-center gap-2.5 text-emerald-950">
           <CheckCircle2 className="w-4 h-4 text-[var(--ux-mint)] shrink-0" />
