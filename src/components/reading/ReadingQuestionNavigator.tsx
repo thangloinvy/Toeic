@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { List, X } from 'lucide-react';
-import { nextUnanswered, readingNavKey, type ReadingNavGroup, type ReadingNavRow } from './readingQuestionNavigator';
+import { nextUnanswered, readingNavKey, type ReadingNavGroup, type ReadingNavRow } from './readingQuestionNavModel';
 import './readingQuestionNavigator.css';
 
 export function ReadingQuestionNavigator({ groups, current, onSelect }: {

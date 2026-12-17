@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { ReadingActivityRecord } from '../../types/reading';
-import { buildReadingNavigation, nextUnanswered, readingNavKey } from './readingQuestionNavigator';
+import { buildReadingNavigation, nextUnanswered, readingNavKey } from './readingQuestionNavModel';
 
 const act = (id: string, title: string, activity_type: string, payload: unknown) =>
   ({ id, title, activity_type, payload } as ReadingActivityRecord);

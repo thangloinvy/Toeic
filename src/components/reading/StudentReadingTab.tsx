@@ -1,7 +1,7 @@
 import './bookActivityProgress.css';
 import { buildBookActivityProgress, describeSectionActivityProgress, hasActivityResponse } from './bookActivityProgress';
 import { ReadingQuestionNavigator, ReadingQuestionSteps } from './ReadingQuestionNavigator';
-import { buildReadingNavigation, readingNavKey, type ReadingNavRow } from './readingQuestionNavigator';
+import { buildReadingNavigation, readingNavKey, type ReadingNavRow } from './readingQuestionNavModel';
 import { ReadingPaperDisclosure, ReadingPaperHeading, ReadingPaperMenu, ReadingPaperSwitch, ReadingPaperTitle } from './ReadingPaper';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
