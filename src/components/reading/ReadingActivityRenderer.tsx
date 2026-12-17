@@ -274,7 +274,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
   );
 };
 
-function renderRichTextWithInlineImages(
+export function renderRichTextWithInlineImages(
   raw: string,
   textClassName: string
 ): React.ReactNode {
@@ -929,6 +929,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       key={opt.id}
                       type="button"
                       disabled={!interactive}
+                      aria-pressed={isPicked}
                       onClick={() => handlePickOption(item.id, opt.id)}
                       className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left flex items-center gap-3 transition-all ${
                         interactive ? 'cursor-pointer' : 'cursor-default'
@@ -1667,6 +1668,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       <button
                         type="button"
                         disabled={!interactive}
+                        aria-pressed={isPicked}
                         onClick={() => pickOption(item.id, opt)}
                         className={`px-2.5 py-0.5 rounded-lg text-xs sm:text-sm italic font-bold transition-all ${pillClass}`}
                       >
