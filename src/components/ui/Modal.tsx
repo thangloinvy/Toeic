@@ -67,6 +67,8 @@ export const Modal: React.FC<ModalProps> = ({
       if (!isTopmost) return;
 
       if (e.key === 'Escape' && !e.isComposing) {
+        // A nested disclosure can opt into handling its own Escape before this dialog closes.
+        if (e.target instanceof Element && e.target.closest('details[open][data-escape-disclosure]')) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         onCloseRef.current();
