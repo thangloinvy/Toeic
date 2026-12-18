@@ -54,6 +54,7 @@ import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { LucianQuestionFeedbackButton } from '../ui/lucian';
+import { StudyMascotHeading } from '../mascots/StudyMascotHeading';
 
 interface StudentVocabPortalProps {
   studentId?: string | null;
@@ -761,6 +762,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       >
         {studyMode === 'idle' ? (
           <div className="space-y-5">
+            <StudyMascotHeading surface="vocabulary" />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="bg-white border-2 border-indigo-200 rounded-2xl p-4">
                 <div className="text-sm font-bold text-indigo-800">Cần ôn hôm nay</div>

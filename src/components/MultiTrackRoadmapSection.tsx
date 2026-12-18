@@ -25,6 +25,7 @@ import {
 } from '../utils/studentGoalProfile';
 import { MilestoneRoadmapCard } from './MilestoneRoadmapCard';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import { StudyMascotHeading } from './mascots/StudyMascotHeading';
 
 export interface MultiTrackRoadmapSectionProps {
   student:
@@ -209,6 +210,7 @@ export const MultiTrackRoadmapSection: React.FC<MultiTrackRoadmapSectionProps> =
 
   return (
     <div className="space-y-4">
+      {viewerRole === 'student' && <StudyMascotHeading surface="roadmap" />}
       {/* Multi-goal switcher when student pursues 2+ learning tracks */}
       {trackGoals.length > 1 && (
         <div
