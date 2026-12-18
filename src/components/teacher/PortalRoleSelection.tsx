@@ -25,7 +25,7 @@ export function PortalRoleSelection({ onStudent, onTeacher, headingRef }: {
           </div>
           <div className="portal-role-mascot" aria-hidden="true">
             <img src={mascotHeroWelcome} alt="" width={600} height={600} decoding="async" draggable={false} />
-            <MascotMotion url={mascotHeroWelcome} width={600} height={600} gesture="welcome" signal={roleIntent} />
+            <MascotMotion articulated url={mascotHeroWelcome} width={600} height={600} gesture="welcome" signal={roleIntent} />
           </div>
         </div>
         <div className="portal-role-choices">
