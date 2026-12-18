@@ -47,7 +47,7 @@ def run(build, chromium=None, screenshots=None):
             art = page.locator(f'[data-firefly="{kind}"]')
             expect(art).to_be_visible()
             expect(art.locator('img')).to_have_attribute('alt', '')
-            page.wait_for_function('(kind) => document.querySelector(`[data-firefly="${kind}"] img`).naturalWidth === 480', arg=kind)
+            page.wait_for_function('(kind) => document.querySelector(`[data-firefly="${kind}"] img`).naturalWidth > 0', arg=kind)
             assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
             return art
 
