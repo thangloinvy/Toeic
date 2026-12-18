@@ -2180,7 +2180,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [dueVocabCount, skillsBadgeCount]
   );
 
-  const vocabSubTabItems: readonly LucianElasticTabItem<'srs' | 'arcade'>[] = useMemo(
+  const vocabSubTabItems: readonly LucianElasticTabItem<'srs' | 'arcade' | 'paraphrase'>[] = useMemo(
     () => [
       {
         id: 'srs',
@@ -2188,6 +2188,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         icon: Layers,
         badge: dueVocabCount > 0 ? dueVocabCount : null,
       },
+      { id: 'paraphrase', label: 'Bản đồ Paraphrase', icon: GitCompareArrows },
       {
         id: 'arcade',
         label: 'Trò chơi Từ vựng',
@@ -2198,7 +2199,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
 
   const skillSubTabItems: readonly LucianElasticTabItem<
-    'writing' | 'speaking' | 'reading' | 'speed-reading' | 'paraphrase'
+    'writing' | 'speaking' | 'reading' | 'speed-reading'
   >[] = useMemo(
     () => [
       {
@@ -2224,7 +2225,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         label: 'Đọc nhanh',
         icon: Zap,
       },
-      { id: 'paraphrase', label: 'Bản đồ Paraphrase', icon: GitCompareArrows },
     ],
     [writingPendingCount, speakingPendingCount, readingShelf.activeCount]
   );
@@ -2277,12 +2277,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }
 
   const primaryNavTab: PrimaryNavTab =
-    inWorksheet ? 'assignments' : activeTab === 'srs' || activeTab === 'arcade'
+    inWorksheet ? 'assignments' : activeTab === 'srs' || activeTab === 'arcade' || activeTab === 'paraphrase'
       ? 'vocab'
       : activeTab === 'writing' ||
           activeTab === 'speaking' ||
           activeTab === 'reading' ||
-          activeTab === 'speed-reading' || activeTab === 'paraphrase'
+          activeTab === 'speed-reading'
         ? 'skills'
         : activeTab === 'insights'
           ? 'insights'
@@ -2309,7 +2309,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       return;
     }
     if (next === 'vocab') {
-      if (activeTab !== 'srs' && activeTab !== 'arcade') {
+      if (activeTab !== 'srs' && activeTab !== 'arcade' && activeTab !== 'paraphrase') {
         setActiveTab('srs');
       }
       return;
@@ -2325,7 +2325,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         activeTab !== 'writing' &&
         activeTab !== 'speaking' &&
         activeTab !== 'reading' &&
-        activeTab !== 'speed-reading' && activeTab !== 'paraphrase'
+        activeTab !== 'speed-reading'
       ) {
         setActiveTab(defaultSkillSubTab);
       }
@@ -2466,13 +2466,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       />
 
       {/* Desktop Student Topbar (>= md) */}
-      <header className="hidden md:block sticky top-0 z-30 h-16">
+      <header className="student-topbar hidden md:block sticky top-0 z-30" data-testid="student-desktop-topbar">
         <div
           aria-hidden="true"
           className="atelier-shellbar atelier-brandbar pointer-events-none absolute inset-0"
         />
         <div
-          className={`relative z-10 mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 ${
+          className={`student-topbar-inner relative z-10 mx-auto px-4 sm:px-6 ${
             activeTab === 'reading' || activeSelfPractice || activeErrorRedo || activeListeningRedo
               ? 'max-w-[1440px]'
               : 'max-w-[1184px]'
@@ -2482,16 +2482,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('assignments')}
-            className="flex items-center gap-2.5 shrink-0 text-left focus:outline-none group"
+            className="student-topbar-brand flex items-center gap-2.5 shrink-0 text-left focus:outline-none group"
             aria-label="Fluency Coach: Hôm nay"
           >
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-8 w-10 shrink-0 object-contain sm:h-9 sm:w-[3.15rem]" />
-            <span className="hidden lg:block text-[11px] font-medium text-[var(--ux-ink-2)]">Không gian Tự học</span>
+            <span className="hidden 2xl:block text-[11px] font-medium text-[var(--ux-ink-2)]">Không gian Tự học</span>
           </button>
 
           {/* Center: Single-row 4-Tab Pill Switcher */}
           {!isFocusedRoom ? (
-            <div className="flex items-center justify-center min-w-0">
+            <div className="student-topbar-nav">
               <LucianSlidingPillTabs
                 size="sm"
                 items={primaryNavItems}
@@ -2500,11 +2500,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               />
             </div>
           ) : (
-            <div />
+            <div className="student-topbar-nav" hidden />
           )}
 
           {/* Keep accessibility controls without routes that could discard a draft. */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="student-topbar-actions flex items-center gap-2 shrink-0">
             {!videoAssignmentId && <StudentFeedbackBell
               worksheetIds={worksheetIds}
               notifications={feedbackNotifications}
@@ -3080,14 +3080,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <StudentErrorBoundary key="assignments" scope="Danh sách bài tập" compact>
             <div className="student-today">
               <header className="today-intro">
-                <div className="today-intro-meta">
-                  <span>Không gian tự học</span>
-                  <span>{formatVietnameseWeekdayDate(new Date())}</span>
-                  <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
-                </div>
-                <div className="fluency-mascot-heading">
-                  <SunCoachMascot pose="greet" className="size-24 sm:size-[112px]" />
-                  <div>
+                <div className="today-intro-heading">
+                  <SunCoachMascot pose="greet" className="today-intro-mascot" />
+                  <div className="today-intro-copy">
+                    <div className="today-intro-meta">
+                      <span>Không gian tự học</span>
+                      <span>{formatVietnameseWeekdayDate(new Date())}</span>
+                      <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
+                    </div>
                     <h1>Hôm nay học gì?</h1>
                     <p className="fluency-mascot-hint">Em có thể bắt đầu từ mục Việc tiếp theo bên dưới.</p>
                   </div>
@@ -3354,8 +3354,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
             </div>
           </StudentErrorBoundary>
-        ) : activeTab === 'srs' || activeTab === 'arcade' ? (
-          <StudentErrorBoundary key="vocab" scope="Từ vựng & Arcade" compact>
+        ) : activeTab === 'srs' || activeTab === 'arcade' || activeTab === 'paraphrase' ? (
+          <StudentErrorBoundary key="vocab" scope="Từ vựng" compact>
           <div className="space-y-4">
             <StudentWorkspaceNavBar
               onBackHome={() => handlePrimaryTabChange('assignments')}
@@ -3363,7 +3363,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 <LucianElasticTabs
                   items={vocabSubTabItems}
                   value={activeTab}
-                  onChange={(sub) => setActiveTab(sub)}
+                  onChange={(sub) => {
+                    if (sub !== 'paraphrase') setStartDueParaphrase(false);
+                    setActiveTab(sub);
+                  }}
                 />
               }
               quickLinks={[
@@ -3420,6 +3423,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   />
                 </Suspense>
               </div>
+            ) : activeTab === 'paraphrase' ? (
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Bản đồ Paraphrase..." />}>
+                <StudentParaphraseLibrary key={hubData.student.id} studentId={paraphraseStudentId}
+                  readOnly={!paraphraseStudentId} initialDue={startDueParaphrase} onDueCount={setDueParaphraseCount} />
+              </Suspense>
             ) : (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Vocab Arcade..." />}>
                 <VocabArcadeTab
@@ -3452,7 +3460,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     value={
                       activeTab === 'speaking' ||
                       activeTab === 'reading' ||
-                      activeTab === 'speed-reading' || activeTab === 'paraphrase'
+                      activeTab === 'speed-reading'
                         ? activeTab
                         : 'writing'
                     }
@@ -3533,11 +3541,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   }
                   onNotify={onNotify}
                 />
-              </Suspense>
-            ) : activeTab === 'paraphrase' ? (
-              <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Bản đồ Paraphrase..." />}>
-                <StudentParaphraseLibrary key={hubData.student.id} studentId={paraphraseStudentId}
-                  readOnly={!paraphraseStudentId} initialDue={startDueParaphrase} onDueCount={setDueParaphraseCount} />
               </Suspense>
             ) : activeTab === 'speed-reading' ? (
               <Suspense
