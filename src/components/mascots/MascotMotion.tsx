@@ -44,7 +44,7 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
   gesture: Gesture;
   signal?: string | number;
   extraClass?: string;
-  articulated?: boolean;
+  articulated?: boolean | 'bookshelf';
 }) {
   const target = useRef<HTMLSpanElement>(null);
   const active = useRef<AnimationItem | null>(null);
@@ -71,7 +71,7 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
         if (id !== revision || !element.isConnected) return;
         const clip = module.default.loadAnimation({
           container: element, renderer: 'svg', loop: false, autoplay: false,
-          animationData: articulated ? loginPerformance(url, width, height, cell, cells) : timeline({ url, width, height, cells, cell }, gesture),
+          animationData: articulated ? loginPerformance(url, width, height, cell, cells, articulated === 'bookshelf' ? 'bookshelf' : 'login') : timeline({ url, width, height, cells, cell }, gesture),
           rendererSettings: { progressiveLoad: false },
         });
         active.current = clip;
