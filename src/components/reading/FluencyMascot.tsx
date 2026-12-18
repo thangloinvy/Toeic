@@ -24,8 +24,8 @@ export function FluencyMascot({ variant, state }: MascotProps) {
     <span aria-hidden="true" className={`fluency-mascot fluency-mascot--${variant}`} data-fluency-mascot={variant} data-mascot-state={state}>
       <span className="fluency-mascot-portrait" style={{ aspectRatio: `${width / cells} / ${height}` }}>
         <img src={image} style={{ left: `${cell * -100}%`, width: `${cells * 100}%` }} alt="" width={width} height={height} decoding="async" draggable={false} />
-        <MascotMotion url={image} width={width} height={height} cells={cells} cell={cell} signal={state}
-          gesture={variant === 'milestone' ? 'cheer' : variant === 'relaxed' || state === 'waiting' ? 'relax' : variant === 'reading' ? 'guide' : 'welcome'} />
+        {variant !== 'milestone' && <MascotMotion url={image} width={width} height={height} cells={cells} cell={cell} signal={state}
+          gesture={variant === 'relaxed' || state === 'waiting' ? 'relax' : variant === 'reading' ? 'guide' : 'welcome'} />}
       </span>
     </span>
   );

@@ -1,3 +1,4 @@
+import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { ArrowLeft, CheckCircle2, PlayCircle } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -96,6 +97,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   const [attempt, setAttempt] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
   const [sending, setSending] = useState(false);
+  const [cheerReceiptId, setCheerReceiptId] = useState<string | null>(null);
   const [submitFailed, setSubmitFailed] = useState(false);
   const [displayChanged, setDisplayChanged] = useState(false);
   const [exitPrompt, setExitPrompt] = useState(false);
@@ -314,7 +316,10 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     try {
       const submission = await videoWorksheetService.submitStudent(studentId, assignmentId, outgoing, revision, displayHidden === undefined ? undefined : displayRevision);
       if ((submission.revision ?? 1) !== revision) throw new Error('Unexpected receipt revision');
-      if (mounted.current) confirmReceipt(submission);
+      if (mounted.current) {
+        confirmReceipt(submission);
+        setCheerReceiptId(submission.id);
+      }
     } catch (error) {
       if (!mounted.current) return;
       if (error instanceof VideoWorksheetDisplayChanged) {
@@ -529,9 +534,12 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
             <form ref={formRef} className="atelier-panel min-w-0 space-y-4 p-4 sm:p-6" onSubmit={(event) => { void submit(event); }}>
               {item.submission ? (
                 <div className="space-y-2">
-                  <h2 ref={receipt} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading inline-flex items-center gap-2">
-                    <CheckCircle2 aria-hidden="true" size={20} /> Đã nộp cho giáo viên
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2 ref={receipt} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading inline-flex items-center gap-2">
+                      <CheckCircle2 aria-hidden="true" size={20} /> Đã nộp cho giáo viên
+                    </h2>
+                    {cheerReceiptId === item.submission.id && <MascotSuccessCheer />}
+                  </div>
                   {separateReceipt && <p className="text-sm text-[var(--atelier-muted)]">
                     Bản gắn với bài nộp: phiên bản {pinnedRevision}. Câu trả lời dưới đây là bản đã gửi, không đổi theo phiếu hiện tại.
                   </p>}

@@ -1,4 +1,5 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import {
   ArrowRight,
   Award,
@@ -153,6 +154,13 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
   } | null>(null);
 
   const [step, setStep] = useState<GuidedModalStep>('summary');
+  const [showSuccessCheer, setShowSuccessCheer] = useState(false);
+  const cheerSession = useRef<symbol | null>(null);
+  useEffect(() => {
+    cheerSession.current = open ? Symbol('daily-session') : null;
+    setShowSuccessCheer(false);
+    return () => { cheerSession.current = null; };
+  }, [open, student.id, plan.dateKey]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   // Stage 1: Vocab SRS states
@@ -243,7 +251,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
   }, [open, onClose]);
 
   const syncProgressToCloud = useCallback(
-    (stats: DailySessionPersistedProgress, isFinished = false) => {
+    (stats: DailySessionPersistedProgress, isFinished = false, onConfirmed?: () => void) => {
       const completedTotal =
         stats.vocabReviewedCount +
         stats.errorsLockedCount +
@@ -260,13 +268,14 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
           remainingTotal,
           budgetMinutes: plan.budget,
         })
+        .then(() => onConfirmed?.())
         .catch(() => undefined);
     },
     [plan.budget, plan.remainingTodayTotal]
   );
 
   const advanceToNextStageOrSummary = useCallback(
-    (currentStageId: DailyGuidedStageId) => {
+    (currentStageId: DailyGuidedStageId, allowCheer = true) => {
       const order = snapshot?.activeStageOrder ?? [];
       const curPos = order.indexOf(currentStageId);
       const nextStage = curPos >= 0 ? order[curPos + 1] : undefined;
@@ -275,9 +284,15 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
         return;
       }
       const dateKey = snapshot?.dateKey ?? plan.dateKey;
+      const wasFinished = Boolean(loadDailySessionProgress(student.id, dateKey).finishedAtIso);
       const finished = markDailySessionFinished(student.id, dateKey);
+      const session = cheerSession.current;
       setPersistedStats(finished);
-      syncProgressToCloud(finished, true);
+      syncProgressToCloud(finished, true, () => {
+        if (session && session === cheerSession.current && curPos >= 0 && allowCheer && !wasFinished) {
+          setShowSuccessCheer(true);
+        }
+      });
       onSessionProgressChanged?.();
       setStep('summary');
     },
@@ -1293,7 +1308,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                             setPersistedStats(nextStats);
                             syncProgressToCloud(nextStats);
                             onSessionProgressChanged?.();
-                            advanceToNextStageOrSummary('reflex_boost');
+                            advanceToNextStageOrSummary('reflex_boost', false);
                           }}
                           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold"
                         >
@@ -1312,9 +1327,11 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
              ================================================================ */}
           {step === 'summary' ? (
             <div className="max-w-xl mx-auto py-4 text-center space-y-6">
-              <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white mx-auto flex items-center justify-center shadow-lg">
-                <Award className="w-8 h-8" />
-              </div>
+              {showSuccessCheer ? <MascotSuccessCheer /> : (
+                <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white mx-auto flex items-center justify-center shadow-lg">
+                  <Award className="w-8 h-8" />
+                </div>
+              )}
               <div className="space-y-1.5">
                 <h3 className="text-2xl font-extrabold text-slate-900">
                   Hoàn thành xuất sắc phiên học hôm nay!

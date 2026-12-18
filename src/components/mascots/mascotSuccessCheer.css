@@ -1,0 +1,21 @@
+.mascot-success-cheer {
+  display: inline-block;
+  position: relative;
+  flex: none;
+  inline-size: clamp(3.5rem, 15vw, 5rem);
+  aspect-ratio: 1;
+  pointer-events: none;
+  vertical-align: middle;
+}
+.mascot-success-cheer > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.mascot-success-cheer__player { position: absolute; inset: 0; visibility: hidden; }
+.mascot-success-cheer__player[data-lottie-ready] { visibility: visible; }
+.mascot-success-cheer:has(.mascot-success-cheer__player[data-lottie-ready]) > img { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .mascot-success-cheer__player[data-lottie-ready] { visibility: hidden; }
+  .mascot-success-cheer:has(.mascot-success-cheer__player[data-lottie-ready]) > img { visibility: visible; }
+}
