@@ -1,3 +1,4 @@
+import { SunCoachMascot } from '../../mascots/SunCoachMascot';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -777,6 +778,18 @@ export const StudentTargetedRedoPlayer: React.FC<
           </div>
         </div>
       </div>
+
+      {/* The mascot accompanies intentional practice, never grades an answer as it is typed. */}
+      {(!isReviewMode || (effectiveTask.score_total ?? 0) > (effectiveTask.score_correct ?? 0)) && (
+        <div className="flex items-center gap-3 rounded-2xl border border-amber-100 bg-amber-50/70 px-3 sm:px-4">
+          <SunCoachMascot key={isReviewMode ? 'result' : task.id} pose="retry" still={alreadyCompleted && task.workflow_status === 'completed'} className="size-24 sm:size-28" />
+          <p className="min-w-0 py-2 text-sm leading-snug text-slate-700">
+            {isReviewMode
+              ? 'Chỗ nào còn vướng, em xem lại phần giải thích rồi thử từng câu nhé.'
+              : 'Mình làm lại từng câu nhé. Em cứ đọc kỹ đề rồi chọn đáp án.'}
+          </p>
+        </div>
+      )}
 
       {/* Result Banner */}
       {submitResult ? (
