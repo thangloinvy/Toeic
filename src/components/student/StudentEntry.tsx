@@ -106,7 +106,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
         <div className="atelier-entry-grid atelier-student-entry-grid w-full">
           <div className="atelier-entry-brand">
             <div className="flex items-center gap-2.5">
-              <img src="/icons/fluency-wordmark.webp" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
+              <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
               <div>
                 <div className="text-base font-bold text-[var(--atelier-ink)]">
                   Cổng Tự Học Học Sinh

@@ -2423,7 +2423,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             className="flex items-center gap-2.5 shrink-0 text-left focus:outline-none group"
             aria-label="Fluency Coach: Hôm nay"
           >
-            <img src="/icons/favicon.svg" width={36} height={36} alt="" aria-hidden="true" className="size-9 shrink-0 rounded-[.8rem]" />
+            <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-8 w-10 shrink-0 object-contain sm:h-9 sm:w-[3.15rem]" />
             <span className="hidden lg:block text-[11px] font-medium text-[var(--ux-ink-2)]">Không gian Tự học</span>
           </button>
 
