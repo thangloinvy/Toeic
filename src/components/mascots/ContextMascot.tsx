@@ -1,36 +1,33 @@
 import { useEffect, useRef } from 'react';
 import type { AnimationItem } from 'lottie-web';
-import alertArt from './mascot-alert-notify.webp';
-import focusArt from './mascot-focus-quiet.webp';
-import peekArt from './mascot-peek-top.webp';
-import avatarArt from './mascot-avatar-chat.webp';
+import { Mascot } from './Mascot';
+import { getMascotMeta } from './mascotRegistry';
 import alertTimeline from './mascot-alert-notify.json';
 import peekTimeline from './mascot-peek-top.json';
-import studyArt from './mascot-sprout-study-progress.webp';
 import studyTimeline from './mascot-sprout-study-progress.json';
-import roadmapArt from './mascot-sprout-roadmap.webp';
 import roadmapTimeline from './mascot-sprout-roadmap.json';
 
 const variants = {
-  roadmap: { id: 'sprout-roadmap', art: roadmapArt, w: 280, h: 280, timeline: roadmapTimeline },
-  study: { id: 'sprout-study-progress', art: studyArt, w: 280, h: 280, timeline: studyTimeline },
-  notify: { id: 'alert-notify', art: alertArt, w: 280, h: 280, timeline: alertTimeline },
-  focus: { id: 'focus-quiet', art: focusArt, w: 280, h: 280, timeline: null },
-  peek: { id: 'peek-top', art: peekArt, w: 320, h: 200, timeline: peekTimeline },
-  avatar: { id: 'avatar-chat', art: avatarArt, w: 128, h: 128, timeline: null },
+  roadmap: { id: 'sprout-roadmap', character: 'sprout', state: 'roadmap', art: getMascotMeta('sprout', 'roadmap').src, timeline: roadmapTimeline },
+  study: { id: 'sprout-study-progress', character: 'sprout', state: 'study-progress', art: getMascotMeta('sprout', 'study-progress').src, timeline: studyTimeline },
+  notify: { id: 'alert-notify', character: 'firefly', state: 'alert-feedback', art: getMascotMeta('firefly', 'alert-feedback').src, timeline: alertTimeline },
+  focus: { id: 'focus-quiet', character: 'firefly', state: 'focus-audio', art: getMascotMeta('firefly', 'focus-audio').src, timeline: null },
+  peek: { id: 'peek-top', character: 'sprout', state: 'peek-top', art: getMascotMeta('sprout', 'peek-top').src, timeline: peekTimeline },
+  avatar: { id: 'avatar-chat', character: 'sprout', state: 'avatar-hint', art: getMascotMeta('sprout', 'avatar-hint').src, timeline: null },
 } as const;
 
-export function ContextMascot({ kind, className }: {
+export function ContextMascot({ kind, className, animated = true }: {
   kind: keyof typeof variants;
   className: string;
+  animated?: boolean;
 }) {
-  const { id, art, w, h, timeline } = variants[kind];
+  const { id, art, timeline, ...entry } = variants[kind];
   const target = useRef<HTMLSpanElement>(null);
   const played = useRef(false);
 
   useEffect(() => {
     const element = target.current;
-    if (!element || !timeline || played.current || !element.getClientRects().length) return;
+    if (!animated || !element || !timeline || played.current || !element.getClientRects().length) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (motion.matches) return;
     let disposed = false;
@@ -64,11 +61,11 @@ export function ContextMascot({ kind, className }: {
         animation.addEventListener('data_failed', stop);
       }).catch(stop);
     return () => { stop(); motion.removeEventListener('change', reduce); };
-  }, [art, id, timeline]);
+  }, [animated, art, id, timeline]);
 
   return <span data-testid={`mascot-${id}`} className={`group/context-mascot relative shrink-0 pointer-events-none ${className}`} aria-hidden="true">
-    <img src={art} width={w} height={h} alt="" loading={timeline ? 'eager' : 'lazy'} decoding="async" draggable={false}
-      className="absolute inset-0 size-full object-contain group-has-[[data-lottie-ready]]/context-mascot:invisible motion-reduce:!visible" />
-    {timeline && <span ref={target} className="absolute inset-0 overflow-hidden motion-reduce:hidden" />}
+    <Mascot {...entry} decorative animated={false} hideOnMobile={false} sizeClass="size-full"
+      wrapperClassName="!absolute inset-0 group-has-[[data-lottie-ready]]/context-mascot:invisible motion-reduce:!visible" />
+    {animated && timeline && <span ref={target} className="absolute inset-0 overflow-hidden motion-reduce:hidden" />}
   </span>;
 }
