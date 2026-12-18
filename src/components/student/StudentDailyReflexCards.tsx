@@ -17,6 +17,8 @@ export interface VocabPreviewChip {
 
 interface StudentDailyReflexCardsProps {
   dueVocabCount: number;
+  dueParaphraseCount?: number;
+  onOpenParaphraseDue?: () => void;
   totalVocabCount: number;
   vocabPreviewChips: readonly VocabPreviewChip[];
   activeErrorCount: number;
@@ -29,6 +31,8 @@ interface StudentDailyReflexCardsProps {
 
 export const StudentDailyReflexCards: React.FC<StudentDailyReflexCardsProps> = ({
   dueVocabCount,
+  dueParaphraseCount = 0,
+  onOpenParaphraseDue,
   totalVocabCount,
   vocabPreviewChips,
   activeErrorCount,
@@ -68,6 +72,12 @@ export const StudentDailyReflexCards: React.FC<StudentDailyReflexCardsProps> = (
               ) : null}
             </div>
 
+            {dueParaphraseCount > 0 && onOpenParaphraseDue && (
+              <button type="button" onClick={onOpenParaphraseDue}
+                className="rounded-full border border-sky-300 px-3 py-1 text-xs font-semibold text-sky-900 hover:bg-sky-50">
+                + {dueParaphraseCount} cụm Paraphrase đến hạn
+              </button>
+            )}
             {dueVocabCount > 0 ? (
               <div className="space-y-2">
                 <p className="text-sm text-[var(--ux-ink)] font-bold leading-snug">

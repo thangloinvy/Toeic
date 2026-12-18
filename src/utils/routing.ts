@@ -6,6 +6,7 @@ export type StudentHubRouteTabId =
   | 'srs'
   | 'arcade'
   | 'reading'
+  | 'paraphrase'
   | 'speed-reading'
   | 'writing'
   | 'speaking';
@@ -27,9 +28,11 @@ export const VALID_TEACHER_TABS: readonly TeacherTab[] = [
   'writing',
   'speaking',
   'speed-reading',
+  'paraphrase',
 ];
 
 export const VALID_STUDENT_HUB_TABS: readonly StudentHubRouteTabId[] = [
+  'paraphrase',
   'assignments',
   'insights',
   'srs',

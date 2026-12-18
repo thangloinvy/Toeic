@@ -5,7 +5,7 @@ import re
 import struct
 import zlib
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import expect, sync_playwright
 
 ORIGIN = 'http://127.0.0.1:4277'
@@ -185,7 +185,25 @@ def run(build: Path, screenshots: Path | None = None):
                 return route.fulfill(status=404, headers=headers, json={'code': 'PGRST202', 'message': 'Not in fixture'})
             return route.fulfill(headers=headers, json=[])
 
+        def synthetic_paraphrase_due_count(route):
+            request = route.request
+            headers = {
+                'access-control-allow-origin': ORIGIN,
+                'access-control-allow-headers': '*',
+                'access-control-allow-methods': 'HEAD, OPTIONS',
+                'access-control-expose-headers': 'content-range',
+            }
+            if request.method == 'OPTIONS':
+                return route.fulfill(status=204, headers=headers)
+            assert request.method == 'HEAD'
+            assert request.headers.get('x-student-token') == TOKEN
+            params = parse_qs(urlparse(request.url).query)
+            assert params.get('student_id') == [f'eq.{STUDENT}']
+            assert params.get('select') == ['id']
+            return route.fulfill(status=200, headers={**headers, 'content-range': '*/0'})
+
         page.route('**/*', local_assets)
+        page.route(DB + '/rest/v1/student_paraphrase_srs?**', synthetic_paraphrase_due_count)
         page.route(DB + '/rest/v1/rpc/**', synthetic_rpc)
         page.goto(ORIGIN + '/student')
         page.get_by_label('Mã PIN học sinh', exact=True).fill('870004')

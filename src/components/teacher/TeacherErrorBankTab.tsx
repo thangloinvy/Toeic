@@ -3311,6 +3311,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           canEditScript={item.part <= 4}
                           questionNumber={itemCanonical?.qKey ?? null}
                           isCoSittingMode={isCoSittingMode}
+                          paraphraseSource="error_bank"
                           questionId={item.question_id ?? null}
                           errorItemId={item.id}
                           canonicalCode={
@@ -3609,6 +3610,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           showDiagnosisCallout={false}
                           canEditScript={false}
                           isCoSittingMode={isCoSittingMode}
+                          paraphraseSource="error_bank"
                           questionId={hotspot.questionId}
                           errorItemId={repItem?.id ?? null}
                           canonicalCode={

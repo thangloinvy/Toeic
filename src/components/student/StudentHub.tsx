@@ -1,3 +1,5 @@
+import { GitCompareArrows } from 'lucide-react';
+import { fetchDueParaphraseCount } from '../../services/paraphraseService';
 import { SunCoachMascot } from '../mascots/SunCoachMascot';
 import { FluencyMascot } from '../reading/FluencyMascot';
 import {
@@ -151,6 +153,7 @@ const StudentVocabPortal = lazyWithRetry(
   () => import('./StudentVocabPortal').then((m) => ({ default: m.StudentVocabPortal })),
   'StudentVocabPortal',
 );
+const StudentParaphraseLibrary = lazyWithRetry(() => import('../paraphrase/ParaphraseMatrixLibrary'), 'StudentParaphraseLibrary');
 const StudentReadingTab = lazyWithRetry(
   () => import('../reading/StudentReadingTab').then((m) => ({ default: m.StudentReadingTab })),
   'StudentReadingTab',
@@ -235,7 +238,8 @@ export type StudentHubTabId =
   | 'reading'
   | 'speed-reading'
   | 'writing'
-  | 'speaking';
+  | 'speaking'
+  | 'paraphrase';
 type PrimaryNavTab = 'assignments' | 'vocab' | 'skills' | 'insights';
 type AssignmentFilter = 'todo' | 'redo' | 'completed';
 
@@ -434,6 +438,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [restoreError, setRestoreError] = useState('');
   const [recoveryKind, setRecoveryKind] = useState<Exclude<FireflyRecoveryKind, 'not-found'> | null>(null);
   const [hubData, setHubData] = useState<StudentHubPayload | null>(null);
+  const [dueParaphraseCount, setDueParaphraseCount] = useState(0);
+  const [startDueParaphrase, setStartDueParaphrase] = useState(false);
+  const paraphraseStudentId = savedSession?.studentId === hubData?.student.id && savedSession?.sessionToken
+    ? hubData?.student.id : undefined;
   const initialDeepLink = useMemo(() => parseStudentDeepLink(), []);
 
   const [activeTab, setActiveTab] = useState<StudentHubTabId>(
@@ -549,6 +557,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         : activeSelfPractice
           ? 'practice'
           : null;
+  useEffect(() => {
+    let current = true;
+    setDueParaphraseCount(0);
+    if (paraphraseStudentId && activeTab === 'assignments' && !activeFocusedRoomKind && !pendingDeepVideoIdRef.current) {
+      void fetchDueParaphraseCount(paraphraseStudentId)
+        .then(count => { if (current) setDueParaphraseCount(count); }).catch(() => {});
+    }
+    return () => { current = false; };
+  }, [activeTab, activeFocusedRoomKind, paraphraseStudentId]);
   const studentUrlPrevRef = useRef<{
     tab: StudentHubTabId;
     room: StudentFocusedRoomKind | null;
@@ -2181,7 +2198,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
 
   const skillSubTabItems: readonly LucianElasticTabItem<
-    'writing' | 'speaking' | 'reading' | 'speed-reading'
+    'writing' | 'speaking' | 'reading' | 'speed-reading' | 'paraphrase'
   >[] = useMemo(
     () => [
       {
@@ -2207,6 +2224,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         label: 'Đọc nhanh',
         icon: Zap,
       },
+      { id: 'paraphrase', label: 'Bản đồ Paraphrase', icon: GitCompareArrows },
     ],
     [writingPendingCount, speakingPendingCount, readingShelf.activeCount]
   );
@@ -2264,7 +2282,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       : activeTab === 'writing' ||
           activeTab === 'speaking' ||
           activeTab === 'reading' ||
-          activeTab === 'speed-reading'
+          activeTab === 'speed-reading' || activeTab === 'paraphrase'
         ? 'skills'
         : activeTab === 'insights'
           ? 'insights'
@@ -2307,7 +2325,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         activeTab !== 'writing' &&
         activeTab !== 'speaking' &&
         activeTab !== 'reading' &&
-        activeTab !== 'speed-reading'
+        activeTab !== 'speed-reading' && activeTab !== 'paraphrase'
       ) {
         setActiveTab(defaultSkillSubTab);
       }
@@ -2920,6 +2938,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             >
                               Ôn Flashcard SRS ({dueVocabCount} từ)
                             </button>
+
                             <button
                               type="button"
                               onClick={() => setActiveTab('arcade')}
@@ -3256,6 +3275,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     <summary>Luyện thêm từ vựng và câu hay sai</summary>
                     <StudentDailyReflexCards
                       dueVocabCount={dueVocabCount}
+                      dueParaphraseCount={dueParaphraseCount}
+                      onOpenParaphraseDue={() => { setStartDueParaphrase(true); setActiveTab('paraphrase'); }}
                       totalVocabCount={hubData.vocab_cards.length}
                       vocabPreviewChips={bentoVocabChips}
                       activeErrorCount={ownErrorItems.length}
@@ -3431,7 +3452,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     value={
                       activeTab === 'speaking' ||
                       activeTab === 'reading' ||
-                      activeTab === 'speed-reading'
+                      activeTab === 'speed-reading' || activeTab === 'paraphrase'
                         ? activeTab
                         : 'writing'
                     }
@@ -3440,6 +3461,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         setReadingFocusBookId(null);
                         setReadingFocusSectionId(null);
                       }
+                      setStartDueParaphrase(false);
                       setActiveTab(sub);
                     }}
                   />
@@ -3511,6 +3533,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   }
                   onNotify={onNotify}
                 />
+              </Suspense>
+            ) : activeTab === 'paraphrase' ? (
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Bản đồ Paraphrase..." />}>
+                <StudentParaphraseLibrary key={hubData.student.id} studentId={paraphraseStudentId}
+                  readOnly={!paraphraseStudentId} initialDue={startDueParaphrase} onDueCount={setDueParaphraseCount} />
               </Suspense>
             ) : activeTab === 'speed-reading' ? (
               <Suspense

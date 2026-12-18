@@ -1,3 +1,4 @@
+import { QuickParaphraseButton } from '../paraphrase/QuickParaphraseExtractorDrawer';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -908,6 +909,11 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                       <span>Gắn thêm Lần thu mới</span>
                     </button>
                   </div>
+
+                  <QuickParaphraseButton evidence={{
+                    sourceModule: 'speaking', target: modelUpgrade,
+                    examRef: 'Bàn chấm Speaking', privateTerms: activeStudent?.name ? [activeStudent.name] : [],
+                  }} />
 
                   {activeSub.attempts.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">

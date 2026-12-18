@@ -85,6 +85,9 @@ jobs:
       - name: Test text worksheet class scope and rollback
         run: bash scripts/check_local_postgres.sh supabase/tests/text_worksheet_class_scope.sql
 
+      - name: Verify Paraphrase SRS isolation with real student PIN sessions
+        run: bash scripts/check_local_postgres.sh supabase/tests/paraphrase_pin_isolation.sql
+
       - name: Generate TypeScript database types from local Postgres
         run: npm run db:types
 

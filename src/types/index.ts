@@ -1256,6 +1256,7 @@ export interface WorkspaceSnapshot {
 }
 
 export type TeacherTab =
+  | 'paraphrase'
   | 'classes'
   | 'submissions'
   | 'assignments'

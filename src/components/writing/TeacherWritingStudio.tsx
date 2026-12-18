@@ -1,3 +1,4 @@
+import { QuickParaphraseButton } from '../paraphrase/QuickParaphraseExtractorDrawer';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
@@ -1318,6 +1319,10 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   title={`Trung thực Bản 1 · ${activeStudent?.name ?? 'HS'} — ${activeTask.title}`}
                 />
 
+                <QuickParaphraseButton evidence={{
+                  sourceModule: 'writing', source: activeSub.draft1_text, target: sampleUpgradeText,
+                  examRef: 'Bàn chấm Writing', privateTerms: activeStudent?.name ? [activeStudent.name] : [],
+                }} />
                 {/* Highlight & 7-Color Annotation Desk */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">

@@ -1,3 +1,4 @@
+import { QuickParaphraseButton } from '../../paraphrase/QuickParaphraseExtractorDrawer';
 import { MascotLoadingWait } from '../../mascots/MascotLoadingWait';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -610,6 +611,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               Học sinh bỏ trống câu này.
             </div>
           )}
+
+          {originalText.trim() && <QuickParaphraseButton evidence={{
+            sourceModule: 'extensive_reading', source: originalText,
+            target: correctedVal || sampleAnswer || '', examRef: bookTitle, privateTerms: [student.name],
+          }} />}
 
           {sampleAnswer ? (
             <div className="text-xs sm:text-sm text-[#0E7F5D] bg-[#F4FBF8] border border-[#119C72]/20 rounded-xl px-3 py-2 font-medium">

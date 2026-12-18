@@ -18,6 +18,7 @@ const AssignmentsTab = lazyWithRetry(
   () => import('./AssignmentsTab').then((m) => ({ default: m.AssignmentsTab })),
   'AssignmentsTab',
 );
+const TeacherParaphraseWorkspace = lazyWithRetry(() => import('../paraphrase/TeacherParaphraseWorkspace'), 'TeacherParaphraseWorkspace');
 const TeacherErrorBankTab = lazyWithRetry(
   () => import('./TeacherErrorBankTab').then((m) => ({ default: m.TeacherErrorBankTab })),
   'TeacherErrorBankTab',
@@ -1248,6 +1249,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onOpenStudentLink={onOpenStudentLink}
                   onNotify={(m, type) => onNotify(m, type)}
                 />
+              </Suspense>
+            ) : null}
+
+            {activeTab === 'paraphrase' ? (
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Bản đồ Paraphrase..." />}>
+                <TeacherParaphraseWorkspace />
               </Suspense>
             ) : null}
 

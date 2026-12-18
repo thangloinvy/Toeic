@@ -1345,13 +1345,14 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       : { script: '', source: 'none' as const };
                   return (
                     <GradingQuestionOptionsPanel
+                      paraphraseSource="submission"
                       part={q.part}
                       questionFormat={q.question_format}
                       questionText={q.question_text}
                       customQuestionNode={
                         <ChunkedTextRenderer
                           text={q.question_text}
-                          questionId={q.id}
+                      questionId={q.id}
                           targetField="question_text"
                           highlights={q.chunk_highlights ?? []}
                           canEdit={false}
