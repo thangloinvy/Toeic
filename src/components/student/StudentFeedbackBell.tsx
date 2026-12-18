@@ -1,3 +1,4 @@
+import { ContextMascot } from '../mascots/ContextMascot';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -247,9 +248,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
           data-testid="student-live-feedback-toast"
           className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-[#16151B] text-white p-4 shadow-2xl border border-violet-400/40 flex items-start gap-3 animate-in slide-in-from-bottom-4"
         >
-          <div className="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
-            <MessageSquareHeart className="w-5 h-5" />
-          </div>
+          <ContextMascot kind="notify" key={`${toastNotification.id}:${toastNotification.sent_at}`} className="block size-12" />
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="text-xs font-extrabold leading-snug">
               💬 Thầy/cô vừa gửi nhận xét bài {toastNotification.title} — Bấm để xem ngay!
