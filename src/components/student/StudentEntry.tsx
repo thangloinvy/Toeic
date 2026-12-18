@@ -14,6 +14,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import type { StudentHubProps } from './StudentHub';
 import { MascotMotion } from '../mascots/MascotMotion';
+import { RecoveryFirefly, type FireflyRecoveryKind } from '../mascots/RecoveryFirefly';
 import studentWelcomeMascots from './student-welcome-mascots.webp';
 
 const Workspace = lazyWithRetry(() => import('./StudentHub').then(m => ({ default: m.StudentHub })), 'StudentHub');
@@ -89,13 +90,14 @@ interface SignInProps {
   savedSession?: StoredStudentSession | null;
   loginError?: string;
   restoreError?: string;
+  recoveryKind?: Exclude<FireflyRecoveryKind, 'not-found'> | null;
   loading?: boolean;
   handleLogout?: () => void;
   loginWithPin?: (pin: string, silent: boolean) => Promise<void>;
 }
 
 export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput, setPinInput,
-  savedSession, loginError, restoreError, loading, handleLogout, loginWithPin }: SignInProps) {
+  savedSession, loginError, restoreError, recoveryKind, loading, handleLogout, loginWithPin }: SignInProps) {
     const [showPin, setShowPin] = useState(false);
     const hasDeepLink = hasStudentDeepLinkTarget(parseStudentDeepLink());
     const typedLength = pinInput.trim().length;
@@ -152,7 +154,10 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 <div className="text-xs font-bold text-amber-950">
                   Phiên đăng nhập của em ({savedSession?.name || 'Học sinh'}) vẫn được giữ an toàn
                 </div>
-                <p className="text-xs text-amber-900 leading-relaxed">{restoreError}</p>
+                <div role="alert" className="flex items-center gap-3">
+                  {recoveryKind && <RecoveryFirefly kind={recoveryKind} />}
+                  <p className="min-w-0 text-xs text-amber-900 leading-relaxed">{restoreError}</p>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
@@ -160,7 +165,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                     onClick={() => void loginWithPin?.(savedSession?.pin ?? '', true)}
                     className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
                   >
-                    Thử tải lại dữ liệu
+                    {recoveryKind === 'offline' ? 'Thử kết nối lại' : 'Thử tải lại dữ liệu'}
                   </Button>
                   <Button
                     type="button"
@@ -197,8 +202,11 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 ) : null}
 
                 {loginError ? (
-                  <div role="alert" className="atelier-dialog-question !border-[var(--atelier-danger)] !bg-[var(--atelier-danger-soft)] !text-[var(--atelier-danger)] text-sm">
-                    <div>{loginError}</div>
+                  <div role="alert" className={recoveryKind
+                    ? 'flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950'
+                    : 'atelier-dialog-question !border-[var(--atelier-danger)] !bg-[var(--atelier-danger-soft)] !text-[var(--atelier-danger)] text-sm'}>
+                    {recoveryKind && <RecoveryFirefly kind={recoveryKind} />}
+                    <p className="min-w-0">{loginError}</p>
                   </div>
                 ) : null}
 
@@ -222,7 +230,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
                       placeholder="••••"
-                      aria-invalid={Boolean(loginError)}
+                      aria-invalid={Boolean(loginError && !recoveryKind)}
                       autoFocus
                       required
                       className="atelier-field h-12 w-full bg-white pl-10 pr-11 text-lg tabular-nums tracking-[0.28em]"
@@ -312,7 +320,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                   aria-busy={loading}
                   className="atelier-button w-full h-11 text-sm font-semibold bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white"
                 >
-                  <span>{loading ? 'Đang đăng nhập...' : 'Vào Cổng Học sinh'}</span>
+                  <span>{loading ? 'Đang đăng nhập...' : recoveryKind === 'offline' ? 'Thử kết nối lại' : recoveryKind === 'timeout' ? 'Thử lại' : 'Vào Cổng Học sinh'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Button>
               </>

@@ -10,6 +10,10 @@ import {
   subscribeStudentSession,
 } from './utils/studentSessionStorage';
 
+const NotFoundPage = lazyWithRetry(
+  () => import('./components/mascots/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+  'NotFoundPage',
+);
 const TeacherLogin = lazyWithRetry(
   () => import('./components/teacher/TeacherLogin').then((m) => ({ default: m.TeacherLogin })),
   'TeacherLogin',
@@ -156,7 +160,9 @@ export function App() {
   return (
     <>
       <Suspense fallback={<PortalShellSkeleton />}>
-        {route.portal === 'student_hub' ? (
+        {route.portal === 'not_found' ? (
+          <NotFoundPage />
+        ) : route.portal === 'student_hub' ? (
           <StudentErrorBoundary
             scope="Cổng Tự Học Học Sinh"
             onGoHome={() => handleOpenStudentHub()}

@@ -144,6 +144,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/teacher_video_worksheet_smoke.py dist
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_video_worksheet_smoke.py "$RUNNER_TEMP/configured-signin"
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_video_worksheet_live_markdown_smoke.py "$RUNNER_TEMP/configured-signin"
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_firefly_recovery_smoke.py "$RUNNER_TEMP/configured-signin"
 
       - name: Stop local Supabase stack
         if: always()

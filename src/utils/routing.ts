@@ -48,7 +48,7 @@ const VALID_FOCUSED_ROOMS: readonly StudentFocusedRoomKind[] = [
 ];
 
 export interface ParsedRoute {
-  portal: 'teacher' | 'student' | 'student_vocab' | 'student_hub';
+  portal: 'teacher' | 'student' | 'student_vocab' | 'student_hub' | 'not_found';
   assignmentCode: string | null;
   studentId?: string | null;
   bookId?: string | null;
@@ -273,11 +273,17 @@ export function parseCurrentRoute(): ParsedRoute {
     };
   }
 
-  if (window.location.pathname.toLowerCase().endsWith('/exam')) {
+  const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  if (pathname.endsWith('/exam')) {
     return { portal: 'student', assignmentCode: '', studentId: queryStudentId };
   }
 
-  return { portal: 'teacher', assignmentCode: null };
+  // Keep legacy entry aliases and file-based demo exports working.
+  if (window.location.protocol === 'file:' ||
+      ['', '/index.html', '/teacher', '/login', '/video'].includes(pathname)) {
+    return { portal: 'teacher', assignmentCode: null };
+  }
+  return { portal: 'not_found', assignmentCode: null };
 }
 
 export function buildStudentExamLink(code: string): string {
