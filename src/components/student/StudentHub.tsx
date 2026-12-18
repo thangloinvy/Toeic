@@ -1,3 +1,4 @@
+import { SunCoachMascot } from '../mascots/SunCoachMascot';
 import { FluencyMascot } from '../reading/FluencyMascot';
 import {
   EXAM_DRAFT_TTL_MS,
@@ -3066,7 +3067,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
                 </div>
                 <div className="fluency-mascot-heading">
-                  <FluencyMascot variant="welcome" />
+                  <SunCoachMascot pose="greet" className="size-24 sm:size-[112px]" />
                   <div>
                     <h1>Hôm nay học gì?</h1>
                     <p className="fluency-mascot-hint">Em có thể bắt đầu từ mục Việc tiếp theo bên dưới.</p>
