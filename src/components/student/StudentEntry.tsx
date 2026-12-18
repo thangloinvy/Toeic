@@ -137,15 +137,15 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
               style={{ backgroundImage: `url(${studentWelcomeMascots})` }}
             >
               <span className="atelier-student-actor atelier-student-actor--firefly">
-                <MascotMotion url={studentWelcomeMascots} width={864} height={500} cells={3} cell={0}
+                <MascotMotion articulated url={studentWelcomeMascots} width={864} height={500} cells={3} cell={0}
                   gesture="guide" signal={typedLength > 0 ? 'pin-started' : undefined} />
               </span>
               <span className="atelier-student-actor atelier-student-actor--sprout">
-                <MascotMotion url={studentWelcomeMascots} width={864} height={500} cells={3} cell={1}
+                <MascotMotion articulated url={studentWelcomeMascots} width={864} height={500} cells={3} cell={1}
                   gesture="welcome" signal={typedLength > 0 ? 'pin-started' : undefined} />
               </span>
               <span className="atelier-student-actor atelier-student-actor--sunshine">
-                <MascotMotion url={studentWelcomeMascots} width={864} height={500} cells={3} cell={2}
+                <MascotMotion articulated url={studentWelcomeMascots} width={864} height={500} cells={3} cell={2}
                   gesture="relax" signal={typedLength > 0 ? 'pin-started' : undefined} />
               </span>
             </div>
