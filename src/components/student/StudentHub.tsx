@@ -3092,7 +3092,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     )}
 
                     {visibleTasks.length === 0 ? (
-                      <p className="today-feed-empty" role="status">
+                      <p className="today-feed-empty flex items-center gap-3" role="status">
+                        {extrasState === 'ready' && <FluencyMascot variant="relaxed" />}
                         {extrasState === 'loading' ? 'Đang cập nhật danh sách bài tập…'
                           : extrasState === 'partial' ? 'Danh sách bài tập chưa tải đầy đủ.'
                             : showAllTasks && assignFilter === 'completed' ? 'Chưa có bài đã nộp hoặc hoàn thành.'
