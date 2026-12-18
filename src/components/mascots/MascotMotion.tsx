@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { AnimationItem } from 'lottie-web';
+import { loginPerformance } from './loginPerformance';
 
 type Gesture = 'welcome' | 'guide' | 'relax' | 'cheer';
 type Art = { url: string; width: number; height: number; cells?: number; cell?: number };
@@ -39,10 +40,11 @@ function timeline(art: Art, gesture: Gesture) {
 }
 
 // The still remains visible without motion or if the network/player fails.
-export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture, signal, extraClass }: Art & {
+export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture, signal, extraClass, articulated = false }: Art & {
   gesture: Gesture;
   signal?: string | number;
   extraClass?: string;
+  articulated?: boolean;
 }) {
   const target = useRef<HTMLSpanElement>(null);
   const active = useRef<AnimationItem | null>(null);
@@ -69,28 +71,32 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
         if (id !== revision || !element.isConnected) return;
         const clip = module.default.loadAnimation({
           container: element, renderer: 'svg', loop: false, autoplay: false,
-          animationData: timeline({ url, width, height, cells, cell }, gesture),
+          animationData: articulated ? loginPerformance(url, width, height, cell, cells) : timeline({ url, width, height, cells, cell }, gesture),
           rendererSettings: { progressiveLoad: false },
         });
         active.current = clip;
         clip.addEventListener('DOMLoaded', () => {
           if (id !== revision) return;
-          clip.playSegments([0, 46], true);
+          clip.playSegments(articulated ? [0, 47] : [0, 46], true);
         });
         clip.addEventListener('drawnFrame', () => {
           if (id === revision) element.dataset.lottieReady = 'true';
         });
+        if (articulated) {
+          clip.addEventListener('complete', () => { if (id === revision) stop(); });
+          clip.addEventListener('data_failed', () => { if (id === revision) stop(); });
+        }
       }).catch(() => { if (id === revision) stop(); });
     };
     setup();
     motion.addEventListener('change', setup);
     return () => { motion.removeEventListener('change', setup); stop(); };
-  }, [url, width, height, cells, cell, gesture]);
+  }, [url, width, height, cells, cell, gesture, articulated]);
 
   useEffect(() => {
-    if (signal !== lastSignal.current && signal) active.current?.playSegments([48, 94], true);
+    if (!articulated && signal !== lastSignal.current && signal) active.current?.playSegments([48, 94], true);
     lastSignal.current = signal;
-  }, [signal]);
+  }, [signal, articulated]);
 
   return <span className={extraClass ? `mascot-motion ${extraClass}` : 'mascot-motion'} aria-hidden="true" ref={target} />;
 }
