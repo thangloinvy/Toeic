@@ -1,3 +1,4 @@
+import { MascotGuideTip } from '../mascots/MascotGuideTip';
 import React, { useId, useEffect, useMemo, useRef, useState } from 'react';
 import { ReadingPaperDisclosure } from './ReadingPaper';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
@@ -511,6 +512,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
   const isExplainVisible = explanationOpen ?? true;
+  const [requestedTipFor, setRequestedTipFor] = useState<string | null>(null);
 
   const evaluation = useMemo(
     () => evaluateReadingActivity(activity, value),
@@ -2343,10 +2345,16 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             ) : null}
 
             {isReview && onToggleExplanation && hasToggleableDetails ? (
-              <div className="pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {mode === 'review' && !showTeacherSamples && isExplainVisible &&
+                  requestedTipFor === activity.id && <MascotGuideTip />}
                 <button
                   type="button"
-                  onClick={onToggleExplanation}
+                  aria-expanded={isExplainVisible}
+                  onClick={() => {
+                    setRequestedTipFor(isExplainVisible ? null : activity.id);
+                    onToggleExplanation();
+                  }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
                     isExplainVisible
                       ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
