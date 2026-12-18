@@ -442,15 +442,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [startDueParaphrase, setStartDueParaphrase] = useState(false);
   const paraphraseStudentId = savedSession?.studentId === hubData?.student.id && savedSession?.sessionToken
     ? hubData?.student.id : undefined;
-  useEffect(() => {
-    let current = true;
-    setDueParaphraseCount(0);
-    if (paraphraseStudentId) {
-      void fetchDueParaphraseCount(paraphraseStudentId)
-        .then(count => { if (current) setDueParaphraseCount(count); }).catch(() => {});
-    }
-    return () => { current = false; };
-  }, [paraphraseStudentId]);
   const initialDeepLink = useMemo(() => parseStudentDeepLink(), []);
 
   const [activeTab, setActiveTab] = useState<StudentHubTabId>(
@@ -566,6 +557,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         : activeSelfPractice
           ? 'practice'
           : null;
+  useEffect(() => {
+    let current = true;
+    setDueParaphraseCount(0);
+    if (paraphraseStudentId && activeTab === 'assignments' && !activeFocusedRoomKind && !pendingDeepVideoIdRef.current) {
+      void fetchDueParaphraseCount(paraphraseStudentId)
+        .then(count => { if (current) setDueParaphraseCount(count); }).catch(() => {});
+    }
+    return () => { current = false; };
+  }, [activeTab, activeFocusedRoomKind, paraphraseStudentId]);
   const studentUrlPrevRef = useRef<{
     tab: StudentHubTabId;
     room: StudentFocusedRoomKind | null;
