@@ -37,6 +37,7 @@ import {
   getExamDraftStorageKey,
 } from '../../services/dataService';
 import { StudentSignIn } from './StudentEntry';
+import type { FireflyRecoveryKind } from '../mascots/RecoveryFirefly';
 import { practiceLevel, recommendTask, type StudyBudget } from '../../utils/coaching';
 import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
 import { buildStudentProgressCohort, hasReleasedExamScore } from '../../utils/studentProgressPeriods';
@@ -382,6 +383,10 @@ function hasBrowserDraftForCode(code: string, studentId: string): boolean {
   });
 }
 
+class StudentLoadTimeout extends Error {}
+
+const OFFLINE_LOGIN = 'Không có kết nối mạng. Em kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại.';
+
 async function withTimeout<T>(
   promise: Promise<T>,
   ms: number,
@@ -393,7 +398,7 @@ async function withTimeout<T>(
       promise,
       new Promise<T>((_, reject) => {
         timer = window.setTimeout(() => {
-          reject(new Error(timeoutMessage));
+          reject(new StudentLoadTimeout(timeoutMessage));
         }, ms);
       }),
     ]);
@@ -426,6 +431,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
   const [loginError, setLoginError] = useState('');
   const [restoreError, setRestoreError] = useState('');
+  const [recoveryKind, setRecoveryKind] = useState<Exclude<FireflyRecoveryKind, 'not-found'> | null>(null);
   const [hubData, setHubData] = useState<StudentHubPayload | null>(null);
   const initialDeepLink = useMemo(() => parseStudentDeepLink(), []);
 
@@ -868,8 +874,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         return;
       }
       setLoading(true);
+      setRecoveryKind(null);
       if (!silent) setLoginError('');
       try {
+        if (dataService.isLiveSupabase() && navigator.onLine === false) throw new Error(OFFLINE_LOGIN);
         const data = await withTimeout(
           dataService.loginStudentHub(clean),
           10_000,
@@ -915,7 +923,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           void loadMilestoneProgress(persistedPin, data.student.id);
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Mã PIN không chính xác.';
+        const offline = dataService.isLiveSupabase() && navigator.onLine === false;
+        setRecoveryKind(offline ? 'offline' : err instanceof StudentLoadTimeout ? 'timeout' : null);
+        const msg = offline ? OFFLINE_LOGIN : err instanceof Error ? err.message : 'Mã PIN không chính xác.';
         // TUYỆT ĐỐI KHÔNG gọi clearStudentSession() khi lỗi mạng / timeout!
         // Phiên Học sinh chỉ được xóa duy nhất khi người dùng bấm nút Đăng xuất.
         if (silent || hasActiveStudentSession(getSavedStudentSessionSync())) {
@@ -942,6 +952,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setActivePin('');
         setPinInput('');
         setRestoreError('');
+        setRecoveryKind(null);
         return;
       }
       if (activeStudentRef.current && activeStudentRef.current !== nextSess.studentId) {
@@ -979,7 +990,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     if (!loading || hubData) return;
     const timer = window.setTimeout(() => {
       setLoading(false);
-      const msg =
+      const offline = dataService.isLiveSupabase() && navigator.onLine === false;
+      setRecoveryKind(offline ? 'offline' : 'timeout');
+      const msg = offline ? OFFLINE_LOGIN :
         'Kết nối tải Cổng Học sinh mất quá nhiều thời gian (>10 giây). Em hãy bấm Thử tải lại để tiếp tục nhé.';
       if (hasActiveStudentSession(getSavedStudentSessionSync())) {
         setRestoreError((prev) => prev || msg);
@@ -2211,7 +2224,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   // PIN Login Screen (when not logged in)
   if (!hubData) {
     return <StudentSignIn {...{ onGoToTeacherPortal, handleLoginSubmit, pinInput, setPinInput, savedSession,
-      loginError, restoreError, loading, handleLogout, loginWithPin }} />;
+      loginError, restoreError, recoveryKind, loading, handleLogout, loginWithPin }} />;
   }
 
   const primaryNavTab: PrimaryNavTab =
