@@ -226,6 +226,7 @@ def run(build: Path, screenshots: Path | None = None):
         worksheet.get_by_role('button', name='Nộp bài cho giáo viên').click()
         expect(worksheet.get_by_role('alert')).to_contain_text('Chưa xác nhận được bài đã nộp')
         expect(worksheet.get_by_role('heading', name='Đã nộp cho giáo viên')).to_have_count(0)
+        expect(worksheet.get_by_test_id('mascot-success-cheer')).to_have_count(0)
         worksheet.get_by_role('textbox').first.fill('Edited after disconnect')
         worksheet.get_by_role('button', name='Thử nộp lại').click()
         receipt = worksheet.get_by_role('heading', name='Đã nộp cho giáo viên')
@@ -266,6 +267,18 @@ def run(build: Path, screenshots: Path | None = None):
         assert saved['revision'] == 2
         expect(worksheet.get_by_role('textbox').first).to_have_value('Current-version draft')
         latest = 1
+        cheer = worksheet.get_by_test_id('mascot-success-cheer')
+        expect(cheer.locator('[data-lottie-ready]')).to_have_count(1)
+        page.emulate_media(reduced_motion='reduce')
+        expect(cheer.locator('img')).to_be_visible()
+        expect(cheer.locator('svg')).to_have_count(0)
+        page.emulate_media(reduced_motion='no-preference')
+        expect(cheer.locator('svg')).to_have_count(0)
+        # Reopening the same stored receipt must not replay the celebration.
+        page.goto(f'{ORIGIN}/student?room=video&videoId={ASSIGNMENT}')
+        expect(worksheet.get_by_role('heading', name='Đã nộp cho giáo viên')).to_be_visible()
+        expect(worksheet.get_by_test_id('mascot-success-cheer')).to_have_count(0)
+        print('PASS fresh receipt plays Lottie once; reduced-motion and stored receipt stay quiet')
         print('PASS latest revision, pinned current-version draft and numbered submit order')
 
         # The fixture supplies a linked assignment; all provider traffic stays in Chrome's route mock.
