@@ -66,12 +66,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
     >
       <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5">
-          <span
-            style={{ background: 'var(--ux-grad)' }}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-extrabold text-white"
-          >
-            FC
-          </span>
+          <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-9 w-[3.25rem] shrink-0 rounded-md bg-white p-0.5 object-contain" />
           <span className="text-base font-extrabold tracking-tight">
             {brandTitle}
           </span>
