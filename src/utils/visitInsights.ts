@@ -12,6 +12,88 @@ export interface VisitSummaryRow {
   top_tab: string | null;
   last_study_at: string | null;
   study_days: number;
+  assignments_count?: number;
+  vocab_reviews_count?: number;
+  vocab_games_count?: number;
+}
+
+export type ActivityAssignmentKind =
+  | 'exam'
+  | 'reading'
+  | 'worksheet'
+  | 'video_worksheet'
+  | 'writing'
+  | 'structure_clinic'
+  | 'speaking'
+  | 'speed_reading'
+  | 'listening_redo'
+  | 'error_redo';
+
+export interface StudentAssignmentActivity {
+  id: string;
+  kind: ActivityAssignmentKind;
+  title: string;
+  subtitle?: string | null;
+  status: string;
+  score_label?: string | null;
+  duration_seconds?: number | null;
+  wpm?: number | null;
+  activity_at: string;
+}
+
+export interface StudentVocabWordActivity {
+  card_id: string;
+  word: string;
+  part_of_speech: string | null;
+  toeic_meaning: string;
+  source_label?: string | null;
+  review_count: number;
+  correct_count: number;
+  wrong_count: number;
+  mastery_after: number;
+  last_reviewed_at: string;
+  directions: string[];
+}
+
+export interface StudentVocabGameActivity {
+  id: string;
+  game_type: string;
+  score: number;
+  accuracy: number | null;
+  duration_seconds: number;
+  played_at: string;
+  missed_words: string[];
+  song_title?: string | null;
+}
+
+export type StudentTimelineEventKind = 'visit' | 'assignment' | 'vocab_srs' | 'vocab_game';
+
+export interface StudentTimelineEvent {
+  id: string;
+  kind: StudentTimelineEventKind;
+  category: string;
+  ts: string;
+  title: string;
+  detail?: string | null;
+  status?: string | null;
+  device?: VisitDevice | null;
+  words?: string[];
+}
+
+export interface StudentActivityDetail {
+  student: { id: string; name: string };
+  days: number;
+  generated_at: string;
+  vocab: {
+    review_count: number;
+    correct_count: number;
+    unique_words_count: number;
+    game_count: number;
+    words: StudentVocabWordActivity[];
+    games: StudentVocabGameActivity[];
+  };
+  assignments: StudentAssignmentActivity[];
+  timeline: StudentTimelineEvent[];
 }
 
 export interface VisitHeatmapCell {
@@ -209,4 +291,64 @@ export const VISIT_TAB_LABELS: Record<string, string> = {
 export function labelVisitTab(tab: string | null | undefined): string {
   if (!tab) return '—';
   return VISIT_TAB_LABELS[tab] ?? tab;
+}
+
+export const ACTIVITY_ASSIGNMENT_KIND_LABELS: Record<ActivityAssignmentKind, string> = {
+  exam: 'Đề thi / Luyện đề',
+  reading: 'Đọc mở rộng',
+  worksheet: 'Phiếu bài tập',
+  video_worksheet: 'Phiếu Video',
+  writing: 'Writing IELTS',
+  structure_clinic: 'Phòng khám Cấu trúc',
+  speaking: 'Speaking',
+  speed_reading: 'Đọc nhanh',
+  listening_redo: 'Nghe 2 bước',
+  error_redo: 'Làm lại câu yếu',
+};
+
+export const VOCAB_GAME_TYPE_LABELS: Record<string, string> = {
+  word_search: 'Word Search',
+  match: 'Ghép thẻ (Match)',
+  gravity: 'Thiên thạch (Gravity)',
+  audition: 'Audition 3D',
+};
+
+export function labelAssignmentKind(kind: string): string {
+  return (ACTIVITY_ASSIGNMENT_KIND_LABELS as Record<string, string>)[kind] ?? kind;
+}
+
+export function labelVocabGameType(gameType: string): string {
+  return VOCAB_GAME_TYPE_LABELS[gameType] ?? gameType;
+}
+
+export function formatStudyDuration(seconds: number | null | undefined): string | null {
+  if (!seconds || seconds <= 0 || !Number.isFinite(seconds)) return null;
+  const rounded = Math.round(seconds);
+  if (rounded < 60) return `${rounded} giây`;
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  return secs > 0 ? `${mins}p ${secs}s` : `${mins} phút`;
+}
+
+export function formatTimestampVi(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function summarizeStudentWorkLabel(
+  row: Pick<VisitSummaryRow, 'assignments_count' | 'vocab_reviews_count' | 'vocab_games_count'>
+): string {
+  const parts: string[] = [];
+  if ((row.assignments_count ?? 0) > 0) parts.push(`${row.assignments_count} bài`);
+  if ((row.vocab_reviews_count ?? 0) > 0) parts.push(`${row.vocab_reviews_count} lượt từ`);
+  if ((row.vocab_games_count ?? 0) > 0) parts.push(`${row.vocab_games_count} game`);
+  return parts.length > 0 ? parts.join(' · ') : 'Chưa có bài lưu';
 }

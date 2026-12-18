@@ -5,6 +5,11 @@ import {
   detectVisitDevice,
   formatLastSeen,
   formatPeakWindow,
+  formatStudyDuration,
+  formatTimestampVi,
+  labelAssignmentKind,
+  labelVocabGameType,
+  summarizeStudentWorkLabel,
   summarizeVisitOverview,
   type VisitSummaryRow,
 } from '../visitInsights';
@@ -123,6 +128,25 @@ function row(partial: Partial<VisitSummaryRow>): VisitSummaryRow {
   assert.equal(detectVisitDevice(390), 'mobile');
   assert.equal(detectVisitDevice(820), 'tablet');
   assert.equal(detectVisitDevice(1440), 'desktop');
+}
+
+// 6. Tóm tắt bài làm & từ vựng, nhãn loại bài / game / thời lượng
+{
+  assert.equal(
+    summarizeStudentWorkLabel({ assignments_count: 3, vocab_reviews_count: 14, vocab_games_count: 2 }),
+    '3 bài · 14 lượt từ · 2 game'
+  );
+  assert.equal(
+    summarizeStudentWorkLabel({ assignments_count: 0, vocab_reviews_count: 0, vocab_games_count: 0 }),
+    'Chưa có bài lưu'
+  );
+  assert.equal(labelAssignmentKind('structure_clinic'), 'Phòng khám Cấu trúc');
+  assert.equal(labelVocabGameType('audition'), 'Audition 3D');
+  assert.equal(formatStudyDuration(45), '45 giây');
+  assert.equal(formatStudyDuration(125), '2p 5s');
+  assert.equal(formatStudyDuration(0), null);
+  assert.equal(formatTimestampVi(null), '—');
+  assert.notEqual(formatTimestampVi(NOW ? new Date(NOW).toISOString() : null), '—');
 }
 
 console.log('ALL visitInsights TESTS PASSED!');

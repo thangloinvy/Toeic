@@ -846,12 +846,41 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   activeTabRef.current = activeTab;
   activeStudentRef.current = hubData?.student.id;
 
-  // Ghi nhận lượt vào web (giáo viên xem được ở "Hoạt động truy cập"); lỗi thì bỏ qua.
+  const visitDetail = useMemo(() => {
+    if (videoAssignmentId && videoWorksheets?.studentId === hubData?.student.id) {
+      const vw = videoWorksheets?.items.find((x) => x.assignment.id === videoAssignmentId);
+      return vw ? `Video: ${vw.assignment.title}` : 'Phiếu Video';
+    }
+    if (activeErrorRedo) return `Làm lại: ${activeErrorRedo.title}`;
+    if (activeListeningRedo) return `Nghe 2 bước: ${activeListeningRedo.task.title}`;
+    if (activeTab === 'reading' && readingFocusBookId) {
+      const rb = readingBooks.find((b) => b.book.id === readingFocusBookId);
+      return rb ? `Sách: ${rb.book.title}` : null;
+    }
+    return null;
+  }, [
+    videoAssignmentId,
+    videoWorksheets,
+    hubData?.student.id,
+    activeErrorRedo,
+    activeListeningRedo,
+    activeTab,
+    readingFocusBookId,
+    readingBooks,
+  ]);
+  const visitDetailRef = useRef(visitDetail);
+  visitDetailRef.current = visitDetail;
+
+  // Ghi nhận lượt vào web + ngữ cảnh bài đang mở; lỗi thì bỏ qua.
   const visitStudentId = hubData?.student.id;
   useEffect(() => {
     if (!visitStudentId) return;
-    void visitService.recordStudentVisit({ tab: activeTab, studentId: visitStudentId });
-  }, [visitStudentId, activeTab]);
+    void visitService.recordStudentVisit({
+      tab: activeTab,
+      studentId: visitStudentId,
+      detail: visitDetail,
+    });
+  }, [visitStudentId, activeTab, visitDetail]);
   useEffect(() => {
     if (!visitStudentId) return;
     const onVisible = () => {
@@ -859,6 +888,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         void visitService.recordStudentVisit({
           tab: activeTabRef.current,
           studentId: visitStudentId,
+          detail: visitDetailRef.current,
         });
       }
     };

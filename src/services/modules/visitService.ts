@@ -3,6 +3,11 @@ import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { isTestStudentAccount } from '../../types';
 import {
   detectVisitDevice,
+  type StudentActivityDetail,
+  type StudentAssignmentActivity,
+  type StudentTimelineEvent,
+  type StudentVocabGameActivity,
+  type StudentVocabWordActivity,
   type VisitDevice,
   type VisitHeatmapCell,
   type VisitSummaryRow,
@@ -13,6 +18,7 @@ export interface VisitRecentItem {
   student_id: string;
   student_name: string;
   tab: string | null;
+  detail?: string | null;
   device: VisitDevice | null;
   is_visit_start: boolean;
 }
@@ -30,6 +36,7 @@ interface DemoVisitLog {
   student_id: string;
   visited_at: string;
   tab: string | null;
+  detail?: string | null;
   device: VisitDevice | null;
   is_visit_start: boolean;
 }
@@ -61,12 +68,16 @@ function currentDevice(): VisitDevice {
 
 export const visitService = {
   /**
-   * Học sinh mở web / đổi tab → ghi 1 lượt vào (throttle 10 phút / tab ở client,
-   * server throttle lần nữa). Không bao giờ throw: theo dõi truy cập không được
-   * làm hỏng trải nghiệm học.
+   * Học sinh mở web / đổi tab / mở bài cụ thể → ghi 1 lượt vào (throttle 10 phút / ngữ cảnh).
+   * Không bao giờ throw: theo dõi truy cập không được làm hỏng trải nghiệm học.
    */
-  async recordStudentVisit(params: { tab: string; studentId: string }): Promise<void> {
-    const key = `${params.studentId}:${params.tab}`;
+  async recordStudentVisit(params: {
+    tab: string;
+    studentId: string;
+    detail?: string | null;
+  }): Promise<void> {
+    const cleanDetail = params.detail?.trim() || null;
+    const key = `${params.studentId}:${params.tab}:${cleanDetail ?? ''}`;
     const now = Date.now();
     const prev = lastSentAt.get(key) ?? 0;
     if (now - prev < CLIENT_THROTTLE_MS) return;
@@ -81,6 +92,7 @@ export const visitService = {
           student_id: params.studentId,
           visited_at: new Date(now).toISOString(),
           tab: params.tab,
+          detail: cleanDetail,
           device: currentDevice(),
           is_visit_start: isStart,
         });
@@ -92,6 +104,7 @@ export const visitService = {
       await sb.rpc('record_student_visit', {
         p_tab: params.tab,
         p_device: currentDevice(),
+        p_detail: cleanDetail ?? undefined,
       });
     } catch {
       lastSentAt.delete(key);
@@ -113,12 +126,27 @@ export const visitService = {
           const own = logs.filter((l) => l.student_id === stu.id);
           const ownRecent = own.filter((l) => Date.parse(l.visited_at) >= since);
           const subs = snap.submissions.filter((s) => s.student_id === stu.id);
-          const studyTs = subs
-            .map((s) => Date.parse(s.submitted_at))
+          const rSubs = (snap.readingSubmissions ?? []).filter(
+            (rs) => rs.student_id === stu.id
+          );
+          const recentVocabCards = snap.vocabCards.filter(
+            (c) =>
+              c.student_id === stu.id &&
+              c.last_reviewed_at &&
+              Date.parse(c.last_reviewed_at) >= since
+          );
+          const recentGames = (snap.vocabGameSessions ?? []).filter(
+            (g) => g.student_id === stu.id && Date.parse(g.played_at) >= since
+          );
+          const studyTs = [
+            ...subs.map((s) => Date.parse(s.submitted_at)),
+            ...rSubs.map((r) => Date.parse(r.submitted_at ?? r.updated_at ?? '')),
+            ...recentVocabCards.map((c) => Date.parse(c.last_reviewed_at ?? '')),
+            ...recentGames.map((g) => Date.parse(g.played_at)),
+          ]
             .filter(Number.isFinite)
             .sort((a, b) => b - a);
           const classIds = members.filter((m) => m.student_id === stu.id).map((m) => m.class_id);
-          // Dữ liệu mẫu cố định cho Demo khi chưa có lượt vào thật trong trình duyệt này.
           const sample = idx % 3;
           const lastVisit = own.length
             ? own[own.length - 1].visited_at
@@ -134,6 +162,11 @@ export const visitService = {
               : sample === 1
                 ? 4
                 : 0;
+          const recentAssignmentCount =
+            subs.filter((s) => Date.parse(s.submitted_at) >= since).length +
+            rSubs.filter(
+              (r) => Date.parse(r.submitted_at ?? r.updated_at ?? '') >= since
+            ).length;
           return {
             student_id: stu.id,
             student_name: stu.name,
@@ -150,6 +183,9 @@ export const visitService = {
             study_days: new Set(
               studyTs.filter((t) => t >= since).map((t) => new Date(t).toISOString().slice(0, 10))
             ).size,
+            assignments_count: recentAssignmentCount,
+            vocab_reviews_count: recentVocabCards.length,
+            vocab_games_count: recentGames.length,
           } satisfies VisitSummaryRow;
         });
     }
@@ -188,7 +224,6 @@ export const visitService = {
         buckets.set(k, cell);
       }
       if (buckets.size === 0) {
-        // Mẫu Demo: cao điểm buổi tối các ngày trong tuần.
         for (const dow of [1, 2, 3, 4, 5, 6, 0]) {
           for (const hour of [19, 20, 21]) {
             buckets.set(`${dow}-${hour}`, {
@@ -209,6 +244,7 @@ export const visitService = {
             student_id: l.student_id,
             student_name: names.get(l.student_id) ?? 'Học viên',
             tab: l.tab,
+            detail: l.detail ?? null,
             device: l.device,
             is_visit_start: l.is_visit_start,
           })),
@@ -226,6 +262,205 @@ export const visitService = {
     return {
       cells: Array.isArray(res.cells) ? res.cells : [],
       recent: Array.isArray(res.recent) ? res.recent : [],
+    };
+  },
+
+  async fetchTeacherStudentActivityDetail(
+    studentId: string,
+    days = 30
+  ): Promise<StudentActivityDetail> {
+    if (!isLiveSupabaseMode()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
+      const snap = loadDemoSnapshot();
+      const stu = snap.students.find((s) => s.id === studentId);
+      const since = Date.now() - days * 86_400_000;
+      const assignmentMap = new Map(snap.assignments.map((a) => [a.id, a]));
+      const bookMap = new Map((snap.readingBooks ?? []).map((b) => [b.id, b]));
+      const secMap = new Map((snap.readingSections ?? []).map((s) => [s.id, s]));
+
+      const assignments: StudentAssignmentActivity[] = [];
+      for (const s of snap.submissions) {
+        if (s.student_id !== studentId || Date.parse(s.submitted_at) < since) continue;
+        const asg = assignmentMap.get(s.assignment_id);
+        assignments.push({
+          id: `exam:${s.id}`,
+          kind: 'exam',
+          title: asg?.title ?? 'Đề thi TOEIC',
+          subtitle: asg?.code ?? null,
+          status: s.status,
+          score_label:
+            s.scaled_score && s.scaled_score > 0
+              ? `${s.score_correct}/${s.score_total} (${s.scaled_score} đ)`
+              : s.score_total > 0
+                ? `${s.score_correct}/${s.score_total}`
+                : null,
+          duration_seconds: s.total_seconds,
+          wpm: null,
+          activity_at: s.submitted_at,
+        });
+      }
+      for (const rs of snap.readingSubmissions ?? []) {
+        if (rs.student_id !== studentId) continue;
+        const ts = rs.submitted_at ?? rs.updated_at;
+        if (!ts || Date.parse(ts) < since) continue;
+        const book = bookMap.get(rs.book_id);
+        const sec = secMap.get(rs.section_id);
+        assignments.push({
+          id: `reading:${rs.id}`,
+          kind: book?.worksheet_class_id ? 'worksheet' : 'reading',
+          title: book?.title ?? 'Sách đọc hiểu',
+          subtitle: sec?.title ?? null,
+          status: rs.status,
+          score_label:
+            (rs.auto_total ?? 0) > 0
+              ? `${rs.auto_score ?? 0}/${rs.auto_total} câu tự động`
+              : null,
+          duration_seconds: rs.time_spent_seconds ?? null,
+          wpm: rs.reading_wpm && rs.reading_wpm > 0 ? rs.reading_wpm : null,
+          activity_at: ts,
+        });
+      }
+      assignments.sort((a, b) => Date.parse(b.activity_at) - Date.parse(a.activity_at));
+
+      const words: StudentVocabWordActivity[] = snap.vocabCards
+        .filter(
+          (c) =>
+            c.student_id === studentId &&
+            c.last_reviewed_at &&
+            Date.parse(c.last_reviewed_at) >= since
+        )
+        .map((c) => {
+          const correct = (c.en_to_vi_correct ?? 0) + (c.vi_to_en_correct ?? 0);
+          const wrong = (c.en_to_vi_wrong ?? 0) + (c.vi_to_en_wrong ?? 0);
+          return {
+            card_id: c.id,
+            word: c.word,
+            part_of_speech: c.part_of_speech || null,
+            toeic_meaning: c.toeic_meaning,
+            source_label: c.source_label || null,
+            review_count: Math.max(1, correct + wrong),
+            correct_count: correct,
+            wrong_count: wrong,
+            mastery_after: c.mastery_level,
+            last_reviewed_at: c.last_reviewed_at!,
+            directions: c.last_review_direction ? [c.last_review_direction] : [],
+          };
+        })
+        .sort((a, b) => Date.parse(b.last_reviewed_at) - Date.parse(a.last_reviewed_at));
+
+      const games: StudentVocabGameActivity[] = (snap.vocabGameSessions ?? [])
+        .filter((g) => g.student_id === studentId && Date.parse(g.played_at) >= since)
+        .map((g) => ({
+          id: g.id,
+          game_type: g.game_type,
+          score: g.score,
+          accuracy: g.accuracy,
+          duration_seconds: g.duration_seconds,
+          played_at: g.played_at,
+          missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
+          song_title: g.audition_summary?.track_title ?? null,
+        }))
+        .sort((a, b) => Date.parse(b.played_at) - Date.parse(a.played_at));
+
+      const timeline: StudentTimelineEvent[] = [
+        ...readDemoLogs()
+          .filter((l) => l.student_id === studentId && Date.parse(l.visited_at) >= since)
+          .map((l, idx) => ({
+            id: `visit:${idx}:${l.visited_at}`,
+            kind: 'visit' as const,
+            category: l.tab ?? 'assignments',
+            ts: l.visited_at,
+            title: l.is_visit_start ? 'Mở web học' : 'Chuyển mục',
+            detail: l.detail ?? null,
+            status: null,
+            device: l.device,
+            words: [],
+          })),
+        ...assignments.map((a) => ({
+          id: a.id,
+          kind: 'assignment' as const,
+          category: a.kind,
+          ts: a.activity_at,
+          title: a.title,
+          detail: [a.subtitle, a.score_label, a.wpm ? `${a.wpm} WPM` : null]
+            .filter(Boolean)
+            .join(' · ') || null,
+          status: a.status,
+          device: null,
+          words: [],
+        })),
+        ...(words.length > 0
+          ? [
+              {
+                id: `srs-demo:${studentId}`,
+                kind: 'vocab_srs' as const,
+                category: 'srs',
+                ts: words[0].last_reviewed_at,
+                title: `Ôn ${words.length} từ vựng Flashcard`,
+                detail: `${words.reduce((acc, w) => acc + w.correct_count, 0)} lượt nhớ đúng`,
+                status: null,
+                device: null,
+                words: words.slice(0, 12).map((w) => w.word),
+              },
+            ]
+          : []),
+        ...games.map((g) => ({
+          id: `game:${g.id}`,
+          kind: 'vocab_game' as const,
+          category: g.game_type,
+          ts: g.played_at,
+          title: g.song_title || 'Hoàn thành lượt chơi',
+          detail: `${g.score} điểm${g.accuracy !== null ? ` · ${Math.round(g.accuracy)}% đúng` : ''}`,
+          status: null,
+          device: null,
+          words: g.missed_words,
+        })),
+      ].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
+
+      const totalReviews = words.reduce((acc, w) => acc + w.review_count, 0);
+      const totalCorrect = words.reduce((acc, w) => acc + w.correct_count, 0);
+
+      return {
+        student: { id: studentId, name: stu?.name ?? 'Học viên' },
+        days,
+        generated_at: new Date().toISOString(),
+        vocab: {
+          review_count: totalReviews,
+          correct_count: totalCorrect,
+          unique_words_count: words.length,
+          game_count: games.length,
+          words,
+          games,
+        },
+        assignments,
+        timeline,
+      };
+    }
+
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error('Supabase chưa sẵn sàng.');
+    }
+    const { data, error } = await sb.rpc('get_teacher_student_activity_detail', {
+      p_student_id: studentId,
+      p_days: days,
+    });
+    if (error) throw new Error(error.message);
+    const raw = (data ?? {}) as Partial<StudentActivityDetail>;
+    return {
+      student: raw.student ?? { id: studentId, name: 'Học viên' },
+      days: raw.days ?? days,
+      generated_at: raw.generated_at ?? new Date().toISOString(),
+      vocab: {
+        review_count: raw.vocab?.review_count ?? 0,
+        correct_count: raw.vocab?.correct_count ?? 0,
+        unique_words_count: raw.vocab?.unique_words_count ?? 0,
+        game_count: raw.vocab?.game_count ?? 0,
+        words: Array.isArray(raw.vocab?.words) ? raw.vocab.words : [],
+        games: Array.isArray(raw.vocab?.games) ? raw.vocab.games : [],
+      },
+      assignments: Array.isArray(raw.assignments) ? raw.assignments : [],
+      timeline: Array.isArray(raw.timeline) ? raw.timeline : [],
     };
   },
 };

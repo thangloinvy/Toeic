@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
   BarChart3,
@@ -91,6 +91,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   const [showArchived, setShowArchived] = useState(false);
   const [rosterSearch, setRosterSearch] = useState('');
   const visitSummary = useTeacherVisitSummary();
+  const [focusedVisitStudentId, setFocusedVisitStudentId] = useState<string | null>(null);
+  const visitPanelRef = useRef<HTMLElement | null>(null);
 
   // Create / Edit Class Modal
   const [classModalOpen, setClassModalOpen] = useState(false);
@@ -869,11 +871,14 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
       ) : null}
 
       <VisitActivityPanel
+        panelRef={visitPanelRef}
         rows={visitSummary.rows}
         loading={visitSummary.loading}
         error={visitSummary.error}
         onReload={() => void visitSummary.reload()}
         selectedClassId={selectedClassId}
+        focusedStudentId={focusedVisitStudentId}
+        onFocusedStudentChange={setFocusedVisitStudentId}
       />
 
       {/* Roster Table */}
@@ -941,7 +946,18 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       <td className="py-3 px-4 font-semibold text-slate-900">
                         <div className="flex flex-wrap items-center gap-2">
                           <span>{stu.name}</span>
-                          <VisitChip row={visitSummary.byStudent.get(stu.id)} />
+                          <VisitChip
+                            row={visitSummary.byStudent.get(stu.id)}
+                            onClick={() => {
+                              setFocusedVisitStudentId(stu.id);
+                              window.requestAnimationFrame(() =>
+                                visitPanelRef.current?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'start',
+                                })
+                              );
+                            }}
+                          />
                           {(pendingCountByStudentId?.get(stu.id) ?? 0) > 0 ? (
                             <button
                               type="button"

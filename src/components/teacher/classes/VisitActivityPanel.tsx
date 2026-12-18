@@ -1,6 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, ChevronDown, ChevronUp, Clock, Eye, RefreshCw, Smartphone } from 'lucide-react';
+import {
+  Activity,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Clock,
+  Eye,
+  RefreshCw,
+  Smartphone,
+} from 'lucide-react';
 import { visitService, type VisitHeatmapResult } from '../../../services/modules/visitService';
+import { StudentActivityDetailCard } from './StudentActivityDetailCard';
 import {
   VISIT_DEVICE_LABELS,
   VISIT_DOW_LABELS,
@@ -11,6 +21,7 @@ import {
   formatLastSeen,
   formatPeakWindow,
   labelVisitTab,
+  summarizeStudentWorkLabel,
   summarizeVisitOverview,
   type VisitEngagement,
   type VisitSummaryRow,
@@ -64,16 +75,16 @@ export const VisitBadge: React.FC<{ kind: VisitEngagement }> = ({ kind }) => {
 };
 
 /** Chip nhỏ trong danh sách học viên: "Vào: 2 giờ trước · Học 5/14 ngày". */
-export const VisitChip: React.FC<{ row?: VisitSummaryRow }> = ({ row }) => {
+export const VisitChip: React.FC<{
+  row?: VisitSummaryRow;
+  onClick?: () => void;
+}> = ({ row, onClick }) => {
   if (!row) return null;
   const kind = classifyVisitEngagement(row);
   const meta = VISIT_ENGAGEMENT_META[kind];
-  return (
-    <span
-      data-testid="visit-chip"
-      title={`${meta.label} — ${meta.hint}`}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold tabular-nums ${TONE_CLASS[meta.tone]}`}
-    >
+  const baseClass = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold tabular-nums ${TONE_CLASS[meta.tone]}`;
+  const inner = (
+    <>
       <Eye className="w-3 h-3" />
       <span>{formatLastSeen(row.last_visit_at)}</span>
       {row.last_visit_at ? (
@@ -81,6 +92,28 @@ export const VisitChip: React.FC<{ row?: VisitSummaryRow }> = ({ row }) => {
           · Học {row.study_days}/{VISIT_DAYS_WINDOW} ngày
         </span>
       ) : null}
+    </>
+  );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        data-testid="visit-chip"
+        onClick={onClick}
+        title={`${meta.label} — Bấm để xem đã làm bài nào & học từ vựng gì`}
+        className={`${baseClass} hover:brightness-95 cursor-pointer transition-all`}
+      >
+        {inner}
+      </button>
+    );
+  }
+  return (
+    <span
+      data-testid="visit-chip"
+      title={`${meta.label} — ${meta.hint}`}
+      className={baseClass}
+    >
+      {inner}
     </span>
   );
 };
@@ -100,6 +133,9 @@ interface VisitActivityPanelProps {
   error: string;
   onReload: () => void;
   selectedClassId?: string | 'all';
+  focusedStudentId?: string | null;
+  onFocusedStudentChange?: (studentId: string | null) => void;
+  panelRef?: React.RefObject<HTMLElement | null>;
 }
 
 export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
@@ -108,9 +144,27 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
   error,
   onReload,
   selectedClassId = 'all',
+  focusedStudentId,
+  onFocusedStudentChange,
+  panelRef,
 }) => {
   const [open, setOpen] = useState(true);
-  const [focusId, setFocusId] = useState<string | null>(null);
+  const [internalFocusId, setInternalFocusId] = useState<string | null>(null);
+  const focusId = focusedStudentId !== undefined ? focusedStudentId : internalFocusId;
+  const setFocusId = useCallback(
+    (next: string | null) => {
+      if (focusedStudentId === undefined) {
+        setInternalFocusId(next);
+      }
+      onFocusedStudentChange?.(next);
+    },
+    [focusedStudentId, onFocusedStudentChange]
+  );
+  useEffect(() => {
+    if (focusedStudentId) {
+      setOpen(true);
+    }
+  }, [focusedStudentId]);
   const [heat, setHeat] = useState<VisitHeatmapResult | null>(null);
   const [heatError, setHeatError] = useState('');
 
@@ -153,8 +207,9 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
 
   return (
     <section
+      ref={panelRef}
       data-testid="visit-activity-panel"
-      aria-label="Hoạt động truy cập của học viên"
+      aria-label="Hoạt động truy cập và học tập của học viên"
       className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden"
     >
       <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
@@ -220,52 +275,77 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
             <p className="text-xs text-slate-500">Chưa có học viên nào trong phạm vi lọc hiện tại.</p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-xs border-collapse min-w-[560px]">
+              <table className="w-full text-xs border-collapse min-w-[640px]">
                 <thead>
                   <tr className="bg-slate-50 text-slate-500 text-left">
                     <th className="py-2 px-3 font-semibold">Học viên</th>
                     <th className="py-2 px-3 font-semibold">Vào gần nhất</th>
-                    <th className="py-2 px-3 font-semibold text-center">Ngày vào</th>
-                    <th className="py-2 px-3 font-semibold text-center">Ngày học</th>
-                    <th className="py-2 px-3 font-semibold">Hay dùng</th>
+                    <th className="py-2 px-3 font-semibold text-center">Vào / Học</th>
+                    <th className="py-2 px-3 font-semibold">Việc đã làm</th>
                     <th className="py-2 px-3 font-semibold">Đánh giá</th>
+                    <th className="py-2 px-3 font-semibold text-right">Chi tiết</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {scopedRows.map((r) => {
                     const kind = classifyVisitEngagement(r);
                     const active = focusId === r.student_id;
+                    const workSummary = summarizeStudentWorkLabel(r);
                     return (
                       <tr
                         key={r.student_id}
                         onClick={() => setFocusId(active ? null : r.student_id)}
                         className={`cursor-pointer ${active ? 'bg-indigo-50/70' : 'hover:bg-slate-50/70'}`}
-                        title="Bấm để xem giờ vào của riêng học viên này"
+                        title="Bấm để xem học viên đã làm bài tập nào, ôn từ vựng gì và giờ vào"
                       >
-                        <td className="py-2 px-3 font-semibold text-slate-900">{r.student_name}</td>
+                        <td className="py-2 px-3 font-semibold text-slate-900">
+                          <div>{r.student_name}</div>
+                          {r.top_tab || r.last_device ? (
+                            <div className="text-[11px] font-normal text-slate-500 flex items-center gap-1 mt-0.5">
+                              {r.top_tab ? <span>{labelVisitTab(r.top_tab)}</span> : null}
+                              {r.last_device ? (
+                                <span className="inline-flex items-center gap-0.5 text-slate-400">
+                                  · <Smartphone className="w-3 h-3" />
+                                  {VISIT_DEVICE_LABELS[r.last_device]}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </td>
                         <td className="py-2 px-3 text-slate-700 whitespace-nowrap">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="w-3 h-3 text-slate-400" />
                             {formatLastSeen(r.last_visit_at)}
                           </span>
                         </td>
-                        <td className="py-2 px-3 text-center tabular-nums">
-                          {r.visit_days}/{VISIT_DAYS_WINDOW}
+                        <td className="py-2 px-3 text-center tabular-nums whitespace-nowrap">
+                          <span className="font-semibold text-slate-800">{r.visit_days}</span>
+                          <span className="text-slate-400"> / </span>
+                          <span className="font-semibold text-emerald-700">{r.study_days} ngày</span>
                         </td>
-                        <td className="py-2 px-3 text-center tabular-nums">
-                          {r.study_days}/{VISIT_DAYS_WINDOW}
-                        </td>
-                        <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
-                          {r.top_tab ? labelVisitTab(r.top_tab) : '—'}
-                          {r.last_device ? (
-                            <span className="inline-flex items-center gap-0.5 ml-1.5 text-slate-400">
-                              <Smartphone className="w-3 h-3" />
-                              {VISIT_DEVICE_LABELS[r.last_device]}
-                            </span>
-                          ) : null}
+                        <td className="py-2 px-3 text-slate-700 whitespace-nowrap tabular-nums">
+                          {workSummary}
                         </td>
                         <td className="py-2 px-3">
                           <VisitBadge kind={kind} />
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            data-testid={`inspect-student-activity-${r.student_id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFocusId(active ? null : r.student_id);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              active
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                            }`}
+                          >
+                            <span>{active ? 'Đang xem' : 'Xem làm gì'}</span>
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -274,6 +354,14 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
               </table>
             </div>
           )}
+
+          {focusRow ? (
+            <StudentActivityDetailCard
+              studentId={focusRow.student_id}
+              studentName={focusRow.student_name}
+              onClose={() => setFocusId(null)}
+            />
+          ) : null}
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -338,6 +426,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
                     <span className="font-semibold text-slate-800">{item.student_name}</span>
                     <span className="text-slate-500">
                       {labelVisitTab(item.tab)}
+                      {item.detail ? ` · ${item.detail}` : ''}
                       {item.device ? ` · ${VISIT_DEVICE_LABELS[item.device]}` : ''} ·{' '}
                       {formatLastSeen(item.visited_at)}
                     </span>
