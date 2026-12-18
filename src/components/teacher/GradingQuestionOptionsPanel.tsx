@@ -1,3 +1,4 @@
+import { MascotLoadingWait } from '../mascots/MascotLoadingWait';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -1228,6 +1229,8 @@ export const GradingQuestionOptionsPanel: React.FC<
                   </div>
                 </div>
               ) : null}
+
+              <MascotLoadingWait pending={bulkSyncingScript} label="Đang đồng bộ nội dung các câu trong đề." />
 
               {/* Live Parse Preview Bar */}
               {livePreview && !livePreview.isEmpty ? (
