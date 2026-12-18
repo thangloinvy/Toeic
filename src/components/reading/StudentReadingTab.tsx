@@ -1,6 +1,5 @@
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
-import { MascotMotion } from '../mascots/MascotMotion';
-import bookshelfFirefly from '../mascots/mascot-focus-quiet.webp';
+import { BookshelfFirefly } from './BookshelfFirefly';
 import { ReadingJourney } from './ReadingJourney';
 import { getReadingJourney } from './readingJourneyModel';
 import './bookActivityProgress.css';
@@ -1044,12 +1043,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       <div className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3" data-testid="reading-bookshelf-heading">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <span aria-hidden="true" data-testid="reading-bookshelf-firefly"
-              className="group/shelf-firefly pointer-events-none relative block size-16 shrink-0 sm:size-20">
-              <img src={bookshelfFirefly} width={280} height={280} alt="" decoding="async" draggable={false}
-                className="block size-full object-contain group-has-[[data-lottie-ready]]/shelf-firefly:invisible motion-reduce:!visible" />
-              <MascotMotion url={bookshelfFirefly} width={280} height={280} gesture="relax" extraClass="motion-reduce:hidden" />
-            </span>
+            <BookshelfFirefly />
             <div className="min-w-0">
               <p className="atelier-kicker mb-1">Thư viện cá nhân</p>
               <h2
