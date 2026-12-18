@@ -87,9 +87,15 @@ grant select on public.paraphrase_mappings, public.student_paraphrase_srs to ano
 grant insert, update, delete on public.paraphrase_mappings to authenticated;
 grant all on public.paraphrase_mappings, public.student_paraphrase_srs to service_role;
 
+-- The teacher helper is not executable by anonymous PIN sessions.
+drop policy if exists paraphrase_read_pin on public.paraphrase_mappings;
+create policy paraphrase_read_pin on public.paraphrase_mappings
+  for select to anon
+  using ((select public.current_student_id()) is not null);
+
 drop policy if exists paraphrase_read_authenticated on public.paraphrase_mappings;
 create policy paraphrase_read_authenticated on public.paraphrase_mappings
-  for select to anon, authenticated
+  for select to authenticated
   using ((select public.current_student_id()) is not null
       or (select public.is_approved_teacher(auth.uid())));
 
