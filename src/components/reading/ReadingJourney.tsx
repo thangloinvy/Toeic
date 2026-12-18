@@ -2,7 +2,7 @@ import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { FluencyMascot } from './FluencyMascot';
 import { useId } from 'react';
 import { ArrowRight, BookOpen, Check, Lock } from 'lucide-react';
-import type { getReadingJourney } from './readingJourney';
+import type { getReadingJourney } from './readingJourneyModel';
 import './readingJourney.css';
 
 export function ReadingJourney({ journey, hasActivities, chapterDone, bookDone, cheer = false, onNext, onContents }: {

@@ -1,7 +1,7 @@
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { FluencyMascot } from './FluencyMascot';
 import { ReadingJourney } from './ReadingJourney';
-import { getReadingJourney } from './readingJourney';
+import { getReadingJourney } from './readingJourneyModel';
 import './bookActivityProgress.css';
 import { buildBookActivityProgress, describeSectionActivityProgress, hasActivityResponse } from './bookActivityProgress';
 import { ReadingQuestionNavigator, ReadingQuestionSteps } from './ReadingQuestionNavigator';

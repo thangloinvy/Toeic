@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getReadingJourney, type JourneySection } from './readingJourney';
+import { getReadingJourney, type JourneySection } from './readingJourneyModel';
 
 const section = (id:string, sort_order:number, is_unlocked = true): JourneySection =>
   ({id,title:id,sort_order,is_unlocked,category:'chapter_check'});
