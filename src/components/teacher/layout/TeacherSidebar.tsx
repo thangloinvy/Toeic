@@ -224,9 +224,9 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
       {!collapsed ? (
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div
-            className="atelier-sidebar-mark w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+            className="atelier-sidebar-mark w-10 h-8 rounded-lg bg-white flex items-center justify-center shrink-0"
           >
-            <img src="/icons/favicon.svg" width={28} height={28} alt="" aria-hidden="true" className="size-full rounded-lg" />
+            <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-full w-full object-contain p-0.5" />
           </div>
           {editingBrand ? (
             <input
@@ -283,9 +283,9 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           type="button"
           onClick={onToggleCollapse}
           title={`${brandName} — Mở rộng Sidebar (⌘B)`}
-          className="atelier-sidebar-mark w-8 h-8 rounded-lg flex items-center justify-center hover:opacity-90 transition-opacity"
+          className="atelier-sidebar-mark w-10 h-8 rounded-lg bg-white flex items-center justify-center hover:opacity-90 transition-opacity"
         >
-          <img src="/icons/favicon.svg" width={28} height={28} alt="" aria-hidden="true" className="size-full rounded-lg" />
+          <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-full w-full object-contain p-0.5" />
         </button>
       )}
 
