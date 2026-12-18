@@ -1,19 +1,21 @@
+/* Motion plays only in view. Each cycle includes a 2-second rest pose. */
 @layer utilities {
-  .animate-mascot-sprout-sway { transform-origin: 50% 94%; animation: mascot-sway 1.35s ease-in-out; }
-  .animate-mascot-sprout-wait { transform-origin: 50% 96%; animation: mascot-wait 1.4s ease-in-out; }
-  .animate-mascot-firefly-breathe { animation: mascot-firefly 1.3s ease-in-out; }
-  .animate-mascot-firefly-glow { animation: mascot-glow 1.35s ease-in-out; }
-  .animate-mascot-sun-radiate { animation: mascot-radiate 1.5s ease-in-out; }
-  .animate-mascot-sun-cheer { transform-origin: 50% 94%; animation: mascot-cheer .65s cubic-bezier(.22,1,.36,1), mascot-radiate 1.5s ease-in-out .65s; }
-  .animate-mascot-trio-ambient { animation: mascot-ambient 1.4s ease-in-out; }
+  .animate-mascot-sprout-sway { transform-origin: 50% 94%; animation: mascot-sway 3.35s ease-in-out infinite; }
+  .animate-mascot-sprout-wait { transform-origin: 50% 96%; animation: mascot-wait 3.4s ease-in-out infinite; }
+  .animate-mascot-firefly-breathe { animation: mascot-firefly 3.3s ease-in-out infinite; }
+  .animate-mascot-firefly-glow { animation: mascot-glow 3.35s ease-in-out infinite; }
+  .animate-mascot-sun-radiate { animation: mascot-radiate 3.5s ease-in-out infinite; }
+  .animate-mascot-sun-cheer { transform-origin: 50% 94%; animation: mascot-cheer 3.5s cubic-bezier(.22,1,.36,1) infinite; }
+  .animate-mascot-trio-ambient { animation: mascot-ambient 3.4s ease-in-out infinite; }
 }
-@keyframes mascot-sway { 0%, 100% { transform: none; } 50% { transform: rotate(1.8deg); } }
-@keyframes mascot-wait { 0%, 100% { transform: none; } 50% { transform: scale(.99,1.01); } }
-@keyframes mascot-firefly { 50% { transform: translateY(-2px); filter: drop-shadow(0 0 7px #fbbf2460); } }
-@keyframes mascot-glow { 50% { filter: drop-shadow(0 -1px 7px #fbbf2460); } }
-@keyframes mascot-radiate { 50% { filter: drop-shadow(0 0 9px #fbbf2470); } }
-@keyframes mascot-cheer { 65% { transform: translateY(-3px) scale(1.035); } }
-@keyframes mascot-ambient { 50% { filter: drop-shadow(0 4px 9px #fbbf2440); } }
+[data-mascot-entry]:not([data-mascot-in-view]) .mascot-motion-enabled { animation-play-state: paused; }
+@keyframes mascot-sway { 0%, 40.30%, 100% { transform: none; } 20.15% { transform: rotate(2.2deg); } }
+@keyframes mascot-wait { 0%, 41.18%, 100% { transform: none; } 20.59% { transform: scale(.98,1.025); } }
+@keyframes mascot-firefly { 0%, 39.39%, 100% { transform: none; filter: none; } 19.70% { transform: translateY(-3px); filter: drop-shadow(0 0 7px #fbbf2460); } }
+@keyframes mascot-glow { 0%, 40.30%, 100% { filter: none; } 20.15% { filter: drop-shadow(0 -1px 7px #fbbf2460); } }
+@keyframes mascot-radiate { 0%, 42.86%, 100% { filter: none; } 21.43% { filter: drop-shadow(0 0 9px #fbbf2470); } }
+@keyframes mascot-cheer { 0%, 42.86%, 100% { transform: none; } 12% { transform: translateY(-4px) scale(1.04); } }
+@keyframes mascot-ambient { 0%, 41.18%, 100% { filter: none; } 20.59% { filter: drop-shadow(0 4px 9px #fbbf2440); } }
 @media (prefers-reduced-motion: reduce) {
   .mascot-motion-enabled { animation: none !important; transition: none !important; }
   .animate-mascot-firefly-breathe, .animate-mascot-firefly-glow { filter: drop-shadow(0 0 5px #fbbf2450); }

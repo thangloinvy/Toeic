@@ -19,13 +19,17 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .bookshelf-firefly[data-sheet-ready] .bookshelf-firefly__sheet {
-    animation: bookshelf-firefly-turn 1.65s steps(1, end) 1 both;
+    animation: bookshelf-firefly-turn 3.65s steps(1, end) infinite both;
+    animation-play-state: paused;
+  }
+  .bookshelf-firefly[data-sheet-ready][data-motion-visible] .bookshelf-firefly__sheet {
+    animation-play-state: running;
   }
 }
 
 @keyframes bookshelf-firefly-turn {
   0% { transform: translateX(0); }
-  23% { transform: translateX(-25%); }
-  40% { transform: translateX(-50%); }
-  61%, 100% { transform: translateX(-75%); }
+  10.18.08% { transform: translateX(-25%); }
+  18.08% { transform: translateX(-50%); }
+  27.58%, 100% { transform: translateX(-75%); }
 }

@@ -1,3 +1,4 @@
+import { useMascotVisibility } from './mascotVisibility';
 import { useState, type ImgHTMLAttributes } from 'react';
 import { MASCOT_REGISTRY, type MascotEntryMeta, type MascotCharacter, type MascotState } from './mascotRegistry';
 import './mascot-motion.css';
@@ -36,13 +37,16 @@ export function Mascot({
     : meta.src;
   const hidden = hideOnMobile ?? meta.hideOnMobile;
   const eager = priority ?? meta.eager;
-  const active = animated && state !== 'favicon' && state !== 'focus-audio';
+  const active = animated && state !== 'favicon';
+  const [observe, inView] = useMascotVisibility(active);
   const visible = hidden ? 'hidden md:inline-block' : 'inline-block';
   const failed = failedSrc === src;
   return (
     <span
       aria-hidden={decorative || undefined}
       className={[visible, 'relative shrink-0 align-middle pointer-events-none', sizeClass ?? meta.sizeClass, wrapperClassName].filter(Boolean).join(' ')}
+      ref={observe}
+      data-mascot-in-view={inView || undefined}
       data-mascot-entry={meta.fileName}
       style={{ aspectRatio: `${meta.width} / ${meta.height}` }}
     >

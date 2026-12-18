@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { repeatMascotClip, useMascotVisibility } from './mascotVisibility';
+import { useEffect, useState } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import art from './mascot-loading-wait.webp';
 import timeline from './mascot-loading-wait.json';
@@ -6,17 +7,19 @@ import timeline from './mascot-loading-wait.json';
 const LONG_WAIT_MS = 1000;
 
 function WaitArt() {
-  const target = useRef<HTMLSpanElement>(null);
+  const [targetRef, inView, element] = useMascotVisibility(true);
   useEffect(() => {
-    const element = target.current;
+    if (!inView) return;
     if (!element) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (motion.matches) return;
 
     let cancelled = false;
     let animation: AnimationItem | undefined;
+    let cancelRepeat: (() => void) | undefined;
     function stop() {
       cancelled = true;
+      cancelRepeat?.();
       element?.removeAttribute('data-wait-animated');
       animation?.destroy();
     }
@@ -30,8 +33,9 @@ function WaitArt() {
         const data = structuredClone(timeline);
         data.assets[0].p = art;
         animation = player.loadAnimation({
-          container: element, renderer: 'svg', animationData: data, autoplay: false, loop: true,
+          container: element, renderer: 'svg', animationData: data, autoplay: false, loop: false,
         });
+        cancelRepeat = repeatMascotClip(animation, () => { animation?.goToAndPlay('loading-wait', true); });
         animation.addEventListener('DOMLoaded', () => {
           if (!cancelled && !motion.matches) animation?.goToAndPlay('loading-wait', true);
         });
@@ -41,12 +45,12 @@ function WaitArt() {
         animation.addEventListener('data_failed', stop);
       }).catch(stop);
     return () => { stop(); motion.removeEventListener('change', handleMotion); };
-  }, []);
+  }, [inView, element]);
 
   return <span className="group/wait relative block size-14 shrink-0 pointer-events-none" aria-hidden="true">
     <img src={art} width={480} height={480} alt="" decoding="async" draggable={false}
       className="absolute inset-0 size-full object-contain group-has-[[data-wait-animated]]/wait:invisible motion-reduce:!visible" />
-    <span ref={target} className="absolute inset-0 motion-reduce:hidden" />
+    <span ref={targetRef} className="absolute inset-0 motion-reduce:hidden" />
   </span>;
 }
 

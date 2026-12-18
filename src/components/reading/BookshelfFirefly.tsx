@@ -1,13 +1,17 @@
 import { useState } from 'react';
+import { useMascotVisibility } from '../mascots/mascotVisibility';
 import poster from '../mascots/mascot-focus-quiet.webp';
 import pageTurn from './bookshelf-firefly-turn.webp';
 import './bookshelfFirefly.css';
 
 export function BookshelfFirefly() {
+  const [observe, inView] = useMascotVisibility();
   const [sheetReady, setSheetReady] = useState(false);
 
   return (
     <span
+      ref={observe}
+      data-motion-visible={inView || undefined}
       aria-hidden="true"
       data-testid="reading-bookshelf-firefly"
       data-sheet-ready={sheetReady || undefined}
