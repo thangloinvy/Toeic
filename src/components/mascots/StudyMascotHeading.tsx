@@ -13,7 +13,7 @@ export function StudyMascotHeading({ surface }: { surface: keyof typeof headingC
         <h2 className="text-lg font-extrabold leading-tight text-[var(--atelier-ink,#0d2143)] sm:text-xl">{title}</h2>
         <p className="mt-1 text-xs leading-snug text-[var(--atelier-muted,#385373)] sm:text-sm">{detail}</p>
       </div>
-      <ContextMascot kind="study" className="size-[100px] sm:size-[120px] lg:size-[140px]" />
+      <ContextMascot kind={surface === 'roadmap' ? 'roadmap' : 'study'} className="size-[100px] sm:size-[120px] lg:size-[140px]" />
     </div>
   );
 }

@@ -8,8 +8,11 @@ import alertTimeline from './mascot-alert-notify.json';
 import peekTimeline from './mascot-peek-top.json';
 import studyArt from './mascot-sprout-study-progress.webp';
 import studyTimeline from './mascot-sprout-study-progress.json';
+import roadmapArt from './mascot-sprout-roadmap.webp';
+import roadmapTimeline from './mascot-sprout-roadmap.json';
 
 const variants = {
+  roadmap: { id: 'sprout-roadmap', art: roadmapArt, w: 280, h: 280, timeline: roadmapTimeline },
   study: { id: 'sprout-study-progress', art: studyArt, w: 280, h: 280, timeline: studyTimeline },
   notify: { id: 'alert-notify', art: alertArt, w: 280, h: 280, timeline: alertTimeline },
   focus: { id: 'focus-quiet', art: focusArt, w: 280, h: 280, timeline: null },
