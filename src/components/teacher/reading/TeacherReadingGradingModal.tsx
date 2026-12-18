@@ -1,3 +1,4 @@
+import { MascotLoadingWait } from '../../mascots/MascotLoadingWait';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -895,6 +896,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 <span>{aiGradingLoading ? 'AI đang chấm nháp...' : 'AI chấm nháp'}</span>
               </button>
             ) : null}
+
+            <MascotLoadingWait pending={aiGradingLoading} label="Đang tạo bản chấm nháp. Điểm chưa được lưu." />
 
             {!embedded ? (<>
             {/* Speed-Grading Navigation */}
