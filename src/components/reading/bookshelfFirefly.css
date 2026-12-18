@@ -1,0 +1,31 @@
+/* Four complete felt poses: touch, lift, carry, settle. No moving overlay. */
+.bookshelf-firefly__sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 400%;
+  max-width: none;
+  height: 100%;
+  visibility: hidden;
+}
+
+.bookshelf-firefly[data-sheet-ready] .bookshelf-firefly__poster {
+  visibility: hidden;
+}
+
+.bookshelf-firefly[data-sheet-ready] .bookshelf-firefly__sheet {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bookshelf-firefly[data-sheet-ready] .bookshelf-firefly__sheet {
+    animation: bookshelf-firefly-turn 1.65s steps(1, end) 1 both;
+  }
+}
+
+@keyframes bookshelf-firefly-turn {
+  0% { transform: translateX(0); }
+  23% { transform: translateX(-25%); }
+  40% { transform: translateX(-50%); }
+  61%, 100% { transform: translateX(-75%); }
+}
