@@ -1048,7 +1048,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               className="group/shelf-firefly pointer-events-none relative block size-16 shrink-0 sm:size-20">
               <img src={bookshelfFirefly} width={280} height={280} alt="" decoding="async" draggable={false}
                 className="block size-full object-contain group-has-[[data-lottie-ready]]/shelf-firefly:invisible motion-reduce:!visible" />
-              <MascotMotion url={bookshelfFirefly} width={280} height={280} gesture="relax" extraClass="motion-reduce:hidden" />
+              <MascotMotion articulated="bookshelf" url={bookshelfFirefly} width={280} height={280} gesture="relax" extraClass="motion-reduce:hidden" />
             </span>
             <div className="min-w-0">
               <p className="atelier-kicker mb-1">Thư viện cá nhân</p>
