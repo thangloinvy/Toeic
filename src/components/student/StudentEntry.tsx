@@ -13,6 +13,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import type { StudentHubProps } from './StudentHub';
+import { MascotMotion } from '../mascots/MascotMotion';
 import studentWelcomeMascots from './student-welcome-mascots.webp';
 
 const Workspace = lazyWithRetry(() => import('./StudentHub').then(m => ({ default: m.StudentHub })), 'StudentHub');
@@ -105,7 +106,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
         <div className="atelier-entry-grid atelier-student-entry-grid w-full">
           <div className="atelier-entry-brand">
             <div className="flex items-center gap-2.5">
-              <img src="/icons/fluency-wordmark.webp" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
+              <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
               <div>
                 <div className="text-base font-bold text-[var(--atelier-ink)]">
                   Cổng Tự Học Học Sinh
@@ -133,9 +134,18 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
               data-testid="student-welcome-mascots"
               style={{ backgroundImage: `url(${studentWelcomeMascots})` }}
             >
-              <span className="atelier-student-actor atelier-student-actor--firefly" />
-              <span className="atelier-student-actor atelier-student-actor--sprout" />
-              <span className="atelier-student-actor atelier-student-actor--sunshine" />
+              <span className="atelier-student-actor atelier-student-actor--firefly">
+                <MascotMotion url={studentWelcomeMascots} width={864} height={500} cells={3} cell={0}
+                  gesture="guide" signal={typedLength > 0 ? 'pin-started' : undefined} />
+              </span>
+              <span className="atelier-student-actor atelier-student-actor--sprout">
+                <MascotMotion url={studentWelcomeMascots} width={864} height={500} cells={3} cell={1}
+                  gesture="welcome" signal={typedLength > 0 ? 'pin-started' : undefined} />
+              </span>
+              <span className="atelier-student-actor atelier-student-actor--sunshine">
+                <MascotMotion url={studentWelcomeMascots} width={864} height={500} cells={3} cell={2}
+                  gesture="relax" signal={typedLength > 0 ? 'pin-started' : undefined} />
+              </span>
             </div>
             {hasActiveStudentSession(savedSession) && restoreError ? (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
