@@ -122,7 +122,7 @@ export function TeacherGradingDesk({
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 bg-[var(--atelier-ink)] px-3 py-2.5 text-white sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <span className="hidden shrink-0 items-center gap-2 border-r border-white/35 pr-4 lg:inline-flex" aria-hidden="true">
-            <span className="atelier-monogram !bg-[var(--atelier-citrus)] !text-[var(--atelier-ink)]">FC</span>
+            <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-9 w-[3.25rem] shrink-0 rounded-md bg-white p-0.5 object-contain" />
             <span className="text-xs font-bold">Fluency Coach</span>
           </span>
           <h2 id={title} ref={heading} tabIndex={-1} className="text-base font-semibold sm:text-xl">Bàn chấm bài</h2>
