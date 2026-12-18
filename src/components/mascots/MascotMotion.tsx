@@ -17,11 +17,13 @@ function timeline(art: Art, gesture: Gesture) {
   const h = art.height;
   const cell = art.cell ?? 0;
   const x = w / 2;
-  const y = h * .82;
+  const y = h * .84;
   const isPinTrio = art.width === 864 && art.cells === 3;
   const fromX = isPinTrio ? (cell - 1) * w * .22 : 0;
   const delay = isPinTrio ? 3 * cell : 0;
-  const lift = h * (gesture === 'cheer' ? .045 : gesture === 'relax' ? .008 : .022);
+  const lift = h * (gesture === 'cheer' ? .075 : gesture === 'relax' ? .032 : .055);
+  const tilt = gesture === 'cheer' ? 6.5 : gesture === 'relax' ? 3 : 5;
+  const baseScale = gesture === 'cheer' ? 94 : 95;
   return {
     v: '5.13.0', fr: 30, ip: 0, op: 95, w, h, nm: gesture,
     assets: [{ id: 'art', w: art.width, h, u: '', p: art.url, e: 1 }],
@@ -29,12 +31,19 @@ function timeline(art: Art, gesture: Gesture) {
       ty: 2, ind: 1, refId: 'art', ip: 0, op: 95, st: 0, sr: 1,
       ks: {
         a: point(x + w * cell, y, 0),
-        p: keys([[0, x + fromX, y + (isPinTrio ? h * .1 : 0), 0], [10 + delay, x, y - lift, 0],
-          [22 + delay, x, y, 0], [46, x, y, 0], [48, x, y, 0], [58, x, y - lift, 0],
-          [67, x, y, 0], [75, x, y - lift * .42, 0], [91, x, y, 0]]),
-        s: point(100, 100, 100), o: isPinTrio ? keys([[0, 0], [delay + 6, 100]]) : point(100),
-        r: keys([[0, isPinTrio ? (cell - 1) * 8 : 0], [10 + delay, gesture === 'relax' ? -1 : -3],
-          [22 + delay, 0], [48, 0], [58, gesture === 'relax' ? -1 : -3], [67, 0], [75, 1.5], [91, 0]]),
+        p: keys([[0, x + fromX, y + (isPinTrio ? h * .08 : h * .015), 0], [10 + delay, x, y - lift, 0],
+          [20 + delay, x, y + h * .008, 0], [30 + delay, x, y - lift * .42, 0], [40 + delay, x, y, 0],
+          [46, x, y, 0], [48, x, y, 0], [58, x, y - lift * 1.05, 0],
+          [67, x, y + h * .008, 0], [76, x, y - lift * .45, 0], [88, x, y, 0], [94, x, y, 0]]),
+        s: keys([[0, baseScale + 2, baseScale - 2, 100], [10 + delay, baseScale - 2.5, baseScale + 3.5, 100],
+          [20 + delay, baseScale + 2, baseScale - 2, 100], [34 + delay, baseScale, baseScale, 100],
+          [46, baseScale, baseScale, 100], [48, baseScale, baseScale, 100],
+          [58, baseScale - 3, baseScale + 4, 100], [67, baseScale + 2.5, baseScale - 2.5, 100],
+          [80, baseScale, baseScale, 100], [94, baseScale, baseScale, 100]]),
+        o: isPinTrio ? keys([[0, 0], [delay + 6, 100]]) : point(100),
+        r: keys([[0, isPinTrio ? (cell - 1) * 8 : 0], [10 + delay, -tilt],
+          [20 + delay, tilt * .55], [32 + delay, -tilt * .25], [40 + delay, 0], [46, 0],
+          [48, 0], [58, -tilt], [67, tilt * .7], [76, -tilt * .35], [88, 0], [94, 0]]),
       },
     }],
   };
