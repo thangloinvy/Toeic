@@ -3,7 +3,7 @@
 // STRICT SECURITY INVARIANT:
 // NEVER cache Supabase REST, RPC, Auth, Edge Functions, Storage, Realtime, Range/audio, or x-student-token requests.
 
-const CACHE_VERSION = 'v2026-12-15-r5';
+const CACHE_VERSION = 'v2026-12-18-mam-bat-r1';
 const SHELL_CACHE = `toeic-coach-shell-${CACHE_VERSION}`;
 const ASSETS_CACHE = `toeic-coach-assets-${CACHE_VERSION}`;
 const STATIC_ICON_CACHE = `toeic-coach-icons-${CACHE_VERSION}`;
@@ -12,10 +12,11 @@ const APP_SHELL_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/favicon.svg',
-  '/icons/apple-touch-icon.png',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
+  '/icons/favicon.svg?v=mam-bat-1',
+  '/icons/apple-touch-icon.png?v=mam-bat-1',
+  '/icons/icon-192.png?v=mam-bat-1',
+  '/icons/icon-512.png?v=mam-bat-1',
+  '/icons/icon-maskable-512.png?v=mam-bat-1',
 ];
 
 const NEVER_CACHE_PATH_PREFIXES = [
