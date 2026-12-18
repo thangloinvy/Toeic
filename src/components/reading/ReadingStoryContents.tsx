@@ -1,3 +1,4 @@
+import { ContextMascot } from '../mascots/ContextMascot';
 // Lucian UX/UI Prompt #275 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#275
 import { useEffect, useState, type RefObject } from 'react';
 import { List } from 'lucide-react';
@@ -95,6 +96,7 @@ export function ReadingStoryContents({ jumps, storyRoot, idForJump, theme, compa
       >
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold [list-style:revert]">
           <List className="ms-1 me-2 inline size-4 align-middle" aria-hidden="true" />Mục lục<span className={compact ? "sr-only" : undefined}> bài đọc</span>
+          {!compact && <ContextMascot kind="focus" className="ml-auto hidden size-9 align-middle lg:inline-block" />}
         </summary>
         <ul className={`flex max-h-56 flex-col overflow-y-auto py-1 ${compact ? panelTone : ""}`}>
           {jumps.map(jump => (

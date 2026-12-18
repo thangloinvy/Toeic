@@ -1,3 +1,4 @@
+import { ContextMascot } from '../mascots/ContextMascot';
 import React from 'react';
 import {
   ArrowRight,
@@ -72,10 +73,9 @@ export const StudentFeedbackDetailModal: React.FC<
       data-testid="student-feedback-detail-modal"
       onClick={onClose}
     >
-      <div
-        className="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="flex max-h-[88vh] w-full max-w-xl flex-col" onClick={(e) => e.stopPropagation()}>
+        <ContextMascot kind="peek" className="relative z-10 -mb-1 me-10 hidden h-14 w-[5.6rem] self-end sm:block" />
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         <div className="px-5 py-4 bg-gradient-to-r from-violet-50 via-indigo-50 to-white border-b border-violet-100 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
@@ -162,6 +162,7 @@ export const StudentFeedbackDetailModal: React.FC<
           >
             Đóng
           </button>
+        </div>
         </div>
       </div>
     </div>

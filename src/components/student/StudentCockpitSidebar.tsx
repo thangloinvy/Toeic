@@ -1,3 +1,4 @@
+import { ContextMascot } from '../mascots/ContextMascot';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -145,6 +146,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
             <MessageSquareText className="w-4 h-4 text-indigo-600 shrink-0" aria-hidden="true" />
             <h2>Nhận xét từ thầy/cô</h2>
           </div>
+          {visibleFeedback.some(item => item.note) && <ContextMascot kind="avatar" className="ml-auto block size-9" />}
           {unreadFeedbackCount > 0 ? (
             <Badge
               variant="destructive"
