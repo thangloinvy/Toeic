@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
+import { MascotGuideTip } from '../mascots/MascotGuideTip';
 import {
   ArrowRight,
   Award,
@@ -168,6 +169,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
   const [vocabIdx, setVocabIdx] = useState(0);
   const [vocabFlipped, setVocabFlipped] = useState(false);
   const [vocabLetterHintOpen, setVocabLetterHintOpen] = useState(false);
+  const [vocabTipRequested, setVocabTipRequested] = useState(false);
   const [typedWord, setTypedWord] = useState('');
   const [typedStatus, setTypedStatus] = useState<'idle' | 'correct' | 'incorrect'>('idle');
   const [gradingVocab, setGradingVocab] = useState(false);
@@ -209,6 +211,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
     setVocabIdx(0);
     setVocabFlipped(false);
     setVocabLetterHintOpen(plan.level === 'guided');
+    setVocabTipRequested(false);
     setTypedWord('');
     setTypedStatus('idle');
     setGradingVocab(false);
@@ -307,6 +310,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
   const resetVocabCardUi = useCallback(() => {
     setVocabFlipped(false);
     setVocabLetterHintOpen(plan.level === 'guided');
+    setVocabTipRequested(false);
     setTypedWord('');
     setTypedStatus('idle');
   }, [plan.level]);
@@ -759,15 +763,22 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                           </button>
                         </form>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setVocabLetterHintOpen((v) => !v)}
-                            className="text-xs font-bold text-violet-700 hover:underline"
-                          >
-                            {vocabLetterHintOpen
-                              ? `Gợi ý chữ cái: ${buildLetterMaskHint(currentVocabItem.card.word)}`
-                              : '💡 Mở gợi ý chữ cái đầu'}
-                          </button>
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            {vocabLetterHintOpen && vocabTipRequested && <MascotGuideTip />}
+                            <button
+                              type="button"
+                              aria-expanded={vocabLetterHintOpen}
+                              onClick={() => {
+                                setVocabTipRequested(!vocabLetterHintOpen);
+                                setVocabLetterHintOpen(!vocabLetterHintOpen);
+                              }}
+                              className="text-left text-xs font-bold text-violet-700 hover:underline"
+                            >
+                              {vocabLetterHintOpen
+                                ? `Gợi ý chữ cái: ${buildLetterMaskHint(currentVocabItem.card.word)}`
+                                : '💡 Mở gợi ý chữ cái đầu'}
+                            </button>
+                          </div>
                           <button
                             type="button"
                             onClick={() => {
