@@ -62,11 +62,11 @@ export function WorkspacePanelSkeleton({ title = 'Đang tải phân hệ...' }: 
       aria-label={title}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2">
-          <SkeletonBlock className="h-6 w-56" />
+        <div className="min-w-0 max-w-full space-y-2">
+          <SkeletonBlock className="h-6 w-56 max-w-full" />
           <SkeletonBlock className="h-3.5 w-80 max-w-full bg-slate-100" />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
           <SkeletonBlock className="h-9 w-28 rounded-xl" />
           <SkeletonBlock className="h-9 w-32 rounded-xl bg-blue-100" />
         </div>

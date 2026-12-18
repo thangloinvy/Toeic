@@ -1,5 +1,6 @@
 /* Student workspace: Warm Editorial Studio canvas, Deep Ink hierarchy, Indigo accents. */
 .student-today { display: grid; gap: clamp(1rem, 2.3vw, 1.75rem); }
+.today-start { display: grid; gap: clamp(12px, 1.35vw, 16px); min-width: 0; }
 .today-intro { display: grid; gap: .35rem; min-width: 0; }
 .today-intro-heading {
   display: grid;
@@ -7,7 +8,8 @@
   gap: clamp(.65rem, 2.4vw, 1.6rem);
   align-items: center;
 }
-.today-intro-copy { min-width: 0; }
+.today-intro-copy { display: grid; align-self: end; gap: .375rem; min-width: 0; }
+.today-intro-copy .fluency-mascot-hint { margin: 0; }
 .today-intro-mascot {
   width: clamp(5rem, 23vw, 7rem);
   aspect-ratio: 1;
@@ -26,7 +28,7 @@
   overflow-wrap: anywhere;
   letter-spacing: -.03em;
 }
-.today-intro h1 { font-size: clamp(2rem, 4.3vw, 3.45rem); font-weight: 400; line-height: 1.04; }
+.today-intro h1 { font-size: clamp(2rem, 4.3vw, 3.45rem); font-weight: 400; line-height: 1.04; text-wrap: balance; }
 .today-focus { display: grid; gap: .4rem; }
 .today-masthead {
   position: relative; display: grid; align-items: end; gap: 1rem 2rem;

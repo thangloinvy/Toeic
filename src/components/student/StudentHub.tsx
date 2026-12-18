@@ -3079,53 +3079,55 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         ) : activeTab === 'assignments' ? (
           <StudentErrorBoundary key="assignments" scope="Danh sách bài tập" compact>
             <div className="student-today">
-              <header className="today-intro">
-                <div className="today-intro-heading">
-                  <SunCoachMascot pose="greet" className="today-intro-mascot" />
-                  <div className="today-intro-copy">
-                    <div className="today-intro-meta">
-                      <span>Không gian tự học</span>
-                      <span>{formatVietnameseWeekdayDate(new Date())}</span>
-                      <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
+              <div className="today-start">
+                <header className="today-intro">
+                  <div className="today-intro-heading">
+                    <SunCoachMascot pose="greet" className="today-intro-mascot" />
+                    <div className="today-intro-copy">
+                      <div className="today-intro-meta">
+                        <span>Không gian tự học</span>
+                        <span>{formatVietnameseWeekdayDate(new Date())}</span>
+                        <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
+                      </div>
+                      <h1>Hôm nay học gì?</h1>
+                      <p className="fluency-mascot-hint">Em có thể bắt đầu từ mục Việc tiếp theo bên dưới.</p>
                     </div>
-                    <h1>Hôm nay học gì?</h1>
-                    <p className="fluency-mascot-hint">Em có thể bắt đầu từ mục Việc tiếp theo bên dưới.</p>
                   </div>
-                </div>
-                {videoWorksheetError === hubData.student.id && (
-                  <button className="today-text-action" type="button" onClick={handleRefreshHub}>
-                    Chưa tải được bài video · Thử lại
-                  </button>
-                )}
-                {extrasState === 'partial' && (
-                  <button className="today-text-action" type="button" onClick={handleRefreshHub}>
-                    Một số bài chưa tải được · Thử lại
-                  </button>
-                )}
-              </header>
+                  {videoWorksheetError === hubData.student.id && (
+                    <button className="today-text-action" type="button" onClick={handleRefreshHub}>
+                      Chưa tải được bài video · Thử lại
+                    </button>
+                  )}
+                  {extrasState === 'partial' && (
+                    <button className="today-text-action" type="button" onClick={handleRefreshHub}>
+                      Một số bài chưa tải được · Thử lại
+                    </button>
+                  )}
+                </header>
 
-              {/* One next action: resume an exam, open an assignment, or practice. */}
-              <DailyGuidedSessionHeroCard
-                plan={dailySessionPlan}
-                recommendation={recommendation}
-                fallbackPractice={fallbackPractice}
-                onBudget={setBudget}
-                onOpen={handleOpenUnifiedTask}
-                onExtra={() => setActiveTab('srs')}
-                ready={practiceReady}
-                onRefresh={handleRefreshHub}
-                loading={loadingWeakness || extrasState === 'loading'}
-                onStartSession={() => {
-                  startDailySession(dailySessionPlan);
-                  setDailySessionNonce(n => n+1);
-                  setDailyGuidedMode('run');
-                  setDailyGuidedOpen(true);
-                }}
-                onViewTodaySummary={() => {
-                  setDailyGuidedMode('summary');
-                  setDailyGuidedOpen(true);
-                }}
-              />
+                {/* One next action: resume an exam, open an assignment, or practice. */}
+                <DailyGuidedSessionHeroCard
+                  plan={dailySessionPlan}
+                  recommendation={recommendation}
+                  fallbackPractice={fallbackPractice}
+                  onBudget={setBudget}
+                  onOpen={handleOpenUnifiedTask}
+                  onExtra={() => setActiveTab('srs')}
+                  ready={practiceReady}
+                  onRefresh={handleRefreshHub}
+                  loading={loadingWeakness || extrasState === 'loading'}
+                  onStartSession={() => {
+                    startDailySession(dailySessionPlan);
+                    setDailySessionNonce(n => n+1);
+                    setDailyGuidedMode('run');
+                    setDailyGuidedOpen(true);
+                  }}
+                  onViewTodaySummary={() => {
+                    setDailyGuidedMode('summary');
+                    setDailyGuidedOpen(true);
+                  }}
+                />
+              </div>
 
               <StudentReadingShelfCard
                 shelf={readingShelf}
