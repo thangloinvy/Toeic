@@ -1,3 +1,4 @@
+import { MascotLoadingWait } from '../mascots/MascotLoadingWait';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
@@ -772,6 +773,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   />
                 </label>
               </div>
+
+              <MascotLoadingWait pending={uploading} label="Đang tải tệp âm thanh lên." />
 
               {uploadedFileName ? (
                 <div className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
