@@ -1,3 +1,4 @@
+import { QuickParaphraseButton } from '../paraphrase/QuickParaphraseExtractorDrawer';
 import { MascotLoadingWait } from '../mascots/MascotLoadingWait';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -50,6 +51,7 @@ import {
 } from '../ui/SmartAnswerLoopAudioPlayer';
 
 interface GradingQuestionOptionsPanelProps {
+  paraphraseSource?: 'error_bank' | 'submission';
   part: ToeicPart;
   questionFormat?: QuestionFormat;
   questionText: string;
@@ -215,6 +217,7 @@ export const GradingQuestionOptionsPanel: React.FC<
   canEditAudioUrl = false,
   onSaveQuickAudioUrl,
   isCoSittingMode = false,
+  paraphraseSource,
   questionId = null,
   errorItemId = null,
   canonicalCode = null,
@@ -584,6 +587,13 @@ export const GradingQuestionOptionsPanel: React.FC<
 
   return (
     <div className="space-y-3">
+      {paraphraseSource && !isCoSittingMode && <QuickParaphraseButton evidence={{
+        sourceModule: paraphraseSource, track: 'toeic', questionId: questionId ?? undefined,
+        source: resolvedScript || audioScript || passageText || evidenceSentence || '',
+        target: [questionText, options[correctOption?.toUpperCase() as AnswerOption]].filter(Boolean).join('\n'),
+        distractor: selectedOption && selectedOption !== correctOption ? options[selectedOption.toUpperCase() as AnswerOption] : undefined,
+        examRef: canonicalCode ?? undefined,
+      }} />}
       {/* 0. Cảnh báo đỏ nổi bật khi phát hiện nghi vấn lệch Đáp án Gốc (không đổ lỗi cho HS) */}
       {!isCoSittingMode && activeKeyConflict ? (
         <div className="rounded-xl border-2 border-rose-500 bg-rose-50 px-3.5 py-3 space-y-2 text-xs text-rose-950 shadow-2xs">

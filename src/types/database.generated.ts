@@ -1144,6 +1144,14 @@ isOneToOne: false
 "get_student_pedagogy_settings":
 { Args: { "p_pin"?: string,"p_student_id"?: string }; Returns: Json
                            },
+ "set_paraphrase_srs_pin":
+{ Args: { p_student_id: string; p_mapping_id: string; p_pinned: boolean }; Returns: undefined },
+"record_paraphrase_srs_review":
+{ Args: { p_student_id: string; p_mapping_id: string; p_grade: string; p_hints_used?: number; p_direction?: string }; Returns: {
+  id: string; student_id: string; mapping_id: string; srs_stage: number; ease_factor: number; interval_days: number;
+  consecutive_correct: number; wrong_attempts: number; last_typed_direction: string; next_review_at: string;
+  last_practiced_at: string | null; created_at: string;
+} },
 "get_student_progress_summary":
 { Args: { "p_pin": string }; Returns: Json
                            },
