@@ -1,21 +1,24 @@
-import { useEffect, useRef } from 'react';
+import { repeatMascotClip, useMascotVisibility } from './mascotVisibility';
+import { useEffect } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import art from './mascot-success-cheer.webp';
 import './mascotSuccessCheer.css';
 
 // Mount only for a completion acknowledged in the current interaction, not for saved history.
 export function MascotSuccessCheer() {
-  const target = useRef<HTMLSpanElement>(null);
-  const played = useRef(false);
+  const [targetRef, inView, element] = useMascotVisibility(true);
 
   useEffect(() => {
-    const element = target.current;
+    if (!inView) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (!element || motion.matches || played.current) return;
+    if (!element || motion.matches) return;
     let disposed = false;
+    let playing = false;
     let clip: AnimationItem | undefined;
+    let cancelRepeat: (() => void) | undefined;
     const stop = () => {
       disposed = true;
+      cancelRepeat?.();
       element.removeAttribute('data-lottie-ready');
       clip?.destroy();
     };
@@ -29,27 +32,28 @@ export function MascotSuccessCheer() {
       import('./mascot-success-cheer.json'),
       image.decode(),
     ]).then(([{ default: player }, { default: template }]) => {
-      if (disposed || motion.matches || played.current) return;
+      if (disposed || motion.matches) return;
       const animationData = structuredClone(template);
       animationData.assets[0].p = art;
       clip = player.loadAnimation({
         container: element, renderer: 'svg', autoplay: false, loop: false, animationData,
       });
+      cancelRepeat = repeatMascotClip(clip, () => { clip?.goToAndPlay('success-cheer', true); });
       clip.addEventListener('DOMLoaded', () => {
-        if (disposed || motion.matches || played.current) return;
-        played.current = true;
+        if (disposed || motion.matches) return;
+        playing = true;
         clip?.goToAndPlay('success-cheer', true);
       });
       clip.addEventListener('drawnFrame', () => {
-        if (!disposed && played.current) element.dataset.lottieReady = 'true';
+        if (!disposed && playing) element.dataset.lottieReady = 'true';
       });
     }).catch(stop);
 
     return () => { stop(); motion.removeEventListener('change', reduce); };
-  }, []);
+  }, [inView, element]);
 
   return <span className="mascot-success-cheer" aria-hidden="true" data-testid="mascot-success-cheer">
     <img src={art} width={480} height={480} alt="" decoding="async" draggable={false} />
-    <span className="mascot-success-cheer__player" ref={target} />
+    <span className="mascot-success-cheer__player" ref={targetRef} />
   </span>;
 }

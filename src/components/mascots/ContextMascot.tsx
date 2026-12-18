@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { repeatMascotClip, useMascotVisibility } from './mascotVisibility';
+import { useEffect } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import { Mascot } from './Mascot';
 import { getMascotMeta } from './mascotRegistry';
@@ -22,18 +23,20 @@ export function ContextMascot({ kind, className, animated = true }: {
   animated?: boolean;
 }) {
   const { id, art, timeline, ...entry } = variants[kind];
-  const target = useRef<HTMLSpanElement>(null);
-  const played = useRef(false);
+  const [targetRef, inView, element] = useMascotVisibility(animated && Boolean(timeline));
 
   useEffect(() => {
-    const element = target.current;
-    if (!animated || !element || !timeline || played.current || !element.getClientRects().length) return;
+    if (!inView) return;
+    if (!animated || !element || !timeline || !element.getClientRects().length) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (motion.matches) return;
     let disposed = false;
+    let playing = false;
     let animation: AnimationItem | undefined;
+    let cancelRepeat: (() => void) | undefined;
     const stop = () => {
       disposed = true;
+      cancelRepeat?.();
       element.removeAttribute('data-lottie-ready');
       animation?.destroy();
       animation = undefined;
@@ -44,28 +47,29 @@ export function ContextMascot({ kind, className, animated = true }: {
     image.src = art;
     void Promise.all([import('lottie-web/build/player/lottie_light'), image.decode()])
       .then(([{ default: player }]) => {
-        if (disposed || played.current || motion.matches || !element.getClientRects().length) return;
+        if (disposed || motion.matches || !element.getClientRects().length) return;
         const animationData = structuredClone(timeline);
         animationData.assets[0].p = art;
         animation = player.loadAnimation({
           container: element, renderer: 'svg', animationData, autoplay: false, loop: false,
         });
+        cancelRepeat = repeatMascotClip(animation, () => { animation?.goToAndPlay(id, true); });
         animation.addEventListener('DOMLoaded', () => {
-          if (disposed || played.current || motion.matches) return;
-          played.current = true;
+          if (disposed || motion.matches) return;
+          playing = true;
           animation?.goToAndPlay(id, true);
         });
         animation.addEventListener('drawnFrame', () => {
-          if (!disposed && played.current) element.dataset.lottieReady = 'true';
+          if (!disposed && playing) element.dataset.lottieReady = 'true';
         });
         animation.addEventListener('data_failed', stop);
       }).catch(stop);
     return () => { stop(); motion.removeEventListener('change', reduce); };
-  }, [animated, art, id, timeline]);
+  }, [animated, art, id, timeline, inView, element]);
 
   return <span data-testid={`mascot-${id}`} className={`group/context-mascot relative shrink-0 pointer-events-none ${className}`} aria-hidden="true">
-    <Mascot {...entry} decorative animated={false} hideOnMobile={false} sizeClass="size-full"
+    <Mascot {...entry} decorative animated={animated && !timeline} motionClass={!timeline ? 'animate-mascot-sprout-wait' : undefined} hideOnMobile={false} sizeClass="size-full"
       wrapperClassName="!absolute inset-0 group-has-[[data-lottie-ready]]/context-mascot:invisible motion-reduce:!visible" />
-    {animated && timeline && <span ref={target} className="absolute inset-0 overflow-hidden motion-reduce:hidden" />}
+    {animated && timeline && <span ref={targetRef} className="absolute inset-0 overflow-hidden motion-reduce:hidden" />}
   </span>;
 }

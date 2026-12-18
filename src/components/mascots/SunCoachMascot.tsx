@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { repeatMascotClip, useMascotVisibility } from './mascotVisibility';
+import { useEffect } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import greetArt from './mascot-sun-streak-greet.webp';
 import retryArt from './mascot-sun-encourage-retry.webp';
@@ -154,27 +155,26 @@ export function SunCoachMascot({ pose, className, still = false }: {
   still?: boolean;
 }) {
   const art = poses[pose];
-  const target = useRef<HTMLSpanElement>(null);
+  const [targetRef, inView, element] = useMascotVisibility(!still);
 
   useEffect(() => {
-    const element = target.current;
+    if (!inView) return;
     if (!element || still) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (motion.matches) return;
     let stopped = false;
     let played = false;
     let animation: AnimationItem | undefined;
+    let cancelRepeat: (() => void) | undefined;
     const stop = () => {
       stopped = true;
+      cancelRepeat?.();
       element.removeAttribute('data-lottie-ready');
       animation?.destroy();
       animation = undefined;
     };
     const onChange = () => { if (motion.matches) stop(); };
     motion.addEventListener('change', onChange);
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting) || stopped) return;
-      observer.disconnect();
       const image = new Image();
       image.src = art.url;
       void Promise.all([import('lottie-web/build/player/lottie_light'), image.decode()])
@@ -183,6 +183,7 @@ export function SunCoachMascot({ pose, className, still = false }: {
           animation = player.loadAnimation({
             container: element, renderer: 'svg', animationData: animationFor(art), loop: false, autoplay: false,
           });
+          cancelRepeat = repeatMascotClip(animation, () => { animation?.goToAndPlay(0, true); });
           animation.addEventListener('DOMLoaded', () => {
             if (stopped || played || motion.matches) return;
             played = true;
@@ -191,20 +192,17 @@ export function SunCoachMascot({ pose, className, still = false }: {
           animation.addEventListener('drawnFrame', () => {
             if (!stopped && played) element.dataset.lottieReady = 'true';
           });
-          animation.addEventListener('complete', stop);
           animation.addEventListener('data_failed', stop);
         }).catch(stop);
-    }, { threshold: .35 });
-    observer.observe(element);
-    return () => { observer.disconnect(); stop(); motion.removeEventListener('change', onChange); };
-  }, [art, still]);
+    return () => { stop(); motion.removeEventListener('change', onChange); };
+  }, [art, still, inView, element]);
 
   return (
     <span data-testid={`mascot-${art.marker}`} aria-hidden="true"
       className={`group/sun-pose pointer-events-none relative block shrink-0 ${className}`}>
       <img src={art.url} width={280} height={280} alt="" decoding="async" draggable={false}
         className="absolute inset-0 size-full object-contain group-has-[[data-lottie-ready]]/sun-pose:invisible motion-reduce:!visible" />
-      {!still && <span ref={target} className="absolute inset-0 overflow-hidden motion-reduce:hidden" />}
+      {!still && <span ref={targetRef} className="absolute inset-0 overflow-hidden motion-reduce:hidden" />}
     </span>
   );
 }

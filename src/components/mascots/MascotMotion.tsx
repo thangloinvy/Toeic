@@ -1,3 +1,4 @@
+import { repeatMascotClip, useMascotVisibility } from './mascotVisibility';
 import { useEffect, useRef } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import { loginPerformance } from './loginPerformance';
@@ -46,17 +47,19 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
   extraClass?: string;
   articulated?: boolean;
 }) {
-  const target = useRef<HTMLSpanElement>(null);
+  const [observe, inView, element] = useMascotVisibility();
   const active = useRef<AnimationItem | null>(null);
   const lastSignal = useRef(signal);
 
   useEffect(() => {
-    const element = target.current;
-    if (!element) return;
+    if (!element || !inView) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let revision = 0;
+    let cancelRepeat: (() => void) | undefined;
     const stop = () => {
       revision++;
+      cancelRepeat?.();
+      cancelRepeat = undefined;
       element.removeAttribute('data-lottie-ready');
       active.current?.destroy();
       active.current = null;
@@ -75,15 +78,16 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
           rendererSettings: { progressiveLoad: false },
         });
         active.current = clip;
+        const play = () => clip.playSegments(articulated ? [0, 47] : [0, 46], true);
+        cancelRepeat = repeatMascotClip(clip, play);
         clip.addEventListener('DOMLoaded', () => {
           if (id !== revision) return;
-          clip.playSegments(articulated ? [0, 47] : [0, 46], true);
+          play();
         });
         clip.addEventListener('drawnFrame', () => {
           if (id === revision) element.dataset.lottieReady = 'true';
         });
         if (articulated) {
-          clip.addEventListener('complete', () => { if (id === revision) stop(); });
           clip.addEventListener('data_failed', () => { if (id === revision) stop(); });
         }
       }).catch(() => { if (id === revision) stop(); });
@@ -91,12 +95,12 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
     setup();
     motion.addEventListener('change', setup);
     return () => { motion.removeEventListener('change', setup); stop(); };
-  }, [url, width, height, cells, cell, gesture, articulated]);
+  }, [url, width, height, cells, cell, gesture, articulated, inView, element]);
 
   useEffect(() => {
     if (!articulated && signal !== lastSignal.current && signal) active.current?.playSegments([48, 94], true);
     lastSignal.current = signal;
   }, [signal, articulated]);
 
-  return <span className={extraClass ? `mascot-motion ${extraClass}` : 'mascot-motion'} aria-hidden="true" ref={target} />;
+  return <span className={extraClass ? `mascot-motion ${extraClass}` : 'mascot-motion'} aria-hidden="true" ref={observe} />;
 }
