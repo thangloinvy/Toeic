@@ -1,3 +1,4 @@
+import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { FluencyMascot } from './FluencyMascot';
 import { ReadingJourney } from './ReadingJourney';
 import { getReadingJourney } from './readingJourney';
@@ -153,6 +154,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const [activeSectionId, setActiveSectionId] = useState<string | null>(initialSectionId);
+  const [cheerSection, setCheerSection] = useState<{ book: string; section: string } | null>(null);
+  useEffect(() => {
+    setCheerSection(value => value?.book === activeBookId && value?.section === activeSectionId ? value : null);
+  }, [activeBookId, activeSectionId]);
   const feedbackBoxRef = useRef<HTMLDivElement | null>(null);
   const [highlightFeedbackRing, setHighlightFeedbackRing] = useState(false);
   const lastAppliedFocusTokenRef = useRef<number>(0);
@@ -909,7 +914,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           },
         }));
       }
-      await dataService.saveStudentReadingSection({
+      const savedSubmission = await dataService.saveStudentReadingSection({
         pin,
         bookId: activeBookId,
         sectionId: activeSectionId,
@@ -925,6 +930,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       await loadBookDetail(activeBookId, true);
       void loadBooks();
       if (bookDetail?.book.worksheet_class_id) onWorksheetSubmitted?.();
+      if (!opts?.advanceToSectionId && (savedSubmission.status === 'submitted' || savedSubmission.status === 'reviewed')) {
+        setCheerSection({ book: activeBookId, section: activeSectionId });
+      }
       if (opts?.advanceToSectionId) {
         setActiveSectionId(opts.advanceToSectionId);
         onNotify?.(`Đã hoàn tất "${submittingSecTitle}" và chuyển sang mục tiếp theo!`);
@@ -975,6 +983,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           (sub?.status === 'submitted' || sub?.status === 'reviewed') &&
           !isSubmissionRedoPendingForStudent(sub);
       }));
+  const cheerForCurrentSection = Boolean(isSubmittedView && cheerSection &&
+    cheerSection.book === activeBookId && cheerSection.section === activeSectionId);
   const journeyDestination = useRef<string | null>(null);
   const openJourneyNext = (id: string) => {
     if (journey?.next?.id !== id || !journey.next.is_unlocked) return;
@@ -2487,7 +2497,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             return (
               <>
                 {journey && <div data-book-section><ReadingJourney journey={journey}
-                  hasActivities={hasActivities} chapterDone={chapterDone} bookDone={journeyBookDone} onNext={openJourneyNext} onContents={openBookProgress} /></div>}
+                  hasActivities={hasActivities} chapterDone={chapterDone} bookDone={journeyBookDone}
+                  cheer={cheerForCurrentSection} onNext={openJourneyNext} onContents={openBookProgress} /></div>}
+                {!journey && cheerForCurrentSection && <MascotSuccessCheer />}
                 {(isWorksheet || !hasStoryPanel) && sectionControlsNode}
                 {!isWorksheet && !hasStoryPanel && <ReadingPaperHeading section={activeSection} />}
                 {!isWorksheet && isSplitLayout && !storyOnly && (

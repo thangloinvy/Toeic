@@ -1,14 +1,16 @@
+import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { FluencyMascot } from './FluencyMascot';
 import { useId } from 'react';
 import { ArrowRight, BookOpen, Check, Lock } from 'lucide-react';
 import type { getReadingJourney } from './readingJourney';
 import './readingJourney.css';
 
-export function ReadingJourney({ journey, hasActivities, chapterDone, bookDone, onNext, onContents }: {
+export function ReadingJourney({ journey, hasActivities, chapterDone, bookDone, cheer = false, onNext, onContents }: {
   journey: NonNullable<ReturnType<typeof getReadingJourney>>;
   hasActivities: boolean;
   chapterDone: boolean;
   bookDone: boolean;
+  cheer?: boolean;
   onNext: (sectionId: string) => void;
   onContents: () => void;
 }) {
@@ -34,7 +36,8 @@ export function ReadingJourney({ journey, hasActivities, chapterDone, bookDone, 
         </div>
         {!bookDone && next && !next.is_unlocked
           ? <FluencyMascot variant="reading" state="waiting" />
-          : <FluencyMascot variant="milestone" state={bookDone ? 'book' : chapterDone ? 'chapter' : 'receipt'} />}
+          : cheer ? <MascotSuccessCheer />
+            : <FluencyMascot variant="milestone" state={bookDone ? 'book' : chapterDone ? 'chapter' : 'receipt'} />}
       </li>
       {next ? <li className="reading-journey-next">
         <span className="reading-journey-marker" aria-hidden>{next.is_unlocked ? <ArrowRight size={15} /> : <Lock size={14} />}</span>
