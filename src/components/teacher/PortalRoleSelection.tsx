@@ -15,7 +15,7 @@ export function PortalRoleSelection({ onStudent, onTeacher, headingRef }: {
     <main className="portal-role-select" data-testid="portal-role-select">
       <div className="portal-role-shell">
         <div className="portal-role-brand">
-          <img src="/icons/fluency-wordmark.webp" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
+          <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
         </div>
         <div className="portal-role-hero">
           <div className="portal-role-heading">
