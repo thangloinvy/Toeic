@@ -5,12 +5,19 @@ import retryArt from './mascot-sun-encourage-retry.webp';
 
 type Point = [number, number];
 type Pose = 'greet' | 'retry';
+type FacePart = {
+  name: 'left-eye' | 'right-eye' | 'smile';
+  center: Point;
+  donor: Point;
+  size: Point;
+};
 type PoseArt = {
   url: string;
   marker: string;
   wrist: Point;
   hand: Point[];
   angles: Array<[number, number]>;
+  face: FacePart[];
 };
 
 const poses: Record<Pose, PoseArt> = {
@@ -19,12 +26,22 @@ const poses: Record<Pose, PoseArt> = {
     wrist: [216, 177],
     hand: [[197, 164], [200, 150], [212, 141], [224, 137], [232, 143], [248, 138], [257, 145], [255, 170], [239, 188], [221, 184], [208, 177]],
     angles: [[0, 0], [7, -8], [14, 5], [21, -5], [27, 3], [35, 0]],
+    face: [
+      { name: 'left-eye', center: [106, 122], donor: [107, 139], size: [11, 13] },
+      { name: 'right-eye', center: [162, 122], donor: [164, 138], size: [11, 13] },
+      { name: 'smile', center: [135, 137], donor: [136, 115], size: [16, 8] },
+    ],
   },
   retry: {
     url: retryArt, marker: 'sun-encourage-retry',
     wrist: [220, 179],
     hand: [[202, 160], [212, 143], [230, 138], [249, 144], [248, 178], [226, 186], [208, 176]],
     angles: [[0, 0], [10, -7], [18, 4], [26, 0], [35, 0]],
+    face: [
+      { name: 'left-eye', center: [111, 125], donor: [119, 139], size: [15, 9] },
+      { name: 'right-eye', center: [173, 111], donor: [173, 127], size: [13, 9] },
+      { name: 'smile', center: [147, 138], donor: [143, 117], size: [17, 15] },
+    ],
   },
 };
 
@@ -33,6 +50,20 @@ const scalar = (k: number) => ({ a: 0, k });
 const pointShape = (points: Point[]) => ({
   a: 0,
   k: { v: points, i: points.map(() => [0, 0]), o: points.map(() => [0, 0]), c: true },
+});
+
+const ball = ([x, y]: Point, [rx, ry]: Point) => {
+  const bx = rx * .55228475;
+  const by = ry * .55228475;
+  return { a: 0, k: {
+    v: [[x + rx, y], [x, y + ry], [x - rx, y], [x, y - ry]],
+    i: [[0, -by], [bx, 0], [0, by], [-bx, 0]],
+    o: [[0, by], [-bx, 0], [0, -by], [bx, 0]], c: true,
+  } };
+};
+const eased = (values: Array<[number, number[]]>) => ({
+  a: 1,
+  k: values.map(([t, s]) => ({ t, s, i: { x: [.42], y: [1] }, o: { x: [.27], y: [0] } })),
 });
 
 function animationFor(art: PoseArt) {
@@ -46,10 +77,43 @@ function animationFor(art: PoseArt) {
   const angles = art.angles.map(([t, rotation]) => ({
     t, s: [rotation], i: { x: [0.42], y: [1] }, o: { x: [0.27], y: [0] },
   }));
+  // Reuse a tiny matching felt patch under each moving feature, rather than
+  // distorting the whole face or introducing extra image downloads.
+  const facialLayers = art.face.flatMap(({ name, center, donor, size }, idx) => {
+    const smile = name === 'smile';
+    const isGreeting = art.marker === 'sun-streak-greet';
+    const active = smile ? [18, 20, 26, 30, 32] : [10, 12, 15, 18, 21];
+    const [start, fade, peak, rest, end] = active;
+    const [cx, cy] = center;
+    const rotate = smile && !isGreeting ? -2 : 0;
+    const scale = smile
+      ? (isGreeting ? [110, 127, 100] : [107, 106, 100])
+      : (isGreeting ? [110, 15, 100] : [101, 45, 100]);
+    const opacity = eased([[0, [0]], [start, [0]], [fade, [100]], [rest, [100]], [end, [0]], [35, [0]]]);
+    const activeScale = eased([[0, [100, 100, 100]], [fade, [100, 100, 100]], [peak, scale],
+      [rest, [100, 100, 100]], [35, [100, 100, 100]]]);
+    const layer = imageLayer(3 + idx * 2, name);
+    const patch = mask('a', []);
+    return [
+      {
+        ...layer,
+        ln: art.marker + '-' + name,
+        masksProperties: [{ ...patch, pt: ball(center, size) }],
+        ks: { a: point(cx, cy, 0), p: point(cx, cy, 0), r: eased([[0, [0]], [fade, [0]], [peak, [rotate]],
+          [rest, [0]], [35, [0]]]), s: activeScale, o: opacity },
+      },
+      {
+        ...imageLayer(4 + idx * 2, name + ' background'),
+        masksProperties: [{ ...patch, pt: ball(donor, size) }],
+        ks: { a: point(...donor, 0), p: point(cx, cy, 0), r: scalar(0), s: point(100, 100, 100), o: opacity },
+      },
+    ];
+  });
   return {
     v: '5.13.0', fr: 30, ip: 0, op: 36, w: 280, h: 280, nm: art.marker,
     assets: [{ id: 'sun-art', w: 280, h: 280, u: '', p: art.url, e: 1 }],
     layers: [
+      ...facialLayers,
       {
         ...imageLayer(1, 'Animated hand'),
         masksProperties: [mask('a', art.hand)],
