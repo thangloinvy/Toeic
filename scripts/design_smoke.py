@@ -102,16 +102,14 @@ def check_app(origin, captures):
             assert next_task.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(30, 37, 69)'
             expect(next_task).to_be_in_viewport(ratio=1)
             assert next_task.bounding_box()['height'] >= 44
-            feed = page.get_by_role('region', name='Bài được giao', exact=True)
-            expect(feed.get_by_role('heading', name='Bài được giao', exact=True)).to_be_visible()
-            assert feed.locator("[data-testid^='student-task-card-']").count() <= 3
-            show_all = page.get_by_test_id('show-all-today-tasks')
-            expect(show_all).to_have_attribute('aria-expanded', 'false')
-            show_all.click()
-            expect(show_all).to_have_attribute('aria-expanded', 'true')
-            expect(feed).to_be_visible()
-            show_all.click()
-            expect(show_all).to_have_attribute('aria-expanded', 'false')
+            feed = page.get_by_role('region', name='Bài tập của em', exact=True)
+            expect(feed.get_by_role('heading', name='Bài tập của em', exact=True)).to_be_visible()
+            filters = feed.get_by_role('group', name='Lọc bài tập theo trạng thái')
+            expect(filters.get_by_role('button', name=re.compile(r'^Cần làm \d+$'))).to_have_attribute('aria-pressed', 'true')
+            redo = filters.get_by_role('button', name=re.compile(r'^Cần sửa \d+$'))
+            redo.click()
+            expect(redo).to_have_attribute('aria-pressed', 'true')
+            expect(filters.get_by_role('button', name=re.compile(r'^Đã xong \d+$'))).to_be_visible()
             assert_no_overflow(page, width)
             if width < 768:
                 dock = page.get_by_role('navigation', name='Điều hướng di động')

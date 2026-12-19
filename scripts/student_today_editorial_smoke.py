@@ -17,7 +17,8 @@ EXAMS = [
     dict(id=f'92000000-0000-4000-8000-00000000001{index}', code=f'DESIGN-{index}',
          title=title, type='mini_test', track='toeic', status='published',
          time_limit_minutes=index+3, question_count=index+6,
-         due_at=(datetime.now(timezone.utc)+timedelta(hours=2)).isoformat() if index==0 else None)
+         due_at=(datetime.now(timezone.utc)+timedelta(hours=2)).isoformat() if index==0 else None,
+         progress_status=('needs_redo' if index==2 else 'completed' if index==3 else 'not_started'))
     for index, title in enumerate((
         '4 bức tường ngữ pháp', 'Đối chiếu bằng chứng · Part 7',
         'Bẫy lặp từ', 'Đọc trước và diễn đạt lại'))
@@ -51,7 +52,7 @@ def run(build, screenshots):
                         body='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120"><rect width="60" height="120" fill="#4d638e"/></svg>')
                 if path == '/fixtures/broken.svg': return route.fulfill(status=404)
                 if url.startswith(ORIGIN + '/'):
-                    file = (build / ('index.html' if path == '/student' else path.lstrip('/'))).resolve()
+                    file = (build / ('index.html' if path == '/student' or path.startswith('/exam/') else path.lstrip('/'))).resolve()
                     if build in file.parents and file.is_file():
                         return route.fulfill(path=file)
                     return route.abort()
@@ -80,8 +81,17 @@ def run(build, screenshots):
             hero = page.get_by_test_id('daily-guided-session-hero')
             expect(hero.get_by_test_id('recommended-task')).to_have_count(1)
             expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
-            expect(page.get_by_role('heading',name='Bài được giao',exact=True)).to_be_visible()
+            expect(page.get_by_role('heading',name='Bài tập của em',exact=True)).to_be_visible()
             expect(page.get_by_role('heading',name='Ôn thêm',exact=True)).to_be_visible()
+            filters = page.get_by_role('group', name='Lọc bài tập theo trạng thái')
+            for label in ('Cần làm 2', 'Cần sửa 1', 'Đã xong 1'):
+                expect(filters.get_by_role('button', name=label, exact=True)).to_be_visible()
+            feed = page.get_by_role('region', name='Bài tập của em', exact=True)
+            expect(feed.get_by_role('button', name='Làm bài Đối chiếu bằng chứng · Part 7', exact=True)).to_be_visible()
+            expect(feed.get_by_text('6 câu · Khoảng 3 phút', exact=True)).to_be_visible()
+            expect(feed.get_by_text(re.compile(r'^Hạn:'))).to_be_visible()
+            assert feed.get_by_role('heading').first.bounding_box()['y'] < 660
+
             shelf = page.get_by_test_id('student-reading-shelf')
             cover = shelf.get_by_role('img',name='Bìa sách Bìa do giáo viên cung cấp')
             cover.scroll_into_view_if_needed()
@@ -96,19 +106,32 @@ def run(build, screenshots):
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             if width >= 768:
                 assert page.locator('.today-hero-art').evaluate('img => img.complete && img.naturalWidth > 0')
-                left = page.get_by_role('heading',name='Bài được giao').bounding_box()
+                left = page.get_by_role('heading',name='Bài tập của em').bounding_box()
                 right = page.get_by_role('heading',name='Ôn thêm').bounding_box()
                 assert right['x'] > left['x'] + left['width'] and abs(right['y']-left['y']) <= 5, (width, left, right)
             if screenshots:
                 page.evaluate('window.scrollTo(0,0)')
                 page.screenshot(path=screenshots/f'p{width}.png',animations='disabled')
-            hero.get_by_role('button',name='Tất cả bài được giao').click()
-            expect(page.get_by_test_id('show-all-today-tasks')).to_have_attribute('aria-expanded','true')
-            expect(page.get_by_role('heading',name='Bài được giao',exact=True)).to_be_focused()
+            hero.get_by_role('button',name='Đến Bài tập của em').click()
+            expect(page.get_by_role('heading',name='Bài tập của em',exact=True)).to_be_focused()
+            redo = filters.get_by_role('button', name='Cần sửa 1', exact=True)
+            redo.click()
+            expect(redo).to_have_attribute('aria-pressed', 'true')
+            feed.get_by_role('button', name='Làm lại theo góp ý GV Bẫy lặp từ', exact=True).click()
+            expect(page).to_have_url(re.compile(r'/exam/DESIGN-2'))
+            page.go_back()
+            expect(redo).to_have_attribute('aria-pressed', 'true')
+            expect(feed.get_by_role('heading', name='Bẫy lặp từ', exact=True)).to_be_visible()
+            completed = filters.get_by_role('button', name='Đã xong 1', exact=True)
+            completed.click()
+            expect(feed.get_by_role('heading', name='Đọc trước và diễn đạt lại', exact=True)).to_be_visible()
+            if width < 768:
+                assert feed.bounding_box()['y'] < shelf.bounding_box()['y']
+
             shelf.get_by_role('button',name='Mở tủ sách',exact=True).click()
             expect(page).to_have_url(re.compile(r'tab=reading'))
             assert not errors, errors
-            print(f'PASS Today {width}px: CTA, layouts, teacher cover and fallback, full list and reading navigation')
+            print(f'PASS Today {width}px: task counts, duration + deadline, named actions, filter on return, teacher covers and bookshelf')
             ctx.close()
 
 if __name__ == '__main__':

@@ -98,7 +98,7 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
               </button>
             )}
             <button className="today-text-action" type="button" onClick={onShowAssignments}>
-              Tất cả bài được giao <ArrowUpRight className="size-4" aria-hidden="true" />
+              Đến Bài tập của em <ArrowUpRight className="size-4" aria-hidden="true" />
             </button>
           </div>
           {displayReview && (
