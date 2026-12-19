@@ -9,7 +9,6 @@ import {
   KeyRound,
   Layers,
   Plus,
-  RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
@@ -54,7 +53,8 @@ import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { LucianQuestionFeedbackButton } from '../ui/lucian';
-import { StudyMascotHeading } from '../mascots/StudyMascotHeading';
+import { ContextMascot } from '../mascots/ContextMascot';
+import { formatExamReviewTime } from './examResultReview';
 
 interface StudentVocabPortalProps {
   studentId?: string | null;
@@ -250,10 +250,22 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     };
   }, [embedded, studentId, reloadNonce]);
 
-  const dueCards = useMemo(() => {
-    const nowMs = Date.now();
-    return allCards.filter((c) => new Date(c.next_review_at).getTime() <= nowMs);
-  }, [allCards]);
+  const [reviewClock, setReviewClock] = useState(Date.now);
+  useEffect(() => {
+    if (studyMode !== 'idle') return;
+    setReviewClock(Date.now());
+    const timer = window.setInterval(() => setReviewClock(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [studyMode]);
+
+  const dueCards = useMemo(() => allCards.filter(card =>
+    Date.parse(card.next_review_at) <= reviewClock
+  ), [allCards, reviewClock]);
+  const nextReviewAt = useMemo(() => {
+    const upcoming = allCards.map(card => Date.parse(card.next_review_at))
+      .filter(date => Number.isFinite(date) && date > reviewClock);
+    return upcoming.length ? new Date(Math.min(...upcoming)).toISOString() : null;
+  }, [allCards, reviewClock]);
 
   const newCards = useMemo(
     () => allCards.filter((c) => c.mastery_level <= 1),
@@ -521,7 +533,9 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     if (studyMode !== 'studying') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isTypingKeyboardEventTarget(e.target)) return;
+      if (e.defaultPrevented || isTypingKeyboardEventTarget(e.target)) return;
+      if (e.target instanceof Element &&
+        e.target.closest('button, a[href], summary, [role="button"], [role="tab"], [role="link"]')) return;
 
       if (e.code === 'Space' && revealStep < 3) {
         e.preventDefault();
@@ -722,23 +736,6 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAddSharedOpen(true)}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200"
-              >
-                <Plus className="w-4 h-4" />
-                <span>➕ Thêm từ vào Kho chung</span>
-              </button>
-              <button
-                type="button"
-                data-testid="student-bulk-vocab-header-btn"
-                onClick={() => setBulkImportOpen(true)}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200"
-              >
-                <ClipboardPaste className="w-4 h-4" />
-                <span>Nhập hàng loạt</span>
-              </button>
               <StudentFontScaleControl compact />
               <button
                 type="button"
@@ -762,113 +759,67 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       >
         {studyMode === 'idle' ? (
           <div className="space-y-5">
-            <StudyMascotHeading surface="vocabulary" />
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-white border-2 border-indigo-200 rounded-2xl p-4">
-                <div className="text-sm font-bold text-indigo-800">Cần ôn hôm nay</div>
-                <div className="text-2xl font-extrabold text-indigo-950 mt-1 tabular-nums">
-                  {dueCards.length} từ
-                </div>
-              </div>
-              <div className="bg-white border-2 border-amber-200 rounded-2xl p-4">
-                <div className="text-sm font-bold text-amber-800">Từ mới chưa học</div>
-                <div className="text-2xl font-extrabold text-amber-950 mt-1 tabular-nums">
-                  {newCards.length} từ
-                </div>
-              </div>
-              <div className="bg-white border-2 border-emerald-200 rounded-2xl p-4">
-                <div className="text-sm font-bold text-emerald-800">Tổng bộ từ vựng</div>
-                <div className="text-2xl font-extrabold text-emerald-950 mt-1 tabular-nums">
-                  {allCards.length} từ
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white border-2 border-slate-200 rounded-2xl p-6 text-center space-y-5">
-              {allCards.length === 0 ? (
-                <div className="space-y-3">
-                  <p className="text-base text-slate-700">
-                    Chưa có thẻ từ vựng nào trong bộ ôn hôm nay. Em có thể tự thêm từ mới vào Kho chung để học ngay!
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setAddSharedOpen(true)}
-                      className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>➕ Thêm từ vào Kho chung</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="student-bulk-vocab-btn"
-                      onClick={() => setBulkImportOpen(true)}
-                      className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-emerald-800 bg-emerald-50 border-2 border-emerald-200 rounded-xl hover:bg-emerald-100"
-                    >
-                      <ClipboardPaste className="w-4 h-4" />
-                      <span>Nhập từ vựng hàng loạt</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-2">
-                    <div className="text-sm font-bold uppercase tracking-wide text-slate-700">
-                      Chế độ học (Chiều lật thẻ)
-                    </div>
-                    <div className="flex justify-center">
-                      <StudyDirectionSelector
-                        value={studyDirection}
-                        onChange={handleChangeStudyDirection}
-                        size="md"
-                        showDescriptions
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap justify-center gap-3">
+            <section aria-labelledby="vocab-due-title" data-testid="vocab-due-hero"
+              className="relative rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[var(--atelier-muted)]">Kho từ vựng</p>
+                  <h2 id="vocab-due-title" className="mt-1 text-2xl font-extrabold text-[var(--atelier-ink)]">
+                    {dueCards.length > 0 ? `${dueCards.length} từ đến hạn` : allCards.length ? 'Chưa có từ đến hạn' : 'Kho từ vựng chưa có thẻ'}
+                  </h2>
+                  {dueCards.length === 0 && nextReviewAt && (
+                    <p className="mt-2 text-sm text-[var(--atelier-muted)]">
+                      Lần ôn tiếp theo: {formatExamReviewTime(nextReviewAt)}
+                    </p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                     {dueCards.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => startSession(dueCards)}
-                        className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 text-base font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
-                      >
-                        <Sparkles className="w-5 h-5" />
-                        <span>Ôn tập ngay ({dueCards.length} từ đến hạn)</span>
+                      <button type="button" onClick={() => startSession(dueCards)}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--atelier-action)] px-4 text-sm font-bold text-white hover:bg-[var(--atelier-action-hover)]">
+                        <Sparkles className="size-4" aria-hidden="true" /> Ôn {dueCards.length} từ
+                      </button>
+                    ) : allCards.length > 0 ? (
+                      <button type="button" onClick={() => startSession(allCards)}
+                        className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50">
+                        Ôn tự do
                       </button>
                     ) : null}
-
-                    <button
-                      type="button"
-                      onClick={() => startSession(allCards)}
-                      className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 text-base font-bold text-slate-900 bg-slate-100 border-2 border-slate-300 rounded-xl hover:bg-slate-200"
-                    >
-                      <RotateCcw className="w-5 h-5" />
-                      <span>Ôn tập toàn bộ bộ từ ({allCards.length} từ)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setAddSharedOpen(true)}
-                      className="min-h-[50px] inline-flex items-center gap-2 px-5 py-3 text-base font-bold text-indigo-700 bg-indigo-50 border-2 border-indigo-200 rounded-xl hover:bg-indigo-100"
-                    >
-                      <Plus className="w-5 h-5" />
-                      <span>➕ Thêm từ vào Kho chung</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="student-bulk-vocab-btn"
-                      onClick={() => setBulkImportOpen(true)}
-                      className="min-h-[50px] inline-flex items-center gap-2 px-5 py-3 text-base font-bold text-emerald-800 bg-emerald-50 border-2 border-emerald-200 rounded-xl hover:bg-emerald-100"
-                    >
-                      <ClipboardPaste className="w-5 h-5" />
-                      <span>Nhập hàng loạt</span>
-                    </button>
+                    {dueCards.length > 0 && dueCards.length < allCards.length && (
+                      <button type="button" onClick={() => startSession(allCards)}
+                        className="min-h-11 text-sm font-semibold text-[var(--atelier-accent)] underline underline-offset-4">
+                        Ôn cả kho ({allCards.length} từ)
+                      </button>
+                    )}
                   </div>
-                </>
+                </div>
+                <ContextMascot kind="study" className="size-16 shrink-0 sm:size-24" />
+              </div>
+              {allCards.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <span className="text-sm font-semibold text-[var(--atelier-muted)]">Chiều học</span>
+                  <StudyDirectionSelector value={studyDirection} onChange={handleChangeStudyDirection} size="sm" />
+                </div>
               )}
-            </div>
+              {allCards.length > 0 && (allCards.length !== dueCards.length || newCards.length !== dueCards.length) && (
+                <p className="mt-2 text-xs text-[var(--atelier-muted)]">
+                  {newCards.length} từ chưa học · {allCards.length} từ trong kho
+                </p>
+              )}
+            </section>
+
+            <details className="rounded-xl border border-[var(--atelier-rule)] bg-white px-4">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--atelier-ink)]">Quản lý kho từ vựng</summary>
+              <div className="flex flex-wrap items-center gap-2 pb-3">
+                <button type="button" onClick={() => setAddSharedOpen(true)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-800">
+                  <Plus className="size-4" aria-hidden="true" /> Thêm từ vào Kho chung
+                </button>
+                <button type="button" data-testid="student-bulk-vocab-btn" onClick={() => setBulkImportOpen(true)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-800">
+                  <ClipboardPaste className="size-4" aria-hidden="true" /> Nhập hàng loạt
+                </button>
+              </div>
+            </details>
 
             {pendingCards.length > 0 ? (
               <div className="bg-white border border-amber-200 rounded-2xl overflow-hidden">
@@ -965,12 +916,6 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               <span className="tabular-nums">
                 Thẻ <b>{currentIdx + 1}</b> / {studyQueue.length}
               </span>
-
-              <StudyDirectionSelector
-                value={studyDirection}
-                onChange={handleChangeStudyDirection}
-                size="sm"
-              />
 
               <div className="flex items-center gap-2">
                 <LucianQuestionFeedbackButton
