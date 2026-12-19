@@ -23,6 +23,7 @@ interface StudentSelfStudyReportProps {
 
 const GAME_LABELS: Record<VocabGameType, string> = {
   word_search: 'Word Search',
+  word_scramble: 'Xếp chữ (Word Scramble)',
   match: 'Ghép thẻ (Match)',
   gravity: 'Thiên thạch (Gravity)',
   audition: 'Audition 3D (Vocab Beat)',

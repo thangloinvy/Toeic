@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-export type SpotlightTone = 'indigo' | 'emerald' | 'amber' | 'rose' | 'ink';
+export type SpotlightTone = 'indigo' | 'emerald' | 'teal' | 'amber' | 'rose' | 'ink';
 export type SpotlightSurface = 'light' | 'dark';
 
 export interface SpotlightCardProps extends React.ComponentProps<'div'> {
@@ -13,6 +13,7 @@ export interface SpotlightCardProps extends React.ComponentProps<'div'> {
 const LIGHT_SPOT_GLOW: Record<SpotlightTone, string> = {
   indigo: 'rgb(79 70 229 / 0.085)',
   emerald: 'rgb(21 128 61 / 0.085)',
+  teal: 'rgb(13 148 136 / 0.09)',
   amber: 'rgb(180 83 9 / 0.09)',
   rose: 'rgb(190 18 60 / 0.08)',
   ink: 'rgb(15 23 42 / 0.06)',
@@ -21,6 +22,7 @@ const LIGHT_SPOT_GLOW: Record<SpotlightTone, string> = {
 const DARK_SPOT_GLOW: Record<SpotlightTone, string> = {
   indigo: 'rgb(129 140 248 / 0.22)',
   emerald: 'rgb(52 211 153 / 0.18)',
+  teal: 'rgb(45 212 191 / 0.2)',
   amber: 'rgb(251 191 36 / 0.18)',
   rose: 'rgb(251 113 133 / 0.18)',
   ink: 'rgb(148 163 184 / 0.16)',
@@ -29,6 +31,7 @@ const DARK_SPOT_GLOW: Record<SpotlightTone, string> = {
 const LIGHT_HOVER_BORDER: Record<SpotlightTone, string> = {
   indigo: 'hover:border-indigo-300/80',
   emerald: 'hover:border-emerald-300/80',
+  teal: 'hover:border-teal-300/80',
   amber: 'hover:border-amber-300/80',
   rose: 'hover:border-rose-300/80',
   ink: 'hover:border-[var(--atelier-control)]',

@@ -308,6 +308,7 @@ export const ACTIVITY_ASSIGNMENT_KIND_LABELS: Record<ActivityAssignmentKind, str
 
 export const VOCAB_GAME_TYPE_LABELS: Record<string, string> = {
   word_search: 'Word Search',
+  word_scramble: 'Xếp chữ (Word Scramble)',
   match: 'Ghép thẻ (Match)',
   gravity: 'Thiên thạch (Gravity)',
   audition: 'Audition 3D',

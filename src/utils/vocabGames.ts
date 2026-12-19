@@ -5,6 +5,29 @@ export type WordSearchDifficulty = 'easy' | 'hard';
 export type MatchPairMode = 'en_to_meaning' | 'en_to_media_meaning';
 export type GravityPromptMode = 'meaning_to_word' | 'cloze_to_word';
 export type GravityDifficulty = 'easy' | 'medium' | 'hard';
+export type WordScramblePromptMode = 'meaning_to_word' | 'cloze_to_word' | 'audio_to_word';
+export type WordScrambleDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface ScrambleSlot {
+  kind: 'letter' | 'separator';
+  /** Với 'letter': chỉ số trong targetLetters; với 'separator': ký tự phân cách (' ', '-') */
+  letterIndex: number;
+  char: string;
+}
+
+export interface ScrambleLetterTile {
+  id: string;
+  char: string;
+  originalIndex: number;
+}
+
+export interface WordScrambleItem {
+  card: VocabCardRecord;
+  targetLetters: string;
+  slots: ScrambleSlot[];
+  tiles: ScrambleLetterTile[];
+  prefilledCount: number;
+}
 
 export interface GridCellCoord {
   r: number;
@@ -329,6 +352,7 @@ export function computePersonalBests(
     match: null,
     gravity: null,
     audition: null,
+    word_scramble: null,
   };
 
   for (const s of sessions) {
@@ -472,6 +496,130 @@ export function describeWordCharCountHint(word: string): string {
     return `${letterCount} chữ cái · ${tokens.length} từ`;
   }
   return `${letterCount} chữ cái`;
+}
+
+/**
+ * Tách một từ/cụm từ tiếng Anh thành các ô chữ cái và dấu phân cách (dấu cách, gạch nối...).
+ * VD: "set up" -> targetLetters = "SETUP", slots gồm 3 ô + ' ' + 2 ô.
+ */
+export function buildScrambleSlots(rawWord: string): {
+  targetLetters: string;
+  slots: ScrambleSlot[];
+} {
+  const trimmed = rawWord.trim();
+  const slots: ScrambleSlot[] = [];
+  let letters = '';
+  let lastWasSeparator = false;
+
+  for (const ch of trimmed) {
+    if (/[a-zA-Z]/.test(ch)) {
+      const upper = ch.toUpperCase();
+      slots.push({ kind: 'letter', letterIndex: letters.length, char: upper });
+      letters += upper;
+      lastWasSeparator = false;
+    } else if (letters.length > 0 && !lastWasSeparator && (ch === ' ' || ch === '-' || ch === "'")) {
+      slots.push({ kind: 'separator', letterIndex: -1, char: ch });
+      lastWasSeparator = true;
+    }
+  }
+
+  while (slots.length > 0 && slots[slots.length - 1].kind === 'separator') {
+    slots.pop();
+  }
+
+  return { targetLetters: letters, slots };
+}
+
+/**
+ * Xáo trộn mảng chữ cái, đảm bảo khác thứ tự gốc nếu có ít nhất 2 chữ cái khác nhau.
+ */
+export function scrambleLetterOrder(
+  targetLetters: string,
+  randomFn: () => number = Math.random
+): ScrambleLetterTile[] {
+  const chars = targetLetters.toUpperCase().split('');
+  const base: ScrambleLetterTile[] = chars.map((char, originalIndex) => ({
+    id: `${originalIndex}-${char}`,
+    char,
+    originalIndex,
+  }));
+
+  const uniqueCount = new Set(chars).size;
+  if (base.length <= 1 || uniqueCount <= 1) return base;
+
+  let candidate = shuffleArray(base, randomFn);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const joined = candidate.map((t) => t.char).join('');
+    if (joined !== targetLetters.toUpperCase()) return candidate;
+    candidate = shuffleArray(base, randomFn);
+  }
+
+  // Fallback tất định: đổi chỗ cặp chữ khác nhau đầu tiên
+  const fallback = [...base];
+  for (let i = 0; i < fallback.length; i++) {
+    for (let j = i + 1; j < fallback.length; j++) {
+      if (fallback[i].char !== fallback[j].char) {
+        [fallback[i], fallback[j]] = [fallback[j], fallback[i]];
+        return fallback;
+      }
+    }
+  }
+  return fallback;
+}
+
+export function createWordScrambleDeck(
+  poolCards: VocabCardRecord[],
+  difficulty: WordScrambleDifficulty,
+  roundCount?: number,
+  randomFn: () => number = Math.random
+): WordScrambleItem[] {
+  const targetCount =
+    roundCount ?? (difficulty === 'easy' ? 6 : difficulty === 'medium' ? 8 : 10);
+
+  const candidates = poolCards
+    .map((card) => {
+      const { targetLetters, slots } = buildScrambleSlots(card.word);
+      return { card, targetLetters, slots };
+    })
+    .filter((item) => item.targetLetters.length >= 2 && item.targetLetters.length <= 18);
+
+  const picked = shuffleArray(candidates, randomFn).slice(0, Math.min(targetCount, candidates.length));
+
+  return picked.map(({ card, targetLetters, slots }) => {
+    const prefilledCount = difficulty === 'easy' && targetLetters.length >= 3 ? 1 : 0;
+    return {
+      card,
+      targetLetters,
+      slots,
+      tiles: scrambleLetterOrder(targetLetters, randomFn),
+      prefilledCount,
+    };
+  });
+}
+
+export function computeWordScrambleScore(params: {
+  wordLength: number;
+  wrongAttempts: number;
+  hintsUsed: number;
+  streak: number;
+  difficulty: WordScrambleDifficulty;
+}): number {
+  const mult = params.difficulty === 'hard' ? 1.6 : params.difficulty === 'medium' ? 1.25 : 1;
+  const base = 100 + Math.max(0, params.wordLength) * 10 + Math.min(Math.max(0, params.streak), 5) * 20;
+  const penalty = Math.max(0, params.wrongAttempts) * 20 + Math.max(0, params.hintsUsed) * 25;
+  return Math.max(20, Math.round((base - penalty) * mult));
+}
+
+export function maskWordInExampleSentence(sentence: string, rawWord: string): string {
+  const cleanSentence = sentence.trim();
+  const cleanWord = rawWord.trim();
+  if (!cleanSentence || !cleanWord) return '';
+  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const pattern = new RegExp(`\\b${escaped}(?:s|es|ed|ing)?\\b`, 'gi');
+  if (pattern.test(cleanSentence)) {
+    return cleanSentence.replace(pattern, (matched) => '_'.repeat(Math.max(5, Math.min(matched.length, 10))));
+  }
+  return `${cleanSentence} (_____)`;
 }
 
 export const DEMO_TEST_PIN = '5678';

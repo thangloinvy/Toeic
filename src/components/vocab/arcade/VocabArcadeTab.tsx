@@ -11,6 +11,7 @@ import {
   Music2,
   Puzzle,
   Rocket,
+  Shuffle,
   Sparkles,
   Volume2,
   VolumeX,
@@ -48,6 +49,10 @@ const VocabGravityGame = lazyWithRetry(
 const VocabAuditionGame = lazyWithRetry(
   () => import('./VocabAuditionGame').then((m) => ({ default: m.VocabAuditionGame })),
   'VocabAuditionGame',
+);
+const WordScrambleGame = lazyWithRetry(
+  () => import('./WordScrambleGame').then((m) => ({ default: m.WordScrambleGame })),
+  'WordScrambleGame',
 );
 
 const GameLoadingFallback = () => (
@@ -104,6 +109,15 @@ const GAME_META: Record<
     spotTone: 'amber',
     iconBgClass: 'bg-amber-50 text-amber-700 border border-amber-200/80',
     Icon: Rocket,
+  },
+  word_scramble: {
+    title: 'Xếp chữ (Word Scramble)',
+    subtitle: 'Sắp xếp lại các chữ cái bị xáo trộn theo nghĩa, câu ví dụ hoặc phát âm để nhớ sâu chính tả.',
+    badge: 'Luyện chính tả & phản xạ',
+    highlightTag: 'Mới',
+    spotTone: 'teal',
+    iconBgClass: 'bg-teal-50 text-teal-700 border border-teal-200/80',
+    Icon: Shuffle,
   },
   audition: {
     title: 'Audition 3D (Vocab Beat)',
@@ -284,7 +298,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
             <span>
-              <b>Chế độ Demo / Kiểm thử:</b> Đã tự động nạp bộ <b>12 từ vựng TOEIC mẫu</b> để mở khóa đầy đủ cả 4 trò chơi (Word Search, Ghép thẻ 6/8 cặp, Thiên thạch & Audition 3D).
+              <b>Chế độ Demo / Kiểm thử:</b> Đã tự động nạp bộ <b>12 từ vựng TOEIC mẫu</b> để mở khóa đầy đủ cả 5 trò chơi (Word Search, Xếp chữ, Ghép thẻ 6/8 cặp, Thiên thạch & Audition 3D).
             </span>
           </div>
         </div>
@@ -300,7 +314,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             Cần tối thiểu 4 từ vựng để chơi chế độ này
           </h3>
           <p className="text-xs sm:text-sm text-[var(--atelier-muted)] max-w-md mx-auto">
-            Hiện tại bộ từ vựng của em có <b>{poolCards.length}/4</b> từ khác nhau. Khi giáo viên bổ sung đủ tối thiểu 4 thẻ từ vựng, cả 4 trò chơi sẽ tự động mở khóa!
+            Hiện tại bộ từ vựng của em có <b>{poolCards.length}/4</b> từ khác nhau. Khi giáo viên bổ sung đủ tối thiểu 4 thẻ từ vựng, cả 5 trò chơi sẽ tự động mở khóa!
           </p>
         </Card>
       ) : activeGame === 'word_search' ? (
@@ -340,6 +354,18 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             onBackToArcade={() => setActiveGame(null)}
           />
         </Suspense>
+      ) : activeGame === 'word_scramble' ? (
+        <Suspense fallback={<GameLoadingFallback />}>
+          <WordScrambleGame
+            poolCards={poolCards}
+            allCards={effectiveCards}
+            soundEnabled={soundEnabled}
+            bestScore={personalBests.word_scramble?.bestScore ?? null}
+            onCompleteSession={(res) => void handleCompleteGame('word_scramble', res)}
+            onReviewMissedInFlashcard={onReviewMissedInFlashcard}
+            onBackToArcade={() => setActiveGame(null)}
+          />
+        </Suspense>
       ) : activeGame === 'audition' ? (
         <Suspense fallback={<GameLoadingFallback />}>
           <VocabAuditionGame
@@ -357,9 +383,9 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         </Suspense>
       ) : (
         <div className="space-y-5">
-          {/* 4 Visual Game Spotlight Cards (21st.dev) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            {(['word_search', 'match', 'gravity', 'audition'] as const).map((gameKey) => {
+          {/* 5 Visual Game Spotlight Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {(['word_search', 'word_scramble', 'match', 'gravity', 'audition'] as const).map((gameKey) => {
               const meta = GAME_META[gameKey];
               const best = personalBests[gameKey];
               const Icon = meta.Icon;
@@ -394,7 +420,11 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
                             {meta.badge}
                           </Badge>
                           {meta.highlightTag ? (
-                            <Badge className="bg-rose-600 text-white text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5">
+                            <Badge
+                              className={`${
+                                gameKey === 'word_scramble' ? 'bg-teal-600' : 'bg-rose-600'
+                              } text-white text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5`}
+                            >
                               {meta.highlightTag}
                             </Badge>
                           ) : null}

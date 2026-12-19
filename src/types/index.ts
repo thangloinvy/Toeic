@@ -898,7 +898,7 @@ export interface VocabBulkImportResult {
   cards: VocabCardRecord[];
 }
 
-export type VocabGameType = 'word_search' | 'match' | 'gravity' | 'audition';
+export type VocabGameType = 'word_search' | 'match' | 'gravity' | 'audition' | 'word_scramble';
 
 export type AuditionMasteryBucket = 'mastered' | 'weak' | 'urgent';
 

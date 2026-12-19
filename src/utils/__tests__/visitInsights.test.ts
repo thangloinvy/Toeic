@@ -142,6 +142,7 @@ function row(partial: Partial<VisitSummaryRow>): VisitSummaryRow {
   );
   assert.equal(labelAssignmentKind('structure_clinic'), 'Phòng khám Cấu trúc');
   assert.equal(labelVocabGameType('audition'), 'Audition 3D');
+  assert.equal(labelVocabGameType('word_scramble'), 'Xếp chữ (Word Scramble)');
   assert.equal(formatStudyDuration(45), '45 giây');
   assert.equal(formatStudyDuration(125), '2p 5s');
   assert.equal(formatStudyDuration(0), null);
