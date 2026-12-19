@@ -26,6 +26,7 @@ import {
 import { MilestoneRoadmapCard } from './MilestoneRoadmapCard';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { StudyMascotHeading } from './mascots/StudyMascotHeading';
+import { hasMeasuredRoadmapImprovement } from '../utils/roadmapMascotProgress';
 
 export interface MultiTrackRoadmapSectionProps {
   student:
@@ -210,7 +211,7 @@ export const MultiTrackRoadmapSection: React.FC<MultiTrackRoadmapSectionProps> =
 
   return (
     <div className="space-y-4">
-      {viewerRole === 'student' && <StudyMascotHeading surface="roadmap" />}
+      {viewerRole === 'student' && <StudyMascotHeading surface="roadmap" roadmapImproved={hasMeasuredRoadmapImprovement(activeGoal, progressResult?.summary.checkpoints)} />}
       {/* Multi-goal switcher when student pursues 2+ learning tracks */}
       {trackGoals.length > 1 && (
         <div

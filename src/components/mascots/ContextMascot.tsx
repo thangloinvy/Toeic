@@ -17,10 +17,11 @@ const variants = {
   avatar: { id: 'avatar-chat', character: 'sprout', state: 'avatar-hint', art: getMascotMeta('sprout', 'avatar-hint').src, timeline: null },
 } as const;
 
-export function ContextMascot({ kind, className, animated = true }: {
+export function ContextMascot({ kind, className, animated = true, roadmapImproved = false }: {
   kind: keyof typeof variants;
   className: string;
   animated?: boolean;
+  roadmapImproved?: boolean;
 }) {
   const { id, art, timeline, ...entry } = variants[kind];
   const [targetRef, inView, element] = useMascotVisibility(animated && Boolean(timeline));
@@ -48,7 +49,9 @@ export function ContextMascot({ kind, className, animated = true }: {
     void Promise.all([import('lottie-web/build/player/lottie_light'), image.decode()])
       .then(([{ default: player }]) => {
         if (disposed || motion.matches || !element.getClientRects().length) return;
-        const animationData = structuredClone(timeline);
+        const animationData = kind === 'roadmap' && !roadmapImproved
+          ? structuredClone({ ...roadmapTimeline, layers: roadmapTimeline.layers.filter(({ nm }) => nm !== 'Progress blink') })
+          : structuredClone(timeline);
         animationData.assets[0].p = art;
         animation = player.loadAnimation({
           container: element, renderer: 'svg', animationData, autoplay: false, loop: false,
@@ -65,7 +68,7 @@ export function ContextMascot({ kind, className, animated = true }: {
         animation.addEventListener('data_failed', stop);
       }).catch(stop);
     return () => { stop(); motion.removeEventListener('change', reduce); };
-  }, [animated, art, id, timeline, inView, element]);
+  }, [animated, art, id, timeline, inView, element, kind, roadmapImproved]);
 
   return <span data-testid={`mascot-${id}`} className={`group/context-mascot relative shrink-0 pointer-events-none ${className}`} aria-hidden="true">
     <Mascot {...entry} decorative animated={animated && !timeline} motionClass={!timeline ? 'animate-mascot-sprout-wait' : undefined} hideOnMobile={false} sizeClass="size-full"
