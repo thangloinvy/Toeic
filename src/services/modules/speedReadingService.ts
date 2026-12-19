@@ -467,7 +467,8 @@ export const speedReadingService = {
    */
   async fetchTeacherReadingWpmSamples(
     teacherId: string,
-    studentId?: string
+    studentId?: string,
+    options?: { throwOnError?: boolean }
   ): Promise<
     Array<{
       student_id: string;
@@ -510,14 +511,24 @@ export const speedReadingService = {
           plainQuery = plainQuery.eq('student_id', studentId);
         }
         const plain = await plainQuery;
-        if (plain.error || !plain.data) return [];
-        rows = plain.data as Array<Record<string, unknown>>;
+        if (plain.error) {
+          if (options?.throwOnError) {
+            throw new Error(
+              formatPermissionError(
+                plain.error.message,
+                'Không tải được dữ liệu WPM từ Đọc mở rộng.'
+              )
+            );
+          }
+          return [];
+        }
+        rows = (plain.data ?? []) as Array<Record<string, unknown>>;
       }
 
       return rows
         .filter((row) => {
           const wpm = Number(row.reading_wpm);
-          return Boolean(row.student_id) && Number.isFinite(wpm) && wpm >= 40 && wpm <= 500;
+          return Boolean(row.student_id) && Number.isFinite(wpm) && wpm > 0 && wpm <= 1200;
         })
         .map((row) => {
           const bookObj = row.reading_books as { title?: string } | null | undefined;
@@ -533,7 +544,12 @@ export const speedReadingService = {
             recorded_at: String(row.submitted_at ?? row.updated_at ?? ''),
           };
         });
-    } catch {
+    } catch (err) {
+      if (options?.throwOnError) {
+        throw err instanceof Error
+          ? err
+          : new Error('Không tải được dữ liệu WPM từ Đọc mở rộng.');
+      }
       return [];
     }
   },
