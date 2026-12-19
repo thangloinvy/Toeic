@@ -28,7 +28,6 @@ export const VALID_TEACHER_TABS: readonly TeacherTab[] = [
   'writing',
   'speaking',
   'speed-reading',
-  'paraphrase',
 ];
 
 export const VALID_STUDENT_HUB_TABS: readonly StudentHubRouteTabId[] = [
@@ -70,9 +69,10 @@ export function parseTeacherUrlState(search?: string): {
         : '';
   const params = new URLSearchParams(rawSearch);
   const rawTab = params.get('tab')?.trim() ?? '';
-  const tab = (VALID_TEACHER_TABS as readonly string[]).includes(rawTab)
-    ? (rawTab as TeacherTab)
-    : null;
+  const tab =
+    rawTab === 'paraphrase' || (VALID_TEACHER_TABS as readonly string[]).includes(rawTab)
+      ? (rawTab as TeacherTab)
+      : null;
   const rawClass = params.get('class')?.trim() ?? '';
   const classId = rawClass && rawClass !== 'all' ? rawClass : null;
   return { tab, classId };

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -10,6 +10,7 @@ import {
   Edit3,
   Eye,
   FileSpreadsheet,
+  GitCompareArrows,
   Image as ImageIcon,
   Inbox,
   KeyRound,
@@ -83,12 +84,19 @@ import { Modal } from '../ui/Modal';
 import { BulkImportVocabModal } from './BulkImportVocabModal';
 import { StudentSelfStudyReport } from './StudentSelfStudyReport';
 import { TeacherAuditionSongsPanel } from './TeacherAuditionSongsPanel';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+
+const TeacherParaphraseWorkspace = lazyWithRetry(
+  () => import('../paraphrase/TeacherParaphraseWorkspace'),
+  'TeacherParaphraseWorkspace'
+);
 
 type VocabSubTab =
   | 'student_cards'
   | 'pending_requests'
   | 'master_library'
-  | 'audition_songs';
+  | 'audition_songs'
+  | 'paraphrase';
 
 interface PendingDraftEdit {
   word: string;
@@ -110,6 +118,8 @@ interface TeacherVocabTabProps {
   classMembers?: ClassMemberRecord[];
   selectedClassId?: string | 'all';
   selectedTrack?: AssignmentTrack | 'all';
+  initialSubTab?: VocabSubTab;
+  onSubTabChange?: (tab: VocabSubTab) => void;
   onClearFilters?: () => void;
   onUpsertCard: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
@@ -139,6 +149,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   classMembers = [],
   selectedClassId = 'all',
   selectedTrack = 'all',
+  initialSubTab,
+  onSubTabChange,
   onClearFilters,
   onUpsertCard,
   onBulkImportCards,
@@ -172,7 +184,16 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     [students]
   );
 
-  const [subTab, setSubTab] = useState<VocabSubTab>('student_cards');
+  const [subTab, setSubTab] = useState<VocabSubTab>(initialSubTab ?? 'student_cards');
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+  const handleSelectSubTab = (next: VocabSubTab) => {
+    setSubTab(next);
+    onSubTabChange?.(next);
+  };
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     students[0]?.id ?? 'all'
   );
@@ -1139,12 +1160,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         />
       ) : null}
 
-      {/* 3 Sub-tabs Navigation */}
+      {/* Vocab Sub-tabs Navigation */}
       <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
-            onClick={() => setSubTab('student_cards')}
+            onClick={() => handleSelectSubTab('student_cards')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'student_cards'
                 ? 'bg-blue-600 text-white shadow-xs'
@@ -1166,7 +1187,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
           <button
             type="button"
-            onClick={() => setSubTab('pending_requests')}
+            onClick={() => handleSelectSubTab('pending_requests')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'pending_requests'
                 ? 'bg-rose-600 text-white shadow-xs'
@@ -1200,7 +1221,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
           <button
             type="button"
-            onClick={() => setSubTab('master_library')}
+            onClick={() => handleSelectSubTab('master_library')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'master_library'
                 ? 'bg-emerald-600 text-white shadow-xs'
@@ -1222,7 +1243,20 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
           <button
             type="button"
-            onClick={() => setSubTab('audition_songs')}
+            onClick={() => handleSelectSubTab('paraphrase')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+              subTab === 'paraphrase'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <GitCompareArrows className="w-4 h-4" />
+            <span>Bản đồ Paraphrase</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectSubTab('audition_songs')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'audition_songs'
                 ? 'bg-pink-600 text-white shadow-xs'
@@ -2102,6 +2136,21 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           students={students}
           onNotify={onNotify}
         />
+      ) : null}
+
+      {/* =====================================================================
+          SUB-TAB 5: BẢN ĐỒ PARAPHRASE
+         ===================================================================== */}
+      {subTab === 'paraphrase' ? (
+        <Suspense
+          fallback={
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-500">
+              Đang tải Bản đồ Paraphrase...
+            </div>
+          }
+        >
+          <TeacherParaphraseWorkspace />
+        </Suspense>
       ) : null}
 
       {/* =====================================================================

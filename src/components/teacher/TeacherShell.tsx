@@ -18,7 +18,6 @@ const AssignmentsTab = lazyWithRetry(
   () => import('./AssignmentsTab').then((m) => ({ default: m.AssignmentsTab })),
   'AssignmentsTab',
 );
-const TeacherParaphraseWorkspace = lazyWithRetry(() => import('../paraphrase/TeacherParaphraseWorkspace'), 'TeacherParaphraseWorkspace');
 const TeacherErrorBankTab = lazyWithRetry(
   () => import('./TeacherErrorBankTab').then((m) => ({ default: m.TeacherErrorBankTab })),
   'TeacherErrorBankTab',
@@ -932,7 +931,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       {/* Left Collapsible Navigation Sidebar */}
       <TeacherSidebar
         teacher={teacher}
-        activeTab={activeTab}
+        activeTab={activeTab === 'paraphrase' ? 'vocab' : activeTab}
         onSelectTab={tab => { setWorksheetId(null); setActiveTab(tab); }}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
@@ -1252,12 +1251,6 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               </Suspense>
             ) : null}
 
-            {activeTab === 'paraphrase' ? (
-              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Bản đồ Paraphrase..." />}>
-                <TeacherParaphraseWorkspace />
-              </Suspense>
-            ) : null}
-
             {activeTab === 'error-bank' ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Câu Yếu..." />}>
                 <TeacherErrorBankTab
@@ -1499,7 +1492,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               </Suspense>
             ) : null}
 
-            {activeTab === 'vocab' ? (
+            {activeTab === 'vocab' || activeTab === 'paraphrase' ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Từ Vựng..." />}>
                 <TeacherVocabTab
                   teacherId={teacher.id}
@@ -1511,6 +1504,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   classMembers={workspace.classMembers ?? []}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}
+                  initialSubTab={activeTab === 'paraphrase' ? 'paraphrase' : undefined}
+                  onSubTabChange={(next) => {
+                    if (activeTab === 'paraphrase' && next !== 'paraphrase') {
+                      setActiveTab('vocab');
+                    }
+                  }}
                   onClearFilters={handleClearGlobalFilters}
                   onUpsertCard={handleSaveVocabCard}
                   onBulkImportCards={handleBulkImportVocab}

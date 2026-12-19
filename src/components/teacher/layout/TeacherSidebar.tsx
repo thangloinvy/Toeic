@@ -1,4 +1,3 @@
-import { GitCompareArrows } from 'lucide-react';
 import React, { useState } from 'react';
 import {
   BarChart3,
@@ -68,7 +67,6 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         icon: FolderKanban,
         badgeKey: 'pendingErrorTagReviewCount',
       },
-      { id: 'paraphrase', label: 'Bản đồ Paraphrase', icon: GitCompareArrows },
       {
         id: 'analytics',
         label: 'Phân tích & Lộ trình',
