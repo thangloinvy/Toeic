@@ -122,7 +122,7 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
             <div className="flex items-center gap-3 bg-white/10 rounded-2xl px-4 py-2.5 border border-white/15">
               <div className="text-right">
                 <span className="block text-[10px] uppercase tracking-wider text-indigo-200 font-semibold">
-                  Tiến độ tổng
+                  Tiến độ lộ trình
                 </span>
                 <span className="text-2xl sm:text-3xl font-bold leading-none tabular-nums text-white">
                   {totalPercent.toFixed(1)}%
@@ -321,7 +321,7 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
         <div className="flex items-start sm:items-center gap-4">
           <div className="rounded-2xl bg-indigo-600 text-white px-4 py-3 text-center shrink-0 min-w-[96px] shadow-sm">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-indigo-100">
-              Tiến độ tổng
+              Tiến độ lộ trình
             </span>
             <span className="text-2xl sm:text-3xl font-black tabular-nums leading-tight">
               {totalPercent.toFixed(1)}%
