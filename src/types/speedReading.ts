@@ -134,6 +134,7 @@ export interface StudentSpeedReadingHubPayload {
     id: string;
     name: string;
     is_demo_account?: boolean;
+    is_test_student?: boolean;
   };
   assigned_tasks: SpeedReadingTaskRecord[];
   self_practice_tasks: SpeedReadingTaskRecord[];
