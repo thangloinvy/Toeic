@@ -40,6 +40,11 @@ export interface ParsedSpeedReadingDraft {
   comprehension_questions: SpeedReadingComprehensionQuestion[];
   scan_items: SpeedReadingScanItem[];
   warnings: string[];
+  hasExplicitTitle?: boolean;
+  hasExplicitTopic?: boolean;
+  hasExplicitCefr?: boolean;
+  hasExplicitTrack?: boolean;
+  answerKeyAppliedCount?: number;
 }
 
 const ABBREVIATIONS = new Set([
@@ -399,6 +404,81 @@ function makeLocalId(prefix: string, idx: number): string {
  *   1. Prompt [20s] -> Sentence 3 | Explanation...
  *   (or -> "exact phrase in sentence")
  */
+function isNaturalQuizHeading(clean: string): boolean {
+  if (!clean || clean.length > 100) return false;
+  if (clean.endsWith('?')) return false;
+  if (/^[A-D][.)]\s+/i.test(clean)) return false;
+  if (/^={2,}\s*(QUIZ|COMPREHENSION|CÂU HỎI|TRẮC NGHIỆM)\s*={2,}$/i.test(clean)) return true;
+  if (/^#+\s*(QUIZ|COMPREHENSION|CÂU HỎI|TRẮC NGHIỆM)/i.test(clean)) return true;
+  return /^(?:\d+\s+)?(?:câu hỏi(?:\s+(?:kiểm tra|hiểu bài|trắc nghiệm|ý chính|đọc hiểu))?|comprehension(?:\s+(?:check|questions?))?|multiple\s+choice(?:\s+questions?)?|quiz)\b/i.test(
+    clean
+  );
+}
+
+function isOptionLine(clean: string): boolean {
+  return /^[A-D][.)]\s+.+$/i.test(clean);
+}
+
+/**
+ * Nhận diện dòng tổng hợp đáp án dạng:
+ * - "Đáp án nhanh cho GV: 1.B — 2.C — 3.A — 4.B — 5.C"
+ * - "Đáp án: 1B, 2C, 3A"
+ * - "Answer key: 1) B - 2) C"
+ * - "1.B — 2.C — 3.A" (khi có >= 2 cặp)
+ */
+function parseAnswerKeySummaryLine(
+  clean: string
+): Map<number, 'A' | 'B' | 'C' | 'D'> | null {
+  const headerMatch = clean.match(
+    /^(?:đáp án(?:\s+nhanh)?(?:\s+cho\s+(?:gv|giáo viên))?|answer\s*key|answers?|key)\s*[:：\-—–]?\s*(.+)$/i
+  );
+  const body = headerMatch ? headerMatch[1].trim() : clean;
+  if (!body) return null;
+
+  // Tìm tất cả cặp số + chữ cái A-D
+  const pairRegex = /(?:^|[\s,;|—–\-/])(?:Q|Câu)?\s*(\d{1,2})\s*[.):\-–—]?\s*([A-D])(?=$|[\s,;|—–\-/])/gi;
+  const map = new Map<number, 'A' | 'B' | 'C' | 'D'>();
+  let match: RegExpExecArray | null;
+  while ((match = pairRegex.exec(body)) !== null) {
+    const qNum = Number(match[1]);
+    const letter = match[2].toUpperCase() as 'A' | 'B' | 'C' | 'D';
+    if (qNum >= 1 && qNum <= 99) {
+      map.set(qNum, letter);
+    }
+  }
+
+  if (headerMatch && map.size >= 1) return map;
+  if (!headerMatch && map.size >= 2) {
+    // Đảm bảo dòng hầu như chỉ chứa các cặp đáp án (tránh nhầm câu văn bình thường)
+    const stripped = body
+      .replace(/(?:Q|Câu)?\s*\d{1,2}\s*[.):\-–—]?\s*[A-D]/gi, '')
+      .replace(/[\s,;|—–\-/.()]/g, '');
+    if (stripped.length === 0) return map;
+  }
+  return null;
+}
+
+function findImplicitQuizStartIndex(lines: string[]): number {
+  for (let i = 0; i < lines.length; i++) {
+    const clean = lines[i].trim();
+    if (!clean || isOptionLine(clean)) continue;
+    // Tìm 2 dòng không rỗng tiếp theo xem có bắt đầu bằng A. và B. hay không
+    const nextNonEmpty: string[] = [];
+    for (let j = i + 1; j < lines.length && nextNonEmpty.length < 3; j++) {
+      const nc = lines[j].trim();
+      if (nc) nextNonEmpty.push(nc);
+    }
+    if (
+      nextNonEmpty.length >= 2 &&
+      /^A[.)]\s+.+$/i.test(nextNonEmpty[0]) &&
+      /^B[.)]\s+.+$/i.test(nextNonEmpty[1])
+    ) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadingDraft {
   const trimmed = rawInput.trim();
   const warnings: string[] = [];
@@ -414,6 +494,11 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
       comprehension_questions: [],
       scan_items: [],
       warnings: ['Nội dung trống. Vui lòng dán Text/Markdown hoặc JSON.'],
+      hasExplicitTitle: false,
+      hasExplicitTopic: false,
+      hasExplicitCefr: false,
+      hasExplicitTrack: false,
+      answerKeyAppliedCount: 0,
     };
   }
 
@@ -463,19 +548,23 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
         };
       });
 
-      const levelRaw = String(obj.cefr_level ?? obj.level ?? 'B1').toUpperCase();
-      const cefr: CefrLevel = (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(levelRaw)
-        ? levelRaw
-        : 'B1') as CefrLevel;
-      const trackRaw = String(obj.track ?? 'general').toLowerCase();
-      const track: SpeedReadingTrack = (
-        ['ielts', 'thptqg', 'toeic', 'communication', 'general'].includes(trackRaw)
-          ? trackRaw
-          : 'general'
-      ) as SpeedReadingTrack;
+      const rawLevel = obj.cefr_level ?? obj.level;
+      const levelRaw = String(rawLevel ?? 'B1').toUpperCase();
+      const hasLevel = Boolean(rawLevel) && ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(levelRaw);
+      const cefr: CefrLevel = (hasLevel ? levelRaw : 'B1') as CefrLevel;
+
+      const rawTrack = obj.track;
+      const trackRaw = String(rawTrack ?? 'general').toLowerCase();
+      const hasTrack =
+        Boolean(rawTrack) &&
+        ['ielts', 'thptqg', 'toeic', 'communication', 'general'].includes(trackRaw);
+      const track: SpeedReadingTrack = (hasTrack ? trackRaw : 'general') as SpeedReadingTrack;
+
+      const hasTitle = Boolean(String(obj.title ?? '').trim());
+      const hasTopic = Boolean(String(obj.topic ?? '').trim());
 
       return {
-        title: String(obj.title ?? 'Bài Đọc nhanh mới').trim(),
+        title: String(obj.title ?? '').trim(),
         topic: String(obj.topic ?? '').trim(),
         cefr_level: cefr,
         track,
@@ -484,17 +573,26 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
         comprehension_questions: quiz,
         scan_items: scan,
         warnings,
+        hasExplicitTitle: hasTitle,
+        hasExplicitTopic: hasTopic,
+        hasExplicitCefr: hasLevel,
+        hasExplicitTrack: hasTrack,
+        answerKeyAppliedCount: quiz.length,
       };
     } catch {
       warnings.push('Không parse được JSON hợp lệ — đã chuyển sang phân tích dạng Text/Markdown.');
     }
   }
 
-  // Markdown / Structured Text parser
+  // Markdown / Structured / Natural Text parser
   let title = '';
   let topic = '';
   let cefr: CefrLevel = 'B1';
   let track: SpeedReadingTrack = 'general';
+  let hasExplicitTitle = false;
+  let hasExplicitTopic = false;
+  let hasExplicitCefr = false;
+  let hasExplicitTrack = false;
 
   const lines = trimmed.split(/\r?\n/);
   const sectionLines: Record<'header' | 'passage' | 'quiz' | 'scan', string[]> = {
@@ -505,6 +603,7 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
   };
 
   let currentSection: 'header' | 'passage' | 'quiz' | 'scan' = 'header';
+  const summaryAnswerKey = new Map<number, 'A' | 'B' | 'C' | 'D'>();
 
   for (const line of lines) {
     const clean = line.trim();
@@ -512,7 +611,7 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
       currentSection = 'passage';
       continue;
     }
-    if (/^={2,}\s*(QUIZ|COMPREHENSION|CÂU HỎI)\s*={2,}$/i.test(clean) || /^#+\s*(QUIZ|COMPREHENSION|CÂU HỎI)/i.test(clean)) {
+    if (isNaturalQuizHeading(clean)) {
       currentSection = 'quiz';
       continue;
     }
@@ -525,25 +624,29 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
       const mTitle = clean.match(/^(?:Title|Tiêu đề)\s*:\s*(.+)$/i);
       if (mTitle) {
         title = mTitle[1].trim();
+        hasExplicitTitle = Boolean(title);
         continue;
       }
       const mTopic = clean.match(/^(?:Topic|Chủ đề)\s*:\s*(.+)$/i);
       if (mTopic) {
         topic = mTopic[1].trim();
+        hasExplicitTopic = Boolean(topic);
         continue;
       }
       const mLevel = clean.match(/^(?:Level|CEFR)\s*:\s*(A1|A2|B1|B2|C1|C2)/i);
       if (mLevel) {
         cefr = mLevel[1].toUpperCase() as CefrLevel;
+        hasExplicitCefr = true;
         continue;
       }
       const mTrack = clean.match(/^(?:Track|Mục tiêu)\s*:\s*(ielts|thptqg|toeic|communication|general)/i);
       if (mTrack) {
         track = mTrack[1].toLowerCase() as SpeedReadingTrack;
+        hasExplicitTrack = true;
         continue;
       }
-      // If teacher pasted raw passage without === PASSAGE === delimiter
-      if (clean) {
+      // Giữ cả dòng trống khi có đoạn văn tự nhiên để tách tiêu đề / đoạn văn chính xác
+      if (clean || sectionLines.passage.length > 0) {
         sectionLines.passage.push(line);
       }
     } else {
@@ -551,7 +654,39 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
     }
   }
 
-  const passageText = sectionLines.passage.join('\n').trim();
+  // Fallback: nếu không có tiêu đề === QUIZ === / "Câu hỏi", tự tách phần câu hỏi bắt đầu bằng câu + A. + B.
+  if (sectionLines.quiz.length === 0 && sectionLines.passage.length > 0) {
+    const implicitQuizIdx = findImplicitQuizStartIndex(sectionLines.passage);
+    if (implicitQuizIdx >= 0) {
+      sectionLines.quiz = sectionLines.passage.slice(implicitQuizIdx);
+      sectionLines.passage = sectionLines.passage.slice(0, implicitQuizIdx);
+    }
+  }
+
+  // Tự nhận diện dòng đầu ngắn gọn là Tiêu đề nếu chưa có Title:/Tiêu đề:
+  let passageBlocks = sectionLines.passage
+    .join('\n')
+    .trim()
+    .split(/\n\s*\n+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  if (!hasExplicitTitle && passageBlocks.length >= 2) {
+    const firstBlock = passageBlocks[0];
+    const isSingleShortLine = !firstBlock.includes('\n') && firstBlock.length <= 90;
+    const looksLikeHeading =
+      isSingleShortLine &&
+      !/[.!?]$/.test(firstBlock) &&
+      firstBlock.split(/\s+/).filter(Boolean).length >= 2 &&
+      !isOptionLine(firstBlock);
+    if (looksLikeHeading) {
+      title = firstBlock.replace(/^#+\s*/, '').trim();
+      hasExplicitTitle = Boolean(title);
+      passageBlocks = passageBlocks.slice(1);
+    }
+  }
+
+  const passageText = passageBlocks.join('\n\n').trim();
   const sentences = splitIntoSentences(passageText);
 
   // Parse Quiz blocks
@@ -560,6 +695,7 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
     question: string;
     options: Record<'A' | 'B' | 'C' | 'D', string>;
     correct_option: 'A' | 'B' | 'C' | 'D';
+    hasExplicitAnswer: boolean;
     explanation?: string;
   } | null = null;
 
@@ -580,6 +716,16 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
     const line = rawLine.trim();
     if (!line) continue;
 
+    // Ưu tiên kiểm tra dòng tổng hợp đáp án: "Đáp án nhanh cho GV: 1.B — 2.C — 3.A — 4.B — 5.C"
+    const keyMap = parseAnswerKeySummaryLine(line);
+    if (keyMap && (keyMap.size >= 2 || (activeQ === null && keyMap.size >= 1))) {
+      flushQ();
+      for (const [qNum, letter] of keyMap.entries()) {
+        summaryAnswerKey.set(qNum, letter);
+      }
+      continue;
+    }
+
     const optMatch = line.match(/^([A-D])[.)]\s*(.+)$/i);
     if (optMatch && activeQ) {
       const key = optMatch[1].toUpperCase() as 'A' | 'B' | 'C' | 'D';
@@ -587,9 +733,10 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
       continue;
     }
 
-    const ansMatch = line.match(/^(?:Answer|Ans|Đáp án)\s*:\s*([A-D])/i);
+    const ansMatch = line.match(/^(?:Answer|Ans|Đáp án)\s*[:：\-]?\s*([A-D])\b/i);
     if (ansMatch && activeQ) {
       activeQ.correct_option = ansMatch[1].toUpperCase() as 'A' | 'B' | 'C' | 'D';
+      activeQ.hasExplicitAnswer = true;
       continue;
     }
 
@@ -599,22 +746,53 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
       continue;
     }
 
-    // New question line (e.g., "1. What is...?" or "Q1: ...")
-    const qLine = line.replace(/^(?:Q?\d+[.)]\s*|Question\s*\d+\s*:\s*)/i, '').trim();
+    // Dòng câu hỏi mới (có thể có hoặc không có số thứ tự)
+    const qLine = line.replace(/^(?:Q?\d+[.)]\s*|Question\s*\d+\s*:\s*|Câu\s*\d+\s*[:.)]\s*)/i, '').trim();
     if (qLine) {
       flushQ();
       activeQ = {
         question: qLine,
         options: { A: '', B: '', C: '', D: '' },
         correct_option: 'A',
+        hasExplicitAnswer: false,
       };
     }
   }
   flushQ();
 
+  // Áp dụng dòng đáp án tổng hợp (1-based) vào danh sách câu hỏi
+  let answerKeyAppliedCount = 0;
+  for (const [qNum, letter] of summaryAnswerKey.entries()) {
+    const target = quizItems[qNum - 1];
+    if (target) {
+      target.correct_option = letter;
+      answerKeyAppliedCount += 1;
+    } else {
+      warnings.push(`Đáp án câu ${qNum} (${letter}) không khớp với ${quizItems.length} câu hỏi nhận diện được.`);
+    }
+  }
+
+  // Kiểm tra dòng đáp án tổng hợp lỡ rơi vào cuối phần scan (nếu có)
+  const scanSourceLines: string[] = [];
+  for (const rawLine of sectionLines.scan) {
+    const clean = rawLine.trim();
+    const keyMap = clean ? parseAnswerKeySummaryLine(clean) : null;
+    if (keyMap && keyMap.size >= 2) {
+      for (const [qNum, letter] of keyMap.entries()) {
+        const target = quizItems[qNum - 1];
+        if (target) {
+          target.correct_option = letter;
+          answerKeyAppliedCount += 1;
+        }
+      }
+    } else {
+      scanSourceLines.push(rawLine);
+    }
+  }
+
   // Parse Scan items
   const scanItems: SpeedReadingScanItem[] = [];
-  for (const rawLine of sectionLines.scan) {
+  for (const rawLine of scanSourceLines) {
     const line = rawLine.trim();
     if (!line) continue;
 
@@ -672,12 +850,12 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
     }
   }
 
-  if (!passageText) {
-    warnings.push('Chưa nhận diện được đoạn văn (dán dưới dòng === PASSAGE ===).');
+  if (!passageText && quizItems.length === 0 && scanItems.length === 0) {
+    warnings.push('Chưa nhận diện được đoạn văn hoặc câu hỏi. Hãy kiểm tra lại định dạng dán.');
   }
 
   return {
-    title: title || 'Bài Đọc nhanh mới',
+    title,
     topic,
     cefr_level: cefr,
     track,
@@ -686,6 +864,11 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
     comprehension_questions: quizItems,
     scan_items: scanItems,
     warnings,
+    hasExplicitTitle,
+    hasExplicitTopic,
+    hasExplicitCefr,
+    hasExplicitTrack,
+    answerKeyAppliedCount,
   };
 }
 

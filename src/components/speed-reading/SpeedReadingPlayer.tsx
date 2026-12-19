@@ -1069,7 +1069,9 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {(['A', 'B', 'C', 'D'] as const).map((opt) => {
+                      {(['A', 'B', 'C', 'D'] as const)
+                        .filter((opt) => Boolean(q.options[opt]?.trim()))
+                        .map((opt) => {
                         const selected = quizAnswers[q.id] === opt;
                         return (
                           <button

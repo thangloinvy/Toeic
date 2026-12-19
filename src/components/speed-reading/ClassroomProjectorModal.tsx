@@ -462,7 +462,9 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-base sm:text-lg">
-                        {(['A', 'B', 'C', 'D'] as const).map((opt) => {
+                        {(['A', 'B', 'C', 'D'] as const)
+                          .filter((opt) => Boolean(q.options[opt]?.trim()))
+                          .map((opt) => {
                           const isCorrect = q.correct_option === opt;
                           return (
                             <div

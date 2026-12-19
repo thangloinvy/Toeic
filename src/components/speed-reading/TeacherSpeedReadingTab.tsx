@@ -139,7 +139,13 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
   // Quick Import panel state
   const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [quickImportRaw, setQuickImportRaw] = useState('');
+  const [appendQuickQuestions, setAppendQuickQuestions] = useState(false);
   const [activeScanPickerIdx, setActiveScanPickerIdx] = useState<number>(0);
+
+  const quickImportPreview = useMemo(
+    () => (quickImportRaw.trim() ? parseSpeedReadingQuickImport(quickImportRaw) : null),
+    [quickImportRaw]
+  );
 
   // Student WPM history cache (Speed Lab + Extensive Reading) for smart Pacer suggestions
   const [wpmHistory, setWpmHistory] = useState<{
@@ -338,24 +344,67 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
 
   const handleRunQuickImport = () => {
     const parsed = parseSpeedReadingQuickImport(quickImportRaw);
-    setTitle(parsed.title);
-    setTopic(parsed.topic);
-    setCefrLevel(parsed.cefr_level);
-    setTrack(parsed.track);
-    setPassageText(parsed.passage_text);
-    if (parsed.comprehension_questions.length > 0) {
-      setQuizList(parsed.comprehension_questions);
+    const appliedParts: string[] = [];
+
+    if (parsed.hasExplicitTitle && parsed.title) {
+      setTitle(parsed.title);
+      appliedParts.push('tiêu đề');
+    } else if (!title.trim() && parsed.title) {
+      setTitle(parsed.title);
+      appliedParts.push('tiêu đề');
     }
+
+    if (parsed.hasExplicitTopic && parsed.topic) {
+      setTopic(parsed.topic);
+      appliedParts.push('chủ đề');
+    }
+
+    if (parsed.hasExplicitCefr) {
+      setCefrLevel(parsed.cefr_level);
+    }
+
+    if (parsed.hasExplicitTrack) {
+      setTrack(parsed.track);
+    }
+
+    if (parsed.passage_text.trim()) {
+      setPassageText(parsed.passage_text);
+      appliedParts.push(`đoạn văn (${parsed.word_count} từ)`);
+    }
+
+    if (parsed.comprehension_questions.length > 0) {
+      setQuizList((prev) =>
+        appendQuickQuestions && prev.length > 0
+          ? [...prev, ...parsed.comprehension_questions]
+          : parsed.comprehension_questions
+      );
+      const ansInfo =
+        (parsed.answerKeyAppliedCount ?? 0) > 0
+          ? ` (${parsed.answerKeyAppliedCount}/${parsed.comprehension_questions.length} đáp án)`
+          : '';
+      appliedParts.push(`${parsed.comprehension_questions.length} câu Quiz${ansInfo}`);
+    }
+
     if (parsed.scan_items.length > 0) {
       setScanList(parsed.scan_items);
+      appliedParts.push(`${parsed.scan_items.length} câu Scan`);
     }
-    if (parsed.warnings.length > 0) {
-      onNotify(parsed.warnings[0], 'info');
-    } else {
+
+    if (appliedParts.length === 0) {
       onNotify(
-        `Đã nhận diện ${parsed.word_count} từ, ${parsed.comprehension_questions.length} câu Quiz, ${parsed.scan_items.length} câu Scan!`,
-        'success'
+        parsed.warnings[0] ?? 'Chưa nhận diện được nội dung hợp lệ để điền vào form.',
+        'info'
       );
+      return;
+    }
+
+    if (parsed.warnings.length > 0) {
+      onNotify(
+        `Đã điền: ${appliedParts.join(', ')}. Lưu ý: ${parsed.warnings[0]}`,
+        'info'
+      );
+    } else {
+      onNotify(`Đã điền: ${appliedParts.join(', ')}!`, 'success');
     }
     setQuickImportOpen(false);
   };
@@ -645,23 +694,120 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
             </div>
 
             {quickImportOpen && (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <textarea
                   rows={8}
                   value={quickImportRaw}
                   onChange={(e) => setQuickImportRaw(e.target.value)}
-                  placeholder="Dán JSON hoặc Text có === PASSAGE ===, === QUIZ ===, === SCAN ===..."
+                  placeholder="Dán cả bài (tiêu đề + đoạn văn + câu hỏi + đáp án) HOẶC chỉ dán danh sách câu hỏi để giữ nguyên đoạn văn đã nhập..."
                   className="w-full px-3 py-2 text-xs font-mono bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
+
+                {/* Live Parse Preview — Kiểm tra kết quả nhận diện trước khi điền */}
+                {quickImportPreview && (
+                  <div className="rounded-xl border border-indigo-200/80 bg-white p-3 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-800 mr-1">Xem trước nhận diện:</span>
+                      {quickImportPreview.hasExplicitTitle && quickImportPreview.title ? (
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold">
+                          Tiêu đề: {quickImportPreview.title}
+                        </span>
+                      ) : null}
+                      {quickImportPreview.passage_text.trim() ? (
+                        <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-semibold">
+                          Đoạn văn: {quickImportPreview.word_count} từ
+                        </span>
+                      ) : passageText.trim() ? (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-medium">
+                          Giữ nguyên đoạn văn đã nhập ({liveWordCount} từ)
+                        </span>
+                      ) : null}
+                      <span
+                        className={`px-2 py-0.5 rounded-full border font-semibold ${
+                          quickImportPreview.comprehension_questions.length > 0
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        {quickImportPreview.comprehension_questions.length} câu Quiz
+                        {(quickImportPreview.answerKeyAppliedCount ?? 0) > 0
+                          ? ` · Khớp ${quickImportPreview.answerKeyAppliedCount} đáp án`
+                          : ''}
+                      </span>
+                      {quickImportPreview.scan_items.length > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                          {quickImportPreview.scan_items.length} câu Scan
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {quickImportPreview.warnings.length > 0 ? (
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900 space-y-0.5">
+                        {quickImportPreview.warnings.map((w, i) => (
+                          <div key={i}>• {w}</div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {quickImportPreview.comprehension_questions.length > 0 ? (
+                      <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                        {quickImportPreview.comprehension_questions.map((q, idx) => {
+                          const optEntries = (['A', 'B', 'C', 'D'] as const).filter(
+                            (k) => q.options[k]?.trim()
+                          );
+                          return (
+                            <div key={q.id} className="px-3 py-2 space-y-1">
+                              <div className="font-semibold text-slate-900">
+                                {idx + 1}. {q.question}
+                              </div>
+                              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                                {optEntries.map((k) => {
+                                  const isAns = q.correct_option === k;
+                                  return (
+                                    <span
+                                      key={k}
+                                      className={`px-2 py-0.5 rounded-md border ${
+                                        isAns
+                                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold'
+                                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                                      }`}
+                                    >
+                                      {isAns ? '✓ ' : ''}
+                                      {k}. {q.options[k]}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setQuickImportRaw(QUICK_IMPORT_TEMPLATE)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Dán mẫu nhanh để thử</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setQuickImportRaw(QUICK_IMPORT_TEMPLATE)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Dán mẫu nhanh để thử</span>
+                    </button>
+                    {quizList.length > 0 &&
+                    (quickImportPreview?.comprehension_questions.length ?? 0) > 0 ? (
+                      <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={appendQuickQuestions}
+                          onChange={(e) => setAppendQuickQuestions(e.target.checked)}
+                        />
+                        <span>Cộng thêm vào {quizList.length} câu hiện có</span>
+                      </label>
+                    ) : null}
+                  </div>
                   <button
                     type="button"
                     onClick={handleRunQuickImport}
@@ -1042,7 +1188,11 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                               )
                             )
                           }
-                          placeholder={`Đáp án ${opt}`}
+                          placeholder={
+                            opt === 'D'
+                              ? 'Đáp án D (tùy chọn — bỏ trống nếu chỉ có 3 đáp án)'
+                              : `Đáp án ${opt}`
+                          }
                           className="flex-1 px-2.5 py-1 text-xs border border-slate-200 rounded"
                         />
                       </div>
