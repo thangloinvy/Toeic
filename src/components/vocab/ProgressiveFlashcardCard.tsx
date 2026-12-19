@@ -87,49 +87,32 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
   const stepIndicators = [
     {
       stepNum: 1 as const,
-      label: hasImage ? '1. Hình ảnh' : '1. Ảnh: Trống',
+      label: 'Hình ảnh',
       available: hasImage,
       active: revealStep >= 1 && hasImage,
     },
     {
       stepNum: 2 as const,
-      label: hasExample ? '2. Câu ví dụ' : '2. Ví dụ: Trống',
+      label: 'Câu ví dụ',
       available: hasExample,
       active: revealStep >= 2 && hasExample,
     },
     {
       stepNum: 3 as const,
-      label: '3. Đáp án',
+      label: 'Đáp án',
       available: true,
       active: revealStep >= 3,
     },
   ];
 
+  const visibleSteps = stepIndicators.filter(step => step.available);
   const isComplete = revealStep >= 3;
 
   return (
     <div
-      onClick={() => {
-        if (!isComplete) {
-          onAdvanceStep();
-        }
-      }}
-      role={!isComplete ? 'button' : undefined}
-      tabIndex={!isComplete ? 0 : undefined}
-      onKeyDown={(e) => {
-        if (e.target === e.currentTarget && e.key === 'Enter' && !isComplete) {
-          e.preventDefault();
-          onRevealAnswerNow();
-        }
-      }}
-      aria-label={
-        !isComplete
-          ? `${nextPromptText}. Nhấn Enter để mở đáp án ngay.`
-          : `Thẻ từ ${displayWord}`
-      }
       className={`bg-white border-2 rounded-2xl p-5 sm:p-7 min-h-[310px] flex flex-col justify-between shadow-xs transition-all ${
         !isComplete
-          ? 'border-slate-200 hover:border-indigo-300 cursor-pointer select-none'
+          ? 'border-slate-200 hover:border-indigo-300'
           : 'border-indigo-200'
       }`}
     >
@@ -148,9 +131,9 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
 
           <div
             className="flex flex-wrap items-center gap-1.5 text-[11px]"
-            aria-label="Tiến trình mở gợi ý 3 bước"
+            aria-label="Tiến trình mở gợi ý"
           >
-            {stepIndicators.map((item, idx) => (
+            {visibleSteps.map((item, idx) => (
               <React.Fragment key={item.stepNum}>
                 {idx > 0 ? <span className="text-slate-300 font-bold">➔</span> : null}
                 <span
@@ -514,9 +497,10 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
       {/* CARD FOOTER GUIDE & INSTANT REVEAL ACTION */}
       {!isComplete ? (
         <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="text-xs sm:text-sm font-semibold text-indigo-700">
+          <button type="button" onClick={onAdvanceStep}
+            className="min-h-11 rounded-lg px-2 text-xs font-semibold text-indigo-700 underline underline-offset-4 sm:text-sm">
             {nextPromptText}
-          </div>
+          </button>
           <button
             type="button"
             onClick={(e) => {
