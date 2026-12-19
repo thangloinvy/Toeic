@@ -153,7 +153,7 @@ def check_app(origin, captures):
         expect(action).to_be_in_viewport(ratio=1)
         assert action.bounding_box()['height'] >= 44
         assert band.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(13, 33, 67)'
-        assert action.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(30, 37, 69)'
+        assert action.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(254, 223, 23)'
         marker = band.get_by_role('list', name='Tiến trình chấm bài').locator('.atelier-marker').first
         assert marker.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(128, 180, 227)'
         expect(page.get_by_text('2 bài cần chấm tay · 6 bài cần kiểm tra', exact=True)).to_be_visible()
