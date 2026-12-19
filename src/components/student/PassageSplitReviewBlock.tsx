@@ -354,7 +354,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                     ) : null}
                     {item.is_lucky_guess ? (
                       <span className="px-2 py-0.5 text-[0.72em] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-full">
-                        Không chắc / Khoanh đại
+                        Chưa chắc
                       </span>
                     ) : null}
                   </div>

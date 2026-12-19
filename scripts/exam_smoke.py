@@ -98,6 +98,17 @@ def check_exam(page, code, width, height, count, *, indexed_only=False):
     page.get_by_role("button", name="Nộp bài", exact=True).first.click()
     page.get_by_role("button", name="Nộp bài ngay", exact=True).last.click()
     expect(page.get_by_text("Đã nộp bài thành công!", exact=True)).to_be_visible()
+    if code == "B2-01-P5-Walls":
+        page.get_by_role("button", name="Về Cổng học sinh", exact=True).click()
+        hero = page.get_by_test_id("daily-guided-session-hero")
+        receipt = hero.get_by_role("status").filter(has_text="Đã nộp Part 5")
+        expect(receipt).to_be_visible()
+        expect(receipt).to_contain_text("Bài đã nộp:")
+        expect(hero.get_by_text("Mục ôn hôm nay", exact=False).first).to_be_visible()
+        receipt.get_by_role("button", name="Xem lại Part 5", exact=True).click()
+        expect(page.get_by_role("heading", name="Đã nộp bài thành công!", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Bắt đầu làm bài", exact=True)).to_have_count(0)
+        print("PASS  after submission, Today confirms receipt and reopens the same released review")
     print(f"PASS  {code}  {width}x{height}  start, answer, reload, restore, submit")
 
 

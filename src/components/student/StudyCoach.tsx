@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { dataService } from '../../services/dataService';
 import { momentumService } from '../../services/modules/momentumService';
+import { formatExamReviewTime, reviewAnswerText } from './examResultReview';
 import { getTagLabel } from '../../constants/errorTaxonomy';
 import type { ErrorBankRecord, StudentSubmissionResult, StudentTagMasteryRecord } from '../../types';
 import { loadDailySessionProgress } from '../../utils/dailySessionPlanner';
@@ -10,8 +11,9 @@ export function ExamDebrief({ result, studentId, pin }: {
   result: StudentSubmissionResult; studentId?: string; pin: string;
 }) {
   const items = result.show_result_immediately
-    ? result.review_items.filter(i => !i.is_correct || i.is_lucky_guess)
+    ? result.review_items.filter(i => !reviewAnswerText(i) || !i.is_correct || i.is_lucky_guess)
     : [];
+  const [showAll, setShowAll] = useState(false);
   const [reviews, setReviews] = useState<ErrorBankRecord[]>([]);
   useEffect(() => {
     if (!items.length || !studentId) return;
@@ -23,22 +25,31 @@ export function ExamDebrief({ result, studentId, pin }: {
   }, [studentId, pin, items.length, result.submission_id]);
   if (!items.length) return null;
   return <aside className="p-4 rounded-xl bg-indigo-50 text-indigo-950 space-y-2 text-sm">
-    <h2 className="font-bold">Điểm cần ôn · {items.length} câu sai hoặc đoán</h2>
-    {items.slice(0, 3).map(i => {
+    <h2 className="font-bold">Điểm cần ôn</h2>
+    <div id="exam-debrief-items" className="space-y-1">
+    {(showAll ? items : items.slice(0, 3)).map(i => {
       const review = reviews.find(e => e.question_id === i.question_id);
       const lock = review && getSpacingLockState(review);
       return <details key={i.question_id}>
         <summary className="cursor-pointer py-1 font-semibold">
           Câu {i.order_index} · {i.primary_tag ? getTagLabel(i.primary_tag) : 'Part ' + i.part}
-          {i.is_lucky_guess && ' · Đã đoán'}
+          {!reviewAnswerText(i) ? ' · Bỏ trống' : i.is_correct ? ' · Đúng' : ' · Sai'}
+          {i.is_lucky_guess && ' · Chưa chắc'}
           {lock && (lock.locked && lock.unlockAtIso
-            ? ' · Ôn từ ' + new Date(lock.unlockAtIso).toLocaleString('vi-VN')
+            ? ' · Ôn từ ' + formatExamReviewTime(lock.unlockAtIso)
             : ' · Đã mở ôn tập')}
         </summary>
         <p>{review?.teacher_note || i.explanation || i.evidence_sentence || i.auto_tag_reason ||
           'Tìm chi tiết chứng minh đáp án rồi giải thích bằng lời của em.'}</p>
       </details>;
     })}
+    </div>
+    {items.length > 3 && (
+      <button type="button" className="min-h-11 font-semibold underline underline-offset-4" aria-controls="exam-debrief-items" aria-expanded={showAll}
+        onClick={() => setShowAll(value => !value)}>
+        {showAll ? 'Thu gọn' : `Xem tất cả ${items.length} câu`}
+      </button>
+    )}
     <p>Thử giải thích trước khi mở gợi ý. Xem lịch ôn của từng câu trong mục Hôm nay.</p>
   </aside>;
 }

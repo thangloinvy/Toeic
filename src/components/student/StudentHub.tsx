@@ -43,7 +43,8 @@ import {
 import { StudentSignIn } from './StudentEntry';
 import type { FireflyRecoveryKind } from '../mascots/RecoveryFirefly';
 import { practiceLevel, recommendTask, type StudyBudget } from '../../utils/coaching';
-import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
+import { formatExamReviewTime, type RecentExamReceipt } from './examResultReview';
+import { getAttemptDateKey, getSpacingLockState } from '../../utils/transferMasteryEngine';
 import { buildStudentProgressCohort, hasReleasedExamScore } from '../../utils/studentProgressPeriods';
 import {
   buildStudentTrackGoals,
@@ -366,6 +367,8 @@ const EXAM_TYPE_ICON_MAP: Record<
 
 export interface StudentHubProps {
   initialPin?: string;
+  recentExamReceipt?: RecentExamReceipt;
+  onReviewRecentExam?: () => void;
   studentId?: string | null;
   bookId?: string | null;
   onOpenExam: (
@@ -425,6 +428,8 @@ async function withTimeout<T>(
 }
 
 export const StudentHub: React.FC<StudentHubProps> = ({
+  recentExamReceipt,
+  onReviewRecentExam,
   initialPin,
   studentId,
   bookId = null,
@@ -2336,6 +2341,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     unifiedSummary.tasks, budget, canResumeExam, topWeakness?.part ?? ownErrorItems[0]?.part,
   );
   const visibleTasks = todayTaskGroups[assignFilter];
+  const recent = recentExamReceipt?.studentId === hubData?.student.id &&
+    recentExamReceipt && getAttemptDateKey(recentExamReceipt.submittedAt) === today
+    ? recentExamReceipt : null;
+  const reviewDue = recent?.canSeeResult
+    ? (weaknessProfile?.error_items ?? [])
+      .filter(item => item.student_id === recent.studentId && item.assignment_id === recent.assignmentId)
+      .map(item => getSpacingLockState(item))
+      .filter(item => item.locked && item.unlockAtIso)
+      .sort((a, b) => a.remainingMs - b.remainingMs)[0]?.unlockAtIso
+    : null;
+  const submittedCount = todayTaskGroups.completed.length;
+  const assignedCount = submittedCount + todayTaskGroups.todo.length + todayTaskGroups.redo.length;
   const practiceReady = extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile);
   const handleQuickPractice = () => {
     const batch = ownErrorItems.slice(0, 5);
@@ -3094,6 +3111,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     feed?.scrollIntoView({ block: 'start' });
                   }}
                   plan={dailySessionPlan}
+                  submittedCount={submittedCount}
+                  assignedCount={assignedCount}
+                  recentSubmission={recent ? {
+                    label: recent.label,
+                    status: recent.canSeeResult ? '' : 'Chờ giáo viên duyệt',
+                    reviewTime: reviewDue ? formatExamReviewTime(reviewDue) : '',
+                    onReview: recent.canSeeResult ? onReviewRecentExam : undefined,
+                  } : undefined}
                   recommendation={recommendation}
                   fallbackPractice={fallbackPractice}
                   onBudget={setBudget}
