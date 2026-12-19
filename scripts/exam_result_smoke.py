@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 
 RESULT_FIXTURES = (
     ('wrong', 390, True),
+    ('mixed-blanks', 390, True),
     ('split', 1440, True),
     ('unsure', 390, True),
     ('perfect', 1440, True),
@@ -24,7 +25,7 @@ def check_result(page, origin, case, width, released, screenshots=None):
     page.set_viewport_size({'width': width, 'height': 844 if width < 500 else 900})
     page.emulate_media(reduced_motion='reduce')
     page.set_default_timeout(15000)
-    is_wrong = case in ('wrong', 'split', 'manual-mixed')
+    is_wrong = case in ('wrong', 'split', 'manual-mixed', 'mixed-blanks')
     has_graded_wrong = is_wrong or case in ('gap', 'multi')
     has_manual = case in ('manual', 'manual-mixed')
     scaled = case in ('locked', 'unknown')
@@ -35,7 +36,7 @@ def check_result(page, origin, case, width, released, screenshots=None):
                       status='published', time_limit_minutes=15,
                       # Start metadata may be stale; only the submission decides release.
                       show_result_immediately=case != 'split',
-                      question_count=2 if is_wrong else 1, student_name=None)
+                      question_count=7 if case == 'mixed-blanks' else 2 if is_wrong else 1, student_name=None)
     student = dict(id='41000000-0000-0000-0000-000000000002', name='Học sinh mẫu', is_test_student=True)
     questions = [
         dict(id=f'41000000-0000-0000-0000-00000000001{n}', part=part, order_index=n,
@@ -51,13 +52,13 @@ def check_result(page, origin, case, width, released, screenshots=None):
     for q in questions:
         is_manual = q['question_format'] == 'short_answer'
         review.append(dict(q, question_id=q['id'], correct_option=None if is_manual or case == 'gap' else 'A',
-                           selected_option='A,B' if case == 'multi' else 'A' if q['order_index'] == 1 and
+                           selected_option='B' if case == 'mixed-blanks' and q['order_index'] == 2 else 'A,B' if case == 'multi' else 'A' if q['order_index'] == 1 and
                            not is_manual and case != 'gap' else None,
                            multi_selected_options=['A', 'B'] if case == 'multi' else None,
                            text_answer=manual_answer if is_manual else 'Monday' if case == 'gap' else None,
                            accepted_answers=['Tuesday'] if case == 'gap' else ['A'] if case == 'multi' else [],
                            is_correct=q['order_index'] == 1 and not is_manual and case not in ('gap', 'multi'),
-                           is_lucky_guess=case == 'unsure',
+                           is_lucky_guess=case == 'unsure' or (case == 'mixed-blanks' and q['order_index'] == 2),
                            explanation='Lời giải của bài mẫu.'))
     summary = dict(submission_id='41000000-0000-0000-0000-000000000099',
                    assignment_title=assignment['title'], student_name=student['name'],
@@ -67,7 +68,7 @@ def check_result(page, origin, case, width, released, screenshots=None):
                    total_seconds=25, scaled_score=7.5 if scaled else None,
                    score_scale_type='ielts_band' if scaled else 'toeic_raw',
                    section_breakdown={'mcq_single': {'correct': 1, 'total': len(questions)}},
-                   review_items=review if case in ('wrong', 'split', 'unsure', 'perfect', 'gap', 'multi', 'manual', 'manual-mixed') else [])
+                   review_items=review if case in ('wrong', 'split', 'mixed-blanks', 'unsure', 'perfect', 'gap', 'multi', 'manual', 'manual-mixed') else [])
     if released is not None:
         summary['show_result_immediately'] = released
     called = []
@@ -133,8 +134,18 @@ def check_result(page, origin, case, width, released, screenshots=None):
         if case == 'manual':
             expect(page.get_by_text('Điểm cần ôn', exact=False)).to_have_count(0)
             assert not any('weakness' in name for name in called), called
+    if case == 'mixed-blanks':
+        expect(hero.get_by_test_id('exam-result-counts')).to_have_text('1 đúng · 1 sai · 5 bỏ trống')
+        examples = page.locator('#exam-debrief-items')
+        expect(examples.locator('details')).to_have_count(3)
+        page.get_by_role('button', name='Xem tất cả 6 câu').click()
+        expect(examples.locator('details')).to_have_count(6)
+        expect(examples.get_by_text('Sai · Chưa chắc', exact=False)).to_have_count(1)
+        head.focus()
     if has_graded_wrong or case == 'unsure':
-        label = 'Xem câu sai hoặc bỏ trống' if has_graded_wrong else 'Xem câu chưa chắc'
+        wrong_count = sum(not item['is_correct'] for item in summary['review_items']
+                          if item.get('question_format') != 'short_answer' or item.get('accepted_answers'))
+        label = f'Chữa {wrong_count} câu' if has_graded_wrong else 'Xem câu chưa chắc'
         expect(cta).to_have_text(label)
         page.keyboard.press('Tab')
         expect(cta).to_be_focused()

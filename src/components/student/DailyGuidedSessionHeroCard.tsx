@@ -20,12 +20,16 @@ interface Props {
   onOpen: (task: UnifiedStudentTask) => void;
   onExtra: () => void;
   ready: boolean;
+  submittedCount: number;
+  assignedCount: number;
+  recentSubmission?: { label: string; status: string; reviewTime: string; onReview?: () => void };
   loading: boolean;
   onRefresh: () => void;
 }
 
 export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShowAssignments, plan, recommendation, fallbackPractice, onStartSession,
-  onViewTodaySummary, onBudget, onOpen, onExtra, ready, loading, onRefresh }: Props) {
+  onViewTodaySummary, onBudget, onOpen, onExtra, ready, loading, onRefresh,
+  submittedCount, assignedCount, recentSubmission }: Props) {
   const { task, reason, resume } = recommendation;
   const canReview = ready && !plan.isAllClearToday;
   const reviewLabel = plan.completedTodayTotal ? 'Tiếp tục ôn' : 'Bắt đầu ôn';
@@ -55,6 +59,20 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
         <div className="today-hero-copy">
           <p className="today-hero-date">{dateLabel}</p>
           <h1>Chào {studentFirstName || 'em'}!</h1>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--atelier-muted)]" role="status" aria-live="polite" aria-atomic="true">
+            {recentSubmission && <>
+              <span className="font-semibold text-[var(--atelier-success)]">Đã nộp {recentSubmission.label}</span>
+              {recentSubmission.status && <span>· {recentSubmission.status}</span>}
+              {recentSubmission.onReview && <>
+                <span aria-hidden="true">·</span>
+                <button type="button" onClick={recentSubmission.onReview}
+                  className="min-h-8 font-semibold text-[var(--atelier-accent)] underline underline-offset-4"
+                  aria-label={`Xem lại ${recentSubmission.label}`}>Xem lại</button>
+              </>}
+              {recentSubmission.reviewTime && <span>· Ôn tiếp lúc {recentSubmission.reviewTime}</span>}
+            </>}
+            {assignedCount > 0 && <span className={recentSubmission ? 'basis-full' : ''}>Bài đã nộp: {submittedCount}/{assignedCount}</span>}
+          </div>
           <div className="today-masthead-kicker">
             <span>Việc tiếp theo</span>
             {task && <span>{TRACK_META[task.track]?.shortLabel}</span>}
@@ -103,7 +121,7 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
           </div>
           {displayReview && (
             <details className="today-secondary-practice today-review-details" open={!task ? true : undefined}>
-              <summary>{canReview ? `Ôn tập hôm nay · ${done}/${total} mục` : 'Ôn tập hôm nay'}</summary>
+              <summary>{canReview ? `Mục ôn hôm nay · ${done}/${total}` : 'Mục ôn hôm nay'}</summary>
               <div className="today-review">
               {!plan.persisted.selection && (task || canReview) &&
                 <div className="today-review-time">
@@ -120,12 +138,12 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 basis-40 space-y-1.5">
                       <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-[var(--atelier-ink)]">
-                        <span>Tiến độ ôn tập · {done}/{total} mục</span>
+                        <span>Mục ôn hôm nay · {done}/{total}</span>
                         <span className="tabular-nums text-[var(--atelier-accent)] font-bold">{reviewPct}%</span>
                       </div>
                       <Progress
                         value={reviewPct}
-                        aria-label="Tiến độ ôn tập"
+                        aria-label="Mục ôn hôm nay"
                         className="h-2 bg-[var(--atelier-inset)] [&_[data-slot=progress-indicator]]:bg-[var(--atelier-success)]"
                       />
                     </div>

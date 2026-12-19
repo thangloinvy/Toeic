@@ -1,4 +1,4 @@
-import type { StudentSubmissionResult } from '../../types';
+import type { StudentSubmissionResult, StudentExamStartPayload } from '../../types';
 
 type ReviewItem = StudentSubmissionResult['review_items'][number];
 
@@ -29,4 +29,47 @@ export function reviewChoices(item: ReviewItem) {
       isSel: multi ? selected.includes(key.toUpperCase()) : item.selected_option === key,
       isCorr: multi ? correct.includes(key.toUpperCase()) : item.correct_option === key,
     }));
+}
+
+
+export function examReviewCounts(items: readonly ReviewItem[], total: number) {
+  if (!Number.isInteger(total) || total <= 0 || items.length !== total ||
+      new Set(items.map(item => item.question_id)).size !== total ||
+      items.some(needsManualExamReview)) return null;
+  let correct = 0, wrong = 0, blank = 0;
+  for (const item of items) {
+    if (!reviewAnswerText(item)) blank++;
+    else if (item.is_correct) correct++;
+    else wrong++;
+  }
+  return { correct, wrong, blank };
+}
+
+export function formatExamReviewTime(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  const timeZone = 'Asia/Ho_Chi_Minh';
+  const day = new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'short', timeZone,
+  });
+  const time = new Intl.DateTimeFormat('vi-VN', {
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone,
+  }).format(date);
+  if (day.format(date) === day.format(now)) return time + ' hôm nay';
+  return time + ' · ' + new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit', month: '2-digit', year: 'numeric', timeZone,
+  }).format(date);
+}
+
+export interface RecentExamReceipt {
+  studentId: string;
+  assignmentId: string;
+  label: string;
+  submittedAt: string;
+  canSeeResult: boolean;
+}
+
+export interface RecentExamReview {
+  payload: StudentExamStartPayload;
+  result: StudentSubmissionResult;
 }

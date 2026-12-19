@@ -85,7 +85,7 @@ import { resolveListeningScript } from '../../utils/listeningScriptParser';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ExamSubmitDialog } from './ExamSubmitDialog';
 import { ExamSubmissionStatus } from './ExamSubmissionStatus';
-import { reviewAnswerText, reviewChoices, needsManualExamReview } from './examResultReview';
+import { reviewAnswerText, reviewChoices, needsManualExamReview, examReviewCounts, type RecentExamReview, type RecentExamReceipt } from './examResultReview';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
@@ -111,6 +111,8 @@ interface StudentExamPortalProps {
   assignmentCode: string | null;
   onGoToTeacherPortal: () => void;
   onGoToStudentHub?: () => void;
+  onReturnAfterSubmission?: (receipt: RecentExamReceipt, review: RecentExamReview | null) => void;
+  recentReview?: RecentExamReview | null;
   onGoToVocabPortal?: (studentId?: string | null) => void;
   onSelectAssignmentCode: (code: string) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -172,6 +174,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   assignmentCode,
   onGoToTeacherPortal,
   onGoToStudentHub,
+  onReturnAfterSubmission,
+  recentReview,
   onGoToVocabPortal,
   onSelectAssignmentCode,
   onNotify,
@@ -224,8 +228,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [allowDraftPinEntry, setAllowDraftPinEntry] = useState(false);
 
-  const [phase, setPhase] = useState<'pin' | 'ready' | 'taking' | 'submitted'>('pin');
-  const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(null);
+  const [phase, setPhase] = useState<'pin' | 'ready' | 'taking' | 'submitted'>(recentReview ? 'submitted' : 'pin');
+  const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(recentReview?.payload ?? null);
   const [examFeedbackNotifs, setExamFeedbackNotifs] = useState<
     StudentFeedbackNotificationRecord[]
   >([]);
@@ -442,7 +446,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }, 1000);
     return () => window.clearInterval(id);
   }, [phase, preReadRunning, sendPreRead]);
-  const [submitResult, setSubmitResult] = useState<StudentSubmissionResult | null>(null);
+  const [submitResult, setSubmitResult] = useState<StudentSubmissionResult | null>(recentReview?.result ?? null);
   const resultHeadingRef = useRef<HTMLHeadingElement>(null);
   const resultReviewRef = useRef<HTMLElement>(null);
   const visibleSubmissionId = phase === 'submitted' ? submitResult?.submission_id : null;
@@ -628,6 +632,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   // Fetch public info
   useEffect(() => {
+    if (recentReview) return;
     if (!activeCode) {
       setPublicInfo(null);
       setLoadingInfo(false);
@@ -1976,12 +1981,15 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       : releasedItems;
     const hasReview = reviewItems.length > 0;
     // The response has no final hand-grading status. Do not present provisional totals.
+    const counts = resultsReleased && !hasManualAnswers
+      ? examReviewCounts(reviewItems, submitResult.score_total) : null;
     const hasScore = resultsReleased && !hasManualAnswers && Number.isInteger(submitResult.score_total) &&
       Number.isInteger(submitResult.score_correct) && submitResult.score_total > 0 &&
       submitResult.score_correct >= 0 && submitResult.score_correct <= submitResult.score_total;
     const reviewUnits = groupQuestionsForDisplay(reviewItems);
     const orderedReview = reviewUnits.flatMap((unit) => unit.questions);
-    const firstWrong = orderedReview.find((item) => item.is_correct === false);
+    const correctionCount = orderedReview.filter(item => !reviewAnswerText(item) || !item.is_correct).length;
+    const firstWrong = orderedReview.find((item) => !reviewAnswerText(item) || !item.is_correct);
     const firstUnsure = orderedReview.find((item) => item.is_lucky_guess === true);
     const targetQuestion = firstWrong ?? firstUnsure;
     const pct = hasScore ? Math.round((submitResult.score_correct / submitResult.score_total) * 100) : null;
@@ -2011,6 +2019,22 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 : 'Hiện chưa có điểm hoặc đáp án để hiển thị.';
 
     const leaveResults = () => {
+      if (onReturnAfterSubmission && examPayload && !recentReview) {
+        const parts = new Set(examPayload.questions.map(question => question.part));
+        const part = parts.size === 1 ? Array.from(parts)[0] : undefined;
+        const canSeeResult = resultsReleased && !hasManualAnswers && (hasReview || hasScore);
+        onReturnAfterSubmission({
+          studentId: examPayload.student.id,
+          assignmentId: examPayload.assignment.id,
+          label: part ? `Part ${part}` : submitResult.assignment_title,
+          submittedAt: new Date().toISOString(),
+          canSeeResult,
+        }, canSeeResult ? {
+          payload: { assignment: examPayload.assignment, student: examPayload.student, questions: [] },
+          result: submitResult,
+        } : null);
+        return;
+      }
       if (onGoToStudentHub) {
         onGoToStudentHub();
       } else {
@@ -2099,7 +2123,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               ) : null}
               {item.is_lucky_guess ? (
                 <span className="px-2 py-0.5 text-[0.75em] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-full">
-                  Không chắc / Khoanh đại
+                  Chưa chắc
                 </span>
               ) : null}
             </div>
@@ -2281,6 +2305,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <h1 ref={resultHeadingRef} tabIndex={-1} className="atelier-display">
               Đã nộp bài thành công!
             </h1>
+            {counts && (
+              <p data-testid="exam-result-counts" className="text-sm font-semibold">
+                {counts.correct} đúng · {counts.wrong} sai · {counts.blank} bỏ trống
+              </p>
+            )}
             <p className="max-w-[54ch] text-sm leading-relaxed text-[var(--atelier-on-dark-muted)]">
               {resultNote}{hasManualAnswers && targetQuestion ? ' ' + manualNote : ''}
             </p>
@@ -2291,7 +2320,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 className="atelier-button inline-flex items-center justify-center gap-2 px-4 text-sm"
                 onClick={targetQuestion ? openReview : leaveResults}
               >
-                {firstWrong ? 'Xem câu sai hoặc bỏ trống' : firstUnsure ? 'Xem câu chưa chắc' : returnLabel}
+                {firstWrong ? `Chữa ${correctionCount} câu` : firstUnsure ? 'Xem câu chưa chắc' : returnLabel}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
               {targetQuestion ? (
@@ -2930,7 +2959,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               title="Bấm nếu em không chắc chắn và đang đoán mò"
             >
               <Flag className="w-3 h-3" />
-              <span>{isLucky ? 'Đã đánh dấu: Không chắc / Khoanh đại' : 'Không chắc / Khoanh đại'}</span>
+              <span>{isLucky ? 'Đã đánh dấu: Chưa chắc' : 'Chưa chắc'}</span>
             </button>
           </div>
         </div>

@@ -2,11 +2,13 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { StudentErrorBoundary } from './components/student/StudentErrorBoundary';
 import { PortalShellSkeleton } from './components/ui/Skeleton';
 import { ToastContainer, ToastItem } from './components/ui/Toast';
+import type { RecentExamReceipt, RecentExamReview } from './components/student/examResultReview';
 import type { TeacherProfile } from './types';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { navigateToPath, parseCurrentRoute } from './utils/routing';
 import {
   getSavedStudentSessionSync,
+  hasActiveStudentSession,
   subscribeStudentSession,
 } from './utils/studentSessionStorage';
 
@@ -49,6 +51,18 @@ export function App() {
   const [studentSession, setStudentSession] = useState(() =>
     getSavedStudentSessionSync()
   );
+  const [recentExam, setRecentExam] = useState<{ receipt: RecentExamReceipt; review: RecentExamReview | null } | null>(null);
+  const [reviewingRecent, setReviewingRecent] = useState(false);
+  const scopedExam = hasActiveStudentSession(studentSession) &&
+    recentExam?.receipt.studentId === studentSession?.studentId ? recentExam : null;
+  const scopedReview = reviewingRecent && route.portal === 'student' &&
+    scopedExam?.review?.payload.assignment.code === route.assignmentCode ? scopedExam.review : null;
+  useEffect(() => {
+    if (recentExam && !scopedExam) {
+      setRecentExam(null);
+      setReviewingRecent(false);
+    }
+  }, [recentExam, scopedExam]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const notify = useCallback((message: string, type: ToastItem['type'] = 'success') => {
@@ -133,6 +147,7 @@ export function App() {
   }, [isTeacherPortal]);
 
   const handleOpenStudentPortal = (code: string) => {
+    setReviewingRecent(false);
     if (!code) {
       navigateToPath('/exam');
       return;
@@ -147,6 +162,7 @@ export function App() {
   };
 
   const handleOpenStudentHub = () => {
+    setReviewingRecent(false);
     navigateToPath('/student');
   };
 
@@ -171,6 +187,12 @@ export function App() {
               studentId={route.studentId}
               bookId={route.bookId}
               quickToken={route.quickToken}
+              recentExamReceipt={scopedExam?.receipt}
+              onReviewRecentExam={scopedExam?.review ? () => {
+                if (!scopedExam.review) return;
+                setReviewingRecent(true);
+                navigateToPath('/exam/' + encodeURIComponent(scopedExam.review.payload.assignment.code));
+              } : undefined}
               onOpenExam={handleOpenStudentPortal}
               onGoToTeacherPortal={handleGoTeacherPortal}
               onNotify={notify}
@@ -196,6 +218,12 @@ export function App() {
           >
             <StudentExamPortal
               assignmentCode={route.assignmentCode}
+              key={scopedReview ? scopedReview.result.submission_id : "exam"}
+              recentReview={scopedReview}
+              onReturnAfterSubmission={(receipt, review) => {
+                setRecentExam({ receipt, review });
+                handleOpenStudentHub();
+              }}
               onGoToTeacherPortal={handleGoTeacherPortal}
               onGoToStudentHub={() => handleOpenStudentHub()}
               onGoToVocabPortal={handleOpenStudentVocab}
