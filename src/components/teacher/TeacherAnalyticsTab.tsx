@@ -184,11 +184,6 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [speedReadingLoading, setSpeedReadingLoading] = useState(false);
   const [speedReadingError, setSpeedReadingError] = useState<string | null>(null);
   const [readingWpmError, setReadingWpmError] = useState<string | null>(null);
-  const [classWpmSummary, setClassWpmSummary] = useState<{
-    speedCount: number;
-    readingCount: number;
-    countsByStudent: Record<string, { speed: number; reading: number }>;
-  } | null>(null);
   const [srReloadNonce, setSrReloadNonce] = useState(0);
   const [extraReadingWpmSamples, setExtraReadingWpmSamples] = useState<
     Array<{
@@ -226,95 +221,79 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
 
   const student =
     workspace.students.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
+  const activeStudentIdRef = React.useRef<string>('');
+  const prevLoadedStudentIdRef = React.useRef<string>('');
+  activeStudentIdRef.current = student?.id ?? '';
 
   useEffect(() => {
-    if (!student?.id) {
+    const currentId = student?.id ?? '';
+    const switchedStudent = prevLoadedStudentIdRef.current !== currentId;
+    prevLoadedStudentIdRef.current = currentId;
+
+    if (!currentId) {
       setSpeedReadingAttempts([]);
       setExtraReadingWpmSamples([]);
       setSpeedReadingError(null);
       setReadingWpmError(null);
-      setClassWpmSummary(null);
       setWritingSubmissions([]);
       setSpeakingSubmissions([]);
       setListeningRedos([]);
+      setSrModalOpen(false);
+      setSrEditingAttempt(null);
+      setSrDeleteTarget(null);
       return;
     }
+
     let active = true;
+    if (switchedStudent) {
+      setSpeedReadingAttempts([]);
+      setExtraReadingWpmSamples([]);
+      setWritingSubmissions([]);
+      setSpeakingSubmissions([]);
+      setListeningRedos([]);
+      setSrModalOpen(false);
+      setSrEditingAttempt(null);
+      setSrDeleteTarget(null);
+    }
     setSpeedReadingLoading(true);
     setSpeedReadingError(null);
     setReadingWpmError(null);
-    setExtraReadingWpmSamples([]);
-    setClassWpmSummary(null);
+
     const speedPromise = speedReadingService
-      .fetchTeacherAttempts(student.id)
+      .fetchTeacherAttempts(currentId)
       .then((list) => {
-        if (active) {
-          setSpeedReadingAttempts(list);
+        if (active && activeStudentIdRef.current === currentId) {
+          setSpeedReadingAttempts(list.filter((a) => a.student_id === currentId));
           setSpeedReadingError(null);
         }
-        return list;
       })
       .catch((err) => {
-        if (active) {
+        if (active && activeStudentIdRef.current === currentId) {
           setSpeedReadingAttempts([]);
           setSpeedReadingError(
             err instanceof Error ? err.message : 'Không tải được dữ liệu Đọc nhanh.'
           );
         }
-        return [] as SpeedReadingAttemptRecord[];
       });
     const readingPromise = speedReadingService
-      .fetchTeacherReadingWpmSamples(teacherId ?? '', student.id, { throwOnError: true })
+      .fetchTeacherReadingWpmSamples(teacherId ?? '', currentId, { throwOnError: true })
       .then((rows) => {
-        if (active) {
-          setExtraReadingWpmSamples(rows);
+        if (active && activeStudentIdRef.current === currentId) {
+          setExtraReadingWpmSamples(rows.filter((r) => r.student_id === currentId));
           setReadingWpmError(null);
         }
-        return rows;
       })
       .catch((err) => {
-        if (active) {
+        if (active && activeStudentIdRef.current === currentId) {
           setExtraReadingWpmSamples([]);
           setReadingWpmError(
             err instanceof Error ? err.message : 'Không tải được dữ liệu WPM từ Đọc mở rộng.'
           );
         }
-        return [];
       });
-    void Promise.all([speedPromise, readingPromise])
-      .then(async ([srList, erList]) => {
-        if (!active) return;
-        if (srList.length === 0 && erList.length === 0) {
-          try {
-            const [allSr, allEr] = await Promise.all([
-              speedReadingService.fetchTeacherAttempts().catch(() => []),
-              speedReadingService.fetchTeacherReadingWpmSamples(teacherId ?? '').catch(() => []),
-            ]);
-            if (!active) return;
-            const countsByStudent: Record<string, { speed: number; reading: number }> = {};
-            for (const att of allSr) {
-              const cur = countsByStudent[att.student_id] ?? { speed: 0, reading: 0 };
-              cur.speed += 1;
-              countsByStudent[att.student_id] = cur;
-            }
-            for (const row of allEr) {
-              const cur = countsByStudent[row.student_id] ?? { speed: 0, reading: 0 };
-              cur.reading += 1;
-              countsByStudent[row.student_id] = cur;
-            }
-            setClassWpmSummary({
-              speedCount: allSr.length,
-              readingCount: allEr.length,
-              countsByStudent,
-            });
-          } catch {
-            // Optional diagnostic only
-          }
-        }
-      })
-      .finally(() => {
-        if (active) setSpeedReadingLoading(false);
-      });
+    void Promise.all([speedPromise, readingPromise]).finally(() => {
+      if (active) setSpeedReadingLoading(false);
+    });
     speedReadingService
       .fetchTeacherTasks(teacherId ?? '')
       .then((list) => {
@@ -322,28 +301,34 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       })
       .catch(() => {});
     writingService
-      .fetchStudentWritingSubmissions(student.id)
+      .fetchStudentWritingSubmissions(currentId)
       .then((list) => {
-        if (active) setWritingSubmissions(list);
+        if (active && activeStudentIdRef.current === currentId) {
+          setWritingSubmissions(list.filter((s) => s.student_id === currentId));
+        }
       })
       .catch(() => {
-        if (active) setWritingSubmissions([]);
+        if (active && activeStudentIdRef.current === currentId) setWritingSubmissions([]);
       });
     speakingService
-      .fetchStudentSpeakingSubmissions(student.id)
+      .fetchStudentSpeakingSubmissions(currentId)
       .then((list) => {
-        if (active) setSpeakingSubmissions(list);
+        if (active && activeStudentIdRef.current === currentId) {
+          setSpeakingSubmissions(list.filter((s) => s.student_id === currentId));
+        }
       })
       .catch(() => {
-        if (active) setSpeakingSubmissions([]);
+        if (active && activeStudentIdRef.current === currentId) setSpeakingSubmissions([]);
       });
     listeningRedoService
-      .fetchStudentRedos(student.id)
+      .fetchStudentRedos(currentId)
       .then((list) => {
-        if (active) setListeningRedos(list);
+        if (active && activeStudentIdRef.current === currentId) {
+          setListeningRedos(list.filter((lr) => lr.task.student_id === currentId));
+        }
       })
       .catch(() => {
-        if (active) setListeningRedos([]);
+        if (active && activeStudentIdRef.current === currentId) setListeningRedos([]);
       });
     return () => {
       active = false;
@@ -1225,45 +1210,12 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           setSrModalOpen(true);
         };
 
-        const sortedAttempts = [...speedReadingAttempts].sort((a, b) =>
+        const scopedSpeedReadingAttempts = speedReadingAttempts.filter(
+          (a) => a.student_id === student.id
+        );
+        const sortedAttempts = [...scopedSpeedReadingAttempts].sort((a, b) =>
           b.created_at.localeCompare(a.created_at)
         );
-
-        const norm = (s: string) =>
-          s
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .replace(/đ/g, 'd')
-            .replace(/Đ/g, 'D')
-            .toLowerCase()
-            .trim();
-        const curNameTokens = norm(student.name).split(/\s+/).filter((t) => t.length >= 2);
-        const otherStudentsWithWpm = classWpmSummary
-          ? workspace.students
-              .filter((s) => s.id !== student.id && Boolean(classWpmSummary.countsByStudent[s.id]))
-              .map((s) => {
-                const counts = classWpmSummary.countsByStudent[s.id];
-                const sNorm = norm(s.name);
-                const isNameMatch =
-                  sNorm === norm(student.name) ||
-                  curNameTokens.some((tok) => sNorm.includes(tok));
-                return {
-                  student: s,
-                  speed: counts.speed,
-                  reading: counts.reading,
-                  total: counts.speed + counts.reading,
-                  isNameMatch,
-                };
-              })
-              .sort((a, b) => {
-                if (a.isNameMatch !== b.isNameMatch) return a.isNameMatch ? -1 : 1;
-                return b.total - a.total;
-              })
-          : [];
-        const matchedNameProfiles = otherStudentsWithWpm.filter((x) => x.isNameMatch);
-        const previewProfiles = (
-          matchedNameProfiles.length > 0 ? matchedNameProfiles : otherStudentsWithWpm
-        ).slice(0, 6);
 
         return (
           <div className="print-break-inside-avoid space-y-2">
@@ -1282,15 +1234,14 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
               </div>
             ) : null}
             <SpeedReadingProgressChart
-              attempts={speedReadingAttempts}
+              key={student.id}
+              attempts={scopedSpeedReadingAttempts}
               readingWpmPoints={extReadingWpmRows}
               title={`Tiến độ Đọc nhanh (WPM & % Hiểu bài) — ${student.name}`}
               emptyHint={
                 speedReadingLoading
                   ? `Đang tải dữ liệu tốc độ đọc của ${student.name}...`
-                  : classWpmSummary
-                  ? `Hồ sơ ${student.name} (PIN: ${student.pin_code} · ID: ${student.id.slice(0, 8)}) hiện có 0 lượt Speed Lab và 0 lượt Đọc mở rộng. Toàn lớp hiện ghi nhận ${classWpmSummary.speedCount} lượt Speed Lab · ${classWpmSummary.readingCount} lượt Đọc mở rộng.`
-                  : `Chưa có lượt luyện Đọc nhanh hay Đọc mở rộng nào của ${student.name}. Bấm "+ Nhập bù WPM" nếu em đã đọc xong mà chưa kịp lưu.`
+                  : `Hồ sơ ${student.name} (PIN: ${student.pin_code}) hiện chưa có lượt luyện Đọc nhanh (Speed Lab) hay Đọc mở rộng nào được lưu. Bấm "+ Nhập bù WPM" nếu em đã đọc xong mà chưa kịp lưu.`
               }
               headerAction={
                 <div className="no-print flex items-center gap-1.5">
@@ -1320,35 +1271,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 </div>
               }
               footer={
-                sortedAttempts.length === 0 &&
-                extReadingWpmRows.length === 0 &&
-                previewProfiles.length > 0 ? (
-                  <div className="no-print rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 space-y-2">
-                    <div className="font-bold">
-                      {matchedNameProfiles.length > 0
-                        ? `Phát hiện dữ liệu WPM ở hồ sơ trùng/gần giống tên "${student.name}":`
-                        : 'Các hồ sơ khác hiện đang có dữ liệu WPM (bấm để chuyển nhanh):'}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {previewProfiles.map((item) => (
-                        <button
-                          key={item.student.id}
-                          type="button"
-                          onClick={() => setSelectedStudentId(item.student.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:border-amber-500 hover:bg-amber-100/60 text-amber-950 font-semibold transition-colors"
-                        >
-                          <span>
-                            {isTestStudentAccount(item.student) ? '[TEST] ' : ''}
-                            {item.student.name}
-                          </span>
-                          <span className="text-[11px] text-amber-700 tabular-nums">
-                            PIN {item.student.pin_code} · {item.speed} Speed Lab / {item.reading} Đọc mở rộng
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : sortedAttempts.length > 0 || extReadingWpmRows.length > 0 ? (
+                sortedAttempts.length > 0 || extReadingWpmRows.length > 0 ? (
                   <div className="pt-3 border-t border-slate-100 space-y-3">
                     {sortedAttempts.length > 0 ? (
                       <div className="space-y-1.5">
@@ -1876,11 +1799,12 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                   ? Number(((wc / wpmNum) * 60).toFixed(2))
                   : null;
                 setSrSaving(true);
+                const submittingStudentId = student.id;
                 try {
                   const saved = await speedReadingService.upsertTeacherAttempt(teacherId ?? '', {
                     id: srEditingAttempt?.id,
                     task_id: srTaskId,
-                    student_id: student.id,
+                    student_id: submittingStudentId,
                     task_title: pickedTask?.title,
                     attempt_context: srContext,
                     reading_seconds: computedSec,
@@ -1891,11 +1815,16 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                     scan_correct: Number(srScanCorrect) || 0,
                     scan_total: Number(srScanTotal) || 0,
                   });
-                  setSpeedReadingAttempts((prev) =>
-                    srEditingAttempt
-                      ? prev.map((a) => (a.id === saved.id ? saved : a))
-                      : [...prev, saved]
-                  );
+                  if (
+                    activeStudentIdRef.current === submittingStudentId &&
+                    saved.student_id === submittingStudentId
+                  ) {
+                    setSpeedReadingAttempts((prev) =>
+                      srEditingAttempt
+                        ? prev.map((a) => (a.id === saved.id ? saved : a))
+                        : [...prev, saved]
+                    );
+                  }
                   setSrModalOpen(false);
                   setSrEditingAttempt(null);
                   onNotify(

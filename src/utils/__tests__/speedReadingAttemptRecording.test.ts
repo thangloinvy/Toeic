@@ -141,4 +141,17 @@ const TASK: SpeedReadingTaskRecord = {
   assert.ok(svcSrc.includes('p_pacer_max_wpm'));
 }
 
+// 4. Analytics tab strictly isolates WPM and per-student async state to the selected student
+{
+  const analyticsSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/teacher/TeacherAnalyticsTab.tsx'),
+    'utf8'
+  );
+  assert.ok(!analyticsSrc.includes('otherStudentsWithWpm'), 'Must never display other students in empty WPM card');
+  assert.ok(!analyticsSrc.includes('classWpmSummary'), 'Must never query unfiltered other-student WPM summary inside a student card');
+  assert.ok(analyticsSrc.includes('if (switchedStudent) {'), 'Must clear per-student state immediately on student switch');
+  assert.ok(analyticsSrc.includes('const scopedSpeedReadingAttempts = speedReadingAttempts.filter('), 'Must scope attempts by student.id before rendering');
+  assert.ok(analyticsSrc.includes('key={student.id}'), 'Must remount SpeedReadingProgressChart per student');
+}
+
 console.log('✓ speedReadingAttemptRecording.test.ts: All Speed Reading WPM recording checks passed!');
