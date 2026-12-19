@@ -1,11 +1,16 @@
-import { ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, RotateCcw } from 'lucide-react';
 import type { recommendTask, StudyBudget } from '../../utils/coaching';
 import type { DailyGuidedSessionPlan } from '../../utils/dailySessionPlanner';
 import type { UnifiedStudentTask } from '../../utils/studentUnifiedTasks';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
 import { Progress } from '../ui/progress';
+import { TRACK_META } from '../../types';
+import todaySunArt from './art/sun.webp';
 
 interface Props {
+  studentFirstName: string;
+  dateLabel: string;
+  onShowAssignments: () => void;
   plan: DailyGuidedSessionPlan;
   recommendation: ReturnType<typeof recommendTask>;
   fallbackPractice: { title: string; label: string; onOpen: () => void } | null;
@@ -19,7 +24,7 @@ interface Props {
   onRefresh: () => void;
 }
 
-export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPractice, onStartSession,
+export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShowAssignments, plan, recommendation, fallbackPractice, onStartSession,
   onViewTodaySummary, onBudget, onOpen, onExtra, ready, loading, onRefresh }: Props) {
   const { task, reason, resume } = recommendation;
   const canReview = ready && !plan.isAllClearToday;
@@ -46,99 +51,106 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
 
   return (
     <section data-testid="daily-guided-session-hero" className="today-focus">
-      <div className={`today-masthead${heroReadingCover ? ' today-masthead--with-cover' : ''}`}>
-        {heroReadingCover ? (
-          <ReadingBookCover
-            title={primary?.title || task?.title || 'Đọc mở rộng'}
-            coverUrl={heroReadingCover.coverUrl}
-            level={heroReadingCover.level}
-            size="hero"
-            completedBadge={task?.status === 'completed'}
-            onClick={primary?.onOpen}
-            className="ring-1 ring-white/25 shadow-[0_14px_32px_-8px_rgba(0,0,0,0.65)]"
-          />
-        ) : null}
-        <div>
+      <div className="today-masthead">
+        <div className="today-hero-copy">
+          <p className="today-hero-date">{dateLabel}</p>
+          <h1>Chào {studentFirstName || 'em'}!</h1>
           <div className="today-masthead-kicker">
-            <h2 className="inline-flex items-center gap-1.5">
-              <Sparkles className="size-3.5 text-indigo-300" aria-hidden="true" />
-              <span>Việc tiếp theo</span>
-            </h2>
-            {primary && (
-              <span className="!text-indigo-100 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold">
-                {resume ? 'Đang làm dở' : task?.status === 'needs_redo' ? 'Cần sửa lại'
-                  : heroReadingCover?.level ? heroReadingCover.level : task ? 'Bài tập' : 'Luyện tập'}
-              </span>
-            )}
+            <span>Việc tiếp theo</span>
+            {task && <span>{TRACK_META[task.track]?.shortLabel}</span>}
+            {resume && <span>Đang làm dở</span>}
+            {task?.status === 'needs_redo' && <span>Cần sửa lại</span>}
           </div>
-          {primary ? (
-            <>
-              <p className="today-masthead-title">{primary.title}</p>
-              {'detail' in primary && (
-                <p className="today-masthead-detail">
-                  {heroReadingCover
-                    ? `${primary.detail} · Đã xong ${heroReadingCover.completed}/${heroReadingCover.total} mục`
-                    : primary.detail}
-                </p>
+          <div className={heroReadingCover ? 'today-hero-recommendation today-hero-recommendation--book' : 'today-hero-recommendation'}>
+            {heroReadingCover && (
+              <ReadingBookCover
+                title={task?.title ?? 'Đọc mở rộng'}
+                coverUrl={heroReadingCover.coverUrl}
+                level={heroReadingCover.level}
+                size="card"
+                onClick={primary?.onOpen}
+              />
+            )}
+            <div>
+              {primary ? (
+                <>
+                  <h2 className="today-masthead-title">{primary.title}</h2>
+                  {'detail' in primary && (
+                    <p className="today-masthead-detail">
+                      {heroReadingCover?.nextSectionTitle
+                        ? `Tiếp theo: ${heroReadingCover.nextSectionTitle}`
+                        : primary.detail}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="today-masthead-detail" role="status">{loading ? 'Đang tìm bài phù hợp…'
+                  : !ready ? 'Chưa đủ dữ liệu để gợi ý bài tiếp theo.'
+                    : 'Hôm nay em chưa có bài được giao hay mục đến hạn để ôn.'}</p>
               )}
-            </>
-          ) : (
-            <p className="today-masthead-detail" role="status">{loading ? 'Đang tìm bài phù hợp…'
-              : !ready ? 'Chưa đủ dữ liệu để gợi ý bài tiếp theo.'
-                : 'Hôm nay em chưa có bài được giao hay mục đến hạn để ôn.'}</p>
+            </div>
+          </div>
+          <div className="today-hero-actions">
+            {primary && (
+              <button type="button" data-testid="recommended-task" onClick={primary.onOpen}
+                className="today-main-action">
+                {primary.label}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+              </button>
+            )}
+            <button className="today-text-action" type="button" onClick={onShowAssignments}>
+              Tất cả bài được giao <ArrowUpRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+          {displayReview && (
+            <details className="today-secondary-practice today-review-details" open={!task ? true : undefined}>
+              <summary>{canReview ? `Ôn tập hôm nay · ${done}/${total} mục` : 'Ôn tập hôm nay'}</summary>
+              <div className="today-review">
+              {!plan.persisted.selection && (task || canReview) &&
+                <div className="today-review-time">
+                  <span>Thời gian em có</span>
+                  <div className="flex gap-1">{([5, 10, 15] as const).map(min =>
+                    <button key={min} type="button" aria-pressed={plan.budget === min} onClick={() => onBudget(min)}
+                      className="today-study-budget">
+                      {min} phút
+                    </button>)}</div>
+                </div>}
+              {!ready ? <div className="text-sm" role="status">{loading ? 'Đang cập nhật lịch ôn…' :
+                <button type="button" className="min-h-11 text-[var(--atelier-caution)] underline" onClick={onRefresh}>Chưa tải đủ dữ liệu ôn tập · Thử lại</button>}</div> :
+                canReview ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-40 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-[var(--atelier-ink)]">
+                        <span>Tiến độ ôn tập · {done}/{total} mục</span>
+                        <span className="tabular-nums text-[var(--atelier-accent)] font-bold">{reviewPct}%</span>
+                      </div>
+                      <Progress
+                        value={reviewPct}
+                        aria-label="Tiến độ ôn tập"
+                        className="h-2 bg-[var(--atelier-inset)] [&_[data-slot=progress-indicator]]:bg-[var(--atelier-success)]"
+                      />
+                    </div>
+                    {task && <button type="button" data-testid="start-daily-guided-session-btn" onClick={onStartSession}
+                      className="today-text-action">
+                      {reviewLabel} · Khoảng {plan.estimatedTotalMinutes} phút
+                    </button>}
+                  </div>
+                ) : (plan.hasCompletedSessionToday || plan.stage1.totalDueCount > 0) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    {plan.hasCompletedSessionToday &&
+                      <button type="button" onClick={onViewTodaySummary} className="min-h-11 font-bold text-[var(--atelier-success)]">Đã ôn {done} mục · Xem tổng kết</button>}
+                    {plan.stage1.totalDueCount > 0 && <button type="button" onClick={onExtra}
+                      className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--atelier-action)]">
+                      <RotateCcw className="size-4" aria-hidden="true" /> Học thêm · {plan.stage1.totalDueCount} từ
+                    </button>}
+                  </div>
+                )}
+              </div>
+            </details>
           )}
         </div>
-        {primary && (
-          <button type="button" data-testid="recommended-task" onClick={primary.onOpen}
-            data-variant="accent" className="atelier-button today-main-action relative z-10 shadow-lg shadow-indigo-950/25">
-            {primary.label}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-          </button>
-        )}
+        <img src={todaySunArt} className="today-hero-art" alt="" width={1388} height={966}
+          decoding="async" fetchPriority="high" />
       </div>
-
-      {displayReview && (
-        <div className="today-review">
-          {!plan.persisted.selection && (task || canReview) &&
-            <div className="today-review-time">
-              <span>Thời gian em có</span>
-              <div className="flex gap-1">{([5, 10, 15] as const).map(min =>
-                <button key={min} type="button" aria-pressed={plan.budget === min} onClick={() => onBudget(min)}
-                  className="today-study-budget">
-                  {min} phút
-                </button>)}</div>
-            </div>}
-          {!ready ? <div className="text-sm" role="status">{loading ? 'Đang cập nhật lịch ôn…' :
-            <button type="button" className="min-h-11 text-[var(--atelier-caution)] underline" onClick={onRefresh}>Chưa tải đủ dữ liệu ôn tập · Thử lại</button>}</div> :
-            canReview ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 basis-40 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-[var(--atelier-ink)]">
-                    <span>Tiến độ ôn tập · {done}/{total} mục</span>
-                    <span className="tabular-nums text-[var(--atelier-accent)] font-bold">{reviewPct}%</span>
-                  </div>
-                  <Progress
-                    value={reviewPct}
-                    aria-label="Tiến độ ôn tập"
-                    className="h-2 bg-[var(--atelier-inset)] [&_[data-slot=progress-indicator]]:bg-[var(--atelier-success)]"
-                  />
-                </div>
-                {task && <button type="button" data-testid="start-daily-guided-session-btn" onClick={onStartSession}
-                  className="today-text-action">
-                  {reviewLabel} · Khoảng {plan.estimatedTotalMinutes} phút
-                </button>}
-              </div>
-            ) : (plan.hasCompletedSessionToday || plan.stage1.totalDueCount > 0) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                {plan.hasCompletedSessionToday &&
-                  <button type="button" onClick={onViewTodaySummary} className="min-h-11 font-bold text-[var(--atelier-success)]">Đã ôn {done} mục · Xem tổng kết</button>}
-                {plan.stage1.totalDueCount > 0 && <button type="button" onClick={onExtra}
-                  className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--atelier-action)]">
-                  <RotateCcw className="size-4" aria-hidden="true" /> Học thêm · {plan.stage1.totalDueCount} từ
-                </button>}
-              </div>
-            )}
-        </div>
-      )}
     </section>
   );
 }

@@ -93,25 +93,23 @@ def check_app(origin, captures):
             action.click()
             hero = page.get_by_test_id('daily-guided-session-hero')
             expect(hero).to_be_visible()
-            expect(page.get_by_role('heading', name='Hôm nay học gì?', exact=True)).to_be_visible()
+            expect(hero.get_by_role('heading', name=re.compile(r'^Chào .+!$'))).to_be_visible()
             masthead = hero.locator('.today-masthead')
-            expect(masthead.get_by_role('heading', name='Việc tiếp theo', exact=True)).to_be_visible()
+            expect(masthead.get_by_text('Việc tiếp theo', exact=True)).to_be_visible()
             expect(hero.locator('.atelier-signal')).to_have_count(0)
-            assert masthead.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(13, 33, 67)'
-            assert masthead.evaluate("el => getComputedStyle(el, '::before').backgroundColor") == 'rgb(128, 180, 227)'
             next_task = masthead.get_by_test_id('recommended-task')
             expect(page.get_by_test_id('recommended-task')).to_have_count(1)
-            assert next_task.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(254, 223, 23)'
+            assert next_task.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(30, 37, 69)'
             expect(next_task).to_be_in_viewport(ratio=1)
             assert next_task.bounding_box()['height'] >= 44
-            feed = page.get_by_role('region', name='Các bài khác', exact=True)
-            expect(feed.get_by_role('heading', name='Các bài khác', exact=True)).to_be_visible()
+            feed = page.get_by_role('region', name='Bài được giao', exact=True)
+            expect(feed.get_by_role('heading', name='Bài được giao', exact=True)).to_be_visible()
             assert feed.locator("[data-testid^='student-task-card-']").count() <= 3
             show_all = page.get_by_test_id('show-all-today-tasks')
             expect(show_all).to_have_attribute('aria-expanded', 'false')
             show_all.click()
             expect(show_all).to_have_attribute('aria-expanded', 'true')
-            expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
+            expect(feed).to_be_visible()
             show_all.click()
             expect(show_all).to_have_attribute('aria-expanded', 'false')
             assert_no_overflow(page, width)
@@ -155,7 +153,7 @@ def check_app(origin, captures):
         expect(action).to_be_in_viewport(ratio=1)
         assert action.bounding_box()['height'] >= 44
         assert band.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(13, 33, 67)'
-        assert action.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(254, 223, 23)'
+        assert action.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(30, 37, 69)'
         marker = band.get_by_role('list', name='Tiến trình chấm bài').locator('.atelier-marker').first
         assert marker.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(128, 180, 227)'
         expect(page.get_by_text('2 bài cần chấm tay · 6 bài cần kiểm tra', exact=True)).to_be_visible()

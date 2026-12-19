@@ -1,6 +1,7 @@
 import { GitCompareArrows } from 'lucide-react';
 import { fetchDueParaphraseCount } from '../../services/paraphraseService';
-import { SunCoachMascot } from '../mascots/SunCoachMascot';
+import studyCardsArt from './art/cards.webp';
+import readingNotebookArt from './art/reading.webp';
 import { FluencyMascot } from '../reading/FluencyMascot';
 import {
   EXAM_DRAFT_TTL_MS,
@@ -2467,7 +2468,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       />
 
       {/* Desktop Student Topbar (>= md) */}
-      <header className="student-topbar hidden md:block sticky top-0 z-30" data-testid="student-desktop-topbar">
+      <header className={`student-topbar hidden md:block sticky top-0 z-30${activeTab === 'assignments' && !isFocusedRoom ? ' student-topbar--today' : ''}`} data-testid="student-desktop-topbar">
         <div
           aria-hidden="true"
           className="atelier-shellbar atelier-brandbar pointer-events-none absolute inset-0"
@@ -2476,7 +2477,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           className={`student-topbar-inner relative z-10 mx-auto px-4 sm:px-6 ${
             activeTab === 'reading' || activeSelfPractice || activeErrorRedo || activeListeningRedo
               ? 'max-w-[1440px]'
-              : 'max-w-[1184px]'
+              : activeTab === 'assignments' ? 'max-w-[1360px]' : 'max-w-[1184px]'
           }`}
         >
           {/* Left: Compact Studio Brand (No duplicate student avatar or redundant badges) */}
@@ -2552,7 +2553,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             ? 'max-w-[1440px] px-4 sm:px-6 pt-6'
             : activeErrorRedo || activeSelfPractice || activeListeningRedo
               ? 'max-w-[1400px] px-4 sm:px-6 pt-7'
-              : 'max-w-[1184px] px-4 sm:px-6 pt-6'
+              : activeTab === 'assignments' ? 'max-w-[1360px] px-4 sm:px-6 pt-4 md:pt-5'
+                : 'max-w-[1184px] px-4 sm:px-6 pt-6'
         }`}
       >
 
@@ -3081,19 +3083,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <StudentErrorBoundary key="assignments" scope="Danh sách bài tập" compact>
             <div className="student-today">
               <div className="today-start">
-                <header className="today-intro">
-                  <div className="today-intro-heading">
-                    <SunCoachMascot pose="greet" className="today-intro-mascot" />
-                    <div className="today-intro-copy">
-                      <div className="today-intro-meta">
-                        <span>Không gian tự học</span>
-                        <span>{formatVietnameseWeekdayDate(new Date())}</span>
-                        <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
-                      </div>
-                      <h1>Hôm nay học gì?</h1>
-                      <p className="fluency-mascot-hint">Em có thể bắt đầu từ mục Việc tiếp theo bên dưới.</p>
-                    </div>
-                  </div>
                   {videoWorksheetError === hubData.student.id && (
                     <button className="today-text-action" type="button" onClick={handleRefreshHub}>
                       Chưa tải được bài video · Thử lại
@@ -3104,10 +3093,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       Một số bài chưa tải được · Thử lại
                     </button>
                   )}
-                </header>
 
                 {/* One next action: resume an exam, open an assignment, or practice. */}
                 <DailyGuidedSessionHeroCard
+                  studentFirstName={hubData.student.name.trim().split(/\s+/).at(-1) ?? ''}
+                  dateLabel={formatVietnameseWeekdayDate(new Date())}
+                  onShowAssignments={() => {
+                    setShowAllTasks(true);
+                    const feed = document.getElementById('student-today-feed-title');
+                    feed?.focus({ preventScroll: true });
+                    feed?.scrollIntoView({ block: 'start' });
+                  }}
                   plan={dailySessionPlan}
                   recommendation={recommendation}
                   fallbackPractice={fallbackPractice}
@@ -3130,21 +3126,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 />
               </div>
 
-              <StudentReadingShelfCard
-                shelf={readingShelf}
-                onOpenBook={handleOpenReadingBook}
-                onOpenBookshelf={handleOpenReadingBookshelf}
-              />
-
               <div className="today-workbench">
                 <section className="today-feed" aria-labelledby="student-today-feed-title">
                   <div className="today-feed-heading">
-                    <h2 id="student-today-feed-title">{showAllTasks ? 'Bài tập của em' : 'Các bài khác'}</h2>
+                    <h2 id="student-today-feed-title" tabIndex={-1}>Bài được giao</h2>
                     <button type="button" data-testid="show-all-today-tasks"
                       aria-expanded={showAllTasks} aria-controls="student-today-task-list"
                       onClick={() => setShowAllTasks(open => !open)}
                       className="today-text-action">
-                      {showAllTasks ? 'Thu gọn danh sách' : 'Xem tất cả bài tập'}
+                      {showAllTasks ? 'Thu gọn' : 'Xem tất cả'}
                     </button>
                   </div>
                   <div id="student-today-task-list">
@@ -3203,6 +3193,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                   completedBadge={task.status === 'completed'}
                                   onClick={() => handleOpenUnifiedTask(task)}
                                 />
+                              ) : task.track === 'toeic' && /part[ -]*[67]\b/i.test(`${task.title} ${task.subtitle} ${task.rawCode ?? ''}`) ? (
+                                <img src={readingNotebookArt} width={250} height={272} loading="lazy"
+                                  className="today-task-art" alt="" />
                               ) : (
                                 <span className="today-kind-icon" aria-hidden="true">
                                   <KindIcon className="size-4" />
@@ -3292,6 +3285,27 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </details>
                 </section>
 
+                <aside className="today-study-shelf" aria-labelledby="today-study-heading">
+                  <h2 id="today-study-heading">Ôn thêm</h2>
+                  <div className="today-vocab-reminder">
+                    <img src={studyCardsArt} width={360} height={257} alt="" loading="lazy" />
+                    <div>
+                      <p>{dueVocabCount > 0 ? `${dueVocabCount} từ đến hạn` : 'Từ vựng của em'}</p>
+                      <button className="today-text-action" type="button" onClick={() => setActiveTab('srs')}>
+                        Ôn từ vựng <ArrowRight className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                  <StudentReadingShelfCard
+                    shelf={readingShelf}
+                    onOpenBook={handleOpenReadingBook}
+                    onOpenBookshelf={handleOpenReadingBookshelf}
+                  />
+                </aside>
+              </div>
+
+              <details className="today-secondary-practice today-performance">
+                <summary>Tiến độ và nhận xét của em</summary>
                 {/* Teacher notes and recent performance, not part of the task queue. */}
                 <StudentCockpitSidebar
                   studentId={hubData.student.id}
@@ -3316,7 +3330,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     setDailyGuidedOpen(true);
                   }}
                 />
-              </div>
+              </details>
 
               <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
                 mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookOpen, CheckCircle2 } from 'lucide-react';
 import {
   normalizeCoverUrl,
   pickBookCoverFallbackPalette,
@@ -46,14 +46,10 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
   className = '',
 }) => {
   const normalizedUrl = normalizeCoverUrl(coverUrl);
-  const [imgFailed, setImgFailed] = useState(false);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [normalizedUrl]);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const palette = pickBookCoverFallbackPalette(title);
-  const showImage = Boolean(normalizedUrl && !imgFailed);
+  const showImage = Boolean(normalizedUrl && normalizedUrl !== failedUrl);
   const cleanTitle = title.trim() || 'Graded Reader';
   const cleanLevel = level?.trim() || '';
 
@@ -66,42 +62,15 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+          onError={() => setFailedUrl(normalizedUrl)}
+          className="w-full h-full object-contain"
         />
       ) : (
-        <div
-          className={`w-full h-full bg-gradient-to-br ${palette.gradientClass} text-white ${
-            size === 'mini' ? 'p-1.5' : 'p-2.5'
-          } flex flex-col justify-between transition-transform duration-300 ease-out group-hover:scale-[1.03]`}
-        >
-          <div className={size === 'mini' ? 'space-y-0.5' : 'space-y-1'}>
-            <span
-              className={`block ${
-                size === 'mini'
-                  ? 'text-[6px] font-bold uppercase tracking-wide'
-                  : 'text-[8px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em]'
-              } ${palette.labelClass}`}
-            >
-              Reader
-            </span>
-            <div className={`${size === 'mini' ? 'w-3' : 'w-5'} h-0.5 rounded-full ${palette.accentBarClass}`} />
-          </div>
-
-          <div className="space-y-1">
-            <div
-              className={`${
-                size === 'mini' ? 'text-[8px] line-clamp-3' : 'text-[11px] sm:text-xs line-clamp-4'
-              } font-extrabold leading-tight text-white drop-shadow-2xs text-left`}
-            >
-              {cleanTitle}
-            </div>
-            {size !== 'mini' && cleanLevel && cleanLevel.length <= 16 ? (
-              <div className="text-[9px] font-semibold text-white/75 truncate text-left">
-                {cleanLevel}
-              </div>
-            ) : null}
-          </div>
+        <div className={`flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br ${palette.gradientClass} px-1 text-center text-white`}>
+          <BookOpen className="w-[38%] shrink-0" aria-hidden="true" />
+          {size !== 'mini' && cleanLevel && cleanLevel.length <= 8 && (
+            <span className="text-[9px] font-semibold text-white/90">{cleanLevel}</span>
+          )}
         </div>
       )}
 
