@@ -14,8 +14,17 @@ import {
 import { SpeedReadingAttemptRecord } from '../../types';
 import { formatDateVi } from '../../utils/srs';
 
+export interface SpeedReadingExtraWpmPoint {
+  id: string;
+  title: string;
+  wpm: number;
+  durationSec?: number;
+  ts: string;
+}
+
 interface SpeedReadingProgressChartProps {
   attempts: SpeedReadingAttemptRecord[];
+  readingWpmPoints?: SpeedReadingExtraWpmPoint[];
   title?: string;
   subtitle?: string;
   headerAction?: React.ReactNode;
@@ -25,40 +34,79 @@ interface SpeedReadingProgressChartProps {
 
 export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps> = ({
   attempts,
+  readingWpmPoints = [],
   title = 'Biểu đồ tiến độ Đọc nhanh (WPM & % Hiểu bài)',
-  subtitle = 'Theo dõi đồng thời tốc độ đọc thực tế (WPM) và độ hiểu ý chính (mốc xanh >= 70%)',
+  subtitle = 'Theo dõi đồng thời tốc độ đọc thực tế (WPM) từ Speed Lab, Đọc mở rộng và độ hiểu ý chính (mốc xanh >= 70%)',
   headerAction,
   footer,
   emptyHint,
 }) => {
   const chartData = useMemo(() => {
-    return attempts
-      .toSorted((a, b) => a.created_at.localeCompare(b.created_at))
-      .map((a, idx) => ({
-        index: idx + 1,
-        label: `#${idx + 1} (${formatDateVi(a.created_at).slice(0, 5)})`,
-        fullDate: new Date(a.created_at).toLocaleString('vi-VN'),
-        taskTitle: a.task_title || 'Bài Đọc nhanh',
-        wpm: a.wpm_score ?? a.pacer_max_wpm ?? null,
-        comprehensionPct:
-          a.comprehension_total > 0 ? Number(a.comprehension_pct) : null,
-        scanAvgSec: a.scan_total > 0 ? Number(a.scan_avg_seconds) : null,
-        isSuspicious: a.is_suspicious_wpm,
+    const speedPts = attempts.map((a) => ({
+      ts: a.created_at || '',
+      taskTitle: a.task_title || 'Bài Đọc nhanh',
+      sourceLabel: 'Speed Lab',
+      wpm:
+        a.wpm_score !== null && a.wpm_score !== undefined && Number(a.wpm_score) > 0
+          ? Number(a.wpm_score)
+          : a.pacer_max_wpm !== null && a.pacer_max_wpm !== undefined && Number(a.pacer_max_wpm) > 0
+          ? Number(a.pacer_max_wpm)
+          : null,
+      comprehensionPct:
+        a.comprehension_total > 0 ? Number(a.comprehension_pct) : null,
+      scanAvgSec: a.scan_total > 0 ? Number(a.scan_avg_seconds) : null,
+      isSuspicious: Boolean(a.is_suspicious_wpm),
+    }));
+
+    const readingPts = readingWpmPoints
+      .filter((r) => Number.isFinite(Number(r.wpm)) && Number(r.wpm) > 0)
+      .map((r) => ({
+        ts: r.ts || '',
+        taskTitle: r.title || 'Đọc mở rộng',
+        sourceLabel: 'Đọc mở rộng',
+        wpm: Number(r.wpm),
+        comprehensionPct: null as number | null,
+        scanAvgSec: null as number | null,
+        isSuspicious: Number(r.wpm) > 600,
       }));
-  }, [attempts]);
+
+    return [...speedPts, ...readingPts]
+      .sort((a, b) => (a.ts || '').localeCompare(b.ts || ''))
+      .map((pt, idx) => ({
+        index: idx + 1,
+        label: pt.ts ? `#${idx + 1} (${formatDateVi(pt.ts).slice(0, 5)})` : `#${idx + 1}`,
+        fullDate: pt.ts ? new Date(pt.ts).toLocaleString('vi-VN') : '',
+        taskTitle: `${pt.taskTitle} (${pt.sourceLabel})`,
+        wpm: pt.wpm,
+        comprehensionPct: pt.comprehensionPct,
+        scanAvgSec: pt.scanAvgSec,
+        isSuspicious: pt.isSuspicious,
+      }));
+  }, [attempts, readingWpmPoints]);
 
   const stats = useMemo(() => {
-    const validWpm = attempts.filter(
-      (a) => !a.is_suspicious_wpm && typeof a.wpm_score === 'number' && a.wpm_score > 0
+    const validSpeedWpm = attempts
+      .filter((a) => !a.is_suspicious_wpm)
+      .map((a) => {
+        const wpmScore = Number(a.wpm_score ?? 0);
+        const pacerWpm = Number(a.pacer_max_wpm ?? 0);
+        const wpm = wpmScore > 0 ? wpmScore : pacerWpm > 0 ? pacerWpm : 0;
+        return { ts: a.created_at || '', wpm };
+      })
+      .filter((pt) => Number.isFinite(pt.wpm) && pt.wpm > 0);
+    const validExtWpm = readingWpmPoints
+      .filter((r) => Number(r.wpm) > 0 && Number(r.wpm) <= 600)
+      .map((r) => ({ ts: r.ts || '', wpm: Number(r.wpm) }));
+    const combinedWpm = [...validSpeedWpm, ...validExtWpm].sort((a, b) =>
+      (a.ts || '').localeCompare(b.ts || '')
     );
+
     const validComp = attempts.filter((a) => a.comprehension_total > 0);
     const validScan = attempts.filter((a) => a.scan_total > 0 && a.scan_avg_seconds > 0);
 
-    const latestWpm = validWpm[validWpm.length - 1]?.wpm_score ?? null;
+    const latestWpm = combinedWpm[combinedWpm.length - 1]?.wpm ?? null;
     const bestWpm =
-      validWpm.length > 0
-        ? Math.max(...validWpm.map((a) => a.wpm_score ?? 0))
-        : null;
+      combinedWpm.length > 0 ? Math.max(...combinedWpm.map((a) => a.wpm)) : null;
     const avgComp =
       validComp.length > 0
         ? Math.round(
@@ -75,7 +123,7 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
         : null;
 
     return { latestWpm, bestWpm, avgComp, avgScan };
-  }, [attempts]);
+  }, [attempts, readingWpmPoints]);
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">

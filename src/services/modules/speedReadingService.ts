@@ -466,7 +466,8 @@ export const speedReadingService = {
    * (phục vụ cả gợi ý Pacer lẫn đối chiếu WPM của từng học sinh).
    */
   async fetchTeacherReadingWpmSamples(
-    teacherId: string
+    teacherId: string,
+    studentId?: string
   ): Promise<
     Array<{
       student_id: string;
@@ -483,7 +484,7 @@ export const speedReadingService = {
     const sb = getSupabaseClient()!;
     try {
       await resolveAuthenticatedTeacherId(sb, teacherId);
-      const { data, error } = await sb
+      let joinQuery = sb
         .from('reading_submissions')
         .select(
           'student_id, reading_wpm, reading_duration_seconds, submitted_at, updated_at, reading_books(title), reading_sections(title)'
@@ -491,37 +492,42 @@ export const speedReadingService = {
         .gt('reading_wpm', 0)
         .order('updated_at', { ascending: false })
         .limit(200);
+      if (studentId) {
+        joinQuery = joinQuery.eq('student_id', studentId);
+      }
+
+      const { data, error } = await joinQuery;
 
       let rows: Array<Record<string, unknown>> = (data ?? []) as Array<Record<string, unknown>>;
       if (error) {
-        const plain = await sb
+        let plainQuery = sb
           .from('reading_submissions')
           .select('student_id, reading_wpm, reading_duration_seconds, submitted_at, updated_at')
           .gt('reading_wpm', 0)
           .order('updated_at', { ascending: false })
           .limit(200);
+        if (studentId) {
+          plainQuery = plainQuery.eq('student_id', studentId);
+        }
+        const plain = await plainQuery;
         if (plain.error || !plain.data) return [];
         rows = plain.data as Array<Record<string, unknown>>;
       }
 
       return rows
-        .filter(
-          (row) =>
-            Boolean(row.student_id) &&
-            typeof row.reading_wpm === 'number' &&
-            row.reading_wpm >= 40 &&
-            row.reading_wpm <= 500
-        )
+        .filter((row) => {
+          const wpm = Number(row.reading_wpm);
+          return Boolean(row.student_id) && Number.isFinite(wpm) && wpm >= 40 && wpm <= 500;
+        })
         .map((row) => {
           const bookObj = row.reading_books as { title?: string } | null | undefined;
           const secObj = row.reading_sections as { title?: string } | null | undefined;
+          const dur = Number(row.reading_duration_seconds);
           return {
             student_id: String(row.student_id),
             reading_wpm: Number(row.reading_wpm),
             reading_duration_seconds:
-              typeof row.reading_duration_seconds === 'number'
-                ? row.reading_duration_seconds
-                : undefined,
+              Number.isFinite(dur) && dur > 0 ? dur : undefined,
             book_title: bookObj?.title,
             section_title: secObj?.title,
             recorded_at: String(row.submitted_at ?? row.updated_at ?? ''),

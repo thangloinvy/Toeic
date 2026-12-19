@@ -12,6 +12,7 @@ import {
   PenTool,
   Plus,
   Printer,
+  RefreshCw,
   Save,
   Send,
   Target,
@@ -180,7 +181,19 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [speedReadingAttempts, setSpeedReadingAttempts] = useState<
     SpeedReadingAttemptRecord[]
   >([]);
+  const [speedReadingLoading, setSpeedReadingLoading] = useState(false);
   const [speedReadingError, setSpeedReadingError] = useState<string | null>(null);
+  const [srReloadNonce, setSrReloadNonce] = useState(0);
+  const [extraReadingWpmSamples, setExtraReadingWpmSamples] = useState<
+    Array<{
+      student_id: string;
+      reading_wpm: number;
+      reading_duration_seconds?: number;
+      book_title?: string;
+      section_title?: string;
+      recorded_at?: string;
+    }>
+  >([]);
   const [speedReadingTasks, setSpeedReadingTasks] = useState<SpeedReadingTaskRecord[]>([]);
   const [srModalOpen, setSrModalOpen] = useState(false);
   const [srEditingAttempt, setSrEditingAttempt] = useState<SpeedReadingAttemptRecord | null>(null);
@@ -217,6 +230,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       return;
     }
     let active = true;
+    setSpeedReadingLoading(true);
     setSpeedReadingError(null);
     speedReadingService
       .fetchTeacherAttempts(student.id)
@@ -233,7 +247,16 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             err instanceof Error ? err.message : 'Không tải được dữ liệu Đọc nhanh.'
           );
         }
+      })
+      .finally(() => {
+        if (active) setSpeedReadingLoading(false);
       });
+    speedReadingService
+      .fetchTeacherReadingWpmSamples(teacherId ?? '', student.id)
+      .then((rows) => {
+        if (active) setExtraReadingWpmSamples(rows);
+      })
+      .catch(() => {});
     speedReadingService
       .fetchTeacherTasks(teacherId ?? '')
       .then((list) => {
@@ -267,7 +290,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
     return () => {
       active = false;
     };
-  }, [student?.id]);
+  }, [student?.id, teacherId, srReloadNonce]);
 
   // Student form state
   const [sName, setSName] = useState('');
@@ -1079,16 +1102,29 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       {student ? (() => {
         const bookMap = new Map((workspace.readingBooks ?? []).map((b) => [b.id, b.title]));
         const secMap = new Map((workspace.readingSections ?? []).map((s) => [s.id, s.title]));
-        const extReadingWpmRows = (workspace.readingSubmissions ?? [])
-          .filter((r) => r.student_id === student.id && typeof r.reading_wpm === 'number' && r.reading_wpm > 0)
+        const fromWorkspace = (workspace.readingSubmissions ?? [])
+          .filter((r) => r.student_id === student.id && Number(r.reading_wpm ?? 0) > 0)
           .map((r) => ({
             id: r.id,
             title: [bookMap.get(r.book_id), secMap.get(r.section_id)].filter(Boolean).join(' · ') || 'Đọc mở rộng',
-            wpm: r.reading_wpm as number,
-            durationSec: r.reading_duration_seconds ?? 0,
+            wpm: Number(r.reading_wpm),
+            durationSec: Number(r.reading_duration_seconds ?? 0),
             ts: r.submitted_at || r.updated_at || '',
+          }));
+        const seenKeys = new Set(fromWorkspace.map((x) => `${x.wpm}|${x.ts.slice(0, 16)}`));
+        const fromDirectFetch = extraReadingWpmSamples
+          .filter((r) => r.student_id === student.id && Number(r.reading_wpm) > 0)
+          .map((r, idx) => ({
+            id: `direct-er-${r.student_id}-${idx}`,
+            title: [r.book_title, r.section_title].filter(Boolean).join(' · ') || 'Đọc mở rộng',
+            wpm: Number(r.reading_wpm),
+            durationSec: Number(r.reading_duration_seconds ?? 0),
+            ts: r.recorded_at || '',
           }))
-          .sort((a, b) => (b.ts || '').localeCompare(a.ts || ''));
+          .filter((x) => !seenKeys.has(`${x.wpm}|${x.ts.slice(0, 16)}`));
+        const extReadingWpmRows = [...fromWorkspace, ...fromDirectFetch].sort((a, b) =>
+          (b.ts || '').localeCompare(a.ts || '')
+        );
 
         const openSrNew = () => {
           const defaultTask = speedReadingTasks[0];
@@ -1144,23 +1180,36 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             ) : null}
             <SpeedReadingProgressChart
               attempts={speedReadingAttempts}
+              readingWpmPoints={extReadingWpmRows}
               title={`Tiến độ Đọc nhanh (WPM & % Hiểu bài) — ${student.name}`}
               emptyHint={
-                extReadingWpmRows.length > 0
-                  ? `Chưa có bài Speed Lab, nhưng đã ghi nhận ${extReadingWpmRows.length} lượt đo WPM từ Đọc mở rộng bên dưới.`
-                  : `Chưa có lượt luyện Đọc nhanh nào của ${student.name}. Bấm "+ Nhập bù WPM" nếu em đã đọc xong mà chưa kịp lưu.`
+                speedReadingLoading
+                  ? `Đang tải dữ liệu tốc độ đọc của ${student.name}...`
+                  : `Chưa có lượt luyện Đọc nhanh hay Đọc mở rộng nào của ${student.name}. Bấm "+ Nhập bù WPM" nếu em đã đọc xong mà chưa kịp lưu.`
               }
               headerAction={
-                speedReadingTasks.length > 0 ? (
+                <div className="no-print flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={openSrNew}
-                    className="no-print inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                    disabled={speedReadingLoading}
+                    onClick={() => setSrReloadNonce((n) => n + 1)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold disabled:opacity-50"
+                    title="Tải lại dữ liệu tốc độ đọc mới nhất"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Nhập bù WPM</span>
+                    <RefreshCw className={`w-3.5 h-3.5 ${speedReadingLoading ? 'animate-spin' : ''}`} />
+                    <span>Tải lại</span>
                   </button>
-                ) : null
+                  {speedReadingTasks.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={openSrNew}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Nhập bù WPM</span>
+                    </button>
+                  ) : null}
+                </div>
               }
               footer={
                 sortedAttempts.length > 0 || extReadingWpmRows.length > 0 ? (
