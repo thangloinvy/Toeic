@@ -43,7 +43,7 @@ def student_start(page, pin):
     expect(pin_input).to_be_visible()
     pin_input.fill(pin)
     page.get_by_role('button', name='Vào Cổng Học sinh', exact=True).click()
-    page.get_by_test_id('show-all-today-tasks').click()
+    expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
 
 
 def check(build):
@@ -319,7 +319,7 @@ def check(build):
         inline_row = page.get_by_test_id('teacher-video-row').filter(has_text='Synthetic inline placement')
         student_start(learner, SYNTHETIC_PIN)
         learner.get_by_role('listitem').filter(has_text='Synthetic inline placement').get_by_role(
-            'button', name='Mở phiếu video', exact=True
+            'button', name='Mở phiếu video Synthetic inline placement', exact=True
         ).click()
         updated_worksheet = learner.get_by_test_id('student-video-worksheet')
         first_answer = updated_worksheet.locator('#worksheet-answer-0')

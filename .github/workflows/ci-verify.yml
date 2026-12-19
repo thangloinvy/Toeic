@@ -70,6 +70,9 @@ jobs:
           PYTHON
           bash scripts/check_local_postgres.sh supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
 
+      - name: Test student assignment visibility with PIN sessions
+        run: bash scripts/check_local_postgres.sh supabase/tests/student_assignment_token_reads.sql
+
       - name: Test teacher queue on local Postgres
         run: bash scripts/check_local_postgres.sh supabase/tests/teacher_queue.sql
 
@@ -148,6 +151,11 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_video_worksheet_smoke.py "$RUNNER_TEMP/configured-signin"
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_video_worksheet_live_markdown_smoke.py "$RUNNER_TEMP/configured-signin"
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_firefly_recovery_smoke.py "$RUNNER_TEMP/configured-signin"
+
+      - name: Verify student Today layout, real cover URLs and old assignment visibility
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_today_editorial_smoke.py "$RUNNER_TEMP/configured-signin"
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_assignment_session_smoke.py --build "$RUNNER_TEMP/configured-signin"
 
       - name: Stop local Supabase stack
         if: always()

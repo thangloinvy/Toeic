@@ -1,0 +1,144 @@
+"""Smoke the student Today editorial layout with synthetic RPCs and teacher cover URLs."""
+import argparse
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import expect, sync_playwright
+
+ORIGIN = 'http://127.0.0.1:4277'
+DB = 'http://127.0.0.1:54321'
+SID = '92000000-0000-4000-8000-000000000001'
+TOKEN = '2' * 64
+STUDENT = dict(id=SID, name='Học sinh Minh', active_tracks=['toeic'], current_listening=150,
+               current_reading=150, target_score=600)
+COVER = ORIGIN + '/fixtures/teacher-cover.svg'
+EXAMS = [
+    dict(id=f'92000000-0000-4000-8000-00000000001{index}', code=f'DESIGN-{index}',
+         title=title, type='mini_test', track='toeic', status='published',
+         time_limit_minutes=index+3, question_count=index+6,
+         due_at=(datetime.now(timezone.utc)+timedelta(hours=2)).isoformat() if index==0 else None,
+         progress_status=('needs_redo' if index==2 else 'completed' if index==3 else 'not_started'))
+    for index, title in enumerate((
+        '4 bức tường ngữ pháp', 'Đối chiếu bằng chứng · Part 7',
+        'Bẫy lặp từ', 'Đọc trước và diễn đạt lại'))
+]
+
+def summary(number, title, cover):
+    return dict(book=dict(id=f'92000000-0000-4000-8000-00000000000{number}', title=title,
+                          status='published', level='B1', cover_url=cover, assigned_student_ids=[SID]),
+                total_sections=3, completed_sections=1, in_progress_sections=0)
+
+def run(build, screenshots):
+    build = build.resolve()
+    headers = {'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': '*',
+               'access-control-allow-methods': 'GET,POST,OPTIONS,HEAD'}
+    book = summary(2, 'Bìa do giáo viên cung cấp', COVER)
+    broken = summary(3, 'Sách có ảnh lỗi', ORIGIN + '/fixtures/broken.svg')
+    missing = summary(4, 'Sách chưa có bìa', None)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='chrome', headless=True)
+        for width, height in [(1440, 1024), (820, 1000), (390, 850), (320, 740)]:
+            ctx = browser.new_context(viewport={'width': width, 'height': height},
+                                      locale='vi-VN', service_workers='block')
+            page = ctx.new_page()
+            errors = []
+            page.on('pageerror', lambda err: errors.append(str(err)))
+            def dispatch(route):
+                url = route.request.url
+                path = urlparse(url).path
+                if url == COVER:
+                    return route.fulfill(content_type='image/svg+xml',
+                        body='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120"><rect width="60" height="120" fill="#4d638e"/></svg>')
+                if path == '/fixtures/broken.svg': return route.fulfill(status=404)
+                if url.startswith(ORIGIN + '/'):
+                    file = (build / ('index.html' if path == '/student' or path.startswith('/exam/') else path.lstrip('/'))).resolve()
+                    if build in file.parents and file.is_file():
+                        return route.fulfill(path=file)
+                    return route.abort()
+                if not url.startswith(DB + '/'): return route.abort()
+                if route.request.method == 'OPTIONS':
+                    return route.fulfill(status=204, headers=headers)
+                rpc = path.rsplit('/', 1)[-1]
+                result = []
+                if rpc == 'login_student_hub':
+                    result = dict(student=STUDENT, classes=[], assignments=EXAMS, vocab_cards=[],
+                                  session_token=TOKEN, session_expires_at='2099-01-01T00:00:00Z',
+                                  recent_game_sessions=[], pedagogy_settings={'mastery_streak_threshold': 3})
+                if rpc == 'get_student_reading_books':
+                    result = [book, broken, missing]
+                if rpc == 'get_student_weakness_profile':
+                    result = dict(student=STUDENT, error_items=[], part_stats=[], recent_time_logs=[],
+                                  vocab_summary=dict(due_count=0, approved_total=0, top_missed_words=[]), pending_assignments=[])
+                if rpc == 'get_student_speed_reading_hub':
+                    result = dict(student=STUDENT, assigned_tasks=[], self_practice_tasks=[], attempts=[])
+                return route.fulfill(headers=headers, json=result)
+            page.route('**/*', dispatch)
+            page.goto(ORIGIN + '/student')
+            page.get_by_label('Mã PIN học sinh', exact=True).fill('920024')
+            page.get_by_text('Vào Cổng Học sinh', exact=True).click()
+            expect(page.get_by_role('heading',name='Chào Minh!',exact=True)).to_be_visible()
+            hero = page.get_by_test_id('daily-guided-session-hero')
+            expect(hero.get_by_test_id('recommended-task')).to_have_count(1)
+            expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
+            expect(page.get_by_role('heading',name='Bài tập của em',exact=True)).to_be_visible()
+            expect(page.get_by_role('heading',name='Ôn thêm',exact=True)).to_be_visible()
+            filters = page.get_by_role('group', name='Lọc bài tập theo trạng thái')
+            for label in ('Cần làm 2', 'Cần sửa 1', 'Đã xong 1'):
+                expect(filters.get_by_role('button', name=label, exact=True)).to_be_visible()
+            feed = page.get_by_role('region', name='Bài tập của em', exact=True)
+            expect(feed.get_by_role('button', name='Làm bài Đối chiếu bằng chứng · Part 7', exact=True)).to_be_visible()
+            expect(feed.get_by_text('6 câu · Khoảng 3 phút', exact=True)).to_be_visible()
+            expect(feed.get_by_text(re.compile(r'^Hạn:'))).to_be_visible()
+            assert feed.get_by_role('heading').first.bounding_box()['y'] < 660
+
+            shelf = page.get_by_test_id('student-reading-shelf')
+            cover = shelf.get_by_role('img',name='Bìa sách Bìa do giáo viên cung cấp')
+            cover.scroll_into_view_if_needed()
+            expect(cover).to_have_attribute('src',COVER)
+            expect(cover).to_be_visible()
+            cover.evaluate('img => img.decode()')
+            assert cover.evaluate('img => getComputedStyle(img).objectFit') == 'contain'
+            shelf.get_by_test_id(f"reading-shelf-book-{broken['book']['id']}").scroll_into_view_if_needed()
+            expect(shelf.get_by_role('img',name='Bìa sách Sách có ảnh lỗi')).to_have_count(0)
+            expect(shelf.get_by_text('Sách có ảnh lỗi',exact=True).first).to_be_visible()
+            expect(shelf.get_by_role('img',name='Bìa sách Sách chưa có bìa')).to_have_count(0)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            if width >= 768:
+                assert page.locator('.today-hero-art').evaluate('img => img.complete && img.naturalWidth > 0')
+                left = page.get_by_role('heading',name='Bài tập của em').bounding_box()
+                right = page.get_by_role('heading',name='Ôn thêm').bounding_box()
+                assert right['x'] > left['x'] + left['width'] and abs(right['y']-left['y']) <= 5, (width, left, right)
+            if screenshots:
+                page.evaluate('window.scrollTo(0,0)')
+                page.screenshot(path=screenshots/f'p{width}.png',animations='disabled')
+            hero.get_by_role('button',name='Đến Bài tập của em').click()
+            expect(page.get_by_role('heading',name='Bài tập của em',exact=True)).to_be_focused()
+            redo = filters.get_by_role('button', name='Cần sửa 1', exact=True)
+            redo.click()
+            expect(redo).to_have_attribute('aria-pressed', 'true')
+            feed.get_by_role('button', name='Làm lại theo góp ý GV Bẫy lặp từ', exact=True).click()
+            expect(page).to_have_url(re.compile(r'/exam/DESIGN-2'))
+            page.go_back()
+            expect(redo).to_have_attribute('aria-pressed', 'true')
+            expect(feed.get_by_role('heading', name='Bẫy lặp từ', exact=True)).to_be_visible()
+            completed = filters.get_by_role('button', name='Đã xong 1', exact=True)
+            completed.click()
+            expect(feed.get_by_role('heading', name='Đọc trước và diễn đạt lại', exact=True)).to_be_visible()
+            if width < 768:
+                assert feed.bounding_box()['y'] < shelf.bounding_box()['y']
+
+            shelf.get_by_role('button',name='Mở tủ sách',exact=True).click()
+            expect(page).to_have_url(re.compile(r'tab=reading'))
+            assert not errors, errors
+            print(f'PASS Today {width}px: task counts, duration + deadline, named actions, filter on return, teacher covers and bookshelf')
+            ctx.close()
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('build', type=Path)
+    parser.add_argument('--screenshots',type=Path)
+    args = parser.parse_args()
+    if args.screenshots: args.screenshots.mkdir(parents=True,exist_ok=True)
+    run(args.build,args.screenshots)
+

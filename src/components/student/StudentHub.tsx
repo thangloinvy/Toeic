@@ -1,6 +1,7 @@
 import { GitCompareArrows } from 'lucide-react';
 import { fetchDueParaphraseCount } from '../../services/paraphraseService';
-import { SunCoachMascot } from '../mascots/SunCoachMascot';
+import studyCardsArt from './art/cards.webp';
+import readingNotebookArt from './art/reading.webp';
 import { FluencyMascot } from '../reading/FluencyMascot';
 import {
   EXAM_DRAFT_TTL_MS,
@@ -243,6 +244,15 @@ export type StudentHubTabId =
 type PrimaryNavTab = 'assignments' | 'vocab' | 'skills' | 'insights';
 type AssignmentFilter = 'todo' | 'redo' | 'completed';
 
+function getTodayAssignmentFilter(studentId: string | undefined): AssignmentFilter {
+  try {
+    const value = studentId && sessionStorage.getItem(`fluencycoach:today-filter:${studentId}`);
+    if (value === 'redo' || value === 'completed') return value;
+  } catch { /* Keep the default when session storage is unavailable. */ }
+  return 'todo';
+}
+
+
 const COCKPIT_KIND_META: Record<
   UnifiedStudentTaskKind,
   {
@@ -447,8 +457,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [activeTab, setActiveTab] = useState<StudentHubTabId>(
     () => initialDeepLink.tab ?? (bookId ? 'reading' : 'assignments')
   );
-  const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
-  const [showAllTasks, setShowAllTasks] = useState(false);
+  const filterStudentId = hubData?.student.id;
+  const [assignmentFilterChoice, setAssignmentFilterChoice] =
+    useState<{ studentId: string; filter: AssignmentFilter }>();
+  const assignFilter = assignmentFilterChoice && assignmentFilterChoice.studentId === filterStudentId
+    ? assignmentFilterChoice.filter : getTodayAssignmentFilter(filterStudentId);
+  function setAssignFilter(filter: AssignmentFilter) {
+    if (!filterStudentId) return;
+    setAssignmentFilterChoice({ studentId: filterStudentId, filter });
+    try { sessionStorage.setItem(`fluencycoach:today-filter:${filterStudentId}`, filter); }
+    catch { /* The current view still works when storage is disabled. */ }
+  }
   const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
   const [writingInitialSection, setWritingInitialSection] = useState<
     'essays' | 'clinic' | undefined
@@ -1458,31 +1477,23 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const todoTasksCount = unifiedSummary.todoCount;
 
-  const filteredUnifiedTasks = useMemo(() => {
-    return unifiedSummary.tasks.filter((t) => {
-      if (
-        t.kind !== 'video_worksheet' &&
-        t.kind !== 'reading' &&
-        t.kind !== 'worksheet' &&
-        trackFilter !== 'all' &&
-        t.track !== trackFilter
-      ) {
-        return false;
-      }
-      if (assignFilter === 'todo') {
-        return t.status === 'not_started' || t.status === 'needs_redo';
-      }
-      if (assignFilter === 'redo') {
-        return t.status === 'needs_redo';
-      }
-      return t.status === 'completed' || t.status === 'submitted_pending';
-    });
-  }, [unifiedSummary.tasks, assignFilter, trackFilter]);
-
   const readingShelf = useMemo(
     () => selectStudentReadingShelf(scopedReadingBooks, feedbackNotifications),
     [scopedReadingBooks, feedbackNotifications]
   );
+  const todayTaskGroups = useMemo(() => {
+    const groups: Record<AssignmentFilter, UnifiedStudentTask[]> = { todo: [], redo: [], completed: [] };
+    for (const task of unifiedSummary.tasks) {
+      // Books live in the bookshelf. Reading worksheets still belong in the assignment list.
+      if (task.kind === 'reading' && task.targetId && readingShelf.shelfBookIds.has(task.targetId)) continue;
+      if (trackFilter !== 'all' && task.track !== trackFilter &&
+          task.kind !== 'video_worksheet' && task.kind !== 'reading' && task.kind !== 'worksheet') continue;
+      if (task.status === 'not_started') groups.todo.push(task);
+      else if (task.status === 'needs_redo') groups.redo.push(task);
+      else if (task.status === 'completed' || task.status === 'submitted_pending') groups.completed.push(task);
+    }
+    return groups;
+  }, [unifiedSummary.tasks, trackFilter, readingShelf.shelfBookIds]);
   const hasAssignedReadingBooks = readingShelf.allBooks.length > 0;
 
   const handleOpenReadingBookshelf = useCallback(() => {
@@ -2230,26 +2241,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [writingPendingCount, speakingPendingCount, readingShelf.activeCount]
   );
 
-  const cardFilterTabs: readonly LucianElasticTabItem<AssignmentFilter>[] = useMemo(
-    () => [
-      {
-        id: 'todo',
-        label: 'Cần làm',
-        badge: unifiedSummary.todoCount,
-      },
-      {
-        id: 'redo',
-        label: 'Cần sửa lại',
-        badge: unifiedSummary.redoCount,
-      },
-      {
-        id: 'completed',
-        label: 'Đã xong',
-        badge: unifiedSummary.completedCount,
-      },
-    ],
-    [unifiedSummary.todoCount, unifiedSummary.redoCount, unifiedSummary.completedCount]
-  );
+  const cardFilterTabs = [
+    { id: 'todo', label: 'Cần làm' },
+    { id: 'redo', label: 'Cần sửa' },
+    { id: 'completed', label: 'Đã xong' },
+  ] as const;
 
   const trackFilterTabs: readonly LucianElasticTabItem<AssignmentTrack | 'all'>[] = useMemo(
     () => [
@@ -2339,12 +2335,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const recommendation = recommendTask(
     unifiedSummary.tasks, budget, canResumeExam, topWeakness?.part ?? ownErrorItems[0]?.part,
   );
-  const nextTasks = unifiedSummary.tasks
-    .filter(task => task.id !== recommendation.task?.id &&
-      !(task.kind === 'reading' && task.targetId && readingShelf.shelfBookIds.has(task.targetId)) &&
-      (task.status === 'not_started' || task.status === 'needs_redo'))
-    .slice(0, 3);
-  const visibleTasks = showAllTasks ? filteredUnifiedTasks : nextTasks;
+  const visibleTasks = todayTaskGroups[assignFilter];
   const practiceReady = extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile);
   const handleQuickPractice = () => {
     const batch = ownErrorItems.slice(0, 5);
@@ -2379,7 +2370,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       label: 'Bài còn lại',
       subtitle: `${todoTasksCount} nhiệm vụ đang chờ`,
       icon: BookOpenCheck,
-      onClick: () => { setShowAllTasks(true); setActiveTab('assignments'); },
+      onClick: () => setActiveTab('assignments'),
     },
     {
       id: 'logout',
@@ -2467,7 +2458,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       />
 
       {/* Desktop Student Topbar (>= md) */}
-      <header className="student-topbar hidden md:block sticky top-0 z-30" data-testid="student-desktop-topbar">
+      <header className={`student-topbar hidden md:block sticky top-0 z-30${activeTab === 'assignments' && !isFocusedRoom ? ' student-topbar--today' : ''}`} data-testid="student-desktop-topbar">
         <div
           aria-hidden="true"
           className="atelier-shellbar atelier-brandbar pointer-events-none absolute inset-0"
@@ -2476,7 +2467,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           className={`student-topbar-inner relative z-10 mx-auto px-4 sm:px-6 ${
             activeTab === 'reading' || activeSelfPractice || activeErrorRedo || activeListeningRedo
               ? 'max-w-[1440px]'
-              : 'max-w-[1184px]'
+              : activeTab === 'assignments' ? 'max-w-[1360px]' : 'max-w-[1184px]'
           }`}
         >
           {/* Left: Compact Studio Brand (No duplicate student avatar or redundant badges) */}
@@ -2552,7 +2543,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             ? 'max-w-[1440px] px-4 sm:px-6 pt-6'
             : activeErrorRedo || activeSelfPractice || activeListeningRedo
               ? 'max-w-[1400px] px-4 sm:px-6 pt-7'
-              : 'max-w-[1184px] px-4 sm:px-6 pt-6'
+              : activeTab === 'assignments' ? 'max-w-[1360px] px-4 sm:px-6 pt-4 md:pt-5'
+                : 'max-w-[1184px] px-4 sm:px-6 pt-6'
         }`}
       >
 
@@ -3081,19 +3073,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <StudentErrorBoundary key="assignments" scope="Danh sách bài tập" compact>
             <div className="student-today">
               <div className="today-start">
-                <header className="today-intro">
-                  <div className="today-intro-heading">
-                    <SunCoachMascot pose="greet" className="today-intro-mascot" />
-                    <div className="today-intro-copy">
-                      <div className="today-intro-meta">
-                        <span>Không gian tự học</span>
-                        <span>{formatVietnameseWeekdayDate(new Date())}</span>
-                        <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
-                      </div>
-                      <h1>Hôm nay học gì?</h1>
-                      <p className="fluency-mascot-hint">Em có thể bắt đầu từ mục Việc tiếp theo bên dưới.</p>
-                    </div>
-                  </div>
                   {videoWorksheetError === hubData.student.id && (
                     <button className="today-text-action" type="button" onClick={handleRefreshHub}>
                       Chưa tải được bài video · Thử lại
@@ -3104,10 +3083,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       Một số bài chưa tải được · Thử lại
                     </button>
                   )}
-                </header>
 
                 {/* One next action: resume an exam, open an assignment, or practice. */}
                 <DailyGuidedSessionHeroCard
+                  studentFirstName={hubData.student.name.trim().split(/\s+/).at(-1) ?? ''}
+                  dateLabel={formatVietnameseWeekdayDate(new Date())}
+                  onShowAssignments={() => {
+                    const feed = document.getElementById('student-today-feed-title');
+                    feed?.focus({ preventScroll: true });
+                    feed?.scrollIntoView({ block: 'start' });
+                  }}
                   plan={dailySessionPlan}
                   recommendation={recommendation}
                   fallbackPractice={fallbackPractice}
@@ -3130,42 +3115,34 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 />
               </div>
 
-              <StudentReadingShelfCard
-                shelf={readingShelf}
-                onOpenBook={handleOpenReadingBook}
-                onOpenBookshelf={handleOpenReadingBookshelf}
-              />
-
               <div className="today-workbench">
                 <section className="today-feed" aria-labelledby="student-today-feed-title">
                   <div className="today-feed-heading">
-                    <h2 id="student-today-feed-title">{showAllTasks ? 'Bài tập của em' : 'Các bài khác'}</h2>
-                    <button type="button" data-testid="show-all-today-tasks"
-                      aria-expanded={showAllTasks} aria-controls="student-today-task-list"
-                      onClick={() => setShowAllTasks(open => !open)}
-                      className="today-text-action">
-                      {showAllTasks ? 'Thu gọn danh sách' : 'Xem tất cả bài tập'}
-                    </button>
+                    <h2 id="student-today-feed-title" tabIndex={-1}>Bài tập của em</h2>
                   </div>
+                  <div className="today-feed-filters" role="group" aria-label="Lọc bài tập theo trạng thái">
+                    {cardFilterTabs.map(({ id, label }) => (
+                      <button type="button" key={id} aria-pressed={assignFilter === id}
+                        aria-controls="student-today-task-list" className="today-feed-filter"
+                        onClick={() => setAssignFilter(id)}>
+                        {label} <span className="today-filter-count">{todayTaskGroups[id].length}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {activeTracks.length > 1 && (
+                    <div className="today-track-filters">
+                      <LucianElasticTabs size="sm" items={trackFilterTabs} value={trackFilter} onChange={setTrackFilter} />
+                    </div>
+                  )}
                   <div id="student-today-task-list">
-                    {showAllTasks && (
-                      <div className="today-feed-filters">
-                        <LucianElasticTabs items={cardFilterTabs} value={assignFilter} onChange={setAssignFilter} />
-                        {activeTracks.length > 1 && (
-                          <LucianElasticTabs size="sm" items={trackFilterTabs} value={trackFilter} onChange={setTrackFilter} />
-                        )}
-                      </div>
-                    )}
-
                     {visibleTasks.length === 0 ? (
                       <p className="today-feed-empty flex items-center gap-3" role="status">
                         {extrasState === 'ready' && <FluencyMascot variant="relaxed" />}
                         {extrasState === 'loading' ? 'Đang cập nhật danh sách bài tập…'
                           : extrasState === 'partial' ? 'Danh sách bài tập chưa tải đầy đủ.'
-                            : showAllTasks && assignFilter === 'completed' ? 'Chưa có bài đã nộp hoặc hoàn thành.'
-                              : !showAllTasks && recommendation.task ? 'Không có bài cần làm nào khác.'
-                                : showAllTasks && assignFilter === 'redo' ? 'Không có bài cần sửa trong danh sách này.'
-                                  : 'Không có bài cần làm trong danh sách này.'}
+                            : assignFilter === 'completed' ? 'Chưa có bài đã nộp hoặc hoàn thành.'
+                              : assignFilter === 'redo' ? 'Không có bài cần sửa trong danh sách này.'
+                                : 'Không có bài cần làm trong danh sách này.'}
                       </p>
                     ) : (
                       <ul className="today-ledger">
@@ -3183,6 +3160,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           const status = hasDraft ? 'Đang làm dở'
                             : task.status !== 'not_started' ? PROGRESS_STATUS_META[task.status].shortLabel : null;
                           const action = hasDraft ? 'Tiếp tục làm bài' : task.actionLabel;
+                          const spokenAction = action === 'Làm bài ngay' ? 'Làm bài' : action;
+                          const minutes = task.estimatedMinutes ?? task.timeLimitMinutes;
+                          const hasSubtitleDuration = /\b\d+\s*phút\b/.test(task.subtitle);
                           const readingPct = reading
                             ? reading.total > 0
                               ? Math.min(100, Math.round((reading.completed / reading.total) * 100))
@@ -3203,6 +3183,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                   completedBadge={task.status === 'completed'}
                                   onClick={() => handleOpenUnifiedTask(task)}
                                 />
+                              ) : task.track === 'toeic' && /part[ -]*[67]\b/i.test(`${task.title} ${task.subtitle} ${task.rawCode ?? ''}`) ? (
+                                <img src={readingNotebookArt} width={250} height={272} loading="lazy"
+                                  className="today-task-art" alt="" />
                               ) : (
                                 <span className="today-kind-icon" aria-hidden="true">
                                   <KindIcon className="size-4" />
@@ -3244,7 +3227,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 >
                                   {task.title}
                                 </h3>
-                                <p>{task.subtitle}</p>
+                                <p>{task.subtitle}{!hasSubtitleDuration &&
+                                  (minutes && minutes > 0 ? ` · Khoảng ${minutes} phút` : ' · Chưa có thời lượng')}</p>
                                 {reading ? (
                                   <div className="space-y-1 pt-0.5">
                                     <p className="today-task-result">
@@ -3264,7 +3248,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 {task.teacherNote && <p className="today-task-note">Thầy/cô: {task.teacherNote}</p>}
                               </div>
                               <button type="button" className="today-row-action" onClick={() => handleOpenUnifiedTask(task)}
-                                aria-describedby={`today-task-title-${task.id}`}>
+                                aria-label={`${spokenAction} ${task.title}`}>
                                 <span>{action}</span><ArrowRight className="size-4 shrink-0" aria-hidden="true" />
                               </button>
                             </li>
@@ -3292,6 +3276,27 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </details>
                 </section>
 
+                <aside className="today-study-shelf" aria-labelledby="today-study-heading">
+                  <h2 id="today-study-heading">Ôn thêm</h2>
+                  <div className="today-vocab-reminder">
+                    <img src={studyCardsArt} width={360} height={257} alt="" loading="lazy" />
+                    <div>
+                      <p>{dueVocabCount > 0 ? `${dueVocabCount} từ đến hạn` : 'Từ vựng của em'}</p>
+                      <button className="today-text-action" type="button" onClick={() => setActiveTab('srs')}>
+                        Ôn từ vựng <ArrowRight className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                  <StudentReadingShelfCard
+                    shelf={readingShelf}
+                    onOpenBook={handleOpenReadingBook}
+                    onOpenBookshelf={handleOpenReadingBookshelf}
+                  />
+                </aside>
+              </div>
+
+              <details className="today-secondary-practice today-performance">
+                <summary>Tiến độ và nhận xét của em</summary>
                 {/* Teacher notes and recent performance, not part of the task queue. */}
                 <StudentCockpitSidebar
                   studentId={hubData.student.id}
@@ -3316,7 +3321,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     setDailyGuidedOpen(true);
                   }}
                 />
-              </div>
+              </details>
 
               <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
                 mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}
