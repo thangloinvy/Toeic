@@ -1738,6 +1738,24 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       (q) => q.part <= 4 || Boolean(q.audio_url)
     );
     const limitMinutes = examPayload.assignment.time_limit_minutes;
+    const { assignment } = examPayload;
+    const code = assignment.code.trim();
+    const titleWithoutCode = code
+      ? assignment.title.replaceAll(code, '').replace(/^[\s:–—·-]+|[\s:–—·-]+$/g, '').trim()
+      : assignment.title;
+    const title = titleWithoutCode || (code ? 'Bài tập' : assignment.title);
+    const sources = Array.from(
+      new Set(
+        examPayload.questions
+          .map((question) => question.source_label?.trim().replace(/\s*[-–·]\s*Q\d+$/i, ''))
+          .filter(Boolean)
+      )
+    );
+    const subtitle = [code, sources.length === 1 ? sources[0] : ASSIGNMENT_TYPE_LABELS[assignment.type]]
+      .filter(Boolean).join(' · ');
+    const partSummary = uniqueParts.length
+      ? `Part ${uniqueParts.join(', ')}`
+      : 'Tổng hợp';
     const limitSecondsTotal = limitMinutes * 60;
     const draftAnsweredCount = pendingDraftState
       ? Object.keys(pendingDraftState.answers ?? {}).length
@@ -1747,9 +1765,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       : limitSecondsTotal;
 
     return (
-      <div className="atelier-entry atelier-exam flex flex-col justify-between p-4 sm:p-6">
-        <div className="max-w-xl w-full mx-auto mt-6 sm:mt-12 space-y-5">
-          <div className="flex items-center justify-between gap-2">
+      <div className="atelier-entry bg-[var(--atelier-action-soft)]" data-testid="exam-ready">
+        <div className="bg-[var(--atelier-sheet)]">
+          <div className="mx-auto flex max-w-xl items-center px-5 py-1">
             {onGoToStudentHub ? (
               <button
                 type="button"
@@ -1757,7 +1775,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   stopSpeakerTestAudio();
                   onGoToStudentHub();
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+                className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-indigo-700 hover:text-indigo-900"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Về Cổng Học sinh</span>
@@ -1769,75 +1787,48 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   stopSpeakerTestAudio();
                   setPhase('pin');
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-indigo-700 hover:text-indigo-900"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Quay lại</span>
               </button>
             )}
-
-            <span className="text-xs text-slate-500">
-              Học sinh: <b className="text-slate-800">{examPayload.student.name}</b>
-            </span>
           </div>
+        </div>
 
-          <div className="atelier-panel p-4 sm:p-7 space-y-6">
-            <div className="space-y-2 text-center pb-4 border-b border-slate-100">
-              <div className="inline-flex items-center gap-2">
-                <span className="px-3 py-0.5 text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
-                  {ASSIGNMENT_TYPE_LABELS[examPayload.assignment.type]}
-                </span>
-                <span className="text-xs font-mono text-slate-400">
-                  Mã: {examPayload.assignment.code}
-                </span>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">
-                {examPayload.assignment.title}
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-5 pb-5 pt-6">
+          <p className="text-[11px] font-bold uppercase leading-4 tracking-[0.09em] text-indigo-700">
+            Trước khi làm bài
+          </p>
+          <section
+            aria-labelledby="exam-ready-title"
+            className="flex min-w-0 flex-col gap-4 rounded-[18px] border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)] p-[18px]"
+          >
+            <header className="space-y-[5px]">
+              <h1 id="exam-ready-title" className="break-words font-semibold text-[34px] leading-[42px] text-[var(--atelier-ink)] [font-family:var(--atelier-font-display)]">
+                {title}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500">
-                Kiểm tra thông tin bài tập bên dưới. Đồng hồ chỉ bắt đầu chạy khi em bấm nút{' '}
-                <b>Bắt đầu làm bài</b>.
+              {subtitle ? (
+                <p className="break-words text-xs font-medium leading-[18px] text-[var(--atelier-muted)]">{subtitle}</p>
+              ) : null}
+            </header>
+
+            <div aria-hidden="true" className="h-px bg-[var(--atelier-rule)]" />
+
+            <div className="space-y-[5px]">
+              <p data-testid="exam-ready-summary" className="text-[15px] font-semibold leading-[23px] text-[var(--atelier-ink)]">
+                {partSummary} · {totalQuestions} câu · {limitMinutes} phút
               </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">Tổng số câu hỏi</div>
-                <div className="text-base font-extrabold text-slate-900 mt-0.5">
-                  {totalQuestions} câu
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">Các phần trong đề</div>
-                <div className="text-base font-extrabold text-slate-900 mt-0.5">
-                  {uniqueParts.length > 0
-                    ? uniqueParts.map((p) => `Part ${p}`).join(', ')
-                    : 'Tổng hợp'}
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">Thời gian làm bài</div>
-                <div className="text-base font-extrabold text-blue-700 mt-0.5">
-                  {limitMinutes} phút
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">
-                  {hasListening ? 'Giới hạn nghe lại Audio' : 'Chế độ hiển thị đáp án'}
-                </div>
-                <div className="text-base font-extrabold text-slate-900 mt-0.5">
-                  {hasListening
-                    ? examPayload.assignment.max_audio_replays != null
-                      ? `Tối đa ${examPayload.assignment.max_audio_replays} lần / đoạn`
-                      : 'Không giới hạn lượt nghe'
-                    : examPayload.assignment.show_result_immediately
-                      ? 'Xem điểm ngay sau khi nộp'
-                      : 'Giáo viên chữa trên lớp'}
-                </div>
-              </div>
+              <p className={`text-[13px] font-medium leading-5 ${assignment.show_result_immediately ? 'text-[var(--atelier-success)]' : 'text-[var(--atelier-muted)]'}`}>
+                {assignment.show_result_immediately ? 'Xem điểm ngay sau khi nộp' : 'Giáo viên chữa trên lớp'}
+              </p>
+              {hasListening ? (
+                <p className="text-[13px] leading-5 text-[var(--atelier-muted)]">
+                  {assignment.max_audio_replays != null
+                    ? `Tối đa ${assignment.max_audio_replays} lần nghe lại mỗi đoạn`
+                    : 'Không giới hạn lượt nghe'}
+                </p>
+              ) : null}
             </div>
 
             {examFeedbackNotifs.length > 0 ? (
@@ -1912,6 +1903,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
             ) : null}
 
+            <div id="exam-ready-conditions" className="space-y-1 rounded-[10px] bg-[var(--atelier-action-soft)] p-3">
+              <p className="text-[13px] font-semibold leading-5 text-[var(--atelier-ink)]">Chưa bắt đầu tính giờ</p>
+              <p className="text-xs leading-[18px] text-[var(--atelier-ink)]">
+                Đồng hồ chạy sau khi em bấm nút bên dưới. Hệ thống sẽ ghi nhận khi em chuyển tab trong lúc làm bài.
+              </p>
+            </div>
+
             {pendingDraftState ? (
               <div className="space-y-3">
                 <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs sm:text-sm text-amber-950 flex flex-wrap items-center justify-between gap-2">
@@ -1928,6 +1926,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
                 <button
                   type="button"
+                  aria-describedby="exam-ready-conditions"
                   onClick={() => void handleBeginTakingExam(true)}
                   className="w-full py-3.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
                 >
@@ -1950,19 +1949,15 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             ) : (
               <button
                 type="button"
+                aria-describedby="exam-ready-conditions"
                 onClick={() => void handleBeginTakingExam(false)}
                 data-variant="primary"
-                className="atelier-button w-full py-3 px-5 text-sm sm:text-base inline-flex items-center justify-center gap-2"
+                className="atelier-button min-h-12 w-full px-5 text-sm font-semibold"
               >
-                <PlayCircle className="w-5 h-5" />
-                <span>Bắt đầu làm bài</span>
+                Bắt đầu làm bài
               </button>
             )}
-          </div>
-        </div>
-
-        <div className="text-center text-xs text-slate-400 py-4">
-          Đồng hồ đếm ngược và theo dõi chuyển tab hiện đang khóa — chỉ kích hoạt sau khi bấm Bắt đầu làm bài.
+          </section>
         </div>
       </div>
     );
@@ -3266,6 +3261,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
             </div>
             <div
+              data-testid="exam-countdown"
               data-tone={isOverTime ? 'danger' : remainingSec <= 120 ? 'caution' : 'neutral'}
               className="atelier-badge gap-1 rounded-lg px-2 py-2 text-xs tabular-nums sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:text-sm"
             >

@@ -64,7 +64,24 @@ def check_exam(page, code, width, height, count, *, indexed_only=False):
     if indexed_only:
         block_local_drafts(page)
     page.goto(f"{ORIGIN}/exam/{code}")
+    if code == "B2-01-P5-Walls":
+        ready = page.get_by_test_id("exam-ready")
+        expect(ready.get_by_role("heading", level=1)).not_to_contain_text(code)
+        expect(ready.get_by_test_id("exam-ready-summary")).to_have_text("Part 5 · 7 câu · 4 phút")
+        before = ready.locator("#exam-ready-conditions")
+        expect(before).to_be_in_viewport(ratio=1)
+        button = ready.get_by_role("button", name="Bắt đầu làm bài", exact=True)
+        expect(button).to_be_in_viewport(ratio=1)
+        expect(button).to_have_attribute("aria-describedby", "exam-ready-conditions")
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        expect(ready.get_by_text("Xem điểm ngay sau khi nộp", exact=True)).to_be_visible()
+        # Direct entry must not begin timing before explicit confirmation.
+        page.wait_for_timeout(1250)
+        expect(ready).to_be_visible()
+        expect(page.get_by_test_id("exam-countdown")).to_have_count(0)
     page.get_by_role("button", name="Bắt đầu làm bài", exact=True).click()
+    if code == "B2-01-P5-Walls":
+        expect(page.get_by_test_id("exam-countdown")).to_contain_text(re.compile(r"03:[0-5][0-9]"))
     option = page.locator('[data-testid^="question-options-grid-"] button').first
     error = page.get_by_text("Xem chi tiết mã lỗi kỹ thuật", exact=True).first
     option.or_(error).first.wait_for()
