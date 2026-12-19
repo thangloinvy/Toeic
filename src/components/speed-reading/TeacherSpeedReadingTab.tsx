@@ -123,6 +123,144 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
   const [resultsTask, setResultsTask] = useState<SpeedReadingTaskRecord | null>(null);
   const [zeroRecipientConfirmOpen, setZeroRecipientConfirmOpen] = useState(false);
 
+  // Manual backfill / edit attempt state inside Results modal
+  const [attemptFormOpen, setAttemptFormOpen] = useState(false);
+  const [editingAttemptId, setEditingAttemptId] = useState<string | null>(null);
+  const [attStudentId, setAttStudentId] = useState('');
+  const [attContext, setAttContext] = useState<'homework' | 'self_practice'>('homework');
+  const [attReadingSec, setAttReadingSec] = useState('');
+  const [attWpm, setAttWpm] = useState('');
+  const [attPacerWpm, setAttPacerWpm] = useState('');
+  const [attCompCorrect, setAttCompCorrect] = useState('0');
+  const [attCompTotal, setAttCompTotal] = useState('0');
+  const [attScanCorrect, setAttScanCorrect] = useState('0');
+  const [attScanTotal, setAttScanTotal] = useState('0');
+  const [savingAttempt, setSavingAttempt] = useState(false);
+  const [deleteAttemptTarget, setDeleteAttemptTarget] = useState<SpeedReadingAttemptRecord | null>(null);
+
+  const openNewAttemptForm = (task: SpeedReadingTaskRecord) => {
+    setEditingAttemptId(null);
+    setAttStudentId(realStudents[0]?.id ?? students[0]?.id ?? '');
+    setAttContext('homework');
+    setAttReadingSec('');
+    setAttWpm('');
+    setAttPacerWpm('');
+    setAttCompCorrect('0');
+    setAttCompTotal(String(task.comprehension_questions.length));
+    setAttScanCorrect('0');
+    setAttScanTotal(String(task.scan_items.length));
+    setAttemptFormOpen(true);
+  };
+
+  const openEditAttemptForm = (att: SpeedReadingAttemptRecord, task: SpeedReadingTaskRecord) => {
+    setEditingAttemptId(att.id);
+    setAttStudentId(att.student_id);
+    setAttContext(att.attempt_context === 'self_practice' ? 'self_practice' : 'homework');
+    setAttReadingSec(
+      typeof att.reading_seconds === 'number' && att.reading_seconds > 0
+        ? String(att.reading_seconds)
+        : ''
+    );
+    setAttWpm(
+      typeof att.wpm_score === 'number' && att.wpm_score > 0
+        ? String(att.wpm_score)
+        : ''
+    );
+    setAttPacerWpm(
+      typeof att.pacer_max_wpm === 'number' && att.pacer_max_wpm > 0
+        ? String(att.pacer_max_wpm)
+        : ''
+    );
+    setAttCompCorrect(String(att.comprehension_correct ?? 0));
+    setAttCompTotal(String(att.comprehension_total ?? task.comprehension_questions.length));
+    setAttScanCorrect(String(att.scan_correct ?? 0));
+    setAttScanTotal(String(att.scan_total ?? task.scan_items.length));
+    setAttemptFormOpen(true);
+  };
+
+  const handleSaveManualAttempt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resultsTask || !attStudentId) {
+      onNotify('Vui lòng chọn học sinh.', 'error');
+      return;
+    }
+    const secNum = Number(attReadingSec);
+    const wpmNum = Number(attWpm);
+    const pacerNum = Number(attPacerWpm);
+    const hasSec = Number.isFinite(secNum) && secNum > 0;
+    const hasWpm = Number.isFinite(wpmNum) && wpmNum > 0;
+
+    if (!hasSec && !hasWpm && !(Number.isFinite(pacerNum) && pacerNum > 0)) {
+      onNotify('Vui lòng nhập Thời gian đọc (giây), WPM thực tế hoặc tốc độ Pacer.', 'error');
+      return;
+    }
+
+    const wc = resultsTask.word_count > 0 ? resultsTask.word_count : countEnglishWords(resultsTask.passage_text);
+    const computedWpm = hasWpm
+      ? Math.round(wpmNum)
+      : hasSec && wc > 0
+      ? Math.max(1, Math.round((wc / secNum) * 60))
+      : null;
+    const computedSec = hasSec
+      ? Number(secNum.toFixed(2))
+      : hasWpm && wc > 0
+      ? Number(((wc / wpmNum) * 60).toFixed(2))
+      : null;
+
+    setSavingAttempt(true);
+    try {
+      const saved = await speedReadingService.upsertTeacherAttempt(teacherId, {
+        id: editingAttemptId ?? undefined,
+        task_id: resultsTask.id,
+        student_id: attStudentId,
+        task_title: resultsTask.title,
+        attempt_context: attContext,
+        reading_seconds: computedSec,
+        wpm_score: computedWpm,
+        pacer_max_wpm: Number.isFinite(pacerNum) && pacerNum > 0 ? Math.round(pacerNum) : null,
+        comprehension_correct: Number(attCompCorrect) || 0,
+        comprehension_total: Number(attCompTotal) || 0,
+        scan_correct: Number(attScanCorrect) || 0,
+        scan_total: Number(attScanTotal) || 0,
+      });
+      setAttempts((prev) =>
+        editingAttemptId
+          ? prev.map((a) => (a.id === saved.id ? saved : a))
+          : [saved, ...prev]
+      );
+      setAttemptFormOpen(false);
+      setEditingAttemptId(null);
+      onNotify(
+        editingAttemptId
+          ? 'Đã cập nhật chỉ số Đọc nhanh cho học sinh!'
+          : 'Đã ghi bù kết quả Đọc nhanh cho học sinh!',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể lưu chỉ số Đọc nhanh.',
+        'error'
+      );
+    } finally {
+      setSavingAttempt(false);
+    }
+  };
+
+  const handleConfirmDeleteAttempt = async () => {
+    if (!deleteAttemptTarget) return;
+    try {
+      await speedReadingService.deleteTeacherAttempt(deleteAttemptTarget.id);
+      setAttempts((prev) => prev.filter((a) => a.id !== deleteAttemptTarget.id));
+      setDeleteAttemptTarget(null);
+      onNotify('Đã xóa lượt nộp Đọc nhanh.', 'info');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể xóa lượt nộp.',
+        'error'
+      );
+    }
+  };
+
   // Composer Modal state
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1621,9 +1759,13 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
       {/* WPM Results Modal — Bảng kết quả tốc độ đọc của từng học sinh */}
       <Modal
         open={Boolean(resultsTask)}
-        onClose={() => setResultsTask(null)}
+        onClose={() => {
+          setResultsTask(null);
+          setAttemptFormOpen(false);
+          setEditingAttemptId(null);
+        }}
         title={resultsTask ? `Kết quả tốc độ đọc: ${resultsTask.title}` : 'Kết quả tốc độ đọc'}
-        subtitle="Ghi nhận WPM thực tế (hoặc tốc độ Pacer), thời gian đọc, % hiểu bài và Skim/Scan"
+        subtitle="Xem, chỉnh sửa hoặc nhập bù WPM thực tế, thời gian đọc, % hiểu bài và Skim/Scan"
       >
         {resultsTask ? (() => {
           const taskAttempts = attemptsByTaskId.get(resultsTask.id) ?? [];
@@ -1640,6 +1782,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   taskAttempts.length
               )
             : null;
+          const wc = resultsTask.word_count > 0 ? resultsTask.word_count : countEnglishWords(resultsTask.passage_text);
 
           return (
             <div className="space-y-4">
@@ -1670,13 +1813,195 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 </div>
               </div>
 
+              {/* Nút mở form nhập bù hoặc Form sửa/nhập bù chỉ số */}
+              {attemptFormOpen ? (
+                <form
+                  onSubmit={handleSaveManualAttempt}
+                  className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-3 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-indigo-950">
+                      {editingAttemptId ? 'Chỉnh sửa chỉ số lượt nộp' : 'Nhập bù kết quả cho học sinh'}
+                    </span>
+                    <span className="text-[11px] text-indigo-700 tabular-nums">
+                      Độ dài bài: <b>{wc}</b> từ
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Học sinh</span>
+                      <select
+                        value={attStudentId}
+                        disabled={Boolean(editingAttemptId)}
+                        onChange={(e) => setAttStudentId(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100"
+                      >
+                        <option value="">— Chọn học sinh —</option>
+                        {students.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                            {isTestStudentAccount(s) ? ' (TEST/DEMO)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Loại lượt</span>
+                      <select
+                        value={attContext}
+                        onChange={(e) =>
+                          setAttContext(e.target.value === 'self_practice' ? 'self_practice' : 'homework')
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                      >
+                        <option value="homework">Bài giao</option>
+                        <option value="self_practice">Tự luyện</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Thời gian đọc (giây)</span>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0.5"
+                        value={attReadingSec}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAttReadingSec(val);
+                          const n = Number(val);
+                          if (Number.isFinite(n) && n > 0 && wc > 0) {
+                            setAttWpm(String(Math.max(1, Math.round((wc / n) * 60))));
+                          }
+                        }}
+                        placeholder="VD: 120"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">WPM thực tế</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="1200"
+                        value={attWpm}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAttWpm(val);
+                          const n = Number(val);
+                          if (Number.isFinite(n) && n > 0 && wc > 0) {
+                            setAttReadingSec(String(Number(((wc / n) * 60).toFixed(1))));
+                          }
+                        }}
+                        placeholder="VD: 175"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Pacer cao nhất (WPM)</span>
+                      <input
+                        type="number"
+                        min="40"
+                        max="600"
+                        value={attPacerWpm}
+                        onChange={(e) => setAttPacerWpm(e.target.value)}
+                        placeholder="Tùy chọn"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Quiz đúng</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={attCompCorrect}
+                        onChange={(e) => setAttCompCorrect(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Tổng câu Quiz</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={attCompTotal}
+                        onChange={(e) => setAttCompTotal(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Scan đúng</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={attScanCorrect}
+                        onChange={(e) => setAttScanCorrect(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-semibold text-slate-700">Tổng câu Scan</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={attScanTotal}
+                        onChange={(e) => setAttScanTotal(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                      />
+                    </label>
+                  </div>
+
+                  <p className="text-[11px] text-indigo-800">
+                    Chỉ cần nhập <b>Thời gian đọc</b> hoặc <b>WPM</b> — ô còn lại sẽ tự tính theo {wc} từ.
+                  </p>
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttemptFormOpen(false);
+                        setEditingAttemptId(null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingAttempt}
+                      className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:opacity-50"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{savingAttempt ? 'Đang lưu...' : 'Lưu chỉ số'}</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => openNewAttemptForm(resultsTask)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Nhập bù kết quả cho học sinh</span>
+                  </button>
+                </div>
+              )}
+
               {taskAttempts.length === 0 ? (
                 <div className="p-6 text-center rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 space-y-1.5">
                   <div className="font-bold text-slate-700">Chưa có lượt hoàn thành nào được ghi nhận.</div>
-                  <div>Hãy chắc chắn học sinh đã bấm đến màn <b>Hoàn thành Trạm Đọc nhanh!</b> để máy chủ lưu điểm.</div>
+                  <div>Bạn có thể bấm <b>Nhập bù kết quả cho học sinh</b> phía trên nếu học sinh đã đọc xong mà chưa kịp lưu.</div>
                 </div>
               ) : (
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
                   {taskAttempts.map((att) => {
                     const stu = studentById.get(att.student_id);
                     const isTestOrDemo = stu ? isTestStudentAccount(stu) : false;
@@ -1726,17 +2051,35 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                               : ''}
                           </div>
                         </div>
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums border ${
-                            att.is_suspicious_wpm
-                              ? 'bg-rose-50 text-rose-800 border-rose-200'
-                              : typeof att.wpm_score === 'number' && att.wpm_score > 0
-                              ? 'bg-sky-50 text-sky-900 border-sky-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          }`}
-                        >
-                          {wpmLabel}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums border ${
+                              att.is_suspicious_wpm
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : typeof att.wpm_score === 'number' && att.wpm_score > 0
+                                ? 'bg-sky-50 text-sky-900 border-sky-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {wpmLabel}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openEditAttemptForm(att, resultsTask)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+                            title="Sửa chỉ số lượt này"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteAttemptTarget(att)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            title="Xóa lượt này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -1753,7 +2096,11 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setResultsTask(null)}
+                  onClick={() => {
+                    setResultsTask(null);
+                    setAttemptFormOpen(false);
+                    setEditingAttemptId(null);
+                  }}
                   className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
                 >
                   Đóng
@@ -1763,6 +2110,16 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           );
         })() : null}
       </Modal>
+
+      {/* Confirm Delete Attempt */}
+      <ConfirmModal
+        open={Boolean(deleteAttemptTarget)}
+        title="Xóa lượt nộp Đọc nhanh?"
+        message="Bạn có chắc muốn xóa lượt ghi nhận tốc độ đọc này khỏi hồ sơ học sinh?"
+        confirmLabel="Xóa lượt"
+        onConfirm={handleConfirmDeleteAttempt}
+        onCancel={() => setDeleteAttemptTarget(null)}
+      />
 
       {/* Confirm Delete */}
       <ConfirmModal

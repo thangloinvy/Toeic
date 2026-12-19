@@ -176,6 +176,164 @@ export const speedReadingService = {
     });
   },
 
+  /**
+   * Giáo viên cập nhật hoặc nhập bù chỉ số Đọc nhanh (WPM, thời gian đọc, % hiểu, Skim/Scan)
+   * trực tiếp vào bảng speed_reading_attempts (RLS speed_reading_attempts_teacher_all đã cho phép).
+   */
+  async upsertTeacherAttempt(
+    teacherId: string,
+    input: {
+      id?: string;
+      task_id: string;
+      student_id: string;
+      task_title?: string;
+      attempt_context?: 'homework' | 'self_practice';
+      reading_seconds?: number | null;
+      wpm_score?: number | null;
+      pacer_max_wpm?: number | null;
+      comprehension_correct?: number;
+      comprehension_total?: number;
+      scan_correct?: number;
+      scan_total?: number;
+      scan_avg_seconds?: number;
+      created_at?: string;
+    }
+  ): Promise<SpeedReadingAttemptRecord> {
+    const cleanReadingSec =
+      typeof input.reading_seconds === 'number' &&
+      Number.isFinite(input.reading_seconds) &&
+      input.reading_seconds > 0
+        ? Number(input.reading_seconds.toFixed(2))
+        : null;
+    const cleanWpm =
+      typeof input.wpm_score === 'number' &&
+      Number.isFinite(input.wpm_score) &&
+      input.wpm_score > 0
+        ? Math.max(1, Math.round(input.wpm_score))
+        : null;
+    const cleanPacer =
+      typeof input.pacer_max_wpm === 'number' &&
+      Number.isFinite(input.pacer_max_wpm) &&
+      input.pacer_max_wpm > 0
+        ? Math.max(1, Math.round(input.pacer_max_wpm))
+        : null;
+    const compTotal = Math.max(0, Math.round(input.comprehension_total ?? 0));
+    const compCorrect = Math.max(
+      0,
+      Math.min(compTotal || Number.MAX_SAFE_INTEGER, Math.round(input.comprehension_correct ?? 0))
+    );
+    const compPct =
+      compTotal > 0 ? Number(((compCorrect / compTotal) * 100).toFixed(1)) : 0;
+    const scanTotal = Math.max(0, Math.round(input.scan_total ?? 0));
+    const scanCorrect = Math.max(
+      0,
+      Math.min(scanTotal || Number.MAX_SAFE_INTEGER, Math.round(input.scan_correct ?? 0))
+    );
+    const scanAvg =
+      typeof input.scan_avg_seconds === 'number' &&
+      Number.isFinite(input.scan_avg_seconds) &&
+      input.scan_avg_seconds >= 0
+        ? Number(input.scan_avg_seconds.toFixed(2))
+        : 0;
+    const isSuspicious = cleanWpm !== null && cleanWpm > 600;
+
+    if (!isLiveSupabase()) {
+      return {
+        id: input.id ?? `demo-teacher-sr-${Date.now()}`,
+        task_id: input.task_id,
+        student_id: input.student_id,
+        attempt_context: input.attempt_context ?? 'homework',
+        pacer_max_wpm: cleanPacer,
+        reading_seconds: cleanReadingSec,
+        wpm_score: cleanWpm,
+        is_suspicious_wpm: isSuspicious,
+        comprehension_correct: compCorrect,
+        comprehension_total: compTotal,
+        comprehension_pct: compPct,
+        scan_correct: scanCorrect,
+        scan_total: scanTotal,
+        scan_avg_seconds: scanAvg,
+        tab_switch_count: 0,
+        created_at: input.created_at || new Date().toISOString(),
+        task_title: input.task_title,
+      };
+    }
+
+    const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb, teacherId);
+
+    const payload = {
+      task_id: input.task_id,
+      student_id: input.student_id,
+      attempt_context: input.attempt_context ?? 'homework',
+      pacer_max_wpm: cleanPacer,
+      reading_seconds: cleanReadingSec,
+      wpm_score: cleanWpm,
+      is_suspicious_wpm: isSuspicious,
+      comprehension_correct: compCorrect,
+      comprehension_total: compTotal,
+      comprehension_pct: compPct,
+      scan_correct: scanCorrect,
+      scan_total: scanTotal,
+      scan_avg_seconds: scanAvg,
+      ...(input.created_at ? { created_at: input.created_at } : {}),
+    };
+
+    if (input.id) {
+      const { data, error } = await sb
+        .from('speed_reading_attempts')
+        .update(payload)
+        .eq('id', input.id)
+        .select('*, speed_reading_tasks(title)')
+        .single();
+      if (error || !data) {
+        throw new Error(
+          formatPermissionError(error?.message, 'Không thể cập nhật chỉ số Đọc nhanh.')
+        );
+      }
+      const joined = data as unknown as SpeedReadingAttemptRecord & {
+        speed_reading_tasks?: { title?: string } | null;
+      };
+      return {
+        ...joined,
+        task_title: joined.speed_reading_tasks?.title ?? input.task_title,
+      };
+    }
+
+    const { data, error } = await sb
+      .from('speed_reading_attempts')
+      .insert({ ...payload, tab_switch_count: 0 })
+      .select('*, speed_reading_tasks(title)')
+      .single();
+    if (error || !data) {
+      throw new Error(
+        formatPermissionError(error?.message, 'Không thể ghi bù chỉ số Đọc nhanh.')
+      );
+    }
+    const joined = data as unknown as SpeedReadingAttemptRecord & {
+      speed_reading_tasks?: { title?: string } | null;
+    };
+    return {
+      ...joined,
+      task_title: joined.speed_reading_tasks?.title ?? input.task_title,
+    };
+  },
+
+  async deleteTeacherAttempt(attemptId: string): Promise<void> {
+    if (!isLiveSupabase()) return;
+    const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
+    const { error } = await sb
+      .from('speed_reading_attempts')
+      .delete()
+      .eq('id', attemptId);
+    if (error) {
+      throw new Error(
+        formatPermissionError(error.message, 'Không thể xóa lượt nộp Đọc nhanh.')
+      );
+    }
+  },
+
   async getStudentSpeedReadingHub(
     pinCode: string,
     options?: { studentId?: string | null }
