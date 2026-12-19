@@ -18,12 +18,18 @@ interface SpeedReadingProgressChartProps {
   attempts: SpeedReadingAttemptRecord[];
   title?: string;
   subtitle?: string;
+  headerAction?: React.ReactNode;
+  footer?: React.ReactNode;
+  emptyHint?: string;
 }
 
 export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps> = ({
   attempts,
   title = 'Biểu đồ tiến độ Đọc nhanh (WPM & % Hiểu bài)',
   subtitle = 'Theo dõi đồng thời tốc độ đọc thực tế (WPM) và độ hiểu ý chính (mốc xanh >= 70%)',
+  headerAction,
+  footer,
+  emptyHint,
 }) => {
   const chartData = useMemo(() => {
     return attempts
@@ -95,12 +101,13 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
             <Timer className="w-3.5 h-3.5" />
             Scan TB: {stats.avgScan !== null ? `${stats.avgScan}s/câu` : '—'}
           </span>
+          {headerAction}
         </div>
       </div>
 
       {chartData.length === 0 ? (
-        <div className="h-[220px] flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
-          Chưa có lượt luyện Đọc nhanh nào để vẽ biểu đồ WPM &amp; % Hiểu bài.
+        <div className="h-[180px] flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500 px-4 text-center">
+          {emptyHint || 'Chưa có lượt luyện Đọc nhanh nào để vẽ biểu đồ WPM & % Hiểu bài.'}
         </div>
       ) : (
         <div className="h-[260px] w-full">
@@ -196,6 +203,8 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
           </span>
         </div>
       )}
+
+      {footer}
     </div>
   );
 };
