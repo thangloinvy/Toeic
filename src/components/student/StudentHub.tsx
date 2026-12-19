@@ -16,9 +16,7 @@ import {
   BarChart3,
   BookOpen,
   BookOpenCheck,
-  CheckCircle2,
   FileText,
-  Flame,
   Gamepad2,
   Headphones,
   Layers,
@@ -31,7 +29,6 @@ import {
   Sparkles,
   Stethoscope,
   Target,
-  TrendingUp,
   Trophy,
   Zap,
 } from 'lucide-react';
@@ -117,10 +114,7 @@ import {
   UnifiedStudentTaskKind,
 } from '../../utils/studentUnifiedTasks';
 import {
-  formatErrorMasteryProgress,
   getErrorMasteryThreshold,
-  MASTERY_THRESHOLD_EVENT,
-  type ErrorMasteryThreshold,
 } from '../../utils/errorMasteryConfig';
 import {
   LucianAccountMenu,
@@ -519,18 +513,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     useState<StudentWeaknessProfilePayload | null>(null);
   const [insightsTrackFilter, setInsightsTrackFilter] = useState<'all' | StudentTrackId>('all');
   const [loadingWeakness, setLoadingWeakness] = useState(false);
-  const [masteryThreshold, setMasteryThresholdState] = useState<ErrorMasteryThreshold>(() =>
-    getErrorMasteryThreshold()
-  );
+  const [insightsClock, setInsightsClock] = useState(Date.now);
   useEffect(() => {
-    const sync = () => setMasteryThresholdState(getErrorMasteryThreshold());
-    window.addEventListener(MASTERY_THRESHOLD_EVENT, sync);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener(MASTERY_THRESHOLD_EVENT, sync);
-      window.removeEventListener('storage', sync);
-    };
-  }, []);
+    if (activeTab !== 'insights') return;
+    const tick = () => setInsightsClock(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 15_000);
+    return () => window.clearInterval(timer);
+  }, [activeTab]);
   const [activeSelfPractice, setActiveSelfPractice] = useState<{
     title: string;
     subtitle?: string;
@@ -2727,40 +2717,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           ) : (
             <div className="space-y-5">
-              <StudentWorkspaceNavBar
-                onBackHome={() => handlePrimaryTabChange('assignments')}
-                quickLinks={[
-                  {
-                    id: 'vocab',
-                    label: 'Từ vựng',
-                    icon: Layers,
-                    badge: dueVocabCount > 0 ? dueVocabCount : null,
-                    onClick: () => handlePrimaryTabChange('vocab'),
-                  },
-                  ...(hasAssignedReadingBooks
-                    ? [
-                        {
-                          id: 'reading',
-                          label: 'Đọc mở rộng',
-                          icon: BookOpen,
-                          badge: readingShelf.activeCount > 0 ? readingShelf.activeCount : null,
-                          onClick: () =>
-                            readingShelf.allBooks.length === 1
-                              ? handleOpenReadingBook(readingShelf.allBooks[0].bookId)
-                              : handleOpenReadingBookshelf(),
-                        } satisfies WorkspaceQuickLink,
-                      ]
-                    : []),
-                  {
-                    id: 'skills',
-                    label: 'Luyện kỹ năng',
-                    icon: Sparkles,
-                    badge: skillsBadgeCount > 0 ? skillsBadgeCount : null,
-                    onClick: () => handlePrimaryTabChange('skills'),
-                  },
-                ]}
-              />
-
               {(hubData.student.active_tracks ?? ['toeic']).length > 1 ? (
                 <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-xs">
                   <span className="text-xs font-bold text-[var(--atelier-muted)] px-1">
@@ -2794,7 +2750,118 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </div>
               ) : null}
 
-              {/* Khối 1: Lộ trình Mục tiêu theo hệ học & Bản đồ kỹ năng */}
+              <section aria-labelledby="insights-priority-heading" className="min-w-0 rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 sm:p-6">
+                <h2 id="insights-priority-heading" className="text-xs font-bold uppercase tracking-wide text-[var(--atelier-muted)]">
+                  Ưu tiên cải thiện
+                </h2>
+                {(() => {
+                  const nowMs = insightsClock;
+                  const releaseAllowed = (item: ErrorBankRecord) => {
+                    const assignment = publishedAssignments.find(a => a.id === item.assignment_id);
+                    return assignment?.show_result_immediately !== false;
+                  };
+                  const groups = rankedWeaknesses.map(w => ({
+                    weakness: w,
+                    items: filteredOwnErrorItems.filter(item => w.errorBankIds.includes(item.id)),
+                  })).filter(group => group.items.length > 0);
+                  const readyIndex = groups.findIndex(group =>
+                    group.items.some(item => releaseAllowed(item) && !getSpacingLockState(item, nowMs).locked));
+                  const primaryIndex = Math.max(0, readyIndex);
+                  const ordered = groups.length
+                    ? [groups[primaryIndex], ...groups.filter((_, index) => index !== primaryIndex)] : [];
+                  const latestScored = publishedAssignments
+                    .filter(a => (insightsTrackFilter === 'all' || a.track === insightsTrackFilter) && hasReleasedExamScore(a))
+                    .sort((a, b) => Date.parse(b.latest_submission?.submitted_at ?? '') - Date.parse(a.latest_submission?.submitted_at ?? ''))[0];
+                  const score = latestScored?.latest_submission;
+                  const accuracy = score && score.score_total > 0 ? Math.round(score.score_correct / score.score_total * 100) : null;
+                  const renderGroup = ({ weakness: w, items }: (typeof ordered)[number], primary: boolean) => {
+                    const title = `Part ${w.part} · ${w.tag === 'p56_conj_prep' ? 'Liên từ và giới từ' :
+                      w.prescription.weaknessTitle.replace(/^Part\s+[\d–-]+\s*·\s*/i, '').replace(/Liên từ vs\.? Giới từ/i, 'Liên từ và giới từ')}`;
+                    const waitingForRelease = items.some(item => !releaseAllowed(item));
+                    const timing = items.filter(releaseAllowed).map(item => ({ item, lock: getSpacingLockState(item, nowMs) }));
+                    const readyCount = timing.filter(({ lock }) => !lock.locked).length;
+                    const next = timing.filter(({ lock }) => lock.locked && lock.unlockAtIso)
+                      .sort((a, b) => a.lock.remainingMs - b.lock.remainingMs)[0]?.lock.unlockAtIso;
+                    const nextLabel = next ? formatExamReviewTime(next, new Date(nowMs)) : '';
+                    const releasedExplanations = timing
+                      .filter(({ item, lock }) => lock.locked && item.assignment_id && item.explanation?.trim() &&
+                        hasReleasedExamScore(publishedAssignments.find(a => a.id === item.assignment_id)))
+                      .map(({ item }) => item);
+                    const body = (
+                      <div className="space-y-2 pb-3">
+                        <p className="text-sm text-[var(--atelier-muted)]">{w.prescription.studentQuickTip}</p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          {readyCount > 0 && (
+                            <button type="button" aria-label={`Luyện ${readyCount} câu: ${title}`}
+                              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--atelier-action)] px-4 text-sm font-semibold text-white hover:bg-[var(--atelier-action-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                              onClick={() => {
+                                const ready = items.filter(item => releaseAllowed(item) && !getSpacingLockState(item).locked);
+                                if (ready.length) setActiveSelfPractice({
+                                  title, subtitle: w.prescription.studentQuickTip, items: ready,
+                                });
+                              }}>
+                              <PlayCircle className="size-4" aria-hidden="true" /> Luyện {readyCount} câu
+                            </button>
+                          )}
+                          {nextLabel && <p className="text-sm text-[var(--atelier-muted)]">
+                            {readyCount > 0 ? 'Các câu còn lại mở ôn từ' : 'Mở ôn lúc'} {nextLabel}
+                          </p>}
+                        </div>
+                        {waitingForRelease && <p className="text-sm text-[var(--atelier-muted)]">Có câu đang chờ giáo viên công bố kết quả.</p>}
+                        {releasedExplanations.length > 0 && (
+                          <details className="text-sm">
+                            <summary className="flex min-h-11 w-fit cursor-pointer items-center font-semibold text-[var(--atelier-accent)] underline underline-offset-4">
+                              Xem lại lời giải ({releasedExplanations.length} câu)
+                            </summary>
+                            <ul className="divide-y divide-[var(--atelier-rule)]">
+                              {releasedExplanations.map(item => (
+                                <li key={item.id} className="space-y-1 py-3">
+                                  <p className="font-semibold">{item.question_text}</p>
+                                  <p className="whitespace-pre-line">{item.explanation}</p>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </div>
+                    );
+                    if (primary) return <div key={w.key} className="mt-2 space-y-2" data-testid="insights-primary-practice">
+                      <h3 className="text-xl font-bold text-[var(--atelier-ink)]">{title}</h3>
+                      {accuracy !== null && (
+                        <p className="text-sm text-[var(--atelier-muted)]">
+                          Độ chính xác bài gần nhất: <strong className="tabular-nums">{accuracy}%</strong>
+                          <span> · {score?.score_correct}/{score?.score_total} câu đúng</span>
+                        </p>
+                      )}
+                      {body}
+                    </div>;
+                    return <details key={w.key} className="border-t border-[var(--atelier-rule)]">
+                      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2 text-sm font-semibold text-[var(--atelier-ink)]">
+                        <span>{title}</span>
+                        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--atelier-muted)]">
+                          {readyCount > 0 ? `${readyCount} câu có thể luyện` : waitingForRelease && !nextLabel ? 'Chờ công bố' : 'Chờ mở ôn'}
+                          <span aria-hidden="true">⌄</span>
+                        </span>
+                      </summary>
+                      {body}
+                    </details>;
+                  };
+                  return ordered.length > 0 ? ordered.map((group, index) => renderGroup(group, index === 0)) :
+                    <div className="mt-3 space-y-2">
+                      <p className="text-sm text-[var(--atelier-muted)]">
+                        {partHealthScores.some(part => part.level !== 'no_data')
+                          ? 'Không có dạng bài nào cần luyện thêm lúc này.'
+                          : 'Làm một bài chẩn đoán để biết nên luyện dạng nào trước.'}
+                      </p>
+                      <button type="button" onClick={() => setActiveTab('assignments')}
+                        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--atelier-accent)] underline underline-offset-4">
+                        Xem bài tập được giao <ArrowRight className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>;
+                })()}
+              </section>
+
+              {/* Keep long-term goals after actionable practice. */}
               {(progressResult || !hasToeicTrack) ? (
                 <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Lộ trình mục tiêu..." />}>
                   <MultiTrackRoadmapSection
@@ -2828,261 +2895,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </Suspense>
               ) : null}
 
-              {(() => {
-                const testedParts = partHealthScores.filter((p) => p.level !== 'no_data');
-                const strongParts = testedParts.filter((p) => p.effectiveAccuracy >= 75);
-                const weakParts = testedParts.filter(
-                  (p) => p.effectiveAccuracy < 70 || p.luckyGuessCount >= 2
-                );
-
-                if (
-                  testedParts.length === 0 &&
-                  filteredOwnErrorItems.length === 0
-                ) {
-                  return (
-                    <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-8 text-center space-y-3 shadow-xs">
-                      <div className="w-12 h-12 rounded-2xl bg-[var(--atelier-action-soft)] text-indigo-700 flex items-center justify-center mx-auto">
-                        <Sparkles className="w-6 h-6" />
-                      </div>
-                      <h2 className="text-base font-extrabold text-slate-900">
-                        Chưa có dữ liệu chẩn đoán điểm yếu
-                      </h2>
-                      <p className="text-sm text-[var(--atelier-muted)] max-w-md mx-auto leading-relaxed">
-                        Hãy hoàn thành bài chẩn đoán đầu tiên để hệ thống phân tích điểm yếu và gợi ý lộ trình luyện tập riêng cho em.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('assignments')}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs sm:text-sm font-semibold transition-colors"
-                      >
-                        <span>Xem Bài tập được giao</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  );
-                }
-
-                return (
-                  <>
-                    {hasToeicTrack ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="bg-white border border-[var(--atelier-rule)] border-l-4 border-l-emerald-600 rounded-2xl p-5 space-y-3 shadow-xs">
-                          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                            <TrendingUp className="w-4 h-4 text-emerald-700" />
-                            <span>Điểm mạnh đang giữ phong độ</span>
-                          </div>
-                          {strongParts.length === 0 ? (
-                            <p className="text-xs text-[var(--atelier-muted)]">
-                              Cố gắng lên! Khi em đạt từ 75% trở lên ở một Part, Part đó sẽ sáng xanh ở đây.
-                            </p>
-                          ) : (
-                            <div className="flex flex-wrap gap-2">
-                              {strongParts.map((p) => (
-                                <span
-                                  key={p.part}
-                                  className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 tabular-nums"
-                                >
-                                  Part {p.part} · {p.effectiveAccuracy}% chính xác
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="bg-white border border-[var(--atelier-rule)] border-l-4 border-l-rose-600 rounded-2xl p-5 space-y-3 shadow-xs">
-                          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                            <Flame className="w-4 h-4 text-rose-600" />
-                            <span>Phần cần ưu tiên cải thiện</span>
-                          </div>
-                          {weakParts.length === 0 ? (
-                            <p className="text-xs text-emerald-700 font-semibold">
-                              Tuyệt vời! Hiện không có Part nào dưới ngưỡng 70%.
-                            </p>
-                          ) : (
-                            <div className="flex flex-wrap gap-2">
-                              {weakParts.map((p) => (
-                                <span
-                                  key={p.part}
-                                  className="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-900 tabular-nums"
-                                >
-                                  Part {p.part} · {p.effectiveAccuracy}% ({p.activeErrorCount} câu yếu)
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {/* Khối 2: Các câu & dạng bài em cần luyện thêm */}
-                    <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-4 shadow-xs">
-                      <div>
-                        <h2
-                          className="text-lg font-semibold text-slate-900 flex items-center gap-2"
-                          style={{ fontFamily: 'var(--atelier-font-display)' }}
-                        >
-                          <Flame className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
-                          <span>Các câu &amp; dạng bài em cần luyện thêm</span>
-                        </h2>
-                        <p className="text-xs text-[var(--atelier-muted)] mt-0.5">
-                          {hasToeicTrack
-                            ? `Hệ thống tự gom theo từng Part & dạng bài từ các câu sai hoặc đánh dấu khoanh đại. Làm đúng ${masteryThreshold} lần liên tiếp, câu yếu sẽ tự động được xoá khỏi danh sách này.`
-                            : `Hệ thống tự gom theo từng dạng bài từ các câu sai hoặc đánh dấu khoanh đại. Làm đúng ${masteryThreshold} lần liên tiếp, câu yếu sẽ tự động được xoá khỏi danh sách này.`}
-                        </p>
-                      </div>
-
-                      {rankedWeaknesses.length === 0 ? (
-                        <div className="p-6 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-2">
-                          <CheckCircle2 className="w-7 h-7 text-emerald-600 mx-auto" />
-                          <div className="text-sm font-extrabold text-emerald-950">
-                            Chúc mừng! Em đã chinh phục hết các câu yếu hiện có!
-                          </div>
-                          <p className="text-xs text-emerald-800">
-                            Hãy tiếp tục ôn Flashcard SRS ({dueVocabCount} từ đến hạn) hoặc chơi game từ vựng để tăng tốc độ phản xạ nhé.
-                          </p>
-                          <div className="flex flex-wrap justify-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab('srs')}
-                              className="px-4 py-2 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs font-semibold transition-colors"
-                            >
-                              Ôn Flashcard SRS ({dueVocabCount} từ)
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab('arcade')}
-                              className="px-4 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
-                            >
-                              Chơi Game Từ vựng
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-3.5">
-                          {rankedWeaknesses.map((w, idx) => {
-                            const isVocabWeakness =
-                              w.tag === 'p56_vocab_context' ||
-                              w.tag === 'p56_collocation_phrasal' ||
-                              w.tag === 'p1_key_vocab' ||
-                              w.tag === 'p2_key_vocab_phrasal';
-                            const matchingPendingAsg =
-                              weaknessProfile?.pending_assignments.find((a) =>
-                                a.parts.includes(w.part)
-                              ) ?? null;
-                            const groupErrorItems = filteredOwnErrorItems.filter((it) =>
-                              w.errorBankIds.includes(it.id)
-                            );
-                            const minConsec =
-                              groupErrorItems.length > 0
-                                ? Math.min(
-                                    ...groupErrorItems.map(
-                                      (it) => it.consecutive_correct_count ?? 0
-                                    )
-                                  )
-                                : 0;
-                            const groupProg = formatErrorMasteryProgress(
-                              minConsec,
-                              masteryThreshold
-                            );
-
-                            return (
-                              <div
-                                key={w.key}
-                                className="p-4 sm:p-5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] space-y-3"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {w.isRelapsed ? (
-                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white border border-rose-700 text-xs font-bold">
-                                        Tái phát · Vá ngay (#{idx + 1})
-                                      </span>
-                                    ) : (
-                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-900 border border-rose-200 text-xs font-semibold">
-                                        Ưu tiên #{idx + 1} · Part {w.part}
-                                      </span>
-                                    )}
-                                    <span className="text-sm sm:text-base font-bold text-slate-900">
-                                      Part {w.part} · {w.prescription.weaknessTitle} ({w.activeErrorCount} câu)
-                                    </span>
-                                  </div>
-                                  <span className="px-2.5 py-0.5 rounded-full bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 tabular-nums">
-                                    {groupProg.label}
-                                  </span>
-                                </div>
-
-                                <div className="space-y-1.5 text-xs sm:text-sm bg-white p-3.5 rounded-xl border border-[var(--atelier-rule)]">
-                                  <p className="text-emerald-900">
-                                    <b>Mẹo làm nhanh:</b> {w.prescription.studentQuickTip}
-                                  </p>
-                                  <p className="text-slate-700">
-                                    <b>Dạng bài khuyên làm thêm:</b>{' '}
-                                    {w.prescription.recommendedDrillType}
-                                  </p>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
-                                  {groupErrorItems.length > 0 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setActiveSelfPractice({
-                                          title: w.prescription.weaknessTitle,
-                                          subtitle: w.prescription.studentQuickTip,
-                                          items: groupErrorItems,
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
-                                    >
-                                      <PlayCircle className="w-4 h-4" />
-                                      <span>
-                                        Luyện ngay dạng này → ({groupErrorItems.length} câu)
-                                      </span>
-                                    </button>
-                                  ) : null}
-
-                                  {isVocabWeakness ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => setActiveTab('srs')}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
-                                      >
-                                        <Layers className="w-3.5 h-3.5 text-emerald-700" />
-                                        <span>Ôn Flashcard SRS ({dueVocabCount} từ)</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setActiveTab('arcade')}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
-                                      >
-                                        <Gamepad2 className="w-3.5 h-3.5 text-indigo-600" />
-                                        <span>Chơi Thiên thạch / Ghép thẻ</span>
-                                      </button>
-                                    </>
-                                  ) : null}
-
-                                  {matchingPendingAsg ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => onOpenExam(matchingPendingAsg.code)}
-                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--atelier-inset)] text-slate-800 border border-[var(--atelier-rule)] text-xs font-semibold transition-colors"
-                                    >
-                                      <span>
-                                        Làm bài tập GV đã giao ({matchingPendingAsg.code}) →
-                                      </span>
-                                    </button>
-                                  ) : null}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  </>
-                );
-              })()}
             </div>
           )}
           </StudentErrorBoundary>
