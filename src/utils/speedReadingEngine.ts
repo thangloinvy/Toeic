@@ -3,6 +3,7 @@ import type {
   SpeedReadingComprehensionQuestion,
   SpeedReadingEnabledModes,
   SpeedReadingModeId,
+  SpeedReadingPacerConfig,
   SpeedReadingScanItem,
   SpeedReadingTrack,
 } from '../types';
@@ -685,5 +686,123 @@ export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadi
     comprehension_questions: quizItems,
     scan_items: scanItems,
     warnings,
+  };
+}
+
+/**
+ * Mốc tốc độ đọc gợi ý (WPM) theo trình độ CEFR cho Máy dẫn nhịp mắt (Guided Pacer)
+ * khi chưa biết tốc độ thực tế của học sinh.
+ */
+export const CEFR_PACER_BENCHMARKS: Record<
+  CefrLevel,
+  { initial_wpm: number; target_wpm: number }
+> = {
+  A1: { initial_wpm: 90, target_wpm: 130 },
+  A2: { initial_wpm: 110, target_wpm: 160 },
+  B1: { initial_wpm: 140, target_wpm: 200 },
+  B2: { initial_wpm: 170, target_wpm: 240 },
+  C1: { initial_wpm: 200, target_wpm: 280 },
+  C2: { initial_wpm: 230, target_wpm: 320 },
+};
+
+export interface SuggestedWpmResult {
+  initialWpm: number;
+  targetWpm: number;
+  source: 'student_history' | 'cefr_benchmark';
+  sampleCount: number;
+  speedReadingCount: number;
+  extensiveReadingCount: number;
+}
+
+export function roundWpmToStep(raw: number, min = 80, max = 400): number {
+  if (!Number.isFinite(raw) || raw <= 0) return min;
+  const rounded = Math.round(raw / 10) * 10;
+  return Math.max(min, Math.min(max, rounded));
+}
+
+/**
+ * Gợi ý tốc độ Pacer (Initial & Target WPM) từ lịch sử Đọc nhanh (Speed Lab)
+ * và Đọc mở rộng (reading_wpm). Lọc nhiễu ngoài [40, 500] WPM.
+ * Nếu chưa có dữ liệu hợp lệ thì dùng mốc mặc định theo CEFR.
+ */
+export function computeSuggestedWpmFromSamples(params: {
+  speedReadingWpms?: readonly number[];
+  extensiveReadingWpms?: readonly number[];
+  cefrLevel: CefrLevel;
+}): SuggestedWpmResult {
+  const validSpeed = (params.speedReadingWpms ?? []).filter(
+    (v) => Number.isFinite(v) && v >= 40 && v <= 500
+  );
+  const validReading = (params.extensiveReadingWpms ?? []).filter(
+    (v) => Number.isFinite(v) && v >= 40 && v <= 500
+  );
+  const combined = [...validSpeed, ...validReading];
+  const bench = CEFR_PACER_BENCHMARKS[params.cefrLevel] ?? CEFR_PACER_BENCHMARKS.B1;
+
+  if (combined.length === 0) {
+    return {
+      initialWpm: bench.initial_wpm,
+      targetWpm: bench.target_wpm,
+      source: 'cefr_benchmark',
+      sampleCount: 0,
+      speedReadingCount: 0,
+      extensiveReadingCount: 0,
+    };
+  }
+
+  const avg = combined.reduce((sum, v) => sum + v, 0) / combined.length;
+  const initialWpm = roundWpmToStep(avg, 80, 400);
+  const targetWpm = Math.min(
+    450,
+    Math.max(initialWpm + 40, roundWpmToStep(initialWpm * 1.3, 100, 450))
+  );
+
+  return {
+    initialWpm,
+    targetWpm,
+    source: 'student_history',
+    sampleCount: combined.length,
+    speedReadingCount: validSpeed.length,
+    extensiveReadingCount: validReading.length,
+  };
+}
+
+/**
+ * Xác định tốc độ khởi đầu cho từng học sinh khi mở Chế độ A (Guided Pacer).
+ * Chỉ tự cá nhân hóa khi pacer_mode === 'auto'; bài cũ (undefined) hoặc 'manual' giữ nguyên initial_wpm cố định.
+ */
+export function resolveStudentPacerStartWpm(params: {
+  pacerConfig?: Partial<SpeedReadingPacerConfig> | null;
+  cefrLevel: CefrLevel;
+  speedReadingWpms?: readonly number[];
+  extensiveReadingWpms?: readonly number[];
+}): SuggestedWpmResult {
+  const cfg = params.pacerConfig;
+  const bench = CEFR_PACER_BENCHMARKS[params.cefrLevel] ?? CEFR_PACER_BENCHMARKS.B1;
+
+  if (cfg?.pacer_mode === 'auto') {
+    return computeSuggestedWpmFromSamples({
+      speedReadingWpms: params.speedReadingWpms,
+      extensiveReadingWpms: params.extensiveReadingWpms,
+      cefrLevel: params.cefrLevel,
+    });
+  }
+
+  const manualInitial =
+    typeof cfg?.initial_wpm === 'number' && cfg.initial_wpm > 0
+      ? roundWpmToStep(cfg.initial_wpm, 80, 400)
+      : bench.initial_wpm;
+  const manualTarget =
+    typeof cfg?.target_wpm === 'number' && cfg.target_wpm > 0
+      ? roundWpmToStep(cfg.target_wpm, 100, 450)
+      : bench.target_wpm;
+
+  return {
+    initialWpm: manualInitial,
+    targetWpm: Math.max(manualInitial, manualTarget),
+    source: 'cefr_benchmark',
+    sampleCount: 0,
+    speedReadingCount: 0,
+    extensiveReadingCount: 0,
   };
 }

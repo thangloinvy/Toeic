@@ -22,10 +22,14 @@ export interface SpeedReadingEnabledModes {
   sequence_order: SpeedReadingModeId[];
 }
 
+export type SpeedReadingPacerMode = 'auto' | 'manual';
+
 export interface SpeedReadingPacerConfig {
   initial_wpm: number;
   target_wpm: number;
   unit_mode: SpeedReadingUnitMode;
+  /** 'auto' = Tự động lấy WPM gần nhất của từng HS (gợi ý theo CEFR nếu chưa có); 'manual' = Cố định */
+  pacer_mode?: SpeedReadingPacerMode;
 }
 
 export interface SpeedReadingComprehensionQuestion {
@@ -198,7 +202,8 @@ export const DEFAULT_ENABLED_MODES: SpeedReadingEnabledModes = {
 };
 
 export const DEFAULT_PACER_CONFIG: SpeedReadingPacerConfig = {
-  initial_wpm: 150,
-  target_wpm: 220,
+  initial_wpm: 140,
+  target_wpm: 200,
   unit_mode: 'chunk',
+  pacer_mode: 'auto',
 };

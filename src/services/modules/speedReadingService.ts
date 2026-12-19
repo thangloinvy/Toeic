@@ -259,4 +259,80 @@ export const speedReadingService = {
 
     return data as unknown as SpeedReadingAttemptRecord;
   },
+
+  /**
+   * Lấy các mẫu tốc độ đọc (reading_wpm) gần nhất từ Đọc mở rộng cho Giáo viên
+   * để gợi ý tốc độ khởi đầu Pacer khi soạn bài Đọc nhanh.
+   */
+  async fetchTeacherReadingWpmSamples(
+    teacherId: string
+  ): Promise<Array<{ student_id: string; reading_wpm: number }>> {
+    if (!isLiveSupabase()) {
+      return [];
+    }
+    const sb = getSupabaseClient()!;
+    try {
+      await resolveAuthenticatedTeacherId(sb, teacherId);
+      const { data, error } = await sb
+        .from('reading_submissions')
+        .select('student_id, reading_wpm')
+        .gt('reading_wpm', 0)
+        .order('updated_at', { ascending: false })
+        .limit(200);
+      if (error || !data) return [];
+      return (data as Array<{ student_id?: string; reading_wpm?: number }>)
+        .filter(
+          (row) =>
+            Boolean(row.student_id) &&
+            typeof row.reading_wpm === 'number' &&
+            row.reading_wpm >= 40 &&
+            row.reading_wpm <= 500
+        )
+        .map((row) => ({
+          student_id: row.student_id as string,
+          reading_wpm: row.reading_wpm as number,
+        }));
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * Lấy lịch sử WPM của chính học sinh (gộp Speed Lab + Đọc mở rộng) qua RPC 071.
+   * An toàn nếu migration 071 chưa chạy (trả mảng rỗng để fallback CEFR).
+   */
+  async getStudentReadingWpmBaseline(
+    pinCode: string,
+    studentId?: string | null
+  ): Promise<{ speedReadingWpms: number[]; extensiveReadingWpms: number[] }> {
+    if (!isLiveSupabase()) {
+      return { speedReadingWpms: [], extensiveReadingWpms: [] };
+    }
+    try {
+      const sb = getSupabaseClient()!;
+      const savedSession = getSavedStudentSessionSync();
+      const effectivePin = pinCode.trim() || savedSession?.pin || '';
+      const { data, error } = await sb.rpc('get_student_reading_wpm_baseline', {
+        p_pin_code: effectivePin || undefined,
+        p_student_id: studentId ?? savedSession?.studentId ?? undefined,
+      });
+      if (error || !data || typeof data !== 'object') {
+        return { speedReadingWpms: [], extensiveReadingWpms: [] };
+      }
+      const raw = data as {
+        speed_reading_wpms?: unknown;
+        extensive_reading_wpms?: unknown;
+      };
+      const toNums = (arr: unknown): number[] =>
+        Array.isArray(arr)
+          ? arr.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n >= 40 && n <= 500)
+          : [];
+      return {
+        speedReadingWpms: toNums(raw.speed_reading_wpms),
+        extensiveReadingWpms: toNums(raw.extensive_reading_wpms),
+      };
+    } catch {
+      return { speedReadingWpms: [], extensiveReadingWpms: [] };
+    }
+  },
 };

@@ -1189,6 +1189,9 @@ isOneToOne: false
 "get_student_speaking_task_detail":
 { Args: { "p_pin_code": string,"p_task_id": string }; Returns: Json
                            },
+"get_student_reading_wpm_baseline":
+{ Args: { "p_pin_code"?: string,"p_student_id"?: string }; Returns: Json
+                           },
 "get_student_speed_reading_hub":
 { Args: { "p_pin_code"?: string,"p_student_id"?: string }; Returns: Json
                            },

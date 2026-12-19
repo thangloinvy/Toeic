@@ -29,6 +29,7 @@ import {
   computeChunkDurationMs,
   evaluateReadingFluency,
   getActiveSequence,
+  resolveStudentPacerStartWpm,
   segmentIntoLines,
   segmentIntoSemanticChunks,
   splitIntoSentences,
@@ -82,12 +83,22 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   const [unitMode, setUnitMode] = useState<SpeedReadingUnitMode>(
     task.pacer_config?.unit_mode ?? 'chunk'
   );
-  const [pacerWpm, setPacerWpm] = useState<number>(
-    task.pacer_config?.initial_wpm ?? 150
+  const initialPacerEstimate = useMemo(
+    () =>
+      resolveStudentPacerStartWpm({
+        pacerConfig: task.pacer_config,
+        cefrLevel: task.cefr_level,
+      }),
+    [task.cefr_level, task.pacer_config]
   );
-  const [pacerMaxWpm, setPacerMaxWpm] = useState<number>(
-    task.pacer_config?.initial_wpm ?? 150
+  const [pacerWpm, setPacerWpm] = useState<number>(initialPacerEstimate.initialWpm);
+  const [pacerMaxWpm, setPacerMaxWpm] = useState<number>(initialPacerEstimate.initialWpm);
+  const [autoWpmNote, setAutoWpmNote] = useState<string | null>(
+    task.pacer_config?.pacer_mode === 'auto'
+      ? `Tự động: ${initialPacerEstimate.initialWpm} WPM (mốc CEFR ${task.cefr_level})`
+      : null
   );
+  const pacerManuallyAdjustedRef = useRef(false);
   const [pacerPlaying, setPacerPlaying] = useState(false);
   const [pacerIndex, setPacerIndex] = useState(0);
   const [pacerRoundsDone, setPacerRoundsDone] = useState(0);
@@ -154,6 +165,36 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
     () => splitIntoSentences(task.passage_text),
     [task.passage_text]
   );
+
+  // Personalize starting WPM for auto-mode Guided Pacer from student's own Speed Lab + Extensive Reading WPM history
+  useEffect(() => {
+    if (task.pacer_config?.pacer_mode !== 'auto' || !sequence.includes('guided_pacer')) {
+      return;
+    }
+    let active = true;
+    void speedReadingService
+      .getStudentReadingWpmBaseline(pinCode, studentId)
+      .then((baseline) => {
+        if (!active || pacerManuallyAdjustedRef.current) return;
+        const resolved = resolveStudentPacerStartWpm({
+          pacerConfig: task.pacer_config,
+          cefrLevel: task.cefr_level,
+          speedReadingWpms: baseline.speedReadingWpms,
+          extensiveReadingWpms: baseline.extensiveReadingWpms,
+        });
+        setPacerWpm(resolved.initialWpm);
+        setPacerMaxWpm(resolved.initialWpm);
+        setAutoWpmNote(
+          resolved.source === 'student_history'
+            ? `Tự động: ${resolved.initialWpm} WPM (trung bình ${resolved.sampleCount} bài đọc gần nhất của em)`
+            : `Tự động: ${resolved.initialWpm} WPM (mốc CEFR ${task.cefr_level} — tự cập nhật sau lần đọc đầu)`
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pinCode, sequence, studentId, task.cefr_level, task.id, task.pacer_config]);
 
   // Advance Pacer timer
   useEffect(() => {
@@ -235,7 +276,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   }, [currentMode, scanPhase, scanRemainingSec, scanItemIdx, task.scan_items]);
 
   const updatePacerSpeed = (next: number) => {
-    const clamped = Math.max(100, Math.min(400, next));
+    pacerManuallyAdjustedRef.current = true;
+    const clamped = Math.max(80, Math.min(400, next));
     setPacerWpm(clamped);
     setPacerMaxWpm((prev) => Math.max(prev, clamped));
   };
@@ -696,6 +738,11 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
         ) : currentMode === 'guided_pacer' ? (
           <div className="space-y-5">
             {/* Pacer Toolbar */}
+            {autoWpmNote ? (
+              <div className="px-3.5 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-900 font-medium">
+                {autoWpmNote} · Em có thể tăng/giảm tự do bất cứ lúc nào.
+              </div>
+            ) : null}
             <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button

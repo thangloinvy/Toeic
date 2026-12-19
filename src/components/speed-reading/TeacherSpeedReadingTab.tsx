@@ -30,6 +30,7 @@ import {
   SpeedReadingEnabledModes,
   SpeedReadingModeId,
   SpeedReadingPacerConfig,
+  SpeedReadingPacerMode,
   SpeedReadingScanItem,
   SpeedReadingTaskRecord,
   SpeedReadingTaskStatus,
@@ -41,6 +42,8 @@ import {
 } from '../../types';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import {
+  CEFR_PACER_BENCHMARKS,
+  computeSuggestedWpmFromSamples,
   countEnglishWords,
   getActiveSequence,
   parseSpeedReadingQuickImport,
@@ -138,6 +141,64 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
   const [quickImportRaw, setQuickImportRaw] = useState('');
   const [activeScanPickerIdx, setActiveScanPickerIdx] = useState<number>(0);
 
+  // Student WPM history cache (Speed Lab + Extensive Reading) for smart Pacer suggestions
+  const [wpmHistory, setWpmHistory] = useState<{
+    loaded: boolean;
+    speedRows: Array<{ student_id: string; wpm_score: number }>;
+    readingRows: Array<{ student_id: string; reading_wpm: number }>;
+  }>({ loaded: false, speedRows: [], readingRows: [] });
+
+  useEffect(() => {
+    if (!composerOpen || wpmHistory.loaded) return;
+    let active = true;
+    void Promise.all([
+      speedReadingService.fetchTeacherAttempts().catch(() => []),
+      speedReadingService.fetchTeacherReadingWpmSamples(teacherId).catch(() => []),
+    ]).then(([attempts, readingRows]) => {
+      if (!active) return;
+      const speedRows = attempts
+        .filter(
+          (a) =>
+            Boolean(a.student_id) &&
+            typeof a.wpm_score === 'number' &&
+            a.wpm_score >= 40 &&
+            a.wpm_score <= 500
+        )
+        .map((a) => ({ student_id: a.student_id, wpm_score: a.wpm_score as number }));
+      setWpmHistory({ loaded: true, speedRows, readingRows });
+    });
+    return () => {
+      active = false;
+    };
+  }, [composerOpen, teacherId, wpmHistory.loaded]);
+
+  const recipientStudentIds = useMemo(() => {
+    const ids = new Set<string>(assignedStudentIds);
+    for (const cid of targetClassIds) {
+      for (const m of classMembers) {
+        if (m.class_id === cid) ids.add(m.student_id);
+      }
+    }
+    return ids;
+  }, [assignedStudentIds, classMembers, targetClassIds]);
+
+  const suggestedPacerWpm = useMemo(() => {
+    const matchStudent = (sid: string) =>
+      recipientStudentIds.size === 0 ? false : recipientStudentIds.has(sid);
+    return computeSuggestedWpmFromSamples({
+      speedReadingWpms: wpmHistory.speedRows
+        .filter((r) => matchStudent(r.student_id))
+        .map((r) => r.wpm_score),
+      extensiveReadingWpms: wpmHistory.readingRows
+        .filter((r) => matchStudent(r.student_id))
+        .map((r) => r.reading_wpm),
+      cefrLevel,
+    });
+  }, [cefrLevel, recipientStudentIds, wpmHistory.readingRows, wpmHistory.speedRows]);
+
+  const effectivePacerMode: SpeedReadingPacerMode =
+    pacerConfig.pacer_mode ?? 'manual';
+
   const loadTasks = async () => {
     setLoading(true);
     try {
@@ -211,7 +272,11 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
     setStatus('published');
     setPassageText('');
     setEnabledModes({ ...DEFAULT_ENABLED_MODES });
-    setPacerConfig({ ...DEFAULT_PACER_CONFIG });
+    setPacerConfig({
+      ...DEFAULT_PACER_CONFIG,
+      ...CEFR_PACER_BENCHMARKS.B1,
+      pacer_mode: 'auto',
+    });
     setQuizList([]);
     setScanList([]);
     setTargetClassIds(selectedClassId !== 'all' ? [selectedClassId] : []);
@@ -231,7 +296,10 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
     setStatus(task.status);
     setPassageText(task.passage_text);
     setEnabledModes({ ...task.enabled_modes });
-    setPacerConfig({ ...task.pacer_config });
+    setPacerConfig({
+      ...task.pacer_config,
+      pacer_mode: task.pacer_config?.pacer_mode ?? 'manual',
+    });
     setQuizList([...task.comprehension_questions]);
     setScanList([...task.scan_items]);
     setTargetClassIds([...task.target_class_ids]);
@@ -315,7 +383,18 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
         status,
         passage_text: passageText,
         enabled_modes: enabledModes,
-        pacer_config: pacerConfig,
+        pacer_config:
+          effectivePacerMode === 'auto'
+            ? {
+                ...pacerConfig,
+                pacer_mode: 'auto',
+                initial_wpm: suggestedPacerWpm.initialWpm,
+                target_wpm: suggestedPacerWpm.targetWpm,
+              }
+            : {
+                ...pacerConfig,
+                pacer_mode: 'manual',
+              },
         comprehension_questions: quizList.filter((q) => q.question.trim()),
         scan_items: scanList.filter((s) => s.prompt.trim()),
         target_class_ids: targetClassIds,
@@ -431,7 +510,12 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         {t.cefr_level}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 text-[11px] font-bold tabular-nums">
-                        {t.word_count} từ · Mục tiêu {t.pacer_config?.target_wpm ?? 220} WPM
+                        {t.word_count} từ ·{' '}
+                        {t.enabled_modes?.guided_pacer
+                          ? t.pacer_config?.pacer_mode === 'auto'
+                            ? `Pacer tự động (gợi ý ${t.pacer_config?.initial_wpm ?? CEFR_PACER_BENCHMARKS[t.cefr_level].initial_wpm} WPM)`
+                            : `Mục tiêu ${t.pacer_config?.target_wpm ?? 220} WPM`
+                          : 'Tự đo WPM'}
                       </span>
                     </div>
 
@@ -656,43 +740,142 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               <span className="text-xs font-bold text-slate-800">
                 Bật/tắt &amp; Sắp xếp thứ tự chuỗi chế độ
               </span>
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <label className="flex items-center gap-1.5">
-                  <span>Initial WPM:</span>
-                  <input
-                    type="number"
-                    min={80}
-                    max={400}
-                    step={10}
-                    value={pacerConfig.initial_wpm}
-                    onChange={(e) =>
-                      setPacerConfig((p) => ({
-                        ...p,
-                        initial_wpm: Number(e.target.value) || 150,
-                      }))
-                    }
-                    className="w-16 px-2 py-1 border border-slate-200 rounded bg-white"
-                  />
-                </label>
-                <label className="flex items-center gap-1.5">
-                  <span>Target WPM:</span>
-                  <input
-                    type="number"
-                    min={100}
-                    max={450}
-                    step={10}
-                    value={pacerConfig.target_wpm}
-                    onChange={(e) =>
-                      setPacerConfig((p) => ({
-                        ...p,
-                        target_wpm: Number(e.target.value) || 220,
-                      }))
-                    }
-                    className="w-16 px-2 py-1 border border-slate-200 rounded bg-white"
-                  />
-                </label>
-              </div>
+              {!enabledModes.guided_pacer ? (
+                <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                  Chế độ B tự đo WPM thực tế — không cần nhập trước tốc độ
+                </span>
+              ) : null}
             </div>
+
+            {enabledModes.guided_pacer ? (
+              <div className="p-3 rounded-xl bg-white border border-indigo-200/80 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-slate-800">
+                    Tốc độ khởi đầu cho Chế độ A (Máy dẫn nhịp mắt)
+                  </div>
+                  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPacerConfig((p) => ({
+                          ...p,
+                          pacer_mode: 'auto',
+                          initial_wpm: suggestedPacerWpm.initialWpm,
+                          target_wpm: suggestedPacerWpm.targetWpm,
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-md transition-all ${
+                        effectivePacerMode === 'auto'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Tự động theo từng HS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPacerConfig((p) => ({
+                          ...p,
+                          pacer_mode: 'manual',
+                          initial_wpm: p.initial_wpm || suggestedPacerWpm.initialWpm,
+                          target_wpm: p.target_wpm || suggestedPacerWpm.targetWpm,
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-md transition-all ${
+                        effectivePacerMode === 'manual'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Tự nhập cố định
+                    </button>
+                  </div>
+                </div>
+
+                {effectivePacerMode === 'auto' ? (
+                  <div className="text-[11px] text-slate-600 bg-indigo-50/70 border border-indigo-100 rounded-lg px-3 py-2 leading-relaxed">
+                    <div className="font-semibold text-indigo-950">
+                      Không cần biết trước WPM: dự kiến khởi đầu{' '}
+                      <b className="tabular-nums">{suggestedPacerWpm.initialWpm} WPM</b> → mục tiêu{' '}
+                      <b className="tabular-nums">{suggestedPacerWpm.targetWpm} WPM</b>
+                    </div>
+                    <div className="mt-0.5">
+                      {suggestedPacerWpm.source === 'student_history' ? (
+                        <>
+                          Tính từ{' '}
+                          <b>{suggestedPacerWpm.sampleCount}</b> lần đo gần nhất của HS được giao (
+                          {suggestedPacerWpm.speedReadingCount} Đọc nhanh +{' '}
+                          {suggestedPacerWpm.extensiveReadingCount} Đọc mở rộng). Khi từng em mở bài,
+                          hệ thống tự điều chỉnh theo tốc độ riêng của em đó.
+                        </>
+                      ) : (
+                        <>
+                          Đang gợi ý theo mốc chuẩn <b>CEFR {cefrLevel}</b>
+                          {recipientStudentIds.size === 0
+                            ? ' (chọn lớp/HS bên dưới để tính trung bình thực tế nếu đã có dữ liệu).'
+                            : ' (nhóm HS này chưa có dữ liệu WPM trước đó).'}
+                          {' '}Khi HS hoàn thành lần đọc đầu tiên, hệ thống sẽ tự cập nhật cho các bài sau.
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-slate-700">Tốc độ bắt đầu (WPM):</span>
+                      <input
+                        type="number"
+                        min={80}
+                        max={400}
+                        step={10}
+                        value={pacerConfig.initial_wpm}
+                        onChange={(e) =>
+                          setPacerConfig((p) => ({
+                            ...p,
+                            initial_wpm: Number(e.target.value) || CEFR_PACER_BENCHMARKS[cefrLevel].initial_wpm,
+                          }))
+                        }
+                        className="w-16 px-2 py-1 border border-slate-200 rounded bg-white tabular-nums"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-slate-700">Tốc độ mục tiêu (WPM):</span>
+                      <input
+                        type="number"
+                        min={100}
+                        max={450}
+                        step={10}
+                        value={pacerConfig.target_wpm}
+                        onChange={(e) =>
+                          setPacerConfig((p) => ({
+                            ...p,
+                            target_wpm: Number(e.target.value) || CEFR_PACER_BENCHMARKS[cefrLevel].target_wpm,
+                          }))
+                        }
+                        className="w-16 px-2 py-1 border border-slate-200 rounded bg-white tabular-nums"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPacerConfig((p) => ({
+                          ...p,
+                          initial_wpm: suggestedPacerWpm.initialWpm,
+                          target_wpm: suggestedPacerWpm.targetWpm,
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>
+                        Chưa biết? Gợi ý {suggestedPacerWpm.initialWpm}→{suggestedPacerWpm.targetWpm}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : null}
 
             <div className="space-y-2">
               {enabledModes.sequence_order.map((mode, idx) => {
