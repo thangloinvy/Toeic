@@ -1251,7 +1251,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           const overdue = !Number.isNaN(dueMs) && nowMs > dueMs && !latest;
           return {
             status,
-            label: latest?.wpm_score ? `${latest.wpm_score}wpm` : '',
+            label: latest?.wpm_score
+              ? `${latest.wpm_score}wpm`
+              : latest?.pacer_max_wpm
+                ? `P${latest.pacer_max_wpm}`
+                : '',
             overdue,
           };
         },

@@ -881,7 +881,13 @@ export function buildUnifiedInboxItems(
       title: att.task_title || task?.title || 'Bài Đọc nhanh',
       submittedAt: att.created_at,
       waitHours: computeWaitHours(att.created_at),
-      scoreLabel: `${att.wpm_score ?? '—'} WPM · ${att.comprehension_pct}% hiểu`,
+      scoreLabel: `${
+        att.wpm_score
+          ? `${att.wpm_score} WPM`
+          : att.pacer_max_wpm
+            ? `Pacer ${att.pacer_max_wpm} WPM`
+            : '— WPM'
+      } · ${att.comprehension_pct}% hiểu`,
       warningLabel: att.is_suspicious_wpm ? 'WPM >600 nghi đọc lướt' : null,
     });
   }

@@ -228,8 +228,16 @@ export const speedReadingService = {
     }
 
     const readingSec =
-      typeof params.readingSeconds === 'number' && params.readingSeconds > 0
+      typeof params.readingSeconds === 'number' &&
+      Number.isFinite(params.readingSeconds) &&
+      params.readingSeconds > 0
         ? Number(params.readingSeconds.toFixed(2))
+        : null;
+    const pacerMax =
+      typeof params.pacerMaxWpm === 'number' &&
+      Number.isFinite(params.pacerMaxWpm) &&
+      params.pacerMaxWpm > 0
+        ? Math.round(params.pacerMaxWpm)
         : null;
     const sb = getSupabaseClient()!;
     const savedSession = getSavedStudentSessionSync();
@@ -239,25 +247,41 @@ export const speedReadingService = {
         ? params.scanAnswers.reduce((s, r) => s + Math.max(0, r.reaction_sec), 0) /
           params.scanAnswers.length
         : (params.scanAvgSeconds ?? 0);
+    const safeAvgSec = Number.isFinite(computedAvgSec) ? Number(computedAvgSec.toFixed(2)) : 0;
 
     const { data, error } = await sb.rpc('submit_speed_reading_attempt', {
       p_task_id: params.task.id,
-      p_pin_code: effectivePin || null,
-      p_student_id: params.studentId || savedSession?.studentId || null,
+      p_pin_code: effectivePin || undefined,
+      p_student_id: params.studentId || savedSession?.studentId || undefined,
       p_attempt_context: params.attemptContext,
-      p_pacer_max_wpm: params.pacerMaxWpm ?? null,
-      p_reading_seconds: readingSec,
+      p_pacer_max_wpm: pacerMax ?? undefined,
+      p_reading_seconds: readingSec ?? undefined,
       p_quiz_answers: params.quizAnswers ?? {},
       p_scan_answers: params.scanAnswers ?? [],
-      p_scan_avg_seconds: Number(computedAvgSec.toFixed(2)),
-      p_tab_switch_count: params.tabSwitchCount,
+      p_scan_avg_seconds: safeAvgSec,
+      p_tab_switch_count: Math.max(0, Math.round(params.tabSwitchCount || 0)),
     });
 
     if (error || !data) {
       throw new Error(error?.message || 'Không thể lưu kết quả Đọc nhanh.');
     }
 
-    return data as unknown as SpeedReadingAttemptRecord;
+    const row = data as unknown as SpeedReadingAttemptRecord;
+    return {
+      ...row,
+      wpm_score:
+        row.wpm_score !== null && row.wpm_score !== undefined
+          ? Number(row.wpm_score)
+          : null,
+      pacer_max_wpm:
+        row.pacer_max_wpm !== null && row.pacer_max_wpm !== undefined
+          ? Number(row.pacer_max_wpm)
+          : null,
+      reading_seconds:
+        row.reading_seconds !== null && row.reading_seconds !== undefined
+          ? Number(row.reading_seconds)
+          : null,
+    };
   },
 
   /**

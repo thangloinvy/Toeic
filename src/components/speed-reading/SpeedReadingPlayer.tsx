@@ -93,6 +93,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   );
   const [pacerWpm, setPacerWpm] = useState<number>(initialPacerEstimate.initialWpm);
   const [pacerMaxWpm, setPacerMaxWpm] = useState<number>(initialPacerEstimate.initialWpm);
+  const pacerMaxWpmRef = useRef<number>(initialPacerEstimate.initialWpm);
   const [autoWpmNote, setAutoWpmNote] = useState<string | null>(
     task.pacer_config?.pacer_mode === 'auto'
       ? `Tự động: ${initialPacerEstimate.initialWpm} WPM (mốc CEFR ${task.cefr_level})`
@@ -108,6 +109,15 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   const [timedPhase, setTimedPhase] = useState<TimedPhase>('ready');
   const [readingStartedAt, setReadingStartedAt] = useState<number | null>(null);
   const [readingSeconds, setReadingSeconds] = useState<number | null>(null);
+  const readingSecondsRef = useRef<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const lastSubmitOverridesRef = useRef<{
+    compCorrect?: number;
+    readingSec?: number | null;
+    quizAns?: Record<string, 'A' | 'B' | 'C' | 'D'>;
+    scanAns?: SpeedReadingScanSubmissionItem[];
+    scanRes?: Array<{ correct: boolean; reactionSec: number }>;
+  } | undefined>(undefined);
   const [elapsedSecondsDisplay, setElapsedSecondsDisplay] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
   const [showReviewPassage, setShowReviewPassage] = useState(false);
@@ -184,6 +194,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
         });
         setPacerWpm(resolved.initialWpm);
         setPacerMaxWpm(resolved.initialWpm);
+        pacerMaxWpmRef.current = resolved.initialWpm;
         setAutoWpmNote(
           resolved.source === 'student_history'
             ? `Tự động: ${resolved.initialWpm} WPM (trung bình ${resolved.sampleCount} bài đọc gần nhất của em)`
@@ -279,11 +290,16 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
     pacerManuallyAdjustedRef.current = true;
     const clamped = Math.max(80, Math.min(400, next));
     setPacerWpm(clamped);
-    setPacerMaxWpm((prev) => Math.max(prev, clamped));
+    setPacerMaxWpm((prev) => {
+      const m = Math.max(prev, clamped);
+      pacerMaxWpmRef.current = m;
+      return m;
+    });
   };
 
   const finishWholeSequence = async (overrides?: {
     compCorrect?: number;
+    readingSec?: number | null;
     quizAns?: Record<string, 'A' | 'B' | 'C' | 'D'>;
     scanAns?: SpeedReadingScanSubmissionItem[];
     scanRes?: Array<{ correct: boolean; reactionSec: number }>;
@@ -291,8 +307,21 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
     setCompletedAll(true);
     if (submittedOnceRef.current) return;
     submittedOnceRef.current = true;
+    lastSubmitOverridesRef.current = overrides;
+    setSaveError(null);
 
     const finalCompCorrect = overrides?.compCorrect ?? comprehensionCorrect;
+    const finalReadingSeconds =
+      overrides?.readingSec ??
+      readingSecondsRef.current ??
+      readingSeconds ??
+      (sequence.includes('timed_wpm') && readingStartedAt
+        ? Math.max(0.5, (Date.now() - readingStartedAt) / 1000)
+        : null);
+    if (finalReadingSeconds !== null && readingSecondsRef.current === null) {
+      readingSecondsRef.current = finalReadingSeconds;
+      setReadingSeconds(finalReadingSeconds);
+    }
     const finalQuizAns = overrides?.quizAns ?? quizAnswers;
     const finalScanAns = overrides?.scanAns ?? scanSubmissions;
     const finalScanRes = overrides?.scanRes ?? scanResults;
@@ -311,8 +340,10 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
         task,
         studentId,
         attemptContext,
-        pacerMaxWpm: sequence.includes('guided_pacer') ? pacerMaxWpm : null,
-        readingSeconds: sequence.includes('timed_wpm') ? readingSeconds : null,
+        pacerMaxWpm: sequence.includes('guided_pacer')
+          ? Math.round(pacerMaxWpmRef.current || pacerMaxWpm)
+          : null,
+        readingSeconds: sequence.includes('timed_wpm') ? finalReadingSeconds : null,
         quizAnswers: sequence.includes('timed_wpm') ? finalQuizAns : {},
         scanAnswers: sequence.includes('skim_scan') ? finalScanAns : [],
         comprehensionCorrect: sequence.includes('timed_wpm') ? finalCompCorrect : 0,
@@ -325,14 +356,16 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
         tabSwitchCount,
       });
       setSavedAttempt(attempt);
+      setSaveError(null);
       setComprehensionCorrect(attempt.comprehension_correct);
       onAttemptSaved?.(attempt);
       onNotify?.('Đã lưu kết quả luyện Đọc nhanh vào hồ sơ của em!', 'success');
     } catch (err) {
-      onNotify?.(
-        err instanceof Error ? err.message : 'Không thể lưu kết quả Đọc nhanh.',
-        'error'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'Không thể lưu kết quả Đọc nhanh.';
+      submittedOnceRef.current = false;
+      setSaveError(msg);
+      onNotify?.(msg, 'error');
     } finally {
       setSavingResult(false);
     }
@@ -340,6 +373,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
   const advanceToNextStage = (overrides?: {
     compCorrect?: number;
+    readingSec?: number | null;
     quizAns?: Record<string, 'A' | 'B' | 'C' | 'D'>;
     scanAns?: SpeedReadingScanSubmissionItem[];
     scanRes?: Array<{ correct: boolean; reactionSec: number }>;
@@ -363,6 +397,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   // Mode B handlers
   const handleStartTimedReading = () => {
     setReadingStartedAt(Date.now());
+    setReadingSeconds(null);
+    readingSecondsRef.current = null;
     setElapsedSecondsDisplay(0);
     setTimedPhase('reading');
   };
@@ -370,6 +406,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   const handleFinishTimedReading = () => {
     if (!readingStartedAt) return;
     const sec = Math.max(0.5, (Date.now() - readingStartedAt) / 1000);
+    readingSecondsRef.current = sec;
     setReadingSeconds(sec);
     const { isSuspicious } = calculateWpm(task.word_count, sec);
     if (isSuspicious) {
@@ -377,7 +414,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
     } else if (task.comprehension_questions.length > 0) {
       setTimedPhase('quiz');
     } else if (!hasClientQuizKeys) {
-      advanceToNextStage({ quizAns: {} });
+      advanceToNextStage({ readingSec: sec, quizAns: {} });
     } else {
       setTimedPhase('result');
     }
@@ -575,8 +612,26 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               <p className="text-xs text-slate-500">
                 {savingResult
                   ? 'Đang chấm điểm & đồng bộ kết quả trên máy chủ...'
-                  : 'Toàn bộ chỉ số WPM & độ hiểu đã được máy chủ chấm và lưu vào biểu đồ tiến độ.'}
+                  : saveError
+                    ? 'Chưa thể lưu kết quả lên máy chủ — em hãy bấm Thử lưu lại để gửi tốc độ đọc cho giáo viên!'
+                    : savedAttempt
+                      ? 'Toàn bộ chỉ số WPM & độ hiểu đã được máy chủ chấm và lưu vào biểu đồ tiến độ.'
+                      : 'Chưa xác nhận được trạng thái lưu từ máy chủ.'}
               </p>
+              {saveError ? (
+                <div className="max-w-lg mx-auto mt-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">
+                  <div><b>Lỗi lưu kết quả:</b> {saveError}</div>
+                  <button
+                    type="button"
+                    disabled={savingResult}
+                    onClick={() => void finishWholeSequence(lastSubmitOverridesRef.current)}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Thử lưu lại</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
