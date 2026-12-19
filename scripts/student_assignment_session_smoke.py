@@ -76,13 +76,13 @@ def run(build):
         page.get_by_label('Mã PIN học sinh', exact=True).fill(PIN)
         page.get_by_text('Vào Cổng Học sinh', exact=True).click()
         page.get_by_role('button', name=re.compile('Chưa tải được bài video')).click(timeout=10000)
-        page.get_by_test_id('show-all-today-tasks').click()
+        expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
         for title in TITLES:
             expect(page.get_by_text(title, exact=True).first).to_be_visible(timeout=10000)
         session = json.loads(page.evaluate('localStorage.getItem("toeic_student_session")'))
         assert session.get('pin') == '', 'The live session must not retain the plaintext PIN'
         page.reload()
-        page.get_by_test_id('show-all-today-tasks').click()
+        expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
         for title in TITLES:
             expect(page.get_by_text(title, exact=True).first).to_be_visible(timeout=10000)
 

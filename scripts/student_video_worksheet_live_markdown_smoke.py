@@ -1,5 +1,6 @@
 """Two configured, isolated learner browsers see a new worksheet display revision."""
 import base64
+import re
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -137,9 +138,9 @@ def check(build: Path, hide=False, keep_draft=True):
             if pin == '84401':
                 page.get_by_test_id('recommended-task').click()
             else:
-                page.get_by_test_id('show-all-today-tasks').click()
-                page.get_by_text('Đã xong', exact=True).click()
-                page.get_by_role('button', name='Xem lại bài video').click()
+                ledger = page.get_by_role('region', name='Bài tập của em', exact=True)
+                ledger.get_by_role('button', name=re.compile(r'^Đã xong \d+$')).click()
+                ledger.get_by_role('button', name=re.compile(r'^Xem lại bài video ')).click()
             return page
 
         prior = open_learner('84402', 390)

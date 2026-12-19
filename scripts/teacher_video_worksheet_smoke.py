@@ -43,7 +43,7 @@ def student_start(page, pin):
     expect(pin_input).to_be_visible()
     pin_input.fill(pin)
     page.get_by_role('button', name='Vào Cổng Học sinh', exact=True).click()
-    page.get_by_test_id('show-all-today-tasks').click()
+    expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
 
 
 def check(build):
