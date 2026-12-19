@@ -319,7 +319,7 @@ def check(build):
         inline_row = page.get_by_test_id('teacher-video-row').filter(has_text='Synthetic inline placement')
         student_start(learner, SYNTHETIC_PIN)
         learner.get_by_role('listitem').filter(has_text='Synthetic inline placement').get_by_role(
-            'button', name='Mở phiếu video', exact=True
+            'button', name='Mở phiếu video Synthetic inline placement', exact=True
         ).click()
         updated_worksheet = learner.get_by_test_id('student-video-worksheet')
         first_answer = updated_worksheet.locator('#worksheet-answer-0')
