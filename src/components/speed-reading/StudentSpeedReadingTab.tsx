@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Clock,
   PlayCircle,
-  Sparkles,
   Zap,
 } from 'lucide-react';
 import {
@@ -15,6 +14,7 @@ import {
 } from '../../types';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import { getActiveSequence } from '../../utils/speedReadingEngine';
+import { groupSpeedReadingTasks, getSpeedReadingTaskStatus } from '../../utils/studentSpeedReadingTasks';
 import { SpeedReadingPlayer } from './SpeedReadingPlayer';
 import { SpeedReadingProgressChart } from './SpeedReadingProgressChart';
 
@@ -67,20 +67,22 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
     };
   }, [pin, student.id, reloadTick]);
 
+  const { assignedTasks, selfPracticeTasks } = useMemo(() => groupSpeedReadingTasks(payload), [payload]);
+
   useEffect(() => {
     if (!initialTaskId || !payload) return;
-    const hwMatch = payload.assigned_tasks.find((t) => t.id === initialTaskId);
+    const hwMatch = assignedTasks.find((t) => t.id === initialTaskId);
     if (hwMatch) {
       setActiveTask({ task: hwMatch, context: 'homework' });
       onInitialTaskConsumed?.();
       return;
     }
-    const selfMatch = payload.self_practice_tasks.find((t) => t.id === initialTaskId);
+    const selfMatch = selfPracticeTasks.find((t) => t.id === initialTaskId);
     if (selfMatch) {
       setActiveTask({ task: selfMatch, context: 'self_practice' });
       onInitialTaskConsumed?.();
     }
-  }, [initialTaskId, payload, onInitialTaskConsumed]);
+  }, [initialTaskId, payload, assignedTasks, selfPracticeTasks, onInitialTaskConsumed]);
 
   if (activeTask) {
     return (
@@ -127,8 +129,6 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
     );
   }
 
-  const assignedTasks = payload?.assigned_tasks ?? [];
-  const selfPracticeTasks = payload?.self_practice_tasks ?? [];
   const attempts = payload?.attempts ?? [];
 
   const renderTaskCard = (
@@ -137,18 +137,13 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
   ) => {
     const seq = getActiveSequence(task.enabled_modes);
     const trackMeta = TRACK_META[task.track] ?? TRACK_META.general;
-    const taskAttempts = attempts.filter((a) => a.task_id === task.id);
-    const bestWpm =
-      taskAttempts.length > 0
-        ? Math.max(
-            ...taskAttempts
-              .filter((a) => !a.is_suspicious_wpm)
-              .map((a) => a.wpm_score ?? a.pacer_max_wpm ?? 0)
-          )
-        : 0;
+    const { bestWpm, submitted, actionLabel } = getSpeedReadingTaskStatus(
+      attempts, task.id, context
+    );
+    const isAssigned = context === 'homework';
 
     return (
-      <div
+      <li
         key={`${context}-${task.id}`}
         className="bg-white border border-slate-200 hover:border-indigo-300 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-2xs transition-all"
       >
@@ -165,12 +160,27 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
               </span>
             </div>
 
-            {bestWpm > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
-                Kỷ lục: {bestWpm} WPM
-              </span>
+            {isAssigned && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+                  Giáo viên giao
+                </span>
+                {submitted && (
+                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                    Đã nộp
+                  </span>
+                )}
+              </div>
             )}
           </div>
+
+          {bestWpm > 0 && (
+            <div>
+              <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-800">
+                Kỷ lục: {bestWpm} WPM
+              </span>
+            </div>
+          )}
 
           <div>
             <h3 className="text-base font-extrabold text-slate-900">{task.title}</h3>
@@ -200,7 +210,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
             ))}
           </div>
 
-          {task.due_at && (
+          {isAssigned && task.due_at && (
             <div className="inline-flex items-center gap-1 text-[11px] text-amber-800 font-medium">
               <Clock className="w-3.5 h-3.5" />
               Hạn: {new Date(task.due_at).toLocaleString('vi-VN')}
@@ -214,57 +224,49 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
           className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
         >
           <PlayCircle className="w-4 h-4" />
-          <span>{taskAttempts.length > 0 ? 'Luyện lại tăng tốc' : 'Bắt đầu luyện đọc'}</span>
+          <span>{actionLabel}</span>
         </button>
-      </div>
+      </li>
     );
   };
 
   return (
     <div className="space-y-6">
-      {/* Dual-axis WPM + Comprehension chart */}
+      <section className="space-y-4" aria-labelledby="student-speed-reading-title">
+        <div className="flex items-center gap-2">
+          <Zap className="h-5 w-5 text-indigo-600" aria-hidden="true" />
+          <h2 id="student-speed-reading-title" className="text-lg font-extrabold text-slate-900">
+            Đọc nhanh
+          </h2>
+        </div>
+
+        {assignedTasks.length > 0 && (
+          <ul aria-label="Bài giáo viên giao" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {assignedTasks.map((task) => renderTaskCard(task, 'homework'))}
+          </ul>
+        )}
+
+        {selfPracticeTasks.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <h3 className="text-sm font-bold text-slate-800">Tự luyện thêm</h3>
+              <span className="text-xs text-slate-600">Không bắt buộc</span>
+            </div>
+            <ul aria-label="Bài tự luyện thêm" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {selfPracticeTasks.map((task) => renderTaskCard(task, 'self_practice'))}
+            </ul>
+          </div>
+        )}
+
+        {assignedTasks.length === 0 && selfPracticeTasks.length === 0 && (
+          <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
+            <BookOpen className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            <span>Chưa có bài Đọc nhanh.</span>
+          </div>
+        )}
+      </section>
+
       <SpeedReadingProgressChart attempts={attempts} />
-
-      {/* Assigned Homework */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Zap className="w-4 h-4 text-indigo-600" />
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-            Bài Đọc nhanh Giáo viên giao ({assignedTasks.length})
-          </h2>
-        </div>
-
-        {assignedTasks.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-            Hiện chưa có bài Đọc nhanh bắt buộc nào được giao cho lớp/cá nhân em.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {assignedTasks.map((t) => renderTaskCard(t, 'homework'))}
-          </div>
-        )}
-      </section>
-
-      {/* Self-Practice Hub */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-emerald-600" />
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-            Khu Tự luyện Đọc nhanh ({selfPracticeTasks.length})
-          </h2>
-        </div>
-
-        {selfPracticeTasks.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-            <BookOpen className="w-4 h-4 text-slate-400" />
-            <span>Chưa có bài mở tự luyện thêm.</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {selfPracticeTasks.map((t) => renderTaskCard(t, 'self_practice'))}
-          </div>
-        )}
-      </section>
     </div>
   );
 };

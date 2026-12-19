@@ -4660,6 +4660,7 @@ export function demoGetStudentSpeedReadingHub(
       id: stuId || 'demo-student',
       name: stu?.name ?? 'Học sinh Demo',
       is_demo_account: stu?.is_demo_account ?? true,
+      is_test_student: stu?.is_test_student,
     },
     assigned_tasks: assigned,
     self_practice_tasks: assigned,
