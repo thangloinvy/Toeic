@@ -22,7 +22,10 @@ RESULT_FIXTURES = (
 
 
 def check_result(page, origin, case, width, released, screenshots=None):
-    page.set_viewport_size({'width': width, 'height': 844 if width < 500 else 900})
+    # A pending manual response is hidden, so the single remaining review can
+    # fit in 844px. Use a shorter phone here to exercise the scroll assertion.
+    height = 667 if case == 'manual-mixed' else (844 if width < 500 else 900)
+    page.set_viewport_size({'width': width, 'height': height})
     page.emulate_media(reduced_motion='reduce')
     page.set_default_timeout(15000)
     is_wrong = case in ('wrong', 'split', 'manual-mixed', 'mixed-blanks')
@@ -92,7 +95,7 @@ def check_result(page, origin, case, width, released, screenshots=None):
     page.get_by_role('button', name='Xác nhận Mã PIN →').click()
     page.get_by_role('button', name='Bắt đầu làm bài', exact=True).click()
     if has_manual or case == 'gap':
-        page.get_by_placeholder('Nhập đáp án trực tiếp', exact=False).fill(manual_answer if has_manual else 'Monday')
+        page.get_by_role('textbox', name='Câu trả lời', exact=True).fill(manual_answer if has_manual else 'Monday')
     elif case == 'multi':
         page.get_by_role('button', name='A. First', exact=False).click()
         page.get_by_role('button', name='B. Second', exact=False).click()

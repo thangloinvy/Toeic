@@ -17,7 +17,8 @@ import {
   splitReadingPassages,
 } from '../../utils/questionGrouping';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
-import { reviewAnswerText, reviewChoices } from './examResultReview';
+import { ExamReviewChoices } from './ExamReviewChoices';
+import { reviewAnswerText } from './examResultReview';
 
 type ReviewItem = StudentSubmissionResult['review_items'][number];
 
@@ -146,7 +147,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
       : `PART ${unit.part} · Câu ${unit.startNumber} – ${unit.endNumber}`;
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-5 space-y-4">
+    <div className="exercise-section space-y-4">
       {/* Cluster Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -207,10 +208,10 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
       </div>
 
       {/* Split-Screen Grid: Left Sticky Passage (6 cols) | Right Questions (6 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 exercise-spread lg:grid-cols-12 items-start">
         {/* LEFT COLUMN: Sticky Independent-Scroll Passage */}
         <div className="lg:col-span-6 lg:sticky lg:top-20">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+          <div className="exercise-prompt overflow-hidden">
             <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
@@ -305,7 +306,6 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
             const qNum = extractQuestionNumber(item, (unit.indices[idx] ?? idx) + 1);
             const answerText = reviewAnswerText(item);
             const unanswered = !answerText;
-            const options = reviewChoices(item);
             const hasExplainContent = Boolean(
               item.explanation?.trim() || item.evidence_sentence?.trim()
             );
@@ -329,15 +329,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                 ref={(el) => {
                   questionCardRefs.current[item.question_id] = el;
                 }}
-                className={`scroll-mt-24 p-4 sm:p-5 rounded-xl border space-y-3 transition-shadow focus:outline-2 focus:outline-offset-2 focus:outline-[var(--atelier-focus)] ${
-                  isEvidenceHighlighted ? 'ring-2 ring-amber-400/80 ' : ''
-                }${
-                  item.is_correct && !item.is_lucky_guess
-                    ? 'bg-emerald-50/40 border-emerald-200'
-                    : item.is_lucky_guess
-                      ? 'bg-amber-50/50 border-amber-200'
-                      : 'bg-rose-50/40 border-rose-200'
-                }`}
+                className={`exercise-question space-y-3 ${isEvidenceHighlighted ? 'ring-2 ring-amber-400/80' : ''}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -401,52 +393,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                   {item.question_text}
                 </p>
 
-                <div className="space-y-2">
-                  {options.map(({ key, isSel, isCorr }) => {
-                    let cls = 'bg-white border border-slate-200 text-slate-700';
-                    let badge: string | null = null;
-                    let icon: React.ReactNode = null;
-                    if (isSel && isCorr) {
-                      cls =
-                        'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                      badge = 'Em chọn · Đáp án đúng';
-                      icon = (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                      );
-                    } else if (isSel) {
-                      cls =
-                        'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
-                      badge = 'Em đã chọn (Sai)';
-                      icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
-                    } else if (isCorr) {
-                      cls =
-                        'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                      badge = 'Đáp án đúng';
-                      icon = (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                      );
-                    }
-                    return (
-                      <div
-                        key={key}
-                        className={`px-3.5 py-2.5 rounded-xl flex items-start justify-between gap-2.5 text-[0.95em] leading-relaxed ${cls}`}
-                      >
-                        <div className="flex items-start gap-2">
-                          {icon}
-                          <span>
-                            <b className="mr-1.5">({key})</b>
-                            {item.options?.[key] ?? ''}
-                          </span>
-                        </div>
-                        {badge ? (
-                          <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/80 border border-current text-[11px] font-bold">
-                            {badge}
-                          </span>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
+                <ExamReviewChoices item={item} />
 
                 {hasExplainContent ? (
                   <div className="pt-1 space-y-2.5">

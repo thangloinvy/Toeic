@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 
 from exam_navigation_smoke import check_navigation
+from exercise_template_smoke import check_template
 from exam_result_smoke import RESULT_FIXTURES, check_result
 
 ORIGIN = 'http://127.0.0.1:4277'
@@ -363,6 +364,12 @@ def run():
                 configured.close()
                 if args.result_screenshots:
                     args.result_screenshots.mkdir(parents=True, exist_ok=True)
+                template = browser.new_page(service_workers='block', locale='vi-VN')
+                try:
+                    serve_configured_build(template, args.configured_build)
+                    check_template(template, ORIGIN, args.result_screenshots)
+                finally:
+                    template.close()
                 for case, width, released in RESULT_FIXTURES:
                     result_page = browser.new_page(service_workers='block', locale='vi-VN')
                     try:

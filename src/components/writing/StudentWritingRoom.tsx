@@ -247,9 +247,9 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const wordTargetReached = wordCount >= task.min_words;
 
   return (
-    <div className="student-portal-root space-y-5">
+    <div className="student-portal-root exercise-sheet space-y-5">
       {/* Top Bar */}
-      <div className="bg-white border-2 border-slate-200 rounded-2xl px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -289,7 +289,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             type="button"
             disabled={submitting || wordCount === 0}
             onClick={() => setConfirmSubmitOpen(true)}
-            className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-base font-bold"
+            className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 exercise-action disabled:opacity-50"
           >
             <Send className="w-4 h-4" />
             <span>Nộp bài viết</span>
@@ -298,10 +298,10 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
       </div>
 
       {/* Split-Screen Writing Desk */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 exercise-spread items-start">
         {/* Left: Prompt + Chart Image + Live Vocabulary Checklist */}
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-[80px]">
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
+          <div className="exercise-prompt space-y-4 lg:max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
             <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
@@ -402,7 +402,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         </div>
 
         {/* Right: Anti-Cheat Writing Area */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+        <div className="lg:col-span-7 exercise-response space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2 text-xs text-slate-600">
               <ShieldCheck className="w-4 h-4 text-indigo-600" />
@@ -422,6 +422,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           </div>
 
           <textarea
+            aria-label="Bài viết của em"
             ref={textareaRef}
             rows={18}
             value={essayText}
@@ -461,7 +462,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               setEssayText(nextVal);
             }}
             placeholder="Bắt đầu viết bài của em tại đây..."
-            className="w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
+            className="exercise-field w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
           />
         </div>
       </div>

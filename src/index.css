@@ -9,6 +9,7 @@
 @import "@fontsource-variable/lora/wght-italic.css";
 @import "./styles/lucian-tokens.css";
 @import "./styles/atelier.css";
+@import "./styles/exercise.css";
 
 @theme inline {
   --color-background: #FAF9F6;

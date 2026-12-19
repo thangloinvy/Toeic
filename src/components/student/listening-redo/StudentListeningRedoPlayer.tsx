@@ -606,9 +606,9 @@ export const StudentListeningRedoPlayer: React.FC<
   }
 
   return (
-    <div className="student-portal-root max-w-5xl mx-auto space-y-5 pb-12">
+    <div className="exercise-sheet student-portal-root max-w-5xl mx-auto space-y-5 pb-12">
       {/* Top Studio Header */}
-      <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
+      <div className="exercise-mast space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -705,7 +705,7 @@ export const StudentListeningRedoPlayer: React.FC<
       </div>
 
       {/* Dedicated Unlimited Real Audio Player (Zero TTS) */}
-      <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
+      <div className="exercise-section space-y-3">
         <audio
           key={`${sourceKey}:${mediaVersion}`}
           ref={audioRef}
@@ -876,7 +876,7 @@ export const StudentListeningRedoPlayer: React.FC<
 
       {/* ===================== STEP 1: KEY SENTENCE DICTATION ===================== */}
       {step === 1 ? (
-        <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
+        <div className="exercise-section space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ux-line)] pb-4">
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
@@ -1130,7 +1130,7 @@ export const StudentListeningRedoPlayer: React.FC<
             studentShowTextOverride: step2ChosenCorrect ? true : step2ShowTextOverride,
           });
           return (
-        <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
+        <div className="exercise-section space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ux-line)] pb-3">
             <div className="space-y-1 flex-1 min-w-[220px]">
               <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
@@ -1203,7 +1203,8 @@ export const StudentListeningRedoPlayer: React.FC<
                     savingItem || step2ChosenCorrect || isLockedWrong || isCoolingDown
                   }
                   onClick={() => void handleChooseStep2Option(opt.originalKey)}
-                  className={`w-full text-left p-4 rounded-xl border-2 flex items-center justify-between gap-3 transition-all ${
+                  data-outcome={showAsCorrect ? 'correct' : isLockedWrong ? 'wrong' : 'neutral'}
+                  className={`exercise-choice w-full justify-between ${
                     showAsCorrect
                       ? 'bg-[#EAF8F2] border-[#119C72] text-[#0B5E43]'
                       : isLockedWrong
@@ -1215,7 +1216,7 @@ export const StudentListeningRedoPlayer: React.FC<
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-extrabold shrink-0 border ${
+                      className={`exercise-letter ${
                         showAsCorrect
                           ? 'bg-[var(--ux-mint)] text-white border-[var(--ux-mint)]'
                           : isLockedWrong

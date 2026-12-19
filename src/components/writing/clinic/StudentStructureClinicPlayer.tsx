@@ -664,12 +664,12 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     '';
 
   return (
-    <div className="student-portal-root max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-20 relative">
+    <div className="exercise-sheet student-portal-root max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-20 relative">
       <div className="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start space-y-6 lg:space-y-0">
         {/* ===================== LEFT MAIN STUDIO COLUMN (8 COLS) ===================== */}
         <div className="lg:col-span-8 space-y-6 min-w-0">
           {/* Top Bar */}
-          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+          <div className="exercise-mast space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3 min-w-0">
                 <button
@@ -1123,7 +1123,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   id: 'gate',
                   label: 'Kiểm định',
                   content: (
-                    <div className="bg-white border-2 border-indigo-300 rounded-2xl p-5 md:p-6 space-y-5 shadow-sm">
+                    <div className="exercise-section space-y-5">
                       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 text-lg md:text-xl font-extrabold text-slate-900">
@@ -1266,7 +1266,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   type="button"
                                   disabled={locked}
                                   onClick={() => handleSelectGateOption(opt.originalIndex)}
-                                  className={`w-full text-left min-h-[54px] px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border-2 text-base md:text-[17px] leading-relaxed transition-all flex items-start gap-3 ${
+                                  aria-pressed={isPicked}
+                                  data-outcome={isCorrectVisual ? 'correct' : isWrongVisual ? 'wrong' : undefined}
+                                  className={`exercise-choice w-full ${
                                     isCorrectVisual
                                       ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
                                       : isWrongVisual
@@ -1277,7 +1279,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   }`}
                                 >
                                   <span
-                                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm font-extrabold shrink-0 mt-0.5 ${
+                                    className={`exercise-letter ${
                                       isCorrectVisual
                                         ? 'bg-emerald-600 text-white'
                                         : isWrongVisual

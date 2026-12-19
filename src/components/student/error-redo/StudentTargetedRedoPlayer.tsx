@@ -1,10 +1,10 @@
+import { ExerciseChoice } from '../../exam/ExerciseChoice';
 import { SunCoachMascot } from '../../mascots/SunCoachMascot';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
   BookOpen,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Eye,
@@ -17,7 +17,6 @@ import {
   Send,
   Shuffle,
   Sparkles,
-  XCircle,
 } from 'lucide-react';
 import type {
   AnswerOption,
@@ -502,7 +501,7 @@ export const StudentTargetedRedoPlayer: React.FC<
     return (
       <div
         key={itemKey}
-        className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 shadow-2xs transition-colors ${cardBorder}`}
+        className={`exercise-question space-y-3.5 ${cardBorder}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -591,7 +590,7 @@ export const StudentTargetedRedoPlayer: React.FC<
           </p>
         )}
 
-        <div className="space-y-2">
+        <div className="exercise-options">
           {map.entries.map((entry) => {
             const isPicked = pickedDisplay === entry.displayLetter;
             const isCorrectChoice = entry.originalKey === corKey;
@@ -604,49 +603,13 @@ export const StudentTargetedRedoPlayer: React.FC<
                 )
               : entry.cleanText || `Phương án ${entry.displayLetter}`;
 
-            let optClass =
-              'border-slate-200 bg-white hover:border-violet-300 hover:bg-violet-50/40 text-slate-800';
-            let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
-
-            if (!isReviewMode && isPicked) {
-              optClass =
-                'border-violet-600 bg-violet-50 text-violet-950 ring-1 ring-violet-500/30';
-              badgeClass = 'bg-violet-600 text-white border-violet-600';
-            } else if (isReviewMode) {
-              if (isCorrectChoice) {
-                optClass =
-                  'border-emerald-500 bg-emerald-50 text-emerald-950';
-                badgeClass = 'bg-emerald-600 text-white border-emerald-600';
-              } else if (isPicked && !isCorrectChoice) {
-                optClass = 'border-rose-400 bg-rose-50 text-rose-950';
-                badgeClass = 'bg-rose-600 text-white border-rose-600';
-              } else {
-                optClass = 'border-slate-200 bg-slate-50/50 text-slate-500';
-              }
-            }
-
             return (
-              <button
-                key={entry.displayLetter}
-                type="button"
-                disabled={isReviewMode || submitting}
-                onClick={() => handleSelectOption(itemKey, entry.displayLetter)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-start gap-3 ${optClass}`}
-              >
-                <span
-                  className={`shrink-0 w-7 h-7 rounded-lg border text-xs font-extrabold flex items-center justify-center ${badgeClass}`}
-                >
-                  {entry.displayLetter}
-                </span>
-                <span className="flex-1 text-sm leading-snug pt-0.5">
-                  {optionLabel}
-                </span>
-                {isReviewMode && isCorrectChoice ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-1" />
-                ) : isReviewMode && isPicked && !isCorrectChoice ? (
-                  <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-1" />
-                ) : null}
-              </button>
+              <ExerciseChoice key={entry.displayLetter} label={entry.displayLetter}
+                selected={isPicked} disabled={isReviewMode || submitting}
+                outcome={isReviewMode ? isCorrectChoice ? 'correct' : isPicked ? 'wrong' : 'neutral' : undefined}
+                onSelect={() => handleSelectOption(itemKey, entry.displayLetter)}>
+                {optionLabel}
+              </ExerciseChoice>
             );
           })}
         </div>
@@ -740,9 +703,9 @@ export const StudentTargetedRedoPlayer: React.FC<
   let runningIndex = 0;
 
   return (
-    <div className="max-w-[1400px] mx-auto px-3 sm:px-6 py-4 space-y-5">
+    <div className="exercise-sheet max-w-[1400px] mx-auto px-3 sm:px-6 py-4 space-y-5">
       {/* Top Focus Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <button
             type="button"

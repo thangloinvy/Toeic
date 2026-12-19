@@ -639,7 +639,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       <div
         key={item.id}
         data-vocab-source={item.source_label}
-        className={`p-4 sm:p-5 rounded-xl border space-y-3.5 ${
+        className={`exercise-question space-y-3.5 ${
           !isChecked
             ? 'bg-white border-slate-200'
             : isCorrect
@@ -846,7 +846,9 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 onClick={() =>
                   setSelectedMap((prev) => ({ ...prev, [item.id]: key }))
                 }
-                className={`w-full text-left px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-[0.95em] leading-relaxed transition-all ${
+                aria-pressed={isSel}
+                data-outcome={isChecked ? isCorr ? 'correct' : isSel ? 'wrong' : 'neutral' : undefined}
+                className={`exercise-choice w-full flex-wrap justify-between ${
                   isItemLocked ? 'opacity-65 cursor-not-allowed bg-slate-50 border border-slate-200 text-slate-600' : cls
                 }`}
               >
@@ -1023,9 +1025,9 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="exercise-sheet space-y-4">
       {/* Top Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"

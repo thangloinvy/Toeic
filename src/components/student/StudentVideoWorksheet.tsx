@@ -422,7 +422,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         placeholder={placement && !item.submission ? 'Nhập câu trả lời' : undefined}
         className={placement === 'blank'
           ? 'atelier-field video-worksheet-inline-blank px-2 py-1 text-base'
-          : 'atelier-field block w-full min-w-0 resize-y px-3 py-2 text-base' + (placement ? ' mt-2' : '')}
+          : 'exercise-field atelier-field block w-full min-w-0 resize-y px-3 py-2 text-base' + (placement ? ' mt-2' : '')}
         onChange={(event) => {
           const value = event.target.value;
           const next = answers.map((answer, idx) => idx === i ? value : answer);
@@ -449,7 +449,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
 
   return (
     <section data-testid="student-video-worksheet" data-layout={media ? 'media' : 'single'}
-      className={`mx-auto min-w-0 space-y-4 ${media ? 'video-worksheet--with-media' : 'max-w-4xl'}`}
+      className={`exercise-sheet mx-auto min-w-0 space-y-4 ${media ? 'video-worksheet--with-media' : 'max-w-4xl'}`}
       aria-labelledby="video-task-title">
       <button ref={exitTrigger} type="button" className="atelier-button inline-flex items-center gap-2 px-3"
         disabled={sending} onClick={() => { if (dirty && !draftInTab) setExitPrompt(true); else onExit(); }}>
@@ -467,7 +467,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
           </div>
         </div>
       )}
-      <header className="atelier-panel space-y-2 p-4 sm:p-6">
+      <header className="exercise-mast space-y-2">
         <p className="atelier-kicker inline-flex items-center gap-2"><PlayCircle size={16} aria-hidden="true" /> Xem video &amp; trả lời</p>
         <h1 id="video-task-title" ref={heading} tabIndex={-1}
           className="atelier-heading [overflow-wrap:anywhere]">{item?.assignment.title ?? 'Phiếu video'}</h1>
@@ -507,31 +507,31 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
           )}
           <div className="min-w-0 space-y-4" data-testid="video-worksheet-work">
             {displayGuidance.trim() && (
-              <aside className="atelier-panel min-w-0 space-y-2 p-4 sm:p-6" aria-label="Hướng dẫn của giáo viên">
+              <aside className="exercise-section min-w-0 space-y-2" aria-label="Hướng dẫn của giáo viên">
                 <h2 className="font-bold">Hướng dẫn của giáo viên</h2>
                 <VideoWorksheetMarkdown source={displayGuidance} />
               </aside>
             )}
             {separateReceipt && (
-              <section data-testid="video-worksheet-current-copy" className="atelier-panel min-w-0 space-y-3 p-4 sm:p-6">
+              <section data-testid="video-worksheet-current-copy" className="exercise-section min-w-0 space-y-3">
                 <h2 className="atelier-heading">Phiếu hiện tại · phiên bản {displayRevision}</h2>
                 <VideoWorksheetMarkdown source={displaySource} answers={displayLayout} hiddenAnswerIndexes={displayHidden}
                   renderAnswer={slot => <span className="inline-block rounded border border-[var(--atelier-rule)] px-2 text-xs">Ô {slot.index + 1}</span>} />
               </section>
             )}
             {!separateReceipt && !displayLayout && (media ? (
-              <details className="atelier-panel video-worksheet-instructions min-w-0 px-4 sm:px-6">
+              <details className="exercise-section video-worksheet-instructions min-w-0">
                 <summary className="video-worksheet-instructions__summary">Tài liệu và hướng dẫn</summary>
                 <div className="pb-4 sm:pb-6">
                   <VideoWorksheetMarkdown source={displaySource} />
                 </div>
               </details>
             ) : (
-              <div className="atelier-panel min-w-0 p-4 sm:p-6">
+              <div className="exercise-section min-w-0">
                 <VideoWorksheetMarkdown source={displaySource} />
               </div>
             ))}
-            <form ref={formRef} className="atelier-panel min-w-0 space-y-4 p-4 sm:p-6" onSubmit={(event) => { void submit(event); }}>
+            <form ref={formRef} className="exercise-section min-w-0 space-y-4" onSubmit={(event) => { void submit(event); }}>
               {item.submission ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
@@ -587,9 +587,9 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
               ) : (
                 <ol className="space-y-4" data-testid="video-worksheet-standalone-answers">
                   {item.assignment.questions.map((question, i) => !item.submission && hiddenIndexes.has(i) ? null : (
-                    <li key={i} className="space-y-1.5">
+                    <li key={i} className="exercise-question space-y-2">
                       <label htmlFor={'worksheet-answer-' + i} className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]">
-                        {i + 1}. {separateReceipt ? historicalLabels.get(i) || question : question}
+                        <span className="exercise-kicker block mb-2">Câu {i + 1}</span>{separateReceipt ? historicalLabels.get(i) || question : question}
                       </label>
                       {answerField(i)}
                     </li>

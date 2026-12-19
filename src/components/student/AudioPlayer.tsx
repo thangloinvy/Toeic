@@ -249,7 +249,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   }
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 space-y-1.5">
+    <div className="exercise-player space-y-1.5">
       <div className="flex items-center gap-3">
         {!isTts ? (
           <audio
@@ -276,7 +276,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           type="button"
           disabled={isPlayDisabled}
           onClick={handleInitialPlay}
-          className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+          className={`exercise-play size-11 rounded-full flex items-center justify-center transition-colors shrink-0 ${
             isPlayDisabled
               ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
               : 'bg-blue-600 text-white hover:bg-blue-700'
@@ -298,10 +298,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </button>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
             <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
               <Volume2 className="w-3.5 h-3.5 text-blue-600" />
-              <span>{isTts ? 'Audio TOEIC Listening (ETS Voice)' : 'Audio Listening'}</span>
+              <span>{isTts ? 'Bài nghe TOEIC' : 'Bài nghe'}</span>
             </span>
             <span
               className={`text-[11px] font-medium tabular-nums ${
@@ -324,7 +324,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </span>
           </div>
           {/* Thanh tiến trình bị khóa tương tác (không thể kéo tua ngược) */}
-          <div className="h-2 bg-slate-200 rounded-full overflow-hidden pointer-events-none select-none">
+          <div className="exercise-audio-track h-2 rounded-full overflow-hidden pointer-events-none select-none">
             <div
               className="h-full bg-blue-600 transition-all duration-200"
               style={{ width: `${progress}%` }}
@@ -336,7 +336,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           type="button"
           disabled={isReplayDisabled}
           onClick={handleReplay}
-          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border shrink-0 transition-colors ${
+          className={`exercise-replay inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border shrink-0 transition-colors ${
             isReplayDisabled
               ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300'

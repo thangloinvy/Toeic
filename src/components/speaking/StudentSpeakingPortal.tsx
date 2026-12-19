@@ -246,8 +246,8 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
       f432State.status === 'idle';
 
     return (
-      <div className="space-y-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div className="exercise-sheet space-y-4">
+        <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setActiveTask(null)}
@@ -265,8 +265,8 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
         </div>
 
         {/* Task Prompt + Mode-Specific Practice Timers */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 exercise-spread items-start">
+          <div className="lg:col-span-6 exercise-prompt space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">
                 {activeTask.title}
@@ -449,10 +449,10 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
           </div>
 
           {/* Right: Practice Timer (Part 2 / Fluency 4-3-2) + Submission Box */}
-          <div className="lg:col-span-6 space-y-4">
+          <div className="lg:col-span-6 exercise-response space-y-4">
             {/* IELTS Part 2 Two-Phase Timer */}
             {activeTask.task_mode === 'ielts_part2' ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+              <div className="exercise-section space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <Clock className="w-4 h-4 text-indigo-600" />
@@ -539,7 +539,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
             {/* Fluency 4/3/2 Chained Timer */}
             {activeTask.task_mode === 'fluency_432' ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+              <div className="exercise-section space-y-3">
                 <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-amber-600" />
                   <span>Luyện phản xạ nói nhanh 3 vòng liên hoàn: 4 phút → 3 phút → 2 phút</span>
@@ -595,17 +595,17 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             {/* Submission Form */}
             <form
               onSubmit={handleSubmitLink}
-              className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 ${
+              className={`exercise-section space-y-3 ${
                 redoNeeded ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">
                   {attempts.length === 0
-                    ? 'Nộp Link Ghi Âm / Kết Quả Shadowing (Lần 1)'
+                    ? 'Nộp bản thu hoặc kết quả Shadowing'
                     : redoNeeded
-                      ? `Nộp Bản Thu Âm Lại (Lần ${attempts.length + 1})`
-                      : `Nộp Bổ Sung Lần ${attempts.length + 1}`}
+                      ? `Nộp lại bản thu (lần ${attempts.length + 1})`
+                      : `Nộp bổ sung lần ${attempts.length + 1}`}
                 </h3>
                 {sub ? (
                   <span
@@ -628,11 +628,11 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
               ) : null}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Link Vocaroo / Google Drive / Web Shadowing *
+                <label htmlFor="speaking-recording" className="exercise-label">
+                  Liên kết bản thu *
                 </label>
                 <input
-                  type="url"
+                  id="speaking-recording" type="url"
                   required
                   value={recordingUrl}
                   onChange={(e) => setRecordingUrl(e.target.value)}
@@ -682,11 +682,11 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Ghi chú tự đánh giá của em (tùy chọn)
+                <label htmlFor="speaking-note" className="exercise-label">
+                  Tự đánh giá (không bắt buộc)
                 </label>
                 <input
-                  type="text"
+                  id="speaking-note" type="text"
                   value={studentNote}
                   onChange={(e) => setStudentNote(e.target.value)}
                   placeholder="VD: Em còn hơi vấp chỗ nói về quá khứ ở đoạn cuối..."
@@ -698,7 +698,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50"
+                  className="exercise-action disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{submitting ? 'Đang nộp...' : 'Gửi bài Speaking'}</span>

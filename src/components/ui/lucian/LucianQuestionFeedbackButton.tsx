@@ -145,11 +145,11 @@ export const LucianQuestionFeedbackButton: React.FC<
         type="button"
         onClick={handleOpen}
         title={`Báo lỗi / Góp ý cho ${itemLabel}`}
-        className={`no-print inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-900 text-slate-500 transition-colors shrink-0 ${
+        className={`question-feedback-trigger no-print inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-900 text-slate-500 transition-colors shrink-0 ${
           compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs font-semibold'
         }`}
       >
-        <Flag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
         <span className="hidden sm:inline font-semibold">Báo lỗi / Góp ý</span>
       </button>
 

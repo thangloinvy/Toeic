@@ -85,13 +85,18 @@ import { resolveListeningScript } from '../../utils/listeningScriptParser';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ExamSubmitDialog } from './ExamSubmitDialog';
 import { ExamSubmissionStatus } from './ExamSubmissionStatus';
-import { reviewAnswerText, reviewChoices, needsManualExamReview, examReviewCounts, type RecentExamReview, type RecentExamReceipt } from './examResultReview';
+import { ExamReviewChoices } from './ExamReviewChoices';
+import { reviewAnswerText, needsManualExamReview, examReviewCounts, type RecentExamReview, type RecentExamReceipt } from './examResultReview';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { AudioPlayer } from './AudioPlayer';
 import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
+import { ExerciseChoice } from '../exam/ExerciseChoice';
+import { ExamIndex } from '../exam/ExamIndex';
+import { TRACK_META } from '../../types/classTrack';
+import readingArt from './art/reading.webp';
 import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionFormatRenderer';
 import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnotator';
 import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
@@ -549,7 +554,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [timeLogByPart, setTimeLogByPart] = useState<TimeLogByPartSeconds>({});
   const [hasSavedDraft, setHasSavedDraft] = useState(false);
   const [tabAlertBanner, setTabAlertBanner] = useState(false);
-  const [highlightedQId, setHighlightedQId] = useState<string | null>(null);
   const questionRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const activeCode = (assignmentCode ?? '').trim().toUpperCase();
@@ -2086,7 +2090,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
       const answerText = reviewAnswerText(item);
       const unanswered = !answerText;
-      const options = reviewChoices(item);
       const hasExplainContent = Boolean(
         (transcriptText && !isSharedWithPrev) ||
           item.explanation?.trim() ||
@@ -2102,13 +2105,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           tabIndex={-1}
           role="group"
           aria-label={`Câu ${extractQuestionNumber(item, item.order_index || idx + 1)} · Part ${item.part}`}
-          className={`scroll-mt-4 p-4 sm:p-5 rounded-xl border space-y-3 focus:outline-2 focus:outline-offset-2 focus:outline-[var(--atelier-focus)] ${
-            item.is_correct && !item.is_lucky_guess
-              ? 'bg-emerald-50/40 border-emerald-200'
-              : item.is_lucky_guess
-                ? 'bg-amber-50/50 border-amber-200'
-                : 'bg-rose-50/40 border-rose-200'
-          }`}
+          className="exercise-question space-y-3 scroll-mt-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -2186,48 +2183,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             {item.question_text}
           </p>
 
-          <div className="space-y-2">
-            {options.map(({ key, isSel, isCorr }) => {
-              let cls = 'bg-white border border-slate-200 text-slate-700';
-              let badge: string | null = null;
-              let icon: React.ReactNode = null;
-              if (isSel && isCorr) {
-                cls =
-                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                badge = 'Em chọn · Đáp án đúng';
-                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
-              } else if (isSel) {
-                cls =
-                  'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
-                badge = 'Em đã chọn (Sai)';
-                icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
-              } else if (isCorr) {
-                cls =
-                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                badge = 'Đáp án đúng';
-                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
-              }
-              return (
-                <div
-                  key={key}
-                  className={`px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-base leading-relaxed ${cls}`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    {icon}
-                    <span>
-                      <b className="mr-1.5">({key})</b>
-                      {item.options?.[key] ?? ''}
-                    </span>
-                  </div>
-                  {badge ? (
-                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/80 border border-current text-xs font-bold">
-                      {badge}
-                    </span>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
+          <ExamReviewChoices item={item} />
 
           {hasExplainContent ? (
             <div className="pt-1 space-y-2.5">
@@ -2293,7 +2249,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     };
 
     return (
-      <div className="min-h-screen bg-[var(--atelier-paper)] px-4 py-4 sm:py-8">
+      <div className="exercise-sheet exercise-review min-h-screen px-4 py-4 sm:py-8">
         <div
           className={`${hasSplitPassageCluster ? 'max-w-[1360px]' : 'max-w-3xl'} mx-auto space-y-5`}
         >
@@ -2401,7 +2357,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             />
           ) : null}
           {hasReview ? (
-            <section ref={resultReviewRef} className="atelier-panel p-4 sm:p-6 space-y-4">
+            <section ref={resultReviewRef} className="exercise-section space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 tabIndex={-1} data-review-heading className="atelier-heading scroll-mt-4">
                   Đáp án &amp; Giải thích chi tiết
@@ -2551,7 +2507,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const hasPassage = isGroupUnit
     ? Boolean(activeUnit.sharedPassageText) || isReadingGroup
     : Boolean(currentQuestion.passage_text) || currentQuestion.part >= 6;
-  const isAllPart5 = examPayload.questions.every((q) => q.part === 5);
+  const canShowList = examPayload.questions.every(q => q.part === 5 && !q.passage_text?.trim());
+  const { assignment, questions } = examPayload;
+  const inList = part5Layout === 'list' && canShowList;
+  const showPart = questions.every(q => q.part === currentQuestion.part);
+  const examTitle = assignment.title.replaceAll(assignment.code, '').replace(/^[\s:–—·-]+/, '')
+    .replace(showPart ? /^Part\s+\d+\s*[:·–-]\s*/i : /^$/, '') || assignment.title;
   const savedLocally = savedAnswers !== null && savedAnswers.clientAttemptId === clientAttemptId &&
     savedAnswers.answers === answers && savedAnswers.textAnswers === textAnswers &&
     savedAnswers.multiAnswers === multiAnswers && savedAnswers.luckyGuesses === luckyGuesses;
@@ -2562,7 +2523,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const nextUnit =
     activeUnitIdx < displayUnits.length - 1 ? displayUnits[activeUnitIdx + 1] : undefined;
 
-  const jumpToQuestion = (idx: number, qId?: string) => {
+  const jumpToQuestion = (idx: number) => {
     setCurrentIndex(idx);
     if (
       examPayload.assignment.pre_read_seconds &&
@@ -2573,28 +2534,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         durationSeconds: examPayload.assignment.pre_read_seconds,
       });
     }
-    if (qId) {
-      setHighlightedQId(qId);
-      window.requestAnimationFrame(() => {
-        questionRefs.current[qId]?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      });
-    } else {
-      setHighlightedQId(null);
-    }
   };
 
-  const reviewFirstBlank = () => {
-    setConfirmSubmitOpen(false);
+  const focusQuestion = (idx: number) => {
     setToolsOpen(false);
-    const idx = examPayload.questions.findIndex((q) => !isQuestionDone(q));
     if (idx < 0 || isClockPaused) return;
     const id = examPayload.questions[idx].id;
-    if (activeUnit.indices.includes(idx) || (part5Layout === 'list' && isAllPart5)) {
+    if (activeUnit.indices.includes(idx) || inList) {
       setCurrentIndex(idx);
-      setHighlightedQId(id);
     } else {
       jumpToQuestion(idx);
     }
@@ -2607,6 +2554,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       const audioHeight = audio && getComputedStyle(audio).position === 'sticky' ? audio.offsetHeight : 0;
       window.scrollBy(0, card.getBoundingClientRect().top - (examHeader.current?.offsetHeight ?? 0) - audioHeight - 12);
     });
+  };
+
+  const reviewFirstBlank = () => {
+    setConfirmSubmitOpen(false);
+    focusQuestion(questions.findIndex(q => !isQuestionDone(q)));
   };
 
   const changeUnit = (idx: number) => {
@@ -2663,39 +2615,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     </nav>
   );
 
-  const renderGroupInstructionBanner = () => {
-    if (!isGroupUnit) return null;
-    const rangeLabel =
-      activeUnit.startNumber === activeUnit.endNumber
-        ? `Câu ${activeUnit.startNumber}`
-        : `Câu ${activeUnit.startNumber} – ${activeUnit.endNumber}`;
-    const qRangePhrase =
-      activeUnit.startNumber === activeUnit.endNumber
-        ? `câu ${activeUnit.startNumber}`
-        : `câu ${activeUnit.startNumber} đến câu ${activeUnit.endNumber}`;
-
-    return (
-      <div className="atelier-priority px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="atelier-badge uppercase tracking-wide">
-            PART {activeUnit.part} · {rangeLabel}
-          </span>
-          <span className="text-[11px] font-medium text-[var(--atelier-muted)]">
-            {isReadingGroup
-              ? `Hiển thị cùng lúc ${groupQuestions.length} câu theo đoạn văn`
-              : `Hiển thị cùng lúc ${groupQuestions.length} câu trong đoạn nghe`}
-          </span>
-        </div>
-        <p className="text-xs sm:text-sm mt-1.5 font-medium">
-          {isReadingGroup
-            ? `Đọc văn bản bên trái và trả lời ${groupQuestions.length} câu hỏi từ ${qRangePhrase}.`
-            : activeUnit.part === 3
-              ? `Nghe đoạn hội thoại dưới đây và trả lời ${groupQuestions.length} câu hỏi từ ${qRangePhrase}.`
-              : `Nghe bài nói ngắn dưới đây và trả lời ${groupQuestions.length} câu hỏi từ ${qRangePhrase}.`}
-        </p>
-      </div>
-    );
-  };
+  const renderGroupInstructionBanner = () => isGroupUnit ? (
+    <p className="exercise-hint">
+      {isReadingGroup ? 'Đọc văn bản' : 'Nghe đoạn ghi âm'} và trả lời câu {activeUnit.startNumber}
+      {activeUnit.startNumber !== activeUnit.endNumber && ` – ${activeUnit.endNumber}`}.
+    </p>
+  ) : null;
 
   const renderPreReadTimerBar = () => {
     const showControls =
@@ -2775,7 +2700,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return (
       <div
         ref={sharedAudio}
-        className={`${extraStickyClass} bg-white/95 backdrop-blur-xs border border-blue-200 rounded-xl p-3.5 shadow-sm space-y-2`}
+        className={`${extraStickyClass} exercise-audio space-y-2`}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-blue-900">{audioRangeLabel}</span>
@@ -2819,7 +2744,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     options?: {
       compact?: boolean;
       hideAudio?: boolean;
-      groupPos?: number;
       groupTotal?: number;
     }
   ) => {
@@ -2827,7 +2751,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     const hideAudio = options?.hideAudio ?? false;
     const picked = answers[q.id];
     const isLucky = Boolean(luckyGuesses[q.id]);
-    const isFocusedInGroup = highlightedQId === q.id && isAudioGroup;
     const visibleChoices = getChoicesForPart(q.part);
     const displayNum = extractQuestionNumber(q, idx + 1);
     const listeningMaskState = resolveListeningMaskDisplay({
@@ -2838,16 +2761,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       preReadExpired,
     });
 
-    const cardBorderClass = isFocusedInGroup
-      ? 'border-blue-500 ring-2 ring-blue-400/50 bg-blue-50/10'
-      : isLucky
-        ? 'border-amber-400 bg-amber-50/20'
-        : picked
-          ? 'border-emerald-300 bg-emerald-50/15'
-          : compact && idx === currentIndex
-            ? 'border-blue-400'
-            : 'border-slate-200';
-
     return (
       <div
         key={q.id}
@@ -2857,38 +2770,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         ref={(el) => {
           questionRefs.current[q.id] = el;
         }}
-        onClick={() => {
-          if (compact) setCurrentIndex(idx);
-          if (isFocusedInGroup) setHighlightedQId(null);
+        onClick={(e) => {
+          if (compact && !(e.target as Element).closest('button,input')) setCurrentIndex(idx);
         }}
-        className={`bg-white border rounded-xl ${
-          options?.groupTotal ? 'p-4 space-y-3' : 'p-5 space-y-4'
-        } transition-all ${cardBorderClass}`}
+        className="exercise-question"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="exercise-question-head">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 text-xs font-bold bg-slate-900 text-white rounded-md">
-              Câu {displayNum}
-            </span>
-            {options?.groupTotal ? (
-              <span className="text-xs font-medium text-slate-500">
-                (Câu {Number(options.groupPos ?? 0) + 1}/{options.groupTotal} trong đoạn nghe)
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded">
-                Part {q.part}
-              </span>
-            )}
-            {q.source_label ? (
-              <span className="text-[11px] text-[var(--atelier-muted)]">{q.source_label}</span>
-            ) : null}
-            {picked ? (
-              <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-full">
-                Đã chọn {picked}
-              </span>
-            ) : null}
+            <span className="exercise-kicker">Câu {displayNum}</span>
+            {!showPart && <span className="exercise-hint">Part {q.part}</span>}
+            {q.source_label && !/^Q\d+$/i.test(q.source_label) && <span className="exercise-source">{q.source_label}</span>}
           </div>
-
           <div className="flex flex-wrap items-center gap-1.5">
             {listeningMaskState.isListening && listeningMaskState.canStudentToggle ? (
               <button
@@ -2951,15 +2843,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 e.stopPropagation();
                 setLuckyGuesses((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
-                isLucky
-                  ? 'bg-amber-100 text-amber-900 border-amber-400'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-800'
-              }`}
-              title="Bấm nếu em không chắc chắn và đang đoán mò"
+              className="exercise-flag"
+              aria-pressed={isLucky}
+              aria-label={isLucky ? 'Đã đánh dấu: Chưa chắc' : 'Chưa chắc'}
+              title="Đánh dấu câu chưa chắc để xem lại"
             >
-              <Flag className="w-3 h-3" />
-              <span>{isLucky ? 'Đã đánh dấu: Chưa chắc' : 'Chưa chắc'}</span>
+              <Flag size={20} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -3020,9 +2909,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   questionId={q.id}
                   targetField="question_text"
                   highlights={chunkHighlightsMap[q.id] ?? []}
-                  className={`${
-                    options?.groupTotal ? 'text-sm sm:text-[15px]' : 'text-base'
-                  } font-medium text-slate-900 leading-relaxed`}
+                  className="exercise-stem"
                 />
               </>
             )}
@@ -3170,7 +3057,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
             <div
               data-testid={`question-options-grid-${q.id}`}
-              className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2.5 transition-opacity ${
+              data-columns={q.part === 5 || listeningMaskState.maskOptionText ? 2 : 1}
+              className={`exercise-options ${
                 isGuidedReadingRedo && q.part > 4 && !clueStepMap[q.id]?.unlocked
                   ? 'opacity-45 pointer-events-none select-none'
                   : ''
@@ -3187,38 +3075,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     )
                   : q.options[opt];
                 return (
-                  <button
+                  <ExerciseChoice
                     key={opt}
-                    type="button"
-                    disabled={
-                      isGuidedReadingRedo && q.part > 4 && !clueStepMap[q.id]?.unlocked
-                    }
-                    onClick={(e) => {
-                      e.stopPropagation();
+                    label={opt}
+                    selected={active}
+                    disabled={isGuidedReadingRedo && q.part > 4 && !clueStepMap[q.id]?.unlocked}
+                    onSelect={() => {
                       setCurrentIndex(idx);
                       handleSelectOption(q.id, opt);
                     }}
-                    className={`w-full text-left min-h-[48px] px-4 ${
-                      options?.groupTotal ? 'py-3' : 'py-3.5'
-                    } rounded-xl border-2 text-base flex items-center justify-between gap-2.5 ${
-                      active
-                        ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
-                        : 'bg-white border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50'
-                    }`}
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
-                          active
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        {opt}
-                      </span>
-                      <span className="text-xs sm:text-sm">{optionDisplayText}</span>
-                    </span>
-                  </button>
+                    {optionDisplayText}
+                  </ExerciseChoice>
                 );
               })}
             </div>
@@ -3231,41 +3099,24 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   };
 
   return (
-    <div className="atelier-exam min-h-screen flex flex-col">
+    <div className="atelier-exam exercise-sheet min-h-screen flex flex-col">
       {/* Sticky CBT Header */}
       <header ref={examHeader} className="atelier-shellbar sticky top-0 z-30 px-3 py-1.5 sm:px-6 sm:py-3">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-1 sm:gap-3">
-          <div className="contents sm:block sm:min-w-0">
-            <div className="flex w-full min-w-0 items-center gap-2">
-              <span className="atelier-badge">
-                CBT
-              </span>
-              <h1 className="text-sm font-bold text-slate-900 truncate">
-                {examPayload.assignment.title}
-              </h1>
-              <span
-                className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-slate-100 text-slate-500 border border-slate-200 rounded shrink-0"
-                title={`Phiên bản ${__APP_VERSION__} (Build ${__BUILD_DATE__})`}
-              >
-                v{__APP_VERSION__}
-              </span>
-              <button type="button" aria-expanded={toolsOpen} aria-controls="exam-tools"
-                className="atelier-button ml-auto inline-flex shrink-0 items-center gap-1 px-2 text-xs sm:hidden"
-                onClick={() => setToolsOpen((open) => !open)}>
-                Tùy chọn
-                {toolsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              </button>
-            </div>
-            <div className="text-xs font-semibold text-slate-700 sm:mt-0.5 sm:text-sm sm:font-normal">
-              <span className={toolsOpen ? 'block sm:inline' : 'hidden sm:inline'}>Học sinh: <b>{examPayload.student.name}</b><span className="hidden sm:inline"> • </span></span>
-              Đã làm {answeredCount}/{examPayload.questions.length}<span className="hidden sm:inline"> câu</span>
-            </div>
+        <div className="exercise-toolbar">
+          <div className="exercise-brand">
+            <img src="/icons/fluency-wordmark.webp" alt="Fluency Coach" width="72" height="52" />
+            <span>Bài tập của em</span>
           </div>
-
-          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-            <div id="exam-tools" className={`${toolsOpen ? 'flex' : 'hidden'} order-last w-full flex-wrap items-center justify-between gap-2 py-2 sm:contents`}>
+          <button type="button" aria-expanded={toolsOpen} aria-controls="exam-tools"
+            className="exercise-tools-toggle" onClick={() => setToolsOpen(open => !open)}>
+            Tùy chọn
+            {toolsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+          <div id="exam-tools" data-open={toolsOpen}>
+            <span className="exercise-hint">{examPayload.student.name}</span>
+            <StudentFontScaleControl compact stepperOnly />
             <StudentFontScaleControl compact />
-            {isAllPart5 ? (
+            {canShowList ? (
               <button
                 type="button"
                 onClick={() => {
@@ -3292,11 +3143,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <div
               data-testid="exam-countdown"
               data-tone={isOverTime ? 'danger' : remainingSec <= 120 ? 'caution' : 'neutral'}
-              className="atelier-badge gap-1 rounded-lg px-2 py-2 text-xs tabular-nums sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:text-sm"
+              className="exercise-clock"
             >
               <Clock aria-hidden="true" className="w-4 h-4" />
               <span>
-                <span className="sr-only sm:not-sr-only">{isOverTime ? 'Quá giờ ' : 'Còn lại '}</span>
+                <span className="sr-only">{isOverTime ? 'Quá giờ ' : 'Còn lại '}</span>
                 {isOverTime ? `+${formatClock(elapsedTotal - limitSec)}` : formatClock(remainingSec)}
               </span>
             </div>
@@ -3306,23 +3157,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               disabled={isClockPaused}
               onClick={() => setConfirmSubmitOpen(true)}
               aria-busy={submitting}
-              data-variant="success"
-              className="atelier-button inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-sm sm:text-base"
+              data-variant="primary"
+              className="atelier-button exercise-submit"
             >
-              <Send className="w-3.5 h-3.5" />
-              <span>Nộp bài</span>
+              Nộp bài <Send size={17} aria-hidden="true" />
             </button>
-          </div>
-        </div>
-
-        {/* Progress Bar */}
-        <div aria-hidden="true" className="atelier-progress-track max-w-[1360px] mx-auto mt-1 sm:mt-2.5 h-1">
-          <div
-            className="atelier-progress-fill h-full"
-            style={{ transform: `scaleX(${answeredCount / Math.max(1, examPayload.questions.length)})` }}
-          />
-        </div>
-        <div className="mx-auto mt-1 max-w-[1360px]">
           <ExamSubmissionStatus
             savedLocally={savedLocally}
             memoryOnly={memoryOnly}
@@ -3395,99 +3234,26 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         ) : null}
 
         <div inert={isClockPaused} className={isClockPaused ? 'opacity-60' : 'pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0'}>
-        {/* Grouped Question Navigator */}
-        {part5Layout === 'single' ? (
-          <div className="flex flex-wrap items-center gap-2 pb-1">
-            {displayUnits.map((unit, uIdx) => {
-              const isUnitActive = uIdx === activeUnitIdx;
-              if (unit.kind === 'group' && unit.questions.length > 1) {
-                return (
-                  <div
-                    key={`nav-grp-${unit.indices[0]}`}
-                    className={`inline-flex items-center gap-1 p-1 rounded-xl border transition-colors ${
-                      isUnitActive
-                        ? 'bg-blue-50/70 border-blue-300'
-                        : 'bg-white border-slate-200'
-                    }`}
-                    title={`Part ${unit.part} (Câu ${unit.startNumber}–${unit.endNumber})`}
-                  >
-                    <span className="px-1.5 text-[10px] font-bold text-slate-400">
-                      P{unit.part}
-                    </span>
-                    {unit.questions.map((gq, offset) => {
-                      const qIdx = unit.indices[offset];
-                      const qNum = extractQuestionNumber(gq, qIdx + 1);
-                      const isDone = isQuestionDone(gq);
-                      const isFlag = Boolean(luckyGuesses[gq.id]);
-                      const isFocused = isUnitActive && qIdx === currentIndex;
-                      return (
-                        <button
-                          key={gq.id}
-                          type="button"
-                          onClick={() => jumpToQuestion(qIdx, gq.id)}
-                          className={`min-w-[34px] h-7 px-2 rounded-lg text-xs font-semibold border tabular-nums flex items-center justify-center gap-1 ${
-                            isFocused
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : isDone
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                : isUnitActive
-                                  ? 'bg-white text-blue-800 border-blue-200 hover:bg-blue-100/50'
-                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          <span>{qNum}</span>
-                          {isFlag ? (
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isFocused ? 'bg-amber-300' : 'bg-amber-500'
-                              }`}
-                            />
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              }
-
-              const singleQ = unit.questions[0];
-              const qIdx = unit.indices[0];
-              const qNum = extractQuestionNumber(singleQ, qIdx + 1);
-              const isCurr = qIdx === currentIndex;
-              const isDone = isQuestionDone(singleQ);
-              const isFlag = Boolean(luckyGuesses[singleQ.id]);
-              return (
-                <button
-                  key={singleQ.id}
-                  type="button"
-                  onClick={() => jumpToQuestion(qIdx)}
-                  className={`min-w-[38px] h-9 px-2.5 rounded-xl text-xs font-semibold border tabular-nums flex items-center justify-center gap-1 ${
-                    isCurr
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : isDone
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <span>{qNum}</span>
-                  {isFlag ? (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isCurr ? 'bg-amber-300' : 'bg-amber-500'
-                      }`}
-                    />
-                  ) : null}
-                </button>
-              );
-            })}
+        <div ref={unitStart} tabIndex={-1} className="exercise-workspace" data-split={hasPassage && !inList}>
+          <div className="exercise-title">
+            <div>
+              <p className="exercise-kicker">
+                {TRACK_META[assignment.track ?? 'toeic']?.shortLabel ?? 'Tiếng Anh'}
+                {showPart && `   /   Part ${currentQuestion.part}`}
+              </p>
+              <h1>{examTitle}</h1>
+              <p className="exercise-meta">{questions.length} câu   ·   {assignment.time_limit_minutes} phút</p>
+            </div>
+            {assignment.track === 'toeic' && showPart && currentQuestion.part >= 5 &&
+              <img src={readingArt} alt="" width="112" height="112" />}
           </div>
-        ) : null}
-
-        {/* Anchor above any shared passage/audio when moving between units. */}
-        <div ref={unitStart} tabIndex={-1} className="scroll-mt-[calc(var(--exam-header-height)+0.75rem)] outline-none" />
+          <ExamIndex questions={questions} answered={answeredCount} current={currentIndex}
+            flags={luckyGuesses} isDone={isQuestionDone} onJump={focusQuestion}
+            onReview={() => setConfirmSubmitOpen(true)} />
+          <div className="exercise-content">
         {/* Content Area */}
-        {part5Layout === 'list' && isAllPart5 ? (
-          <div className="max-w-3xl mx-auto space-y-4">
+        {inList ? (
+          <div>
             {examPayload.questions.map((q, idx) =>
               renderQuestionCard(q, idx, { compact: true })
             )}
@@ -3528,7 +3294,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 className="w-full lg:w-[var(--split-left)] shrink-0 space-y-3 lg:sticky lg:top-[var(--exam-header-height)]"
               >
                 {renderStickySharedAudio('')}
-                <div className="bg-white border border-slate-200 rounded-xl p-5 lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto clean-scroll space-y-3">
+                <div className="exercise-passage lg:max-h-[calc(100dvh-var(--exam-header-height)-2rem)] lg:overflow-y-auto clean-scroll space-y-3">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                       {isAudioGroup
@@ -3585,12 +3351,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                           {passages.map((pText, pIdx) => (
                             <div
                               key={pIdx}
-                              className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200 space-y-1.5"
+                              className="exercise-paragraph space-y-1.5"
                             >
                               <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
                                 Đoạn văn {pIdx + 1}
                               </div>
-                              <div className="text-[14px] leading-relaxed text-slate-800 whitespace-pre-line">
+                              <div className="exercise-reading-text whitespace-pre-line">
                                 {pText}
                               </div>
                             </div>
@@ -3604,7 +3370,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         questionId={anchorQ.id}
                         targetField="passage_text"
                         highlights={chunkHighlightsMap[anchorQ.id] ?? []}
-                        className="text-[15px] leading-7 text-slate-800"
+                        className="exercise-reading-text"
                       />
                     );
                   })()}
@@ -3628,7 +3394,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       renderQuestionCard(gq, activeUnit.indices[offset], {
                         compact: true,
                         hideAudio: true,
-                        groupPos: offset,
                         groupTotal: groupQuestions.length,
                       })
                     )
@@ -3638,7 +3403,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
           </div>
         ) : (
-          <div className={`${isAudioGroup ? 'max-w-4xl' : 'max-w-3xl'} mx-auto space-y-3`}>
+          <div className="space-y-3">
             {renderGroupInstructionBanner()}
             {renderPreReadTimerBar()}
             {renderStickySharedAudio()}
@@ -3647,7 +3412,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   renderQuestionCard(gq, activeUnit.indices[offset], {
                     compact: true,
                     hideAudio: true,
-                    groupPos: offset,
                     groupTotal: groupQuestions.length,
                   })
                 )
@@ -3655,6 +3419,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             {!isClockPaused && renderExamNavigation()}
           </div>
         )}
+          </div>
+        </div>
         </div>
       </HighlightVocabContainer>
 

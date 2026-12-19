@@ -1,3 +1,4 @@
+import { ExerciseChoice } from '../exam/ExerciseChoice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -500,9 +501,9 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   );
 
   return (
-    <div className="student-portal-root bg-white border-2 border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div className="exercise-sheet student-portal-root">
       {/* Player Header & Sequence Stepper */}
-      <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+      <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -1099,7 +1100,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 {task.comprehension_questions.map((q, qIdx) => (
                   <div
                     key={q.id}
-                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3"
+                    className="exercise-question space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-sm font-bold text-slate-900">
@@ -1123,28 +1124,16 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                         }}
                       />
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="exercise-options" data-columns="2">
                       {(['A', 'B', 'C', 'D'] as const)
                         .filter((opt) => Boolean(q.options[opt]?.trim()))
                         .map((opt) => {
-                        const selected = quizAnswers[q.id] === opt;
-                        return (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() =>
-                              setQuizAnswers((prev) => ({ ...prev, [q.id]: opt }))
-                            }
-                            className={`text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-colors ${
-                              selected
-                                ? 'bg-indigo-600 text-white border-indigo-600 font-semibold'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
-                          >
-                            <span className="font-bold mr-1.5">{opt}.</span>
-                            {q.options[opt]}
-                          </button>
-                        );
+                          return (
+                            <ExerciseChoice key={opt} label={opt} selected={quizAnswers[q.id] === opt}
+                              onSelect={() => setQuizAnswers(prev => ({ ...prev, [q.id]: opt }))}>
+                              {q.options[opt]}
+                            </ExerciseChoice>
+                          );
                       })}
                     </div>
                   </div>

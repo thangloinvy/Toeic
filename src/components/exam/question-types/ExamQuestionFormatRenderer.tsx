@@ -1,5 +1,6 @@
 import React from 'react';
-import { AlertTriangle, CheckSquare, Square } from 'lucide-react';
+import { ExerciseChoice } from '../ExerciseChoice';
+import { AlertTriangle, Check } from 'lucide-react';
 import { StudentQuestionPayload } from '../../../types';
 import { validateWordLimitRule } from '../../../utils/examScoringEngine';
 
@@ -34,7 +35,7 @@ export const ExamQuestionFormatRenderer: React.FC<
     return (
       <div className="space-y-2.5">
         {question.word_limit_rule ? (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
+          <div className="exercise-hint">
             <span>Giới hạn: {question.word_limit_rule}</span>
           </div>
         ) : null}
@@ -49,15 +50,17 @@ export const ExamQuestionFormatRenderer: React.FC<
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder="Nhập đáp án trực tiếp (tắt tự động sửa chính tả)..."
-            className={`w-full px-3.5 py-2.5 text-sm font-medium rounded-xl border transition-all focus:outline-none ${
+            aria-label="Câu trả lời"
+            aria-invalid={check.isExceeded}
+            placeholder={format === 'gap_fill' ? 'Nhập từ còn thiếu' : 'Nhập câu trả lời'}
+            className={`exercise-field w-full px-3.5 py-2.5 text-base font-medium rounded-xl border transition-all focus:outline-none ${
               check.isExceeded
                 ? 'border-amber-500 bg-amber-50/40 ring-2 ring-amber-300 text-amber-950'
                 : 'border-slate-300 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-slate-900'
             }`}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm" aria-live="polite">
             <span
               className={`font-medium ${
                 check.isExceeded ? 'text-amber-700 font-bold' : 'text-slate-500'
@@ -89,7 +92,7 @@ export const ExamQuestionFormatRenderer: React.FC<
       : ['TRUE', 'FALSE', 'NOT GIVEN'];
 
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="exercise-judgment">
         {choices.map((choice) => {
           const active = selectedOption?.toUpperCase() === choice;
           return (
@@ -100,12 +103,9 @@ export const ExamQuestionFormatRenderer: React.FC<
                 e.stopPropagation();
                 onSelectSingle(choice);
               }}
-              className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-bold text-center transition-all ${
-                active
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40'
-              }`}
+              aria-pressed={active}
             >
+              {active && <Check size={18} aria-hidden="true" />}
               {choice}
             </button>
           );
@@ -122,35 +122,14 @@ export const ExamQuestionFormatRenderer: React.FC<
 
     return (
       <div className="space-y-2">
-        <div className="text-[11px] font-semibold text-indigo-700">
-          Đã chọn {multiSelectedOptions.length} lựa chọn:{' '}
-          {multiSelectedOptions.length > 0 ? multiSelectedOptions.join(', ') : 'Chưa chọn'}
-        </div>
+        <p className="exercise-hint" aria-live="polite">Đã chọn {multiSelectedOptions.length} đáp án</p>
         <div className="grid grid-cols-1 gap-2">
           {entries.map(([key, text]) => {
             const checked = multiSelectedOptions.includes(key);
             return (
-              <button
-                key={key}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleMulti(key);
-                }}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center gap-2.5 ${
-                  checked
-                    ? 'bg-indigo-50 border-indigo-500 text-indigo-950 font-medium'
-                    : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300'
-                }`}
-              >
-                {checked ? (
-                  <CheckSquare className="w-4 h-4 text-indigo-600 shrink-0" />
-                ) : (
-                  <Square className="w-4 h-4 text-slate-400 shrink-0" />
-                )}
-                <span className="font-bold text-xs">{key}.</span>
-                <span className="text-xs sm:text-sm">{text}</span>
-              </button>
+              <ExerciseChoice key={key} label={key} multiple selected={checked} onSelect={() => onToggleMulti(key)}>
+                {text}
+              </ExerciseChoice>
             );
           })}
         </div>
@@ -168,135 +147,28 @@ export const ExamQuestionFormatRenderer: React.FC<
             .map(([key, text]) => ({ key, text }));
 
     return (
-      <div className="space-y-3">
-        {pool.length > 0 ? (
-          <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200 space-y-1.5 text-xs">
-            <div className="font-bold text-amber-900">
-              Danh sách lựa chọn dùng chung (Matching Pool):
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-800">
-              {pool.map((p) => {
-                const active = selectedOption?.toLowerCase() === p.key.toLowerCase();
-                return (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectSingle(p.key);
-                    }}
-                    className={`text-left px-2.5 py-1.5 rounded-lg border transition-colors ${
-                      active
-                        ? 'bg-indigo-600 text-white border-indigo-600 font-semibold'
-                        : 'bg-white/80 hover:bg-amber-100/70 border-amber-200/70 text-slate-800'
-                    }`}
-                  >
-                    <b className="mr-1">{p.key}.</b>
-                    <span>{p.text}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
-
-        <div className="flex flex-wrap gap-2">
-          {pool.map((p) => {
-            const active = selectedOption?.toLowerCase() === p.key.toLowerCase();
-            return (
-              <button
-                key={p.key}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectSingle(p.key);
-                }}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${
-                  active
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-400'
-                }`}
-                title={p.text}
-              >
-                {p.key}
-              </button>
-            );
-          })}
-        </div>
+      <div className="exercise-options">
+        {pool.map(({ key, text }) => (
+          <ExerciseChoice key={key} label={key}
+            selected={selectedOption?.toLowerCase() === key.toLowerCase()}
+            onSelect={() => onSelectSingle(key)}>
+            {text}
+          </ExerciseChoice>
+        ))}
       </div>
     );
   }
 
-  // 5. THPT QG Arrangement (a, b, c, d, e) + 4 options
-  const lines = question.question_text.split(/\r?\n/).filter(Boolean);
-  const utteranceLines =
-    format === 'thpt_arrangement'
-      ? lines.filter((l) => /^[a-e][.)]\s+/i.test(l.trim()))
-      : [];
-  const promptLines =
-    format === 'thpt_arrangement' && utteranceLines.length > 0
-      ? lines.filter((l) => !/^[a-e][.)]\s+/i.test(l.trim()))
-      : lines;
-
-  const stdKeys = (['A', 'B', 'C', 'D'] as const).filter((k) =>
-    Boolean(question.options?.[k]?.trim())
-  );
-  const choices = stdKeys.length > 0 ? stdKeys : (['A', 'B', 'C', 'D'] as const);
-
+  // THPT prompts, including ordered dialogue lines, are rendered once by the parent.
+  const keys = ['A', 'B', 'C', 'D'] as const;
+  const choices = keys.filter(k => question.options?.[k]?.trim());
   return (
-    <div className="space-y-3">
-      {utteranceLines.length > 0 ? (
-        <div className="space-y-2">
-          {promptLines.length > 0 ? (
-            <div className="text-xs sm:text-sm font-medium text-slate-700">
-              {promptLines.join(' ')}
-            </div>
-          ) : null}
-          <div className="p-3.5 rounded-xl bg-cyan-50/50 border border-cyan-200 space-y-1.5 text-xs sm:text-sm text-slate-900">
-            {utteranceLines.map((ul, i) => (
-              <div key={i} className="leading-relaxed">
-                {ul}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      <div className={`grid grid-cols-1 ${compact ? 'sm:grid-cols-2' : ''} gap-2`}>
-        {choices.map((opt) => {
-          const active = selectedOption === opt;
-          return (
-            <button
-              key={opt}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectSingle(opt);
-              }}
-              className={`w-full text-left px-3.5 ${
-                compact ? 'py-2.5' : 'py-3'
-              } rounded-xl border transition-all flex items-center justify-between gap-2.5 ${
-                active
-                  ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
-                  : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300 hover:bg-slate-50'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
-                    active
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {opt}
-                </span>
-                <span className="text-xs sm:text-sm">{question.options?.[opt]}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    <div className="exercise-options" data-columns={compact || format === 'thpt_clause_cloze' ? 1 : 2}>
+      {(choices.length ? choices : keys).map(opt => (
+        <ExerciseChoice key={opt} label={opt} selected={selectedOption === opt} onSelect={() => onSelectSingle(opt)}>
+          {question.options?.[opt]}
+        </ExerciseChoice>
+      ))}
     </div>
   );
 };

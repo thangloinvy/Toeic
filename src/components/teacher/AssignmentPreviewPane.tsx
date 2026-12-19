@@ -137,6 +137,18 @@ export function AssignmentPreviewPane({
           <div className="preview-cover">
             <Sparkles size={22} /><BookCover track={track} parts={parts} />
           </div>
+          <h3>Danh sách câu</h3>
+          <nav className="exercise-map" aria-label="Chuyển đến câu hỏi">
+            {questions.map((question, i) => {
+              const number = extractQuestionNumber(question, i + 1);
+              return (
+                <button key={i} type="button" aria-label={`Đến câu ${number}`}
+                  onClick={() => dialog.current?.querySelector<HTMLElement>(`#preview-item-${i}`)?.focus()}>
+                  {number}
+                </button>
+              );
+            })}
+          </nav>
           <h3>Thông tin đề</h3>
           {savedStatus && <span className="bank-state" data-state={savedStatus}>{statusLabels[savedStatus]}</span>}
           <dl>
@@ -180,7 +192,7 @@ export function AssignmentPreviewPane({
                 const num = extractQuestionNumber(q, index + 1);
                 const label = [!grouped && toeic && parts.length > 1 && `Part ${q.part}`, q.source_label].filter(Boolean).join(' · ');
                 return (
-                  <article className="preview-question" key={index}>
+                  <article className="preview-question" key={index} id={`preview-item-${index}`} tabIndex={-1}>
                     <span className="preview-number">{String(num).padStart(2, '0')}</span>
                     <div className="preview-stem">
                       {label && <p>{label}</p>}

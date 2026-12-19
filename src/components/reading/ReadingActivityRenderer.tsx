@@ -1,3 +1,4 @@
+import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { MascotGuideTip } from '../mascots/MascotGuideTip';
 import React, { useId, useEffect, useMemo, useRef, useState } from 'react';
 import { ReadingPaperDisclosure } from './ReadingPaper';
@@ -699,7 +700,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     toggleItem(item.id);
                   }
                 }}
-                className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 transition-all ${
+                className={`exercise-check-row p-3.5 rounded-xl border flex items-start justify-between gap-3 transition-all ${
                   interactive ? 'cursor-pointer' : ''
                 } ${rowStyle}`}
               >
@@ -858,18 +859,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             hasQuestionKey && Boolean(rawStudentPick) && rawStudentPick === rawKeyPick;
           const explanationText = activity.item_explanations?.[item.id];
 
-          const cardTone =
-            isReview && hasQuestionKey
-              ? isQuestionCorrect
-                ? 'bg-emerald-50/45 border-emerald-300'
-                : 'bg-rose-50/45 border-rose-300'
-              : 'bg-white border-slate-200';
-
           return (
             <div
               key={item.id || qIdx}
               {...navAnchor(item.id)}
-              className={`p-4 rounded-2xl border space-y-3 transition-colors ${cardTone}`}
+              className="exercise-question space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="text-[15px] sm:text-base font-bold text-slate-900 leading-relaxed">
@@ -892,67 +886,21 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 ) : null}
               </div>
 
-              <div className="space-y-2">
+              <div className="exercise-options">
                 {item.options.map((opt, oIdx) => {
                   const optNorm = opt.id.trim().toLowerCase();
                   const optLetter = optNorm.toUpperCase() || String.fromCharCode(65 + oIdx);
                   const isPicked = rawStudentPick === optNorm;
                   const isRightOpt = hasQuestionKey && rawKeyPick === optNorm;
 
-                  let rowClass =
-                    'bg-slate-50/75 border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40';
-                  let badgeClass = 'bg-white border-slate-300 text-slate-700';
-
-                  if (isReview && hasQuestionKey) {
-                    if (isPicked && isRightOpt) {
-                      rowClass =
-                        'bg-emerald-100/90 border-emerald-500 text-emerald-950 font-semibold shadow-2xs';
-                      badgeClass = 'bg-emerald-600 border-emerald-600 text-white';
-                    } else if (isPicked && !isRightOpt) {
-                      rowClass =
-                        'bg-rose-100/80 border-rose-400 text-rose-950 line-through';
-                      badgeClass = 'bg-rose-600 border-rose-600 text-white';
-                    } else if (isRightOpt) {
-                      rowClass =
-                        'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-400/40 text-emerald-950 font-semibold';
-                      badgeClass = 'bg-emerald-600 border-emerald-600 text-white';
-                    } else {
-                      rowClass = 'bg-white/60 border-slate-200/80 text-slate-400';
-                      badgeClass = 'bg-slate-100 border-slate-200 text-slate-400';
-                    }
-                  } else if (isPicked) {
-                    rowClass =
-                      'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-400/35 text-indigo-950 font-semibold shadow-2xs';
-                    badgeClass = 'bg-indigo-600 border-indigo-600 text-white';
-                  }
-
                   return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={!interactive}
-                      aria-pressed={isPicked}
-                      onClick={() => handlePickOption(item.id, opt.id)}
-                      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left flex items-center gap-3 transition-all ${
-                        interactive ? 'cursor-pointer' : 'cursor-default'
-                      } ${rowClass}`}
-                    >
-                      <span
-                        className={`w-7 h-7 rounded-lg border text-xs font-extrabold inline-flex items-center justify-center shrink-0 ${badgeClass}`}
-                      >
-                        {optLetter}
-                      </span>
-                      <span className="flex-1 text-sm sm:text-[15px] leading-snug">
-                        {opt.text}
-                      </span>
-                      {isReview && hasQuestionKey && isRightOpt ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      ) : isReview && hasQuestionKey && isPicked && !isRightOpt ? (
-                        <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                      ) : isPicked && !isReview ? (
-                        <Check className="w-4 h-4 text-indigo-600 shrink-0" />
-                      ) : null}
-                    </button>
+                    <ExerciseChoice key={opt.id} label={optLetter} selected={isPicked} disabled={!interactive}
+                      outcome={isReview && hasQuestionKey
+                        ? isRightOpt ? 'correct' : isPicked ? 'wrong' : 'neutral'
+                        : undefined}
+                      onSelect={() => handlePickOption(item.id, opt.id)}>
+                      {opt.text}
+                    </ExerciseChoice>
                   );
                 })}
               </div>
@@ -1029,7 +977,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             <div
               key={item.id}
               {...navAnchor(item.id)}
-              className={`p-3.5 rounded-xl border flex flex-col gap-2.5 ${cardTone}`}
+              className={`exercise-row flex flex-col gap-2.5 ${cardTone}`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="text-sm text-slate-800 leading-relaxed">
@@ -1068,9 +1016,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                         btnClass = 'bg-white/70 text-slate-400 border-slate-200';
                       }
                     } else if (isPickedBtn) {
-                      btnClass = boolVal
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                        : 'bg-rose-600 text-white border-rose-600 shadow-2xs';
+                      btnClass = 'bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] border-indigo-200';
+                      btnPrefix = '✓ ';
                     }
 
                     return (
@@ -1078,6 +1025,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                         key={label}
                         type="button"
                         disabled={!interactive}
+                        aria-pressed={isPickedBtn}
                         onClick={() => setChoice(item.id, boolVal)}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${btnClass}`}
                       >
@@ -1352,7 +1300,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 <div
                   key={item.id}
                   {...navAnchor(item.id)}
-                  className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose space-y-2"
+                  className="exercise-row text-base leading-loose space-y-2"
                 >
                   <div>
                     <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
@@ -1392,7 +1340,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               <div
                 key={item.id}
                   {...navAnchor(item.id)}
-                className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                className="exercise-row flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
               >
                 <div className="text-sm text-slate-800 leading-relaxed">
                   <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
@@ -1409,7 +1357,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Variant 3: cloze_passage */}
         {p.variant === 'cloze_passage' && normalizedCloze.passage ? (
-          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 text-sm sm:text-base text-slate-800 leading-[2.3] whitespace-pre-line break-words">
+          <div className="exercise-row text-base text-slate-800 leading-[2.3] whitespace-pre-line break-words">
             {normalizedCloze.passage.split(/(\{\{\d+\}\})/g).map((chunk, i) => {
               const m = chunk.match(/^\{\{(\d+)\}\}$/);
               if (m) {
@@ -1494,7 +1442,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   setDragOrderIdx(null);
                 }}
                 onDragEnd={() => setDragOrderIdx(null)}
-                className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
+                className={`exercise-sort-row p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
                   interactive ? 'cursor-grab active:cursor-grabbing' : ''
                 } ${rowStyle}`}
               >
@@ -1637,7 +1585,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             <div
               key={item.id}
               {...navAnchor(item.id)}
-              className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose"
+              className="exercise-row text-base leading-loose"
             >
               <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
               <span>{before}</span>
@@ -1755,7 +1703,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           ) : null}
         </div>
 
-        <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/30 border border-amber-200/80 text-base text-slate-900 leading-loose select-none">
+        <div className="exercise-row text-base text-slate-900 leading-loose select-none">
           {tokens.map((tok) => {
             const k = String(tok.index);
             const picked = selectedSet.has(k);
@@ -2212,7 +2160,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   return (
     <div
       data-paper-activity={presentation === "paper" || undefined}
-      className={`bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4 ${
+      className={`exercise-activity space-y-4 ${
         mode === 'review' || isReview
           ? 'reading-review-enlarged text-base leading-relaxed'
           : ''
