@@ -50,7 +50,11 @@ def enter_demo(page):
     expect(hero).to_be_visible()
     expect(hero).not_to_contain_text("100%")
     expect(page.get_by_test_id("recommended-task")).to_be_in_viewport(ratio=1)
-    hero.get_by_role("button", name="5 phút", exact=True).click()
+    review = hero.locator(".today-review-details")
+    expect(review).not_to_have_attribute("open", "")
+    review.locator("summary").click()
+    expect(review).to_have_attribute("open", "")
+    review.get_by_role("button", name="5 phút", exact=True).click()
     expect(hero.get_by_role("button", name="5 phút", exact=True)).to_have_attribute("aria-pressed", "true")
     print("PASS  student mobile next action")
 
