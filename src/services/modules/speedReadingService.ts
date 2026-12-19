@@ -146,20 +146,27 @@ export const speedReadingService = {
     }
     const sb = getSupabaseClient()!;
     await resolveAuthenticatedTeacherId(sb);
-    let query = sb
-      .from('speed_reading_attempts')
-      .select('*, speed_reading_tasks(title)', { count: 'exact' })
-      .order('created_at', { ascending: true });
 
-    if (studentId) {
-      query = query.eq('student_id', studentId);
+    const buildQuery = (withJoin: boolean) => {
+      let q = sb
+        .from('speed_reading_attempts')
+        .select(withJoin ? '*, speed_reading_tasks(title)' : '*', { count: 'exact' })
+        .order('created_at', { ascending: true });
+      if (studentId) {
+        q = q.eq('student_id', studentId);
+      }
+      return q.order('id');
+    };
+
+    let { data, error } = await readAllPages(buildQuery(true));
+    // Fallback an toàn nếu PostgREST schema cache lỗi join FK speed_reading_tasks
+    if (error && /relationship|schema cache|speed_reading_tasks/i.test(error.message)) {
+      const retry = await readAllPages(buildQuery(false));
+      data = retry.data;
+      error = retry.error;
     }
 
-    const { data, error } = await readAllPages(query.order('id'));
     if (error) {
-      if (/relation .* does not exist|schema cache/i.test(error.message)) {
-        return [];
-      }
       throw new Error(
         formatPermissionError(error.message, 'Không tải được lịch sử Đọc nhanh.')
       );
@@ -171,6 +178,18 @@ export const speedReadingService = {
       };
       return {
         ...joined,
+        wpm_score:
+          joined.wpm_score !== null && joined.wpm_score !== undefined
+            ? Number(joined.wpm_score)
+            : null,
+        pacer_max_wpm:
+          joined.pacer_max_wpm !== null && joined.pacer_max_wpm !== undefined
+            ? Number(joined.pacer_max_wpm)
+            : null,
+        reading_seconds:
+          joined.reading_seconds !== null && joined.reading_seconds !== undefined
+            ? Number(joined.reading_seconds)
+            : null,
         task_title: joined.speed_reading_tasks?.title ?? joined.task_title,
       };
     });
@@ -443,12 +462,21 @@ export const speedReadingService = {
   },
 
   /**
-   * Lấy các mẫu tốc độ đọc (reading_wpm) gần nhất từ Đọc mở rộng cho Giáo viên
-   * để gợi ý tốc độ khởi đầu Pacer khi soạn bài Đọc nhanh.
+   * Lấy các mẫu tốc độ đọc (reading_wpm) chi tiết gần nhất từ Đọc mở rộng cho Giáo viên
+   * (phục vụ cả gợi ý Pacer lẫn đối chiếu WPM của từng học sinh).
    */
   async fetchTeacherReadingWpmSamples(
     teacherId: string
-  ): Promise<Array<{ student_id: string; reading_wpm: number }>> {
+  ): Promise<
+    Array<{
+      student_id: string;
+      reading_wpm: number;
+      reading_duration_seconds?: number;
+      book_title?: string;
+      section_title?: string;
+      recorded_at?: string;
+    }>
+  > {
     if (!isLiveSupabase()) {
       return [];
     }
@@ -457,12 +485,26 @@ export const speedReadingService = {
       await resolveAuthenticatedTeacherId(sb, teacherId);
       const { data, error } = await sb
         .from('reading_submissions')
-        .select('student_id, reading_wpm')
+        .select(
+          'student_id, reading_wpm, reading_duration_seconds, submitted_at, updated_at, reading_books(title), reading_sections(title)'
+        )
         .gt('reading_wpm', 0)
         .order('updated_at', { ascending: false })
         .limit(200);
-      if (error || !data) return [];
-      return (data as Array<{ student_id?: string; reading_wpm?: number }>)
+
+      let rows: Array<Record<string, unknown>> = (data ?? []) as Array<Record<string, unknown>>;
+      if (error) {
+        const plain = await sb
+          .from('reading_submissions')
+          .select('student_id, reading_wpm, reading_duration_seconds, submitted_at, updated_at')
+          .gt('reading_wpm', 0)
+          .order('updated_at', { ascending: false })
+          .limit(200);
+        if (plain.error || !plain.data) return [];
+        rows = plain.data as Array<Record<string, unknown>>;
+      }
+
+      return rows
         .filter(
           (row) =>
             Boolean(row.student_id) &&
@@ -470,10 +512,21 @@ export const speedReadingService = {
             row.reading_wpm >= 40 &&
             row.reading_wpm <= 500
         )
-        .map((row) => ({
-          student_id: row.student_id as string,
-          reading_wpm: row.reading_wpm as number,
-        }));
+        .map((row) => {
+          const bookObj = row.reading_books as { title?: string } | null | undefined;
+          const secObj = row.reading_sections as { title?: string } | null | undefined;
+          return {
+            student_id: String(row.student_id),
+            reading_wpm: Number(row.reading_wpm),
+            reading_duration_seconds:
+              typeof row.reading_duration_seconds === 'number'
+                ? row.reading_duration_seconds
+                : undefined,
+            book_title: bookObj?.title,
+            section_title: secObj?.title,
+            recorded_at: String(row.submitted_at ?? row.updated_at ?? ''),
+          };
+        });
     } catch {
       return [];
     }

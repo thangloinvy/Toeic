@@ -175,6 +175,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [speedReadingAttempts, setSpeedReadingAttempts] = useState<
     SpeedReadingAttemptRecord[]
   >([]);
+  const [speedReadingError, setSpeedReadingError] = useState<string | null>(null);
   const [writingSubmissions, setWritingSubmissions] = useState<
     WritingSubmissionRecord[]
   >([]);
@@ -197,13 +198,22 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       return;
     }
     let active = true;
+    setSpeedReadingError(null);
     speedReadingService
       .fetchTeacherAttempts(student.id)
       .then((list) => {
-        if (active) setSpeedReadingAttempts(list);
+        if (active) {
+          setSpeedReadingAttempts(list);
+          setSpeedReadingError(null);
+        }
       })
-      .catch(() => {
-        if (active) setSpeedReadingAttempts([]);
+      .catch((err) => {
+        if (active) {
+          setSpeedReadingAttempts([]);
+          setSpeedReadingError(
+            err instanceof Error ? err.message : 'Không tải được dữ liệu Đọc nhanh.'
+          );
+        }
       });
     writingService
       .fetchStudentWritingSubmissions(student.id)
@@ -1042,7 +1052,12 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
 
       {/* Speed Reading Dual-Axis Chart (WPM & Comprehension %) */}
       {student ? (
-        <div className="print-break-inside-avoid">
+        <div className="print-break-inside-avoid space-y-2">
+          {speedReadingError ? (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs text-rose-800">
+              <b>Lỗi tải dữ liệu Đọc nhanh của {student.name}:</b> {speedReadingError}
+            </div>
+          ) : null}
           <SpeedReadingProgressChart
             attempts={speedReadingAttempts}
             title={`Tiến độ Đọc nhanh (WPM & % Hiểu bài) — ${student.name}`}
