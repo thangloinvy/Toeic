@@ -35,6 +35,8 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
 }) => {
   const [payload, setPayload] = useState<StudentSpeedReadingHubPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [activeTask, setActiveTask] = useState<{
     task: SpeedReadingTaskRecord;
     context: SpeedReadingAttemptContext;
@@ -43,6 +45,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(null);
     speedReadingService
       .getStudentSpeedReadingHub(pin, {
         studentId: student.id,
@@ -51,10 +54,10 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
         if (active) setPayload(res);
       })
       .catch((err) => {
-        onNotify?.(
-          err instanceof Error ? err.message : 'Không thể tải Trạm Đọc nhanh.',
-          'error'
-        );
+        const msg =
+          err instanceof Error ? err.message : 'Không thể tải Trạm Đọc nhanh.';
+        if (active) setLoadError(msg);
+        onNotify?.(msg, 'error');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -62,7 +65,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
     return () => {
       active = false;
     };
-  }, [pin, student.id]);
+  }, [pin, student.id, reloadTick]);
 
   useEffect(() => {
     if (!initialTaskId || !payload) return;
@@ -102,6 +105,24 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
         Đang mở Trạm Luyện Đọc Nhanh...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="bg-white border border-rose-200 rounded-2xl p-8 text-center space-y-3">
+        <div className="text-sm font-bold text-rose-800">
+          Chưa tải được danh sách bài Đọc nhanh
+        </div>
+        <p className="text-xs text-rose-700 max-w-md mx-auto">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => setReloadTick((t) => t + 1)}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+        >
+          Thử lại
+        </button>
       </div>
     );
   }

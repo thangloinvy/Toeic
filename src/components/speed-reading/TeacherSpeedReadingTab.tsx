@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   BookOpen,
@@ -15,6 +16,7 @@ import {
   Square,
   Target,
   Trash2,
+  Users,
   Zap,
 } from 'lucide-react';
 import {
@@ -54,6 +56,7 @@ import { Modal } from '../ui/Modal';
 import { ClassroomProjectorModal } from './ClassroomProjectorModal';
 import { CopyStudentLinkButton } from '../teacher/shared/CopyStudentLinkButton';
 import { buildStudentAssignmentLink } from '../../utils/studentAssignmentLinks';
+import { evaluateSpeedReadingDelivery } from '../../utils/speedReadingDelivery';
 
 interface TeacherSpeedReadingTabProps {
   teacherId: string;
@@ -109,9 +112,11 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Active Projector / Delete state
+  // Active Projector / Delete / Delivery Check state
   const [projectorTask, setProjectorTask] = useState<SpeedReadingTaskRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SpeedReadingTaskRecord | null>(null);
+  const [deliveryTask, setDeliveryTask] = useState<SpeedReadingTaskRecord | null>(null);
+  const [zeroRecipientConfirmOpen, setZeroRecipientConfirmOpen] = useState(false);
 
   // Composer Modal state
   const [composerOpen, setComposerOpen] = useState(false);
@@ -409,18 +414,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
     setQuickImportOpen(false);
   };
 
-  const handleSaveTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !passageText.trim()) {
-      onNotify('Vui lòng nhập Tiêu đề và Đoạn văn tiếng Anh.', 'error');
-      return;
-    }
-    const activeModes = getActiveSequence(enabledModes);
-    if (activeModes.length === 0) {
-      onNotify('Vui lòng bật ít nhất 1 trong 3 chế độ luyện tập.', 'error');
-      return;
-    }
-
+  const performSaveTask = async (overrideStatus?: SpeedReadingTaskStatus) => {
+    const finalStatus = overrideStatus ?? status;
     setSaving(true);
     try {
       await speedReadingService.upsertTask(teacherId, {
@@ -429,7 +424,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
         topic,
         cefr_level: cefrLevel,
         track,
-        status,
+        status: finalStatus,
         passage_text: passageText,
         enabled_modes: enabledModes,
         pacer_config:
@@ -452,9 +447,14 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
         due_at: dueAt ? new Date(dueAt).toISOString() : null,
       });
       await loadTasks();
+      setZeroRecipientConfirmOpen(false);
       setComposerOpen(false);
       onNotify(
-        editingId ? 'Đã cập nhật bài Đọc nhanh.' : 'Đã tạo bài Đọc nhanh mới!',
+        finalStatus === 'draft'
+          ? 'Đã lưu bài ở dạng Bản nháp (chỉ Giáo viên xem được).'
+          : editingId
+          ? 'Đã cập nhật bài Đọc nhanh.'
+          : 'Đã tạo bài Đọc nhanh mới!',
         'success'
       );
     } catch (err) {
@@ -465,6 +465,30 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !passageText.trim()) {
+      onNotify('Vui lòng nhập Tiêu đề và Đoạn văn tiếng Anh.', 'error');
+      return;
+    }
+    const activeModes = getActiveSequence(enabledModes);
+    if (activeModes.length === 0) {
+      onNotify('Vui lòng bật ít nhất 1 trong 3 chế độ luyện tập.', 'error');
+      return;
+    }
+
+    if (
+      status === 'published' &&
+      targetClassIds.length === 0 &&
+      assignedStudentIds.length === 0
+    ) {
+      setZeroRecipientConfirmOpen(true);
+      return;
+    }
+
+    await performSaveTask();
   };
 
   const handleConfirmDelete = async () => {
@@ -542,6 +566,15 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           {filteredTasks.map((t) => {
             const seq = getActiveSequence(t.enabled_modes);
             const trackMeta = TRACK_META[t.track] ?? TRACK_META.general;
+            const delivery = evaluateSpeedReadingDelivery(t, students, classes, classMembers);
+            const deliveryBadgeClass =
+              delivery.badgeTone === 'emerald'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : delivery.badgeTone === 'amber'
+                ? 'bg-amber-50 text-amber-900 border-amber-300'
+                : delivery.badgeTone === 'rose'
+                ? 'bg-rose-50 text-rose-800 border-rose-300'
+                : 'bg-slate-100 text-slate-600 border-slate-200';
             return (
               <div
                 key={t.id}
@@ -604,6 +637,19 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         {idx + 1}. {SPEED_READING_MODE_META[m].shortLabel}
                       </span>
                     ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryTask(t)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-opacity hover:opacity-90 ${deliveryBadgeClass}`}
+                      title="Bấm để xem chi tiết học sinh nào nhận được bài này"
+                    >
+                      <Users className="w-3 h-3" />
+                      <span>{delivery.badgeLabel}</span>
+                      <span className="underline decoration-dotted ml-0.5">Xem ai nhận được</span>
+                    </button>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
@@ -1516,6 +1562,187 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {/* Delivery Check Modal — Xem ai nhận được bài */}
+      <Modal
+        open={Boolean(deliveryTask)}
+        onClose={() => setDeliveryTask(null)}
+        title={deliveryTask ? `Kiểm tra giao bài: ${deliveryTask.title}` : 'Kiểm tra giao bài'}
+        subtitle="Đối chiếu chính xác theo trạng thái xuất bản, lớp học, giao riêng và tài khoản Test/Demo"
+      >
+        {deliveryTask ? (() => {
+          const check = evaluateSpeedReadingDelivery(
+            deliveryTask,
+            students,
+            classes,
+            classMembers
+          );
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div className="text-lg font-extrabold text-emerald-900 tabular-nums">
+                    {check.realAssignedCount}
+                  </div>
+                  <div className="text-[11px] font-semibold text-emerald-700">HS được giao</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                  <div className="text-lg font-extrabold text-amber-900 tabular-nums">
+                    {check.realSelfPracticeOnlyCount}
+                  </div>
+                  <div className="text-[11px] font-semibold text-amber-700">Chỉ thấy Tự luyện</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
+                  <div className="text-lg font-extrabold text-indigo-900 tabular-nums">
+                    {check.testPreviewCount}
+                  </div>
+                  <div className="text-[11px] font-semibold text-indigo-700">TEST / DEMO</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-lg font-extrabold text-slate-800 tabular-nums">
+                    {check.notReceivingRealCount}
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-600">Chưa nhận</div>
+                </div>
+              </div>
+
+              {check.hasZeroRealAssigned && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <b>Chưa có học sinh thật nào nhận được bài trong mục Bài được giao.</b>{' '}
+                    Hãy bấm <b>Chỉnh sửa bài</b> để chọn Lớp học hoặc Học sinh cụ thể (và đảm bảo trạng thái là <i>Xuất bản ngay</i>).
+                  </div>
+                </div>
+              )}
+
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                {check.rows.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-slate-500">
+                    Chưa có hồ sơ học sinh nào.
+                  </div>
+                ) : (
+                  check.rows.map((r) => {
+                    const statusTone =
+                      r.status === 'assigned_direct' || r.status === 'assigned_class'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : r.status === 'test_preview'
+                        ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                        : r.status === 'self_practice'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200';
+                    const statusText =
+                      r.status === 'assigned_direct' || r.status === 'assigned_class'
+                        ? 'Đã nhận'
+                        : r.status === 'test_preview'
+                        ? 'Xem QA'
+                        : r.status === 'self_practice'
+                        ? 'Tự luyện'
+                        : r.status === 'blocked_draft'
+                        ? 'Bị ẩn'
+                        : 'Chưa nhận';
+                    return (
+                      <div
+                        key={r.studentId}
+                        className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                            <span>{r.studentName}</span>
+                            {r.isTestOrDemo ? (
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-100 text-indigo-800">
+                                TEST/DEMO
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{r.reason}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${statusTone}`}>
+                          {statusText}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = deliveryTask;
+                    setDeliveryTask(null);
+                    openEditComposer(target);
+                  }}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white"
+                >
+                  Chỉnh sửa giao bài
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeliveryTask(null)}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          );
+        })() : null}
+      </Modal>
+
+      {/* Soft Guard Modal: Xuất bản nhưng chưa chọn lớp hay học sinh */}
+      <Modal
+        open={zeroRecipientConfirmOpen}
+        onClose={() => setZeroRecipientConfirmOpen(false)}
+        title="Chưa chọn lớp hay học sinh nào"
+        subtitle="Phòng tránh trường hợp xuất bản bài nhưng không học sinh nào nhìn thấy"
+      >
+        <div className="space-y-4 text-xs text-slate-700">
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-amber-950 leading-relaxed">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              Bài <b>"{title.trim() || 'Bài Đọc nhanh mới'}"</b> đang ở trạng thái{' '}
+              <b>Xuất bản ngay</b> nhưng chưa chọn <b>Lớp học</b> hoặc <b>Học sinh</b> nào.
+              {allowSelfPractice ? (
+                <>
+                  {' '}Học sinh sẽ <b>không thấy</b> ở mục <i>Bài được giao</i> (chỉ có thể thấy trong <i>Khu Tự luyện</i>).
+                </>
+              ) : (
+                <>
+                  {' '}Sẽ <b>không có học sinh thật nào</b> nhìn thấy bài này.
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setZeroRecipientConfirmOpen(false)}
+              className="px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              Quay lại chọn lớp / HS
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void performSaveTask('draft')}
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50"
+            >
+              Lưu thành Bản nháp
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void performSaveTask('published')}
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-100 border border-amber-300 text-amber-950 hover:bg-amber-200"
+            >
+              {allowSelfPractice ? 'Vẫn xuất bản (chỉ Tự luyện)' : 'Vẫn xuất bản'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

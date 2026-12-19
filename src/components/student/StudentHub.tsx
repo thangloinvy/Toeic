@@ -1332,12 +1332,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       if (item.status && item.status !== 'published') {
         return false;
       }
+      if (hubData?.student?.is_test_student || hubData?.student?.is_demo_account) {
+        return true;
+      }
       const targets = item.target_class_ids ?? [];
       const assigned = item.assigned_student_ids ?? [];
       if (targets.length === 0 && assigned.length === 0) {
-        return Boolean(
-          hubData?.student?.is_test_student || hubData?.student?.is_demo_account
-        );
+        return false;
       }
       return (
         assigned.includes(sid) || targets.some((cid) => enrolledClassIdSet.has(cid))
