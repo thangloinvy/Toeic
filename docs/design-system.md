@@ -1,53 +1,82 @@
-# TOEIC Signal · 60–30–10
+# Fluency Coach — Design System v4.4 & Page Blueprints (`BP01–BP12`)
 
-## Visual hierarchy
+*Nguồn thiết kế chuẩn: Figma `13 · Page Blueprints` (`55:2`) & `12 · Student Web v4.1` (`21:40`).*
+*Ba trạng thái trải nghiệm xuyên suốt: **Explore** (khám phá) · **Focus** (học tập) · **Reflect** (chữa bài).*
 
-The three anchors are **sky `#80B4E3` (60)**, **night navy `#0D2143` (30)** and **yellow `#FEDF17` (10)**. This is a guideline for visual weight, not a pixel quota on each screen. Sky tints form most working areas. Navy grounds headings, structure and the feature panels. Yellow is reserved for the most important cue or action, never ordinary text on a pale background. White on sky/yellow is prohibited.
+---
 
-The **Signal ruler** keeps the own-brand geometry: fixed ticks, a stepped line, a navy target and a yellow marker set on the exact sky anchor. It is not a learner score, percentile, estimate or mastery metric. The inline SVG is static, decorative and hidden from assistive technology. Real numbers stay where the app already explains them, such as labeled scores or timers. The browser favicon and PWA icons use the same anchors and retain their original sizes.
+## 1. Hệ màu ngữ nghĩa (`src/styles/atelier.css`)
 
-- **Entry:** white-blue credential form first in the DOM, navy feature to its right, with the sky field behind the ruler. The decorative student panel drops away on narrow screens; the teacher entry retains its student link.
-- **Today:** a navy recommendation panel with a yellow CTA, then the score ruler below the CTA on phones or beside it on desktop. The rest of the page uses tinted sky; the dock marks the selected option with yellow, a navy outline and `aria-current`.
-- **Teacher:** sky-tinted work surfaces and sidebar, navy studio header, true sky priority field with navy copy, and clear primary/secondary actions. Existing workflow labels distinguish urgency, feedback and review status without depending on color.
-- **Exam:** quiet near-white blue canvas and muted structural navy, no decorative ruler or ornamental motion. Keep the fixed phone footer, clear state labels and native confirmation. The least risky action receives focus first.
-- Light mode as before. No changes to grading, task data, offline/PWA caching, or deep module layouts. The light/dark sidebar control continues to work. Unchecked legacy screens are not covered by this pass.
-
-## Tokens
-
-Source: `src/styles/atelier.css`. Use semantic roles rather than arbitrary colors. System UI fonts supply local Vietnamese body text; headlines use local Georgia/Times New Roman. In most features headings use 28–40 px; Today permits 24.8 px when topic names are long.
-
-| Role | Value | Use |
+### Explore (Trang chủ, Tủ sách, Phân tích, Sảnh trò chơi)
+| Token CSS | Giá trị | Vai trò |
 |---|---|---|
-| Sky anchor / canvas / sheet / inset | `#80B4E3` / `#E1EFFB` / `#F4F9FE` / `#D4E7F8` | Ruler field and inbox priority; quieter working surfaces |
-| Ink and feature / muted | `#0D2143` / `#35546F` | Body, headings, structure and copy on sky; use `#FFFFFF` or `#D5E9FA` on navy |
-| Primary / hover / press | `#0D2143` / `#214A75` / `#08172F` | Primary navigation/action on light surfaces |
-| Yellow / hover / press | `#FEDF17` / `#FFE94E` / `#E3C300` | Primary accent on navy and active marker on light, always with navy foreground |
-| Sky soft / rule / edge | `#EDF6FD` / `#A3C9E9` / `#315D86` | Quiet sky surfaces, decorative rule, darker edge |
-| Success / caution / danger | `#1E5C4B` / `#755016` / `#983B54` | Legibility exceptions paired with readable labels, not brand colors |
-| Rule / control / focus | `#BCD4EB` / `#557493` / `#0D2143` | Rule is decorative; controls and outlines are functional. Yellow focus on navy. |
-| Exam paper / action | `#F0F6FC` / `#234266` | Calmer exam roles anchored in `.atelier-exam` |
-| Radius / rhythm | 10 / 16 / 20 px; 4/8 px steps | Controls, panels, features/dialogs; 14–24 px page inset |
-| Targets | 44 px min-height new actions; 62 px dock | Preserve phone targets through 320 px |
+| `--fc-explore-canvas` | `#071D26` | Nền toàn trang Midnight Navy |
+| `--fc-explore-surface` | `#102E3A` | Menu tài khoản, bảng việc cần chú ý, trạng thái rỗng kệ sách |
+| `--fc-explore-divider` | `#2B4854` | Đường phân cách mảnh `1px` |
+| `--fc-explore-text` | `#FFF8E9` | Tựa sách và chữ chính |
+| `--fc-explore-muted` | `#B9CDD2` | Tác giả, tiến độ, nhãn phụ |
+| `--fc-explore-gold` | `#FFDA79` | CTA chính, bước hiện tại, gạch chân tab, switch bật |
+| `--fc-explore-ribbon` | `#B52745` | Dải ruy băng đánh dấu trang |
+| `--fc-explore-done` | `#89DDB7` | Mốc hoàn thành kèm icon |
 
-## States and motion
+### Focus & Reflect (Đọc, Nghe, Nói, Viết, Phòng thi, Chữa bài, Quản lý)
+| Token CSS | Giá trị | Vai trò |
+|---|---|---|
+| `--fc-study-paper` / `--atelier-paper` | `#FAF9F6` | Cột bài đọc |
+| `--fc-study-workspace` | `#F5F6FA` | Cột câu hỏi / khu thao tác |
+| `--fc-study-rail` | `#172B3A` | Sidebar rail `64px` (`.reading-siderail`, `.exam-siderail`) |
+| `--fc-study-primary` / `--atelier-action` | `#4F52C8` | CTA chính, số câu đang chọn, viền focus sáng |
+| `--fc-study-selected` | `#EEEDFF` | Nền đáp án đang chọn (dùng vòng radio, **không** dùng dấu ✓ trước khi chấm) |
+| `--fc-study-success` / ink / bg | `#168260` / `#116246` / `#E8F7F0` | Đáp án đúng & bằng chứng đọc/nghe |
+| `--fc-study-error` / bg | `#AF3047` / `#FFF1F3` | Cần sửa / lỗi |
+| `--fc-study-pending` / bg | `#85520A` / `#FFF5D8` | Chờ chấm / cảnh báo (kèm biểu tượng đồng hồ) |
 
-| State | Implementation |
+### Typography & Chuyển động
+- **Hiển thị & đọc dài:** `Lora` (bài đọc `20–21px`, line-height `1.65–1.7`, `55–75` ký tự/dòng).
+- **UI & điều hướng:** `Be Vietnam Pro` (`14–16px`, số tiến độ dùng `tabular-nums`).
+- **Motion (`src/styles/motion-v4.css`):** Tôn trọng `html.fc-reduce-motion` → `Instant` (`0ms`); chỉ phần tử nhỏ vừa thao tác mới nảy nhẹ (`press` 70ms, `tint` 120ms, `release` 180ms, `select` 200ms).
+
+---
+
+## 2. Sáu khung gốc & 12 Page Blueprints (`BP01–BP12`)
+
+| Khung gốc | Blueprint | Tên & mục đích | Mã nguồn chính |
+|---|---|---|---|
+| **Explore** | **BP01** | Hôm nay / Dashboard (`1440`: `224 / 1fr / 248`; `1280`: `196 / 1fr / 216`) | `src/components/student/StudentHub.tsx`, `DailyGuidedSessionHeroCard.tsx`, `StoryScene.tsx` |
+| **Explore** | **BP02** | Tủ sách / Library (bìa gốc `2:3`, ruy băng đỏ, không cắt cạnh) | `src/components/reading/StudentReadingTab.tsx`, `ReadingBookCover.tsx`, `BeforeReadingWorkspace.tsx` |
+| **StudySplit** | **BP03** | Đọc mở rộng — mẫu chuẩn (`54/46`, rail `64`, header `56`, kéo chia cột, ẩn hình, fullscreen, ảnh `≤156px` ở `≤720px`) | `ReadingQuestionNavigator.tsx`, `readingQuestionNavModel.ts`, `ReadingStoryContents.tsx`, `ReadingActivityRenderer.tsx`, `UnifiedMatchingBoard.tsx` |
+| **StudySingle** | **BP04** | Bài tập một cột (`max-width: 780px` / `48.75rem`) | `ReadingActivityRenderer.tsx`, `ExerciseChoice.tsx`, `src/styles/exercise.css` |
+| **StudySplit** | **BP05** | Phòng viết / Writing (đề trái thu gọn, vùng viết giữa, lề phải checklist/ghi chú, Focus mode) | `src/components/writing/StudentWritingRoom.tsx`, `WritingRewriteAndDiffView.tsx` |
+| **StudySingle** | **BP06** | Phòng nói / Speaking Studio (1 bước / 1 CTA, sóng âm Web Audio) | `src/components/speaking/StudentSpeakingPortal.tsx`, `SpeakingLiveRecorder.tsx`, `SpeakingPractice.tsx` |
+| **Review** | **BP07** | Chữa bài / Review (kế thừa hình học `StudySplit`, bằng chứng xanh ngọc, thu gọn nhận xét GV, timeline Listening) | `ReadingJudgmentReview.tsx`, `PassageSplitReviewBlock.tsx`, `AudioPlayer.tsx`, `listeningReviewTimeline.ts` |
+| **Immersive** | **BP08** | Phòng thi / Assessment (bọc BP03/BP04, đồng hồ, `ExamSubmitDialog`, khóa/tự nộp/hàng đợi offline khi hết giờ) | `StudentExamPortal.tsx`, `ExamSubmitDialog.tsx`, `src/utils/examTimeoutPolicy.ts` |
+| **Explore** | **BP09** | Tiến độ / Analytics (tách WPM, tỷ lệ hiểu, mức hoàn thành + dải 3 câu hỏi tổng hợp) | `StudentProgressPeriods.tsx`, `StudentHub.tsx` (`student-insights-three-questions`) |
+| **Immersive** | **BP10** | Trò chơi học tập / Vocab Audition (HUD gọn, Fullscreen/Exit, báo cáo sau bài hát) | `VocabAuditionGame.tsx`, `AuditionPostDanceReport.tsx` |
+| **Manage** | **BP11** | Không gian giáo viên / Teacher Workspace (xem trước qua `is_test_student = true`, không dùng `?mode=preview`) | `AssignmentsTab.tsx`, `AssignmentPreviewPane.tsx`, `AssignmentBuilderModal.tsx` |
+| **Manage** | **BP12** | Cá nhân & Cài đặt / Settings (mẫu chữ trực tiếp phản ánh cỡ đọc & giảm chuyển động, ghi rõ áp dụng ngay) | `StudentSettingsModal.tsx`, `StudentFontScaleControl.tsx`, `src/utils/studentDisplayPrefs.ts` |
+
+---
+
+## 3. Quy tắc Responsive & Accessibility
+
+| Mốc màn hình | Quy tắc chính |
 |---|---|
-| Rest | `atelier-button` default outline or `data-variant="primary"`, `"accent"`, `"success"`, `"inverse"` or `"ghost"`. A primary CTA is not repeated decoratively. |
-| Hover / press | Precision-pointer hover changes color; yellow arrow moves 2 px without moving the target. A visible press color also responds to touch. |
-| Focus / selection | 2 px with 3 px offset; dark ring on sky/yellow, yellow on navy; dock ring is inside. Use a stable selected mark plus ARIA state. Closed mobile drawer is inert; native submit dialog traps focus, restores it on Escape, and starts on the safe action. |
-| Disabled / loading | Native disabled with readable text, a stable footprint, plain-language status and `aria-busy` as applicable. |
-| Interactions | 120 ms for controls, 160 ms for card/rail using `cubic-bezier(.2,.7,.25,1)`. No animated dimensions or layout position. |
-| Reveal | Bell/account overlays: 200 ms once, opacity plus 4 px translation using `cubic-bezier(.16,1,.3,1)`. No scrolling decorations or looping attention motion. |
-| Reduced motion | Remove new movement and reveal transitions; all state changes remain visible immediately. Forced colors use solid borders/outlines and suppress decorative art. |
+| `1440×900` | Header Explore `64px` (3 cột `224 / 1fr / 248`); Study rail `64`, header `56`, map `52`. |
+| `1366×768` | Chuẩn thiết kế chính cho laptop; `StudySplit` mặc định `54/46`. |
+| `1280×720` | Header Explore `56px` (3 cột `196 / 1fr / 216`); `StoryScene` `≤330px / 42dvh`; ảnh minh họa BP03 `≤156px`. |
+| `1024×768` | Kiểm tra min-width hai cột, thu gọn công cụ phụ khi hẹp. |
+| `768×1024` | Tablet dọc, mỗi nửa cuộn độc lập hoặc sheet gọn. |
+| `390×844` / `360px` | 1 cột, tab `Đọc bài / Câu hỏi`, mục lục & công cụ mở dạng bottom sheet, vùng chạm `≥44×44px`, không tràn ngang. |
 
-## Verify locally
+- Tương phản chữ thường tối thiểu `4.5:1`; focus bàn phím `2px` cách `3px` (indigo trên nền sáng, vàng trên nền tối).
+- Mọi trạng thái đúng / sai / chờ chấm / đã lưu luôn kèm chữ hoặc biểu tượng, không chỉ dựa vào màu.
+
+---
+
+## 4. Kiểm chứng
 
 ```bash
-npm run verify
-npm run preview -- --host 127.0.0.1 --port 4288 --strictPort
-# In another shell with Chrome and Python Playwright:
-PYTHONDONTWRITEBYTECODE=1 python3 scripts/design_smoke.py --port 4288
+pnpm run typecheck && pnpm test && pnpm run build
+# Mức 2 (khi sửa luồng lõi như StudentHub, StudentReadingTab, StudentExamPortal):
+# chạy 1–2 Playwright smoke script trúng vùng vừa sửa trong scripts/
 ```
-
-Use `--screenshots /path/to/temp/folder` for synthetic demo captures. The smoke asserts the exact anchors in tokens and rendered surfaces, tests WCAG ratios on semantic pairs, and checks the keyboard ring, hover/press, reduced motion, responsive widths and next action visibility. Use `scripts/exam_smoke.py` with a local configured fixture to cover grade-and-next, retries and backups as well. These tests do not access production or certify untested legacy styles.

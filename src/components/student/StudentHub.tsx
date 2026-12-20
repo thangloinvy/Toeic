@@ -2766,7 +2766,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           ) : (
             <div className="space-y-5">
-              {/* BP10: 3-question synthesis strip (flat surface divided by 1px rules) */}
+              {/* BP09: 3-question synthesis strip (flat surface divided by 1px rules) */}
               <section
                 data-testid="student-insights-three-questions"
                 aria-label="Tổng hợp tiến bộ theo 3 câu hỏi"

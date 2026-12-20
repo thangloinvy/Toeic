@@ -33,7 +33,9 @@ import {
   Home,
   Layers,
   Lock,
+  Maximize2,
   MessageSquareQuote,
+  Minimize2,
   PenTool,
   Plus,
   RotateCcw,
@@ -267,8 +269,68 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     () => loadStudentDisplayPrefs().hideIllustrations
   );
   const [teacherFeedbackOpen, setTeacherFeedbackOpen] = useState<boolean>(true);
+  const [isReadingFullscreen, setIsReadingFullscreen] = useState<boolean>(false);
+  const readingRootRef = useRef<HTMLDivElement | null>(null);
   const spreadGridRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef(false);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      const fsEl = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+      setIsReadingFullscreen(Boolean(fsEl && readingRootRef.current && fsEl === readingRootRef.current));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isReadingFullscreen) {
+        const doc = document as Document & { webkitFullscreenElement?: Element | null };
+        if (!(doc.fullscreenElement ?? doc.webkitFullscreenElement)) {
+          setIsReadingFullscreen(false);
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange as EventListener);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange as EventListener);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isReadingFullscreen]);
+
+  const toggleReadingFullscreen = useCallback(() => {
+    const el = readingRootRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const fsEl = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+    if (isReadingFullscreen) {
+      if (fsEl) {
+        try {
+          const res = doc.exitFullscreen?.() ?? doc.webkitExitFullscreen?.();
+          if (res && typeof (res as Promise<void>).catch === 'function') {
+            (res as Promise<void>).catch(() => {});
+          }
+        } catch {
+          // ignore exit errors
+        }
+      }
+      setIsReadingFullscreen(false);
+    } else {
+      setIsReadingFullscreen(true);
+      try {
+        const req = el?.requestFullscreen?.() ?? el?.webkitRequestFullscreen?.();
+        if (req && typeof (req as Promise<void>).catch === 'function') {
+          (req as Promise<void>).catch(() => {});
+        }
+      } catch {
+        // CSS fullscreen fallback remains active
+      }
+    }
+  }, [isReadingFullscreen]);
 
   useEffect(() => {
     return subscribeStudentDisplayPrefs((next) => {
@@ -1513,7 +1575,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   };
 
   return (
-    <div className={isWorksheet ? 'space-y-4' : 'reading-edition reading-edition--with-rail space-y-3'}>
+    <div
+      ref={readingRootRef}
+      data-fullscreen={isReadingFullscreen && !isWorksheet ? 'true' : undefined}
+      className={isWorksheet ? 'space-y-4' : 'reading-edition reading-edition--with-rail space-y-3'}
+    >
       {!isWorksheet && onNavigateTab && (
         <aside className="reading-siderail" aria-label="Điều hướng nhanh">
           <button
@@ -1935,6 +2001,22 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               onClick={() => setMobileToolsOpen(true)}
             >
               <span aria-hidden="true">Aa</span>
+            </button>
+            <button
+              type="button"
+              className="edition-fullscreen-btn"
+              data-testid="reading-fullscreen-toggle"
+              aria-pressed={isReadingFullscreen}
+              aria-label={isReadingFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+              title={isReadingFullscreen ? 'Thoát toàn màn hình (Esc)' : 'Toàn màn hình đọc bài'}
+              onClick={toggleReadingFullscreen}
+            >
+              {isReadingFullscreen ? (
+                <Minimize2 className="size-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="size-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden md:inline">{isReadingFullscreen ? 'Thu gọn' : 'Toàn màn hình'}</span>
             </button>
             <div className="edition-reader-tools" ref={setPaperTools} />
             {bookActivityProgress && bookActivityProgress.total > 0 && (

@@ -24,9 +24,10 @@
 }
 @media (min-width: 1024px) {
   .today-explore-stage {
-    grid-template-columns: 220px minmax(0, 1fr) 264px;
+    grid-template-columns: 196px minmax(0, 1fr) 216px;
     align-items: center;
     min-height: clamp(27rem, 56vh, 34rem);
+    gap: 24px;
   }
   .today-journey-rail {
     grid-column: 1;
@@ -41,7 +42,16 @@
     grid-row: 1;
   }
   .today-explore-stage:not(:has(.today-attention-card)) {
-    grid-template-columns: 220px minmax(0, 1fr) 220px;
+    grid-template-columns: 196px minmax(0, 1fr) 196px;
+  }
+}
+@media (min-width: 1400px) {
+  .today-explore-stage {
+    grid-template-columns: 224px minmax(0, 1fr) 248px;
+    gap: 32px;
+  }
+  .today-explore-stage:not(:has(.today-attention-card)) {
+    grid-template-columns: 224px minmax(0, 1fr) 224px;
   }
 }
 

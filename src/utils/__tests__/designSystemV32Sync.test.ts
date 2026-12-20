@@ -261,7 +261,29 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   const examSection = atelierCss.slice(atelierCss.indexOf('.atelier-exam {'), atelierCss.indexOf('.atelier-exam .atelier-priority'));
   assert.ok(examSection.includes('--atelier-action: #4F52C8;'), '.atelier-exam must use #4F52C8 primary token');
   assert.ok(examPortalSrc.includes('buildListeningReviewMarkers'), 'Listening review must wire timeline markers');
-  assert.ok(hubSrc.includes('student-insights-three-questions'), 'Insights tab must include BP10 3-question strip');
+  assert.ok(hubSrc.includes('student-insights-three-questions'), 'Insights tab must include BP09 3-question strip');
+  assert.ok(hubSrc.includes('{/* BP09: 3-question synthesis strip'), 'Insights strip comment must reference BP09 (not BP10)');
+
+  // Page Blueprints v4.4 (Figma 55:2) alignment checks
+  const todayCss = read('src/components/student/studentToday.css');
+  assert.ok(todayCss.includes('196px minmax(0, 1fr) 216px'), 'BP01 laptop 1280 grid must be 196 / 1fr / 216');
+  assert.ok(todayCss.includes('224px minmax(0, 1fr) 248px'), 'BP01 desktop 1440 grid must be 224 / 1fr / 248');
+
+  assert.ok(readingTabSrc.includes('reading-fullscreen-toggle'), 'BP03 reading workspace must include fullscreen toggle');
+  assert.ok(readingCss.includes('max-height: 156px;'), 'BP03 must cap illustration height to 156px on <=760px height viewports');
+  assert.ok(readingCss.includes('.reading-edition .edition-single { max-width: 48.75rem; }'), 'BP04 single-column reading must cap at 780px (48.75rem)');
+  assert.ok(exerciseCss.includes('max-width: 48.75rem;'), 'BP04 single-column exercise workspace must cap at 780px (48.75rem)');
+
+  const writingRoomSrc = read('src/components/writing/StudentWritingRoom.tsx');
+  assert.ok(writingRoomSrc.includes('writing-focus-mode-toggle'), 'BP05 writing room must include Focus mode toggle');
+  assert.ok(writingRoomSrc.includes('writing-right-margin'), 'BP05 writing room must include parallel right margin');
+
+  const settingsSrc = read('src/components/student/StudentSettingsModal.tsx');
+  assert.ok(settingsSrc.includes('settings-live-preview'), 'BP12 settings modal must include live preview');
+  assert.ok(settingsSrc.includes('Áp dụng ngay'), 'BP12 settings modal must state changes apply immediately');
+
+  const designDoc = read('docs/design-system.md');
+  assert.ok(designDoc.includes('Design System v4.4 & Page Blueprints'), 'docs/design-system.md must reflect v4.4 / BP01–BP12');
 
   const entrySrc = read('src/components/student/StudentEntry.tsx');
   assert.ok(!entrySrc.includes('bg-indigo-600'), 'StudentEntry must use v4.1 tokens');

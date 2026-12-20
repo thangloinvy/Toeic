@@ -4,8 +4,11 @@ import {
   CheckCircle2,
   Clock,
   Maximize2,
+  Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Send,
   ShieldCheck,
   ZoomIn,
@@ -65,6 +68,10 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [promptCollapsed, setPromptCollapsed] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [marginOpen, setMarginOpen] = useState(
+    Boolean(task.rubric_notes || (task.required_items && task.required_items.length > 0))
+  );
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
 
   // Timer state
@@ -277,7 +284,53 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <StudentFontScaleControl compact />
+          {!focusMode && <StudentFontScaleControl compact />}
+
+          <button
+            type="button"
+            data-testid="writing-focus-mode-toggle"
+            aria-pressed={focusMode}
+            onClick={() => setFocusMode((prev) => !prev)}
+            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+              focusMode
+                ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
+                : 'border-[var(--atelier-rule)] bg-white text-[var(--atelier-ink)] hover:border-[var(--fc-study-primary)]'
+            }`}
+          >
+            {focusMode ? (
+              <>
+                <Minimize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Thoát tập trung</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Tập trung</span>
+              </>
+            )}
+          </button>
+
+          {!focusMode && (task.rubric_notes || (task.required_items && task.required_items.length > 0)) ? (
+            <button
+              type="button"
+              data-testid="writing-margin-toggle"
+              aria-pressed={marginOpen}
+              onClick={() => setMarginOpen((prev) => !prev)}
+              className="hidden xl:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-[var(--atelier-ink)] hover:border-[var(--fc-study-primary)] transition-colors"
+            >
+              {marginOpen ? (
+                <>
+                  <PanelRightClose className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Ẩn lề góp ý</span>
+                </>
+              ) : (
+                <>
+                  <PanelRightOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Mở lề góp ý</span>
+                </>
+              )}
+            </button>
+          ) : null}
 
           <span
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm sm:text-base font-extrabold border tabular-nums ${
@@ -304,133 +357,163 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         </div>
       </div>
 
-      {/* Split-Screen Writing Desk */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 exercise-spread items-start">
-        {/* Left: Prompt + Chart Image + Live Vocabulary Checklist (collapsible when writing) */}
-        <div className={`${promptCollapsed ? 'lg:col-span-3' : 'lg:col-span-5'} space-y-4 lg:sticky lg:top-[80px]`}>
-          <div className="exercise-prompt space-y-4 lg:max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
-                  {promptCollapsed ? 'Đề bài (Thu gọn)' : 'Đề bài (Prompt)'}
+      {/* BP05 Writing Desk: collapsible prompt left · spacious writing canvas center · optional right margin */}
+      <div
+        className={
+          focusMode
+            ? 'mx-auto w-full max-w-4xl'
+            : 'grid grid-cols-1 lg:grid-cols-12 exercise-spread items-start gap-5'
+        }
+      >
+        {/* Left: Prompt + Chart Image (collapsible when writing, hidden in Focus mode) */}
+        {!focusMode && (
+          <div
+            className={`${
+              promptCollapsed
+                ? marginOpen
+                  ? 'lg:col-span-3 xl:col-span-2'
+                  : 'lg:col-span-3'
+                : marginOpen
+                  ? 'lg:col-span-5 xl:col-span-3'
+                  : 'lg:col-span-5'
+            } space-y-4 lg:sticky lg:top-[80px]`}
+          >
+            <div className="exercise-prompt space-y-4 lg:max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
+                    {promptCollapsed ? 'Đề bài (Thu gọn)' : 'Đề bài (Prompt)'}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPromptCollapsed((prev) => !prev)}
+                      className="hidden lg:inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--atelier-rule)] bg-white px-2.5 text-xs font-semibold text-[var(--atelier-ink)] hover:border-[var(--atelier-accent)]"
+                    >
+                      {promptCollapsed ? (
+                        <>
+                          <PanelLeftOpen className="size-3.5" aria-hidden="true" />
+                          <span>Mở rộng đề</span>
+                        </>
+                      ) : (
+                        <>
+                          <PanelLeftClose className="size-3.5" aria-hidden="true" />
+                          <span>Thu gọn đề khi viết</span>
+                        </>
+                      )}
+                    </button>
+                    {!promptCollapsed ? (
+                      <LucianQuestionFeedbackButton
+                        moduleType="writing"
+                        containerId={task.id}
+                        containerTitle={task.title}
+                        itemId={task.id}
+                        itemLabel={`Đề bài Writing · ${task.title}`}
+                        studentId={studentId}
+                        studentName={studentName}
+                        compact
+                        contextSnapshot={{
+                          question_text: task.prompt_text,
+                          student_answer: essayText.slice(0, 500) || null,
+                        }}
+                      />
+                    ) : null}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPromptCollapsed((prev) => !prev)}
-                    className="hidden lg:inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--atelier-rule)] bg-white px-2.5 text-xs font-semibold text-[var(--atelier-ink)] hover:border-[var(--atelier-accent)]"
+                <div className={`${promptCollapsed ? 'text-sm line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--atelier-ink)] leading-relaxed font-medium`}>
+                  {task.prompt_text}
+                </div>
+                {!promptCollapsed && task.rubric_notes && (
+                  <div className="xl:hidden p-3.5 rounded-xl bg-[var(--atelier-caution-soft)] border border-[#85520A]/30 text-sm sm:text-base text-[var(--fc-study-pending)] leading-relaxed">
+                    <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
+                  </div>
+                )}
+              </div>
+
+              {!promptCollapsed && task.chart_image_url && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                    <span>Biểu đồ / Hình minh họa Task 1</span>
+                    <button
+                      type="button"
+                      onClick={() => setZoomChartOpen(true)}
+                      className="inline-flex items-center gap-1 text-[var(--fc-study-primary)] hover:underline"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" /> Phóng to
+                    </button>
+                  </div>
+                  <div
+                    onClick={() => setZoomChartOpen(true)}
+                    className="border border-[var(--atelier-rule)] rounded-xl overflow-hidden bg-[var(--fc-study-workspace)] cursor-zoom-in relative group"
                   >
-                    {promptCollapsed ? (
-                      <>
-                        <PanelLeftOpen className="size-3.5" aria-hidden="true" />
-                        <span>Mở rộng đề</span>
-                      </>
-                    ) : (
-                      <>
-                        <PanelLeftClose className="size-3.5" aria-hidden="true" />
-                        <span>Thu gọn đề khi viết</span>
-                      </>
-                    )}
-                  </button>
-                  {!promptCollapsed ? (
-                    <LucianQuestionFeedbackButton
-                      moduleType="writing"
-                      containerId={task.id}
-                      containerTitle={task.title}
-                      itemId={task.id}
-                      itemLabel={`Đề bài Writing · ${task.title}`}
-                      studentId={studentId}
-                      studentName={studentName}
-                      compact
-                      contextSnapshot={{
-                        question_text: task.prompt_text,
-                        student_answer: essayText.slice(0, 500) || null,
-                      }}
+                    <img
+                      src={task.chart_image_url}
+                      alt="Task 1 Chart"
+                      className="w-full max-h-[260px] object-contain mx-auto"
                     />
-                  ) : null}
+                    <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div className={`${promptCollapsed ? 'text-sm line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--atelier-ink)] leading-relaxed font-medium`}>
-                {task.prompt_text}
-              </div>
-              {!promptCollapsed && task.rubric_notes && (
-                <div className="p-3.5 rounded-xl bg-[var(--atelier-caution-soft)] border border-[#85520A]/30 text-sm sm:text-base text-[var(--fc-study-pending)] leading-relaxed">
-                  <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
+              )}
+
+              {/* Required Items Live Checklist (mobile/tablet & when right margin is closed) */}
+              {!marginOpen && task.required_items && task.required_items.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-[var(--atelier-rule)]">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                    <span>Checklist Từ vựng / Cấu trúc mục tiêu</span>
+                    <span className="text-[var(--fc-study-success-ink)] tabular-nums">
+                      {usedRequiredIds.length}/{task.required_items.length}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {task.required_items.map((item) => {
+                      const used = usedRequiredIds.includes(item.id);
+                      return (
+                        <div
+                          key={item.id}
+                          className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
+                            used
+                              ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-emerald-950'
+                              : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-700'
+                          }`}
+                        >
+                          <CheckCircle2
+                            className={`w-4 h-4 shrink-0 mt-0.5 ${
+                              used ? 'text-[var(--fc-study-success)]' : 'text-slate-300'
+                            }`}
+                          />
+                          <div>
+                            <div className="font-bold">{item.phrase}</div>
+                            {item.hint && (
+                              <div className="text-[11px] opacity-80">{item.hint}</div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
-
-            {!promptCollapsed && task.chart_image_url && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                  <span>Biểu đồ / Hình minh họa Task 1</span>
-                  <button
-                    type="button"
-                    onClick={() => setZoomChartOpen(true)}
-                    className="inline-flex items-center gap-1 text-[var(--fc-study-primary)] hover:underline"
-                  >
-                    <ZoomIn className="w-3.5 h-3.5" /> Phóng to
-                  </button>
-                </div>
-                <div
-                  onClick={() => setZoomChartOpen(true)}
-                  className="border border-[var(--atelier-rule)] rounded-xl overflow-hidden bg-[var(--fc-study-workspace)] cursor-zoom-in relative group"
-                >
-                  <img
-                    src={task.chart_image_url}
-                    alt="Task 1 Chart"
-                    className="w-full max-h-[260px] object-contain mx-auto"
-                  />
-                  <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Maximize2 className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Required Items Live Checklist */}
-            {task.required_items && task.required_items.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span>Checklist Từ vựng / Cấu trúc mục tiêu</span>
-                  <span className="text-[var(--fc-study-success-ink)] tabular-nums">
-                    {usedRequiredIds.length}/{task.required_items.length}
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  {task.required_items.map((item) => {
-                    const used = usedRequiredIds.includes(item.id);
-                    return (
-                      <div
-                        key={item.id}
-                        className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
-                          used
-                            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-emerald-950'
-                            : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-700'
-                        }`}
-                      >
-                        <CheckCircle2
-                          className={`w-4 h-4 shrink-0 mt-0.5 ${
-                            used ? 'text-[var(--fc-study-success)]' : 'text-slate-300'
-                          }`}
-                        />
-                        <div>
-                          <div className="font-bold">{item.phrase}</div>
-                          {item.hint && (
-                            <div className="text-[11px] opacity-80">{item.hint}</div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
-        </div>
+        )}
 
-        {/* Right: Anti-Cheat Writing Area */}
-        <div className={`${promptCollapsed ? 'lg:col-span-9' : 'lg:col-span-7'} exercise-response space-y-3`}>
+        {/* Center: Anti-Cheat Writing Area */}
+        <div
+          className={`${
+            focusMode
+              ? 'w-full'
+              : promptCollapsed
+                ? marginOpen
+                  ? 'lg:col-span-9 xl:col-span-7'
+                  : 'lg:col-span-9'
+                : marginOpen
+                  ? 'lg:col-span-7 xl:col-span-6'
+                  : 'lg:col-span-7'
+          } exercise-response space-y-3`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--atelier-rule)]">
             <div className="flex flex-wrap items-center gap-2">
               <BookmarkRibbon
@@ -511,6 +594,62 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             className="exercise-field w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border border-[var(--atelier-control)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)] text-[var(--atelier-ink)]"
           />
         </div>
+
+        {/* Right Margin (BP05): Parallel teacher guidance & live checklist on xl desktop */}
+        {!focusMode && marginOpen && (task.rubric_notes || (task.required_items && task.required_items.length > 0)) ? (
+          <aside
+            data-testid="writing-right-margin"
+            aria-label="Lề góp ý và checklist bài viết"
+            className="hidden xl:block xl:col-span-3 space-y-4 border-l border-[var(--atelier-rule)] pl-5 lg:sticky lg:top-[80px]"
+          >
+            <div className="text-xs font-extrabold uppercase tracking-[0.08em] text-[var(--fc-study-primary)]">
+              Lề hướng dẫn &amp; Checklist
+            </div>
+            {task.rubric_notes ? (
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-sm text-[var(--fc-study-pending)] leading-relaxed">
+                <b className="block mb-1">Lưu ý từ Giáo viên</b>
+                {task.rubric_notes}
+              </div>
+            ) : null}
+            {task.required_items && task.required_items.length > 0 ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-[var(--atelier-ink)]">
+                  <span>Từ vựng / Cấu trúc mục tiêu</span>
+                  <span className="text-[var(--fc-study-success-ink)] tabular-nums">
+                    {usedRequiredIds.length}/{task.required_items.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {task.required_items.map((item) => {
+                    const used = usedRequiredIds.includes(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
+                          used
+                            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
+                            : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-[var(--atelier-ink)]'
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`w-4 h-4 shrink-0 mt-0.5 ${
+                            used ? 'text-[var(--fc-study-success)]' : 'text-[var(--atelier-control)]'
+                          }`}
+                        />
+                        <div>
+                          <div className="font-bold">{item.phrase}</div>
+                          {item.hint ? (
+                            <div className="text-[11px] opacity-80">{item.hint}</div>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </aside>
+        ) : null}
       </div>
 
       {/* Chart Zoom Modal */}

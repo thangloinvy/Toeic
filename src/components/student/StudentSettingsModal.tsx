@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { LogOut, RotateCcw, Target, UserRound } from 'lucide-react';
 import { Modal } from '../ui/Modal';
-import { StudentFontScaleControl } from './StudentFontScaleControl';
+import {
+  loadStudentFontScale,
+  StudentFontScaleControl,
+  type StudentFontScale,
+} from './StudentFontScaleControl';
 import {
   resetStudentDisplayAndReadingPrefs,
   type StudentDisplayPrefs,
@@ -49,9 +53,30 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
   onLogout,
   onNotify,
 }) => {
+  const [previewScale, setPreviewScale] = useState<StudentFontScale>(() => loadStudentFontScale());
+
+  useEffect(() => {
+    if (!open) return;
+    setPreviewScale(loadStudentFontScale());
+    const onSync = (e: Event) => {
+      const next = (e as CustomEvent<StudentFontScale>).detail;
+      if (next) setPreviewScale(next);
+    };
+    window.addEventListener('student-font-scale-changed', onSync);
+    return () => window.removeEventListener('student-font-scale-changed', onSync);
+  }, [open]);
+
+  const previewFontSizeMap: Record<StudentFontScale, string> = {
+    sm: '1.05rem',
+    md: '1.15rem',
+    lg: '1.28rem',
+    xl: '1.42rem',
+  };
+
   const handleReset = () => {
     const defaults = resetStudentDisplayAndReadingPrefs();
     onUpdatePrefs(defaults);
+    setPreviewScale('md');
     onNotify?.('Đã đặt lại cỡ chữ và tùy chỉnh hiển thị về mặc định.', 'info');
   };
 
@@ -60,7 +85,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
       open={open}
       onClose={onClose}
       title="Cá nhân & Cài đặt"
-      subtitle="Hồ sơ học tập, cỡ chữ đọc, không gian hiển thị và tùy chọn chuyển động"
+      subtitle="Áp dụng ngay và tự lưu trên thiết bị này — không cần bấm nút Lưu riêng"
       maxWidthClass="max-w-xl"
       bodyClassName="p-5 sm:p-6 space-y-6"
       footer={
@@ -156,13 +181,31 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
           </h3>
           <StudentFontScaleControl />
         </div>
-        <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-paper)] px-4 py-3">
-          <p className="text-[11px] font-semibold text-[var(--atelier-muted)] mb-1">
-            Xem trước đoạn đọc
-          </p>
+        <div
+          data-testid="settings-live-preview"
+          className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-paper)] px-4 py-3 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--atelier-muted)]">
+            <span>Xem trước trực tiếp · Áp dụng ngay</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[var(--atelier-rule)] px-2 py-0.5 text-[var(--atelier-ink)]">
+              <span
+                aria-hidden="true"
+                className={`size-2 rounded-full ${
+                  displayPrefs.reduceMotion
+                    ? 'bg-[var(--fc-study-pending)]'
+                    : 'bg-[var(--fc-study-success)] animate-pulse'
+                }`}
+              />
+              {displayPrefs.reduceMotion ? 'Chuyển động: Tắt (Instant)' : 'Chuyển động: Mượt'}
+            </span>
+          </div>
           <p
-            style={{ fontFamily: 'var(--atelier-font-display)' }}
-            className="text-[1.125rem] leading-[1.65] text-[var(--atelier-ink)]"
+            style={{
+              fontFamily: 'var(--atelier-font-display)',
+              fontSize: previewFontSizeMap[previewScale],
+              transition: displayPrefs.reduceMotion ? 'none' : 'font-size 160ms ease',
+            }}
+            className="leading-[1.65] text-[var(--atelier-ink)]"
           >
             “Rosalia opened the last box in her new apartment and found a little red sketchbook.”
           </p>

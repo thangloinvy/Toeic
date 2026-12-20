@@ -367,7 +367,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
 }
 .reading-edition .book-illustration { display: block; object-fit: contain; width: 100%; height: auto; margin: 0 0 1.375rem; }
 .reading-edition .book-illustration-single { width: min(100% - 2 * var(--folio-padding), 39.25rem); margin: 2rem auto 0; }
-.reading-edition .edition-single { max-width: 66rem; }
+.reading-edition .edition-single { max-width: 48.75rem; }
 .reading-edition [data-paper-exercise-header] { padding: 0; }
 .book-practice-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
 .reading-edition .book-practice-heading h3 { font: 600 1.625rem/1.38 var(--folio-font); letter-spacing: -.02em; margin: 0; }
@@ -719,3 +719,57 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
 }
 .book-review blockquote strong { color: var(--fc-study-success-ink); font-family: var(--atelier-font-ui); }
 .book-review section button { color: var(--folio-blue); font-family: var(--atelier-font-ui); min-height: 44px; font-size: .9rem; }
+
+/* BP03: Fullscreen reading toggle & distraction-free mode */
+.reading-edition .edition-fullscreen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--folio-rule);
+  background: var(--atelier-sheet);
+  color: var(--folio-ink);
+  font: 600 0.875rem/1.3 var(--atelier-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.reading-edition .edition-fullscreen-btn:hover {
+  border-color: var(--fc-study-primary);
+  color: var(--fc-study-primary);
+}
+.reading-edition .edition-fullscreen-btn:focus-visible {
+  outline: 2px solid var(--fc-study-primary);
+  outline-offset: 2px;
+}
+.reading-edition[data-fullscreen="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: auto;
+  background: var(--fc-study-paper);
+  padding-inline-start: 0;
+}
+.reading-edition[data-fullscreen="true"] > .reading-siderail {
+  display: none;
+}
+
+/* BP03: Laptop 1280×720 vertical budget — cap illustration height (≤156px) before shrinking reading text */
+@media (min-width: 64rem) and (max-height: 760px) {
+  .reading-edition .book-illustration,
+  .reading-edition .book-illustration-single {
+    max-height: 156px;
+    width: auto;
+    max-width: 100%;
+    margin-block-end: 0.875rem;
+    object-fit: contain;
+  }
+  .reading-edition .edition-spread {
+    padding-block: 1.25rem;
+  }
+  .reading-edition .edition-chapter {
+    margin-bottom: 0.75rem;
+  }
+}
