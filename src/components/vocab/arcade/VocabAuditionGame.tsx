@@ -21,6 +21,7 @@ import {
   Music2,
   Pause,
   Play,
+  Settings,
   SlidersHorizontal,
   Sparkles,
   Swords,
@@ -85,6 +86,7 @@ import {
   AUDITION_CHUNK_LABELS,
   type AuditionChunkKind,
 } from '../../../utils/auditionWordChunks';
+import { computeAuditionDuelGauge } from '../../../utils/auditionChoreographyDirector';
 import {
   arePronunciationClipsEnabled,
   disablePronunciationClipsForSession,
@@ -256,6 +258,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     progress: 1,
   });
   const [introGoFlash, setIntroGoFlash] = useState(false);
+  const [settingsPopoverOpen, setSettingsPopoverOpen] = useState(false);
+  const [inputFocused, setInputFocused] = useState(true);
 
   // DOM & Audio refs (high-frequency 60fps updates without triggering full React renders)
   const audioEngineRef = useRef<AuditionBeatAudioEngine | null>(null);
@@ -267,6 +271,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const beatCountBadgeRef = useRef<HTMLSpanElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const gameContainerRef = useRef<HTMLDivElement | null>(null);
+  const settingsPopoverRef = useRef<HTMLDivElement | null>(null);
 
   // ONE persistent WebGL stage for the whole session: its DOM host is physically moved between
   // the lobby slot and the playing slot, so dancers are never re-created when the phase changes.
@@ -1153,10 +1158,40 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     [currentCard, currentTurnPlan.activeTargetSlice, soundEnabled]
   );
 
+  // Close Settings popover on outside click / Escape and return focus to typing input
+  useEffect(() => {
+    if (!settingsPopoverOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (settingsPopoverRef.current && !settingsPopoverRef.current.contains(e.target as Node)) {
+        setSettingsPopoverOpen(false);
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSettingsPopoverOpen(false);
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [settingsPopoverOpen]);
+
   // Desktop convenience: capture typing even if focus slipped off the input box
   useEffect(() => {
     if (phase !== 'playing' || paused) return;
     const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (
+        settingsPopoverOpen &&
+        settingsPopoverRef.current?.contains(e.target as Node)
+      ) {
+        return;
+      }
       if (isIntroRef.current) {
         if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
@@ -1182,13 +1217,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       }
       if (e.key.length === 1 && !/\s/.test(e.key)) {
         e.preventDefault();
-        inputRef.current?.focus();
+        inputRef.current?.focus({ preventScroll: true });
         processAuditionSequence(e.key, typedInput);
       }
     };
     window.addEventListener('keydown', onWindowKeyDown);
     return () => window.removeEventListener('keydown', onWindowKeyDown);
-  }, [paused, phase, processAuditionSequence, typedInput]);
+  }, [paused, phase, processAuditionSequence, settingsPopoverOpen, typedInput]);
 
   // 60-second Pause cap: auto-resumes when countdown reaches 0
   useEffect(() => {
@@ -1452,6 +1487,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     sessionStartMsRef.current = Date.now();
     songClockSyncAtRef.current = performance.now();
 
+    setSettingsPopoverOpen(false);
     setPhase('playing');
     isStartingRef.current = false;
     window.setTimeout(() => {
@@ -1545,6 +1581,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     });
     setPaused(false);
     setExitConfirmOpen(false);
+    setSettingsPopoverOpen(false);
     exitFullscreen();
     setPhase('setup');
   }, [exitFullscreen]);
@@ -1714,6 +1751,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       combo={isLobbyStage ? (lobbyPreviewState === 'miss' ? 0 : 4) : combo}
       bpm={stageBpm}
       paceMode={paceMode}
+      songProgress={isLobbyStage ? 0 : songClock.progress}
+      turnNumber={isLobbyStage ? 1 : turnNumber}
+      isIntro={isLobbyStage ? false : introState.isIntro}
+      introProgress={isLobbyStage ? 0 : introState.progress}
+      isOutro={isLobbyStage ? false : isOutro}
+      isFinishMove={isLobbyStage ? false : currentTurnPlan.isFinishMove}
+      playerScore={isLobbyStage ? 0 : score}
+      rivalScore={isLobbyStage ? 0 : rivalScore}
+      isPlayingHud={!isLobbyStage}
       getBeatFloat={isLobbyStage ? lobbyBeatFloat : getBeatFloat}
       getBeatPulse={isLobbyStage ? lobbyBeatPulse : getBeatPulse}
       hitBurstNonce={isLobbyStage ? 0 : hitBurstNonce}
@@ -1794,251 +1840,434 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           };
 
 
+          const duelGauge = rivalProfile ? computeAuditionDuelGauge(score, rivalScore) : null;
+          const isFinalWindow =
+            !isOutro &&
+            songClock.remainingActiveSec <=
+              Math.max(12, songClock.activeDurationSec * AUDITION_FINISH_MOVE_RATIO);
+
           return (
             <div
               className={
                 isFullscreen
-                  ? 'flex flex-col flex-1 min-h-0 w-full bg-[#070b1d] text-white'
-                  : 'rounded-3xl overflow-hidden border border-indigo-500/30 bg-[#070b1d] text-white shadow-2xl flex flex-col h-[min(calc(100dvh-130px),740px)] min-h-[540px]'
+                  ? `relative flex flex-col flex-1 min-h-0 w-full bg-[#070b1d] text-white ${
+                      isFever ? 'ring-2 ring-inset ring-amber-400/50' : ''
+                    }`
+                  : `relative rounded-3xl overflow-hidden border bg-[#070b1d] text-white shadow-2xl h-[min(calc(100dvh-108px),780px)] min-h-[560px] ${
+                      isFever
+                        ? 'border-amber-300/70 ring-2 ring-amber-400/40'
+                        : 'border-indigo-500/30'
+                    }`
               }
             >
-              {/* TOP STAGE: FLEXIBLE FULL-HEIGHT 3D AUDITION STAGE + FLOATING HUD */}
+              {/* FULL-BLEED 3D AUDITION STAGE (100% of container height) */}
               <div
-                className={
-                  isFullscreen
-                    ? 'relative flex-1 min-h-0 w-full'
-                    : 'relative flex-1 min-h-[250px] w-full p-2'
-                }
-              >
-                <div ref={setPlaySlot} className="w-full h-full" data-audition-stage-slot="playing" />
+                ref={setPlaySlot}
+                className="absolute inset-0 w-full h-full"
+                data-audition-stage-slot="playing"
+                onClick={() => {
+                  if (!settingsPopoverOpen) {
+                    inputRef.current?.focus({ preventScroll: true });
+                  }
+                }}
+              />
 
-                {/* Top Left Floating Scoreboard */}
-                <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
-                  <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
-                    <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3 py-1.5 sm:px-3.5 sm:py-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-                        <span>{studentName} · Lượt {turnNumber}</span>
-                        <span className="text-white/50">·</span>
-                        <span className="tabular-nums text-amber-200">
+              {/* Subtle bottom vignette so floating glass dock stays crisp without blocking dancers */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-[#050816]/90 via-[#050816]/45 to-transparent"
+              />
+
+              {/* TOP BAR: ONE Unified VS Tug-of-War Score Card + 4 Sleek Controls */}
+              <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex items-start justify-between gap-2 pointer-events-none">
+                {/* Top-Left Unified Score / VS Tug-of-War Card */}
+                <div className="pointer-events-auto rounded-2xl bg-slate-950/65 backdrop-blur-md border border-white/15 px-3 py-2 w-[min(320px,calc(100vw-176px))] sm:w-[340px] shadow-lg overflow-hidden">
+                  {rivalProfile && duelGauge ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 truncate max-w-[92px] sm:max-w-[110px]">
+                            {studentName}
+                          </div>
+                          <div className="text-base sm:text-lg font-black text-white tabular-nums leading-tight">
+                            {score.toLocaleString('vi-VN')}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-center shrink-0">
+                          {isFever ? (
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/80 text-[9.5px] font-black uppercase text-amber-200">
+                              <Flame className="w-3 h-3 text-amber-300" />
+                              {combo}x · FEVER
+                            </span>
+                          ) : combo > 0 ? (
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-300/40 text-[9.5px] font-black uppercase text-indigo-100">
+                              <Flame className="w-3 h-3 text-amber-300" />
+                              {combo}x
+                            </span>
+                          ) : isFinalWindow ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/60 text-[9.5px] font-black uppercase text-amber-200 animate-pulse">
+                              ⚡ FINISH
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-black uppercase tracking-widest text-white/45">
+                              VS
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 text-right">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-pink-300 truncate max-w-[92px] sm:max-w-[110px]">
+                            {rivalProfile.name}
+                          </div>
+                          <div className="text-base sm:text-lg font-black text-pink-200 tabular-nums leading-tight">
+                            {rivalScore.toLocaleString('vi-VN')}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Sleek 6px VS Tug-of-War Gauge */}
+                      <div className="mt-1.5 relative h-1.5 w-full rounded-full bg-white/10 overflow-hidden flex">
+                        <div
+                          className="h-full bg-gradient-to-r from-cyan-400 to-sky-300 transition-all duration-300"
+                          style={{ width: `${duelGauge.playerPct}%` }}
+                        />
+                        <div
+                          className="h-full bg-gradient-to-r from-fuchsia-400 to-pink-400 transition-all duration-300"
+                          style={{ width: `${duelGauge.rivalPct}%` }}
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_#fff] transition-all duration-300"
+                          style={{ left: `${duelGauge.playerPct}%`, transform: 'translateX(-50%)' }}
+                        />
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between text-[10px] font-bold text-white/70 tabular-nums">
+                        <span>
+                          Lượt {turnNumber}
+                          {isFinalWindow ? (
+                            <span className="ml-1.5 text-amber-300">⚡ Finish</span>
+                          ) : null}
+                        </span>
+                        <span className="text-amber-200">
                           {formatAuditionDurationClock(songClock.elapsedSec)} /{' '}
                           {formatAuditionDurationClock(songClock.activeDurationSec)}
                         </span>
                       </div>
-                      <div className="text-lg sm:text-xl font-black text-white tabular-nums">
-                        {score.toLocaleString('vi-VN')}
-                      </div>
-                      <div className="mt-1 h-1 w-32 sm:w-40 rounded-full bg-white/15 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-pink-400 to-amber-300 transition-all duration-300"
-                          style={{ width: `${Math.round(songClock.progress * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {!isOutro &&
-                    songClock.remainingActiveSec <=
-                      Math.max(12, songClock.activeDurationSec * AUDITION_FINISH_MOVE_RATIO) ? (
-                      <div className="rounded-2xl px-3 py-1.5 border border-amber-300/60 bg-amber-400/20 backdrop-blur-md text-[11px] font-black text-amber-200 animate-pulse">
-                        ⚡ Cuối bài · Finish Move!
-                      </div>
-                    ) : null}
-
-                    {rivalProfile ? (
-                      <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-pink-400/30 px-3 py-1.5 sm:px-3.5 sm:py-2">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-pink-300">
-                          VS {rivalProfile.name}
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 truncate">
+                            {studentName} · Lượt {turnNumber}
+                          </div>
+                          <div className="text-lg font-black text-white tabular-nums leading-tight">
+                            {score.toLocaleString('vi-VN')}
+                          </div>
                         </div>
-                        <div className="text-lg sm:text-xl font-black text-pink-200 tabular-nums">
-                          {rivalScore.toLocaleString('vi-VN')}
+                        <div className="flex flex-col items-end gap-0.5 shrink-0">
+                          {isFever ? (
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/80 text-[9.5px] font-black uppercase text-amber-200">
+                              <Flame className="w-3 h-3 text-amber-300" />
+                              {combo}x · FEVER
+                            </span>
+                          ) : combo > 0 ? (
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-300/40 text-[9.5px] font-black uppercase text-indigo-100">
+                              <Flame className="w-3 h-3 text-amber-300" />
+                              {combo}x
+                            </span>
+                          ) : isFinalWindow ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/60 text-[9.5px] font-black uppercase text-amber-200 animate-pulse">
+                              ⚡ FINISH
+                            </span>
+                          ) : null}
+                          <span className="text-[10px] font-bold text-amber-200 tabular-nums">
+                            {formatAuditionDurationClock(songClock.elapsedSec)} /{' '}
+                            {formatAuditionDurationClock(songClock.activeDurationSec)}
+                          </span>
                         </div>
                       </div>
-                    ) : null}
+                    </>
+                  )}
 
-                    {combo > 0 ? (
-                      <div
-                        className={`rounded-2xl px-3 py-1.5 sm:py-2 border font-extrabold text-xs flex items-center gap-1.5 backdrop-blur-md ${
-                          isFever
-                            ? 'bg-amber-400/25 border-amber-300 text-amber-200'
-                            : 'bg-indigo-500/25 border-indigo-300/40 text-indigo-100'
-                        }`}
-                      >
-                        <Flame className="w-4 h-4 text-amber-300" />
-                        <span>
-                          {combo} COMBO{isFever ? ' · FEVER x1.5!' : ''}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Top Right Stage Controls */}
-                  <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-                    <div className="hidden lg:inline-flex items-center rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 p-0.5 text-[11px] font-bold">
-                      {QUALITY_OPTIONS.map((q) => (
-                        <button
-                          key={q.id}
-                          type="button"
-                          onClick={() => setGraphicsQuality(q.id)}
-                          className={`px-2 py-1 rounded-lg transition-colors ${
-                            graphicsQuality === q.id
-                              ? 'bg-white text-slate-950'
-                              : 'text-white/75 hover:text-white'
-                          }`}
-                        >
-                          {q.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="hidden xl:flex items-center gap-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] font-bold text-slate-200">
-                      <span>Nhạc {Math.round(musicVolume * 100)}%</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round(musicVolume * 100)}
-                        onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
-                        aria-label="Âm lượng nhạc nền"
-                        className="w-14 accent-pink-400"
-                      />
-                      <span>Hiệu ứng {Math.round(sfxVolume * 100)}%</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round(sfxVolume * 100)}
-                        onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
-                        aria-label="Âm lượng hiệu ứng"
-                        className="w-14 accent-amber-400"
-                      />
-                    </div>
-
-                    <div className="hidden md:flex items-center gap-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] font-bold text-slate-200">
-                      <span>Đọc từ {Math.round(ttsVolume * 100)}%</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round(ttsVolume * 100)}
-                        onChange={(e) => setTtsVolume(Number(e.target.value) / 100)}
-                        aria-label="Âm lượng giọng đọc từ vựng"
-                        className="w-16 accent-amber-300"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setMusicMuted((m) => !m)}
-                      aria-label={musicMuted ? 'Bật nhạc nền' : 'Tắt nhạc nền'}
-                      className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white"
-                    >
-                      {musicMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isOutro}
-                      onClick={handleTogglePause}
-                      aria-label={paused ? 'Tiếp tục' : 'Tạm dừng'}
-                      className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white disabled:opacity-45"
-                    >
-                      {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={toggleFullscreen}
-                      aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
-                    >
-                      {isFullscreen ? (
-                        <>
-                          <Minimize2 className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Thu nhỏ</span>
-                        </>
-                      ) : (
-                        <>
-                          <Maximize2 className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Toàn màn hình</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isOutro}
-                      onClick={handleRequestExitMidSong}
-                      aria-label="Thoát giữa bài hát"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors disabled:opacity-45"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Thoát</span>
-                    </button>
+                  {/* Hairline 2px song progress bar along bottom edge of score card */}
+                  <div className="mt-1.5 -mx-3 -mb-2 h-0.5 w-[calc(100%+1.5rem)] bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-cyan-400 via-pink-400 to-amber-300 transition-all duration-300"
+                      style={{ width: `${Math.round(songClock.progress * 100)}%` }}
+                    />
                   </div>
                 </div>
 
-                {/* Bottom-Center Audition Intro Warm-up Countdown Overlay (keeps 3D dancers unobstructed) */}
+                {/* Top-Right: 4 Sleek Controls (Settings ⚙, Pause, Fullscreen, Exit) */}
+                <div className="flex items-center gap-1.5 pointer-events-auto">
+                  <div ref={settingsPopoverRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setSettingsPopoverOpen((open) => !open)}
+                      aria-label="Cài đặt sân khấu & âm thanh"
+                      aria-expanded={settingsPopoverOpen}
+                      className={`p-2 rounded-xl backdrop-blur-md border transition-colors ${
+                        settingsPopoverOpen
+                          ? 'bg-cyan-500/35 border-cyan-300/70 text-white'
+                          : 'bg-slate-950/65 border-white/15 text-white/85 hover:text-white'
+                      }`}
+                    >
+                      <Settings className="w-4 h-4" />
+                    </button>
+
+                    {settingsPopoverOpen ? (
+                      <div
+                        data-audition-settings-popover="true"
+                        className="absolute right-0 mt-2 w-64 rounded-2xl bg-slate-950/92 backdrop-blur-xl border border-white/20 p-3 shadow-2xl space-y-3 z-40"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">
+                            Đồ họa sân khấu
+                          </div>
+                          <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/5 border border-white/10 p-0.5 text-[11px] font-bold">
+                            {QUALITY_OPTIONS.map((q) => (
+                              <button
+                                key={q.id}
+                                type="button"
+                                onClick={() => setGraphicsQuality(q.id)}
+                                className={`px-2 py-1 rounded-lg transition-colors ${
+                                  graphicsQuality === q.id
+                                    ? 'bg-white text-slate-950'
+                                    : 'text-white/75 hover:text-white'
+                                }`}
+                              >
+                                {q.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 border-t border-white/10 pt-2.5 text-[11px] font-bold text-slate-200">
+                          <div className="flex items-center justify-between">
+                            <span>Âm thanh</span>
+                            <button
+                              type="button"
+                              onClick={() => setMusicMuted((m) => !m)}
+                              aria-label={musicMuted ? 'Bật nhạc nền' : 'Tắt nhạc nền'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold"
+                            >
+                              {musicMuted ? (
+                                <>
+                                  <VolumeX className="w-3.5 h-3.5 text-rose-300" />
+                                  <span>Đã tắt</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Volume2 className="w-3.5 h-3.5 text-cyan-300" />
+                                  <span>Đang bật</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+
+                          <label className="block space-y-1">
+                            <div className="flex justify-between text-[10.5px] text-slate-300">
+                              <span>Nhạc nền</span>
+                              <span className="tabular-nums">{Math.round(musicVolume * 100)}%</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={Math.round(musicVolume * 100)}
+                              onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
+                              aria-label="Âm lượng nhạc nền"
+                              className="w-full accent-pink-400"
+                            />
+                          </label>
+
+                          <label className="block space-y-1">
+                            <div className="flex justify-between text-[10.5px] text-slate-300">
+                              <span>Hiệu ứng (SFX)</span>
+                              <span className="tabular-nums">{Math.round(sfxVolume * 100)}%</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={Math.round(sfxVolume * 100)}
+                              onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
+                              aria-label="Âm lượng hiệu ứng"
+                              className="w-full accent-amber-400"
+                            />
+                          </label>
+
+                          <label className="block space-y-1">
+                            <div className="flex justify-between text-[10.5px] text-slate-300">
+                              <span>Đọc từ vựng</span>
+                              <span className="tabular-nums">{Math.round(ttsVolume * 100)}%</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={Math.round(ttsVolume * 100)}
+                              onChange={(e) => setTtsVolume(Number(e.target.value) / 100)}
+                              aria-label="Âm lượng giọng đọc từ vựng"
+                              className="w-full accent-amber-300"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isOutro}
+                    onClick={handleTogglePause}
+                    aria-label={paused ? 'Tiếp tục' : 'Tạm dừng'}
+                    className="p-2 rounded-xl bg-slate-950/65 backdrop-blur-md border border-white/15 text-white/85 hover:text-white disabled:opacity-45"
+                  >
+                    {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleFullscreen}
+                    aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
+                  >
+                    {isFullscreen ? (
+                      <>
+                        <Minimize2 className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Thu nhỏ</span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Toàn màn hình</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isOutro}
+                    onClick={handleRequestExitMidSong}
+                    aria-label="Thoát giữa bài hát"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors disabled:opacity-45"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Thoát</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 60-Second Pause Cap Overlay */}
+              {paused && !exitConfirmOpen ? (
+                <div
+                  data-audition-pause-overlay="true"
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+                >
+                  <div className="max-w-sm w-full rounded-2xl bg-[#0e1530] border border-cyan-400/40 p-5 text-center space-y-3 shadow-2xl">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-300/40 text-[11px] font-black uppercase text-cyan-200">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Đang tạm dừng (Tối đa 60s)</span>
+                    </div>
+                    <div className="text-3xl font-black text-white tabular-nums">
+                      Tự tiếp tục sau {pauseCountdownSec}s
+                    </div>
+                    <p className="text-xs text-slate-300">
+                      Nhạc và nhịp nhảy sẽ tự động tiếp tục khi hết 60 giây chờ.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResumeFromPause}
+                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wide hover:brightness-110"
+                    >
+                      Tiếp tục ngay
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Mid-Song Exit Confirmation Modal */}
+              {exitConfirmOpen ? (
+                <div
+                  data-audition-exit-modal="true"
+                  className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+                >
+                  <div className="max-w-md w-full rounded-2xl bg-[#111834] border border-rose-400/40 p-5 space-y-3.5 shadow-2xl">
+                    <div className="text-base font-black text-white">
+                      Thoát giữa bài hát?
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      Các từ em đã gõ trong lượt vừa rồi vẫn được lưu vào lịch sử từ yếu để ưu tiên ôn tập, nhưng điểm trận này sẽ <b>không tính vào kỷ lục</b>.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleCancelMidSongExit}
+                        className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"
+                      >
+                        Tiếp tục nhảy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmMidSongExit}
+                        className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-xs font-extrabold text-white"
+                      >
+                        {attemptLogsRef.current.length > 0
+                          ? 'Thoát & xem thống kê nhanh'
+                          : 'Thoát về sảnh chờ'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* BOTTOM TRANSLUCENT GLASS DOCK + COMPACT CALLOUTS RIGHT ABOVE */}
+              <div className="absolute inset-x-0 bottom-0 z-10 px-2.5 pb-2.5 sm:px-4 sm:pb-3.5 pointer-events-none flex flex-col items-center gap-1.5">
+                {/* Compact Intro Warm-up Countdown Pill */}
                 {introState.isIntro ? (
                   <div
                     data-audition-intro="active"
-                    className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center justify-end gap-2 px-4"
+                    className="pointer-events-auto flex flex-col items-center gap-1 rounded-2xl bg-slate-950/65 backdrop-blur-md border border-cyan-300/35 px-4 py-2 shadow-[0_0_24px_rgba(34,211,238,0.22)]"
                   >
-                    <div className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-2xl bg-slate-950/55 backdrop-blur-md border border-cyan-300/35 px-5 py-2.5 shadow-[0_0_32px_rgba(34,211,238,0.25)]">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/40 text-[10.5px] font-black uppercase tracking-wider text-cyan-200">
-                        <Music2 className="w-3 h-3 animate-pulse" />
-                        <span>NHẠC CHỜ · CẢM NHẬN NHỊP NHẠC</span>
-                      </div>
-
-                      {introState.countdownLabel === 'READY' ? (
-                        <div className="text-center space-y-0.5">
-                          <div className="text-xl sm:text-3xl font-black tracking-widest uppercase bg-gradient-to-r from-cyan-200 via-white to-amber-200 bg-clip-text text-transparent">
-                            READY!
-                          </div>
-                          <div className="text-[11px] font-bold text-slate-200">
-                            Sắp vào Lượt 1 · Đặt tay lên bàn phím ({Math.max(1, Math.ceil(introState.remainingBeats))} phách)
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="text-center space-y-0.5">
-                          <div
-                            key={introState.countdownLabel ?? 'cnt'}
-                            className={`text-4xl sm:text-5xl font-black tracking-widest uppercase drop-shadow-[0_0_24px_rgba(251,191,36,0.85)] ${
-                              introState.countdownLabel === 'GO!'
-                                ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent animate-bounce'
-                                : 'bg-gradient-to-b from-white via-cyan-200 to-sky-400 bg-clip-text text-transparent animate-pulse'
-                            }`}
-                          >
-                            {introState.countdownLabel}
-                          </div>
-                          <div className="text-[11px] font-bold text-cyan-100/90">
-                            {introState.countdownLabel === 'GO!'
-                              ? 'Bắt đầu gõ từ vựng!'
-                              : 'Chuẩn bị gõ từ đầu tiên...'}
-                          </div>
-                        </div>
-                      )}
-
-                      {introState.countdownLabel !== 'GO!' ? (
-                        <button
-                          type="button"
-                          onClick={handleSkipIntro}
-                          className="mt-0.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-[11px] font-extrabold text-white transition-colors"
-                        >
-                          <span>Bỏ qua nhạc chờ →</span>
-                        </button>
-                      ) : null}
+                    <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-cyan-200">
+                      <Music2 className="w-3 h-3 animate-pulse" />
+                      <span>NHẠC CHỜ · {Math.max(1, Math.ceil(introState.remainingBeats))} PHÁCH</span>
                     </div>
+                    <div
+                      key={introState.countdownLabel ?? 'cnt'}
+                      className={`text-3xl sm:text-4xl font-black tracking-widest uppercase leading-none ${
+                        introState.countdownLabel === 'GO!'
+                          ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent animate-bounce'
+                          : introState.countdownLabel === 'READY'
+                            ? 'bg-gradient-to-r from-cyan-200 via-white to-amber-200 bg-clip-text text-transparent'
+                            : 'bg-gradient-to-b from-white via-cyan-200 to-sky-400 bg-clip-text text-transparent animate-pulse'
+                      }`}
+                    >
+                      {introState.countdownLabel}
+                    </div>
+                    {introState.countdownLabel !== 'GO!' ? (
+                      <button
+                        type="button"
+                        onClick={handleSkipIntro}
+                        className="mt-0.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-[10.5px] font-extrabold text-white transition-colors"
+                      >
+                        <span>Bỏ qua nhạc chờ →</span>
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
 
                 {/* Brief GO! flash when intro completes */}
                 {!introState.isIntro && introGoFlash ? (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center">
-                    <div className="px-6 py-1.5 rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 text-slate-950 text-base sm:text-xl font-black tracking-widest uppercase shadow-[0_0_28px_rgba(34,211,238,0.85)] animate-bounce">
-                      GO! LÊN NHẠC!
-                    </div>
+                  <div className="px-5 py-1 rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 text-slate-950 text-sm sm:text-base font-black tracking-widest uppercase shadow-[0_0_24px_rgba(34,211,238,0.75)] animate-bounce">
+                    GO! LÊN NHẠC!
                   </div>
                 ) : null}
 
@@ -2046,85 +2275,20 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 {isOutro ? (
                   <div
                     data-audition-outro="active"
-                    className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center px-4"
+                    className="px-5 py-2 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-amber-300/50 text-xs sm:text-sm font-black text-amber-200 shadow-[0_0_22px_rgba(251,191,36,0.35)] animate-pulse"
                   >
-                    <div className="px-6 py-2.5 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-amber-300/50 text-sm sm:text-base font-black text-amber-200 shadow-[0_0_28px_rgba(251,191,36,0.45)] animate-pulse">
-                      🎵 Đang kết bài... Tuyệt vời! Đang tổng hợp thống kê...
-                    </div>
+                    🎵 Đang kết bài... Đang tổng hợp thống kê...
                   </div>
                 ) : null}
 
-                {/* 60-Second Pause Cap Overlay */}
-                {paused && !exitConfirmOpen ? (
-                  <div
-                    data-audition-pause-overlay="true"
-                    className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
-                  >
-                    <div className="max-w-sm w-full rounded-2xl bg-[#0e1530] border border-cyan-400/40 p-5 text-center space-y-3 shadow-2xl">
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-300/40 text-[11px] font-black uppercase text-cyan-200">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>Đang tạm dừng (Tối đa 60s)</span>
-                      </div>
-                      <div className="text-3xl font-black text-white tabular-nums">
-                        Tự tiếp tục sau {pauseCountdownSec}s
-                      </div>
-                      <p className="text-xs text-slate-300">
-                        Nhạc và nhịp nhảy sẽ tự động tiếp tục khi hết 60 giây chờ.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleResumeFromPause}
-                        className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wide hover:brightness-110"
-                      >
-                        Tiếp tục ngay
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* Mid-Song Exit Confirmation Modal */}
-                {exitConfirmOpen ? (
-                  <div
-                    data-audition-exit-modal="true"
-                    className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
-                  >
-                    <div className="max-w-md w-full rounded-2xl bg-[#111834] border border-rose-400/40 p-5 space-y-3.5 shadow-2xl">
-                      <div className="text-base font-black text-white">
-                        Thoát giữa bài hát?
-                      </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
-                        Các từ em đã gõ trong lượt vừa rồi vẫn được lưu vào lịch sử từ yếu để ưu tiên ôn tập, nhưng điểm trận này sẽ <b>không tính vào kỷ lục</b>.
-                      </p>
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={handleCancelMidSongExit}
-                          className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"
-                        >
-                          Tiếp tục nhảy
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleConfirmMidSongExit}
-                          className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-xs font-extrabold text-white"
-                        >
-                          {attemptLogsRef.current.length > 0
-                            ? 'Thoát & xem thống kê nhanh'
-                            : 'Thoát về sảnh chờ'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* Center Audition Judgment Callout */}
-                {lastCallout && !isOutro ? (
+                {/* Ultra-Compact Judgment Callout right above dock */}
+                {lastCallout && !isOutro && !introState.isIntro ? (
                   <div
                     key={lastCallout.id}
-                    className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center justify-center gap-1"
+                    className="flex flex-col items-center gap-1"
                   >
                     <div
-                      className={`px-5 py-1.5 rounded-full bg-gradient-to-r text-base sm:text-xl font-black tracking-wider uppercase animate-bounce ${GRADE_STYLE[lastCallout.grade]}`}
+                      className={`px-4 py-1 rounded-full bg-gradient-to-r text-sm sm:text-base font-black tracking-wider uppercase animate-bounce shadow-lg ${GRADE_STYLE[lastCallout.grade]}`}
                     >
                       {lastCallout.grade}
                       {lastCallout.grade === 'PERFECT' && lastCallout.perfectChain > 1
@@ -2133,315 +2297,307 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       {lastCallout.points > 0 ? ` +${lastCallout.points}` : ''}
                     </div>
                     {lastCallout.revealedWord ? (
-                      <div className="px-3 py-1 rounded-full bg-rose-950/90 border border-rose-400/50 text-xs font-bold text-rose-100">
+                      <div className="px-3 py-0.5 rounded-full bg-rose-950/90 border border-rose-400/50 text-[11px] font-bold text-rose-100">
                         Đáp án đúng: <span className="text-amber-300">{lastCallout.revealedWord}</span>
                       </div>
                     ) : null}
                   </div>
                 ) : null}
-              </div>
 
-              {/* BOTTOM DECK: COMPACT ZERO-SCROLL BEAT BAR + TYPING ARENA */}
-              <div className="shrink-0 bg-slate-950/95 backdrop-blur-xl border-t border-white/15 px-3.5 py-2.5 sm:px-5 sm:py-3.5 space-y-2.5">
-          {/* Prompt Meaning + Finish Move Tag */}
-          <div className="flex flex-col items-center text-center gap-1.5">
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-cyan-200 tabular-nums">
-                {track.title} · {track.audioUrl ? `Nhạc gốc 1.0x (${track.bpm} BPM)` : `${stageBpm} BPM`} ·{' '}
-                {introState.isIntro ? (
-                  <span>
-                    🎵 Nhạc chờ · Còn {Math.max(1, Math.ceil(introState.remainingBeats))} phách
-                  </span>
-                ) : (
-                  <>
-                    <span key={`beat-badge-${turnNumber}-${currentBudget.totalBeats}`} ref={beatCountBadgeRef}>
-                      1 thanh · Phách 1/{currentBudget.totalBeats}
-                    </span>{' '}
-                    (~{currentBudget.durationSec.toFixed(1)}s)
-                  </>
-                )}
-              </span>
-              {introState.isIntro ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/25 border border-cyan-300/50 text-[11px] font-black uppercase tracking-wide text-cyan-100">
-                  🎵 Intro Khởi Động · Sẵn Sàng Lượt 1
-                </span>
-              ) : (
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wide ${
-                    currentTurnPlan.isFinishMove
-                      ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950'
-                      : 'bg-sky-500/25 border border-sky-400/50 text-sky-200'
-                  }`}
+                {/* 3-ROW TRANSLUCENT GLASS DOCK */}
+                <div
+                  onClick={() => {
+                    if (!settingsPopoverOpen) {
+                      inputRef.current?.focus({ preventScroll: true });
+                    }
+                  }}
+                  className="pointer-events-auto w-full max-w-2xl rounded-2xl bg-slate-950/65 backdrop-blur-xl border border-white/15 px-3 py-2 sm:px-4 sm:py-2.5 shadow-[0_8px_36px_rgba(0,0,0,0.55)] space-y-2"
                 >
-                  {currentTurnPlan.isFinishMove
-                    ? '⚡ Finish Move · Full từ x2 Điểm'
-                    : currentTurnPlan.isFullWord
-                      ? `Lv.${currentTurnPlan.stageLevel} · Full từ`
-                      : currentTurnPlan.isChunked
-                        ? `Lv.${currentTurnPlan.stageLevel} · Gõ cụm ${currentTurnPlan.chunkSummary} (${currentTurnPlan.requiredLetters}/${currentTurnPlan.totalLetters} chữ)`
-                        : `Lv.${currentTurnPlan.stageLevel} · Gõ ${currentTurnPlan.requiredLetters}/${currentTurnPlan.totalLetters} phím ngẫu nhiên`}
-                </span>
-              )}
-              {!introState.isIntro && currentCard.part_of_speech ? (
-                <span className="px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/30 text-[11px] font-semibold text-indigo-200">
-                  {currentCard.part_of_speech}
-                </span>
-              ) : null}
-            </div>
+                  {/* ROW 1: Compact inline pills + beat badge + concise Meaning */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        {introState.isIntro ? (
+                          <span className="px-2 py-0.5 rounded-full bg-cyan-500/25 border border-cyan-300/45 font-black uppercase tracking-wide text-cyan-100">
+                            Intro Khởi Động
+                          </span>
+                        ) : (
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-black uppercase tracking-wide whitespace-nowrap ${
+                              currentTurnPlan.isFinishMove
+                                ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950'
+                                : 'bg-sky-500/25 border border-sky-400/45 text-sky-200'
+                            }`}
+                          >
+                            {currentTurnPlan.isFinishMove
+                              ? '⚡ Finish Move · x2'
+                              : currentTurnPlan.isFullWord
+                                ? `Lv.${currentTurnPlan.stageLevel} · Full từ`
+                                : currentTurnPlan.isChunked
+                                  ? `Lv.${currentTurnPlan.stageLevel} · Gõ cụm ${currentTurnPlan.chunkSummary}`
+                                  : `Lv.${currentTurnPlan.stageLevel} · ${currentTurnPlan.requiredLetters}/${currentTurnPlan.totalLetters} phím`}
+                          </span>
+                        )}
+                        {!introState.isIntro && currentCard.part_of_speech ? (
+                          <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/30 font-semibold text-indigo-200">
+                            {currentCard.part_of_speech}
+                          </span>
+                        ) : null}
+                      </div>
 
-            {introState.isIntro ? (
-              <div className="text-base sm:text-xl font-extrabold text-cyan-100 max-w-2xl leading-snug">
-                Đang phát nhạc chờ... Cảm nhận nhịp trống trước khi bắt đầu nhé!
-              </div>
-            ) : (
-              <>
-                <div className="text-base sm:text-xl font-extrabold text-white max-w-2xl leading-snug">
-                  {currentCard.toeic_meaning}
-                </div>
-                {wrongResetHint ? (
-                  <div className="text-[11px] font-extrabold text-rose-300 animate-pulse">
-                    Gõ nhầm phím — đã reset, gõ lại từ đầu dãy phím xanh nhé!
-                  </div>
-                ) : !currentTurnPlan.isFullWord ? (
-                  <div className="text-[11px] font-bold text-sky-300">
-                    {currentTurnPlan.isChunked
-                      ? promptMode === 'warmup_hint'
-                        ? `Điền cụm ${currentTurnPlan.chunkSummary} (${currentTurnPlan.requiredLetters} dấu ?) từ trái → phải rồi nhấn SPACE!`
-                        : `Gõ cụm ${currentTurnPlan.chunkSummary} “${currentTurnPlan.activeTargetSlice}” (${currentTurnPlan.requiredLetters} chữ) rồi nhấn SPACE!`
-                      : promptMode === 'warmup_hint'
-                        ? `Điền ${currentTurnPlan.requiredLetters} dấu ? màu xanh dương rồi nhấn SPACE!`
-                        : `Chỉ cần gõ ${currentTurnPlan.requiredLetters} chữ màu xanh dương rồi nhấn SPACE!`}
-                  </div>
-                ) : null}
-                {contextSentence ? (
-                  <p className="text-xs text-slate-300 max-w-2xl italic">{contextSentence}</p>
-                ) : null}
-              </>
-            )}
-          </div>
-
-          {/* Audition Classic Glossy 3D Character Keycaps (or Warm-up Pulse Dots during Intro) */}
-          {introState.isIntro ? (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {(['READY', '3', '2', '1'] as const).map((stepLabel, idx) => {
-                const isActiveStep = introState.countdownLabel === stepLabel;
-                return (
-                  <span
-                    key={stepLabel}
-                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center font-mono text-xs sm:text-sm font-black transition-all select-none ${
-                      isActiveStep
-                        ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 border-white text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.85)] scale-110'
-                        : idx === 0
-                          ? 'bg-cyan-500/20 border-cyan-300/40 text-cyan-200'
-                          : 'bg-white/[0.06] border-white/15 text-slate-300'
-                    }`}
-                  >
-                    {idx === 0 ? '♪' : stepLabel}
-                  </span>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-end justify-center gap-x-2 gap-y-1.5">
-            {(() => {
-              const chunks = currentTurnPlan.chunks ?? [];
-              const useGroups =
-                chunks.length > 1 && (currentTurnPlan.isChunked || currentTurnPlan.isFullWord);
-              if (!useGroups) {
-                return charSlots.map((slot, idx) =>
-                  slot.char === ' ' ? <div key={idx} className="w-3" aria-hidden="true" /> : renderKeycap(slot, idx)
-                );
-              }
-              const targetSet = new Set(currentTurnPlan.targetChunkIndices ?? []);
-              return chunks.map((chunk, ci) => {
-                const inChunk = charSlots
-                  .map((slot, idx) => ({ slot, idx }))
-                  .filter(({ slot }) => slot.chunkIndex === ci && slot.char !== ' ');
-                if (inChunk.length === 0) return null;
-                const isTargetChunk = targetSet.has(ci);
-                const style = CHUNK_STYLE[chunk.kind];
-                return (
-                  <div
-                    key={`chunk-${ci}`}
-                    data-chunk-kind={chunk.kind}
-                    data-chunk-target={isTargetChunk ? 'true' : 'false'}
-                    className={`flex flex-col items-center gap-0.5 rounded-2xl border px-1.5 pt-0.5 pb-1.5 ${
-                      isTargetChunk ? style.target : 'border-transparent opacity-75'
-                    }`}
-                  >
-                    <span
-                      className={`text-[9px] font-extrabold uppercase tracking-wider ${
-                        chunk.kind === 'word' ? 'invisible' : style.label
-                      }`}
-                    >
-                      {AUDITION_CHUNK_LABELS[chunk.kind]}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {inChunk.map(({ slot, idx }) => renderKeycap(slot, idx))}
+                      <span className="shrink-0 font-bold text-cyan-200/90 tabular-nums whitespace-nowrap">
+                        {track.audioUrl ? `${track.bpm} BPM` : `${stageBpm} BPM`} ·{' '}
+                        {introState.isIntro ? (
+                          <span>Còn {Math.max(1, Math.ceil(introState.remainingBeats))} phách</span>
+                        ) : (
+                          <span key={`beat-badge-${turnNumber}-${currentBudget.totalBeats}`} ref={beatCountBadgeRef}>
+                            Phách 1/{currentBudget.totalBeats}
+                          </span>
+                        )}
+                      </span>
                     </div>
+
+                    {introState.isIntro ? (
+                      <div className="text-sm sm:text-base font-extrabold text-cyan-100 text-center leading-snug">
+                        Cảm nhận nhịp trống — sẵn sàng gõ khi hiện GO!
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-sm sm:text-lg font-extrabold text-white text-center leading-snug">
+                          {currentCard.toeic_meaning}
+                        </div>
+                        {wrongResetHint ? (
+                          <div className="text-[11px] font-extrabold text-rose-300 text-center animate-pulse">
+                            Gõ nhầm phím — đã reset, gõ lại phím xanh nhé!
+                          </div>
+                        ) : contextSentence ? (
+                          <p className="text-[11px] text-slate-300/80 text-center truncate italic">
+                            {contextSentence}
+                          </p>
+                        ) : null}
+                      </>
+                    )}
                   </div>
-                );
-              });
-            })()}
+
+                  {/* ROW 2: Glossy 3D Character Keycaps */}
+                  {introState.isIntro ? (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {(['READY', '3', '2', '1'] as const).map((stepLabel, idx) => {
+                        const isActiveStep = introState.countdownLabel === stepLabel;
+                        return (
+                          <span
+                            key={stepLabel}
+                            className={`w-9 h-9 rounded-xl border flex items-center justify-center font-mono text-xs font-black transition-all select-none ${
+                              isActiveStep
+                                ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 border-white text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.85)] scale-110'
+                                : idx === 0
+                                  ? 'bg-cyan-500/20 border-cyan-300/40 text-cyan-200'
+                                  : 'bg-white/[0.06] border-white/15 text-slate-300'
+                            }`}
+                          >
+                            {idx === 0 ? '♪' : stepLabel}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-end justify-center gap-x-2 gap-y-1">
+                      {(() => {
+                        const chunks = currentTurnPlan.chunks ?? [];
+                        const useGroups =
+                          chunks.length > 1 && (currentTurnPlan.isChunked || currentTurnPlan.isFullWord);
+                        if (!useGroups) {
+                          return charSlots.map((slot, idx) =>
+                            slot.char === ' ' ? (
+                              <div key={idx} className="w-3" aria-hidden="true" />
+                            ) : (
+                              renderKeycap(slot, idx)
+                            )
+                          );
+                        }
+                        const targetSet = new Set(currentTurnPlan.targetChunkIndices ?? []);
+                        return chunks.map((chunk, ci) => {
+                          const inChunk = charSlots
+                            .map((slot, idx) => ({ slot, idx }))
+                            .filter(({ slot }) => slot.chunkIndex === ci && slot.char !== ' ');
+                          if (inChunk.length === 0) return null;
+                          const isTargetChunk = targetSet.has(ci);
+                          const style = CHUNK_STYLE[chunk.kind];
+                          return (
+                            <div
+                              key={`chunk-${ci}`}
+                              data-chunk-kind={chunk.kind}
+                              data-chunk-target={isTargetChunk ? 'true' : 'false'}
+                              className={`flex flex-col items-center gap-0.5 rounded-2xl border px-1.5 pt-0.5 pb-1 ${
+                                isTargetChunk ? style.target : 'border-transparent opacity-75'
+                              }`}
+                            >
+                              <span
+                                className={`text-[8.5px] font-extrabold uppercase tracking-wider ${
+                                  chunk.kind === 'word' ? 'invisible' : style.label
+                                }`}
+                              >
+                                {AUDITION_CHUNK_LABELS[chunk.kind]}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {inChunk.map(({ slot, idx }) => renderKeycap(slot, idx))}
+                              </div>
+                            </div>
+                          );
+                        });
+                      })()}
+                    </div>
+                  )}
+
+                  {/* ROW 3: Single Beat Bar + inline SPACE button + Smart Invisible Desktop Input */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1 min-w-0 h-8 rounded-full bg-slate-900/90 border border-white/15 overflow-visible flex items-center px-1">
+                        {/* Beat division ticks along single sweep */}
+                        {Array.from({ length: Math.min(12, currentBudget.measures) }).map((_, idx) => {
+                          const count = Math.min(12, currentBudget.measures);
+                          if (idx === 0) return null;
+                          return (
+                            <div
+                              key={idx}
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-2 bottom-2 w-px bg-white/10"
+                              style={{ left: `${(idx / count) * 100}%` }}
+                            />
+                          );
+                        })}
+                        {/* Outer GOOD zone (48% .. 98%) */}
+                        <div
+                          className="absolute top-1 bottom-1 rounded-full bg-cyan-400/20 border border-cyan-300/30"
+                          style={{ left: '48%', width: '50%' }}
+                        />
+                        {/* Golden PERFECT sweet spot (71% .. 85%) */}
+                        <div
+                          className="absolute top-0.5 bottom-0.5 rounded-full bg-gradient-to-r from-amber-300/60 via-yellow-200/80 to-amber-300/60 border border-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.75)]"
+                          style={{ left: `${(AUDITION_SWEET_SPOT - 0.07) * 100}%`, width: '14%' }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-[9px] font-black text-amber-950/80 select-none"
+                          style={{ left: `${AUDITION_SWEET_SPOT * 100}%` }}
+                        >
+                          78%
+                        </span>
+                        {/* Beat progress trail */}
+                        <div
+                          ref={orbFillRef}
+                          className="absolute left-0 top-2 bottom-2 rounded-full opacity-55"
+                          style={{
+                            width: '0%',
+                            background: `linear-gradient(90deg, ${track.secondaryHex}, ${track.accentHex})`,
+                          }}
+                        />
+                        {/* Gliding Audition Beat Orb */}
+                        <div
+                          ref={orbRef}
+                          className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full border-2 border-white transition-colors ${
+                            isTypedExactMatch
+                              ? 'bg-amber-300 shadow-[0_0_22px_#fde047]'
+                              : 'bg-cyan-300 shadow-[0_0_16px_#22d3ee]'
+                          }`}
+                          style={{ left: '0%' }}
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={paused || introState.isIntro || isOutro}
+                        onClick={() => resolveTurn('space')}
+                        className={`min-h-[36px] px-3.5 sm:px-4 rounded-xl font-black text-xs uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-all shrink-0 disabled:opacity-50 ${
+                          isTypedExactMatch
+                            ? 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.75)] scale-[1.03] animate-pulse'
+                            : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                        }`}
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                        <span>
+                          {isOutro ? 'KẾT BÀI' : introState.isIntro ? 'CHỜ...' : 'SPACE'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Smart Invisible Input on fine-pointer desktop; compact visible input on touch screens */}
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={typedInput}
+                      disabled={paused || introState.isIntro || isOutro}
+                      autoFocus
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      aria-label="Gõ các phím xanh dương theo thứ tự"
+                      placeholder={
+                        introState.isIntro
+                          ? 'Chờ GO! để bắt đầu gõ...'
+                          : isTypedExactMatch
+                            ? 'Đủ phím! Nhấn SPACE khi bi vào vùng vàng!'
+                            : `Gõ ${currentTurnPlan.requiredLetters} phím màu xanh...`
+                      }
+                      onFocus={() => setInputFocused(true)}
+                      onBlur={() => setInputFocused(false)}
+                      onCompositionStart={() => {
+                        isComposingRef.current = true;
+                      }}
+                      onCompositionEnd={(e) => {
+                        isComposingRef.current = false;
+                        if (isIntroRef.current) return;
+                        const val = e.currentTarget.value;
+                        if (val.length > typedInput.length) {
+                          processAuditionSequence(val.slice(typedInput.length), typedInput);
+                        }
+                      }}
+                      onChange={(e) => {
+                        if (isIntroRef.current) return;
+                        const nextVal = e.target.value;
+                        if (isComposingRef.current) {
+                          setTypedInput(nextVal);
+                          return;
+                        }
+                        if (nextVal.length < typedInput.length) {
+                          setTypedInput(nextVal);
+                          return;
+                        }
+                        const added = nextVal.startsWith(typedInput)
+                          ? nextVal.slice(typedInput.length)
+                          : nextVal;
+                        processAuditionSequence(added, typedInput);
+                      }}
+                      onKeyDown={(e) => {
+                        if (paused || isIntroRef.current || isOutroRef.current) {
+                          if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
+                            e.preventDefault();
+                          }
+                          return;
+                        }
+                        if (e.code === 'Space' || e.key === ' ') {
+                          e.preventDefault();
+                          resolveTurn('space');
+                        } else if (e.key === 'Enter') {
+                          e.preventDefault();
+                          resolveTurn('space');
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/20 text-sm font-bold text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400 [@media(hover:hover)_and_(pointer:fine)]:sr-only"
+                    />
+
+                    {!inputFocused && !introState.isIntro && !isOutro && !paused && !settingsPopoverOpen ? (
+                      <div className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex justify-center">
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-cyan-200">
+                          Bấm vào đây để tiếp tục gõ bàn phím
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
             </div>
-          )}
-
-          {/* Single Audition Beat Bar */}
-          <div className="max-w-2xl mx-auto space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-bold">
-              <span
-                className={
-                  introState.isIntro
-                    ? 'text-cyan-300'
-                    : isTypedExactMatch
-                      ? 'text-amber-300 animate-pulse'
-                      : 'text-slate-400'
-                }
-              >
-                {introState.isIntro
-                  ? '🎵 Đang vào nhạc chờ... Bi nhịp sẽ chạy ngay khi đếm xong 3 · 2 · 1 · GO!'
-                  : isTypedExactMatch
-                    ? '✨ ĐỦ PHÍM XANH RỒI! Chờ bi vào vùng vàng rồi nhấn SPACE!'
-                    : currentTurnPlan.isFullWord
-                      ? 'Gõ đúng lần lượt các phím xanh dương trước khi bi hết thanh nhịp...'
-                      : `Gõ đúng ${currentTurnPlan.requiredLetters} phím màu xanh dương (trái → phải) rồi nhấn SPACE...`}
-              </span>
-              <span className="text-cyan-300 tabular-nums">Nhịp chuẩn: 78%</span>
-            </div>
-
-            <div className="relative h-8 rounded-full bg-slate-900 border border-white/15 overflow-visible flex items-center px-1">
-              {/* Beat division ticks along single sweep */}
-              {Array.from({ length: Math.min(12, currentBudget.measures) }).map((_, idx) => {
-                const count = Math.min(12, currentBudget.measures);
-                if (idx === 0) return null;
-                return (
-                  <div
-                    key={idx}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-2 bottom-2 w-px bg-white/10"
-                    style={{ left: `${(idx / count) * 100}%` }}
-                  />
-                );
-              })}
-              {/* Outer GOOD zone (48% .. 98%) */}
-              <div
-                className="absolute top-1 bottom-1 rounded-full bg-cyan-400/20 border border-cyan-300/30"
-                style={{ left: '48%', width: '50%' }}
-              />
-              {/* Golden PERFECT sweet spot (71% .. 85%) */}
-              <div
-                className="absolute top-0.5 bottom-0.5 rounded-full bg-gradient-to-r from-amber-300/60 via-yellow-200/80 to-amber-300/60 border border-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.75)]"
-                style={{ left: `${(AUDITION_SWEET_SPOT - 0.07) * 100}%`, width: '14%' }}
-              />
-              {/* Beat progress trail */}
-              <div
-                ref={orbFillRef}
-                className="absolute left-0 top-2 bottom-2 rounded-full opacity-55"
-                style={{
-                  width: '0%',
-                  background: `linear-gradient(90deg, ${track.secondaryHex}, ${track.accentHex})`,
-                }}
-              />
-              {/* Gliding Audition Beat Orb */}
-              <div
-                ref={orbRef}
-                className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full border-2 border-white transition-colors ${
-                  isTypedExactMatch
-                    ? 'bg-amber-300 shadow-[0_0_22px_#fde047]'
-                    : 'bg-cyan-300 shadow-[0_0_16px_#22d3ee]'
-                }`}
-                style={{ left: '0%' }}
-              />
-            </div>
-          </div>
-
-          {/* Typing Input + Mobile Beat Button */}
-          <div className="max-w-2xl mx-auto flex flex-col sm:flex-row items-stretch gap-2.5">
-            <input
-              ref={inputRef}
-              type="text"
-              value={typedInput}
-              disabled={paused || introState.isIntro || isOutro}
-              autoFocus
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              aria-label="Gõ các phím xanh dương theo thứ tự"
-              placeholder={
-                introState.isIntro
-                  ? 'Đang vào nhạc chờ... Chờ GO! để bắt đầu gõ'
-                  : isTypedExactMatch
-                    ? 'Đủ phím rồi — nhấn SPACE khi bi vào vùng vàng!'
-                    : `Gõ lần lượt ${currentTurnPlan.requiredLetters} phím màu xanh (tắt Unikey để gõ chuẩn)...`
-              }
-              onCompositionStart={() => {
-                isComposingRef.current = true;
-              }}
-              onCompositionEnd={(e) => {
-                isComposingRef.current = false;
-                if (isIntroRef.current) return;
-                const val = e.currentTarget.value;
-                if (val.length > typedInput.length) {
-                  processAuditionSequence(val.slice(typedInput.length), typedInput);
-                }
-              }}
-              onChange={(e) => {
-                if (isIntroRef.current) return;
-                const nextVal = e.target.value;
-                if (isComposingRef.current) {
-                  setTypedInput(nextVal);
-                  return;
-                }
-                if (nextVal.length < typedInput.length) {
-                  setTypedInput(nextVal);
-                  return;
-                }
-                const added = nextVal.startsWith(typedInput)
-                  ? nextVal.slice(typedInput.length)
-                  : nextVal;
-                processAuditionSequence(added, typedInput);
-              }}
-              onKeyDown={(e) => {
-                if (paused || isIntroRef.current || isOutroRef.current) {
-                  if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
-                    e.preventDefault();
-                  }
-                  return;
-                }
-                if (e.code === 'Space' || e.key === ' ') {
-                  e.preventDefault();
-                  resolveTurn('space');
-                } else if (e.key === 'Enter') {
-                  e.preventDefault();
-                  resolveTurn('space');
-                }
-              }}
-              className={`flex-1 px-4 py-3 rounded-2xl bg-slate-900 border-2 text-base font-bold tracking-wide text-white placeholder:text-slate-500 focus:outline-none disabled:opacity-60 ${
-                isTypedExactMatch
-                  ? 'border-amber-300 ring-2 ring-amber-400/40'
-                  : 'border-white/20 focus:border-cyan-400'
-              }`}
-            />
-
-            <button
-              type="button"
-              disabled={paused || introState.isIntro || isOutro}
-              onClick={() => resolveTurn('space')}
-              className={`min-h-[48px] px-6 py-3 rounded-2xl font-black text-sm uppercase tracking-wide inline-flex items-center justify-center gap-2 transition-all shrink-0 disabled:opacity-50 ${
-                isTypedExactMatch
-                  ? 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.7)] scale-[1.02]'
-                  : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
-              }`}
-            >
-              <Zap className="w-4 h-4" />
-              <span>
-                {isOutro ? 'KẾT BÀI...' : introState.isIntro ? 'CHỜ NHẠC...' : 'BEAT (SPACE)'}
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
           );
         })()
       ) : null}

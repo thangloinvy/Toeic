@@ -38,6 +38,12 @@ import {
   createAuditionHandTrailRig,
   type AuditionHandTrailRig,
 } from '../../../utils/auditionHandTrailVfx';
+import {
+  computeStageFormationPlan,
+  resolveChoreographyMovePlan,
+  resolveSongArcPhase,
+  type AuditionDancerPoseTarget,
+} from '../../../utils/auditionChoreographyDirector';
 
 interface Audition3DStageProps {
   quality: AuditionGraphicsQuality;
@@ -55,6 +61,15 @@ interface Audition3DStageProps {
   combo: number;
   bpm?: number;
   paceMode?: AuditionPaceMode;
+  songProgress?: number;
+  turnNumber?: number;
+  isIntro?: boolean;
+  introProgress?: number;
+  isOutro?: boolean;
+  isFinishMove?: boolean;
+  playerScore?: number;
+  rivalScore?: number;
+  isPlayingHud?: boolean;
   getBeatFloat: () => number;
   getBeatPulse: () => number;
   hitBurstNonce: number;
@@ -71,6 +86,10 @@ interface LoadedDancerActor {
   key: string;
   vrm: VRM | null;
   root: THREE.Object3D;
+  /** Baseline Y rotation captured right after VRMUtils.rotateVRM0 (Math.PI for VRM 0.0, 0 for VRM 1.0/GLB). */
+  baseRotationY: number;
+  /** Scene-attached target object fed into vrm.lookAt so dancers smoothly switch camera vs partner eye contact. */
+  lookAtTarget: THREE.Object3D;
   initialHipsY: number;
   mixer: THREE.AnimationMixer | null;
   vrmMixer: THREE.AnimationMixer | null;
@@ -79,6 +98,8 @@ interface LoadedDancerActor {
   variantCursors: Partial<Record<AuditionDanceState, number>>;
   activeAction: THREE.AnimationAction | null;
   activeActionState: AuditionDanceState | null;
+  activeVariantKey: string | null;
+  activeUnisonMode: boolean;
   haloMesh: THREE.Mesh;
   contactShadowMesh: THREE.Mesh;
   handTrails: AuditionHandTrailRig | null;
@@ -235,6 +256,7 @@ function disposeLoadedActor(
     scene.remove(actor.root);
     scene.remove(actor.haloMesh);
     scene.remove(actor.contactShadowMesh);
+    scene.remove(actor.lookAtTarget);
   }
   actor.haloMesh.geometry.dispose();
   (actor.haloMesh.material as THREE.Material).dispose();
@@ -270,6 +292,7 @@ function attachActorToScene(scene: THREE.Scene, actor: LoadedDancerActor): void 
   if (actor.root.parent !== scene) scene.add(actor.root);
   if (actor.haloMesh.parent !== scene) scene.add(actor.haloMesh);
   if (actor.contactShadowMesh.parent !== scene) scene.add(actor.contactShadowMesh);
+  if (actor.lookAtTarget.parent !== scene) scene.add(actor.lookAtTarget);
   if (actor.handTrails && actor.handTrails.group.parent !== scene) {
     scene.add(actor.handTrails.group);
   }
@@ -425,10 +448,14 @@ async function loadDancerActorIntoScene(params: {
   contactShadowMesh.position.x = xPos;
   contactShadowMesh.position.z = zPos;
 
+  const lookAtTarget = new THREE.Object3D();
+  lookAtTarget.position.set(0, 1.24, 3.25);
+
   if (vrm) {
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
     VRMUtils.combineSkeletons(gltf.scene);
     VRMUtils.rotateVRM0(vrm);
+    const baseRotationY = vrm.scene.rotation.y;
 
     vrm.scene.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -477,6 +504,8 @@ async function loadDancerActorIntoScene(params: {
       key: actorKey,
       vrm,
       root: vrm.scene,
+      baseRotationY,
+      lookAtTarget,
       initialHipsY,
       mixer: null,
       vrmMixer,
@@ -485,6 +514,8 @@ async function loadDancerActorIntoScene(params: {
       variantCursors,
       activeAction: null,
       activeActionState: null,
+      activeVariantKey: null,
+      activeUnisonMode: false,
       haloMesh,
       contactShadowMesh,
       handTrails,
@@ -528,6 +559,8 @@ async function loadDancerActorIntoScene(params: {
     key: actorKey,
     vrm: null,
     root: model,
+    baseRotationY: model.rotation.y,
+    lookAtTarget,
     initialHipsY: 0,
     mixer,
     vrmMixer: null,
@@ -536,10 +569,24 @@ async function loadDancerActorIntoScene(params: {
     variantCursors: {},
     activeAction: null,
     activeActionState: null,
+    activeVariantKey: null,
+    activeUnisonMode: false,
     haloMesh,
     contactShadowMesh,
     handTrails,
   };
+}
+
+function resolveVariantCounts(
+  actionVariants: Partial<Record<AuditionDanceState, THREE.AnimationAction[]>>
+): Partial<Record<AuditionDanceState, number>> {
+  const counts: Partial<Record<AuditionDanceState, number>> = {};
+  for (const [slot, list] of Object.entries(actionVariants)) {
+    if (Array.isArray(list) && list.length > 0) {
+      counts[slot as AuditionDanceState] = list.length;
+    }
+  }
+  return counts;
 }
 
 function resolveMixamoActionForState(
@@ -695,6 +742,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     combo,
     bpm = 92,
     paceMode = 'normal',
+    songProgress = 0,
+    turnNumber = 1,
+    isIntro = false,
+    introProgress = 0,
+    isOutro = false,
+    isFinishMove = false,
+    playerScore = 0,
+    rivalScore = 0,
+    isPlayingHud = false,
     getBeatFloat,
     getBeatPulse,
     hitBurstNonce,
@@ -724,6 +780,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     combo,
     bpm,
     paceMode,
+    songProgress,
+    turnNumber,
+    isIntro,
+    introProgress,
+    isOutro,
+    isFinishMove,
+    playerScore,
+    rivalScore,
+    isPlayingHud,
     getBeatFloat,
     getBeatPulse,
     hasRival: Boolean(rivalName),
@@ -736,6 +801,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     combo,
     bpm,
     paceMode,
+    songProgress,
+    turnNumber,
+    isIntro,
+    introProgress,
+    isOutro,
+    isFinishMove,
+    playerScore,
+    rivalScore,
+    isPlayingHud,
     getBeatFloat,
     getBeatPulse,
     hasRival: Boolean(rivalName),
@@ -1054,7 +1128,12 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     let rafId = 0;
     let lastMs = performance.now();
     let elapsedTotal = 0;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const camTargetPos = new THREE.Vector3(0, 1.24, liveRef.current.hasRival ? 3.25 : 2.55);
+    const camLookTarget = new THREE.Vector3(0, liveRef.current.isPlayingHud ? 0.72 : 0.94, 0);
+    const desiredLookPos = new THREE.Vector3();
 
     const renderFrame = (nowMs: number) => {
       if (!liveRef.current.active) {
@@ -1078,11 +1157,73 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       );
       const stageEnergy = speedProfile.stageEnergy;
 
+      const playerActor = stageRef.current.playerActor;
+      const rivalActor = stageRef.current.rivalActor;
+      const hasLiveRival = Boolean(snap.hasRival && rivalActor);
+
+      const arcPhase = resolveSongArcPhase({
+        songProgress: snap.songProgress,
+        isIntro: snap.isIntro,
+        isOutro: snap.isOutro,
+        isFinishMove: snap.isFinishMove,
+        isFever: snap.isFever,
+        combo: snap.combo,
+      });
+      const movePlan = resolveChoreographyMovePlan({
+        arcPhase,
+        playerState: snap.playerDanceState,
+        rivalState: snap.rivalDanceState,
+        turnNumber: snap.turnNumber,
+        beatFloat: beat,
+        combo: snap.combo,
+        isFever: snap.isFever,
+        hasRival: hasLiveRival,
+        playerVariantCounts: playerActor ? resolveVariantCounts(playerActor.actionVariants) : {},
+        rivalVariantCounts: rivalActor ? resolveVariantCounts(rivalActor.actionVariants) : {},
+      });
+      const formation = computeStageFormationPlan({
+        arcPhase,
+        hasRival: hasLiveRival,
+        unisonSync: movePlan.unisonSync,
+        playerState: snap.playerDanceState,
+        rivalState: snap.rivalDanceState,
+        playerScore: snap.playerScore,
+        rivalScore: snap.rivalScore,
+        isFever: snap.isFever,
+        beatFloat: beat,
+        introProgress: snap.introProgress,
+        isPlayingHud: snap.isPlayingHud,
+        reducedMotion: prefersReducedMotion,
+      });
+
+      const smoothFactor = 1 - Math.exp(-dt * 4.5);
+      const beamLeftMat = beamLeft.material as THREE.MeshBasicMaterial;
+      const beamRightMat = beamRight.material as THREE.MeshBasicMaterial;
+
       stageRing.scale.setScalar(1 + pulse * 0.07 * stageEnergy);
       stageRingMat.opacity = Math.min(0.95, 0.45 + pulse * 0.38 * stageEnergy);
       outerRing.scale.setScalar(1 + (1 - pulse) * 0.04 * stageEnergy);
-      rimLeft.intensity = 1.2 + pulse * (snap.isFever ? 1.8 : 1.0) * stageEnergy;
-      rimRight.intensity = 1.2 + (1 - pulse) * 1.0 * stageEnergy;
+      rimLeft.intensity =
+        1.2 +
+        pulse * (snap.isFever ? 1.8 : 1.0) * stageEnergy +
+        (formation.spotlightOwner === 'player' ? 0.45 : 0);
+      rimRight.intensity =
+        1.2 +
+        (1 - pulse) * 1.0 * stageEnergy +
+        (formation.spotlightOwner === 'rival' ? 0.45 : 0);
+
+      // Gentle face-light tracking toward the active spotlight center
+      const spotlightCenterX =
+        formation.spotlightOwner === 'player'
+          ? formation.player.x * 0.55
+          : formation.spotlightOwner === 'rival'
+            ? formation.rival.x * 0.55
+            : 0;
+      idolFaceLight.position.x = THREE.MathUtils.lerp(
+        idolFaceLight.position.x,
+        spotlightCenterX,
+        smoothFactor
+      );
 
       if (bloomPass) {
         const targetStrength = snap.isFever
@@ -1100,11 +1241,33 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         eqBars[i].position.y = scaleY / 2;
       }
 
-      beamLeft.rotation.z = Math.sin(beat * 0.6 * stageEnergy) * 0.28;
-      beamRight.rotation.z = -Math.sin(beat * 0.6 * stageEnergy + 1.1) * 0.28;
+      const beamSwayScale = prefersReducedMotion ? 0.25 : 1;
+      const beamLeftAngle = THREE.MathUtils.clamp(
+        Math.atan2(formation.leftBeamTargetX - beamLeft.position.x, 3.45) * 0.55 +
+          Math.sin(beat * 0.45 * stageEnergy) * 0.08 * beamSwayScale,
+        -0.42,
+        0.42
+      );
+      const beamRightAngle = THREE.MathUtils.clamp(
+        Math.atan2(formation.rightBeamTargetX - beamRight.position.x, 3.45) * 0.55 -
+          Math.sin(beat * 0.45 * stageEnergy + 1.1) * 0.08 * beamSwayScale,
+        -0.42,
+        0.42
+      );
+      beamLeft.rotation.z = THREE.MathUtils.lerp(beamLeft.rotation.z, beamLeftAngle, smoothFactor);
+      beamRight.rotation.z = THREE.MathUtils.lerp(beamRight.rotation.z, beamRightAngle, smoothFactor);
+      beamLeftMat.opacity = THREE.MathUtils.lerp(
+        beamLeftMat.opacity,
+        formation.leftBeamOpacity * (quality === 'high' ? 1 : 0.72),
+        smoothFactor
+      );
+      beamRightMat.opacity = THREE.MathUtils.lerp(
+        beamRightMat.opacity,
+        formation.rightBeamOpacity * (quality === 'high' ? 1 : 0.72),
+        smoothFactor
+      );
       particles.rotation.y += dt * (snap.isFever ? 0.36 : 0.14) * stageEnergy;
 
-      const playerActor = stageRef.current.playerActor;
       if (burstRef.current > 0.01) {
         burstRef.current *= 0.88;
         const spread = 1 + (1 - burstRef.current) * 3.1;
@@ -1116,44 +1279,83 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         burstMat.opacity = 0;
       }
 
-      const updateActor = (
-        actor: LoadedDancerActor | null,
-        state: AuditionDanceState,
-        phaseOffset: number
-      ) => {
+      const updateActor = (params: {
+        actor: LoadedDancerActor | null;
+        partner: LoadedDancerActor | null;
+        isRival: boolean;
+        desiredSlot: AuditionDanceState;
+        variantIdx: number;
+        pose: AuditionDancerPoseTarget;
+        phaseOffset: number;
+      }) => {
+        const { actor, partner, isRival, desiredSlot, variantIdx, pose, phaseOffset } = params;
         if (!actor) return;
-        actor.haloMesh.scale.setScalar(1 + pulse * 0.12);
+
+        // Smooth stage glide + VRM 0.0-safe facing yaw offset
+        actor.root.position.x = THREE.MathUtils.lerp(actor.root.position.x, pose.x, smoothFactor);
+        actor.root.position.z = THREE.MathUtils.lerp(actor.root.position.z, pose.z, smoothFactor);
+        actor.root.rotation.y = THREE.MathUtils.lerp(
+          actor.root.rotation.y,
+          actor.baseRotationY + pose.yawOffset,
+          smoothFactor
+        );
+        actor.haloMesh.position.x = actor.root.position.x;
+        actor.haloMesh.position.z = actor.root.position.z;
+        actor.contactShadowMesh.position.x = actor.root.position.x;
+        actor.contactShadowMesh.position.z = actor.root.position.z;
+        actor.haloMesh.scale.setScalar((1 + pulse * 0.12) * THREE.MathUtils.lerp(0.88, 1.18, Math.min(1, Math.max(0, (pose.haloBoost - 0.75) / 0.65))));
+        const haloMat = actor.haloMesh.material as THREE.MeshBasicMaterial;
+        haloMat.opacity = THREE.MathUtils.lerp(
+          haloMat.opacity,
+          Math.min(0.95, 0.55 * pose.haloBoost + pulse * 0.18),
+          smoothFactor
+        );
+
+        // Smooth eye-contact target switching between camera and partner
+        if (pose.lookAt === 'partner' && partner) {
+          desiredLookPos.set(partner.root.position.x, 1.46, partner.root.position.z);
+        } else {
+          desiredLookPos.copy(camera.position);
+        }
+        actor.lookAtTarget.position.lerp(desiredLookPos, smoothFactor);
 
         if (actor.vrm) {
           const resolvedMixamo =
             actor.vrmMixer && Object.keys(actor.actions).length > 0
-              ? resolveMixamoActionForState(actor.actions, state)
+              ? resolveMixamoActionForState(actor.actions, desiredSlot)
               : null;
 
           if (resolvedMixamo && actor.vrmMixer) {
-            if (actor.activeActionState !== resolvedMixamo.slot) {
+            const variantList = actor.actionVariants[resolvedMixamo.slot];
+            const safeIdx =
+              variantList && variantList.length > 0
+                ? Math.abs(Math.floor(variantIdx)) % variantList.length
+                : 0;
+            const nextAction =
+              (variantList && variantList[safeIdx]) || resolvedMixamo.action;
+            const nextVariantKey = `${resolvedMixamo.slot}:${safeIdx}`;
+            const enteredUnison =
+              isRival && movePlan.unisonSync && !actor.activeUnisonMode;
+
+            if (actor.activeVariantKey !== nextVariantKey || enteredUnison) {
               const prevAction = actor.activeAction;
-              const variantList = actor.actionVariants[resolvedMixamo.slot];
-              let nextAction = resolvedMixamo.action;
-              if (variantList && variantList.length > 1) {
-                const nextIdx =
-                  ((actor.variantCursors[resolvedMixamo.slot] ?? -1) + 1) %
-                  variantList.length;
-                actor.variantCursors[resolvedMixamo.slot] = nextIdx;
-                nextAction = variantList[nextIdx] ?? resolvedMixamo.action;
-              }
               nextAction.reset();
-              if (phaseOffset > 0 && nextAction.getClip().duration > 0.2) {
-                nextAction.time =
-                  (nextAction.getClip().duration * 0.37) %
-                  nextAction.getClip().duration;
+              const clipDur = Math.max(0.05, nextAction.getClip().duration);
+              if (isRival && movePlan.unisonSync && playerActor?.activeAction) {
+                nextAction.time = playerActor.activeAction.time % clipDur;
+              } else if (phaseOffset > 0 && clipDur > 0.2) {
+                nextAction.time = (clipDur * 0.25) % clipDur;
               }
               nextAction.play();
               if (prevAction && prevAction !== nextAction) {
-                prevAction.crossFadeTo(nextAction, 0.25, false);
+                prevAction.crossFadeTo(nextAction, movePlan.crossFadeSec, false);
               }
               actor.activeAction = nextAction;
               actor.activeActionState = resolvedMixamo.slot;
+              actor.activeVariantKey = nextVariantKey;
+              actor.activeUnisonMode = isRival && movePlan.unisonSync;
+            } else {
+              actor.activeUnisonMode = isRival && movePlan.unisonSync;
             }
             actor.vrmMixer.update(dt * animTimeScale);
           } else {
@@ -1161,33 +1363,37 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               actor.activeAction.fadeOut(0.2);
               actor.activeAction = null;
               actor.activeActionState = null;
+              actor.activeVariantKey = null;
+              actor.activeUnisonMode = false;
             } else if (actor.activeActionState && actor.actions[actor.activeActionState]) {
               actor.actions[actor.activeActionState]?.fadeOut(0.2);
               actor.activeActionState = null;
+              actor.activeVariantKey = null;
+              actor.activeUnisonMode = false;
             }
             applyVrmAuditionDance({
               vrm: actor.vrm,
               initialHipsY: actor.initialHipsY,
-              state,
+              state: desiredSlot,
               beatFloat: beat * speedProfile.danceTimeScale,
               dt: Math.min(0.08, dt * animTimeScale),
-              phaseOffset,
+              phaseOffset: movePlan.unisonSync ? 0 : phaseOffset,
             });
           }
 
           applyVrmAuditionExpressions({
             vrm: actor.vrm,
-            state,
-            timeSec: elapsedTotal + phaseOffset,
+            state: desiredSlot,
+            timeSec: elapsedTotal + (movePlan.unisonSync ? 0 : phaseOffset),
             beatFloat: beat,
           });
-          applyVrmCameraLookAt(actor.vrm, camera);
+          applyVrmCameraLookAt(actor.vrm, actor.lookAtTarget);
           actor.vrm.update(dt);
           if (actor.handTrails) {
             actor.handTrails.update({
               dt,
               camera,
-              state,
+              state: desiredSlot,
               isFever: snap.isFever,
               combo: snap.combo,
               beatPulse: pulse,
@@ -1199,7 +1405,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
             actor.handTrails.update({
               dt,
               camera,
-              state,
+              state: desiredSlot,
               isFever: snap.isFever,
               combo: snap.combo,
               beatPulse: pulse,
@@ -1210,26 +1416,31 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         }
       };
 
-      updateActor(stageRef.current.playerActor, snap.playerDanceState, 0);
-      updateActor(stageRef.current.rivalActor, snap.rivalDanceState, Math.PI * 0.35);
+      updateActor({
+        actor: playerActor,
+        partner: rivalActor,
+        isRival: false,
+        desiredSlot: movePlan.playerSlot,
+        variantIdx: movePlan.playerVariantIdx,
+        pose: formation.player,
+        phaseOffset: 0,
+      });
+      updateActor({
+        actor: rivalActor,
+        partner: playerActor,
+        isRival: true,
+        desiredSlot: movePlan.rivalSlot,
+        variantIdx: movePlan.rivalVariantIdx,
+        pose: formation.rival,
+        phaseOffset: Math.PI * 0.35,
+      });
 
-      // Cinematic Audition Hero Framing Camera (tighter hero framing with subtle 3/4 sweep)
-      const camPhase = Math.floor(Math.max(0, beat) / 8) % 3;
-      const baseZ = liveRef.current.hasRival ? 3.25 : 2.55;
-      const feverZoom =
-        snap.isFever || snap.playerDanceState === 'perfect'
-          ? -0.28
-          : camPhase === 2 && !liveRef.current.hasRival
-            ? -0.16
-            : 0;
-      const sweepAmplitude = liveRef.current.hasRival ? 0.34 : 0.5;
-      camTargetPos.set(
-        Math.sin(beat * 0.22) * sweepAmplitude,
-        1.22 + Math.cos(beat * 0.16) * 0.07,
-        baseZ + feverZoom
-      );
+      // Smooth Dynamic Stage Camera following spotlight owner & song arc framing
+      camTargetPos.set(formation.camera.posX, formation.camera.posY, formation.camera.posZ);
       camera.position.lerp(camTargetPos, 0.06);
-      camera.lookAt(0, 0.94, 0);
+      desiredLookPos.set(formation.camera.lookX, formation.camera.lookY, formation.camera.lookZ);
+      camLookTarget.lerp(desiredLookPos, 0.06);
+      camera.lookAt(camLookTarget);
 
       if (composer) {
         composer.render();
