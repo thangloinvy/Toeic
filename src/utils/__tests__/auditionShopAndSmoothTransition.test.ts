@@ -298,6 +298,14 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
   assert.ok(gameSrc.includes('data-audition-shop-panel'));
   assert.ok(gameSrc.includes('VocabStarsDailyBar'));
   assert.ok(gameSrc.includes('×0.45 ★') && gameSrc.includes('×1.5 ★'));
+  // 60/40 above-the-fold lobby & zero technical jargon guards
+  assert.ok(gameSrc.includes('lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'));
+  assert.ok(gameSrc.includes('data-audition-play-now'));
+  assert.ok(gameSrc.includes('CHƠI NGAY'));
+  assert.ok(gameSrc.includes('data-audition-lobby-settings'));
+  for (const jargon of ['(Prototype)', 'Web Audio Synth', 'MoCap', '.vrma', 'Smart SRS']) {
+    assert.ok(!gameSrc.includes(jargon), `Student UI must not leak technical jargon: ${jargon}`);
+  }
 
   const portalSrc = fs.readFileSync(
     path.join(root, 'src/components/student/StudentVocabPortal.tsx'),
@@ -312,6 +320,7 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
   );
   assert.ok(arcadeSrc.includes('awardVocabGameStars'));
   assert.ok(arcadeSrc.includes('VocabStarsDailyBar'));
+  assert.ok(arcadeSrc.includes("activeGame !== 'audition'"), 'Outer Arcade bar collapses inside Audition 3D');
 
   const stageSrc = fs.readFileSync(
     path.join(root, 'src/components/vocab/arcade/Audition3DStage.tsx'),

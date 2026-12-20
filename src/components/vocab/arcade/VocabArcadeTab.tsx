@@ -262,7 +262,8 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Shared Game Setup Bar */}
+      {/* Shared Game Setup Bar (hidden inside Audition 3D to keep lobby above the fold) */}
+      {activeGame !== 'audition' ? (
       <Card className="p-4 flex flex-row flex-wrap items-center justify-between gap-3 border-[var(--atelier-rule)] bg-white shadow-[var(--atelier-shadow-panel)] rounded-2xl">
         <div className="flex flex-wrap items-center gap-2">
           {activeGame ? (
@@ -348,12 +349,13 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
           </Button>
         </div>
       </Card>
+      ) : null}
 
       {!activeGame ? (
         <VocabStarsDailyBar state={starsState} theme="light" compact />
       ) : null}
 
-      {usingDemoStarterPack ? (
+      {usingDemoStarterPack && activeGame !== 'audition' ? (
         <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
@@ -435,6 +437,9 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             soundEnabled={soundEnabled}
             bestScore={personalBests.audition?.bestScore ?? null}
             studentName={studentName}
+            sourceMode={sourceMode}
+            onChangeSourceMode={setSourceMode}
+            dueOrWeakCount={dueOrWeakCount}
             onCompleteSession={(res) => void handleCompleteGame('audition', res)}
             onAuditionSessionSaved={onSessionSaved}
             onReviewMissedInFlashcard={onReviewMissedInFlashcard}

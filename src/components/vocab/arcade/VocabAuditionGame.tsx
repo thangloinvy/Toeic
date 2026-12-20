@@ -15,7 +15,6 @@ import {
   Eye,
   Flame,
   Gamepad2,
-  Headphones,
   Layers,
   Lock,
   LogOut,
@@ -29,7 +28,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Swords,
-  UserCheck,
   Volume2,
   VolumeX,
   X,
@@ -99,7 +97,6 @@ import {
   getAuditionShopItemById,
   mapShopAvatarIdToPresetId,
   resolveEquippedShopAccessories,
-  type AuditionShopCategory,
   type AuditionShopItem,
   type StudentAuditionShopState,
 } from '../../../utils/auditionShopCatalog';
@@ -129,6 +126,9 @@ interface VocabAuditionGameProps {
   soundEnabled: boolean;
   bestScore?: number | null;
   studentName?: string;
+  sourceMode?: 'due_or_weak' | 'all';
+  onChangeSourceMode?: (mode: 'due_or_weak' | 'all') => void;
+  dueOrWeakCount?: number;
   onCompleteSession: (result: {
     score: number;
     durationSeconds: number;
@@ -173,6 +173,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   soundEnabled,
   bestScore,
   studentName = 'Bạn',
+  sourceMode,
+  onChangeSourceMode,
+  dueOrWeakCount,
   onCompleteSession,
   onAuditionSessionSaved,
   onReviewMissedInFlashcard,
@@ -204,7 +207,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [teacherAvatars, setTeacherAvatars] = useState<AuditionAvatarAssetRecord[]>([]);
   const [teacherDanceClips, setTeacherDanceClips] = useState<AuditionDanceClipRecord[]>([]);
   const [shopLockHint, setShopLockHint] = useState<string | null>(null);
-  const [loadedMixamoSlots, setLoadedMixamoSlots] = useState<AuditionDanceState[]>([]);
+  const [lobbySettingsOpen, setLobbySettingsOpen] = useState(false);
   const [lobbyPreviewState, setLobbyPreviewState] = useState<AuditionDanceState>('groove');
 
   // Live full-song session state
@@ -280,7 +283,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     createEmptyVocabStarWalletState()
   );
   const [shopOpen, setShopOpen] = useState(false);
-  const [shopCategory, setShopCategory] = useState<'all' | AuditionShopCategory>('all');
+  const [shopCategory, setShopCategory] = useState<'outfits' | 'accessories'>('outfits');
   const [shopPreviewItemId, setShopPreviewItemId] = useState<string | null>(null);
   const [shopBusyItemId, setShopBusyItemId] = useState<string | null>(null);
   const [shopFeedback, setShopFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
@@ -1248,6 +1251,19 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     [currentCard, currentTurnPlan.activeTargetSlice, soundEnabled]
   );
 
+  // Close Lobby Settings modal with Escape key
+  useEffect(() => {
+    if (!lobbySettingsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setLobbySettingsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lobbySettingsOpen]);
+
   // Close Settings popover on outside click / Escape and return focus to typing input
   useEffect(() => {
     if (!settingsPopoverOpen) return;
@@ -1578,6 +1594,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     songClockSyncAtRef.current = performance.now();
 
     setSettingsPopoverOpen(false);
+    setLobbySettingsOpen(false);
     setShopOpen(false);
     setShopPreviewItemId(null);
     setPhase('playing');
@@ -1674,6 +1691,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     setPaused(false);
     setExitConfirmOpen(false);
     setSettingsPopoverOpen(false);
+    setLobbySettingsOpen(false);
     exitFullscreen();
     setPhase('setup');
   }, [exitFullscreen]);
@@ -1953,7 +1971,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       lastGrade={isLobbyStage ? null : (lastCallout?.grade ?? null)}
       isFullscreen={!isLobbyStage && isFullscreen}
       customDanceClips={teacherDanceClipMap}
-      onMixamoStatusChange={setLoadedMixamoSlots}
       active={phase !== 'summary'}
     />
   );
@@ -2781,37 +2798,117 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         })()
       ) : null}
 
-      {/* SETUP LOBBY (LIVE 3D PREVIEW + SONG SELECTION + STARTER OUTFITS) */}
+      {/* SETUP LOBBY: 60/40 ABOVE-THE-FOLD SPLIT (LIVE 3D LEFT · SONGS/DIFFICULTY/PLAY RIGHT) */}
       {phase === 'setup' ? (
       <div
-        className={`rounded-3xl overflow-hidden border border-indigo-500/30 bg-gradient-to-b from-[#070b1d] to-[#0f172a] text-white shadow-xl ${
-          isFullscreen ? 'max-w-6xl mx-auto w-full' : ''
+        className={`relative rounded-3xl overflow-hidden border border-indigo-500/30 bg-gradient-to-b from-[#070b1d] to-[#0f172a] text-white shadow-xl grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${
+          isFullscreen
+            ? 'max-w-6xl mx-auto w-full h-[min(calc(100dvh-40px),680px)]'
+            : 'lg:h-[min(calc(100dvh-165px),540px)] lg:min-h-[470px]'
         }`}
       >
-        {/* Live 3D Stage Preview Header */}
-        <div
-          className={
-            isFullscreen
-              ? 'relative h-[300px] sm:h-[360px] w-full p-2'
-              : 'relative h-[280px] sm:h-[330px] w-full p-2'
-          }
-        >
+        {/* LEFT 60%: LIVE 3D STAGE SHOWCASE */}
+        <div className="relative h-[300px] sm:h-[360px] lg:h-full min-h-0 bg-[#070b1d]">
           <div ref={setLobbySlot} className="w-full h-full" data-audition-stage-slot="lobby" />
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/15 px-2 py-1">
+
+          {/* Top-Left Minimal Brand & Star Balance */}
+          <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+              <div className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3 py-1.5">
+                <Music2 className="w-4 h-4 text-pink-400 shrink-0" />
+                <span className="text-xs sm:text-sm font-black tracking-tight">Vocab Audition 3D</span>
+              </div>
+              <div className="rounded-xl bg-amber-400/20 backdrop-blur-md border border-amber-300/45 px-2.5 py-1.5 text-xs font-black text-amber-200 inline-flex items-center gap-1 tabular-nums">
+                <Coins className="w-3.5 h-3.5 text-amber-300" />
+                <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
+              </div>
+              {bestScore != null ? (
+                <div className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-slate-950/70 backdrop-blur-md border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
+                  <Award className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{bestScore.toLocaleString('vi-VN')} đ</span>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Top-Right Action Strip */}
+            <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+              <button
+                type="button"
+                data-audition-shop-toggle="true"
+                onClick={() => {
+                  setShopOpen((open) => !open);
+                  setShopFeedback(null);
+                  setShopLockHint(null);
+                  setShopPreviewItemId(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-colors backdrop-blur-md ${
+                  shopOpen
+                    ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
+                    : 'bg-pink-500/30 hover:bg-pink-500/45 border-pink-300/45 text-pink-100'
+                }`}
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>{shopOpen ? 'Đóng Tủ đồ' : 'Tủ đồ & Shop'}</span>
+              </button>
+
+              <button
+                type="button"
+                data-audition-lobby-settings-toggle="true"
+                onClick={() => setLobbySettingsOpen(true)}
+                aria-label="Cài đặt âm thanh & đồ họa"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-xs font-bold text-slate-100 transition-colors"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Cài đặt</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
+              >
+                {isFullscreen ? (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline">Thu nhỏ</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline">Toàn màn hình</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExitGame}
+                aria-label="Thoát về Kho Game"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Thoát</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom-Center Slim Pose Preview Pills */}
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/15 px-2 py-1 max-w-[calc(100%-1.5rem)]">
             {(
               [
-                { id: 'groove', label: 'Nhảy Groove' },
-                { id: 'great', label: 'Salsa Great' },
-                { id: 'perfect', label: 'Spin Perfect' },
-                { id: 'fever', label: 'Breakdance Fever' },
-                { id: 'miss', label: 'Trượt Miss' },
+                { id: 'groove', label: 'Groove' },
+                { id: 'great', label: 'Great' },
+                { id: 'perfect', label: 'Perfect' },
+                { id: 'fever', label: 'Fever' },
+                { id: 'miss', label: 'Miss' },
               ] as const
             ).map((btn) => (
               <button
                 key={btn.id}
                 type="button"
                 onClick={() => setLobbyPreviewState(btn.id)}
-                className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold transition-colors ${
+                className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold transition-colors ${
                   lobbyPreviewState === btn.id
                     ? 'bg-pink-500 text-white shadow-[0_0_12px_rgba(236,72,153,0.5)]'
                     : 'text-slate-300 hover:text-white hover:bg-white/10'
@@ -2821,626 +2918,665 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               </button>
             ))}
           </div>
-          <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-            <div className="rounded-2xl bg-slate-950/80 backdrop-blur-md border border-white/15 px-3.5 py-2 pointer-events-auto">
-              <div className="flex items-center gap-2">
-                <Music2 className="w-4 h-4 text-pink-400" />
-                <span className="text-sm font-extrabold">Vocab Audition 3D (Prototype)</span>
-              </div>
-              <p className="text-[11px] text-slate-300 mt-0.5">
-                Nghe nhịp nhạc · Gõ từ vựng tiếng Anh · Nhấn Space đúng vùng sáng để nhảy &amp; thi đấu!
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-              <div className="rounded-xl bg-amber-400/20 border border-amber-300/45 px-2.5 py-1.5 text-xs font-black text-amber-200 inline-flex items-center gap-1.5 tabular-nums">
-                <Coins className="w-3.5 h-3.5 text-amber-300" />
-                <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
-              </div>
-
-              <button
-                type="button"
-                data-audition-shop-toggle="true"
-                onClick={() => {
-                  setShopOpen((open) => !open);
-                  setShopFeedback(null);
-                  setShopPreviewItemId(null);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-colors ${
-                  shopOpen
-                    ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
-                    : 'bg-pink-500/25 hover:bg-pink-500/40 border-pink-300/45 text-pink-100'
-                }`}
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>{shopOpen ? 'Đóng Cửa hàng' : 'Cửa hàng 3D'}</span>
-              </button>
-
-              {bestScore != null ? (
-                <div className="rounded-xl bg-amber-400/20 border border-amber-300/40 px-3 py-1.5 text-xs font-extrabold text-amber-200 inline-flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5" />
-                  <span>Kỷ lục: {bestScore.toLocaleString('vi-VN')} đ</span>
-                </div>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
-              >
-                {isFullscreen ? (
-                  <>
-                    <Minimize2 className="w-3.5 h-3.5" />
-                    <span>Thu nhỏ</span>
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>Toàn màn hình</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExitGame}
-                aria-label="Thoát về Kho Game"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Thoát</span>
-              </button>
-            </div>
-          </div>
         </div>
 
-        {/* Setup Controls OR Audition 3D Shop Panel */}
-        {shopOpen ? (
-          <div
-            data-audition-shop-panel="true"
-            className="p-5 sm:p-6 space-y-4 bg-slate-950/80 border-t border-white/10"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-                  <ShoppingBag className="w-5 h-5 text-amber-300" />
-                  <span>Cửa hàng Phụ kiện &amp; Nhân vật 3D</span>
+        {/* RIGHT 40%: COMPACT PLAY SETUP OR DEDICATED OUTFITS & ACCESSORIES WARDROBE/SHOP */}
+        <div className="flex flex-col min-h-0 bg-slate-950/90 border-t lg:border-t-0 lg:border-l border-white/10">
+          {shopOpen ? (
+            <div
+              data-audition-shop-panel="true"
+              className="flex flex-col flex-1 min-h-0"
+            >
+              <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-white/10">
+                <h3 className="text-sm font-black text-white flex items-center gap-1.5">
+                  <ShoppingBag className="w-4 h-4 text-amber-300" />
+                  <span>Tủ đồ &amp; Cửa hàng</span>
                 </h3>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Chọn <b>Thử đồ</b> để xem trực tiếp trên sân khấu 3D phía trên. Xu kiếm được sau mỗi ván nhảy!
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-300/45 text-xs font-black text-amber-200 inline-flex items-center gap-1.5 tabular-nums">
-                  <Coins className="w-4 h-4 text-amber-300" />
-                  <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
-                </span>
                 <button
                   type="button"
                   onClick={() => {
                     setShopOpen(false);
                     setShopPreviewItemId(null);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white"
                 >
-                  <X className="w-3.5 h-3.5" />
-                  <span>Quay lại sảnh</span>
+                  <span>← Chọn bài hát</span>
                 </button>
               </div>
-            </div>
 
-            <VocabStarsDailyBar state={shopState} theme="dark" showRecallHint />
+              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
+                <VocabStarsDailyBar state={shopState} theme="dark" compact showRecallHint />
 
-            {previewShopItem ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-cyan-500/15 border border-cyan-300/45 px-4 py-2.5 text-xs">
-                <span className="font-bold text-cyan-100">
-                  Đang mặc thử: <b className="text-white">{previewShopItem.name}</b> ({previewShopItem.priceCoins.toLocaleString('vi-VN')} ★)
-                </span>
-                <div className="flex items-center gap-2">
-                  {!shopState.ownedItemIds.includes(previewShopItem.id) ? (
-                    <button
-                      type="button"
-                      disabled={shopBusyItemId === previewShopItem.id || shopState.coinsBalance < previewShopItem.priceCoins}
-                      onClick={() => void handleBuyShopItem(previewShopItem)}
-                      className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black disabled:opacity-50"
-                    >
-                      {shopBusyItemId === previewShopItem.id
-                        ? 'Đang mua...'
-                        : `Mua ngay (${previewShopItem.priceCoins.toLocaleString('vi-VN')} ★)`}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => setShopPreviewItemId(null)}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold"
-                  >
-                    Bỏ xem thử
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            {shopFeedback ? (
-              <div
-                className={`rounded-xl px-3.5 py-2 text-xs font-bold border ${
-                  shopFeedback.tone === 'ok'
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                    : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
-                }`}
-              >
-                {shopFeedback.text}
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: 'all', label: `Tất cả (${AUDITION_SHOP_CATALOG.length})` },
-                  {
-                    id: 'accessory',
-                    label: `Phụ kiện 3D (${AUDITION_SHOP_CATALOG.filter((i) => i.category === 'accessory').length})`,
-                  },
-                  {
-                    id: 'avatar',
-                    label: `Nhân vật VIP (${AUDITION_SHOP_CATALOG.filter((i) => i.category === 'avatar').length})`,
-                  },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setShopCategory(tab.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors ${
-                    shopCategory === tab.id
-                      ? 'bg-white text-slate-950'
-                      : 'bg-white/10 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {AUDITION_SHOP_CATALOG.filter(
-                (item) => shopCategory === 'all' || item.category === shopCategory
-              ).map((item) => {
-                const owned =
-                  shopState.ownedItemIds.includes(item.id) ||
-                  (item.category === 'avatar' &&
-                    item.avatarPresetId !== undefined &&
-                    avatarCatalog.some((a) => a.key === item.avatarPresetId && a.unlocked));
-                const equipped =
-                  item.category === 'avatar'
-                    ? activePlayerAvatar.key === item.avatarPresetId
-                    : Boolean(
-                        item.accessorySlot &&
-                          shopState.equippedAccessories[item.accessorySlot] === item.id
-                      );
-                const isPreviewing = shopPreviewItemId === item.id;
-                const canAfford = shopState.coinsBalance >= item.priceCoins;
-                const rarityBadge =
-                  item.rarity === 'legendary'
-                    ? 'bg-amber-400/20 border-amber-300/50 text-amber-200'
-                    : item.rarity === 'epic'
-                      ? 'bg-fuchsia-400/20 border-fuchsia-300/50 text-fuchsia-200'
-                      : 'bg-cyan-400/20 border-cyan-300/50 text-cyan-200';
-                const slotLabel =
-                  item.category === 'avatar'
-                    ? 'Nhân vật VIP'
-                    : item.accessorySlot === 'head'
-                      ? 'Phụ kiện đầu'
-                      : item.accessorySlot === 'back'
-                        ? 'Phụ kiện lưng'
-                        : item.accessorySlot === 'hand'
-                          ? 'Cầm tay'
-                          : 'Hào quang';
-
-                return (
-                  <div
-                    key={item.id}
-                    className={`rounded-2xl border p-3 flex flex-col justify-between gap-2.5 transition-all ${
-                      equipped
-                        ? 'bg-emerald-500/15 border-emerald-300/60 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
-                        : isPreviewing
-                          ? 'bg-cyan-500/15 border-cyan-300/70'
-                          : 'bg-white/5 border-white/10 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="w-8 h-8 rounded-xl flex items-center justify-center border border-white/20 shrink-0"
-                          style={{ backgroundColor: `${item.themeColor}28`, color: item.themeColor }}
-                        >
-                          <Sparkles className="w-4 h-4" />
-                        </span>
-                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-black uppercase ${rarityBadge}`}>
-                          {slotLabel}
-                        </span>
-                      </div>
-                      <div className="text-sm font-black text-white leading-tight">{item.name}</div>
-                      <div className="text-[11px] text-slate-300 leading-snug">{item.subtitle}</div>
-                    </div>
-
-                    <div className="space-y-1.5 pt-1 border-t border-white/10">
-                      <div className="flex items-center justify-between text-xs font-black">
-                        {owned ? (
-                          <span className="text-emerald-300 inline-flex items-center gap-1">
-                            <Check className="w-3.5 h-3.5" />
-                            Đã sở hữu
-                          </span>
-                        ) : (
-                          <span className={`inline-flex items-center gap-1 tabular-nums ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
-                            <Coins className="w-3.5 h-3.5" />
-                            {item.priceCoins.toLocaleString('vi-VN')} ★
-                          </span>
-                        )}
+                {previewShopItem ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-cyan-500/15 border border-cyan-300/45 px-3 py-2 text-[11px]">
+                    <span className="font-bold text-cyan-100 truncate">
+                      Đang thử: <b className="text-white">{previewShopItem.name}</b>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {!shopState.ownedItemIds.includes(previewShopItem.id) ? (
                         <button
                           type="button"
-                          onClick={() => setShopPreviewItemId(isPreviewing ? null : item.id)}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold transition-colors ${
-                            isPreviewing
-                              ? 'bg-cyan-400 text-slate-950'
-                              : 'bg-white/10 hover:bg-white/20 text-slate-200'
-                          }`}
+                          disabled={
+                            shopBusyItemId === previewShopItem.id ||
+                            shopState.coinsBalance < previewShopItem.priceCoins
+                          }
+                          onClick={() => void handleBuyShopItem(previewShopItem)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black disabled:opacity-50"
                         >
-                          <Eye className="w-3 h-3" />
-                          {isPreviewing ? 'Đang thử' : 'Thử đồ'}
-                        </button>
-                      </div>
-
-                      {owned ? (
-                        <button
-                          type="button"
-                          disabled={shopBusyItemId === item.id}
-                          onClick={() => void handleToggleEquipShopItem(item)}
-                          className={`w-full py-2 rounded-xl text-xs font-black transition-colors disabled:opacity-50 ${
-                            equipped
-                              ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
-                              : 'bg-white/15 hover:bg-white/25 text-white'
-                          }`}
-                        >
-                          {equipped ? 'Đang đeo ✓' : 'Đeo ngay'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!canAfford || shopBusyItemId === item.id}
-                          onClick={() => void handleBuyShopItem(item)}
-                          className="w-full py-2 rounded-xl text-xs font-black bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 text-slate-950 transition-all disabled:opacity-45 disabled:cursor-not-allowed"
-                        >
-                          {shopBusyItemId === item.id
+                          {shopBusyItemId === previewShopItem.id
                             ? 'Đang mua...'
-                            : canAfford
-                              ? `Mua ngay · ${item.priceCoins.toLocaleString('vi-VN')} ★`
-                              : `Thiếu ${(item.priceCoins - shopState.coinsBalance).toLocaleString('vi-VN')} ★`}
+                            : `Mua · ${previewShopItem.priceCoins.toLocaleString('vi-VN')} ★`}
                         </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-        <div className="p-5 sm:p-6 space-y-5 bg-slate-950/75 border-t border-white/10">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Left: Song BPM & Prompt Mode */}
-            <div className="space-y-4">
-              <div className="space-y-2.5">
-                <label className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-                  <Headphones className="w-3.5 h-3.5" />
-                  <span>1. Chọn bài hát ({teacherTracks.length > 0 ? 'Nhạc GV gửi & Synth' : 'Web Audio Synth'})</span>
-                </label>
-
-                {teacherTracks.length > 0 ? (
-                  <div className="space-y-1.5 rounded-2xl bg-pink-500/10 border border-pink-400/35 p-2.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-pink-200">
-                      <span>🎵 Nhạc Giáo viên gửi cho em ({teacherTracks.length})</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {teacherTracks.map((t) => {
-                        const selected = t.id === trackId;
-                        const isPreviewing = previewingTrackId === t.id;
-                        return (
-                          <div
-                            key={t.id}
-                            className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
-                              selected
-                                ? 'bg-pink-500/20 border-pink-300 shadow-[0_0_16px_rgba(236,72,153,0.3)]'
-                                : 'bg-white/5 border-white/10 hover:bg-white/10'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setTrackId(t.id)}
-                              className="text-left min-w-0 flex-1"
-                            >
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-extrabold text-white truncate">
-                                  {t.title}
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black text-slate-950 shrink-0 bg-pink-300">
-                                  {t.bpm} BPM
-                                </span>
-                              </div>
-                              <div className="text-[10.5px] text-pink-100/80 truncate mt-0.5">
-                                {t.vibe} · Nhạc MP3 thật
-                              </div>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleTrackPreview(t)}
-                              aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
-                              className={`p-2 rounded-lg shrink-0 transition-colors ${
-                                isPreviewing
-                                  ? 'bg-pink-400 text-slate-950'
-                                  : 'bg-white/10 hover:bg-white/20 text-white'
-                              }`}
-                            >
-                              {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                            </button>
-                          </div>
-                        );
-                      })}
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setShopPreviewItemId(null)}
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold"
+                      >
+                        Bỏ thử
+                      </button>
                     </div>
                   </div>
                 ) : null}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {AUDITION_TRACKS.map((t) => {
-                    const selected = t.id === trackId;
-                    const isPreviewing = previewingTrackId === t.id;
-                    return (
-                      <div
-                        key={t.id}
-                        className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
-                          selected
-                            ? 'bg-white/15 border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.25)]'
-                            : 'bg-white/5 border-white/10 hover:bg-white/10'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setTrackId(t.id)}
-                          className="text-left min-w-0 flex-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-extrabold text-white truncate">{t.title}</span>
-                            <span
-                              className="px-2 py-0.5 rounded-full text-[10px] font-black text-slate-950 shrink-0"
-                              style={{ backgroundColor: t.accentHex }}
-                            >
-                              {t.bpm} BPM
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-300 mt-0.5 truncate">
-                            {t.vibe} · {t.difficultyLabel}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleTrackPreview(t)}
-                          aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
-                          className={`p-1.5 rounded-lg shrink-0 transition-colors ${
-                            isPreviewing
-                              ? 'bg-cyan-300 text-slate-950'
-                              : 'bg-white/10 hover:bg-white/20 text-white'
+                {shopFeedback ? (
+                  <div
+                    className={`rounded-xl px-3 py-2 text-[11px] font-bold border ${
+                      shopFeedback.tone === 'ok'
+                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                        : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                    }`}
+                  >
+                    {shopFeedback.text}
+                  </div>
+                ) : null}
+
+                {shopLockHint ? (
+                  <div className="rounded-xl px-3 py-2 text-[11px] font-bold border bg-amber-500/15 border-amber-400/40 text-amber-200">
+                    {shopLockHint}
+                  </div>
+                ) : null}
+
+                {/* 2 Clean Tabs: Trang phục / Phụ kiện */}
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/5 border border-white/10 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShopCategory('outfits');
+                      setShopPreviewItemId(null);
+                    }}
+                    className={`py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
+                      shopCategory === 'outfits'
+                        ? 'bg-white text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Trang phục ({avatarCatalog.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShopCategory('accessories');
+                      setShopPreviewItemId(null);
+                    }}
+                    className={`py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
+                      shopCategory === 'accessories'
+                        ? 'bg-white text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Phụ kiện ({AUDITION_SHOP_CATALOG.filter((i) => i.category === 'accessory').length})
+                  </button>
+                </div>
+
+                {shopCategory === 'outfits' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                    {avatarCatalog.map((preset) => {
+                      const active = activePlayerAvatar.key === preset.key;
+                      const shopAvatar = getAuditionShopItemById(`avatar_${preset.key}`);
+                      const isPreviewing = shopAvatar ? shopPreviewItemId === shopAvatar.id : false;
+                      const canAfford = shopState.coinsBalance >= preset.priceCoins;
+                      return (
+                        <div
+                          key={preset.key}
+                          className={`rounded-xl border p-2.5 flex items-center justify-between gap-2.5 transition-all ${
+                            active && preset.unlocked
+                              ? 'bg-emerald-500/15 border-emerald-300/60'
+                              : isPreviewing
+                                ? 'bg-cyan-500/15 border-cyan-300/70'
+                                : 'bg-white/5 border-white/10 hover:border-white/25'
                           }`}
                         >
-                          {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: preset.themeColor }}
+                              />
+                              <span className="truncate">{preset.name}</span>
+                            </div>
+                            <div className="text-[10.5px] text-slate-300 truncate mt-0.5">
+                              {preset.unlocked
+                                ? preset.tier === 'basic'
+                                  ? 'Miễn phí · Mặc định'
+                                  : 'Đã sở hữu'
+                                : `${preset.priceCoins.toLocaleString('vi-VN')} ★ · Trang phục VIP`}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {!preset.unlocked && shopAvatar ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setShopPreviewItemId(isPreviewing ? null : shopAvatar.id)
+                                  }
+                                  className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
+                                    isPreviewing
+                                      ? 'bg-cyan-400 text-slate-950'
+                                      : 'bg-white/10 hover:bg-white/20 text-slate-200'
+                                  }`}
+                                >
+                                  {isPreviewing ? 'Đang thử' : 'Thử'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!canAfford || shopBusyItemId === shopAvatar.id}
+                                  onClick={() => void handleBuyShopItem(shopAvatar)}
+                                  className="px-2.5 py-1 rounded-lg text-[10.5px] font-black bg-amber-400 hover:bg-amber-300 text-slate-950 disabled:opacity-45"
+                                >
+                                  {shopBusyItemId === shopAvatar.id
+                                    ? '...'
+                                    : canAfford
+                                      ? 'Mua'
+                                      : `${preset.priceCoins.toLocaleString('vi-VN')} ★`}
+                                </button>
+                              </>
+                            ) : !preset.unlocked ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShopLockHint(
+                                    `"${preset.name}" là trang phục lớp học (${preset.priceCoins.toLocaleString('vi-VN')} ★) — liên hệ Giáo viên để mở khóa!`
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/20 border border-amber-300/35 text-[10.5px] font-bold text-amber-200"
+                              >
+                                <Lock className="w-3 h-3" />
+                                <span>{preset.priceCoins > 0 ? `${preset.priceCoins.toLocaleString('vi-VN')} ★` : 'Khóa'}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShopLockHint(null);
+                                  setShopPreviewItemId(null);
+                                  setSelectedAvatarKey(preset.key);
+                                  if (shopAvatar) {
+                                    void handleToggleEquipShopItem(shopAvatar);
+                                  }
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black transition-colors ${
+                                  active
+                                    ? 'bg-emerald-400 text-slate-950'
+                                    : 'bg-white/15 hover:bg-white/25 text-white'
+                                }`}
+                              >
+                                {active ? 'Đang mặc ✓' : 'Chọn'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                    {AUDITION_SHOP_CATALOG.filter((i) => i.category === 'accessory').map((item) => {
+                      const owned = shopState.ownedItemIds.includes(item.id);
+                      const equipped = Boolean(
+                        item.accessorySlot &&
+                          shopState.equippedAccessories[item.accessorySlot] === item.id
+                      );
+                      const isPreviewing = shopPreviewItemId === item.id;
+                      const canAfford = shopState.coinsBalance >= item.priceCoins;
+                      const slotLabel =
+                        item.accessorySlot === 'head'
+                          ? 'Đầu'
+                          : item.accessorySlot === 'back'
+                            ? 'Lưng'
+                            : item.accessorySlot === 'hand'
+                              ? 'Tay'
+                              : 'Hào quang';
+                      return (
+                        <div
+                          key={item.id}
+                          className={`rounded-xl border p-2.5 flex items-center justify-between gap-2.5 transition-all ${
+                            equipped
+                              ? 'bg-emerald-500/15 border-emerald-300/60'
+                              : isPreviewing
+                                ? 'bg-cyan-500/15 border-cyan-300/70'
+                                : 'bg-white/5 border-white/10 hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <span
+                              className="w-7 h-7 rounded-lg flex items-center justify-center border border-white/20 shrink-0"
+                              style={{ backgroundColor: `${item.themeColor}28`, color: item.themeColor }}
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-extrabold text-white truncate">
+                                  {item.name}
+                                </span>
+                                <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-slate-300 shrink-0">
+                                  {slotLabel}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-slate-300 truncate">
+                                {owned ? (
+                                  <span className="text-emerald-300 inline-flex items-center gap-0.5 font-bold">
+                                    <Check className="w-3 h-3" /> Đã sở hữu
+                                  </span>
+                                ) : (
+                                  <span className={canAfford ? 'text-amber-300 font-bold' : 'text-rose-300 font-bold'}>
+                                    {item.priceCoins.toLocaleString('vi-VN')} ★
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShopPreviewItemId(isPreviewing ? null : item.id)}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
+                                isPreviewing
+                                  ? 'bg-cyan-400 text-slate-950'
+                                  : 'bg-white/10 hover:bg-white/20 text-slate-200'
+                              }`}
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>{isPreviewing ? 'Bỏ' : 'Thử'}</span>
+                            </button>
+                            {owned ? (
+                              <button
+                                type="button"
+                                disabled={shopBusyItemId === item.id}
+                                onClick={() => void handleToggleEquipShopItem(item)}
+                                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black transition-colors disabled:opacity-50 ${
+                                  equipped
+                                    ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                                    : 'bg-white/15 hover:bg-white/25 text-white'
+                                }`}
+                              >
+                                {equipped ? 'Đeo ✓' : 'Đeo'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!canAfford || shopBusyItemId === item.id}
+                                onClick={() => void handleBuyShopItem(item)}
+                                className="px-2.5 py-1 rounded-lg text-[10.5px] font-black bg-amber-400 hover:bg-amber-300 text-slate-950 disabled:opacity-45"
+                              >
+                                {shopBusyItemId === item.id ? '...' : 'Mua'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>2. Chế độ hiển thị chữ cái</span>
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPromptMode('full_visible')}
-                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
-                      promptMode === 'full_visible'
-                        ? 'bg-cyan-500/20 border-cyan-300 text-white shadow-[0_0_12px_rgba(34,211,238,0.2)]'
-                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-extrabold">Nhìn chữ &amp; Gõ theo</span>
-                      <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9.5px] font-black text-slate-200">×0.45 ★</span>
-                    </div>
-                    <div className="text-[10.5px] text-slate-300 mt-0.5">
-                      Hiện cả từ · Chỉ gõ các phím xanh dương sáng nổi bật.
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPromptMode('warmup_hint')}
-                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
-                      promptMode === 'warmup_hint'
-                        ? 'bg-emerald-500/20 border-emerald-300 text-white'
-                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-extrabold">Gợi ý khung chữ</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-400/25 text-[9.5px] font-black text-emerald-200">×1.0 ★</span>
-                    </div>
-                    <div className="text-[10.5px] text-slate-300 mt-0.5">
-                      Hiện chữ nền, giấu phím xanh thành dấu ? để tự nhớ điền.
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPromptMode('battle_recall')}
-                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
-                      promptMode === 'battle_recall'
-                        ? 'bg-amber-500/20 border-amber-300 text-white'
-                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-extrabold">Đấu trường · Ẩn chữ</span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-400/30 text-[9.5px] font-black text-amber-200">×1.5 ★</span>
-                    </div>
-                    <div className="text-[10.5px] text-slate-300 mt-0.5">
-                      Ẩn hoàn toàn chữ tiếng Anh — tự nhớ gõ cả từ!
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-[11px] font-bold text-slate-300">
-                    Độ dài thanh nhịp &amp; vũ công (Nhạc GV luôn giữ tốc độ gốc 1.0x)
-                  </label>
-                  <span className="text-[11px] font-extrabold text-emerald-300 tabular-nums">
-                    {stageBpm} BPM · Điểm x{speedProfile.scoreMultiplier}
+              <div className="shrink-0 border-t border-white/10 p-3 bg-slate-950/95">
+                <button
+                  type="button"
+                  disabled={musicLoadFraction !== null}
+                  onClick={() => void handleStartGame()}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black shadow-[0_0_24px_rgba(236,72,153,0.45)] transition-all disabled:opacity-70"
+                >
+                  <Gamepad2 className="w-4 h-4" />
+                  <span>
+                    {musicLoadFraction !== null
+                      ? `Đang tải nhạc ${Math.round(musicLoadFraction * 100)}%...`
+                      : 'CHƠI NGAY'}
                   </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
-                  {(['relaxed', 'normal', 'fast', 'crazy'] as const).map((pid) => {
-                    const prof = AUDITION_SPEED_PROFILES[pid];
-                    const active = paceMode === pid;
-                    return (
-                      <button
-                        key={pid}
-                        type="button"
-                        onClick={() => setPaceMode(pid)}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all text-center ${
-                          active
-                            ? pid === 'crazy'
-                              ? 'bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(244,63,94,0.45)]'
-                              : pid === 'fast'
-                                ? 'bg-cyan-400 text-slate-950'
-                                : 'bg-emerald-400 text-slate-950'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        <div>{prof.label.split(' · ')[0]} · {prof.shortLabel}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-300">
-                  <span>{speedProfile.orbHint}</span>
-                  <button
-                    type="button"
-                    onClick={() => setProgressiveEnabled((v) => !v)}
-                    className={`px-2.5 py-1 rounded-lg border font-bold transition-colors ${
-                      progressiveEnabled
-                        ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
-                        : 'bg-white/5 border-white/15 text-slate-300'
-                    }`}
-                  >
-                    {progressiveEnabled
-                      ? '⚡ Tăng dần: 1 chữ → cụm (tiền tố · gốc từ · hậu tố) → Full từ (BẬT)'
-                      : 'Gõ cả từ ngay từ lượt 1'}
-                  </button>
-                </div>
+                </button>
               </div>
             </div>
+          ) : (
+            <div className="flex flex-col flex-1 min-h-0">
+              {/* Scrollable Song & Difficulty Area */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-3">
+                {/* 1. Song List */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
+                      Chọn bài hát
+                    </span>
+                    <span className="text-[10.5px] font-bold text-slate-400 tabular-nums">
+                      {allTracks.length} bài
+                    </span>
+                  </div>
 
-            {/* Right: Rival 1v1, Graphics Tier, Rounds & Custom VRoid/Mixamo .glb */}
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-xs font-extrabold uppercase tracking-wider text-pink-300 flex items-center gap-1.5">
-                  <Swords className="w-3.5 h-3.5" />
-                  <span>3. Chế độ sân khấu (Solo / Thi đấu 1v1)</span>
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  {(
-                    [
-                      { id: 'solo', label: 'Solo 1 mình', sub: 'Luyện tập tự do' },
-                      { id: 'rival_rookie', label: 'VS Minji', sub: 'Tân binh (Dễ)' },
-                      { id: 'rival_dancer', label: 'VS Kai', sub: 'Vũ công (Vừa)' },
-                      { id: 'rival_idol', label: 'VS Sora', sub: 'Thần tượng (Khó)' },
-                    ] as const
-                  ).map((bm) => (
+                  <div className="space-y-1.5">
+                    {teacherTracks.map((t) => {
+                      const selected = t.id === trackId;
+                      const isPreviewing = previewingTrackId === t.id;
+                      return (
+                        <div
+                          key={t.id}
+                          className={`px-2.5 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                            selected
+                              ? 'bg-pink-500/20 border-pink-300 shadow-[0_0_12px_rgba(236,72,153,0.28)]'
+                              : 'bg-white/5 border-white/10 hover:bg-white/10'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setTrackId(t.id)}
+                            className="text-left min-w-0 flex-1"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-extrabold text-white truncate">
+                                {t.title}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black text-slate-950 shrink-0 bg-pink-300">
+                                Nhạc lớp
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] text-pink-100/80 truncate">
+                              {t.vibe} · {t.bpm} BPM
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTrackPreview(t)}
+                            aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
+                            className={`p-1.5 rounded-lg shrink-0 transition-colors ${
+                              isPreviewing
+                                ? 'bg-pink-400 text-slate-950'
+                                : 'bg-white/10 hover:bg-white/20 text-white'
+                            }`}
+                          >
+                            {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {AUDITION_TRACKS.map((t) => {
+                      const selected = t.id === trackId;
+                      const isPreviewing = previewingTrackId === t.id;
+                      return (
+                        <div
+                          key={t.id}
+                          className={`px-2.5 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                            selected
+                              ? 'bg-white/15 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.22)]'
+                              : 'bg-white/5 border-white/10 hover:bg-white/10'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setTrackId(t.id)}
+                            className="text-left min-w-0 flex-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-white truncate">
+                                {t.title}
+                              </span>
+                              <span
+                                className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black text-slate-950 shrink-0"
+                                style={{ backgroundColor: t.accentHex }}
+                              >
+                                {t.bpm} BPM
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] text-slate-300 truncate">
+                              {t.vibe} · {t.difficultyLabel}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTrackPreview(t)}
+                            aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
+                            className={`p-1.5 rounded-lg shrink-0 transition-colors ${
+                              isPreviewing
+                                ? 'bg-cyan-300 text-slate-950'
+                                : 'bg-white/10 hover:bg-white/20 text-white'
+                            }`}
+                          >
+                            {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Compact Word Recall Mode */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
+                    Độ khó nhớ từ
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
                     <button
-                      key={bm.id}
                       type="button"
-                      onClick={() => setBattleMode(bm.id)}
-                      className={`p-2.5 rounded-xl border text-left transition-all ${
-                        battleMode === bm.id
-                          ? 'bg-pink-500/20 border-pink-300 text-white'
+                      onClick={() => setPromptMode('full_visible')}
+                      className={`p-2 rounded-xl border text-center transition-all ${
+                        promptMode === 'full_visible'
+                          ? 'bg-cyan-500/20 border-cyan-300 text-white'
                           : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                       }`}
                     >
-                      <div className="font-extrabold truncate">{bm.label}</div>
-                      <div className="text-[10px] text-slate-300 truncate">{bm.sub}</div>
+                      <div className="text-[11px] font-extrabold leading-tight">Nhìn chữ</div>
+                      <div className="text-[9.5px] font-black text-slate-300 mt-0.5">×0.45 ★</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPromptMode('warmup_hint')}
+                      className={`p-2 rounded-xl border text-center transition-all ${
+                        promptMode === 'warmup_hint'
+                          ? 'bg-emerald-500/20 border-emerald-300 text-white'
+                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="text-[11px] font-extrabold leading-tight">Gợi ý ?</div>
+                      <div className="text-[9.5px] font-black text-emerald-300 mt-0.5">×1.0 ★</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPromptMode('battle_recall')}
+                      className={`p-2 rounded-xl border text-center transition-all ${
+                        promptMode === 'battle_recall'
+                          ? 'bg-amber-500/20 border-amber-300 text-white'
+                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="text-[11px] font-extrabold leading-tight">Ẩn chữ</div>
+                      <div className="text-[9.5px] font-black text-amber-300 mt-0.5">×1.5 ★</div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3. Speed & Opponent */}
+                <div className="grid grid-cols-1 gap-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-slate-300">Tốc độ</span>
+                      <span className="font-extrabold text-emerald-300 tabular-nums">
+                        Điểm x{speedProfile.scoreMultiplier}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-white/5 border border-white/10 p-0.5">
+                      {(['relaxed', 'normal', 'fast', 'crazy'] as const).map((pid) => {
+                        const prof = AUDITION_SPEED_PROFILES[pid];
+                        const active = paceMode === pid;
+                        return (
+                          <button
+                            key={pid}
+                            type="button"
+                            onClick={() => setPaceMode(pid)}
+                            className={`py-1.5 rounded-lg text-[10.5px] font-extrabold transition-all ${
+                              active
+                                ? pid === 'crazy'
+                                  ? 'bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950'
+                                  : pid === 'fast'
+                                    ? 'bg-cyan-400 text-slate-950'
+                                    : 'bg-emerald-400 text-slate-950'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {prof.label.split(' · ')[0]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                      <Swords className="w-3 h-3 text-pink-300" />
+                      <span>Đối thủ</span>
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-white/5 border border-white/10 p-0.5">
+                      {(
+                        [
+                          { id: 'solo', label: 'Solo' },
+                          { id: 'rival_rookie', label: 'Minji' },
+                          { id: 'rival_dancer', label: 'Kai' },
+                          { id: 'rival_idol', label: 'Sora' },
+                        ] as const
+                      ).map((bm) => (
+                        <button
+                          key={bm.id}
+                          type="button"
+                          onClick={() => setBattleMode(bm.id)}
+                          className={`py-1.5 rounded-lg text-[10.5px] font-extrabold transition-all ${
+                            battleMode === bm.id
+                              ? 'bg-pink-500 text-white'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {bm.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* PINNED ABOVE-THE-FOLD PLAY NOW FOOTER */}
+              <div className="shrink-0 border-t border-white/10 p-3.5 bg-slate-950/95 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-300 tabular-nums">
+                  <span className="truncate text-white">{track.title}</span>
+                  <span className="shrink-0 inline-flex items-center gap-1 text-cyan-200">
+                    <Clock className="w-3 h-3" />
+                    ~{formatAuditionDurationClock(lobbySongPlan.activeDurationSec)} · {weakReadyCount}/{poolCards.length} từ cần ôn
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-audition-play-now="true"
+                    disabled={musicLoadFraction !== null}
+                    onClick={() => void handleStartGame()}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black tracking-wide shadow-[0_0_24px_rgba(236,72,153,0.45)] transition-all disabled:opacity-70 disabled:cursor-wait"
+                  >
+                    <Gamepad2 className="w-4 h-4" />
+                    <span>
+                      {musicLoadFraction !== null
+                        ? `Đang tải nhạc ${Math.round(musicLoadFraction * 100)}%...`
+                        : 'CHƠI NGAY'}
+                    </span>
+                  </button>
+
+                  {!isFullscreen ? (
+                    <button
+                      type="button"
+                      disabled={musicLoadFraction !== null}
+                      onClick={() => {
+                        enterFullscreen();
+                        void handleStartGame();
+                      }}
+                      title="Chơi Toàn màn hình"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-2xl bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300/45 text-cyan-100 text-xs font-extrabold transition-colors disabled:opacity-50 shrink-0"
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                      <span className="hidden sm:inline">Full</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* LOBBY SETTINGS MODAL (Audio, Bluetooth Offset, Graphics Quality & Vocab Pool) */}
+        {lobbySettingsOpen ? (
+          <div
+            data-audition-lobby-settings="true"
+            onClick={() => setLobbySettingsOpen(false)}
+            className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-[#0d1430] border border-white/20 p-4 sm:p-5 shadow-2xl space-y-3.5 max-h-[90%] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-white flex items-center gap-1.5">
+                  <Settings className="w-4 h-4 text-cyan-300" />
+                  <span>Cài đặt</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setLobbySettingsOpen(false)}
+                  aria-label="Đóng cài đặt"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Graphics Quality */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Chất lượng đồ họa</span>
+                </label>
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/5 border border-white/10 p-1">
+                  {QUALITY_OPTIONS.map((q) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setGraphicsQuality(q.id)}
+                      title={q.hint}
+                      className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                        graphicsQuality === q.id
+                          ? 'bg-cyan-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {q.label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
-                    <Layers className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>Chất lượng đồ họa</span>
-                  </label>
-                  <div className="flex rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
-                    {QUALITY_OPTIONS.map((q) => (
-                      <button
-                        key={q.id}
-                        type="button"
-                        onClick={() => setGraphicsQuality(q.id)}
-                        title={q.hint}
-                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
-                          graphicsQuality === q.id
-                            ? 'bg-cyan-400 text-slate-950'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {q.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div
-                  data-audition-fullsong-card="true"
-                  className="space-y-1.5"
-                >
-                  <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-pink-300" />
-                    <span>Chế độ Trọn bài hát (Smart SRS + Outro)</span>
-                  </label>
-                  <div className="rounded-xl bg-gradient-to-r from-pink-500/15 via-indigo-500/15 to-cyan-500/15 border border-pink-400/30 px-3 py-2 space-y-0.5">
-                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-white">
-                      <span>
-                        Thời lượng: ~{formatAuditionDurationClock(lobbySongPlan.activeDurationSec)}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-cyan-200 tabular-nums">
-                        {weakReadyCount}/{poolCards.length} từ yếu
-                      </span>
-                    </div>
-                    <div className="text-[10.5px] text-slate-300 leading-snug">
-                      {lobbySongPlan.shouldLoop
-                        ? 'Nhạc ngắn sẽ lặp đúng ô nhịp đủ 90s · '
-                        : ''}
-                      Tự lặp từ chưa thuộc + Finish Move 15% cuối bài.
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bluetooth Audio Offset + Basic / Unlocked Outfits */}
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              {/* Volume Sliders */}
+              <div className="space-y-2.5 border-t border-white/10 pt-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
                     <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>Âm lượng giọng đọc từ: {Math.round(ttsVolume * 100)}%</span>
+                    <span>Giọng đọc từ: {Math.round(ttsVolume * 100)}%</span>
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -3462,15 +3598,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       value={Math.round(ttsVolume * 100)}
                       onChange={(e) => setTtsVolume(Number(e.target.value) / 100)}
                       aria-label="Chỉnh âm lượng giọng đọc từ"
-                      className="w-28 accent-emerald-400"
+                      className="w-24 accent-emerald-400"
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
                     <Music2 className="w-3.5 h-3.5 text-pink-300" />
-                    <span>Âm lượng nhạc nền: {Math.round(musicVolume * 100)}%</span>
+                    <span>Nhạc nền: {Math.round(musicVolume * 100)}%</span>
                   </span>
                   <input
                     type="range"
@@ -3480,14 +3616,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     value={Math.round(musicVolume * 100)}
                     onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
                     aria-label="Chỉnh âm lượng nhạc nền"
-                    className="w-40 accent-pink-400"
+                    className="w-36 accent-pink-400"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
                     <Zap className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Âm lượng hiệu ứng (Space, chuông): {Math.round(sfxVolume * 100)}%</span>
+                    <span>Hiệu ứng: {Math.round(sfxVolume * 100)}%</span>
                   </span>
                   <input
                     type="range"
@@ -3497,14 +3633,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     value={Math.round(sfxVolume * 100)}
                     onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
                     aria-label="Chỉnh âm lượng hiệu ứng"
-                    className="w-40 accent-amber-400"
+                    className="w-36 accent-amber-400"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Bù trễ tai nghe Bluetooth: {offsetMs >= 0 ? `+${offsetMs}` : offsetMs} ms</span>
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>Bù trễ Bluetooth: {offsetMs >= 0 ? `+${offsetMs}` : offsetMs} ms</span>
                   </span>
                   <input
                     type="range"
@@ -3514,145 +3650,69 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     value={offsetMs}
                     onChange={(e) => setOffsetMs(Number(e.target.value))}
                     aria-label="Chỉnh độ trễ âm thanh Bluetooth"
-                    className="w-36 accent-cyan-400"
+                    className="w-32 accent-cyan-400"
                   />
                 </div>
-
-                <div className="space-y-2 pt-2 border-t border-white/10">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-200 inline-flex items-center gap-1.5">
-                      <UserCheck className="w-3.5 h-3.5 text-pink-300" />
-                      <span>Trang phục nhân vật (Mặc định đồ cơ bản · Đồ VIP bán tại Shop):</span>
-                    </span>
-                    <span className="text-[10px] font-semibold text-slate-400">
-                      Do Giáo viên quản lý
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-2 gap-1.5">
-                    {avatarCatalog.map((preset) => {
-                      const active = activePlayerAvatar.key === preset.key;
-                      return (
-                        <button
-                          key={preset.key}
-                          type="button"
-                          onClick={() => {
-                            if (!preset.unlocked) {
-                              const shopAvatar = getAuditionShopItemById(`avatar_${preset.key}`);
-                              if (shopAvatar) {
-                                setShopLockHint(null);
-                                setShopOpen(true);
-                                setShopCategory('avatar');
-                                setShopPreviewItemId(shopAvatar.id);
-                                return;
-                              }
-                              setShopLockHint(
-                                `"${preset.name}" là trang phục VIP (${preset.priceCoins.toLocaleString('vi-VN')} ★) — hãy liên hệ Giáo viên mở khóa!`
-                              );
-                              return;
-                            }
-                            setShopLockHint(null);
-                            setSelectedAvatarKey(preset.key);
-                          }}
-                          className={`p-2 rounded-xl border text-left transition-all ${
-                            !preset.unlocked
-                              ? 'bg-white/[0.03] border-white/10 text-slate-400 opacity-75 hover:border-amber-400/40'
-                              : active
-                                ? 'bg-pink-500/20 border-pink-300 text-white shadow-[0_0_12px_rgba(236,72,153,0.28)]'
-                                : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1.5 text-xs font-extrabold">
-                            <span className="inline-flex items-center gap-1.5 min-w-0">
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: preset.themeColor }}
-                              />
-                              <span className="truncate">{preset.name}</span>
-                            </span>
-                            {!preset.unlocked ? (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/35 text-[9.5px] font-black text-amber-200 shrink-0">
-                                <Lock className="w-2.5 h-2.5" />
-                                <span>{preset.priceCoins > 0 ? `${preset.priceCoins.toLocaleString('vi-VN')} ★` : 'Shop'}</span>
-                              </span>
-                            ) : (
-                              <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/15 text-[9.5px] font-bold text-emerald-200 shrink-0">
-                                {preset.tier === 'basic' ? 'Cơ bản' : 'Đã sở hữu'}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] text-slate-300 truncate mt-0.5">
-                            {preset.unlocked
-                              ? preset.subtitle
-                              : `Mở bán tại Cửa hàng 3D · Bấm để thử & mua`}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-                  <div className="text-[11px] font-bold text-slate-200 inline-flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                    <span>
-                      Điệu nhảy MoCap do Giáo viên thiết lập:{' '}
-                      {Object.keys(teacherDanceClipMap).length > 0
-                        ? `${Object.keys(teacherDanceClipMap).length} điệu GV + ${loadedMixamoSlots.length} tổ hợp 3D`
-                        : `${loadedMixamoSlots.length || 6} điệu MoCap (.vrma) sẵn sàng`}
-                    </span>
-                  </div>
-                </div>
-                {shopLockHint ? (
-                  <div className="text-[11px] font-semibold text-amber-300">
-                    {shopLockHint}
-                  </div>
-                ) : null}
               </div>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
-            <button
-              type="button"
-              onClick={handleExitGame}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Thoát về Kho Game</span>
-            </button>
+              {/* Optional Vocab Source Mode */}
+              {onChangeSourceMode && sourceMode ? (
+                <div className="space-y-1.5 border-t border-white/10 pt-3">
+                  <span className="text-[11px] font-bold text-slate-300">Nguồn từ vựng</span>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/5 border border-white/10 p-1 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => onChangeSourceMode('due_or_weak')}
+                      className={`py-1.5 rounded-lg font-bold transition-colors ${
+                        sourceMode === 'due_or_weak'
+                          ? 'bg-white text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Từ cần ôn {typeof dueOrWeakCount === 'number' ? `(${dueOrWeakCount})` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeSourceMode('all')}
+                      className={`py-1.5 rounded-lg font-bold transition-colors ${
+                        sourceMode === 'all'
+                          ? 'bg-white text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Tất cả từ đã học
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
-            <div className="flex flex-wrap items-center gap-2">
-              {!isFullscreen ? (
+              {/* Progressive Word Ramp */}
+              <div className="border-t border-white/10 pt-3">
                 <button
                   type="button"
-                  disabled={musicLoadFraction !== null}
-                  onClick={() => {
-                    enterFullscreen();
-                    void handleStartGame();
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-300/45 text-cyan-100 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50"
+                  onClick={() => setProgressiveEnabled((v) => !v)}
+                  className={`w-full px-3 py-2 rounded-xl border text-[11px] font-bold text-left transition-colors ${
+                    progressiveEnabled
+                      ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
+                      : 'bg-white/5 border-white/15 text-slate-300'
+                  }`}
                 >
-                  <Maximize2 className="w-4 h-4" />
-                  <span>Chơi Toàn màn hình</span>
+                  {progressiveEnabled
+                    ? '⚡ Tăng dần: 1 chữ → cụm (tiền tố · gốc từ · hậu tố) → Full từ (BẬT)'
+                    : 'Gõ cả từ ngay từ lượt 1 (Nhấn để bật tăng dần)'}
                 </button>
-              ) : null}
+              </div>
 
               <button
                 type="button"
-                disabled={musicLoadFraction !== null}
-                onClick={() => void handleStartGame()}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black shadow-[0_0_28px_rgba(236,72,153,0.45)] transition-all disabled:opacity-70 disabled:cursor-wait"
+                onClick={() => setLobbySettingsOpen(false)}
+                className="w-full py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black transition-colors"
               >
-                <Gamepad2 className="w-4 h-4" />
-                <span>
-                  {musicLoadFraction !== null
-                    ? `Đang tải nhạc ${Math.round(musicLoadFraction * 100)}%...`
-                    : 'Bắt đầu lên sàn nhảy!'}
-                </span>
+                Xong
               </button>
             </div>
           </div>
-        </div>
-        )}
+        ) : null}
       </div>
       ) : null}
     </div>
