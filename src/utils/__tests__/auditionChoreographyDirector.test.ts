@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   computeAuditionDuelGauge,
+  computeShopShowcaseCameraPlan,
   computeStageFormationPlan,
   resolveChoreographyMovePlan,
   resolveSongArcPhase,
@@ -526,6 +527,43 @@ import {
   }
 
   console.log('✓ Test 5 passed: Source-guard wiring verified');
+}
+
+// 6. 3D Shop Dressing Room camera auto-focus, orbit & zoom clamping
+{
+  const halfTan = Math.tan(((35 / 2) * Math.PI) / 180);
+
+  const headCam = computeShopShowcaseCameraPlan({
+    focus: 'head',
+    viewportAspect: 1.25,
+  });
+  assert.ok(Math.abs(headCam.camera.lookY - 1.5) < 1e-6);
+  const headHalfH = headCam.radius * halfTan;
+  assert.ok(
+    headCam.camera.lookY - headHalfH <= 1.15 && headCam.camera.lookY + headHalfH >= 1.85,
+    `Head close-up must frame [1.15..1.85m], got [${(headCam.camera.lookY - headHalfH).toFixed(2)}..${(headCam.camera.lookY + headHalfH).toFixed(2)}]`
+  );
+
+  const auraCam = computeShopShowcaseCameraPlan({ focus: 'aura' });
+  const auraHalfH = auraCam.radius * halfTan;
+  assert.ok(auraCam.camera.lookY + auraHalfH >= 2.0, 'Aura focus must frame floating halo above head');
+
+  const backCam = computeShopShowcaseCameraPlan({ focus: 'back' });
+  assert.ok(Math.abs(backCam.yaw) > 2.0, 'Back focus must orbit behind character to show wings');
+
+  const fullCam = computeShopShowcaseCameraPlan({ focus: 'full' });
+  const fullHalfH = fullCam.radius * halfTan;
+  assert.ok(fullCam.camera.lookY - fullHalfH <= 0 && fullCam.camera.lookY + fullHalfH >= 1.85);
+
+  const zoomMin = computeShopShowcaseCameraPlan({ focus: 'head', zoomFactor: 0.2 });
+  const zoomMax = computeShopShowcaseCameraPlan({ focus: 'head', zoomFactor: 5.0 });
+  assert.ok(zoomMin.radius > headCam.radius * 0.6 && zoomMin.radius < headCam.radius * 0.7);
+  assert.ok(zoomMax.radius > headCam.radius * 1.4 && zoomMax.radius < headCam.radius * 1.5);
+
+  const turned = computeShopShowcaseCameraPlan({ focus: 'full', yawOffset: Math.PI / 2 });
+  assert.ok(Math.abs(turned.camera.posX - turned.radius) < 1e-4, 'Yaw +90° rotates camera to side');
+
+  console.log('✓ Test 6 passed: computeShopShowcaseCameraPlan auto-focus, orbit & zoom clamping verified');
 }
 
 console.log('ALL auditionChoreographyDirector TESTS PASSED!');

@@ -23,6 +23,7 @@ import {
   demoPurchaseAuditionShopItem,
 } from '../../services/demoStore';
 import { makeDanceClipLoopSeamless } from '../mixamoVrmRetarget';
+import { AUDITION_AVATAR_PRESETS } from '../vrmDanceChoreography';
 import { pathToFileURL } from 'node:url';
 import { resolveAuditionAssetFetchUrl } from '../auditionAssetCache';
 
@@ -303,6 +304,40 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
   assert.ok(gameSrc.includes('data-audition-deck="true"'));
   assert.ok(gameSrc.includes('onPlayingStateChange'));
   assert.ok(gameSrc.includes('data-audition-shop-panel'));
+  assert.ok(gameSrc.includes('data-audition-shop-controls'));
+  assert.ok(gameSrc.includes('data-audition-shop-tabs'));
+  assert.ok(gameSrc.includes('data-audition-selected-footer'));
+  assert.ok(gameSrc.includes('data-audition-selected-buy'));
+  for (const label of ['Nhân vật', 'Trang phục', 'Phụ kiện', 'Hiệu ứng']) {
+    assert.ok(gameSrc.includes(label), `Shop UI missing 4-category tab label: ${label}`);
+  }
+  assert.ok(gameSrc.includes('entry.previewImageUrl'), 'Shop cards must render real preview images');
+
+  // Verify all 10 real 3D preview WebP assets exist, are valid RIFF..WEBP, and < 60 KB each
+  const allTabs = new Set<string>();
+  const previewUrls = new Set<string>();
+  for (const item of AUDITION_SHOP_CATALOG) {
+    allTabs.add(item.shopTab);
+    assert.ok(item.previewImageUrl.startsWith('/icons/audition-shop/') && item.previewImageUrl.endsWith('.webp'));
+    previewUrls.add(item.previewImageUrl);
+  }
+  for (const preset of AUDITION_AVATAR_PRESETS) {
+    allTabs.add(preset.shopTab);
+    assert.ok(preset.previewImageUrl.startsWith('/icons/audition-shop/') && preset.previewImageUrl.endsWith('.webp'));
+    previewUrls.add(preset.previewImageUrl);
+  }
+  for (const tab of ['characters', 'outfits', 'accessories', 'effects']) {
+    assert.ok(allTabs.has(tab), `Shop catalog missing tab representation: ${tab}`);
+  }
+  assert.equal(previewUrls.size, 10, 'Expected 10 distinct 3D preview thumbnails');
+  for (const relUrl of previewUrls) {
+    const absPath = path.join(root, 'public', relUrl);
+    assert.ok(fs.existsSync(absPath), `Missing shop preview render: ${relUrl}`);
+    const buf = fs.readFileSync(absPath);
+    assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF', `${relUrl} must be valid RIFF container`);
+    assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', `${relUrl} must be valid WEBP image`);
+    assert.ok(buf.byteLength > 1000 && buf.byteLength < 60 * 1024, `${relUrl} unexpected size: ${buf.byteLength}B`);
+  }
   assert.ok(gameSrc.includes('VocabStarsDailyBar'));
   assert.ok(gameSrc.includes('×0.45 ★') && gameSrc.includes('×1.5 ★'));
   // 60/40 above-the-fold lobby & zero technical jargon guards

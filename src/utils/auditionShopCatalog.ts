@@ -31,6 +31,8 @@ export type VocabArcadeNonAuditionGame =
 export type AuditionAccessorySlot = 'head' | 'back' | 'hand' | 'aura';
 
 export type AuditionShopCategory = 'avatar' | 'accessory';
+export type AuditionShopTab = 'characters' | 'outfits' | 'accessories' | 'effects';
+export type AuditionShopCameraFocus = 'full' | 'head' | 'back' | 'hand' | 'aura';
 
 export type AuditionShopBoneKey = 'head' | 'upperChest' | 'rightHand';
 
@@ -46,6 +48,9 @@ export interface AuditionShopItem {
   name: string;
   subtitle: string;
   category: AuditionShopCategory;
+  shopTab: AuditionShopTab;
+  cameraFocus: AuditionShopCameraFocus;
+  previewImageUrl: string;
   accessorySlot?: AuditionAccessorySlot;
   priceCoins: number;
   themeColor: string;
@@ -94,6 +99,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Tai nghe Neon Cyan',
     subtitle: 'Vòng LED xanh phát sáng + mic idol',
     category: 'accessory',
+    shopTab: 'accessories',
+    cameraFocus: 'head',
+    previewImageUrl: '/icons/audition-shop/head_neon_headphones.webp',
     accessorySlot: 'head',
     priceCoins: 350,
     themeColor: '#22d3ee',
@@ -110,6 +118,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Kính Cyber Hologram',
     subtitle: 'Tròng kính trong suốt neon hồng-xanh',
     category: 'accessory',
+    shopTab: 'accessories',
+    cameraFocus: 'head',
+    previewImageUrl: '/icons/audition-shop/head_cyber_visor.webp',
     accessorySlot: 'head',
     priceCoins: 420,
     themeColor: '#ec4899',
@@ -126,6 +137,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Lightstick Ngôi Sao',
     subtitle: 'Gậy phát sáng hòa nhạc với vòng vàng xoay',
     category: 'accessory',
+    shopTab: 'accessories',
+    cameraFocus: 'hand',
+    previewImageUrl: '/icons/audition-shop/hand_idol_lightstick.webp',
     accessorySlot: 'hand',
     priceCoins: 480,
     themeColor: '#f472b6',
@@ -144,6 +158,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Vương miện Star Idol',
     subtitle: 'Vàng ánh kim 5 đỉnh đính đá hồng ngọc',
     category: 'accessory',
+    shopTab: 'accessories',
+    cameraFocus: 'head',
+    previewImageUrl: '/icons/audition-shop/head_star_crown.webp',
     accessorySlot: 'head',
     priceCoins: 780,
     themeColor: '#f59e0b',
@@ -161,6 +178,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Hào quang Champagne',
     subtitle: 'Vòng sáng kép vàng kim lơ lửng trên đầu',
     category: 'accessory',
+    shopTab: 'effects',
+    cameraFocus: 'aura',
+    previewImageUrl: '/icons/audition-shop/aura_star_halo.webp',
     accessorySlot: 'aura',
     priceCoins: 1050,
     themeColor: '#fde047',
@@ -178,6 +198,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Cánh Pha Lê Aurora',
     subtitle: 'Cánh 4 tầng xanh pha lê phản quang cực phẩm',
     category: 'accessory',
+    shopTab: 'effects',
+    cameraFocus: 'back',
+    previewImageUrl: '/icons/audition-shop/back_crystal_wings.webp',
     accessorySlot: 'back',
     priceCoins: 1600,
     themeColor: '#38bdf8',
@@ -194,6 +217,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Vita · Cyber Idol',
     subtitle: 'Nhân vật VIP phong cách tương lai (CC0)',
     category: 'avatar',
+    shopTab: 'characters',
+    cameraFocus: 'full',
+    previewImageUrl: '/icons/audition-shop/avatar_vita.webp',
     priceCoins: 2000,
     themeColor: '#ec4899',
     rarity: 'legendary',
@@ -205,6 +231,9 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Victoria · Pop Star',
     subtitle: 'Nhân vật VIP sân khấu ca nhạc (CC0)',
     category: 'avatar',
+    shopTab: 'characters',
+    cameraFocus: 'full',
+    previewImageUrl: '/icons/audition-shop/avatar_victoria.webp',
     priceCoins: 2400,
     themeColor: '#a855f7',
     rarity: 'legendary',
@@ -236,6 +265,12 @@ export function createEmptyVocabStarWalletState(dateKey?: string): StudentAuditi
 export function getAuditionShopItemById(itemId: string | null | undefined): AuditionShopItem | null {
   if (!itemId) return null;
   return SHOP_ITEM_MAP.get(itemId) ?? null;
+}
+
+export function getShopCameraFocusForItem(
+  item: AuditionShopItem | null | undefined
+): AuditionShopCameraFocus {
+  return item?.cameraFocus ?? 'full';
 }
 
 export function mapShopAvatarIdToPresetId(

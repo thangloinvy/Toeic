@@ -1,4 +1,5 @@
 import type { AuditionDanceState } from './vocabAuditionEngine';
+import type { AuditionShopCameraFocus } from './auditionShopCatalog';
 
 export type AuditionSongArcPhase =
   | 'intro'
@@ -473,4 +474,111 @@ export function computeAuditionDuelGauge(
   const leader = p > r ? 'player' : r > p ? 'rival' : 'tie';
 
   return { playerPct, rivalPct, leader, leadMargin };
+}
+
+export interface AuditionShopShowcaseCameraPlan {
+  focus: AuditionShopCameraFocus;
+  yaw: number;
+  radius: number;
+  heightOffset: number;
+  camera: AuditionCameraTargetPlan;
+}
+
+const SHOP_CAMERA_PRESETS: Record<
+  AuditionShopCameraFocus,
+  {
+    lookX: number;
+    lookY: number;
+    lookZ: number;
+    baseRadius: number;
+    defaultYaw: number;
+    heightOffset: number;
+  }
+> = {
+  full: {
+    lookX: 0,
+    lookY: 0.88,
+    lookZ: 0,
+    baseRadius: 3.25,
+    defaultYaw: 0,
+    heightOffset: 0.22,
+  },
+  head: {
+    lookX: 0,
+    lookY: 1.5,
+    lookZ: 0.02,
+    baseRadius: 1.28,
+    defaultYaw: 0.26,
+    heightOffset: 0.06,
+  },
+  aura: {
+    lookX: 0,
+    lookY: 1.62,
+    lookZ: 0,
+    baseRadius: 1.58,
+    defaultYaw: 0.16,
+    heightOffset: 0.08,
+  },
+  back: {
+    lookX: 0,
+    lookY: 1.16,
+    lookZ: -0.06,
+    baseRadius: 2.15,
+    defaultYaw: Math.PI * 0.78,
+    heightOffset: 0.16,
+  },
+  hand: {
+    lookX: -0.2,
+    lookY: 1.04,
+    lookZ: 0.12,
+    baseRadius: 1.62,
+    defaultYaw: -0.34,
+    heightOffset: 0.1,
+  },
+};
+
+/**
+ * Computes turntable camera coordinates for the 3D Shop Dressing Room so any tried-on
+ * accessory/character is framed dead-center (with interactive orbit yaw & zoom).
+ */
+export function computeShopShowcaseCameraPlan(params: {
+  focus: AuditionShopCameraFocus;
+  yawOffset?: number;
+  zoomFactor?: number;
+  viewportAspect?: number;
+  targetOverride?: { x: number; y: number; z: number } | null;
+}): AuditionShopShowcaseCameraPlan {
+  const preset = SHOP_CAMERA_PRESETS[params.focus] ?? SHOP_CAMERA_PRESETS.full;
+  const clampedZoom = Math.max(
+    0.65,
+    Math.min(1.45, Number.isFinite(params.zoomFactor) ? (params.zoomFactor as number) : 1)
+  );
+  const safeAspect = Number.isFinite(params.viewportAspect)
+    ? Math.max(0.45, params.viewportAspect as number)
+    : 1.25;
+  const aspectPull =
+    safeAspect < 1.0
+      ? (1.0 - safeAspect) * (params.focus === 'full' ? 1.1 : 0.45)
+      : 0;
+  const radius = (preset.baseRadius + aspectPull) * clampedZoom;
+  const yaw = preset.defaultYaw + (Number.isFinite(params.yawOffset) ? (params.yawOffset as number) : 0);
+
+  const lookX = params.targetOverride ? params.targetOverride.x : preset.lookX;
+  const lookY = params.targetOverride ? params.targetOverride.y : preset.lookY;
+  const lookZ = params.targetOverride ? params.targetOverride.z : preset.lookZ;
+
+  return {
+    focus: params.focus,
+    yaw,
+    radius,
+    heightOffset: preset.heightOffset,
+    camera: {
+      posX: lookX + Math.sin(yaw) * radius,
+      posY: lookY + preset.heightOffset,
+      posZ: lookZ + Math.cos(yaw) * radius,
+      lookX,
+      lookY,
+      lookZ,
+    },
+  };
 }

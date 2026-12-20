@@ -23,6 +23,8 @@ export interface AuditionAvatarPreset {
   themeColor: string;
   tier: AuditionPresetTier;
   priceCoins: number;
+  previewImageUrl: string;
+  shopTab: 'characters' | 'outfits';
   outfitTint?: AuditionAvatarOutfitTint;
 }
 
@@ -38,6 +40,8 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     themeColor: '#38bdf8',
     tier: 'basic',
     priceCoins: 0,
+    previewImageUrl: '/icons/audition-shop/shibu.webp',
+    shopTab: 'characters',
   },
   {
     id: 'shibu_casual',
@@ -47,6 +51,8 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     themeColor: '#94a3b8',
     tier: 'basic',
     priceCoins: 0,
+    previewImageUrl: '/icons/audition-shop/shibu_casual.webp',
+    shopTab: 'outfits',
     outfitTint: {
       clothHex: '#9cb3c9',
       hairHex: '#8e9aaf',
@@ -60,6 +66,8 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     themeColor: '#ec4899',
     tier: 'shop_premium',
     priceCoins: 2000,
+    previewImageUrl: '/icons/audition-shop/avatar_vita.webp',
+    shopTab: 'characters',
   },
   {
     id: 'victoria',
@@ -69,6 +77,8 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     themeColor: '#a855f7',
     tier: 'shop_premium',
     priceCoins: 2400,
+    previewImageUrl: '/icons/audition-shop/avatar_victoria.webp',
+    shopTab: 'characters',
   },
 ];
 

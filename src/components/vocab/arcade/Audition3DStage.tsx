@@ -39,12 +39,16 @@ import {
   type AuditionHandTrailRig,
 } from '../../../utils/auditionHandTrailVfx';
 import {
+  computeShopShowcaseCameraPlan,
   computeStageFormationPlan,
   resolveChoreographyMovePlan,
   resolveSongArcPhase,
   type AuditionDancerPoseTarget,
 } from '../../../utils/auditionChoreographyDirector';
-import type { AuditionShopItem } from '../../../utils/auditionShopCatalog';
+import type {
+  AuditionShopCameraFocus,
+  AuditionShopItem,
+} from '../../../utils/auditionShopCatalog';
 
 interface Audition3DStageProps {
   quality: AuditionGraphicsQuality;
@@ -79,6 +83,12 @@ interface Audition3DStageProps {
   isFullscreen?: boolean;
   customDanceClips?: Partial<Record<AuditionDanceState, string>>;
   onMixamoStatusChange?: (loadedSlots: AuditionDanceState[]) => void;
+  /** Interactive 3D Dressing Room mode: centers player on turntable, enables drag-rotate/wheel-zoom & slot close-up. */
+  shopShowcaseMode?: boolean;
+  shopCameraFocus?: AuditionShopCameraFocus;
+  shopOrbitYaw?: number;
+  shopZoomFactor?: number;
+  onShopOrbitDelta?: (delta: { yawDelta?: number; zoomDelta?: number }) => void;
   /** When false the WebGL loop idles (stage kept alive but hidden, e.g. on the summary screen). */
   active?: boolean;
 }
@@ -841,6 +851,11 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     isFullscreen = false,
     customDanceClips,
     onMixamoStatusChange,
+    shopShowcaseMode = false,
+    shopCameraFocus = 'full',
+    shopOrbitYaw = 0,
+    shopZoomFactor = 1,
+    onShopOrbitDelta,
     active = true,
   } = props;
 
@@ -876,6 +891,10 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     getBeatFloat,
     getBeatPulse,
     hasRival: Boolean(rivalName),
+    shopShowcaseMode,
+    shopCameraFocus,
+    shopOrbitYaw,
+    shopZoomFactor,
     active,
   });
   liveRef.current = {
@@ -897,14 +916,20 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     getBeatFloat,
     getBeatPulse,
     hasRival: Boolean(rivalName),
+    shopShowcaseMode,
+    shopCameraFocus,
+    shopOrbitYaw,
+    shopZoomFactor,
     active,
   };
 
   const callbacksRef = useRef({
     onMixamoStatusChange,
+    onShopOrbitDelta,
   });
   callbacksRef.current = {
     onMixamoStatusChange,
+    onShopOrbitDelta,
   };
 
   const burstRef = useRef(0);
@@ -1218,6 +1243,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     const camTargetPos = new THREE.Vector3(0, 1.22, liveRef.current.hasRival ? 3.85 : 3.45);
     const camLookTarget = new THREE.Vector3(0, 0.9, 0);
     const desiredLookPos = new THREE.Vector3();
+    const boneWorldPos = new THREE.Vector3();
 
     const renderFrame = (nowMs: number) => {
       if (!liveRef.current.active) {
@@ -1569,13 +1595,18 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         }
       };
 
+      const isShopMode = Boolean(snap.shopShowcaseMode && !snap.isPlayingHud);
+      const effectivePlayerPose: AuditionDancerPoseTarget = isShopMode
+        ? { x: 0, z: 0, yawOffset: 0, lookAt: 'camera', haloBoost: 1.08 }
+        : formation.player;
+
       updateActor({
         actor: playerActor,
         partner: rivalActor,
         isRival: false,
         desiredSlot: movePlan.playerSlot,
         variantIdx: movePlan.playerVariantIdx,
-        pose: formation.player,
+        pose: effectivePlayerPose,
         phaseOffset: 0,
       });
       updateActor({
@@ -1588,12 +1619,73 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         phaseOffset: Math.PI * 0.35,
       });
 
-      // Smooth Dynamic Stage Camera following spotlight owner & song arc framing
-      camTargetPos.set(formation.camera.posX, formation.camera.posY, formation.camera.posZ);
-      camera.position.lerp(camTargetPos, 0.06);
-      desiredLookPos.set(formation.camera.lookX, formation.camera.lookY, formation.camera.lookZ);
-      camLookTarget.lerp(desiredLookPos, 0.06);
-      camera.lookAt(camLookTarget);
+      if (isShopMode) {
+        let targetOverride: { x: number; y: number; z: number } | null = null;
+        if (playerActor?.vrm && snap.shopCameraFocus !== 'full') {
+          const boneKey =
+            snap.shopCameraFocus === 'back'
+              ? 'upperChest'
+              : snap.shopCameraFocus === 'hand'
+                ? 'rightHand'
+                : 'head';
+          const boneNode = resolveShopBoneNode(playerActor.vrm, boneKey);
+          if (boneNode) {
+            boneNode.getWorldPosition(boneWorldPos);
+            if (snap.shopCameraFocus === 'head') {
+              targetOverride = {
+                x: THREE.MathUtils.clamp(boneWorldPos.x, -0.25, 0.25),
+                y: THREE.MathUtils.clamp(boneWorldPos.y + 0.06, 1.25, 1.7),
+                z: THREE.MathUtils.clamp(boneWorldPos.z, -0.2, 0.2),
+              };
+            } else if (snap.shopCameraFocus === 'aura') {
+              targetOverride = {
+                x: THREE.MathUtils.clamp(boneWorldPos.x, -0.25, 0.25),
+                y: THREE.MathUtils.clamp(boneWorldPos.y + 0.18, 1.38, 1.85),
+                z: THREE.MathUtils.clamp(boneWorldPos.z, -0.2, 0.2),
+              };
+            } else if (snap.shopCameraFocus === 'back') {
+              targetOverride = {
+                x: THREE.MathUtils.clamp(boneWorldPos.x, -0.25, 0.25),
+                y: THREE.MathUtils.clamp(boneWorldPos.y + 0.02, 0.95, 1.45),
+                z: THREE.MathUtils.clamp(boneWorldPos.z, -0.25, 0.2),
+              };
+            } else {
+              targetOverride = {
+                x: THREE.MathUtils.clamp(boneWorldPos.x, -0.45, 0.45),
+                y: THREE.MathUtils.clamp(boneWorldPos.y, 0.75, 1.45),
+                z: THREE.MathUtils.clamp(boneWorldPos.z, -0.3, 0.4),
+              };
+            }
+          }
+        }
+        const showcaseCam = computeShopShowcaseCameraPlan({
+          focus: snap.shopCameraFocus,
+          yawOffset: snap.shopOrbitYaw,
+          zoomFactor: snap.shopZoomFactor,
+          viewportAspect: camera.aspect,
+          targetOverride,
+        });
+        camTargetPos.set(showcaseCam.camera.posX, showcaseCam.camera.posY, showcaseCam.camera.posZ);
+        camera.position.lerp(camTargetPos, 0.14);
+        desiredLookPos.set(showcaseCam.camera.lookX, showcaseCam.camera.lookY, showcaseCam.camera.lookZ);
+        camLookTarget.lerp(desiredLookPos, 0.14);
+        camera.lookAt(camLookTarget);
+        idolFaceLight.position.lerp(
+          desiredLookPos.set(
+            showcaseCam.camera.lookX,
+            showcaseCam.camera.lookY + 0.15,
+            showcaseCam.camera.lookZ + 1.4
+          ),
+          0.12
+        );
+      } else {
+        // Smooth Dynamic Stage Camera following spotlight owner & song arc framing
+        camTargetPos.set(formation.camera.posX, formation.camera.posY, formation.camera.posZ);
+        camera.position.lerp(camTargetPos, 0.06);
+        desiredLookPos.set(formation.camera.lookX, formation.camera.lookY, formation.camera.lookZ);
+        camLookTarget.lerp(desiredLookPos, 0.06);
+        camera.lookAt(camLookTarget);
+      }
 
       if (composer) {
         composer.render();
@@ -1905,6 +1997,66 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     return () => window.clearTimeout(timer);
   }, [isLoadingModels]);
 
+  // Interactive 3D turntable drag-rotate & wheel-zoom listeners in Shop Dressing Room mode
+  useEffect(() => {
+    if (!shopShowcaseMode || quality === 'lite_2d') return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    let dragging = false;
+    let lastX = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      dragging = true;
+      lastX = e.clientX;
+      try {
+        container.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture errors on synthetic events
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+      if (Math.abs(dx) > 0) {
+        callbacksRef.current.onShopOrbitDelta?.({ yawDelta: -dx * 0.01 });
+      }
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      dragging = false;
+      try {
+        if (container.hasPointerCapture(e.pointerId)) {
+          container.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (Math.abs(e.deltaY) > 0) {
+        callbacksRef.current.onShopOrbitDelta?.({
+          zoomDelta: Math.sign(e.deltaY) * 0.09,
+        });
+      }
+    };
+
+    container.addEventListener('pointerdown', onPointerDown);
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerup', onPointerUp);
+    container.addEventListener('pointercancel', onPointerUp);
+    container.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      container.removeEventListener('pointerdown', onPointerDown);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerup', onPointerUp);
+      container.removeEventListener('pointercancel', onPointerUp);
+      container.removeEventListener('wheel', onWheel);
+    };
+  }, [shopShowcaseMode, quality]);
+
   if (quality === 'lite_2d' || webglFailed) {
     return <LiteNeonStage2D {...props} />;
   }
@@ -1913,7 +2065,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     <div
       className={`relative w-full h-full overflow-hidden bg-[#090d24] ${
         isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/15'
-      }`}
+      } ${shopShowcaseMode ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
     >
       <div
         ref={containerRef}

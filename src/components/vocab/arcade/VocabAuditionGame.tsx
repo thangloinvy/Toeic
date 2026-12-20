@@ -12,8 +12,8 @@ import {
   Check,
   Clock,
   Coins,
-  Eye,
   Flame,
+  Focus,
   Gamepad2,
   Layers,
   Lock,
@@ -23,15 +23,18 @@ import {
   Music2,
   Pause,
   Play,
+  RotateCcw,
+  RotateCw,
   Settings,
   ShoppingBag,
   SlidersHorizontal,
-  Sparkles,
   Swords,
   Volume2,
   VolumeX,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
 import type {
@@ -98,9 +101,12 @@ import {
   AUDITION_SHOP_CATALOG,
   createEmptyVocabStarWalletState,
   getAuditionShopItemById,
+  getShopCameraFocusForItem,
   mapShopAvatarIdToPresetId,
   resolveEquippedShopAccessories,
+  type AuditionShopCameraFocus,
   type AuditionShopItem,
+  type AuditionShopTab,
   type StudentAuditionShopState,
 } from '../../../utils/auditionShopCatalog';
 import {
@@ -305,7 +311,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     createEmptyVocabStarWalletState()
   );
   const [shopOpen, setShopOpen] = useState(false);
-  const [shopCategory, setShopCategory] = useState<'outfits' | 'accessories'>('outfits');
+  const [shopCategory, setShopCategory] = useState<AuditionShopTab>('accessories');
+  const [selectedShopEntryKey, setSelectedShopEntryKey] = useState<string | null>('head_neon_headphones');
+  const [shopOrbitYaw, setShopOrbitYaw] = useState(0);
+  const [shopZoomFactor, setShopZoomFactor] = useState(1);
+  const [shopCameraFocusOverride, setShopCameraFocusOverride] =
+    useState<AuditionShopCameraFocus | null>(null);
+  const [shopDancePreview, setShopDancePreview] = useState(false);
   const [shopPreviewItemId, setShopPreviewItemId] = useState<string | null>(null);
   const [shopBusyItemId, setShopBusyItemId] = useState<string | null>(null);
   const [shopFeedback, setShopFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
@@ -478,6 +490,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     tier: AuditionPresetTier;
     priceCoins: number;
     unlocked: boolean;
+    previewImageUrl: string;
+    shopTab: 'characters' | 'outfits';
     outfitTint?: AuditionAvatarOutfitTint | null;
     isTeacherAsset?: boolean;
   }
@@ -505,6 +519,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         tier: preset.tier,
         priceCoins: preset.priceCoins,
         unlocked,
+        previewImageUrl: preset.previewImageUrl,
+        shopTab: preset.shopTab,
         outfitTint: preset.outfitTint ?? null,
       };
     });
@@ -527,6 +543,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           tier: av.tier,
           priceCoins: av.price_coins,
           unlocked,
+          previewImageUrl: '/icons/audition-shop/shibu.webp',
+          shopTab: 'characters',
           outfitTint: null,
           isTeacherAsset: true,
         };
@@ -535,7 +553,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     return [...builtins, ...extras];
   }, [shopState.ownedItemIds, teacherAvatars]);
 
-  const activePlayerAvatar = useMemo(
+  const activePlayerAvatar = useMemo<StudentAvatarOption>(
     () =>
       avatarCatalog.find((a) => a.key === selectedAvatarKey && a.unlocked && a.modelUrl) ??
       avatarCatalog.find((a) => a.unlocked && a.modelUrl) ?? {
@@ -547,6 +565,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         tier: AUDITION_AVATAR_PRESETS[0].tier,
         priceCoins: AUDITION_AVATAR_PRESETS[0].priceCoins,
         unlocked: true,
+        previewImageUrl: AUDITION_AVATAR_PRESETS[0].previewImageUrl,
+        shopTab: AUDITION_AVATAR_PRESETS[0].shopTab,
         outfitTint: AUDITION_AVATAR_PRESETS[0].outfitTint ?? null,
       },
     [avatarCatalog, selectedAvatarKey]
@@ -555,6 +575,205 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const previewShopItem = useMemo(
     () => (phase === 'setup' ? getAuditionShopItemById(shopPreviewItemId) : null),
     [phase, shopPreviewItemId]
+  );
+
+  interface ShopDisplayEntry {
+    key: string;
+    tab: AuditionShopTab;
+    name: string;
+    subtitle: string;
+    previewImageUrl: string;
+    themeColor: string;
+    priceCoins: number;
+    rarity: 'basic' | 'rare' | 'epic' | 'legendary';
+    cameraFocus: AuditionShopCameraFocus;
+    slotLabel: string;
+    unlocked: boolean;
+    owned: boolean;
+    equipped: boolean;
+    shopItem: AuditionShopItem | null;
+    avatarOption: StudentAvatarOption | null;
+  }
+
+  const allShopEntries = useMemo<ShopDisplayEntry[]>(() => {
+    const shibuDefault = avatarCatalog.find((a) => a.key === 'shibu') ?? null;
+    const shibuCasual = avatarCatalog.find((a) => a.key === 'shibu_casual') ?? null;
+
+    const characterEntries: ShopDisplayEntry[] = avatarCatalog
+      .filter((a) => a.shopTab === 'characters')
+      .map((preset) => {
+        const shopItem = getAuditionShopItemById(`avatar_${preset.key}`);
+        const equipped = activePlayerAvatar.key === preset.key && preset.unlocked;
+        return {
+          key: shopItem?.id ?? preset.key,
+          tab: 'characters',
+          name: preset.name,
+          subtitle: preset.subtitle,
+          previewImageUrl: preset.previewImageUrl,
+          themeColor: preset.themeColor,
+          priceCoins: preset.priceCoins,
+          rarity: shopItem?.rarity ?? (preset.tier === 'basic' ? 'basic' : 'legendary'),
+          cameraFocus: 'full',
+          slotLabel: 'Nhân vật',
+          unlocked: preset.unlocked,
+          owned: preset.unlocked,
+          equipped,
+          shopItem,
+          avatarOption: preset,
+        };
+      });
+
+    const outfitEntries: ShopDisplayEntry[] = [
+      ...(shibuDefault
+        ? [
+            {
+              key: 'outfit_shibu_white',
+              tab: 'outfits' as const,
+              name: 'Bộ Áo Trắng Học Đường',
+              subtitle: 'Trang phục mặc định · Miễn phí',
+              previewImageUrl: shibuDefault.previewImageUrl,
+              themeColor: shibuDefault.themeColor,
+              priceCoins: 0,
+              rarity: 'basic' as const,
+              cameraFocus: 'full' as const,
+              slotLabel: 'Trang phục',
+              unlocked: true,
+              owned: true,
+              equipped: activePlayerAvatar.key === 'shibu',
+              shopItem: null,
+              avatarOption: shibuDefault,
+            },
+          ]
+        : []),
+      ...(shibuCasual
+        ? [
+            {
+              key: 'outfit_shibu_casual',
+              tab: 'outfits' as const,
+              name: 'Bộ Xám Xanh Thường Ngày',
+              subtitle: 'Tông xanh trầm thanh lịch · Miễn phí',
+              previewImageUrl: shibuCasual.previewImageUrl,
+              themeColor: shibuCasual.themeColor,
+              priceCoins: 0,
+              rarity: 'basic' as const,
+              cameraFocus: 'full' as const,
+              slotLabel: 'Trang phục',
+              unlocked: true,
+              owned: true,
+              equipped: activePlayerAvatar.key === 'shibu_casual',
+              shopItem: null,
+              avatarOption: shibuCasual,
+            },
+          ]
+        : []),
+    ];
+
+    const accessoryAndEffectEntries: ShopDisplayEntry[] = AUDITION_SHOP_CATALOG.filter(
+      (i) => i.category === 'accessory'
+    ).map((item) => {
+      const owned = shopState.ownedItemIds.includes(item.id);
+      const equipped = Boolean(
+        item.accessorySlot && shopState.equippedAccessories[item.accessorySlot] === item.id
+      );
+      const slotLabel =
+        item.accessorySlot === 'head'
+          ? 'Đầu'
+          : item.accessorySlot === 'back'
+            ? 'Lưng'
+            : item.accessorySlot === 'hand'
+              ? 'Tay'
+              : 'Hào quang';
+      return {
+        key: item.id,
+        tab: item.shopTab,
+        name: item.name,
+        subtitle: item.subtitle,
+        previewImageUrl: item.previewImageUrl,
+        themeColor: item.themeColor,
+        priceCoins: item.priceCoins,
+        rarity: item.rarity,
+        cameraFocus: item.cameraFocus,
+        slotLabel,
+        unlocked: owned,
+        owned,
+        equipped,
+        shopItem: item,
+        avatarOption: null,
+      };
+    });
+
+    return [...characterEntries, ...outfitEntries, ...accessoryAndEffectEntries];
+  }, [activePlayerAvatar.key, avatarCatalog, shopState.equippedAccessories, shopState.ownedItemIds]);
+
+  const currentTabEntries = useMemo(
+    () => allShopEntries.filter((e) => e.tab === shopCategory),
+    [allShopEntries, shopCategory]
+  );
+
+  const selectedShopEntry = useMemo(
+    () =>
+      allShopEntries.find((e) => e.key === selectedShopEntryKey) ??
+      currentTabEntries[0] ??
+      allShopEntries[0] ??
+      null,
+    [allShopEntries, currentTabEntries, selectedShopEntryKey]
+  );
+
+  const activeShopCameraFocus: AuditionShopCameraFocus =
+    shopCameraFocusOverride ??
+    selectedShopEntry?.cameraFocus ??
+    getShopCameraFocusForItem(previewShopItem);
+
+  const handleSelectShopEntry = useCallback((entry: ShopDisplayEntry) => {
+    setSelectedShopEntryKey(entry.key);
+    setShopCameraFocusOverride(null);
+    setShopOrbitYaw(0);
+    setShopZoomFactor(1);
+    setShopFeedback(null);
+    setShopLockHint(null);
+    if (entry.shopItem && !entry.owned) {
+      setShopPreviewItemId(entry.shopItem.id);
+    } else if (entry.avatarOption && !entry.unlocked) {
+      setShopPreviewItemId(null);
+      setShopLockHint(
+        `"${entry.name}" là nhân vật lớp học (${entry.priceCoins.toLocaleString('vi-VN')} ★) — liên hệ Giáo viên để mở khóa!`
+      );
+    } else {
+      setShopPreviewItemId(null);
+    }
+  }, []);
+
+  const handleSwitchShopTab = useCallback(
+    (nextTab: AuditionShopTab) => {
+      setShopCategory(nextTab);
+      setShopCameraFocusOverride(null);
+      setShopOrbitYaw(0);
+      setShopZoomFactor(1);
+      setShopFeedback(null);
+      setShopLockHint(null);
+      const firstInTab = allShopEntries.find((e) => e.tab === nextTab) ?? null;
+      setSelectedShopEntryKey(firstInTab?.key ?? null);
+      if (firstInTab?.shopItem && !firstInTab.owned) {
+        setShopPreviewItemId(firstInTab.shopItem.id);
+      } else {
+        setShopPreviewItemId(null);
+      }
+    },
+    [allShopEntries]
+  );
+
+  const handleShopOrbitDelta = useCallback(
+    (delta: { yawDelta?: number; zoomDelta?: number }) => {
+      if (delta.yawDelta) {
+        setShopOrbitYaw((y) => y + (delta.yawDelta as number));
+      }
+      if (delta.zoomDelta) {
+        setShopZoomFactor((z) =>
+          Math.max(0.65, Math.min(1.45, z + (delta.zoomDelta as number)))
+        );
+      }
+    },
+    []
   );
 
   const activePlayerAccessories = useMemo<AuditionShopItem[]>(
@@ -574,7 +793,21 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const activePlayerAvatarUrl =
     phase === 'setup' && shopOpen && previewShopItem?.category === 'avatar'
       ? previewShopItem.assetUrl
-      : activePlayerAvatar.modelUrl ?? AUDITION_AVATAR_PRESETS[0].modelUrl;
+      : phase === 'setup' &&
+          shopOpen &&
+          selectedShopEntry?.tab === 'outfits' &&
+          selectedShopEntry.avatarOption?.modelUrl
+        ? selectedShopEntry.avatarOption.modelUrl
+        : activePlayerAvatar.modelUrl ?? AUDITION_AVATAR_PRESETS[0].modelUrl;
+  const activePlayerOutfitTint =
+    phase === 'setup' && shopOpen && previewShopItem?.category === 'avatar'
+      ? null
+      : phase === 'setup' &&
+          shopOpen &&
+          selectedShopEntry?.tab === 'outfits' &&
+          selectedShopEntry.avatarOption
+        ? selectedShopEntry.avatarOption.outfitTint ?? null
+        : activePlayerAvatar.outfitTint ?? null;
   const activeRivalAvatarUrl = rivalAvatar?.modelUrl ?? null;
 
   const currentCard = activeCard;
@@ -1981,6 +2214,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               onPlayAgain={() => setPhase('setup')}
               onOpenShop={() => {
                 setShopOpen(true);
+                setShopOrbitYaw(0);
+                setShopZoomFactor(1);
+                setShopCameraFocusOverride(null);
+                setShopDancePreview(false);
                 setPhase('setup');
               }}
               onReviewMissedInFlashcard={(words) => {
@@ -2030,16 +2267,20 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       secondaryHex={track.secondaryHex}
       playerName={studentName}
       playerAvatarUrl={activePlayerAvatarUrl}
-      playerOutfitTint={
-        phase === 'setup' && shopOpen && previewShopItem?.category === 'avatar'
-          ? null
-          : activePlayerAvatar.outfitTint ?? null
-      }
+      playerOutfitTint={activePlayerOutfitTint}
       playerAccessories={activePlayerAccessories}
-      rivalName={rivalProfile?.name ?? null}
-      rivalAvatarUrl={activeRivalAvatarUrl}
+      rivalName={phase === 'setup' && shopOpen ? null : (rivalProfile?.name ?? null)}
+      rivalAvatarUrl={phase === 'setup' && shopOpen ? null : activeRivalAvatarUrl}
       rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
-      playerDanceState={isLobbyStage ? lobbyPreviewState : playerDanceState}
+      playerDanceState={
+        isLobbyStage
+          ? shopOpen
+            ? shopDancePreview
+              ? 'groove'
+              : 'idle'
+            : lobbyPreviewState
+          : playerDanceState
+      }
       rivalDanceState={
         isLobbyStage
           ? lobbyPreviewState === 'miss'
@@ -2047,8 +2288,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             : lobbyPreviewState
           : rivalDanceState
       }
-      isFever={isLobbyStage ? lobbyPreviewState === 'fever' : isFever}
-      combo={isLobbyStage ? (lobbyPreviewState === 'miss' ? 0 : 4) : combo}
+      isFever={isLobbyStage ? !shopOpen && lobbyPreviewState === 'fever' : isFever}
+      combo={isLobbyStage ? (shopOpen || lobbyPreviewState === 'miss' ? 0 : 4) : combo}
       bpm={stageBpm}
       paceMode={paceMode}
       songProgress={isLobbyStage ? 0 : songClock.progress}
@@ -2066,6 +2307,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       lastGrade={isLobbyStage ? null : (lastCallout?.grade ?? null)}
       isFullscreen={phase === 'playing'}
       customDanceClips={teacherDanceClipMap}
+      shopShowcaseMode={phase === 'setup' && shopOpen}
+      shopCameraFocus={activeShopCameraFocus}
+      shopOrbitYaw={shopOrbitYaw}
+      shopZoomFactor={shopZoomFactor}
+      onShopOrbitDelta={handleShopOrbitDelta}
       active={phase !== 'summary'}
     />
   );
@@ -2955,31 +3201,41 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         })()
       ) : null}
 
-      {/* SETUP LOBBY: 60/40 ABOVE-THE-FOLD SPLIT (LIVE 3D LEFT · SONGS/DIFFICULTY/PLAY RIGHT) */}
+      {/* SETUP LOBBY: 60/40 ABOVE-THE-FOLD SPLIT (LIVE 3D LEFT · SONGS/SHOP RIGHT) */}
       {phase === 'setup' ? (
       <div
         className={`relative rounded-3xl overflow-hidden border border-indigo-500/30 bg-gradient-to-b from-[#070b1d] to-[#0f172a] text-white shadow-xl grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${
-          isFullscreen
-            ? 'max-w-6xl mx-auto w-full h-[min(calc(100dvh-40px),680px)]'
-            : 'lg:h-[min(calc(100dvh-165px),540px)] lg:min-h-[470px]'
+          shopOpen
+            ? 'md:grid-cols-[minmax(0,56fr)_minmax(0,44fr)] md:h-[min(calc(100dvh-150px),580px)] lg:h-[min(calc(100dvh-150px),580px)] lg:min-h-[480px]'
+            : isFullscreen
+              ? 'max-w-6xl mx-auto w-full h-[min(calc(100dvh-40px),680px)]'
+              : 'lg:h-[min(calc(100dvh-165px),540px)] lg:min-h-[470px]'
         }`}
       >
-        {/* LEFT 60%: LIVE 3D STAGE SHOWCASE */}
-        <div className="relative h-[300px] sm:h-[360px] lg:h-full min-h-0 bg-[#070b1d]">
+        {/* LEFT 60%: PINNED LIVE 3D STAGE / DRESSING ROOM TURNTABLE */}
+        <div
+          className={`bg-[#070b1d] min-h-0 ${
+            shopOpen
+              ? 'sticky top-0 z-20 h-[270px] sm:h-[310px] md:static md:h-full'
+              : 'relative h-[300px] sm:h-[360px] lg:h-full'
+          }`}
+        >
           <div ref={setLobbySlot} className="w-full h-full" data-audition-stage-slot="lobby" />
 
-          {/* Top-Left Minimal Brand & Star Balance */}
+          {/* Top-Left Minimal Brand & Star Balance (keeps top-center clear for head close-ups) */}
           <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
             <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
               <div className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3 py-1.5">
                 <Music2 className="w-4 h-4 text-pink-400 shrink-0" />
-                <span className="text-xs sm:text-sm font-black tracking-tight">Vocab Audition 3D</span>
+                <span className="text-xs sm:text-sm font-black tracking-tight">
+                  {shopOpen ? 'Phòng thử đồ' : 'Vocab Audition 3D'}
+                </span>
               </div>
               <div className="rounded-xl bg-amber-400/20 backdrop-blur-md border border-amber-300/45 px-2.5 py-1.5 text-xs font-black text-amber-200 inline-flex items-center gap-1 tabular-nums">
                 <Coins className="w-3.5 h-3.5 text-amber-300" />
                 <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
               </div>
-              {bestScore != null ? (
+              {!shopOpen && bestScore != null ? (
                 <div className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-slate-950/70 backdrop-blur-md border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
                   <Award className="w-3.5 h-3.5 text-amber-300" />
                   <span>{bestScore.toLocaleString('vi-VN')} đ</span>
@@ -2993,10 +3249,24 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 type="button"
                 data-audition-shop-toggle="true"
                 onClick={() => {
-                  setShopOpen((open) => !open);
+                  const nextOpen = !shopOpen;
+                  setShopOpen(nextOpen);
                   setShopFeedback(null);
                   setShopLockHint(null);
-                  setShopPreviewItemId(null);
+                  setShopOrbitYaw(0);
+                  setShopZoomFactor(1);
+                  setShopCameraFocusOverride(null);
+                  setShopDancePreview(false);
+                  if (nextOpen) {
+                    const firstInTab =
+                      allShopEntries.find((e) => e.tab === shopCategory) ?? allShopEntries[0] ?? null;
+                    setSelectedShopEntryKey(firstInTab?.key ?? null);
+                    setShopPreviewItemId(
+                      firstInTab?.shopItem && !firstInTab.owned ? firstInTab.shopItem.id : null
+                    );
+                  } else {
+                    setShopPreviewItemId(null);
+                  }
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-colors backdrop-blur-md ${
                   shopOpen
@@ -3008,16 +3278,18 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 <span>{shopOpen ? 'Đóng Tủ đồ' : 'Tủ đồ & Shop'}</span>
               </button>
 
-              <button
-                type="button"
-                data-audition-lobby-settings-toggle="true"
-                onClick={() => setLobbySettingsOpen(true)}
-                aria-label="Cài đặt âm thanh & đồ họa"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-xs font-bold text-slate-100 transition-colors"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Cài đặt</span>
-              </button>
+              {!shopOpen ? (
+                <button
+                  type="button"
+                  data-audition-lobby-settings-toggle="true"
+                  onClick={() => setLobbySettingsOpen(true)}
+                  aria-label="Cài đặt âm thanh & đồ họa"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-xs font-bold text-slate-100 transition-colors"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Cài đặt</span>
+                </button>
+              ) : null}
 
               <button
                 type="button"
@@ -3050,41 +3322,122 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             </div>
           </div>
 
-          {/* Bottom-Center Slim Pose Preview Pills */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/15 px-2 py-1 max-w-[calc(100%-1.5rem)]">
-            {(
-              [
-                { id: 'groove', label: 'Groove' },
-                { id: 'great', label: 'Great' },
-                { id: 'perfect', label: 'Perfect' },
-                { id: 'fever', label: 'Fever' },
-                { id: 'miss', label: 'Miss' },
-              ] as const
-            ).map((btn) => (
+          {/* Bottom Bar: Turntable Rotate/Zoom Controls in Shop, Pose Pills in Lobby */}
+          {shopOpen ? (
+            <div
+              data-audition-shop-controls="true"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-white/15 px-2 py-1.5 max-w-[calc(100%-1.5rem)]"
+            >
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-300/35 text-[10px] font-bold text-cyan-100">
+                {activeShopCameraFocus === 'head'
+                  ? 'Cận cảnh: Đầu'
+                  : activeShopCameraFocus === 'aura'
+                    ? 'Cận cảnh: Hào quang'
+                    : activeShopCameraFocus === 'back'
+                      ? 'Cận cảnh: Lưng'
+                      : activeShopCameraFocus === 'hand'
+                        ? 'Cận cảnh: Tay'
+                        : 'Toàn thân'}
+              </span>
               <button
-                key={btn.id}
                 type="button"
-                onClick={() => setLobbyPreviewState(btn.id)}
-                className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold transition-colors ${
-                  lobbyPreviewState === btn.id
-                    ? 'bg-pink-500 text-white shadow-[0_0_12px_rgba(236,72,153,0.5)]'
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                onClick={() => handleShopOrbitDelta({ yawDelta: -Math.PI / 4 })}
+                aria-label="Xoay trái"
+                title="Xoay trái"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleShopOrbitDelta({ yawDelta: Math.PI / 4 })}
+                aria-label="Xoay phải"
+                title="Xoay phải"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleShopOrbitDelta({ zoomDelta: 0.14 })}
+                aria-label="Thu nhỏ"
+                title="Thu nhỏ"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleShopOrbitDelta({ zoomDelta: -0.14 })}
+                aria-label="Phóng to"
+                title="Phóng to"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const isFull = activeShopCameraFocus === 'full';
+                  setShopCameraFocusOverride(
+                    isFull ? (selectedShopEntry?.cameraFocus ?? 'head') : 'full'
+                  );
+                  setShopOrbitYaw(0);
+                  setShopZoomFactor(1);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-slate-100 transition-colors"
+              >
+                <Focus className="w-3.5 h-3.5 text-cyan-300" />
+                <span>{activeShopCameraFocus === 'full' ? 'Cận cảnh' : 'Toàn thân'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShopDancePreview((v) => !v)}
+                className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
+                  shopDancePreview
+                    ? 'bg-pink-500 text-white'
+                    : 'bg-white/10 hover:bg-white/20 text-slate-200'
                 }`}
               >
-                {btn.label}
+                {shopDancePreview ? 'Đứng yên' : 'Nhảy thử'}
               </button>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/15 px-2 py-1 max-w-[calc(100%-1.5rem)]">
+              {(
+                [
+                  { id: 'groove', label: 'Groove' },
+                  { id: 'great', label: 'Great' },
+                  { id: 'perfect', label: 'Perfect' },
+                  { id: 'fever', label: 'Fever' },
+                  { id: 'miss', label: 'Miss' },
+                ] as const
+              ).map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => setLobbyPreviewState(btn.id)}
+                  className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold transition-colors ${
+                    lobbyPreviewState === btn.id
+                      ? 'bg-pink-500 text-white shadow-[0_0_12px_rgba(236,72,153,0.5)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* RIGHT 40%: COMPACT PLAY SETUP OR DEDICATED OUTFITS & ACCESSORIES WARDROBE/SHOP */}
+        {/* RIGHT 40%: COMPACT PLAY SETUP OR 4-TAB 3D DRESSING ROOM SHOP */}
         <div className="flex flex-col min-h-0 bg-slate-950/90 border-t lg:border-t-0 lg:border-l border-white/10">
           {shopOpen ? (
             <div
               data-audition-shop-panel="true"
               className="flex flex-col flex-1 min-h-0"
             >
-              <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-white/10">
+              <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 pt-3 pb-2 border-b border-white/10">
                 <h3 className="text-sm font-black text-white flex items-center gap-1.5">
                   <ShoppingBag className="w-4 h-4 text-amber-300" />
                   <span>Tủ đồ &amp; Cửa hàng</span>
@@ -3094,6 +3447,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   onClick={() => {
                     setShopOpen(false);
                     setShopPreviewItemId(null);
+                    setShopOrbitYaw(0);
+                    setShopZoomFactor(1);
+                    setShopCameraFocusOverride(null);
+                    setShopDancePreview(false);
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white"
                 >
@@ -3101,44 +3458,45 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
-                <VocabStarsDailyBar state={shopState} theme="dark" compact showRecallHint />
-
-                {previewShopItem ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-cyan-500/15 border border-cyan-300/45 px-3 py-2 text-[11px]">
-                    <span className="font-bold text-cyan-100 truncate">
-                      Đang thử: <b className="text-white">{previewShopItem.name}</b>
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {!shopState.ownedItemIds.includes(previewShopItem.id) ? (
-                        <button
-                          type="button"
-                          disabled={
-                            shopBusyItemId === previewShopItem.id ||
-                            shopState.coinsBalance < previewShopItem.priceCoins
-                          }
-                          onClick={() => void handleBuyShopItem(previewShopItem)}
-                          className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black disabled:opacity-50"
-                        >
-                          {shopBusyItemId === previewShopItem.id
-                            ? 'Đang mua...'
-                            : `Mua · ${previewShopItem.priceCoins.toLocaleString('vi-VN')} ★`}
-                        </button>
-                      ) : null}
+              {/* 4 Category Tabs: Nhân vật / Trang phục / Phụ kiện / Hiệu ứng */}
+              <div className="shrink-0 px-3 pt-2.5 space-y-2">
+                <VocabStarsDailyBar state={shopState} theme="dark" compact />
+                <div
+                  data-audition-shop-tabs="true"
+                  className="grid grid-cols-4 gap-1 rounded-xl bg-white/5 border border-white/10 p-1"
+                >
+                  {(
+                    [
+                      { id: 'characters', label: 'Nhân vật' },
+                      { id: 'outfits', label: 'Trang phục' },
+                      { id: 'accessories', label: 'Phụ kiện' },
+                      { id: 'effects', label: 'Hiệu ứng' },
+                    ] as const
+                  ).map((tab) => {
+                    const activeTab = shopCategory === tab.id;
+                    return (
                       <button
+                        key={tab.id}
                         type="button"
-                        onClick={() => setShopPreviewItemId(null)}
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold"
+                        onClick={() => handleSwitchShopTab(tab.id)}
+                        className={`py-1.5 px-1 rounded-lg text-[10.5px] font-extrabold transition-colors whitespace-nowrap ${
+                          activeTab
+                            ? 'bg-white text-slate-950 shadow-sm'
+                            : 'text-slate-300 hover:text-white hover:bg-white/5'
+                        }`}
                       >
-                        Bỏ thử
+                        {tab.label}
                       </button>
-                    </div>
-                  </div>
-                ) : null}
+                    );
+                  })}
+                </div>
+              </div>
 
+              {/* Scrollable Visual 2-Column Preview Card Grid */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2.5 space-y-2">
                 {shopFeedback ? (
                   <div
-                    className={`rounded-xl px-3 py-2 text-[11px] font-bold border ${
+                    className={`rounded-xl px-3 py-1.5 text-[11px] font-bold border ${
                       shopFeedback.tone === 'ok'
                         ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
                         : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
@@ -3149,262 +3507,210 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 ) : null}
 
                 {shopLockHint ? (
-                  <div className="rounded-xl px-3 py-2 text-[11px] font-bold border bg-amber-500/15 border-amber-400/40 text-amber-200">
+                  <div className="rounded-xl px-3 py-1.5 text-[11px] font-bold border bg-amber-500/15 border-amber-400/40 text-amber-200">
                     {shopLockHint}
                   </div>
                 ) : null}
 
-                {/* 2 Clean Tabs: Trang phục / Phụ kiện */}
-                <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/5 border border-white/10 p-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShopCategory('outfits');
-                      setShopPreviewItemId(null);
-                    }}
-                    className={`py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
-                      shopCategory === 'outfits'
-                        ? 'bg-white text-slate-950'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Trang phục ({avatarCatalog.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShopCategory('accessories');
-                      setShopPreviewItemId(null);
-                    }}
-                    className={`py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
-                      shopCategory === 'accessories'
-                        ? 'bg-white text-slate-950'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Phụ kiện ({AUDITION_SHOP_CATALOG.filter((i) => i.category === 'accessory').length})
-                  </button>
+                <div className="grid grid-cols-2 gap-2">
+                  {currentTabEntries.map((entry) => {
+                    const isSelected = selectedShopEntry?.key === entry.key;
+                    const canAfford = shopState.coinsBalance >= entry.priceCoins;
+                    const rarityBorder =
+                      entry.rarity === 'legendary'
+                        ? 'from-fuchsia-500/25 via-transparent to-cyan-500/20'
+                        : entry.rarity === 'epic'
+                          ? 'from-amber-400/25 via-transparent to-pink-500/15'
+                          : 'from-cyan-400/20 via-transparent to-indigo-500/15';
+                    return (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        onClick={() => handleSelectShopEntry(entry)}
+                        data-shop-card-selected={isSelected ? 'true' : 'false'}
+                        className={`group text-left rounded-2xl border overflow-hidden transition-all flex flex-col ${
+                          isSelected
+                            ? 'border-cyan-300 ring-2 ring-cyan-300/80 bg-cyan-500/15 shadow-[0_0_18px_rgba(34,211,238,0.22)]'
+                            : entry.equipped
+                              ? 'border-emerald-400/60 bg-emerald-500/10 hover:border-emerald-300'
+                              : 'border-white/10 bg-white/[0.04] hover:border-white/30'
+                        }`}
+                      >
+                        <div className={`relative h-24 sm:h-28 w-full overflow-hidden bg-gradient-to-b ${rarityBorder}`}>
+                          <img
+                            src={entry.previewImageUrl}
+                            alt={entry.name}
+                            loading="lazy"
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <span
+                            className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wide ${
+                              entry.equipped
+                                ? 'bg-emerald-400 text-slate-950'
+                                : entry.owned
+                                  ? entry.priceCoins === 0
+                                    ? 'bg-sky-400/90 text-slate-950'
+                                    : 'bg-cyan-400/90 text-slate-950'
+                                  : entry.rarity === 'legendary'
+                                    ? 'bg-fuchsia-500/90 text-white'
+                                    : 'bg-slate-950/75 text-amber-200 border border-amber-300/35'
+                            }`}
+                          >
+                            {entry.equipped
+                              ? 'Đang dùng'
+                              : entry.owned
+                                ? entry.priceCoins === 0
+                                  ? 'Miễn phí'
+                                  : 'Đã có'
+                                : entry.rarity === 'legendary'
+                                  ? 'VIP'
+                                  : entry.slotLabel}
+                          </span>
+                        </div>
+                        <div className="p-2 space-y-0.5">
+                          <div className="text-[11px] font-extrabold text-white truncate">
+                            {entry.name}
+                          </div>
+                          <div className="text-[10px] font-bold truncate tabular-nums">
+                            {entry.equipped ? (
+                              <span className="text-emerald-300 inline-flex items-center gap-0.5">
+                                <Check className="w-3 h-3" /> Đang trang bị
+                              </span>
+                            ) : entry.owned ? (
+                              <span className="text-slate-300">
+                                {entry.priceCoins === 0 ? 'Sẵn sàng dùng' : 'Đã sở hữu'}
+                              </span>
+                            ) : (
+                              <span className={canAfford ? 'text-amber-300' : 'text-rose-300'}>
+                                {entry.priceCoins.toLocaleString('vi-VN')} ★
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-
-                {shopCategory === 'outfits' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-                    {avatarCatalog.map((preset) => {
-                      const active = activePlayerAvatar.key === preset.key;
-                      const shopAvatar = getAuditionShopItemById(`avatar_${preset.key}`);
-                      const isPreviewing = shopAvatar ? shopPreviewItemId === shopAvatar.id : false;
-                      const canAfford = shopState.coinsBalance >= preset.priceCoins;
-                      return (
-                        <div
-                          key={preset.key}
-                          className={`rounded-xl border p-2.5 flex items-center justify-between gap-2.5 transition-all ${
-                            active && preset.unlocked
-                              ? 'bg-emerald-500/15 border-emerald-300/60'
-                              : isPreviewing
-                                ? 'bg-cyan-500/15 border-cyan-300/70'
-                                : 'bg-white/5 border-white/10 hover:border-white/25'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
-                              <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: preset.themeColor }}
-                              />
-                              <span className="truncate">{preset.name}</span>
-                            </div>
-                            <div className="text-[10.5px] text-slate-300 truncate mt-0.5">
-                              {preset.unlocked
-                                ? preset.tier === 'basic'
-                                  ? 'Miễn phí · Mặc định'
-                                  : 'Đã sở hữu'
-                                : `${preset.priceCoins.toLocaleString('vi-VN')} ★ · Trang phục VIP`}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {!preset.unlocked && shopAvatar ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setShopPreviewItemId(isPreviewing ? null : shopAvatar.id)
-                                  }
-                                  className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
-                                    isPreviewing
-                                      ? 'bg-cyan-400 text-slate-950'
-                                      : 'bg-white/10 hover:bg-white/20 text-slate-200'
-                                  }`}
-                                >
-                                  {isPreviewing ? 'Đang thử' : 'Thử'}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={!canAfford || shopBusyItemId === shopAvatar.id}
-                                  onClick={() => void handleBuyShopItem(shopAvatar)}
-                                  className="px-2.5 py-1 rounded-lg text-[10.5px] font-black bg-amber-400 hover:bg-amber-300 text-slate-950 disabled:opacity-45"
-                                >
-                                  {shopBusyItemId === shopAvatar.id
-                                    ? '...'
-                                    : canAfford
-                                      ? 'Mua'
-                                      : `${preset.priceCoins.toLocaleString('vi-VN')} ★`}
-                                </button>
-                              </>
-                            ) : !preset.unlocked ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setShopLockHint(
-                                    `"${preset.name}" là trang phục lớp học (${preset.priceCoins.toLocaleString('vi-VN')} ★) — liên hệ Giáo viên để mở khóa!`
-                                  )
-                                }
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/20 border border-amber-300/35 text-[10.5px] font-bold text-amber-200"
-                              >
-                                <Lock className="w-3 h-3" />
-                                <span>{preset.priceCoins > 0 ? `${preset.priceCoins.toLocaleString('vi-VN')} ★` : 'Khóa'}</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setShopLockHint(null);
-                                  setShopPreviewItemId(null);
-                                  setSelectedAvatarKey(preset.key);
-                                  if (shopAvatar) {
-                                    void handleToggleEquipShopItem(shopAvatar);
-                                  }
-                                }}
-                                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black transition-colors ${
-                                  active
-                                    ? 'bg-emerald-400 text-slate-950'
-                                    : 'bg-white/15 hover:bg-white/25 text-white'
-                                }`}
-                              >
-                                {active ? 'Đang mặc ✓' : 'Chọn'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-                    {AUDITION_SHOP_CATALOG.filter((i) => i.category === 'accessory').map((item) => {
-                      const owned = shopState.ownedItemIds.includes(item.id);
-                      const equipped = Boolean(
-                        item.accessorySlot &&
-                          shopState.equippedAccessories[item.accessorySlot] === item.id
-                      );
-                      const isPreviewing = shopPreviewItemId === item.id;
-                      const canAfford = shopState.coinsBalance >= item.priceCoins;
-                      const slotLabel =
-                        item.accessorySlot === 'head'
-                          ? 'Đầu'
-                          : item.accessorySlot === 'back'
-                            ? 'Lưng'
-                            : item.accessorySlot === 'hand'
-                              ? 'Tay'
-                              : 'Hào quang';
-                      return (
-                        <div
-                          key={item.id}
-                          className={`rounded-xl border p-2.5 flex items-center justify-between gap-2.5 transition-all ${
-                            equipped
-                              ? 'bg-emerald-500/15 border-emerald-300/60'
-                              : isPreviewing
-                                ? 'bg-cyan-500/15 border-cyan-300/70'
-                                : 'bg-white/5 border-white/10 hover:border-white/25'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span
-                              className="w-7 h-7 rounded-lg flex items-center justify-center border border-white/20 shrink-0"
-                              style={{ backgroundColor: `${item.themeColor}28`, color: item.themeColor }}
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-extrabold text-white truncate">
-                                  {item.name}
-                                </span>
-                                <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-slate-300 shrink-0">
-                                  {slotLabel}
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-slate-300 truncate">
-                                {owned ? (
-                                  <span className="text-emerald-300 inline-flex items-center gap-0.5 font-bold">
-                                    <Check className="w-3 h-3" /> Đã sở hữu
-                                  </span>
-                                ) : (
-                                  <span className={canAfford ? 'text-amber-300 font-bold' : 'text-rose-300 font-bold'}>
-                                    {item.priceCoins.toLocaleString('vi-VN')} ★
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setShopPreviewItemId(isPreviewing ? null : item.id)}
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
-                                isPreviewing
-                                  ? 'bg-cyan-400 text-slate-950'
-                                  : 'bg-white/10 hover:bg-white/20 text-slate-200'
-                              }`}
-                            >
-                              <Eye className="w-3 h-3" />
-                              <span>{isPreviewing ? 'Bỏ' : 'Thử'}</span>
-                            </button>
-                            {owned ? (
-                              <button
-                                type="button"
-                                disabled={shopBusyItemId === item.id}
-                                onClick={() => void handleToggleEquipShopItem(item)}
-                                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black transition-colors disabled:opacity-50 ${
-                                  equipped
-                                    ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
-                                    : 'bg-white/15 hover:bg-white/25 text-white'
-                                }`}
-                              >
-                                {equipped ? 'Đeo ✓' : 'Đeo'}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={!canAfford || shopBusyItemId === item.id}
-                                onClick={() => void handleBuyShopItem(item)}
-                                className="px-2.5 py-1 rounded-lg text-[10.5px] font-black bg-amber-400 hover:bg-amber-300 text-slate-950 disabled:opacity-45"
-                              >
-                                {shopBusyItemId === item.id ? '...' : 'Mua'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
 
-              <div className="shrink-0 border-t border-white/10 p-3 bg-slate-950/95">
-                <button
-                  type="button"
-                  disabled={musicLoadFraction !== null}
-                  onClick={() => void handleStartGame()}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black shadow-[0_0_24px_rgba(236,72,153,0.45)] transition-all disabled:opacity-70"
-                >
-                  <Gamepad2 className="w-4 h-4" />
-                  <span>
-                    {musicLoadFraction !== null
-                      ? `Đang tải nhạc ${Math.round(musicLoadFraction * 100)}%...`
-                      : 'CHƠI NGAY'}
-                  </span>
-                </button>
+              {/* Pinned Selected-Item Footer: THE ONLY Highlighted Buy / Equip CTA */}
+              <div
+                data-audition-selected-footer="true"
+                className="shrink-0 border-t border-white/15 bg-slate-950/95 p-3 space-y-2"
+              >
+                {selectedShopEntry ? (
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={selectedShopEntry.previewImageUrl}
+                      alt={selectedShopEntry.name}
+                      className="w-11 h-11 rounded-xl object-cover border border-white/20 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-black text-white truncate">
+                        {selectedShopEntry.name}
+                      </div>
+                      <div className="text-[10px] text-slate-300 truncate">
+                        {selectedShopEntry.subtitle}
+                      </div>
+                    </div>
+                    {previewShopItem && selectedShopEntry.shopItem?.id === previewShopItem.id && !selectedShopEntry.owned ? (
+                      <button
+                        type="button"
+                        onClick={() => setShopPreviewItemId(null)}
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-200 shrink-0"
+                      >
+                        Bỏ thử
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="flex items-center gap-2">
+                  {selectedShopEntry ? (
+                    !selectedShopEntry.owned && selectedShopEntry.shopItem ? (
+                      (() => {
+                        const targetItem = selectedShopEntry.shopItem;
+                        const canAfford = shopState.coinsBalance >= targetItem.priceCoins;
+                        const shortfall = Math.max(0, targetItem.priceCoins - shopState.coinsBalance);
+                        const busy = shopBusyItemId === targetItem.id;
+                        return (
+                          <button
+                            type="button"
+                            data-audition-selected-buy="true"
+                            disabled={!canAfford || busy}
+                            onClick={() => void handleBuyShopItem(targetItem)}
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-black transition-all disabled:opacity-55 ${
+                              canAfford
+                                ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-400 hover:brightness-110 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.45)]'
+                                : 'bg-white/10 border border-white/15 text-slate-200'
+                            }`}
+                          >
+                            <Coins className="w-3.5 h-3.5" />
+                            <span className="truncate">
+                              {busy
+                                ? 'Đang mua...'
+                                : canAfford
+                                  ? `Mua & Đeo · ${targetItem.priceCoins.toLocaleString('vi-VN')} ★`
+                                  : `Cần thêm ${shortfall.toLocaleString('vi-VN')} ★ (${targetItem.priceCoins.toLocaleString('vi-VN')} ★)`}
+                            </span>
+                          </button>
+                        );
+                      })()
+                    ) : !selectedShopEntry.unlocked ? (
+                      <button
+                        type="button"
+                        data-audition-selected-buy="true"
+                        disabled
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-400/15 border border-amber-300/35 text-xs font-bold text-amber-200 opacity-85"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Khóa · Liên hệ Giáo viên</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        data-audition-selected-buy="true"
+                        disabled={Boolean(selectedShopEntry.shopItem && shopBusyItemId === selectedShopEntry.shopItem.id)}
+                        onClick={() => {
+                          setShopLockHint(null);
+                          setShopPreviewItemId(null);
+                          if (selectedShopEntry.avatarOption) {
+                            setSelectedAvatarKey(selectedShopEntry.avatarOption.key);
+                            if (selectedShopEntry.shopItem) {
+                              void handleToggleEquipShopItem(selectedShopEntry.shopItem);
+                            }
+                          } else if (selectedShopEntry.shopItem) {
+                            void handleToggleEquipShopItem(selectedShopEntry.shopItem);
+                          }
+                        }}
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-black transition-all ${
+                          selectedShopEntry.equipped && selectedShopEntry.shopItem?.category !== 'accessory'
+                            ? 'bg-emerald-400/20 border border-emerald-300/50 text-emerald-200'
+                            : selectedShopEntry.equipped
+                              ? 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                              : 'bg-gradient-to-r from-emerald-300 to-cyan-300 hover:brightness-110 text-slate-950'
+                        }`}
+                      >
+                        {selectedShopEntry.equipped && selectedShopEntry.shopItem?.category !== 'accessory'
+                          ? 'Đang mặc ✓'
+                          : selectedShopEntry.equipped
+                            ? 'Tháo ra'
+                            : 'Đeo ngay'}
+                      </button>
+                    )
+                  ) : null}
+
+                  <button
+                    type="button"
+                    data-audition-play-now="true"
+                    disabled={musicLoadFraction !== null}
+                    onClick={() => void handleStartGame()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-violet-500 hover:brightness-110 text-white text-xs font-black transition-all shrink-0 disabled:opacity-70"
+                  >
+                    <Gamepad2 className="w-3.5 h-3.5" />
+                    <span>{musicLoadFraction !== null ? `${Math.round(musicLoadFraction * 100)}%` : 'CHƠI NGAY'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
