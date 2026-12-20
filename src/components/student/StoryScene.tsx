@@ -4,6 +4,7 @@ import {
   normalizeCoverUrl,
   normalizeStorySceneLayers,
 } from '../../utils/readingCoverHelpers';
+import { BookOpening } from './book3d/BookOpening';
 import ellisExplorePopupArt from './art/ellis-explore-popup.webp';
 import todaySunArt from './art/sun.webp';
 
@@ -97,6 +98,11 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const widthClass = SIZE_MAX_WIDTH[size];
   const coverSizeClass = COVER_FRAME_HEIGHT[size];
 
+  // Teachers' custom artwork is authoritative, including in the editor preview.
+  const opening = size === 'desktop' && cleanTitle && !validCustomScene && !validLayerBase
+    ? <BookOpening title={cleanTitle} cover={validCoverUrl} />
+    : null;
+
   // Tier 1A: Multi-layer Banana 3 diorama (Motion v4.3 ambient drift/rock/glow)
   if (validLayerBase) {
     return (
@@ -181,6 +187,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           onError={() => markFailed(singleSceneUrl)}
           className="fc-scene-layer fc-scene-layer--base today-hero-art"
         />
+        {opening}
       </div>
     );
   }
@@ -208,6 +215,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
             className="today-hero-art h-full w-full object-contain"
           />
         </div>
+        {opening}
       </div>
     );
   }
@@ -242,6 +250,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
             </span>
           </div>
         </div>
+        {opening}
       </div>
     );
   }

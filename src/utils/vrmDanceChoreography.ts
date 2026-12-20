@@ -1,3 +1,4 @@
+import { AUDITION_MODELS_RELEASE_BASE } from './auditionModelSource';
 import * as THREE from 'three';
 import {
   VRM,
@@ -28,8 +29,7 @@ export interface AuditionAvatarPreset {
   outfitTint?: AuditionAvatarOutfitTint;
 }
 
-export const AUDITION_MODELS_RELEASE_BASE =
-  'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-models-v1';
+export { AUDITION_MODELS_RELEASE_BASE };
 
 export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
   {

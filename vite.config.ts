@@ -48,8 +48,13 @@ export default defineConfig({
               priority: 20,
             },
             {
+              name: 'audition-vrm',
+              test: /node_modules[\\/]@pixiv[\\/]three-vrm(?:-animation)?[\\/]/,
+              priority: 17,
+            },
+            {
               name: 'three-stage',
-              test: /node_modules[\\/](three|@pixiv[\\/]three-vrm(?:-animation)?)[\\/]/,
+              test: /node_modules[\\/]three[\\/]/,
               priority: 18,
             },
             {

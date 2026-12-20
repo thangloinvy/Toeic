@@ -10,7 +10,7 @@ ORIGIN = 'http://127.0.0.1:4277'
 DB = 'http://127.0.0.1:54321'
 SID = '92000000-0000-4000-8000-000000000001'
 TOKEN = '2' * 64
-STUDENT = dict(id=SID, name='Học sinh Minh', active_tracks=['toeic'], current_listening=150,
+STUDENT = dict(id=SID, name='Học sinh Minh', is_test_student=True, active_tracks=['toeic'], current_listening=150,
                current_reading=150, target_score=600)
 COVER = ORIGIN + '/fixtures/teacher-cover.svg'
 EXAMS = [
@@ -29,7 +29,7 @@ def summary(number, title, cover):
                           status='published', level='B1', cover_url=cover, assigned_student_ids=[SID]),
                 total_sections=3, completed_sections=1, in_progress_sections=0)
 
-def run(build, screenshots):
+def run(build, screenshots, check_3d=False):
     build = build.resolve()
     headers = {'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': '*',
                'access-control-allow-methods': 'GET,POST,OPTIONS,HEAD'}
@@ -37,12 +37,17 @@ def run(build, screenshots):
     broken = summary(3, 'Sách có ảnh lỗi', ORIGIN + '/fixtures/broken.svg')
     missing = summary(4, 'Sách chưa có bìa', None)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='chrome', headless=True)
+        browser = pw.chromium.launch(channel='chrome', headless=True,
+            args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] if check_3d else [])
         for width, height in [(1440, 1024), (820, 1000), (390, 850), (320, 740)]:
             ctx = browser.new_context(viewport={'width': width, 'height': height},
                                       locale='vi-VN', service_workers='block')
             page = ctx.new_page()
             errors = []
+            resources = []
+            page.on('request', lambda request: resources.append(request.url))
+            if check_3d:
+                page.add_init_script("Object.defineProperty(navigator, 'hardwareConcurrency', {value:8})")
             page.on('pageerror', lambda err: errors.append(str(err)))
             def dispatch(route):
                 url = route.request.url
@@ -76,6 +81,7 @@ def run(build, screenshots):
             page.route('**/*', dispatch)
             page.goto(ORIGIN + '/student')
             page.get_by_label('Mã PIN học sinh', exact=True).fill('920024')
+            assert not any('three-stage-' in url or url.endswith('.glb') for url in resources)
             page.get_by_text('Vào Cổng Học sinh', exact=True).click()
             hero = page.get_by_test_id('daily-guided-session-hero')
             expect(hero.get_by_text(re.compile(r'Chào Minh\b'))).to_be_visible()
@@ -84,6 +90,23 @@ def run(build, screenshots):
             expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
             expect(page.get_by_role('heading', name='Bài tập của em', exact=True)).to_be_visible()
             expect(page.get_by_role('heading', name='Đọc mở rộng', exact=True)).to_be_visible()
+            if check_3d and width == 1440:
+                opened = hero.locator('.fc-book-opening[data-phase="open"] canvas')
+                expect(opened).to_be_visible(timeout=15000)
+                assert opened.evaluate('el => !!el.getContext("2d")')
+                expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
+                assert len([url for url in resources if url.endswith('.glb')]) == 1
+                assert not any('audition-vrm-' in url for url in resources)
+                page.emulate_media(reduced_motion='reduce')
+                expect(opened).to_have_count(0)
+                expect(hero.locator('.today-hero-art')).to_be_visible()
+                page.emulate_media(reduced_motion='no-preference')
+                expect(opened).to_be_visible(timeout=10000)
+                page.evaluate("document.documentElement.classList.add('fc-reduce-motion')")
+                expect(opened).to_have_count(0)
+                page.evaluate("document.documentElement.classList.remove('fc-reduce-motion')")
+            if width < 960:
+                assert not any('renderBook-' in url or url.endswith('.glb') for url in resources)
             filters = page.get_by_role('group', name='Lọc bài tập theo trạng thái')
             for label in ('Cần làm 2', 'Cần sửa 1', 'Đã xong 1'):
                 expect(filters.get_by_role('button', name=label, exact=True)).to_be_visible()
@@ -143,7 +166,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('build', type=Path)
     parser.add_argument('--screenshots',type=Path)
+    parser.add_argument('--check-3d', action='store_true', help='Exercise WebGL via the Chrome software renderer')
     args = parser.parse_args()
     if args.screenshots: args.screenshots.mkdir(parents=True,exist_ok=True)
-    run(args.build,args.screenshots)
+    run(args.build, args.screenshots, args.check_3d)
 

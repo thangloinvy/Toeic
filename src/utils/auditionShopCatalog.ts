@@ -1,4 +1,5 @@
-import { AUDITION_MODELS_RELEASE_BASE, type AuditionAvatarId } from './vrmDanceChoreography';
+import { AUDITION_MODELS_RELEASE_BASE } from './auditionModelSource';
+import type { AuditionAvatarId } from './vrmDanceChoreography';
 
 export const AUDITION_SHOP_RELEASE_BASE =
   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-shop-v1';
