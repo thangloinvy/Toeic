@@ -86,7 +86,7 @@ import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ExamSubmitDialog } from './ExamSubmitDialog';
 import { ExamSubmissionStatus } from './ExamSubmissionStatus';
 import { ExamReviewChoices } from './ExamReviewChoices';
-import { reviewAnswerText, needsManualExamReview, examReviewCounts, type RecentExamReview, type RecentExamReceipt } from './examResultReview';
+import { reviewAnswerText, needsManualExamReview, examReviewCounts, examReviewBreakdown, type RecentExamReview, type RecentExamReceipt } from './examResultReview';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
@@ -1987,6 +1987,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     // The response has no final hand-grading status. Do not present provisional totals.
     const counts = resultsReleased && !hasManualAnswers
       ? examReviewCounts(reviewItems, submitResult.score_total) : null;
+    const breakdown = resultsReleased
+      ? examReviewBreakdown(reviewItems, submitResult.score_total) : null;
     const hasScore = resultsReleased && !hasManualAnswers && Number.isInteger(submitResult.score_total) &&
       Number.isInteger(submitResult.score_correct) && submitResult.score_total > 0 &&
       submitResult.score_correct >= 0 && submitResult.score_correct <= submitResult.score_total;
@@ -2261,9 +2263,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <h1 ref={resultHeadingRef} tabIndex={-1} className="atelier-display">
               Đã nộp bài thành công!
             </h1>
-            {counts && (
+            {(breakdown || counts) && (
               <p data-testid="exam-result-counts" className="text-sm font-semibold">
-                {counts.correct} đúng · {counts.wrong} sai · {counts.blank} bỏ trống
+                {breakdown
+                  ? `${breakdown.correct} đúng · ${breakdown.needsFix} cần sửa${breakdown.pending > 0 ? ` · ${breakdown.pending} chờ chấm` : ''}`
+                  : counts
+                    ? `${counts.correct} đúng · ${counts.wrong} sai · ${counts.blank} bỏ trống`
+                    : ''}
               </p>
             )}
             <p className="max-w-[54ch] text-sm leading-relaxed text-[var(--atelier-on-dark-muted)]">
@@ -2295,14 +2301,28 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <section aria-label="Điểm bài làm" className="atelier-panel mx-auto max-w-3xl space-y-3 p-4 sm:p-5">
               <h2 className="atelier-heading">Điểm bài làm</h2>
               <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-                {[
-                  ['Số câu đúng', `${submitResult.score_correct}/${submitResult.score_total}`],
-                  ['Độ chính xác', `${pct}%`],
-                  ['Thời gian', formatClock(submitResult.total_seconds)],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-sky-soft)] px-3 py-2">
-                    <dt className="text-xs text-[var(--atelier-muted)]">{label}</dt>
-                    <dd className="font-bold tabular-nums text-[var(--atelier-ink)] sm:text-lg">{value}</dd>
+                {(breakdown && breakdown.pending > 0
+                  ? [
+                      { label: 'Đã chấm tự động', value: `${breakdown.correct}/${breakdown.total - breakdown.pending}`, tone: 'default' as const },
+                      { label: 'Chờ giáo viên chấm', value: `${breakdown.pending} câu`, tone: 'caution' as const },
+                      { label: 'Thời gian', value: formatClock(submitResult.total_seconds), tone: 'default' as const },
+                    ]
+                  : [
+                      { label: 'Số câu đúng', value: `${submitResult.score_correct}/${submitResult.score_total}`, tone: 'default' as const },
+                      { label: 'Độ chính xác', value: `${pct}%`, tone: 'default' as const },
+                      { label: 'Thời gian', value: formatClock(submitResult.total_seconds), tone: 'default' as const },
+                    ]
+                ).map(({ label, value, tone }) => (
+                  <div
+                    key={label}
+                    className={`rounded-lg border px-3 py-2 ${
+                      tone === 'caution'
+                        ? 'border-amber-200 bg-[var(--atelier-caution-soft)]'
+                        : 'border-[var(--atelier-rule)] bg-[var(--atelier-sky-soft)]'
+                    }`}
+                  >
+                    <dt className={`text-xs ${tone === 'caution' ? 'text-[var(--atelier-caution)] font-semibold' : 'text-[var(--atelier-muted)]'}`}>{label}</dt>
+                    <dd className={`font-bold tabular-nums sm:text-lg ${tone === 'caution' ? 'text-[var(--atelier-caution)]' : 'text-[var(--atelier-ink)]'}`}>{value}</dd>
                   </div>
                 ))}
               </dl>

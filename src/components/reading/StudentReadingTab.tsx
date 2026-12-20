@@ -77,6 +77,7 @@ import { ReadingActivityRenderer, renderRichTextWithInlineImages } from './Readi
 import { getBeforeReadingPassage } from './beforeReadingPassage';
 import { BeforeReadingWorkspace } from './BeforeReadingWorkspace';
 import { ReadingBookCover } from './ReadingBookCover';
+import { BookmarkRibbon } from '../ui/BookmarkRibbon';
 import {
   LiveTimedReadingSnapshot,
   ReadingChapterStoryPanel,
@@ -1091,6 +1092,188 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
 
     const isSingleBook = books.length === 1;
+    const featuredBook = !isSingleBook
+      ? books.find((b) => b.completed_sections > 0 && b.completed_sections < b.total_sections) ?? books[0]
+      : null;
+    const shelfBooks = featuredBook
+      ? books.filter((b) => b.book.id !== featuredBook.book.id)
+      : books;
+
+    const renderBookCard = (item: StudentReadingBookSummary, featured: boolean) => {
+      const pct =
+        item.total_sections > 0
+          ? Math.round((item.completed_sections / item.total_sections) * 100)
+          : 0;
+      const avgWpm = computeAverageReadingWpm(item.section_progress ?? []);
+      const hasNewFeedback = feedbackNotifications.some(
+        (n) =>
+          isReadingFeedbackModule(n.module_type) &&
+          !n.seen_at &&
+          n.container_id === item.book.id
+      );
+      const isReadingInProgress = item.completed_sections > 0 && item.completed_sections < item.total_sections;
+
+      return (
+        <div
+          key={item.book.id}
+          className={`group bg-white border border-[var(--atelier-rule)] hover:border-slate-300 rounded-2xl p-4 sm:p-6 ${
+            featured ? 'md:p-7 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center' : 'flex flex-col justify-between gap-4 sm:gap-5'
+          } shadow-xs transition-all flex flex-col gap-4`}
+        >
+          <div className={featured ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
+            <ReadingBookCover
+              title={item.book.title}
+              coverUrl={item.book.cover_url}
+              level={item.book.level}
+              size={featured ? 'featured' : 'shelf'}
+              className={featured ? 'w-24 sm:w-32 md:w-44' : undefined}
+              hasRibbon={featured || isReadingInProgress}
+              completedBadge={pct >= 100}
+              onClick={() => setActiveBookId(item.book.id)}
+            />
+
+            {!featured ? (
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {item.book.level ? (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-indigo-800">
+                      {item.book.level}
+                    </span>
+                  ) : null}
+                  {hasNewFeedback ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
+                      Nhận xét mới
+                    </span>
+                  ) : null}
+                </div>
+                <h3
+                  className="text-xl font-semibold text-slate-900"
+                  style={{ fontFamily: 'var(--atelier-font-display)' }}
+                >
+                  {item.book.title}
+                </h3>
+                {item.book.description ? (
+                  <p className="text-sm text-[var(--atelier-muted)] leading-relaxed line-clamp-3">
+                    {item.book.description}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="space-y-1.5 min-w-0 flex-1 md:hidden">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {item.book.level ? (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-indigo-800">
+                      {item.book.level}
+                    </span>
+                  ) : null}
+                  {hasNewFeedback ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
+                      Nhận xét mới
+                    </span>
+                  ) : null}
+                </div>
+                <h3
+                  className="text-xl font-semibold text-slate-900 tracking-tight leading-snug"
+                  style={{ fontFamily: 'var(--atelier-font-display)' }}
+                >
+                  {item.book.title}
+                </h3>
+                {item.book.description ? (
+                  <p className="text-xs sm:text-sm text-[var(--atelier-muted)] leading-relaxed line-clamp-3">
+                    {item.book.description}
+                  </p>
+                ) : null}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3 sm:space-y-4 min-w-0">
+            {featured ? (
+              <div className="hidden md:block space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <BookmarkRibbon
+                    context="reading"
+                    label={
+                      isReadingInProgress
+                        ? `Đang đọc · ${item.completed_sections}/${item.total_sections} mục`
+                        : 'Sách nổi bật trên kệ'
+                    }
+                  />
+                  {item.book.level ? (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-indigo-800">
+                      {item.book.level}
+                    </span>
+                  ) : null}
+                  {hasNewFeedback ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
+                      Nhận xét mới từ thầy/cô
+                    </span>
+                  ) : null}
+                </div>
+                <h3
+                  className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight"
+                  style={{ fontFamily: 'var(--atelier-font-display)' }}
+                >
+                  {item.book.title}
+                </h3>
+                {item.book.description ? (
+                  <p className="text-sm sm:text-base text-[var(--atelier-muted)] leading-relaxed max-w-2xl">
+                    {item.book.description}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="space-y-3 pt-3 border-t border-[var(--atelier-rule)]">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-semibold text-slate-800">
+                    Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
+                  </span>
+                  <span className="font-bold text-indigo-700 tabular-nums">
+                    {pct}%
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-[var(--atelier-inset)] overflow-hidden">
+                  <div
+                    style={{ width: `${pct}%` }}
+                    className="h-full rounded-full bg-[var(--atelier-accent)] transition-all"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                  {item.reviewed_sections > 0 ? (
+                    <span className="text-xs font-semibold text-emerald-700">
+                      Giáo viên đã nhận xét {item.reviewed_sections} mục
+                    </span>
+                  ) : null}
+                  {avgWpm > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 tabular-nums">
+                      <Gauge className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Tốc độ đọc TB: {avgWpm} WPM</span>
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveBookId(item.book.id)}
+                className={`min-h-[46px] ${
+                  featured ? 'w-full sm:w-auto px-6' : 'w-full px-4'
+                } py-2.5 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors`}
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>
+                  {item.completed_sections > 0 ? 'Tiếp tục làm bài đọc' : 'Mở sách bắt đầu học'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
     return (
       <div className="space-y-4 sm:space-y-5 pb-6 md:pb-0">
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3" data-testid="reading-bookshelf-heading">
@@ -1119,174 +1302,25 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           </span>
         </div>
 
-        <div className={isSingleBook ? 'grid grid-cols-1 gap-4 sm:gap-5' : 'grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5'}>
-          {books.map((item) => {
-            const pct =
-              item.total_sections > 0
-                ? Math.round((item.completed_sections / item.total_sections) * 100)
-                : 0;
-            const avgWpm = computeAverageReadingWpm(item.section_progress ?? []);
-            const hasNewFeedback = feedbackNotifications.some(
-              (n) =>
-                isReadingFeedbackModule(n.module_type) &&
-                !n.seen_at &&
-                n.container_id === item.book.id
-            );
+        {featuredBook ? renderBookCard(featuredBook, true) : null}
 
-            return (
-              <div
-                key={item.book.id}
-                className={`group bg-white border border-[var(--atelier-rule)] hover:border-slate-300 rounded-2xl p-4 sm:p-6 md:p-7 shadow-xs transition-all ${
-                  isSingleBook
-                    ? 'flex flex-col gap-4 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center'
-                    : 'flex flex-col justify-between gap-4 sm:gap-5'
-                }`}
-              >
-                <div className={isSingleBook ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
-                  <ReadingBookCover
-                    title={item.book.title}
-                    coverUrl={item.book.cover_url}
-                    level={item.book.level}
-                    size={isSingleBook ? 'card' : 'shelf'}
-                    className={isSingleBook ? 'w-20 sm:w-28 md:w-44' : undefined}
-                    completedBadge={pct >= 100}
-                    onClick={() => setActiveBookId(item.book.id)}
-                  />
-
-                  {!isSingleBook ? (
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {item.book.level ? (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-indigo-200/70 text-[11px] font-semibold text-indigo-800">
-                            {item.book.level}
-                          </span>
-                        ) : null}
-                        {hasNewFeedback ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
-                            💬 Nhận xét mới
-                          </span>
-                        ) : null}
-                      </div>
-                      <h3
-                        className="text-xl font-semibold text-slate-900"
-                        style={{ fontFamily: 'var(--atelier-font-display)' }}
-                      >
-                        {item.book.title}
-                      </h3>
-                      {item.book.description ? (
-                        <p className="text-sm text-[var(--atelier-muted)] leading-relaxed line-clamp-3">
-                          {item.book.description}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 min-w-0 flex-1 md:hidden">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {item.book.level ? (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-indigo-200/70 text-[11px] font-semibold text-indigo-800">
-                            {item.book.level}
-                          </span>
-                        ) : null}
-                        {hasNewFeedback ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
-                            💬 Nhận xét mới
-                          </span>
-                        ) : null}
-                      </div>
-                      <h3
-                        className="text-xl font-semibold text-slate-900 tracking-tight leading-snug"
-                        style={{ fontFamily: 'var(--atelier-font-display)' }}
-                      >
-                        {item.book.title}
-                      </h3>
-                      {item.book.description ? (
-                        <p className="text-xs sm:text-sm text-[var(--atelier-muted)] leading-relaxed line-clamp-3">
-                          {item.book.description}
-                        </p>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-3 sm:space-y-4 min-w-0">
-                  {isSingleBook ? (
-                    <div className="hidden md:block space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {item.book.level ? (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-indigo-200/70 text-[11px] font-semibold text-indigo-800">
-                            {item.book.level}
-                          </span>
-                        ) : null}
-                        {hasNewFeedback ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
-                            💬 Nhận xét mới từ thầy/cô
-                          </span>
-                        ) : null}
-                      </div>
-                      <h3
-                        className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight"
-                        style={{ fontFamily: 'var(--atelier-font-display)' }}
-                      >
-                        {item.book.title}
-                      </h3>
-                      {item.book.description ? (
-                        <p className="text-sm sm:text-base text-[var(--atelier-muted)] leading-relaxed max-w-2xl">
-                          {item.book.description}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  <div className="space-y-3 pt-3 border-t border-[var(--atelier-rule)]">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="font-semibold text-slate-800">
-                          Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
-                        </span>
-                        <span className="font-bold text-indigo-700 tabular-nums">
-                          {pct}%
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-[var(--atelier-inset)] overflow-hidden">
-                        <div
-                          style={{ width: `${pct}%` }}
-                          className="h-full rounded-full bg-[var(--atelier-accent)] transition-all"
-                        />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 pt-0.5">
-                        {item.reviewed_sections > 0 ? (
-                          <span className="text-xs font-semibold text-emerald-700">
-                            ✓ Giáo viên đã nhận xét {item.reviewed_sections} mục
-                          </span>
-                        ) : null}
-                        {avgWpm > 0 ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 tabular-nums">
-                            <Gauge className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>Tốc độ đọc TB: {avgWpm} WPM</span>
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveBookId(item.book.id)}
-                      className={`min-h-[46px] ${
-                        isSingleBook ? 'w-full sm:w-auto px-6' : 'w-full px-4'
-                      } py-2.5 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors`}
-                    >
-                      <BookOpen className="w-4 h-4" />
-                      <span>
-                        {item.completed_sections > 0 ? 'Tiếp tục làm bài đọc' : 'Mở sách bắt đầu học'}
-                      </span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
+        {shelfBooks.length > 0 ? (
+          <div className="space-y-3">
+            {featuredBook ? (
+              <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1">
+                <h3 className="text-base font-bold text-[var(--atelier-ink)]">
+                  Các cuốn khác trên kệ ({shelfBooks.length})
+                </h3>
+                <span className="text-xs text-[var(--atelier-muted)]">
+                  Bìa nguyên tỷ lệ 2:3 · Sách chưa có ảnh hiển thị bìa chữ
+                </span>
               </div>
-            );
-          })}
-        </div>
+            ) : null}
+            <div className={isSingleBook ? 'grid grid-cols-1 gap-4 sm:gap-5' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'}>
+              {shelfBooks.map((item) => renderBookCard(item, isSingleBook))}
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }

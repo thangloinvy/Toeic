@@ -1,8 +1,9 @@
-import { ArrowRight, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, PenTool, RotateCcw } from 'lucide-react';
 import type { recommendTask, StudyBudget } from '../../utils/coaching';
 import type { DailyGuidedSessionPlan } from '../../utils/dailySessionPlanner';
 import type { UnifiedStudentTask } from '../../utils/studentUnifiedTasks';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
+import { BookmarkRibbon } from '../ui/BookmarkRibbon';
 import { Progress } from '../ui/progress';
 import { TRACK_META } from '../../types';
 import todaySunArt from './art/sun.webp';
@@ -23,13 +24,14 @@ interface Props {
   submittedCount: number;
   assignedCount: number;
   recentSubmission?: { label: string; status: string; reviewTime: string; onReview?: () => void };
+  latestUnreadFeedback?: { title: string; preview: string; onOpen: () => void } | null;
   loading: boolean;
   onRefresh: () => void;
 }
 
 export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShowAssignments, plan, recommendation, fallbackPractice, onStartSession,
   onViewTodaySummary, onBudget, onOpen, onExtra, ready, loading, onRefresh,
-  submittedCount, assignedCount, recentSubmission }: Props) {
+  submittedCount, assignedCount, recentSubmission, latestUnreadFeedback }: Props) {
   const { task, reason, resume } = recommendation;
   const canReview = ready && !plan.isAllClearToday;
   const reviewLabel = plan.completedTodayTotal ? 'Tiếp tục ôn' : 'Bắt đầu ôn';
@@ -57,8 +59,9 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
     <section data-testid="daily-guided-session-hero" className="today-focus">
       <div className="today-masthead">
         <div className="today-hero-copy">
-          <p className="today-hero-date">{dateLabel}</p>
-          <h1>Chào {studentFirstName || 'em'}!</h1>
+          <p className="today-hero-date">
+            {dateLabel} · Chào {studentFirstName || 'em'}
+          </p>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--atelier-muted)]" role="status" aria-live="polite" aria-atomic="true">
             {recentSubmission && <>
               <span className="font-semibold text-[var(--atelier-success)]">Đã nộp {recentSubmission.label}</span>
@@ -73,6 +76,18 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
             </>}
             {assignedCount > 0 && <span className={recentSubmission ? 'basis-full' : ''}>Bài đã nộp: {submittedCount}/{assignedCount}</span>}
           </div>
+          {(resume || heroReadingCover?.nextSectionTitle) && (
+            <div className="mt-3">
+              <BookmarkRibbon
+                context="reading"
+                label={
+                  heroReadingCover?.nextSectionTitle
+                    ? `Đang dừng · ${heroReadingCover.nextSectionTitle}`
+                    : 'Đang làm dở · Mở lại đúng chỗ đang học'
+                }
+              />
+            </div>
+          )}
           <div className="today-masthead-kicker">
             <span>Việc tiếp theo</span>
             {task && <span>{TRACK_META[task.track]?.shortLabel}</span>}
@@ -86,13 +101,14 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
                 coverUrl={heroReadingCover.coverUrl}
                 level={heroReadingCover.level}
                 size="card"
+                hasRibbon={Boolean(resume || heroReadingCover.nextSectionTitle)}
                 onClick={primary?.onOpen}
               />
             )}
             <div>
               {primary ? (
                 <>
-                  <h2 className="today-masthead-title">{primary.title}</h2>
+                  <h1 className="today-masthead-title">{primary.title}</h1>
                   {'detail' in primary && (
                     <p className="today-masthead-detail">
                       {heroReadingCover?.nextSectionTitle
@@ -102,9 +118,9 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
                   )}
                 </>
               ) : (
-                <p className="today-masthead-detail" role="status">{loading ? 'Đang tìm bài phù hợp…'
-                  : !ready ? 'Chưa đủ dữ liệu để gợi ý bài tiếp theo.'
-                    : 'Hôm nay em chưa có bài được giao hay mục đến hạn để ôn.'}</p>
+                <h1 className="today-masthead-title" role="status">{loading ? 'Đang tìm bài phù hợp…'
+                  : !ready ? 'Chưa đủ dữ liệu'
+                    : 'Hôm nay em đã xong'}</h1>
               )}
             </div>
           </div>
@@ -119,6 +135,28 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
               Đến Bài tập của em <ArrowUpRight className="size-4" aria-hidden="true" />
             </button>
           </div>
+          {latestUnreadFeedback && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--atelier-border-indigo-soft)] border-l-4 border-l-[var(--atelier-accent)] bg-[var(--atelier-action-soft)] px-4 py-3">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--atelier-accent)] border border-[var(--atelier-border-indigo-soft)]">
+                  <PenTool className="size-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#3730A3] truncate">{latestUnreadFeedback.title}</p>
+                  {latestUnreadFeedback.preview && (
+                    <p className="text-xs sm:text-sm text-[var(--atelier-muted)] line-clamp-1">{latestUnreadFeedback.preview}</p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={latestUnreadFeedback.onOpen}
+                className="min-h-9 shrink-0 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-white px-3.5 text-xs sm:text-sm font-semibold text-[#3730A3] hover:bg-indigo-50 transition-colors"
+              >
+                Mở góp ý
+              </button>
+            </div>
+          )}
           {displayReview && (
             <details className="today-secondary-practice today-review-details" open={!task ? true : undefined}>
               <summary>{canReview ? `Mục ôn hôm nay · ${done}/${total}` : 'Mục ôn hôm nay'}</summary>

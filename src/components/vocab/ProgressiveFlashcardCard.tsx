@@ -8,7 +8,6 @@ import {
   Sparkles,
   Volume2,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { VocabCardRecord } from '../../types';
 import {
@@ -117,47 +116,37 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
       }`}
     >
       <div className="space-y-4">
-        {/* Top bar: Direction badge + 3-dot progressive stepper */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        {/* Top bar: Front / Back Stage pill + source badge */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--atelier-rule)]">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-              direction === 'en_to_vi'
-                ? 'bg-sky-50 text-sky-800 border-sky-200'
-                : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+              isComplete
+                ? 'bg-[var(--atelier-success-soft)] text-[var(--atelier-success)] border-emerald-300'
+                : 'bg-[var(--atelier-action-soft)] text-[#3730A3] border-[var(--atelier-border-indigo-soft)]'
             }`}
           >
-            {direction === 'en_to_vi' ? '🇬🇧 Anh ➔ 🇻🇳 Việt' : '🇻🇳 Việt ➔ 🇬🇧 Anh'}
+            {isComplete
+              ? 'Mặt sau · Bước 2/2: Đã lật thẻ — Chọn lịch ôn'
+              : 'Mặt trước · Bước 1/2: Tự nhớ'}
           </span>
 
           <div
             className="flex flex-wrap items-center gap-1.5 text-[11px]"
             aria-label="Tiến trình mở gợi ý"
           >
-            {visibleSteps.map((item, idx) => (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--atelier-inset)] text-[var(--atelier-muted)] font-semibold border border-[var(--atelier-rule)]">
+              {card.source_label || (direction === 'en_to_vi' ? 'Anh → Việt' : 'Việt → Anh')}
+            </span>
+            {!isComplete && visibleSteps.length > 1 && visibleSteps.map((item, idx) => (
               <React.Fragment key={item.stepNum}>
-                {idx > 0 ? <span className="text-slate-300 font-bold">➔</span> : null}
+                {idx > 0 ? <span className="text-slate-300 font-bold">·</span> : null}
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold border transition-all ${
-                    !item.available
-                      ? 'bg-slate-50 text-slate-400 border-slate-200/70 opacity-65'
-                      : item.active
-                        ? item.stepNum === 3
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                          : 'bg-indigo-50 text-indigo-800 border-indigo-300'
-                        : 'bg-white text-slate-500 border-slate-200'
+                    item.active
+                      ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                      : 'bg-white text-slate-500 border-slate-200'
                   }`}
                 >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      !item.available
-                        ? 'bg-slate-300'
-                        : item.active
-                          ? item.stepNum === 3
-                            ? 'bg-emerald-600'
-                            : 'bg-indigo-600'
-                          : 'bg-slate-300'
-                    }`}
-                  />
                   <span>{item.label}</span>
                 </span>
               </React.Fragment>
@@ -165,44 +154,77 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
           </div>
         </div>
 
-        {/* STEP 0: PROMPT ANCHOR (ALWAYS VISIBLE) */}
+        {/* STEP 0: PROMPT ANCHOR (ALWAYS VISIBLE — hide IPA & Vietnamese meaning on en_to_vi front for pure active recall!) */}
         {direction === 'en_to_vi' ? (
-          <div className="text-center space-y-2.5 py-1">
-            <div className="inline-flex flex-wrap items-center justify-center gap-2">
-              <span className="text-3xl sm:text-4xl font-extrabold text-slate-950 tracking-tight">
+          <div className="text-center space-y-3 py-2">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2.5">
+              <span
+                style={{ fontFamily: 'var(--atelier-font-display)' }}
+                className="text-4xl sm:text-[44px] font-semibold text-[var(--atelier-ink)] tracking-tight"
+              >
                 {displayWord}
               </span>
-              {posLabel ? (
-                <span className="px-2.5 py-0.5 text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
+              {isComplete && posLabel ? (
+                <span className="px-2.5 py-0.5 text-xs font-bold bg-[var(--atelier-inset)] text-[var(--atelier-muted)] border border-[var(--atelier-rule)] rounded-md">
                   {posLabel}
                 </span>
               ) : null}
             </div>
 
-            {ipa ? (
-              <div className="text-sm font-mono text-indigo-700 font-medium">{ipa}</div>
+            {isComplete && ipa ? (
+              <div className="text-sm font-mono text-[var(--atelier-accent)] font-medium">{ipa}</div>
             ) : null}
 
-            <div
-              className="flex flex-wrap items-center justify-center gap-2 pt-1"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                onClick={() => speakEnglishWord(displayWord, 0.95)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full hover:bg-indigo-100"
+            {/* Active Recall Front: Show context sentence from the book right on the Front (NO meaning leak!) */}
+            {!isComplete && hasExample && revealStep < 2 ? (
+              <div className="mx-auto max-w-xl rounded-2xl border border-[var(--atelier-rule)] border-l-4 border-l-[var(--atelier-bookmark-ribbon)] bg-[var(--atelier-paper)] px-5 py-4 text-left space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--atelier-muted)]">
+                  <BookOpen className="w-3.5 h-3.5 text-[var(--atelier-bookmark-ribbon)]" aria-hidden="true" />
+                  <span>Câu ngữ cảnh trong bài đã đọc</span>
+                </div>
+                <p className="atelier-reading-quote">
+                  &ldquo;{highlightedSegments.map((seg, idx) =>
+                    seg.isTarget ? (
+                      <span
+                        key={idx}
+                        className="font-semibold text-[#3730A3] underline decoration-[var(--atelier-accent)] underline-offset-4"
+                      >
+                        {seg.text}
+                      </span>
+                    ) : (
+                      <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                    )
+                  )}&rdquo;
+                </p>
+              </div>
+            ) : null}
+
+            {!isComplete ? (
+              <p className="text-sm text-[var(--atelier-muted)]">
+                Thử nhớ nghĩa tiếng Việt và cách đọc của từ trước khi lật thẻ.
+              </p>
+            ) : (
+              <div
+                className="flex flex-wrap items-center justify-center gap-2 pt-1"
+                onClick={(e) => e.stopPropagation()}
               >
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>Phát âm chuẩn</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => speakEnglishWord(displayWord, 0.75)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-full hover:bg-slate-200"
-              >
-                <span>Nghe chậm 0.75x</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => speakEnglishWord(displayWord, 0.95)}
+                  className="inline-flex min-h-9 items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#3730A3] bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] rounded-full hover:bg-indigo-100"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Nghe phát âm (A)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => speakEnglishWord(displayWord, 0.75)}
+                  className="inline-flex min-h-9 items-center gap-1 px-3 py-1.5 text-xs font-medium text-[var(--atelier-ink)] bg-[var(--atelier-inset)] border border-[var(--atelier-rule)] rounded-full hover:bg-slate-200"
+                >
+                  <span>Nghe chậm 0.75x</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="text-center space-y-2.5 py-2">
@@ -395,6 +417,26 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                     </div>
                   </div>
                 ) : null}
+
+                {hasExample ? (
+                  <div className="rounded-xl border border-[var(--atelier-rule)] border-l-4 border-l-[var(--atelier-bookmark-ribbon)] bg-[var(--atelier-paper)] px-4 py-3 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--atelier-muted)]">
+                      <BookOpen className="w-3.5 h-3.5 text-[var(--atelier-bookmark-ribbon)]" aria-hidden="true" />
+                      <span>Đoạn sách / ngữ cảnh gốc{card.source_label ? ` · ${card.source_label}` : ''}</span>
+                    </div>
+                    <p className="text-sm sm:text-[15px] leading-relaxed text-[var(--atelier-ink)]">
+                      {highlightedSegments.map((seg, idx) =>
+                        seg.isTarget ? (
+                          <strong key={idx} className="font-semibold text-[#3730A3] underline decoration-[var(--atelier-accent)] underline-offset-4">
+                            {seg.text}
+                          </strong>
+                        ) : (
+                          <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                        )
+                      )}
+                    </p>
+                  </div>
+                ) : null}
               </>
             ) : (
               <>
@@ -496,32 +538,41 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
 
       {/* CARD FOOTER GUIDE & INSTANT REVEAL ACTION */}
       {!isComplete ? (
-        <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
-          <button type="button" onClick={onAdvanceStep}
-            className="min-h-11 rounded-lg px-2 text-xs font-semibold text-indigo-700 underline underline-offset-4 sm:text-sm">
-            {nextPromptText}
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onRevealAnswerNow();
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 text-xs font-bold transition-colors shrink-0"
-            title="Nhấn phím Enter để mở đáp án luôn nếu em đã thuộc chắc"
-          >
-            <Zap className="w-3.5 h-3.5 text-amber-500" />
-            <span>⚡ Đã nhớ chắc · Hiện đáp án luôn</span>
-          </button>
+        <div className="mt-6 pt-4 border-t border-[var(--atelier-rule)] flex flex-col items-center gap-2.5 text-center">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRevealAnswerNow();
+              }}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[var(--atelier-accent)] px-6 text-sm sm:text-[15px] font-semibold text-white hover:bg-[var(--ux-accent-hover)] transition-colors shadow-xs"
+            >
+              <span>Mở nghĩa &amp; nghe phát âm</span>
+            </button>
+            <kbd className="atelier-kbd" data-active="true">Space</kbd>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--atelier-muted)]">
+            <span>Phím 1–4 để chọn lịch ôn sẽ mở sau khi em lật thẻ.</span>
+            {hasImage ? (
+              <button
+                type="button"
+                onClick={onAdvanceStep}
+                className="font-semibold text-[var(--atelier-accent)] underline underline-offset-4"
+              >
+                {nextPromptText}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : (
-        <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div className="mt-4 pt-3 border-t border-[var(--atelier-rule)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--atelier-muted)]">
           <span>
             {hintsUsed > 0
               ? `Em đã mở ${hintsUsed} gợi ý trước khi xem đáp án`
               : 'Nhớ trực tiếp không cần gợi ý'}
           </span>
-          <span>Chọn mức độ nhớ bên dưới (phím 1–4)</span>
+          <span>Bấm phím 1–4 để chọn lịch ôn · Phím A nghe lại phát âm</span>
         </div>
       )}
     </div>

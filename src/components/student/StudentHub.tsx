@@ -2270,7 +2270,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const recommendation = recommendTask(
     unifiedSummary.tasks, budget, canResumeExam, topWeakness?.part ?? ownErrorItems[0]?.part,
   );
-  const visibleTasks = todayTaskGroups[assignFilter];
+  const rawVisibleTasks = todayTaskGroups[assignFilter];
+  const visibleTasks =
+    assignFilter === 'todo' &&
+    rawVisibleTasks.length > 1 &&
+    recommendation.task
+      ? rawVisibleTasks.filter((t) => t.id !== recommendation.task?.id)
+      : rawVisibleTasks;
+  const firstUnreadFeedback = feedbackNotifications.find((n) => !n.seen_at) ?? null;
   const recent = recentExamReceipt?.studentId === hubData?.student.id &&
     recentExamReceipt && getAttemptDateKey(recentExamReceipt.submittedAt) === today
     ? recentExamReceipt : null;
@@ -2878,6 +2885,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     reviewTime: reviewDue ? formatExamReviewTime(reviewDue) : '',
                     onReview: recent.canSeeResult ? onReviewRecentExam : undefined,
                   } : undefined}
+                  latestUnreadFeedback={
+                    firstUnreadFeedback
+                      ? {
+                          title: firstUnreadFeedback.title || 'Thầy đã gửi góp ý mới',
+                          preview: firstUnreadFeedback.summary_preview || '',
+                          onOpen: () => void handleOpenFeedbackNotification(firstUnreadFeedback),
+                        }
+                      : null
+                  }
                   recommendation={recommendation}
                   fallbackPractice={fallbackPractice}
                   onBudget={setBudget}

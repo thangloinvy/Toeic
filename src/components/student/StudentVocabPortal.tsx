@@ -572,7 +572,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     ]
   );
 
-  // Phím tắt tiện lợi: Space mở gợi ý tiếp theo, Enter mở đáp án luôn, 1-4 chấm độ nhớ SRS
+  // Phím tắt tiện lợi: Space lật thẻ (Mặt trước <-> Mặt sau), A nghe phát âm, Enter mở đáp án luôn, 1-4 chọn lịch ôn SRS
   useEffect(() => {
     if (studyMode !== 'studying') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -581,9 +581,25 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       if (e.target instanceof Element &&
         e.target.closest('button, a[href], summary, [role="button"], [role="tab"], [role="link"]')) return;
 
-      if (e.code === 'Space' && revealStep < 3) {
+      if (e.key === 'a' || e.key === 'A') {
+        const card = studyQueue[currentIdx];
+        if (card) {
+          e.preventDefault();
+          const targetWord = cleanTargetVocabWord(card.word) || card.word;
+          speakEnglishWord(targetWord, 0.95);
+        }
+        return;
+      }
+
+      if (e.code === 'Space') {
         e.preventDefault();
-        handleAdvanceRevealStep();
+        if (revealStep >= 3) {
+          setRevealStep(0);
+        } else if (resolvedDirection === 'en_to_vi' && !currentCardHasImage) {
+          handleRevealAnswerNow();
+        } else {
+          handleAdvanceRevealStep();
+        }
         return;
       }
 
@@ -613,7 +629,11 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     studyMode,
+    studyQueue,
+    currentIdx,
     revealStep,
+    resolvedDirection,
+    currentCardHasImage,
     grading,
     handleAdvanceRevealStep,
     handleRevealAnswerNow,
@@ -965,39 +985,70 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               cards={studyQueue.slice(currentIdx, currentIdx + 4)}
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span className="tabular-nums">
-                Thẻ <b>{currentIdx + 1}</b> / {studyQueue.length}
-              </span>
+            <div className="rounded-2xl border border-[var(--atelier-rule)] bg-white px-4 py-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-sm font-bold text-[var(--atelier-ink)] tabular-nums">
+                    Buổi ôn hôm nay · Thẻ {currentIdx + 1} / {studyQueue.length}
+                  </div>
+                  <div className="text-xs text-[var(--atelier-muted)] tabular-nums">
+                    Đã xong {Math.min(currentIdx, studyQueue.length)}/{studyQueue.length} · còn {Math.max(0, studyQueue.length - currentIdx)} thẻ
+                  </div>
+                </div>
 
-              <div className="flex items-center gap-2">
-                <LucianQuestionFeedbackButton
-                  compact
-                  moduleType="vocab_srs"
-                  containerId={currentCard.id}
-                  containerTitle={`Thẻ từ vựng SRS: ${currentCard.word}`}
-                  itemId={currentCard.id}
-                  itemLabel={currentCard.word}
-                  studentId={student?.id ?? studentId ?? null}
-                  studentName={student?.name}
-                  contextSnapshot={{
-                    mode: 'flashcard',
-                    word: currentCard.word,
-                    partOfSpeech: currentCard.part_of_speech,
-                    toeicMeaning: currentCard.toeic_meaning,
-                    commonTrapMeaning: currentCard.common_trap_meaning,
-                    exampleSentence: currentCard.example_sentence,
-                    studyDirection,
+                <div className="flex items-center gap-2">
+                  <LucianQuestionFeedbackButton
+                    compact
+                    moduleType="vocab_srs"
+                    containerId={currentCard.id}
+                    containerTitle={`Thẻ từ vựng SRS: ${currentCard.word}`}
+                    itemId={currentCard.id}
+                    itemLabel={currentCard.word}
+                    studentId={student?.id ?? studentId ?? null}
+                    studentName={student?.name}
+                    contextSnapshot={{
+                      mode: 'flashcard',
+                      word: currentCard.word,
+                      partOfSpeech: currentCard.part_of_speech,
+                      toeicMeaning: currentCard.toeic_meaning,
+                      commonTrapMeaning: currentCard.common_trap_meaning,
+                      exampleSentence: currentCard.example_sentence,
+                      studyDirection,
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setStudyMode('idle')}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-white px-3 text-xs font-semibold text-[var(--atelier-ink)] hover:bg-[var(--atelier-inset)] transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Quay lại từ vựng</span>
+                  </button>
+                </div>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[var(--atelier-inset)] overflow-hidden" aria-hidden="true">
+                <div
+                  className="h-full rounded-full bg-[var(--atelier-accent)] transition-all"
+                  style={{
+                    width: `${studyQueue.length > 0 ? Math.min(100, Math.round((currentIdx / studyQueue.length) * 100)) : 0}%`,
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => setStudyMode('idle')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Quay lại từ vựng</span>
-                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--atelier-muted)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <kbd className="atelier-kbd" data-active={revealStep < 3 ? 'true' : undefined}>Space</kbd>
+                  <span>{revealStep < 3 ? 'Lật thẻ mở nghĩa' : 'Lật lại mặt trước'}</span>
+                </span>
+                <span className="text-[var(--atelier-rule)]">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <kbd className="atelier-kbd" data-active={revealStep >= 3 ? 'true' : undefined}>A</kbd>
+                  <span>Nghe phát âm</span>
+                </span>
+                <span className="text-[var(--atelier-rule)]">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <kbd className="atelier-kbd" data-active={revealStep >= 3 ? 'true' : undefined}>1–4</kbd>
+                  <span>{revealStep >= 3 ? 'Chọn lịch ôn' : 'Lịch ôn (mở sau khi lật)'}</span>
+                </span>
               </div>
             </div>
 

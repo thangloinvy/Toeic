@@ -96,6 +96,7 @@
 .exercise-choice, .exercise-judgment button {
   display: flex; align-items: center; gap: .875rem;
   min-width: 0; min-height: 52px; padding: .625rem .875rem; border-radius: .625rem;
+  border: 1px solid var(--atelier-rule); background: var(--atelier-sheet);
   text-align: left; font-size: 1.0625rem; line-height: 1.55; font-weight: 500; color: var(--atelier-ink);
   overflow-wrap: anywhere;
 }
@@ -105,7 +106,7 @@
   display: inline-grid; place-items: center; font-size: .9375rem; font-weight: 600;
   background: var(--atelier-sheet); border: 1px solid var(--atelier-control); color: var(--atelier-muted);
 }
-.exercise-choice[aria-pressed=true], .exercise-judgment button[aria-pressed=true] { background: var(--atelier-action-soft); border-color: transparent; }
+.exercise-choice[aria-pressed=true], .exercise-judgment button[aria-pressed=true] { background: var(--atelier-action-soft); border-color: var(--atelier-accent); }
 .exercise-choice[aria-pressed=true] .exercise-letter { background: var(--atelier-accent); border-color: transparent; color: white; }
 .exercise-choice[aria-pressed=true] svg, .exercise-judgment button[aria-pressed=true] { color: var(--atelier-accent); }
 .exercise-judgment button { justify-content: center; border: 1px solid var(--atelier-control); background: white; font-size: .925rem; font-weight: 600; }
@@ -120,7 +121,7 @@
 }
 :where(.exercise-sheet, .exercise-activity) :where(button, input, select, textarea, summary, .exercise-question):focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
 .exercise-passage { padding: 1rem 1.25rem 1rem 0; }
-.exercise-reading-text { font: 400 1.17rem/1.8 var(--atelier-font-display); }
+.exercise-reading-text { font: 400 1.2rem/1.75 var(--atelier-font-display); }
 .exercise-paragraph + .exercise-paragraph { padding-top: 1rem; border-top: 1px solid var(--atelier-rule); }
 .exercise-audio { background: var(--atelier-paper); padding-block: .5rem; }
 .exercise-sheet .atelier-exam-nav { border-top: 1px solid var(--atelier-rule); padding-block: 1rem; }

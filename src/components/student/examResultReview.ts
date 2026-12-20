@@ -45,6 +45,22 @@ export function examReviewCounts(items: readonly ReviewItem[], total: number) {
   return { correct, wrong, blank };
 }
 
+/**
+ * Separates auto-graded correct/needsFix items from manual short-answer items
+ * waiting on teacher review, so pending questions are never miscounted as wrong.
+ */
+export function examReviewBreakdown(items: readonly ReviewItem[], total: number) {
+  if (!Number.isInteger(total) || total <= 0 || items.length !== total ||
+      new Set(items.map(item => item.question_id)).size !== total) return null;
+  let correct = 0, needsFix = 0, pending = 0;
+  for (const item of items) {
+    if (needsManualExamReview(item)) pending++;
+    else if (item.is_correct) correct++;
+    else needsFix++;
+  }
+  return { correct, needsFix, pending, total };
+}
+
 export function formatExamReviewTime(iso: string, now = new Date()): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return '';

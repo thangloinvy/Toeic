@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Lock, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
 
+interface AudioEvidenceMarker {
+  label: string;
+  startSec: number;
+  endSec?: number;
+  isWrong?: boolean;
+}
+
 interface AudioPlayerProps {
   audioUrl: string;
   replayCount: number;
@@ -10,9 +17,21 @@ interface AudioPlayerProps {
   onAudioReady?: (audioUrl: string) => void;
   /** Chế độ xem lại sau khi đã nộp bài: mở khóa tua/nghe lại không giới hạn */
   reviewMode?: boolean;
+  /** Mốc thời gian bằng chứng cho chế độ chữa bài */
+  evidenceStartSec?: number | null;
+  evidenceEndSec?: number | null;
+  evidenceLabel?: string | null;
+  markers?: AudioEvidenceMarker[];
 }
 
 type PlayStatus = 'idle' | 'playing' | 'ended';
+
+function formatAudioClock(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   audioUrl,
@@ -21,6 +40,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   onIncrementReplay,
   onAudioReady,
   reviewMode = false,
+  evidenceStartSec = null,
+  evidenceEndSec = null,
+  evidenceLabel = null,
+  markers = [],
 }) => {
   const isTts = audioUrl.startsWith('tts://');
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -30,6 +53,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [playStatus, setPlayStatus] = useState<PlayStatus>('idle');
   const [hasStartedOnce, setHasStartedOnce] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<0.75 | 1 | 1.25>(1);
+  const [durationSec, setDurationSec] = useState(0);
   const timerRef = useRef<number | null>(null);
 
   const notifyReadyOnce = (url: string) => {
@@ -118,7 +143,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       try {
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = 'en-US';
-        utter.rate = 0.95;
+        utter.rate = reviewMode ? playbackRate : 0.95;
         utter.onend = () => {
           setProgress(100);
           stopTtsTimer('ended');
@@ -170,51 +195,182 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     });
   };
 
+  const applyPlaybackRate = (rate: 0.75 | 1 | 1.25) => {
+    setPlaybackRate(rate);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = rate;
+    }
+  };
+
+  const seekAndPlay = (sec: number) => {
+    const el = audioRef.current;
+    if (!el || isTts) return;
+    el.currentTime = Math.max(0, Number.isFinite(el.duration) ? Math.min(el.duration, sec) : sec);
+    el.playbackRate = playbackRate;
+    setPlayStatus('playing');
+    void el.play().catch(() => undefined);
+  };
+
   if (reviewMode) {
+    const hasEvidence = typeof evidenceStartSec === 'number' && Number.isFinite(evidenceStartSec);
+    const hasTimeline = !isTts && (markers.length > 0 || hasEvidence);
+    const maxTimelineSec =
+      durationSec > 0
+        ? durationSec
+        : Math.max(
+            evidenceEndSec ?? 0,
+            evidenceStartSec ? evidenceStartSec + 8 : 0,
+            ...markers.map((m) => m.endSec ?? m.startSec + 4),
+            1,
+          );
+    const evidenceRangeText =
+      hasEvidence
+        ? `${formatAudioClock(evidenceStartSec)}${
+            typeof evidenceEndSec === 'number' && evidenceEndSec > evidenceStartSec
+              ? `–${formatAudioClock(evidenceEndSec)}`
+              : ''
+          }`
+        : '';
+
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 space-y-2">
+      <div className="bg-[var(--atelier-sheet)] border border-[var(--atelier-rule)] rounded-2xl px-4 py-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-            <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+          <span className="font-semibold text-[var(--atelier-ink)] inline-flex items-center gap-1.5">
+            <Volume2 className="w-3.5 h-3.5 text-[var(--atelier-accent)]" />
             <span>
               {isTts
                 ? 'Nghe lại Audio TOEIC (ETS Voice)'
-                : 'Nghe lại & tua đoạn chưa nghe được'}
+                : 'Dòng thời gian nghe chữa bài'}
             </span>
           </span>
-          {!isTts ? (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const el = audioRef.current;
-                  if (!el) return;
-                  el.currentTime = Math.max(0, el.currentTime - 5);
-                }}
-                className="px-2 py-0.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-blue-50 hover:text-blue-700"
-                title="Tua lùi 5 giây"
-              >
-                ↺ -5s
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const el = audioRef.current;
-                  if (!el) return;
-                  const maxTime = Number.isFinite(el.duration) ? el.duration : el.currentTime + 5;
-                  el.currentTime = Math.min(maxTime, el.currentTime + 5);
-                }}
-                className="px-2 py-0.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-blue-50 hover:text-blue-700"
-                title="Tua tới 5 giây"
-              >
-                +5s ↻
-              </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex items-center rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-inset)] p-0.5" role="group" aria-label="Tốc độ phát">
+              {([0.75, 1, 1.25] as const).map((rate) => (
+                <button
+                  key={rate}
+                  type="button"
+                  aria-pressed={playbackRate === rate}
+                  onClick={() => applyPlaybackRate(rate)}
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-md transition-colors ${
+                    playbackRate === rate
+                      ? 'bg-[var(--atelier-sheet)] text-[var(--atelier-accent)] shadow-xs'
+                      : 'text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)]'
+                  }`}
+                >
+                  {rate === 1 ? '1.0x' : `${rate}x`}
+                </button>
+              ))}
             </div>
-          ) : null}
+            {!isTts ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = audioRef.current;
+                    if (!el) return;
+                    el.currentTime = Math.max(0, el.currentTime - 5);
+                  }}
+                  className="px-2 py-0.5 text-[11px] font-semibold text-[var(--atelier-ink)] bg-white border border-[var(--atelier-rule)] rounded-md hover:bg-[var(--atelier-action-soft)] hover:text-[var(--atelier-accent)]"
+                  title="Tua lùi 5 giây"
+                >
+                  ↺ -5s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = audioRef.current;
+                    if (!el) return;
+                    const maxTime = Number.isFinite(el.duration) ? el.duration : el.currentTime + 5;
+                    el.currentTime = Math.min(maxTime, el.currentTime + 5);
+                  }}
+                  className="px-2 py-0.5 text-[11px] font-semibold text-[var(--atelier-ink)] bg-white border border-[var(--atelier-rule)] rounded-md hover:bg-[var(--atelier-action-soft)] hover:text-[var(--atelier-accent)]"
+                  title="Tua tới 5 giây"
+                >
+                  +5s ↻
+                </button>
+              </>
+            ) : null}
+          </div>
         </div>
 
+        {hasTimeline ? (
+          <div className="space-y-2 rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--atelier-action-soft)]/50 px-3 py-2.5">
+            <div className="relative h-2.5 w-full rounded-full bg-[var(--atelier-rule)]/70">
+              {markers.map((m) => {
+                const leftPct = Math.min(96, Math.max(0, (m.startSec / maxTimelineSec) * 100));
+                const end = m.endSec ?? m.startSec + 4;
+                const widthPct = Math.max(4, Math.min(100 - leftPct, ((end - m.startSec) / maxTimelineSec) * 100));
+                return (
+                  <button
+                    key={`${m.label}-${m.startSec}`}
+                    type="button"
+                    onClick={() => seekAndPlay(m.startSec)}
+                    title={`${m.label} (${formatAudioClock(m.startSec)})`}
+                    aria-label={`Nghe mốc ${m.label} tại ${formatAudioClock(m.startSec)}`}
+                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                    className={`absolute top-0 h-2.5 rounded-full transition-opacity hover:opacity-90 ${
+                      m.isWrong ? 'bg-[var(--atelier-danger)]' : 'bg-[var(--atelier-success)]'
+                    }`}
+                  />
+                );
+              })}
+              {hasEvidence ? (
+                <button
+                  type="button"
+                  onClick={() => seekAndPlay(evidenceStartSec)}
+                  style={{
+                    left: `${Math.min(96, Math.max(0, (evidenceStartSec / maxTimelineSec) * 100))}%`,
+                    width: `${Math.max(
+                      6,
+                      Math.min(
+                        100 - Math.min(96, Math.max(0, (evidenceStartSec / maxTimelineSec) * 100)),
+                        (((evidenceEndSec ?? evidenceStartSec + 6) - evidenceStartSec) / maxTimelineSec) * 100,
+                      ),
+                    )}%`,
+                  }}
+                  aria-label={`Phát đoạn bằng chứng ${evidenceRangeText}`}
+                  className="absolute top-0 h-2.5 rounded-full bg-[var(--atelier-accent)] ring-2 ring-white"
+                />
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasEvidence ? (
+                <button
+                  type="button"
+                  onClick={() => seekAndPlay(evidenceStartSec)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--atelier-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--ux-accent-hover)]"
+                >
+                  <Play className="size-3.5" aria-hidden="true" />
+                  <span>{evidenceLabel || `Nghe lại đoạn bằng chứng (${evidenceRangeText})`}</span>
+                </button>
+              ) : null}
+              {markers.map((m) => (
+                <button
+                  key={`chip-${m.label}-${m.startSec}`}
+                  type="button"
+                  onClick={() => seekAndPlay(m.startSec)}
+                  className="rounded-md border border-[var(--atelier-rule)] bg-white px-2 py-1 text-[11px] font-semibold text-[var(--atelier-ink)] hover:border-[var(--atelier-accent)]"
+                >
+                  {m.label} · {formatAudioClock(m.startSec)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {!isTts ? (
-          <audio ref={audioRef} controls src={audioUrl} className="w-full h-9" />
+          <audio
+            ref={audioRef}
+            controls
+            src={audioUrl}
+            onLoadedMetadata={() => {
+              if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
+                setDurationSec(audioRef.current.duration);
+                audioRef.current.playbackRate = playbackRate;
+              }
+            }}
+            className="w-full h-9"
+          />
         ) : (
           <div className="flex items-center gap-3">
             <button
@@ -227,7 +383,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   playTts(false);
                 }
               }}
-              className="w-8 h-8 rounded-full flex items-center justify-center bg-blue-600 text-white hover:bg-blue-700 shrink-0"
+              className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--atelier-accent)] text-white hover:bg-[var(--ux-accent-hover)] shrink-0"
               aria-label={playStatus === 'playing' ? 'Dừng audio' : 'Phát lại audio'}
             >
               {playStatus === 'playing' ? (
@@ -236,9 +392,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 <Play className="w-3.5 h-3.5 ml-0.5" />
               )}
             </button>
-            <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div className="flex-1 h-2 bg-[var(--atelier-inset)] rounded-full overflow-hidden">
               <div
-                className="h-full bg-blue-600 transition-all duration-200"
+                className="h-full bg-[var(--atelier-accent)] transition-all duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -310,10 +466,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             >
               {hasLimit ? (
                 isReplayExhausted ? (
-                  'Hết lượt nghe lại'
+                  'Hết lượt nghe lại · Tốc độ cố định 1.0x'
                 ) : (
                   <>
-                    Còn lại: <b className="text-slate-800">{remainingReplays}</b>/{maxReplays} lượt
+                    Còn lại: <b className="text-slate-800">{remainingReplays}</b>/{maxReplays} lượt · Tốc độ cố định 1.0x
                   </>
                 )
               ) : (

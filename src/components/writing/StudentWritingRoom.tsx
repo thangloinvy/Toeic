@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Clock,
   Maximize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Send,
   ShieldCheck,
   ZoomIn,
@@ -23,6 +25,7 @@ import {
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { LucianQuestionFeedbackButton } from '../ui/lucian';
+import { BookmarkRibbon } from '../ui/BookmarkRibbon';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
 
 interface StudentWritingRoomProps {
@@ -61,6 +64,8 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const [zoomChartOpen, setZoomChartOpen] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [promptCollapsed, setPromptCollapsed] = useState(false);
+  const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
 
   // Timer state
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -143,10 +148,12 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   useEffect(() => {
     const t = window.setTimeout(() => {
       try {
+        const now = new Date();
         window.localStorage.setItem(
           getWritingDraftKey(task.id, studentId),
-          JSON.stringify({ text: essayText, savedAt: new Date().toISOString() })
+          JSON.stringify({ text: essayText, savedAt: now.toISOString() })
         );
+        setLastSavedTime(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
       } catch {
         // ignore quota errors
       }
@@ -299,40 +306,61 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
 
       {/* Split-Screen Writing Desk */}
       <div className="grid grid-cols-1 lg:grid-cols-12 exercise-spread items-start">
-        {/* Left: Prompt + Chart Image + Live Vocabulary Checklist */}
-        <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-[80px]">
+        {/* Left: Prompt + Chart Image + Live Vocabulary Checklist (collapsible when writing) */}
+        <div className={`${promptCollapsed ? 'lg:col-span-3' : 'lg:col-span-5'} space-y-4 lg:sticky lg:top-[80px]`}>
           <div className="exercise-prompt space-y-4 lg:max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
             <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
-                Đề bài (Prompt)
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
+                  {promptCollapsed ? 'Đề bài (Thu gọn)' : 'Đề bài (Prompt)'}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPromptCollapsed((prev) => !prev)}
+                    className="hidden lg:inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--atelier-rule)] bg-white px-2.5 text-xs font-semibold text-[var(--atelier-ink)] hover:border-[var(--atelier-accent)]"
+                  >
+                    {promptCollapsed ? (
+                      <>
+                        <PanelLeftOpen className="size-3.5" aria-hidden="true" />
+                        <span>Mở rộng đề</span>
+                      </>
+                    ) : (
+                      <>
+                        <PanelLeftClose className="size-3.5" aria-hidden="true" />
+                        <span>Thu gọn đề khi viết</span>
+                      </>
+                    )}
+                  </button>
+                  {!promptCollapsed ? (
+                    <LucianQuestionFeedbackButton
+                      moduleType="writing"
+                      containerId={task.id}
+                      containerTitle={task.title}
+                      itemId={task.id}
+                      itemLabel={`Đề bài Writing · ${task.title}`}
+                      studentId={studentId}
+                      studentName={studentName}
+                      compact
+                      contextSnapshot={{
+                        question_text: task.prompt_text,
+                        student_answer: essayText.slice(0, 500) || null,
+                      }}
+                    />
+                  ) : null}
+                </div>
               </div>
-              <LucianQuestionFeedbackButton
-                moduleType="writing"
-                containerId={task.id}
-                containerTitle={task.title}
-                itemId={task.id}
-                itemLabel={`Đề bài Writing · ${task.title}`}
-                studentId={studentId}
-                studentName={studentName}
-                compact
-                contextSnapshot={{
-                  question_text: task.prompt_text,
-                  student_answer: essayText.slice(0, 500) || null,
-                }}
-              />
-            </div>
-              <div className="text-base md:text-[17px] text-slate-900 leading-relaxed whitespace-pre-line font-medium">
+              <div className={`${promptCollapsed ? 'text-sm line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-slate-900 leading-relaxed font-medium`}>
                 {task.prompt_text}
               </div>
-              {task.rubric_notes && (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-sm sm:text-base text-amber-950 leading-relaxed">
+              {!promptCollapsed && task.rubric_notes && (
+                <div className="p-3.5 rounded-xl bg-[var(--atelier-caution-soft)] border border-amber-300 text-sm sm:text-base text-amber-950 leading-relaxed">
                   <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
                 </div>
               )}
             </div>
 
-            {task.chart_image_url && (
+            {!promptCollapsed && task.chart_image_url && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
                   <span>Biểu đồ / Hình minh họa Task 1</span>
@@ -402,23 +430,41 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         </div>
 
         {/* Right: Anti-Cheat Writing Area */}
-        <div className="lg:col-span-7 exercise-response space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <ShieldCheck className="w-4 h-4 text-indigo-600" />
-              <span>
-                Tự động lưu nháp mỗi 3 giây
-              </span>
+        <div className={`${promptCollapsed ? 'lg:col-span-9' : 'lg:col-span-7'} exercise-response space-y-3`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--atelier-rule)]">
+            <div className="flex flex-wrap items-center gap-2">
+              <BookmarkRibbon
+                context="writing"
+                label={`Đang viết · ${wordCount}/${task.min_words} từ`}
+              />
+              <div className="flex items-center gap-1.5 text-xs text-[var(--atelier-muted)]">
+                <ShieldCheck className="w-4 h-4 text-[var(--atelier-accent)] shrink-0" />
+                <span>
+                  {lastSavedTime
+                    ? `Đã lưu nháp cục bộ lúc ${lastSavedTime}`
+                    : 'Tự động lưu nháp cục bộ mỗi 3 giây'}
+                </span>
+              </div>
             </div>
             <span
               className={`px-3 py-1 rounded-full text-xs font-extrabold border tabular-nums ${
                 wordTargetReached
-                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                  : 'bg-amber-50 text-amber-900 border-amber-200'
+                  ? 'bg-[var(--atelier-success-soft)] text-[var(--atelier-success)] border-emerald-300'
+                  : 'bg-[var(--atelier-caution-soft)] text-[var(--atelier-caution)] border-amber-200'
               }`}
             >
-              {wordCount} / {task.min_words} từ {wordTargetReached ? '✓ Đạt' : ''}
+              {wordCount} / {task.min_words} từ {wordTargetReached ? '· Đạt mục tiêu' : ''}
             </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-[var(--atelier-inset)] overflow-hidden" aria-hidden="true">
+            <div
+              className={`h-full rounded-full transition-all ${
+                wordTargetReached ? 'bg-[var(--atelier-success)]' : 'bg-[var(--atelier-accent)]'
+              }`}
+              style={{
+                width: `${task.min_words > 0 ? Math.min(100, Math.round((wordCount / task.min_words) * 100)) : 0}%`,
+              }}
+            />
           </div>
 
           <textarea
