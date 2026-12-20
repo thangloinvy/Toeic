@@ -3,12 +3,7 @@ import { fetchDueParaphraseCount } from '../../services/paraphraseService';
 import studyCardsArt from './art/cards.webp';
 import readingNotebookArt from './art/reading.webp';
 import { FluencyMascot } from '../reading/FluencyMascot';
-import {
-  EXAM_DRAFT_TTL_MS,
-  FALLBACK_LS_DRAFT_PREFIX,
-  buildExamDraftKey,
-  examDraftStore,
-} from '../../utils/examDraftStore';
+import { examDraftStore } from '../../utils/examDraftStore';
 import { StudyCoach } from './StudyCoach';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -16,27 +11,21 @@ import {
   BarChart3,
   BookOpen,
   BookOpenCheck,
-  FileText,
   Flag,
   Gamepad2,
-  Headphones,
   Layers,
   LogOut,
   Mic,
   PlayCircle,
   RefreshCw,
-  RotateCcw,
   PenTool,
   Sparkles,
-  Stethoscope,
   Target,
-  Trophy,
   Zap,
 } from 'lucide-react';
 import {
   clearStudentSession,
   dataService,
-  getExamDraftStorageKey,
 } from '../../services/dataService';
 import { StudentSignIn } from './StudentEntry';
 import type { FireflyRecoveryKind } from '../mascots/RecoveryFirefly';
@@ -111,12 +100,10 @@ import {
   STUDENT_ASSIGNMENT_TYPE_META,
   cleanStudentTaskTitle,
   toStudentActionableTip,
-  type StudentAssignmentIconName,
 } from '../../utils/studentCopyFormatter';
 import {
   buildUnifiedStudentTasks,
   UnifiedStudentTask,
-  UnifiedStudentTaskKind,
 } from '../../utils/studentUnifiedTasks';
 import {
   getErrorMasteryThreshold,
@@ -231,138 +218,21 @@ import {
 } from './StudentFeedbackDetailModal';
 import { CompactJourneyBar } from './CompactJourneyBar';
 
-export type StudentHubTabId =
-  | 'assignments'
-  | 'insights'
-  | 'srs'
-  | 'arcade'
-  | 'reading'
-  | 'speed-reading'
-  | 'writing'
-  | 'speaking'
-  | 'paraphrase';
-type PrimaryNavTab = 'assignments' | 'vocab' | 'skills' | 'insights';
-type AssignmentFilter = 'todo' | 'redo' | 'completed';
-
-function getTodayAssignmentFilter(studentId: string | undefined): AssignmentFilter {
-  try {
-    const value = studentId && sessionStorage.getItem(`fluencycoach:today-filter:${studentId}`);
-    if (value === 'redo' || value === 'completed') return value;
-  } catch { /* Keep the default when session storage is unavailable. */ }
-  return 'todo';
-}
-
-
-const COCKPIT_KIND_META: Record<
-  UnifiedStudentTaskKind,
-  {
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }
-> = {
-  error_redo: {
-    label: 'Làm lại câu yếu',
-    icon: RotateCcw,
-  },
-  listening_redo: {
-    label: 'Nghe 2 bước (Redo)',
-    icon: Headphones,
-  },
-  exam: {
-    label: 'Đề thi',
-    icon: FileText,
-  },
-  worksheet: { label: 'Phiếu bài tập', icon: FileText },
-  video_worksheet: {
-    label: 'Xem video & trả lời',
-    icon: PlayCircle,
-  },
-  writing: {
-    label: 'IELTS Writing',
-    icon: PenTool,
-  },
-  structure_clinic: {
-    label: 'Phòng khám Cấu trúc',
-    icon: Stethoscope,
-  },
-  speaking: {
-    label: 'Speaking',
-    icon: Mic,
-  },
-  speed_reading: {
-    label: 'Đọc nhanh',
-    icon: Zap,
-  },
-  reading: {
-    label: 'Đọc mở rộng',
-    icon: BookOpen,
-  },
-};
-
-function formatVietnameseWeekdayDate(d: Date): string {
-  const days = [
-    'Chủ nhật',
-    'Thứ Hai',
-    'Thứ Ba',
-    'Thứ Tư',
-    'Thứ Năm',
-    'Thứ Sáu',
-    'Thứ Bảy',
-  ];
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  return `${days[d.getDay()] ?? ''}, ${dd}/${mm}`;
-}
-
-function formatSmartDueBadge(
-  dueAt: string,
-  isOverdue: boolean
-): { label: string; urgent: boolean } {
-  const due = new Date(dueAt);
-  if (Number.isNaN(due.getTime())) {
-    return { label: 'Có hạn nộp', urgent: false };
-  }
-  const now = new Date();
-  const timeStr = due.toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  const isSameDay =
-    due.getFullYear() === now.getFullYear() &&
-    due.getMonth() === now.getMonth() &&
-    due.getDate() === now.getDate();
-  const dateStr = `${String(due.getDate()).padStart(2, '0')}/${String(
-    due.getMonth() + 1
-  ).padStart(2, '0')}`;
-
-  if (isOverdue) {
-    return {
-      label: isSameDay ? `Quá hạn: ${timeStr} hôm nay` : `Quá hạn: ${timeStr} · ${dateStr}`,
-      urgent: true,
-    };
-  }
-  const diffMs = due.getTime() - now.getTime();
-  if (diffMs <= 24 * 3600 * 1000) {
-    return {
-      label: isSameDay ? `Hạn: ${timeStr} hôm nay` : `Hạn: ${timeStr} · ${dateStr}`,
-      urgent: true,
-    };
-  }
-  return {
-    label: `Hạn: ${timeStr} · ${dateStr}`,
-    urgent: false,
-  };
-}
-
-const EXAM_TYPE_ICON_MAP: Record<
-  StudentAssignmentIconName,
-  React.ComponentType<{ className?: string }>
-> = {
-  zap: Zap,
-  target: Target,
-  trophy: Trophy,
-  'file-text': FileText,
-};
+import {
+  COCKPIT_KIND_META,
+  EXAM_TYPE_ICON_MAP,
+  OFFLINE_LOGIN,
+  StudentLoadTimeout,
+  formatSmartDueBadge,
+  formatVietnameseWeekdayDate,
+  getTodayAssignmentFilter,
+  hasBrowserDraftForCode,
+  withTimeout,
+  type AssignmentFilter,
+  type PrimaryNavTab,
+  type StudentHubTabId,
+} from './studentHubHelpers';
+export type { StudentHubTabId };
 
 export interface StudentHubProps {
   initialPin?: string;
@@ -376,54 +246,6 @@ export interface StudentHubProps {
   ) => void;
   onGoToTeacherPortal: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
-}
-
-function hasBrowserDraftForCode(code: string, studentId: string): boolean {
-  if (typeof window === 'undefined' || !code.trim()) return false;
-  // Mirror the store's expiry policy, including non-expiring pending sync
-  // attempts if IndexedDB was unavailable when the student saved the exam.
-  const markers = [
-    FALLBACK_LS_DRAFT_PREFIX + buildExamDraftKey(studentId, code),
-    getExamDraftStorageKey(code),
-  ];
-  return markers.some(key => {
-    try {
-      const raw = window.localStorage.getItem(key);
-      if (!raw) return false;
-      const draft = JSON.parse(raw);
-      return draft?.studentId === studentId && (draft.status === 'pending_sync' ||
-        (Number.isFinite(draft.updatedAt) && draft.updatedAt > 0 &&
-          Date.now() - draft.updatedAt <= EXAM_DRAFT_TTL_MS));
-    } catch {
-      return false;
-    }
-  });
-}
-
-class StudentLoadTimeout extends Error {}
-
-const OFFLINE_LOGIN = 'Không có kết nối mạng. Em kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại.';
-
-async function withTimeout<T>(
-  promise: Promise<T>,
-  ms: number,
-  timeoutMessage: string
-): Promise<T> {
-  let timer: number | null = null;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timer = window.setTimeout(() => {
-          reject(new StudentLoadTimeout(timeoutMessage));
-        }, ms);
-      }),
-    ]);
-  } finally {
-    if (timer !== null) {
-      window.clearTimeout(timer);
-    }
-  }
 }
 
 export const StudentHub: React.FC<StudentHubProps> = ({

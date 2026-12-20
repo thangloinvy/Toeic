@@ -3,8 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
-  BookOpen,
-  Check,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
@@ -14,8 +12,6 @@ import {
   Clock,
   Copy,
   Dna,
-  Eye,
-  EyeOff,
   FilterX,
   Flame,
   Plus,
@@ -55,7 +51,6 @@ import {
   type ParsedBulkScriptEntry,
 } from '../../utils/questionAudioResolver';
 import {
-  AnswerOption,
   AssignmentRecord,
   AssignmentTrack,
   ClassMemberRecord,
@@ -67,7 +62,6 @@ import {
   ErrorStatus,
   ErrorTag,
   ErrorTagId,
-  getChoicesForPart,
   ListeningRedoWithSubmission,
   QuestionRecord,
   ReadingBookRecord,
@@ -124,8 +118,6 @@ import {
 } from '../../utils/transferMasteryEngine';
 import {
   extractExplicitAnswerKeyFromScript,
-  isPlaceholderListeningQuestionText,
-  parsePart2Script,
   resolveListeningScript,
 } from '../../utils/listeningScriptParser';
 import { rankStudentWeaknesses } from '../../utils/recommendationEngine';
@@ -133,9 +125,7 @@ import { Suspense } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { LucianElasticTabs, LucianPagination } from '../ui/lucian';
-import { Modal } from '../ui/Modal';
 import { ModalLoadingSkeleton } from '../ui/Skeleton';
-import { SmartAnswerLoopAudioPlayer } from '../ui/SmartAnswerLoopAudioPlayer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
@@ -150,6 +140,16 @@ import {
   summarizeRoster,
   type PickedOptionInfo,
 } from '../../utils/errorBankInsights';
+import { AnonymousProjectionModal } from './error-bank/AnonymousProjectionModal';
+import { BulkScriptPasteModal } from './error-bank/BulkScriptPasteModal';
+import { ManualAddErrorModal } from './error-bank/ManualAddErrorModal';
+import {
+  STATUS_BADGE,
+  TAG_MASTERY_STYLE,
+  eConfidence,
+  type ClassHotspotGroup,
+  type ErrorBankMode,
+} from './error-bank/errorBankTabTypes';
 import type { ListeningRedoCandidateInput } from './listening-redo/AssignListeningRedoModal';
 
 const ErrorBankReportModal = lazyWithRetry(
@@ -269,72 +269,6 @@ interface TeacherErrorBankTabProps {
   }) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
-
-type ErrorBankMode = 'individual' | 'class_hotspots';
-
-interface ClassHotspotGroup {
-  key: string;
-  questionId: string | null;
-  part: ToeicPart;
-  sourceLabel: string;
-  questionText: string;
-  options: Record<string, string>;
-  correctOption: string;
-  passageText?: string | null;
-  audioScript?: string | null;
-  audioUrl?: string | null;
-  explanation: string;
-  evidenceSentence?: string | null;
-  items: ErrorBankRecord[];
-  uniqueStudents: Array<{
-    student: StudentRecord;
-    pickedOption: string;
-    pickInfo: PickedOptionInfo;
-    wrongCount: number;
-  }>;
-  topWrongOption: string | null;
-  topWrongCount: number;
-  totalMissCount: number;
-}
-
-const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
-  new: { label: 'Mới sai', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  reviewing: { label: 'Đang ôn tập', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  resolved: { label: 'Đã xử lý câu cũ', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
-  mastered: { label: 'Đã làm chủ', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  relapsed: { label: 'Tái phát cần vá', cls: 'bg-rose-100 text-rose-900 border-rose-300' },
-};
-
-const TAG_MASTERY_STYLE: Record<
-  TagMasteryStatus,
-  { label: string; cardCls: string; badgeCls: string }
-> = {
-  relapsed: {
-    label: 'Tái phát · Vá gấp',
-    cardCls: 'border-rose-300 bg-rose-50/70',
-    badgeCls: 'bg-rose-600 text-white border-rose-700',
-  },
-  weak: {
-    label: 'Còn yếu',
-    cardCls: 'border-slate-200 bg-white',
-    badgeCls: 'bg-rose-50 text-rose-700 border-rose-200',
-  },
-  resolved_only: {
-    label: 'Mới sửa câu cũ (chưa Transfer)',
-    cardCls: 'border-sky-200 bg-sky-50/50',
-    badgeCls: 'bg-sky-100 text-sky-900 border-sky-200',
-  },
-  in_transfer: {
-    label: 'Đang chuyển giao câu MỚI',
-    cardCls: 'border-amber-200 bg-amber-50/50',
-    badgeCls: 'bg-amber-100 text-amber-900 border-amber-200',
-  },
-  mastered: {
-    label: 'Đã làm chủ (Transfer-Verified)',
-    cardCls: 'border-emerald-200 bg-emerald-50/50',
-    badgeCls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  },
-};
 
 export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   teacherId = '',
@@ -636,24 +570,6 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ErrorBankRecord | null>(null);
 
-  // Manual quick-add form
-  const [mStudentId, setMStudentId] = useState(
-    students.find((s) => !isTestStudentAccount(s))?.id ?? students[0]?.id ?? ''
-  );
-  const [mSource, setMSource] = useState('ETS 2022 – Test 2 – Q');
-  const [mPart, setMPart] = useState<ToeicPart>(5);
-  const [mQuestion, setMQuestion] = useState('');
-  const [mOptions, setMOptions] = useState<Record<AnswerOption, string>>({
-    A: '',
-    B: '',
-    C: '',
-    D: '',
-  });
-  const [mCorrect, setMCorrect] = useState<AnswerOption>('A');
-  const [mSelected, setMSelected] = useState<AnswerOption>('B');
-  const [mTags, setMTags] = useState<ErrorTag[]>(['p56_trap_one_word_trick']);
-  const [mNote, setMNote] = useState('');
-
   const hasDemoStudents = useMemo(
     () => students.some((s) => isTestStudentAccount(s)),
     [students]
@@ -780,12 +696,6 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       }
     }
   }, [sortedScopedStudents, scopedStudentMap, selectedStudentId, initialStudentId]);
-
-  useEffect(() => {
-    if (selectedStudentId) {
-      setMStudentId(selectedStudentId);
-    }
-  }, [selectedStudentId]);
 
   const activeStudent = scopedStudentMap.get(selectedStudentId) ?? null;
 
@@ -2342,43 +2252,6 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     } finally {
       setSavingBulkScripts(false);
     }
-  };
-
-  const handleSaveManual = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!mQuestion.trim()) return;
-    const targetStu =
-      mStudentId || activeStudent?.id || sortedScopedStudents[0]?.id || students[0]?.id || '';
-    if (!targetStu) {
-      onNotify?.('Vui lòng chọn học sinh sở hữu câu yếu.', 'error');
-      return;
-    }
-    await onAddErrorItem({
-      student_id: targetStu,
-      question_id: null,
-      source_label: mSource.trim() || 'ETS Manual',
-      part: mPart,
-      question_text: mQuestion.trim(),
-      passage_text: null,
-      options: {
-        A: mOptions.A.trim() || 'Option A',
-        B: mOptions.B.trim() || 'Option B',
-        C: mOptions.C.trim() || 'Option C',
-        D: mPart === 2 ? '' : mOptions.D.trim() || 'Option D',
-      },
-      correct_option: mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect,
-      selected_option: mPart === 2 && mSelected === 'D' ? 'A' : mSelected,
-      explanation: mNote.trim(),
-      evidence_sentence: null,
-      error_tags: mTags,
-      teacher_note: mNote.trim(),
-      status: 'new',
-      consecutive_correct_count: 0,
-      visual_chunks: [],
-    });
-    setAddModalOpen(false);
-    setMQuestion('');
-    setMNote('');
   };
 
   return (
@@ -4260,371 +4133,27 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         </div>
       )}
 
-      {/* Anonymous Classroom Projection Modal (Hides ALL student names) */}
-      <Modal
-        open={Boolean(projectionHotspot)}
+      <AnonymousProjectionModal
+        projectionHotspot={projectionHotspot}
         onClose={() => setProjectionHotspot(null)}
-        title={`Chiếu chữa chung trên lớp · Part ${projectionHotspot?.part ?? ''}`}
-        subtitle={
-          projectionHotspot
-            ? `${projectionHotspot.sourceLabel} (Chế độ ẩn danh học sinh — chữ lớn dễ trình chiếu)`
-            : undefined
-        }
-        maxWidthClass="max-w-3xl"
-      >
-        {projectionHotspot ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200">
-                <Flame className="w-3.5 h-3.5" />
-                <span>
-                  Câu hỏi cần thảo luận ({projectionHotspot.uniqueStudents.length} bạn mắc bẫy
-                  {projectionHotspot.topWrongOption
-                    ? ` · nhiều nhất chọn (${projectionHotspot.topWrongOption})`
-                    : ''}
-                  )
-                </span>
-              </span>
+        showAnswer={projectionShowAnswer}
+        onToggleShowAnswer={() => setProjectionShowAnswer((v) => !v)}
+        assignments={assignments}
+        questions={questions}
+        workspaceQuestionLookup={workspaceQuestionLookup}
+        githubAssets={githubAssets}
+        onSaveAnswerLoopRange={handleSaveAnswerLoopRange}
+      />
 
-              <button
-                type="button"
-                onClick={() => setProjectionShowAnswer((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                  projectionShowAnswer
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                {projectionShowAnswer ? (
-                  <>
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>Ẩn đáp án</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Hiện đáp án &amp; Giải thích</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {projectionHotspot.passageText ? (
-              <div className="rounded-xl bg-[var(--ux-page)] border border-[var(--ux-line)] p-4 text-base leading-relaxed text-slate-800 whitespace-pre-line max-h-60 overflow-y-auto clean-scroll">
-                <div className="text-xs font-extrabold uppercase text-[var(--ux-accent)] mb-1 flex items-center gap-1">
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Ngữ cảnh / Đoạn văn</span>
-                </div>
-                {projectionHotspot.passageText}
-              </div>
-            ) : null}
-
-            {(() => {
-              const p2 =
-                projectionHotspot.part === 2
-                  ? parsePart2Script(
-                      resolveListeningScript({
-                        part: projectionHotspot.part,
-                        question_text: projectionHotspot.questionText,
-                        passage_text: projectionHotspot.passageText,
-                        audio_script: projectionHotspot.audioScript,
-                        audio_url: projectionHotspot.audioUrl,
-                        explanation: projectionHotspot.explanation,
-                        options: projectionHotspot.options,
-                      }).script
-                    )
-                  : null;
-              const stemText =
-                projectionHotspot.part === 2 && p2?.promptText
-                  ? p2.promptText
-                  : !isPlaceholderListeningQuestionText(
-                        projectionHotspot.questionText
-                      )
-                    ? projectionHotspot.questionText
-                    : 'Nghe và chọn phương án chính xác nhất:';
-
-              const projRep = projectionHotspot.items[0];
-              const projResolvedAudioUrl =
-                projectionHotspot.part <= 4
-                  ? resolveQuestionAudioUrl(
-                      {
-                        id: projRep?.id,
-                        question_id: projectionHotspot.questionId,
-                        assignment_id: projRep?.assignment_id,
-                        group_id: projRep?.group_id,
-                        part: projectionHotspot.part,
-                        source_label: projectionHotspot.sourceLabel,
-                        question_text: projectionHotspot.questionText,
-                        audio_url: projectionHotspot.audioUrl,
-                        audio_script: projectionHotspot.audioScript,
-                      },
-                      assignments,
-                      {
-                        allQuestions: questions,
-                        workspaceLookup: workspaceQuestionLookup,
-                        githubAssets,
-                      }
-                    )
-                  : null;
-              const projCanonical = extractCanonicalQuestionCode(
-                projectionHotspot.sourceLabel,
-                projectionHotspot.questionText,
-                projResolvedAudioUrl
-              );
-
-              return (
-                <>
-                  {projectionHotspot.part <= 4 && projResolvedAudioUrl ? (
-                    <SmartAnswerLoopAudioPlayer
-                      src={projResolvedAudioUrl}
-                      part={projectionHotspot.part}
-                      audioScript={projectionHotspot.audioScript}
-                      options={projectionHotspot.options}
-                      correctOption={projectionHotspot.correctOption}
-                      selectedOption={projectionHotspot.topWrongOption}
-                      explanation={projectionHotspot.explanation}
-                      evidenceSentence={projectionHotspot.evidenceSentence}
-                      diagnosticEvidence={projRep?.diagnostic_evidence}
-                      questionId={projectionHotspot.questionId}
-                      errorItemId={projRep?.id ?? null}
-                      canonicalCode={
-                        projCanonical.fullCode ?? projCanonical.testCode ?? null
-                      }
-                      isCoSittingMode={!projectionShowAnswer}
-                      label="Trình nghe chữa bài trên lớp (hỗ trợ lặp A–B)"
-                      compact
-                      onSaveLoopRange={
-                        projRep
-                          ? (range) => handleSaveAnswerLoopRange(projRep, range)
-                          : undefined
-                      }
-                    />
-                  ) : null}
-                  <div className="text-lg sm:text-xl font-bold text-slate-900 leading-relaxed">
-                    {stemText}
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {getChoicesForPart(projectionHotspot.part).map((opt) => {
-                      const optText =
-                        projectionHotspot.part === 2 && opt !== 'D' && p2?.responses[opt]
-                          ? p2.responses[opt]
-                          : projectionHotspot.options[opt];
-                      const isCor =
-                        projectionShowAnswer && opt === projectionHotspot.correctOption;
-                      return (
-                        <div
-                          key={opt}
-                          className={`rounded-xl border px-4 py-3 text-base sm:text-lg leading-relaxed ${
-                            isCor
-                              ? 'bg-[#F2FBF7] border-2 border-[#119C72] text-[#0D6E50] font-bold'
-                              : 'bg-white border-slate-200 text-slate-800'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span>
-                              <b className="mr-1.5">({opt})</b>
-                              {optText || `Phương án ${opt}`}
-                            </span>
-                            {isCor ? <Check className="w-5 h-5 shrink-0 mt-0.5" /> : null}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              );
-            })()}
-
-            {projectionShowAnswer && projectionHotspot.explanation ? (
-              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-4 text-sm sm:text-base leading-relaxed text-emerald-950 whitespace-pre-line">
-                <b>Giải thích chuẩn:</b> {projectionHotspot.explanation}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </Modal>
-
-      {/* Add Manual Modal */}
-      <Modal
+      <ManualAddErrorModal
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
-        title="Thêm câu yếu thủ công vào Error Bank"
-      >
-        <form onSubmit={handleSaveManual} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Học sinh
-              </label>
-              <select
-                value={mStudentId}
-                onChange={(e) => setMStudentId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-              >
-                {(sortedScopedStudents.length > 0
-                  ? sortedScopedStudents
-                  : students
-                ).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Nguồn đề
-              </label>
-              <input
-                type="text"
-                value={mSource}
-                onChange={(e) => setMSource(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Part
-            </label>
-            <div className="grid grid-cols-7 gap-1">
-              {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setMPart(p)}
-                  className={`py-1.5 text-xs font-bold rounded border ${
-                    mPart === p
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white border-slate-200'
-                  }`}
-                >
-                  P{p}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <textarea
-            rows={2}
-            required
-            value={mQuestion}
-            onChange={(e) => setMQuestion(e.target.value)}
-            placeholder="Nội dung câu hỏi tiếng Anh *"
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-          />
-
-          <div
-            className={`grid gap-2 ${
-              mPart === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'
-            }`}
-          >
-            {getChoicesForPart(mPart).map((opt) => (
-              <input
-                key={opt}
-                type="text"
-                value={mOptions[opt]}
-                onChange={(e) =>
-                  setMOptions((p) => ({ ...p, [opt]: e.target.value }))
-                }
-                placeholder={`Đáp án ${opt}`}
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
-              />
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Đáp án đúng
-              </label>
-              <select
-                value={mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect}
-                onChange={(e) => setMCorrect(e.target.value as AnswerOption)}
-                className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
-              >
-                {getChoicesForPart(mPart).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                HS chọn
-              </label>
-              <select
-                value={mPart === 2 && mSelected === 'D' ? 'A' : mSelected}
-                onChange={(e) => setMSelected(e.target.value as AnswerOption)}
-                className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
-              >
-                {getChoicesForPart(mPart).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nhãn lỗi
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {ALL_ERROR_TAG_IDS.slice(0, 14).map((t) => {
-                const active = mTags.includes(t);
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() =>
-                      setMTags((prev) =>
-                        prev.includes(t)
-                          ? prev.filter((x) => x !== t)
-                          : [...prev, t]
-                      )
-                    }
-                    className={`px-2.5 py-1 rounded-full text-xs border ${
-                      active
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-white text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {getTagLabel(t)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <input
-            type="text"
-            value={mNote}
-            onChange={(e) => setMNote(e.target.value)}
-            placeholder="Ghi chú quy tắc sửa..."
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-          />
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setAddModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-            >
-              Lưu vào Error Bank
-            </button>
-          </div>
-        </form>
-      </Modal>
+        students={students}
+        selectableStudents={sortedScopedStudents}
+        defaultStudentId={activeStudent?.id}
+        onSave={onAddErrorItem}
+        onNotify={onNotify}
+      />
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
@@ -4669,106 +4198,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         />
       ) : null}
 
-      {/* Bulk Script Paste Modal (Match Q1..Q31 by Exam Code & Reanalyze with Engine v2) */}
-      <Modal
+      <BulkScriptPasteModal
         open={bulkScriptModalOpen}
         onClose={() => setBulkScriptModalOpen(false)}
-        title="Dán Audio Script hàng loạt theo mã đề"
-        subtitle="Dán nguyên Transcript của nhiều câu (VD: Q7..Q31 hoặc 7..31) — hệ thống tự ghép đúng câu hỏi Listening bị thiếu Script và chạy lại Engine chẩn đoán mới!"
-        maxWidthClass="max-w-3xl"
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Mã đề cần khớp (tùy chọn — VD: 2022-T1, ETS 2022 - Test 1)
-              </label>
-              <input
-                type="text"
-                value={bulkScriptExamCode}
-                onChange={(e) => setBulkScriptExamCode(e.target.value)}
-                placeholder="Để trống để tự khớp theo số câu Q7, Q21... của học sinh đang chọn"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
-              />
-            </div>
-            <div className="text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-              Nhận diện được: <b>{bulkMatchPreview.length}</b> đoạn • Khớp sẵn:{' '}
-              <b className="text-emerald-700">
-                {
-                  bulkMatchPreview.filter(
-                    (m) => m.matchedErrors.length > 0 || m.matchedQuestions.length > 0
-                  ).length
-                }
-              </b>{' '}
-              câu
-            </div>
-          </div>
-
-          <textarea
-            rows={10}
-            value={bulkScriptRawText}
-            onChange={(e) => setBulkScriptRawText(e.target.value)}
-            placeholder={`Ví dụ:\n7. Do you have the images from the graphics department?\n(A) OK, that won't be a problem.\n(B) I went to the photo lab.\n(C) Let me check my folder.\n\n21. Would you like ice cream or cake?\n(A) Yes, two scoops.\n(B) Yes, I liked it.\n(C) Either is fine with me.`}
-            className="w-full p-3 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] leading-relaxed"
-          />
-
-          {bulkMatchPreview.length > 0 ? (
-            <div className="max-h-40 overflow-y-auto clean-scroll rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
-              {bulkMatchPreview.map((m, idx) => {
-                const hitCount = m.matchedErrors.length + m.matchedQuestions.length;
-                return (
-                  <div
-                    key={`${m.qKey}-${idx}`}
-                    className="px-3 py-2 flex items-center justify-between gap-2 bg-white"
-                  >
-                    <div className="min-w-0 truncate">
-                      <b className="text-indigo-800 mr-1.5">Q{m.qKey}</b>
-                      <span className="text-slate-600 truncate">
-                        {m.script.split('\n')[0]}
-                      </span>
-                    </div>
-                    <span
-                      className={`shrink-0 px-2 py-0.5 rounded-full font-bold ${
-                        hitCount > 0
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {hitCount > 0
-                        ? `Khớp ${m.matchedErrors.length} lỗi / ${m.matchedQuestions.length} câu`
-                        : 'Chưa thấy câu khớp'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              disabled={savingBulkScripts}
-              onClick={() => setBulkScriptModalOpen(false)}
-              className="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200"
-            >
-              Đóng
-            </button>
-            <button
-              type="button"
-              disabled={savingBulkScripts || bulkMatchPreview.length === 0}
-              onClick={() => void handleSaveBulkScripts()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>
-                {savingBulkScripts
-                  ? 'Đang ghép Script & Chẩn đoán...'
-                  : 'Lưu Script hàng loạt & Chẩn đoán Engine mới'}
-              </span>
-            </button>
-          </div>
-        </div>
-      </Modal>
+        examCode={bulkScriptExamCode}
+        onExamCodeChange={setBulkScriptExamCode}
+        rawText={bulkScriptRawText}
+        onRawTextChange={setBulkScriptRawText}
+        matchPreview={bulkMatchPreview}
+        saving={savingBulkScripts}
+        onSave={() => void handleSaveBulkScripts()}
+      />
 
       {/* Full-Text Error Bank Report Export Modal (Markdown / Zalo / Print A4 / CSV) */}
       {reportModalOpen ? (
@@ -5038,7 +4478,3 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     </div>
   );
 };
-
-function eConfidence(item: ErrorBankRecord): number {
-  return Number(item.auto_confidence ?? 0);
-}

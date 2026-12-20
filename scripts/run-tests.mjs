@@ -24,7 +24,7 @@ function collectTestFiles(dir) {
 }
 
 if (!fs.existsSync(JITI_BIN)) {
-  console.error(`Missing jiti binary at ${JITI_BIN}. Run "npm install" first.`);
+  console.error(`Missing jiti binary at ${JITI_BIN}. Run "pnpm install" first.`);
   process.exit(1);
 }
 

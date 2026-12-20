@@ -223,6 +223,11 @@ const ReadingActivityEditorModal = lazyWithRetry(
   'ReadingActivityEditorModal',
 );
 
+import {
+  ReadingSectionEditorModal,
+  shortSectionBadgeTitle,
+} from './reading/ReadingSectionEditorModal';
+
 interface TeacherReadingTabProps {
   worksheetId?: string | null;
   onBackToAssignments?: () => void;
@@ -245,17 +250,6 @@ interface TeacherReadingTabProps {
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
-}
-
-function shortSectionBadgeTitle(title: string): string {
-  const m = title.match(/^Chapter\s+(\d+)$/i);
-  if (m) return `Ch.${m[1]}`;
-  if (/Think Ahead/i.test(title)) return 'Think';
-  if (/Vocabulary/i.test(title)) return 'Vocab';
-  if (/Language/i.test(title)) return 'Lang';
-  if (/Discussion/i.test(title)) return 'Discuss';
-  if (/Project/i.test(title)) return 'Project';
-  return title.length > 10 ? `${title.slice(0, 9)}…` : title;
 }
 
 export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
@@ -3771,83 +3765,21 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         </Suspense>
       ) : null}
 
-      {/* Create / Edit Section Modal */}
-      <Modal
+      <ReadingSectionEditorModal
         open={sectionModalOpen}
+        editingSectionTarget={editingSectionTarget}
+        category={newSecCat}
+        title={newSecTitle}
+        sortOrder={newSecSort}
+        onCategoryChange={setNewSecCat}
+        onTitleChange={setNewSecTitle}
+        onSortOrderChange={setNewSecSort}
         onClose={() => {
           setSectionModalOpen(false);
           setEditingSectionTarget(null);
         }}
-        title={
-          editingSectionTarget
-            ? `Chỉnh sửa chương — ${editingSectionTarget.title}`
-            : 'Thêm chương / mục mới vào sách'
-        }
-      >
-        <form onSubmit={handleSaveSection} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Nhóm mục (Category)
-            </label>
-            <select
-              value={newSecCat}
-              onChange={(e) => setNewSecCat(e.target.value as ReadingSectionCategory)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-            >
-              {Object.entries(READING_CATEGORY_LABELS).map(([k, lbl]) => (
-                <option key={k} value={k}>
-                  {lbl}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-9">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tiêu đề chương / mục *
-              </label>
-              <input
-                type="text"
-                required
-                value={newSecTitle}
-                onChange={(e) => setNewSecTitle(e.target.value)}
-                placeholder="VD: Chapter 10"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-3">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Thứ tự
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={newSecSort}
-                onChange={(e) => setNewSecSort(Number(e.target.value) || 1)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSectionModalOpen(false);
-                setEditingSectionTarget(null);
-              }}
-              className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg"
-            >
-              {editingSectionTarget ? 'Lưu chương' : 'Thêm mục'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleSaveSection}
+      />
 
       <ConfirmModal
         open={resetConfirmOpen}
