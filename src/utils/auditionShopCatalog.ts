@@ -3,6 +3,31 @@ import { AUDITION_MODELS_RELEASE_BASE, type AuditionAvatarId } from './vrmDanceC
 export const AUDITION_SHOP_RELEASE_BASE =
   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-shop-v1';
 
+// Standardized "Sao Từ Vựng (★)" economy constants
+export const VOCAB_STAR_LABEL = 'Sao Từ Vựng';
+export const VOCAB_STAR_SYMBOL = '★';
+export const VOCAB_STAR_STARTER_GIFT = 40;
+export const VOCAB_STAR_RETRO_CAP = 150;
+export const DAILY_SRS_STAR_CAP = 60;
+export const DAILY_GAME_STAR_CAP = 60;
+export const MIN_STAR_ACCURACY_PCT = 60;
+export const MIN_GAME_DURATION_SEC = 15;
+export const STREAK_DAILY_THRESHOLD_STARS = 30;
+
+export const AUDITION_RECALL_MULTIPLIERS = {
+  full_visible: 0.45,
+  warmup_hint: 1.0,
+  battle_recall: 1.5,
+} as const;
+
+export type AuditionPromptRecallMode = keyof typeof AUDITION_RECALL_MULTIPLIERS;
+export type VocabSrsGradeChoice = 'forgot' | 'hard' | 'good' | 'easy';
+export type VocabArcadeNonAuditionGame =
+  | 'word_search'
+  | 'match'
+  | 'gravity'
+  | 'word_scramble';
+
 export type AuditionAccessorySlot = 'head' | 'back' | 'hand' | 'aura';
 
 export type AuditionShopCategory = 'avatar' | 'accessory';
@@ -40,16 +65,37 @@ export interface StudentAuditionShopState {
   ownedItemIds: string[];
   equippedAvatarId: string | null;
   equippedAccessories: AuditionEquippedAccessoriesMap;
+  dailyCapDate: string;
+  dailySrsEarned: number;
+  dailySrsCap: number;
+  dailyGameEarned: number;
+  dailyGameCap: number;
+  studyStreakDays: number;
+}
+
+export interface VocabStarAwardResult {
+  awarded: number;
+  streakBonus: number;
+  coinsBalance: number;
+  lifetimeCoinsEarned: number;
+  dailySrsEarned: number;
+  dailySrsCap: number;
+  dailyGameEarned: number;
+  dailyGameCap: number;
+  studyStreakDays: number;
+  cappedOut: boolean;
+  reason?: string | null;
 }
 
 export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
+  // Tier 1 · Khởi đầu (~3–4 ngày học đều)
   {
     id: 'head_neon_headphones',
     name: 'Tai nghe Neon Cyan',
     subtitle: 'Vòng LED xanh phát sáng + mic idol',
     category: 'accessory',
     accessorySlot: 'head',
-    priceCoins: 150,
+    priceCoins: 350,
     themeColor: '#22d3ee',
     rarity: 'rare',
     assetUrl: `${AUDITION_SHOP_RELEASE_BASE}/neon_headphones.glb`,
@@ -65,7 +111,7 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     subtitle: 'Tròng kính trong suốt neon hồng-xanh',
     category: 'accessory',
     accessorySlot: 'head',
-    priceCoins: 180,
+    priceCoins: 420,
     themeColor: '#ec4899',
     rarity: 'rare',
     assetUrl: `${AUDITION_SHOP_RELEASE_BASE}/cyber_visor.glb`,
@@ -81,7 +127,7 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     subtitle: 'Gậy phát sáng hòa nhạc với vòng vàng xoay',
     category: 'accessory',
     accessorySlot: 'hand',
-    priceCoins: 200,
+    priceCoins: 480,
     themeColor: '#f472b6',
     rarity: 'rare',
     assetUrl: `${AUDITION_SHOP_RELEASE_BASE}/idol_lightstick.glb`,
@@ -92,13 +138,14 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
       scale: 0.92,
     },
   },
+  // Tier 2 · Trung cấp (~7–10 ngày học đều)
   {
     id: 'head_star_crown',
     name: 'Vương miện Star Idol',
     subtitle: 'Vàng ánh kim 5 đỉnh đính đá hồng ngọc',
     category: 'accessory',
     accessorySlot: 'head',
-    priceCoins: 220,
+    priceCoins: 780,
     themeColor: '#f59e0b',
     rarity: 'epic',
     assetUrl: `${AUDITION_SHOP_RELEASE_BASE}/star_crown.glb`,
@@ -115,7 +162,7 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     subtitle: 'Vòng sáng kép vàng kim lơ lửng trên đầu',
     category: 'accessory',
     accessorySlot: 'aura',
-    priceCoins: 300,
+    priceCoins: 1050,
     themeColor: '#fde047',
     rarity: 'epic',
     assetUrl: `${AUDITION_SHOP_RELEASE_BASE}/star_halo.glb`,
@@ -125,13 +172,14 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
       scale: 1.0,
     },
   },
+  // Tier 3 · Cực phẩm / VIP (~2–3 tuần học đều)
   {
     id: 'back_crystal_wings',
     name: 'Cánh Pha Lê Aurora',
     subtitle: 'Cánh 4 tầng xanh pha lê phản quang cực phẩm',
     category: 'accessory',
     accessorySlot: 'back',
-    priceCoins: 420,
+    priceCoins: 1600,
     themeColor: '#38bdf8',
     rarity: 'legendary',
     assetUrl: `${AUDITION_SHOP_RELEASE_BASE}/crystal_wings.glb`,
@@ -146,7 +194,7 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Vita · Cyber Idol',
     subtitle: 'Nhân vật VIP phong cách tương lai (CC0)',
     category: 'avatar',
-    priceCoins: 500,
+    priceCoins: 2000,
     themeColor: '#ec4899',
     rarity: 'legendary',
     assetUrl: `${AUDITION_MODELS_RELEASE_BASE}/vita.vrm`,
@@ -157,7 +205,7 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
     name: 'Victoria · Pop Star',
     subtitle: 'Nhân vật VIP sân khấu ca nhạc (CC0)',
     category: 'avatar',
-    priceCoins: 600,
+    priceCoins: 2400,
     themeColor: '#a855f7',
     rarity: 'legendary',
     assetUrl: `${AUDITION_MODELS_RELEASE_BASE}/victoria.vrm`,
@@ -168,6 +216,22 @@ export const AUDITION_SHOP_CATALOG: readonly AuditionShopItem[] = [
 const SHOP_ITEM_MAP = new Map<string, AuditionShopItem>(
   AUDITION_SHOP_CATALOG.map((item) => [item.id, item])
 );
+
+export function createEmptyVocabStarWalletState(dateKey?: string): StudentAuditionShopState {
+  return {
+    coinsBalance: 0,
+    lifetimeCoinsEarned: 0,
+    ownedItemIds: [],
+    equippedAvatarId: null,
+    equippedAccessories: {},
+    dailyCapDate: dateKey ?? getVietnamDateKey(),
+    dailySrsEarned: 0,
+    dailySrsCap: DAILY_SRS_STAR_CAP,
+    dailyGameEarned: 0,
+    dailyGameCap: DAILY_GAME_STAR_CAP,
+    studyStreakDays: 0,
+  };
+}
 
 export function getAuditionShopItemById(itemId: string | null | undefined): AuditionShopItem | null {
   if (!itemId) return null;
@@ -181,29 +245,162 @@ export function mapShopAvatarIdToPresetId(
   return item?.category === 'avatar' && item.avatarPresetId ? item.avatarPresetId : null;
 }
 
+/**
+ * Formats a date as YYYY-MM-DD in Vietnam timezone (Asia/Ho_Chi_Minh, UTC+7).
+ */
+export function getVietnamDateKey(date: Date = new Date()): string {
+  const vnMs = date.getTime() + 7 * 60 * 60 * 1000;
+  return new Date(vnMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Computes streak milestone bonus awarded once per day on Day 3 / Day 7 multiples
+ * when daily earned stars reach >= STREAK_DAILY_THRESHOLD_STARS.
+ */
+export function computeStreakMilestoneBonus(nextStreakDays: number): number {
+  const safe = Math.max(0, Math.floor(Number.isFinite(nextStreakDays) ? nextStreakDays : 0));
+  if (safe <= 0) return 0;
+  if (safe % 7 === 0) return 35;
+  if (safe % 3 === 0) return 15;
+  return 0;
+}
+
+/**
+ * Computes Flashcard SRS star reward (deduped per card per day, capped at 60 ★/day).
+ */
+export function computeVocabSrsStarReward(params: {
+  gradeChoice: VocabSrsGradeChoice;
+  typedCorrect?: boolean;
+  alreadyRewardedToday?: boolean;
+  dailySrsEarned: number;
+}): { awarded: number; cappedOut: boolean; reason?: 'forgot' | 'duplicate' | 'daily_cap' } {
+  if (params.alreadyRewardedToday) {
+    return { awarded: 0, cappedOut: false, reason: 'duplicate' };
+  }
+  if (params.gradeChoice === 'forgot') {
+    return { awarded: 0, cappedOut: false, reason: 'forgot' };
+  }
+  const remaining = Math.max(0, DAILY_SRS_STAR_CAP - Math.max(0, params.dailySrsEarned));
+  if (remaining <= 0) {
+    return { awarded: 0, cappedOut: true, reason: 'daily_cap' };
+  }
+
+  let raw = params.gradeChoice === 'hard' ? 2 : 3;
+  if (params.typedCorrect) {
+    raw += 1;
+  }
+  const awarded = Math.min(remaining, raw);
+  return {
+    awarded,
+    cappedOut: awarded < raw,
+    reason: awarded < raw ? 'daily_cap' : undefined,
+  };
+}
+
+/**
+ * Computes Audition 3D match star reward with active recall multiplier & daily game cap.
+ * Quit mid-song (!isCompleted) or accuracy < 60% yields 0 ★.
+ */
 export function computeAuditionMatchCoinReward(params: {
   score: number;
   accuracy: number;
   isCompleted: boolean;
   beatRival: boolean;
   maxCombo: number;
+  promptMode?: AuditionPromptRecallMode;
+  dailyGameEarned?: number;
 }): number {
-  const safeScore = Math.max(0, Number.isFinite(params.score) ? params.score : 0);
-  const safeAccuracy = Math.max(0, Math.min(100, Number.isFinite(params.accuracy) ? params.accuracy : 0));
+  const safeAccuracy = Math.max(
+    0,
+    Math.min(100, Number.isFinite(params.accuracy) ? params.accuracy : 0)
+  );
   const safeCombo = Math.max(0, Number.isFinite(params.maxCombo) ? params.maxCombo : 0);
 
-  if (!params.isCompleted) {
-    return safeScore > 0 ? Math.max(10, Math.min(40, Math.round(safeScore / 150))) : 0;
+  if (!params.isCompleted || safeAccuracy < MIN_STAR_ACCURACY_PCT) {
+    return 0;
   }
 
-  let reward = 35; // Base completion reward
-  reward += Math.min(120, Math.round(safeScore / 100));
-  if (safeAccuracy >= 85) reward += 25;
-  else if (safeAccuracy >= 70) reward += 12;
-  if (params.beatRival) reward += 30;
-  if (safeCombo >= 8) reward += 20;
-  else if (safeCombo >= 4) reward += 10;
-  return Math.min(240, reward);
+  const remaining = Math.max(
+    0,
+    DAILY_GAME_STAR_CAP - Math.max(0, params.dailyGameEarned ?? 0)
+  );
+  if (remaining <= 0) return 0;
+
+  let base = 12;
+  if (safeAccuracy >= 90) base += 10;
+  else if (safeAccuracy >= 75) base += 6;
+  else base += 2;
+
+  if (params.beatRival) base += 5;
+  if (safeCombo >= 8) base += 5;
+  else if (safeCombo >= 4) base += 2;
+
+  const mode = params.promptMode ?? 'warmup_hint';
+  const mult = AUDITION_RECALL_MULTIPLIERS[mode] ?? 1.0;
+  const raw = Math.max(1, Math.round(base * mult));
+  return Math.min(remaining, raw);
+}
+
+/**
+ * Computes star reward for the 4 non-Audition Vocab Arcade games
+ * (Word Search, Match, Gravity, Word Scramble), sharing DAILY_GAME_STAR_CAP = 60 ★/day.
+ */
+export function computeVocabArcadeGameStarReward(params: {
+  gameType: VocabArcadeNonAuditionGame;
+  accuracy: number | null;
+  durationSeconds: number;
+  sourceMode?: 'due_or_weak' | 'all';
+  dailyGameEarned?: number;
+}): {
+  awarded: number;
+  cappedOut: boolean;
+  reason?: 'low_accuracy' | 'too_short' | 'daily_cap';
+} {
+  const safeDuration = Math.max(
+    0,
+    Number.isFinite(params.durationSeconds) ? params.durationSeconds : 0
+  );
+  if (safeDuration < MIN_GAME_DURATION_SEC) {
+    return { awarded: 0, cappedOut: false, reason: 'too_short' };
+  }
+
+  const safeAcc =
+    params.accuracy === null || !Number.isFinite(params.accuracy)
+      ? 100
+      : Math.max(0, Math.min(100, params.accuracy));
+  if (safeAcc < MIN_STAR_ACCURACY_PCT) {
+    return { awarded: 0, cappedOut: false, reason: 'low_accuracy' };
+  }
+
+  const remaining = Math.max(
+    0,
+    DAILY_GAME_STAR_CAP - Math.max(0, params.dailyGameEarned ?? 0)
+  );
+  if (remaining <= 0) {
+    return { awarded: 0, cappedOut: true, reason: 'daily_cap' };
+  }
+
+  const isTypingRecall =
+    params.gameType === 'gravity' || params.gameType === 'word_scramble';
+  let raw = isTypingRecall ? 18 : 12;
+  if (safeAcc >= 90) raw += isTypingRecall ? 8 : 6;
+  else if (safeAcc >= 75) raw += isTypingRecall ? 4 : 3;
+
+  if (params.sourceMode === 'due_or_weak') {
+    raw += isTypingRecall ? 4 : 3;
+  }
+
+  const awarded = Math.min(remaining, raw);
+  return {
+    awarded,
+    cappedOut: awarded < raw,
+    reason: awarded < raw ? 'daily_cap' : undefined,
+  };
+}
+
+export function formatVocabStars(amount: number): string {
+  const safe = Math.max(0, Math.round(Number.isFinite(amount) ? amount : 0));
+  return `${safe.toLocaleString('vi-VN')} ${VOCAB_STAR_SYMBOL}`;
 }
 
 /**

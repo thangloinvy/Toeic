@@ -12,6 +12,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
+import { VocabStarsDailyBar } from '../vocab/VocabStarsDailyBar';
+import {
+  createEmptyVocabStarWalletState,
+  type StudentAuditionShopState,
+} from '../../utils/auditionShopCatalog';
 import {
   getSavedStudentSessionSync,
   hasActiveStudentSession,
@@ -126,6 +131,10 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   const hintsUsed = (openedHints.step1 ? 1 : 0) + (openedHints.step2 ? 1 : 0);
   const [grading, setGrading] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
+  const [starsState, setStarsState] = useState<StudentAuditionShopState>(() =>
+    createEmptyVocabStarWalletState()
+  );
+  const [sessionStarsEarned, setSessionStarsEarned] = useState(0);
 
   // Bidirectional Study Mode & Active Recall States
   const [studyDirection, setStudyDirection] = useState<VocabStudyDirection>(() =>
@@ -224,6 +233,12 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
           setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
           setPendingCards(payload.pending_cards ?? []);
           setStudyMode('idle');
+          void dataService
+            .getStudentAuditionShopState(session.pin)
+            .then((w) => {
+              if (!cancelled) setStarsState(w);
+            })
+            .catch(() => undefined);
         })
         .catch((err) => {
           if (!cancelled) {
@@ -488,6 +503,35 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         setAllCards(nextCards);
         onCardsChange?.(nextCards);
         setReviewedCount((n) => n + 1);
+
+        // Non-blocking Sao Từ Vựng (★) award for genuine SRS review (deduped per card/day, 60 ★/day cap)
+        const typedCorrect = typingResult?.status === 'correct';
+        void dataService
+          .awardVocabSrsStars(
+            {
+              cardId: card.id,
+              gradeChoice: choice,
+              typedCorrect,
+            },
+            pin.trim()
+          )
+          .then((res) => {
+            setStarsState((prev) => ({
+              ...prev,
+              coinsBalance: res.coinsBalance,
+              lifetimeCoinsEarned: res.lifetimeCoinsEarned,
+              dailySrsEarned: res.dailySrsEarned,
+              dailySrsCap: res.dailySrsCap,
+              dailyGameEarned: res.dailyGameEarned,
+              dailyGameCap: res.dailyGameCap,
+              studyStreakDays: res.studyStreakDays,
+            }));
+            const totalGain = res.awarded + res.streakBonus;
+            if (totalGain > 0) {
+              setSessionStarsEarned((s) => s + totalGain);
+            }
+          })
+          .catch(() => undefined);
 
         let nextQueue = [...studyQueue];
         if (choice === 'forgot') {
@@ -805,6 +849,9 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   {newCards.length} từ chưa học · {allCards.length} từ trong kho
                 </p>
               )}
+              <div className="mt-4">
+                <VocabStarsDailyBar state={starsState} theme="light" compact />
+              </div>
             </section>
 
             <details className="rounded-xl border border-[var(--atelier-rule)] bg-white px-4">
@@ -892,7 +939,13 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               Hoàn thành phiên ôn tập hôm nay!
             </h2>
             <p className="text-sm text-slate-600">
-              Em vừa hoàn thành <b>{reviewedCount}</b> lượt thẻ. Tiến độ ghi nhớ đã được đồng bộ tự động về giáo viên.
+              Em vừa hoàn thành <b>{reviewedCount}</b> lượt thẻ
+              {sessionStarsEarned > 0 ? (
+                <>
+                  {' '}và nhận <b className="text-amber-700">+{sessionStarsEarned} ★ Sao Từ Vựng</b>
+                </>
+              ) : null}
+              . Tiến độ ghi nhớ đã được đồng bộ tự động về giáo viên.
             </p>
             <div className="flex justify-center gap-3 pt-2">
               <button

@@ -1139,7 +1139,13 @@ isOneToOne: false
 { Args: { "p_equipped_avatar_id"?: string; "p_equipped_accessories"?: Json; "p_pin"?: string }; Returns: Json
                            },
 "award_audition_match_coins":
-{ Args: { "p_score": number; "p_accuracy": number; "p_is_completed"?: boolean; "p_beat_rival"?: boolean; "p_max_combo"?: number; "p_pin"?: string }; Returns: Json
+{ Args: { "p_score": number; "p_accuracy": number; "p_is_completed"?: boolean; "p_beat_rival"?: boolean; "p_max_combo"?: number; "p_prompt_mode"?: string; "p_pin"?: string }; Returns: Json
+                           },
+"award_vocab_srs_stars":
+{ Args: { "p_card_id": string; "p_grade_choice": string; "p_typed_correct"?: boolean; "p_pin"?: string }; Returns: Json
+                           },
+"award_vocab_game_stars":
+{ Args: { "p_game_type": string; "p_accuracy": number | null; "p_duration_seconds": number; "p_source_mode"?: string; "p_pin"?: string }; Returns: Json
                            },
 "get_student_audition_history":
 { Args: { "p_limit"?: number,"p_pin"?: string }; Returns: Json

@@ -92,8 +92,10 @@ import {
   type AuditionChunkKind,
 } from '../../../utils/auditionWordChunks';
 import { computeAuditionDuelGauge } from '../../../utils/auditionChoreographyDirector';
+import { VocabStarsDailyBar } from '../VocabStarsDailyBar';
 import {
   AUDITION_SHOP_CATALOG,
+  createEmptyVocabStarWalletState,
   getAuditionShopItemById,
   mapShopAvatarIdToPresetId,
   resolveEquippedShopAccessories,
@@ -274,19 +276,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [introGoFlash, setIntroGoFlash] = useState(false);
   const [settingsPopoverOpen, setSettingsPopoverOpen] = useState(false);
   const [inputFocused, setInputFocused] = useState(true);
-  const [shopState, setShopState] = useState<StudentAuditionShopState>({
-    coinsBalance: 0,
-    lifetimeCoinsEarned: 0,
-    ownedItemIds: [],
-    equippedAvatarId: null,
-    equippedAccessories: {},
-  });
+  const [shopState, setShopState] = useState<StudentAuditionShopState>(() =>
+    createEmptyVocabStarWalletState()
+  );
   const [shopOpen, setShopOpen] = useState(false);
   const [shopCategory, setShopCategory] = useState<'all' | AuditionShopCategory>('all');
   const [shopPreviewItemId, setShopPreviewItemId] = useState<string | null>(null);
   const [shopBusyItemId, setShopBusyItemId] = useState<string | null>(null);
   const [shopFeedback, setShopFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const [lastMatchCoinsAwarded, setLastMatchCoinsAwarded] = useState<number | null>(null);
+  const [lastMatchStreakBonus, setLastMatchStreakBonus] = useState(0);
+  const [lastMatchStarReason, setLastMatchStarReason] = useState<string | null>(null);
 
   // DOM & Audio refs (high-frequency 60fps updates without triggering full React renders)
   const audioEngineRef = useRef<AuditionBeatAudioEngine | null>(null);
@@ -844,6 +844,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       setSummaryCompleted(isCompleted);
       setSummaryNewBest(isNewPb);
       setLastMatchCoinsAwarded(null);
+      setLastMatchStreakBonus(0);
+      setLastMatchStarReason(null);
       setPostDanceReport(report);
       setPhase('summary');
 
@@ -861,15 +863,23 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               isCompleted,
               beatRival: stateRef.current.battleMode !== 'solo' && finalDidWin,
               maxCombo: finalMaxCombo,
+              promptMode: stateRef.current.promptMode,
             },
             pin
           )
           .then((res) => {
             setLastMatchCoinsAwarded(res.coinsAwarded);
+            setLastMatchStreakBonus(res.streakBonus);
+            setLastMatchStarReason(res.reason ?? null);
             setShopState((prev) => ({
               ...prev,
               coinsBalance: res.coinsBalance,
               lifetimeCoinsEarned: res.lifetimeCoinsEarned,
+              dailySrsEarned: res.dailySrsEarned,
+              dailySrsCap: res.dailySrsCap,
+              dailyGameEarned: res.dailyGameEarned,
+              dailyGameCap: res.dailyGameCap,
+              studyStreakDays: res.studyStreakDays,
             }));
           })
           .catch(() => undefined);
@@ -1774,7 +1784,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         setShopFeedback({
           text: res.alreadyOwned
             ? `Đã trang bị "${item.name}"!`
-            : `Đã mua & trang bị "${item.name}" (-${res.pricePaid} xu)!`,
+            : `Đã mua & trang bị "${item.name}" (-${res.pricePaid.toLocaleString('vi-VN')} ★)!`,
           tone: 'ok',
         });
       } catch (err) {
@@ -1851,6 +1861,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               isCompleted={summaryCompleted}
               isNewPersonalBest={summaryNewBest}
               coinsAwarded={lastMatchCoinsAwarded}
+              streakBonus={lastMatchStreakBonus}
+              starRewardReason={lastMatchStarReason}
               isFullscreen={isFullscreen}
               onExitFullscreen={exitFullscreen}
               onPlayAgain={() => setPhase('setup')}
@@ -2823,7 +2835,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
               <div className="rounded-xl bg-amber-400/20 border border-amber-300/45 px-2.5 py-1.5 text-xs font-black text-amber-200 inline-flex items-center gap-1.5 tabular-nums">
                 <Coins className="w-3.5 h-3.5 text-amber-300" />
-                <span>{shopState.coinsBalance.toLocaleString('vi-VN')} xu</span>
+                <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
               </div>
 
               <button
@@ -2902,7 +2914,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-300/45 text-xs font-black text-amber-200 inline-flex items-center gap-1.5 tabular-nums">
                   <Coins className="w-4 h-4 text-amber-300" />
-                  <span>{shopState.coinsBalance.toLocaleString('vi-VN')} xu</span>
+                  <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
                 </span>
                 <button
                   type="button"
@@ -2918,10 +2930,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               </div>
             </div>
 
+            <VocabStarsDailyBar state={shopState} theme="dark" showRecallHint />
+
             {previewShopItem ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-cyan-500/15 border border-cyan-300/45 px-4 py-2.5 text-xs">
                 <span className="font-bold text-cyan-100">
-                  Đang mặc thử: <b className="text-white">{previewShopItem.name}</b> ({previewShopItem.priceCoins} xu)
+                  Đang mặc thử: <b className="text-white">{previewShopItem.name}</b> ({previewShopItem.priceCoins.toLocaleString('vi-VN')} ★)
                 </span>
                 <div className="flex items-center gap-2">
                   {!shopState.ownedItemIds.includes(previewShopItem.id) ? (
@@ -2933,7 +2947,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     >
                       {shopBusyItemId === previewShopItem.id
                         ? 'Đang mua...'
-                        : `Mua ngay (${previewShopItem.priceCoins} xu)`}
+                        : `Mua ngay (${previewShopItem.priceCoins.toLocaleString('vi-VN')} ★)`}
                     </button>
                   ) : null}
                   <button
@@ -3060,7 +3074,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         ) : (
                           <span className={`inline-flex items-center gap-1 tabular-nums ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
                             <Coins className="w-3.5 h-3.5" />
-                            {item.priceCoins} xu
+                            {item.priceCoins.toLocaleString('vi-VN')} ★
                           </span>
                         )}
                         <button
@@ -3100,8 +3114,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           {shopBusyItemId === item.id
                             ? 'Đang mua...'
                             : canAfford
-                              ? `Mua ngay · ${item.priceCoins} xu`
-                              : `Thiếu ${item.priceCoins - shopState.coinsBalance} xu`}
+                              ? `Mua ngay · ${item.priceCoins.toLocaleString('vi-VN')} ★`
+                              : `Thiếu ${(item.priceCoins - shopState.coinsBalance).toLocaleString('vi-VN')} ★`}
                         </button>
                       )}
                     </div>
@@ -3239,7 +3253,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <div className="font-extrabold">Nhìn chữ &amp; Gõ theo</div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-extrabold">Nhìn chữ &amp; Gõ theo</span>
+                      <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9.5px] font-black text-slate-200">×0.45 ★</span>
+                    </div>
                     <div className="text-[10.5px] text-slate-300 mt-0.5">
                       Hiện cả từ · Chỉ gõ các phím xanh dương sáng nổi bật.
                     </div>
@@ -3253,7 +3270,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <div className="font-extrabold">Gợi ý khung chữ</div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-extrabold">Gợi ý khung chữ</span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-400/25 text-[9.5px] font-black text-emerald-200">×1.0 ★</span>
+                    </div>
                     <div className="text-[10.5px] text-slate-300 mt-0.5">
                       Hiện chữ nền, giấu phím xanh thành dấu ? để tự nhớ điền.
                     </div>
@@ -3267,7 +3287,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <div className="font-extrabold">Đấu trường · Ẩn chữ</div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-extrabold">Đấu trường · Ẩn chữ</span>
+                      <span className="px-1.5 py-0.5 rounded bg-amber-400/30 text-[9.5px] font-black text-amber-200">×1.5 ★</span>
+                    </div>
                     <div className="text-[10.5px] text-slate-300 mt-0.5">
                       Ẩn hoàn toàn chữ tiếng Anh — tự nhớ gõ cả từ!
                     </div>
@@ -3523,7 +3546,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                                 return;
                               }
                               setShopLockHint(
-                                `"${preset.name}" là trang phục VIP (${preset.priceCoins} xu) — hãy liên hệ Giáo viên mở khóa!`
+                                `"${preset.name}" là trang phục VIP (${preset.priceCoins.toLocaleString('vi-VN')} ★) — hãy liên hệ Giáo viên mở khóa!`
                               );
                               return;
                             }
@@ -3549,7 +3572,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                             {!preset.unlocked ? (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/35 text-[9.5px] font-black text-amber-200 shrink-0">
                                 <Lock className="w-2.5 h-2.5" />
-                                <span>{preset.priceCoins > 0 ? `${preset.priceCoins} xu` : 'Shop'}</span>
+                                <span>{preset.priceCoins > 0 ? `${preset.priceCoins.toLocaleString('vi-VN')} ★` : 'Shop'}</span>
                               </span>
                             ) : (
                               <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/15 text-[9.5px] font-bold text-emerald-200 shrink-0">

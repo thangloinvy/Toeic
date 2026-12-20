@@ -1126,7 +1126,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   }}
                   className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
                 >
-                  + Vita Cyber VIP (500 xu)
+                  + Vita Cyber VIP (2.000 ★)
                 </button>
                 <button
                   type="button"
@@ -1141,7 +1141,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   }}
                   className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
                 >
-                  + Victoria Pop Star (600 xu)
+                  + Victoria Pop Star (2.400 ★)
                 </button>
               </div>
             </div>
@@ -1379,7 +1379,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-bold">
                                   <Coins className="w-3 h-3" />
-                                  <span>Đồ bán · {av.price_coins} xu</span>
+                                  <span>Đồ bán · {av.price_coins.toLocaleString('vi-VN')} ★</span>
                                 </span>
                               )}
                             </div>

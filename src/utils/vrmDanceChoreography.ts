@@ -59,7 +59,7 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     modelUrl: `${AUDITION_MODELS_RELEASE_BASE}/vita.vrm`,
     themeColor: '#ec4899',
     tier: 'shop_premium',
-    priceCoins: 500,
+    priceCoins: 2000,
   },
   {
     id: 'victoria',
@@ -68,7 +68,7 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     modelUrl: `${AUDITION_MODELS_RELEASE_BASE}/victoria.vrm`,
     themeColor: '#a855f7',
     tier: 'shop_premium',
-    priceCoins: 600,
+    priceCoins: 2400,
   },
 ];
 

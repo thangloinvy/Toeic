@@ -17,6 +17,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { dataService } from '../../../services/dataService';
+import { VocabStarsDailyBar } from '../VocabStarsDailyBar';
+import {
+  createEmptyVocabStarWalletState,
+  type StudentAuditionShopState,
+  type VocabArcadeNonAuditionGame,
+} from '../../../utils/auditionShopCatalog';
 import {
   VocabCardRecord,
   VocabGameSessionRecord,
@@ -149,6 +155,22 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   }, []);
   const [sourceMode, setSourceMode] = useState<VocabGameSourceMode>('due_or_weak');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [starsState, setStarsState] = useState<StudentAuditionShopState>(() =>
+    createEmptyVocabStarWalletState()
+  );
+
+  useEffect(() => {
+    let active = true;
+    void dataService
+      .getStudentAuditionShopState(pin)
+      .then((w) => {
+        if (active) setStarsState(w);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [pin, activeGame]);
 
   const { cards: effectiveCards, usingDemoStarterPack } = useMemo(
     () =>
@@ -196,6 +218,40 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         missedWords: result.missedWords,
       });
       onSessionSaved(saved);
+      if (gameType !== 'audition') {
+        void dataService
+          .awardVocabGameStars(
+            {
+              gameType: gameType as VocabArcadeNonAuditionGame,
+              accuracy: result.accuracy,
+              durationSeconds: result.durationSeconds,
+              sourceMode,
+            },
+            pin
+          )
+          .then((res) => {
+            setStarsState((prev) => ({
+              ...prev,
+              coinsBalance: res.coinsBalance,
+              lifetimeCoinsEarned: res.lifetimeCoinsEarned,
+              dailySrsEarned: res.dailySrsEarned,
+              dailySrsCap: res.dailySrsCap,
+              dailyGameEarned: res.dailyGameEarned,
+              dailyGameCap: res.dailyGameCap,
+              studyStreakDays: res.studyStreakDays,
+            }));
+            if (res.awarded > 0) {
+              const streakNote = res.streakBonus > 0 ? ` (+${res.streakBonus} ★ chuỗi ngày!)` : '';
+              onNotify?.(`+${res.awarded} ★ Sao Từ Vựng!${streakNote}`, 'success');
+            } else if (res.reason === 'daily_cap') {
+              onNotify?.(
+                'Đã đạt trần 60 ★ Game hôm nay — ôn Flashcard SRS để nhận thêm 60 ★ nhé!',
+                'info'
+              );
+            }
+          })
+          .catch(() => undefined);
+      }
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không thể lưu điểm trò chơi.',
@@ -292,6 +348,10 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
           </Button>
         </div>
       </Card>
+
+      {!activeGame ? (
+        <VocabStarsDailyBar state={starsState} theme="light" compact />
+      ) : null}
 
       {usingDemoStarterPack ? (
         <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">

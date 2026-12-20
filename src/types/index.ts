@@ -1254,6 +1254,12 @@ export interface WorkspaceSnapshot {
     ownedItemIds: string[];
     equippedAvatarId: string | null;
     equippedAccessories: Partial<Record<'head' | 'back' | 'hand' | 'aura', string | null>>;
+    dailyCapDate?: string;
+    dailySrsEarned?: number;
+    dailyGameEarned?: number;
+    dailySrsCardIds?: string[];
+    studyStreakDays?: number;
+    lastStreakDate?: string;
   }>;
   readingBooks?: ReadingBookRecord[];
   readingSections?: ReadingSectionRecord[];

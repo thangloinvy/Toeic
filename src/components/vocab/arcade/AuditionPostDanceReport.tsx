@@ -36,6 +36,8 @@ interface AuditionPostDanceReportProps {
   isCompleted: boolean;
   isNewPersonalBest: boolean;
   coinsAwarded?: number | null;
+  streakBonus?: number;
+  starRewardReason?: string | null;
   isFullscreen: boolean;
   onExitFullscreen?: () => void;
   onPlayAgain: () => void;
@@ -96,6 +98,8 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
   isCompleted,
   isNewPersonalBest,
   coinsAwarded,
+  streakBonus = 0,
+  starRewardReason,
   isFullscreen,
   onExitFullscreen,
   onPlayAgain,
@@ -577,12 +581,32 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
 
       {/* Bottom Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        {typeof coinsAwarded === 'number' && coinsAwarded > 0 ? (
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-extrabold">
-            <Coins className="w-4 h-4 text-amber-500" />
-            <span>Thưởng ván này: +{coinsAwarded.toLocaleString('vi-VN')} xu</span>
-          </div>
-        ) : <div />}
+        {typeof coinsAwarded === 'number' ? (
+          coinsAwarded > 0 || streakBonus > 0 ? (
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-extrabold">
+              <Coins className="w-4 h-4 text-amber-500" />
+              <span>
+                Thưởng ván này: +{coinsAwarded.toLocaleString('vi-VN')} ★
+                {streakBonus > 0 ? ` (+${streakBonus} ★ chuỗi ngày!)` : ''}
+              </span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
+              <Coins className="w-4 h-4 text-slate-400" />
+              <span>
+                {starRewardReason === 'daily_cap'
+                  ? '0 ★ · Đã đạt trần 60 ★ Game hôm nay (ôn Flashcard để nhận thêm!)'
+                  : starRewardReason === 'low_accuracy'
+                    ? '0 ★ · Cần độ chính xác ≥ 60% để nhận Sao Từ Vựng'
+                    : starRewardReason === 'incomplete'
+                      ? '0 ★ · Thoát giữa bài không cộng Sao Từ Vựng'
+                      : '0 ★ ván này'}
+              </span>
+            </div>
+          )
+        ) : (
+          <div />
+        )}
         <div className="flex flex-wrap items-center justify-end gap-2.5">
           {onOpenShop ? (
             <button
