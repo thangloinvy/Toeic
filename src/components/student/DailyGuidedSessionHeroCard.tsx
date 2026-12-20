@@ -166,7 +166,7 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
             </details>
           )}
         </div>
-        <img src={todaySunArt} className="today-hero-art" alt="" width={1388} height={966}
+        <img src={todaySunArt} className="today-hero-art" alt="" width={720} height={501}
           decoding="async" fetchPriority="high" />
       </div>
     </section>

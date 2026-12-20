@@ -4,9 +4,9 @@ import type { ReadingBookRecord, ReadingSectionRecord } from '../../types/readin
 import type { ReadingNavRow } from './readingQuestionNavModel';
 import { ReadingPaperHeading } from './ReadingPaper';
 import { renderRichTextWithInlineImages } from './ReadingActivityRenderer';
-import harbor from './ellis-harbor.jpg';
-import sicily from './ellis-sicily.jpg';
-import cinema from './ellis-cinema.jpg';
+import harbor from './ellis-harbor.webp';
+import sicily from './ellis-sicily.webp';
+import cinema from './ellis-cinema.webp';
 import './readingEdition.css';
 import './readingPractice.css';
 
@@ -32,7 +32,7 @@ export function ReadingReference({ section, title, text, art, model }: {
   return <article className="book-reference">
     {model ? <header className="edition-chapter"><p>Sau khi đọc · Bài mẫu</p><h2>{title}</h2></header>
       : <ReadingPaperHeading section={{ ...section, title }} />}
-    {art && <img className="book-illustration" src={art} alt="" width={1920} height={640} />}
+    {art && <img className="book-illustration" src={art} alt="" width={1200} height={400} />}
     {renderRichTextWithInlineImages(text, 'book-reference-text')}
   </article>;
 }
