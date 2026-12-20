@@ -12,6 +12,10 @@ import type {
   VocabGameSessionRecord,
 } from '../../types';
 import type { Json } from '../../types/supabaseDatabase';
+import type {
+  AuditionEquippedAccessoriesMap,
+  StudentAuditionShopState,
+} from '../../utils/auditionShopCatalog';
 import { getSupabaseClient } from '../supabaseClient';
 import {
   isMissingRpcError,
@@ -622,6 +626,186 @@ export const auditionSongsDomain = {
       chunk_stats: Array.isArray(obj.chunk_stats)
         ? (obj.chunk_stats as unknown as AuditionChunkErrorStat[])
         : [],
+    };
+  },
+
+  async getStudentAuditionShopState(
+    pin?: string | null
+  ): Promise<StudentAuditionShopState> {
+    const effectivePin = resolveEffectiveStudentPin(pin ?? '');
+    if (!useLiveSupabase()) {
+      const { demoGetStudentAuditionShopState } = await loadDemoStore();
+      return demoGetStudentAuditionShopState(effectivePin);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) {
+      return {
+        coinsBalance: 0,
+        lifetimeCoinsEarned: 0,
+        ownedItemIds: [],
+        equippedAvatarId: null,
+        equippedAccessories: {},
+      };
+    }
+    const { data, error } = await sb.rpc('get_student_audition_shop_state', {
+      p_pin: effectivePin || null,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        return {
+          coinsBalance: 0,
+          lifetimeCoinsEarned: 0,
+          ownedItemIds: [],
+          equippedAvatarId: null,
+          equippedAccessories: {},
+        };
+      }
+      throw new Error(error.message);
+    }
+    const obj = (data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {}) as Record<string, unknown>;
+    return {
+      coinsBalance: Number(obj.coins_balance ?? 0),
+      lifetimeCoinsEarned: Number(obj.lifetime_coins_earned ?? 0),
+      ownedItemIds: Array.isArray(obj.owned_item_ids)
+        ? obj.owned_item_ids.map((id) => String(id))
+        : [],
+      equippedAvatarId:
+        typeof obj.equipped_avatar_id === 'string' && obj.equipped_avatar_id.trim()
+          ? obj.equipped_avatar_id
+          : null,
+      equippedAccessories:
+        obj.equipped_accessories &&
+        typeof obj.equipped_accessories === 'object' &&
+        !Array.isArray(obj.equipped_accessories)
+          ? (obj.equipped_accessories as AuditionEquippedAccessoriesMap)
+          : {},
+    };
+  },
+
+  async purchaseAuditionShopItem(
+    itemId: string,
+    pin?: string | null
+  ): Promise<{ wallet: StudentAuditionShopState; pricePaid: number; alreadyOwned?: boolean }> {
+    const effectivePin = resolveEffectiveStudentPin(pin ?? '');
+    if (!useLiveSupabase()) {
+      const { demoPurchaseAuditionShopItem } = await loadDemoStore();
+      return demoPurchaseAuditionShopItem(itemId, effectivePin);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) throw new Error('Chưa kết nối Supabase.');
+    const { data, error } = await sb.rpc('purchase_audition_shop_item', {
+      p_item_id: itemId,
+      p_pin: effectivePin || null,
+    });
+    if (error) throw new Error(error.message);
+    const obj = (data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {}) as Record<string, unknown>;
+    return {
+      alreadyOwned: Boolean(obj.already_owned),
+      pricePaid: Number(obj.price_paid ?? 0),
+      wallet: {
+        coinsBalance: Number(obj.coins_balance ?? 0),
+        lifetimeCoinsEarned: Number(obj.lifetime_coins_earned ?? 0),
+        ownedItemIds: Array.isArray(obj.owned_item_ids)
+          ? obj.owned_item_ids.map((id) => String(id))
+          : [],
+        equippedAvatarId:
+          typeof obj.equipped_avatar_id === 'string' && obj.equipped_avatar_id.trim()
+            ? obj.equipped_avatar_id
+            : null,
+        equippedAccessories:
+          obj.equipped_accessories &&
+          typeof obj.equipped_accessories === 'object' &&
+          !Array.isArray(obj.equipped_accessories)
+            ? (obj.equipped_accessories as AuditionEquippedAccessoriesMap)
+            : {},
+      },
+    };
+  },
+
+  async equipAuditionShopItems(
+    params: {
+      equippedAvatarId: string | null;
+      equippedAccessories: AuditionEquippedAccessoriesMap;
+    },
+    pin?: string | null
+  ): Promise<StudentAuditionShopState> {
+    const effectivePin = resolveEffectiveStudentPin(pin ?? '');
+    if (!useLiveSupabase()) {
+      const { demoEquipAuditionShopItems } = await loadDemoStore();
+      return demoEquipAuditionShopItems(params, effectivePin);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) throw new Error('Chưa kết nối Supabase.');
+    const { data, error } = await sb.rpc('equip_audition_shop_items', {
+      p_equipped_avatar_id: params.equippedAvatarId || null,
+      p_equipped_accessories: params.equippedAccessories as unknown as Json,
+      p_pin: effectivePin || null,
+    });
+    if (error) throw new Error(error.message);
+    const obj = (data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {}) as Record<string, unknown>;
+    return {
+      coinsBalance: Number(obj.coins_balance ?? 0),
+      lifetimeCoinsEarned: Number(obj.lifetime_coins_earned ?? 0),
+      ownedItemIds: Array.isArray(obj.owned_item_ids)
+        ? obj.owned_item_ids.map((id) => String(id))
+        : [],
+      equippedAvatarId:
+        typeof obj.equipped_avatar_id === 'string' && obj.equipped_avatar_id.trim()
+          ? obj.equipped_avatar_id
+          : null,
+      equippedAccessories:
+        obj.equipped_accessories &&
+        typeof obj.equipped_accessories === 'object' &&
+        !Array.isArray(obj.equipped_accessories)
+          ? (obj.equipped_accessories as AuditionEquippedAccessoriesMap)
+          : {},
+    };
+  },
+
+  async awardAuditionMatchCoins(
+    params: {
+      score: number;
+      accuracy: number;
+      isCompleted: boolean;
+      beatRival: boolean;
+      maxCombo: number;
+    },
+    pin?: string | null
+  ): Promise<{ coinsAwarded: number; coinsBalance: number; lifetimeCoinsEarned: number }> {
+    const effectivePin = resolveEffectiveStudentPin(pin ?? '');
+    if (!useLiveSupabase()) {
+      const { demoAwardAuditionMatchCoins } = await loadDemoStore();
+      return demoAwardAuditionMatchCoins(params, effectivePin);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return { coinsAwarded: 0, coinsBalance: 0, lifetimeCoinsEarned: 0 };
+    const { data, error } = await sb.rpc('award_audition_match_coins', {
+      p_score: Math.max(0, Math.round(params.score)),
+      p_accuracy: Math.max(0, Math.min(100, Math.round(params.accuracy))),
+      p_is_completed: params.isCompleted,
+      p_beat_rival: params.beatRival,
+      p_max_combo: Math.max(0, Math.round(params.maxCombo)),
+      p_pin: effectivePin || null,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        return { coinsAwarded: 0, coinsBalance: 0, lifetimeCoinsEarned: 0 };
+      }
+      throw new Error(error.message);
+    }
+    const obj = (data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {}) as Record<string, unknown>;
+    return {
+      coinsAwarded: Number(obj.coins_awarded ?? 0),
+      coinsBalance: Number(obj.coins_balance ?? 0),
+      lifetimeCoinsEarned: Number(obj.lifetime_coins_earned ?? 0),
     };
   },
 };

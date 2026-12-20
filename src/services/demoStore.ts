@@ -19,6 +19,12 @@ import {
   buildDemoTestArcadeCards,
   isDemoUnlockPin,
 } from '../utils/vocabGames';
+import {
+  computeAuditionMatchCoinReward,
+  getAuditionShopItemById,
+  type AuditionEquippedAccessoriesMap,
+  type StudentAuditionShopState,
+} from '../utils/auditionShopCatalog';
 import { extractReadingFeedbackPreview } from './modules/feedbackReceiptService';
 import { maskMultiSelectPayloadForPreSubmit } from '../utils/multiSelectRemediationEngine';
 import { isReadingSubmissionCompleted } from '../utils/readingProgressHelper';
@@ -483,6 +489,12 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       auditionSongs: Array.isArray(parsed.auditionSongs)
         ? parsed.auditionSongs
         : [],
+      auditionShopWallets:
+        parsed.auditionShopWallets &&
+        typeof parsed.auditionShopWallets === 'object' &&
+        !Array.isArray(parsed.auditionShopWallets)
+          ? parsed.auditionShopWallets
+          : {},
       readingBooks:
         Array.isArray(parsed.readingBooks) && parsed.readingBooks.length > 0
           ? parsed.readingBooks
@@ -1227,6 +1239,12 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
       ? parsed.auditionWordAttempts
       : [],
     auditionSongs: Array.isArray(parsed.auditionSongs) ? parsed.auditionSongs : [],
+    auditionShopWallets:
+      parsed.auditionShopWallets &&
+      typeof parsed.auditionShopWallets === 'object' &&
+      !Array.isArray(parsed.auditionShopWallets)
+        ? parsed.auditionShopWallets
+        : {},
     readingBooks: Array.isArray(parsed.readingBooks) ? parsed.readingBooks : [],
     readingSections: Array.isArray(parsed.readingSections) ? parsed.readingSections : [],
     readingActivities: Array.isArray(parsed.readingActivities) ? parsed.readingActivities : [],
@@ -1869,6 +1887,170 @@ export function demoGetStudentAuditionAssets(pin?: string | null): StudentAuditi
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
 
   return { avatars, dance_clips };
+}
+
+function getDemoShopWalletKey(snap: WorkspaceSnapshot, pin: string): string {
+  const cleanPin = String(pin ?? '').trim().toUpperCase();
+  if (isDemoUnlockPin(cleanPin)) {
+    ensureDemoPin5678Student(snap);
+  }
+  const student = cleanPin
+    ? snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin)
+    : snap.students[0];
+  return student?.id ?? (cleanPin || 'demo-default');
+}
+
+function ensureDemoShopWallet(
+  snap: WorkspaceSnapshot,
+  walletKey: string
+): StudentAuditionShopState {
+  if (!snap.auditionShopWallets) {
+    snap.auditionShopWallets = {};
+  }
+  const existing = snap.auditionShopWallets[walletKey];
+  if (existing) {
+    return {
+      coinsBalance: existing.coinsBalance,
+      lifetimeCoinsEarned: existing.lifetimeCoinsEarned,
+      ownedItemIds: [...existing.ownedItemIds],
+      equippedAvatarId: existing.equippedAvatarId ?? null,
+      equippedAccessories: { ...(existing.equippedAccessories ?? {}) },
+    };
+  }
+  const created: StudentAuditionShopState = {
+    coinsBalance: 850,
+    lifetimeCoinsEarned: 850,
+    ownedItemIds: [],
+    equippedAvatarId: null,
+    equippedAccessories: {},
+  };
+  snap.auditionShopWallets[walletKey] = created;
+  saveDemoSnapshot(snap);
+  return { ...created, ownedItemIds: [], equippedAccessories: {} };
+}
+
+export function demoGetStudentAuditionShopState(pin: string): StudentAuditionShopState {
+  const snap = loadDemoSnapshot();
+  const key = getDemoShopWalletKey(snap, pin);
+  return ensureDemoShopWallet(snap, key);
+}
+
+export function demoPurchaseAuditionShopItem(
+  itemId: string,
+  pin: string
+): { wallet: StudentAuditionShopState; pricePaid: number; alreadyOwned?: boolean } {
+  const snap = loadDemoSnapshot();
+  const key = getDemoShopWalletKey(snap, pin);
+  const wallet = ensureDemoShopWallet(snap, key);
+
+  const builtIn = getAuditionShopItemById(itemId);
+  const teacherAvatar = !builtIn
+    ? (snap.auditionAvatars ?? []).find((a) => a.id === itemId && a.is_active !== false && a.tier === 'shop_premium')
+    : undefined;
+  const price = builtIn?.priceCoins ?? teacherAvatar?.price_coins ?? null;
+  if (price === null) {
+    throw new Error('Vật phẩm không tồn tại hoặc chưa mở bán.');
+  }
+
+  if (wallet.ownedItemIds.includes(itemId)) {
+    return { wallet, pricePaid: 0, alreadyOwned: true };
+  }
+  if (wallet.coinsBalance < price) {
+    throw new Error(`Không đủ xu để mua vật phẩm này (cần ${price} xu, hiện có ${wallet.coinsBalance} xu).`);
+  }
+
+  const nextWallet: StudentAuditionShopState = {
+    ...wallet,
+    coinsBalance: wallet.coinsBalance - price,
+    ownedItemIds: [...wallet.ownedItemIds, itemId],
+  };
+  snap.auditionShopWallets![key] = nextWallet;
+
+  if (teacherAvatar) {
+    snap.auditionAvatars = (snap.auditionAvatars ?? []).map((a) =>
+      a.id === teacherAvatar.id
+        ? {
+            ...a,
+            unlocked_student_ids: Array.from(new Set([...(a.unlocked_student_ids ?? []), key])),
+          }
+        : a
+    );
+  }
+  saveDemoSnapshot(snap);
+  return {
+    wallet: {
+      ...nextWallet,
+      ownedItemIds: [...nextWallet.ownedItemIds],
+      equippedAccessories: { ...nextWallet.equippedAccessories },
+    },
+    pricePaid: price,
+    alreadyOwned: false,
+  };
+}
+
+export function demoEquipAuditionShopItems(
+  params: {
+    equippedAvatarId: string | null;
+    equippedAccessories: AuditionEquippedAccessoriesMap;
+  },
+  pin: string
+): StudentAuditionShopState {
+  const snap = loadDemoSnapshot();
+  const key = getDemoShopWalletKey(snap, pin);
+  const wallet = ensureDemoShopWallet(snap, key);
+  const owned = new Set(wallet.ownedItemIds);
+  const cleanAccessories: AuditionEquippedAccessoriesMap = {};
+
+  for (const slot of ['head', 'back', 'hand', 'aura'] as const) {
+    const id = params.equippedAccessories[slot];
+    if (id) {
+      if (!owned.has(id)) {
+        throw new Error(`Bạn chưa sở hữu vật phẩm ${id}.`);
+      }
+      cleanAccessories[slot] = id;
+    }
+  }
+
+  const nextWallet: StudentAuditionShopState = {
+    ...wallet,
+    equippedAvatarId: params.equippedAvatarId || null,
+    equippedAccessories: cleanAccessories,
+  };
+  snap.auditionShopWallets![key] = nextWallet;
+  saveDemoSnapshot(snap);
+  return {
+    ...nextWallet,
+    ownedItemIds: [...nextWallet.ownedItemIds],
+    equippedAccessories: { ...nextWallet.equippedAccessories },
+  };
+}
+
+export function demoAwardAuditionMatchCoins(
+  params: {
+    score: number;
+    accuracy: number;
+    isCompleted: boolean;
+    beatRival: boolean;
+    maxCombo: number;
+  },
+  pin: string
+): { coinsAwarded: number; coinsBalance: number; lifetimeCoinsEarned: number } {
+  const snap = loadDemoSnapshot();
+  const key = getDemoShopWalletKey(snap, pin);
+  const wallet = ensureDemoShopWallet(snap, key);
+  const reward = computeAuditionMatchCoinReward(params);
+  const nextWallet: StudentAuditionShopState = {
+    ...wallet,
+    coinsBalance: wallet.coinsBalance + reward,
+    lifetimeCoinsEarned: wallet.lifetimeCoinsEarned + reward,
+  };
+  snap.auditionShopWallets![key] = nextWallet;
+  saveDemoSnapshot(snap);
+  return {
+    coinsAwarded: reward,
+    coinsBalance: nextWallet.coinsBalance,
+    lifetimeCoinsEarned: nextWallet.lifetimeCoinsEarned,
+  };
 }
 
 export function demoGetStudentVocabDeck(

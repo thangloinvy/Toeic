@@ -1129,6 +1129,18 @@ isOneToOne: false
 "get_student_audition_assets":
 { Args: { "p_pin"?: string }; Returns: Json
                            },
+"get_student_audition_shop_state":
+{ Args: { "p_pin"?: string }; Returns: Json
+                           },
+"purchase_audition_shop_item":
+{ Args: { "p_item_id": string; "p_pin"?: string }; Returns: Json
+                           },
+"equip_audition_shop_items":
+{ Args: { "p_equipped_avatar_id"?: string; "p_equipped_accessories"?: Json; "p_pin"?: string }; Returns: Json
+                           },
+"award_audition_match_coins":
+{ Args: { "p_score": number; "p_accuracy": number; "p_is_completed"?: boolean; "p_beat_rival"?: boolean; "p_max_combo"?: number; "p_pin"?: string }; Returns: Json
+                           },
 "get_student_audition_history":
 { Args: { "p_limit"?: number,"p_pin"?: string }; Returns: Json
                            },

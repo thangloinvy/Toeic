@@ -168,6 +168,111 @@ export function stabilizeDanceClipRootMotion(
   return clip;
 }
 
+/**
+ * Eliminates loop seam snaps and quaternion hemisphere flips (360° detours) on MoCap dance clips
+ * by ensuring consecutive dot(q[i-1], q[i]) >= 0 and appending a smooth C1 cosine bridge
+ * from the clip's end pose back to its start pose.
+ */
+export function makeDanceClipLoopSeamless(
+  clip: THREE.AnimationClip
+): THREE.AnimationClip {
+  const origDuration = clip.duration;
+  if (!Number.isFinite(origDuration) || origDuration < 0.6) {
+    return clip;
+  }
+
+  const bridgeSteps = 6;
+  const bridgeSec = Math.min(0.42, origDuration * 0.14);
+  const qPrev = new THREE.Quaternion();
+  const qCurr = new THREE.Quaternion();
+  const qStart = new THREE.Quaternion();
+  const qEnd = new THREE.Quaternion();
+  const qInterp = new THREE.Quaternion();
+
+  for (const track of clip.tracks) {
+    const times = track.times;
+    const values = track.values;
+    const count = times.length;
+    if (count < 2) continue;
+
+    if (track instanceof THREE.QuaternionKeyframeTrack) {
+      // Pass 1: enforce shortest-arc quaternion hemisphere continuity
+      for (let i = 1; i < count; i++) {
+        const pOff = (i - 1) * 4;
+        const cOff = i * 4;
+        const dot =
+          values[pOff] * values[cOff] +
+          values[pOff + 1] * values[cOff + 1] +
+          values[pOff + 2] * values[cOff + 2] +
+          values[pOff + 3] * values[cOff + 3];
+        if (dot < 0) {
+          values[cOff] = -values[cOff];
+          values[cOff + 1] = -values[cOff + 1];
+          values[cOff + 2] = -values[cOff + 2];
+          values[cOff + 3] = -values[cOff + 3];
+        }
+      }
+
+      // Pass 2: C1 cosine bridge from end -> start
+      const eOff = (count - 1) * 4;
+      qStart.fromArray(values, 0);
+      qEnd.fromArray(values, eOff);
+      // Ensure shortest path to start pose
+      if (qEnd.dot(qStart) < 0) {
+        qStart.set(-qStart.x, -qStart.y, -qStart.z, -qStart.w);
+      }
+
+      const newTimes = new Float32Array(count + bridgeSteps);
+      newTimes.set(times, 0);
+      const newValues = new Float32Array(values.length + bridgeSteps * 4);
+      newValues.set(values, 0);
+
+      qPrev.copy(qEnd);
+      for (let k = 1; k <= bridgeSteps; k++) {
+        const u = 0.5 - 0.5 * Math.cos(Math.PI * (k / bridgeSteps));
+        qInterp.copy(qEnd).slerp(qStart, u);
+        if (qPrev.dot(qInterp) < 0) {
+          qInterp.set(-qInterp.x, -qInterp.y, -qInterp.z, -qInterp.w);
+        }
+        qCurr.copy(qInterp);
+        newTimes[count - 1 + k] = origDuration + (bridgeSec * k) / bridgeSteps;
+        qCurr.toArray(newValues, (count - 1 + k) * 4);
+        qPrev.copy(qCurr);
+      }
+      track.times = newTimes;
+      track.values = newValues;
+    } else if (
+      track instanceof THREE.VectorKeyframeTrack ||
+      track instanceof THREE.NumberKeyframeTrack
+    ) {
+      const stride = track.getValueSize();
+      if (stride <= 0 || values.length < stride * count) continue;
+
+      const newTimes = new Float32Array(count + bridgeSteps);
+      newTimes.set(times, 0);
+      const newValues = new Float32Array(values.length + bridgeSteps * stride);
+      newValues.set(values, 0);
+
+      const eOff = (count - 1) * stride;
+      for (let k = 1; k <= bridgeSteps; k++) {
+        const u = 0.5 - 0.5 * Math.cos(Math.PI * (k / bridgeSteps));
+        newTimes[count - 1 + k] = origDuration + (bridgeSec * k) / bridgeSteps;
+        const dstOff = (count - 1 + k) * stride;
+        for (let s = 0; s < stride; s++) {
+          const startVal = values[s];
+          const endVal = values[eOff + s];
+          newValues[dstOff + s] = endVal + (startVal - endVal) * u;
+        }
+      }
+      track.times = newTimes;
+      track.values = newValues;
+    }
+  }
+
+  clip.resetDuration();
+  return clip;
+}
+
 function findMixamoBoneNode(asset: THREE.Group, targetCanonical: string): THREE.Object3D | null {
   const exact = asset.getObjectByName(targetCanonical);
   if (exact) return exact;
@@ -278,7 +383,7 @@ export function retargetMixamoClipToVrm(
   if (tracks.length === 0) return null;
   const rawClip = new THREE.AnimationClip(clipName, sourceClip.duration, tracks);
   const hipsNodeName = vrmHipsNode?.name ?? '';
-  return stabilizeDanceClipRootMotion(rawClip, hipsNodeName);
+  return makeDanceClipLoopSeamless(stabilizeDanceClipRootMotion(rawClip, hipsNodeName));
 }
 
 function isGlbMagicHeader(buffer: ArrayBuffer): boolean {
@@ -382,7 +487,7 @@ export async function loadAuditionDanceClipForVrm(
       vrmaClip.name = clipName;
       const hipsNodeName =
         vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Hips)?.name ?? '';
-      return stabilizeDanceClipRootMotion(vrmaClip, hipsNodeName);
+      return makeDanceClipLoopSeamless(stabilizeDanceClipRootMotion(vrmaClip, hipsNodeName));
     }
 
     return retargetMixamoClipToVrm(source.asset, vrm, clipName);

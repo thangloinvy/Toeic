@@ -44,6 +44,7 @@ import {
   resolveSongArcPhase,
   type AuditionDancerPoseTarget,
 } from '../../../utils/auditionChoreographyDirector';
+import type { AuditionShopItem } from '../../../utils/auditionShopCatalog';
 
 interface Audition3DStageProps {
   quality: AuditionGraphicsQuality;
@@ -52,6 +53,7 @@ interface Audition3DStageProps {
   playerName: string;
   playerAvatarUrl: string;
   playerOutfitTint?: AuditionAvatarOutfitTint | null;
+  playerAccessories?: readonly AuditionShopItem[];
   rivalName?: string | null;
   rivalAvatarUrl?: string | null;
   rivalOutfitTint?: AuditionAvatarOutfitTint | null;
@@ -81,6 +83,8 @@ interface Audition3DStageProps {
   active?: boolean;
 }
 
+const MIN_CLIP_HOLD_SEC = 1.6;
+
 interface LoadedDancerActor {
   /** Identity of the inputs this actor was built from (url + outfit tint + quality + clips). */
   key: string;
@@ -95,11 +99,15 @@ interface LoadedDancerActor {
   vrmMixer: THREE.AnimationMixer | null;
   actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>>;
   actionVariants: Partial<Record<AuditionDanceState, THREE.AnimationAction[]>>;
+  variantCounts: Partial<Record<AuditionDanceState, number>>;
+  allActions: THREE.AnimationAction[];
   variantCursors: Partial<Record<AuditionDanceState, number>>;
   activeAction: THREE.AnimationAction | null;
   activeActionState: AuditionDanceState | null;
   activeVariantKey: string | null;
   activeUnisonMode: boolean;
+  lastTransitionAtSec: number;
+  attachedAccessoryGroups: Map<string, { group: THREE.Group; baseY: number; slot: string }>;
   haloMesh: THREE.Mesh;
   contactShadowMesh: THREE.Mesh;
   handTrails: AuditionHandTrailRig | null;
@@ -233,6 +241,64 @@ function createVrmLoader(): GLTFLoader {
   return loader;
 }
 
+function disposeObjectSubtree(root: THREE.Object3D): void {
+  root.parent?.remove(root);
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    mesh.geometry?.dispose();
+    const mat = mesh.material;
+    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+    else mat?.dispose();
+  });
+}
+
+function disposeAccessoryGroups(
+  map: Map<string, { group: THREE.Group; baseY: number; slot: string }>
+): void {
+  map.forEach(({ group }) => disposeObjectSubtree(group));
+  map.clear();
+}
+
+const accessorySceneCache = new Map<string, Promise<THREE.Group | null>>();
+
+function loadShopAccessoryTemplate(url: string): Promise<THREE.Group | null> {
+  let pending = accessorySceneCache.get(url);
+  if (!pending) {
+    pending = (async () => {
+      const buffer = await fetchAssetBuffer(url, { sizeHint: 40 * 1024 });
+      if (buffer.byteLength < 64) return null;
+      const loader = new GLTFLoader();
+      const gltf = await loader.parseAsync(buffer.slice(0), '');
+      return gltf.scene;
+    })().catch(() => null);
+    accessorySceneCache.set(url, pending);
+    void pending.then((res) => {
+      if (!res && accessorySceneCache.get(url) === pending) {
+        accessorySceneCache.delete(url);
+      }
+    });
+  }
+  return pending;
+}
+
+function resolveShopBoneNode(
+  vrm: VRM,
+  boneKey: 'head' | 'upperChest' | 'rightHand'
+): THREE.Object3D | null {
+  const boneMap = {
+    head: VRMHumanBoneName.Head,
+    upperChest: VRMHumanBoneName.UpperChest,
+    rightHand: VRMHumanBoneName.RightHand,
+  } as const;
+  return (
+    vrm.humanoid?.getNormalizedBoneNode(boneMap[boneKey]) ??
+    (boneKey === 'upperChest'
+      ? vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Chest)
+      : null) ??
+    null
+  );
+}
+
 function disposeLoadedActor(
   scene: THREE.Scene | null,
   actor: LoadedDancerActor | null
@@ -251,6 +317,7 @@ function disposeLoadedActor(
     for (const action of list) uncachedClips.add(action.getClip());
   }
   uncachedClips.forEach((clip) => actor.vrmMixer?.uncacheClip(clip));
+  disposeAccessoryGroups(actor.attachedAccessoryGroups);
   actor.handTrails?.dispose(scene);
   if (scene) {
     scene.remove(actor.root);
@@ -500,6 +567,14 @@ async function loadDancerActorIntoScene(params: {
       : null;
 
     onProgress?.(1);
+    const variantCounts = resolveVariantCounts(actionVariants);
+    const allActionSet = new Set<THREE.AnimationAction>();
+    Object.values(actions).forEach((a) => {
+      if (a) allActionSet.add(a);
+    });
+    Object.values(actionVariants).forEach((list) => {
+      list?.forEach((a) => allActionSet.add(a));
+    });
     return {
       key: actorKey,
       vrm,
@@ -511,11 +586,15 @@ async function loadDancerActorIntoScene(params: {
       vrmMixer,
       actions,
       actionVariants,
+      variantCounts,
+      allActions: Array.from(allActionSet),
       variantCursors,
       activeAction: null,
       activeActionState: null,
       activeVariantKey: null,
       activeUnisonMode: false,
+      lastTransitionAtSec: -10,
+      attachedAccessoryGroups: new Map(),
       haloMesh,
       contactShadowMesh,
       handTrails,
@@ -566,11 +645,15 @@ async function loadDancerActorIntoScene(params: {
     vrmMixer: null,
     actions: {},
     actionVariants: {},
+    variantCounts: {},
+    allActions: [],
     variantCursors: {},
     activeAction: null,
     activeActionState: null,
     activeVariantKey: null,
     activeUnisonMode: false,
+    lastTransitionAtSec: -10,
+    attachedAccessoryGroups: new Map(),
     haloMesh,
     contactShadowMesh,
     handTrails,
@@ -733,6 +816,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     secondaryHex,
     playerAvatarUrl,
     playerOutfitTint,
+    playerAccessories = [],
     rivalName,
     rivalAvatarUrl,
     rivalOutfitTint,
@@ -1178,8 +1262,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         combo: snap.combo,
         isFever: snap.isFever,
         hasRival: hasLiveRival,
-        playerVariantCounts: playerActor ? resolveVariantCounts(playerActor.actionVariants) : {},
-        rivalVariantCounts: rivalActor ? resolveVariantCounts(rivalActor.actionVariants) : {},
+        playerVariantCounts: playerActor?.variantCounts ?? {},
+        rivalVariantCounts: rivalActor?.variantCounts ?? {},
       });
       const formation = computeStageFormationPlan({
         arcPhase,
@@ -1193,6 +1277,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         beatFloat: beat,
         introProgress: snap.introProgress,
         isPlayingHud: snap.isPlayingHud,
+        hasBottomDockOverlay: false,
+        viewportAspect: camera.aspect,
         reducedMotion: prefersReducedMotion,
       });
 
@@ -1334,28 +1420,87 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
             const nextAction =
               (variantList && variantList[safeIdx]) || resolvedMixamo.action;
             const nextVariantKey = `${resolvedMixamo.slot}:${safeIdx}`;
-            const enteredUnison =
-              isRival && movePlan.unisonSync && !actor.activeUnisonMode;
+            const isUrgentTransition =
+              resolvedMixamo.slot === 'miss' ||
+              resolvedMixamo.slot === 'fever' ||
+              arcPhase === 'finish_move' ||
+              actor.activeAction === null;
+            const holdElapsed = elapsedTotal - actor.lastTransitionAtSec;
+            const shouldSwitch =
+              actor.activeVariantKey !== nextVariantKey &&
+              (!snap.isPlayingHud || isUrgentTransition || holdElapsed >= MIN_CLIP_HOLD_SEC);
 
-            if (actor.activeVariantKey !== nextVariantKey || enteredUnison) {
+            if (shouldSwitch) {
               const prevAction = actor.activeAction;
-              nextAction.reset();
+              // Fade out any stray running background actions cleanly
+              for (let i = 0; i < actor.allActions.length; i++) {
+                const bg = actor.allActions[i];
+                if (bg !== prevAction && bg !== nextAction && bg.isRunning()) {
+                  bg.fadeOut(0.2);
+                }
+              }
+
               const clipDur = Math.max(0.05, nextAction.getClip().duration);
-              if (isRival && movePlan.unisonSync && playerActor?.activeAction) {
-                nextAction.time = playerActor.activeAction.time % clipDur;
-              } else if (phaseOffset > 0 && clipDur > 0.2) {
-                nextAction.time = (clipDur * 0.25) % clipDur;
-              }
-              nextAction.play();
               if (prevAction && prevAction !== nextAction) {
-                prevAction.crossFadeTo(nextAction, movePlan.crossFadeSec, false);
+                nextAction.stopFading();
+                nextAction.enabled = true;
+                nextAction.setEffectiveTimeScale(1);
+                nextAction.setEffectiveWeight(1);
+                if (isRival && movePlan.unisonSync && playerActor?.activeAction) {
+                  nextAction.time =
+                    (playerActor.activeAction.time + movePlan.crossFadeSec * animTimeScale) %
+                    clipDur;
+                } else if (phaseOffset > 0 && clipDur > 0.2) {
+                  nextAction.time = (clipDur * 0.25) % clipDur;
+                } else {
+                  nextAction.time = 0;
+                }
+                const canWarp =
+                  resolvedMixamo.slot !== 'miss' && actor.activeActionState !== 'miss';
+                nextAction.play();
+                prevAction.stopFading();
+                prevAction.crossFadeTo(nextAction, movePlan.crossFadeSec, canWarp);
+              } else if (!prevAction) {
+                nextAction.reset();
+                if (isRival && movePlan.unisonSync && playerActor?.activeAction) {
+                  nextAction.time = playerActor.activeAction.time % clipDur;
+                } else if (phaseOffset > 0 && clipDur > 0.2) {
+                  nextAction.time = (clipDur * 0.25) % clipDur;
+                }
+                nextAction.setEffectiveTimeScale(1);
+                nextAction.setEffectiveWeight(1);
+                nextAction.play();
               }
+
               actor.activeAction = nextAction;
               actor.activeActionState = resolvedMixamo.slot;
               actor.activeVariantKey = nextVariantKey;
-              actor.activeUnisonMode = isRival && movePlan.unisonSync;
-            } else {
-              actor.activeUnisonMode = isRival && movePlan.unisonSync;
+              actor.lastTransitionAtSec = elapsedTotal;
+            }
+
+            // ZERO-TELEPORT UNISON LOCK: gently adjust timeScale instead of snapping .time
+            if (isRival && actor.activeAction) {
+              if (movePlan.unisonSync && playerActor?.activeAction) {
+                const clipDur = Math.max(0.1, actor.activeAction.getClip().duration);
+                const pTime = playerActor.activeAction.time % clipDur;
+                const rTime = actor.activeAction.time % clipDur;
+                let delta = pTime - rTime;
+                if (delta > clipDur / 2) delta -= clipDur;
+                if (delta < -clipDur / 2) delta += clipDur;
+                const targetScale =
+                  Math.abs(delta) < 0.035
+                    ? 1
+                    : THREE.MathUtils.clamp(1 + delta * 0.55, 0.82, 1.18);
+                actor.activeAction.setEffectiveTimeScale(
+                  THREE.MathUtils.lerp(actor.activeAction.getEffectiveTimeScale(), targetScale, 0.14)
+                );
+                actor.activeUnisonMode = true;
+              } else {
+                actor.activeAction.setEffectiveTimeScale(
+                  THREE.MathUtils.lerp(actor.activeAction.getEffectiveTimeScale(), 1, 0.14)
+                );
+                actor.activeUnisonMode = false;
+              }
             }
             actor.vrmMixer.update(dt * animTimeScale);
           } else {
@@ -1389,6 +1534,14 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
           });
           applyVrmCameraLookAt(actor.vrm, actor.lookAtTarget);
           actor.vrm.update(dt);
+
+          // Subtle hover/spin for aura accessories
+          actor.attachedAccessoryGroups.forEach((entry) => {
+            if (entry.slot === 'aura') {
+              entry.group.position.y = entry.baseY + Math.sin(elapsedTotal * 2.4) * 0.018;
+              entry.group.rotation.y += dt * 0.9;
+            }
+          });
           if (actor.handTrails) {
             actor.handTrails.update({
               dt,
@@ -1667,6 +1820,67 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
   useEffect(() => {
     themeApplyRef.current?.(accentHex, secondaryHex);
   }, [accentHex, secondaryHex, sceneGeneration]);
+
+  // 2e. Hot-swap .glb shop accessories on player VRM bones WITHOUT reloading the avatar
+  const playerAccessoriesKey = playerAccessories.map((a) => a.id).sort().join('|');
+  useEffect(() => {
+    const actor = stageRef.current.playerActor;
+    if (!actor || !actor.vrm || quality === 'lite_2d' || sceneGeneration === 0) return;
+
+    const desiredIds = new Set(playerAccessories.map((a) => a.id));
+    actor.attachedAccessoryGroups.forEach((entry, id) => {
+      if (!desiredIds.has(id)) {
+        disposeObjectSubtree(entry.group);
+        actor.attachedAccessoryGroups.delete(id);
+      }
+    });
+
+    let cancelled = false;
+    const vrm = actor.vrm;
+    const isVrm0 = vrm.meta?.metaVersion === '0';
+
+    void (async () => {
+      for (const item of playerAccessories) {
+        if (!item.placement || !item.accessorySlot) continue;
+        if (actor.attachedAccessoryGroups.has(item.id)) continue;
+        const boneNode = resolveShopBoneNode(vrm, item.placement.bone);
+        if (!boneNode) continue;
+
+        const template = await loadShopAccessoryTemplate(item.assetUrl);
+        if (!template || cancelled || stageRef.current.playerActor !== actor) continue;
+        if (actor.attachedAccessoryGroups.has(item.id)) continue;
+
+        const wrapper = new THREE.Group();
+        wrapper.name = `shop_accessory_${item.id}`;
+        const cloned = template.clone(true);
+        wrapper.add(cloned);
+
+        const [ox, oy, oz] = item.placement.position;
+        const baseY = oy;
+        wrapper.position.set(isVrm0 ? -ox : ox, oy, isVrm0 ? -oz : oz);
+        const [rx, ry, rz] = item.placement.rotation ?? [0, 0, 0];
+        wrapper.rotation.set(
+          isVrm0 ? -rx : rx,
+          ry + (isVrm0 ? Math.PI : 0),
+          isVrm0 ? -rz : rz
+        );
+        wrapper.scale.setScalar(item.placement.scale);
+
+        boneNode.add(wrapper);
+        actor.attachedAccessoryGroups.set(item.id, {
+          group: wrapper,
+          baseY,
+          slot: item.accessorySlot,
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // playerAccessoriesKey encodes the active accessory set stably
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playerAccessoriesKey, sceneGeneration, loadProgress.player, quality]);
 
   const activeProgressValues = [loadProgress.player, loadProgress.rival].filter(
     (v): v is number => v !== null

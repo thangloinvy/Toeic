@@ -5,11 +5,13 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Coins,
   Flame,
   Layers,
   LogOut,
   Minimize2,
   RotateCcw,
+  ShoppingBag,
   Sparkles,
   TrendingDown,
   TrendingUp,
@@ -33,9 +35,11 @@ interface AuditionPostDanceReportProps {
   durationLabel: string;
   isCompleted: boolean;
   isNewPersonalBest: boolean;
+  coinsAwarded?: number | null;
   isFullscreen: boolean;
   onExitFullscreen?: () => void;
   onPlayAgain: () => void;
+  onOpenShop?: () => void;
   onReviewMissedInFlashcard?: (words: string[]) => void;
   onBackToArcade: () => void;
 }
@@ -91,9 +95,11 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
   durationLabel,
   isCompleted,
   isNewPersonalBest,
+  coinsAwarded,
   isFullscreen,
   onExitFullscreen,
   onPlayAgain,
+  onOpenShop,
   onReviewMissedInFlashcard,
   onBackToArcade,
 }) => {
@@ -570,23 +576,41 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
       </div>
 
       {/* Bottom Action Bar */}
-      <div className="flex flex-wrap items-center justify-end gap-2.5">
-        <button
-          type="button"
-          onClick={onPlayAgain}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-indigo-600 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all"
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>Nhảy bài khác / Chơi lại</span>
-        </button>
-        <button
-          type="button"
-          onClick={onBackToArcade}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition-colors"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Chọn game khác</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        {typeof coinsAwarded === 'number' && coinsAwarded > 0 ? (
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-extrabold">
+            <Coins className="w-4 h-4 text-amber-500" />
+            <span>Thưởng ván này: +{coinsAwarded.toLocaleString('vi-VN')} xu</span>
+          </div>
+        ) : <div />}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {onOpenShop ? (
+            <button
+              type="button"
+              onClick={onOpenShop}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-sm transition-all"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Mở Cửa hàng</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onPlayAgain}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-indigo-600 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Nhảy bài khác / Chơi lại</span>
+          </button>
+          <button
+            type="button"
+            onClick={onBackToArcade}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Chọn game khác</span>
+          </button>
+        </div>
       </div>
     </div>
   );

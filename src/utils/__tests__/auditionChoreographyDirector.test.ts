@@ -361,8 +361,39 @@ import {
     isPlayingHud: false,
     reducedMotion: false,
   });
-  assert.ok(verseLead.camera.lookY < 0.85, 'Playing HUD shifts lookY down so dancers clear bottom dock');
-  assert.ok(Math.abs(lobby.camera.lookY - 0.94) < 1e-6, 'Lobby retains centered lookY = 0.94');
+  const dockOverlay = computeStageFormationPlan({
+    arcPhase: 'verse',
+    hasRival: true,
+    unisonSync: false,
+    playerState: 'perfect',
+    rivalState: 'groove',
+    playerScore: 1200,
+    rivalScore: 800,
+    isFever: false,
+    beatFloat: 4,
+    isPlayingHud: true,
+    hasBottomDockOverlay: true,
+    reducedMotion: false,
+  });
+  assert.ok(dockOverlay.camera.lookY < 0.85, 'Overlay bottom dock shifts lookY down');
+  assert.ok(Math.abs(verseLead.camera.lookY - 0.9) < 1e-6, 'Unobstructed vertical stage frames full body at lookY = 0.9');
+  assert.ok(Math.abs(lobby.camera.lookY - 0.9) < 1e-6, 'Lobby frames full body cleanly at lookY = 0.9');
+
+  const portraitCam = computeStageFormationPlan({
+    arcPhase: 'verse',
+    hasRival: true,
+    unisonSync: false,
+    playerState: 'groove',
+    rivalState: 'groove',
+    playerScore: 0,
+    rivalScore: 0,
+    isFever: false,
+    beatFloat: 4,
+    isPlayingHud: true,
+    viewportAspect: 0.75,
+    reducedMotion: false,
+  });
+  assert.ok(portraitCam.camera.posZ > verseLead.camera.posZ, 'Portrait aspect pulls camera back so both dancers stay framed');
 
   const normalCam = computeStageFormationPlan({
     arcPhase: 'finish_move',

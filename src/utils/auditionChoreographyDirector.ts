@@ -215,11 +215,13 @@ export function resolveChoreographyMovePlan(params: {
   }
 
   const crossFadeSec =
-    params.arcPhase === 'intro' || params.arcPhase === 'outro'
-      ? 0.34
-      : params.arcPhase === 'finish_move' || params.isFever
-        ? 0.22
-        : 0.28;
+    playerSlot === 'miss' || rivalSlot === 'miss'
+      ? 0.32
+      : params.arcPhase === 'intro' || params.arcPhase === 'outro'
+        ? 0.56
+        : params.arcPhase === 'finish_move' || params.isFever
+          ? 0.42
+          : 0.48;
 
   return {
     arcPhase: params.arcPhase,
@@ -286,6 +288,8 @@ export function computeStageFormationPlan(params: {
   beatFloat: number;
   introProgress?: number;
   isPlayingHud: boolean;
+  hasBottomDockOverlay?: boolean;
+  viewportAspect?: number;
   reducedMotion: boolean;
 }): AuditionStageFormationPlan {
   const {
@@ -300,6 +304,8 @@ export function computeStageFormationPlan(params: {
     beatFloat,
     introProgress = 0,
     isPlayingHud,
+    hasBottomDockOverlay = false,
+    viewportAspect = 1.5,
     reducedMotion,
   } = params;
 
@@ -373,8 +379,14 @@ export function computeStageFormationPlan(params: {
 
   const m = reducedMotion ? 0.25 : 1;
   const safeBeat = Number.isFinite(beatFloat) ? Math.max(0, beatFloat) : 0;
-  const lookY = isPlayingHud ? 0.72 : 0.94;
-  const baseZ = hasRival ? (isPlayingHud ? 3.45 : 3.25) : isPlayingHud ? 2.75 : 2.55;
+  const lookY = hasBottomDockOverlay ? 0.74 : 0.9;
+  const aspectPullBack = Math.max(
+    0,
+    (1.18 - (Number.isFinite(viewportAspect) ? Math.max(0.45, viewportAspect) : 1.5)) * 1.35
+  );
+  const baseZ =
+    (hasRival ? (isPlayingHud ? 3.45 : 3.25) : isPlayingHud ? 2.75 : 2.55) +
+    aspectPullBack;
   const zoomDelta =
     arcPhase === 'finish_move'
       ? -0.36 * m

@@ -1248,6 +1248,13 @@ export interface WorkspaceSnapshot {
   auditionSongs?: AuditionSongRecord[];
   auditionAvatars?: AuditionAvatarAssetRecord[];
   auditionDanceClips?: AuditionDanceClipRecord[];
+  auditionShopWallets?: Record<string, {
+    coinsBalance: number;
+    lifetimeCoinsEarned: number;
+    ownedItemIds: string[];
+    equippedAvatarId: string | null;
+    equippedAccessories: Partial<Record<'head' | 'back' | 'hand' | 'aura', string | null>>;
+  }>;
   readingBooks?: ReadingBookRecord[];
   readingSections?: ReadingSectionRecord[];
   readingActivities?: ReadingActivityRecord[];
