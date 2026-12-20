@@ -1,5 +1,5 @@
 import { MascotLoadingWait } from '../mascots/MascotLoadingWait';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Check,
@@ -36,10 +36,19 @@ import {
   analyzeAuditionAudioUrl,
 } from '../../utils/auditionAutoBeat';
 import type { AutoBeatGridResult } from '../../utils/auditionMusicMath';
-import { inferAuditionDanceSlotFromFilename } from '../../utils/mixamoVrmRetarget';
+import {
+  fetchAuditionAnimationManifestPack,
+  inferAuditionDanceSlotFromFilename,
+  type AuditionAnimationManifestPack,
+} from '../../utils/mixamoVrmRetarget';
+import {
+  DEFAULT_AUDITION_MANIFEST_PACK,
+  buildAuditionDanceCatalogReport,
+} from '../../utils/auditionDanceReport';
 import { AUDITION_MODELS_RELEASE_BASE } from '../../utils/vrmDanceChoreography';
 import { AuditionBeatSyncStudio } from './AuditionBeatSyncStudio';
 import { TeacherAuditionAnalyticsPanel } from './TeacherAuditionAnalyticsPanel';
+import { TeacherAuditionDanceReport } from './TeacherAuditionDanceReport';
 
 interface TeacherAuditionSongsPanelProps {
   teacherId: string;
@@ -102,6 +111,9 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
   const [songs, setSongs] = useState<AuditionSongRecord[]>([]);
   const [avatars, setAvatars] = useState<AuditionAvatarAssetRecord[]>([]);
   const [danceClips, setDanceClips] = useState<AuditionDanceClipRecord[]>([]);
+  const [manifestPack, setManifestPack] = useState<AuditionAnimationManifestPack>(
+    DEFAULT_AUDITION_MANIFEST_PACK
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -161,14 +173,21 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
   const loadAllAssets = async () => {
     setLoading(true);
     try {
-      const [songList, avatarList, clipList] = await Promise.all([
+      const [songList, avatarList, clipList, liveManifest] = await Promise.all([
         dataService.listTeacherAuditionSongs(teacherId),
         dataService.listTeacherAuditionAvatars(teacherId),
         dataService.listTeacherAuditionDanceClips(teacherId),
+        fetchAuditionAnimationManifestPack(),
       ]);
       setSongs(songList);
       setAvatars(avatarList);
       setDanceClips(clipList);
+      if (
+        Object.keys(liveManifest.clips).length > 0 ||
+        Object.keys(liveManifest.variants).length > 0
+      ) {
+        setManifestPack(liveManifest);
+      }
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không tải được dữ liệu Sàn Audition 3D.',
@@ -729,6 +748,16 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
     }
   };
 
+  const danceReport = useMemo(
+    () =>
+      buildAuditionDanceCatalogReport({
+        manifestPack,
+        teacherClips: danceClips,
+        teacherSongs: songs,
+      }),
+    [manifestPack, danceClips, songs]
+  );
+
   return (
     <div className="space-y-5">
       {/* Header Banner */}
@@ -754,7 +783,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
               {avatars.length} nhân vật
             </span>
             <span className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/15">
-              {danceClips.length} điệu nhảy
+              {danceReport.totals.totalActiveMoves} điệu nhảy
             </span>
           </div>
         </div>
@@ -1629,7 +1658,10 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
       ) : null}
 
       {studioTab === 'dances' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="space-y-5">
+          <TeacherAuditionDanceReport report={danceReport} />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Form thêm Điệu nhảy MoCap (.vrma/.fbx) */}
           <form
             onSubmit={handleSaveDanceClip}
@@ -1740,10 +1772,10 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
               <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 space-y-1.5">
                 <Sparkles className="w-7 h-7 text-slate-400 mx-auto" />
                 <div className="text-xs font-bold text-slate-700">
-                  Đang dùng 6 điệu MoCap (.vrma) chuẩn mặc định
+                  Đang chạy trọn bộ 14 điệu MoCap (.vrma) tích hợp sẵn (6 cơ bản + 8 điệu mới trên GitHub Release)
                 </div>
                 <p className="text-[11px] text-slate-500 max-w-md mx-auto">
-                  Học sinh không thể tự tải điệu nhảy lên. Chỉ giáo viên mới có thể tải file .vrma hoặc Mixamo .fbx mới ở khung bên trái để thay đổi vũ đạo cho cả lớp.
+                  Học sinh không thể tự tải điệu nhảy lên. Giáo viên chỉ cần tải file .vrma hoặc Mixamo .fbx ở khung bên trái nếu muốn ghi đè riêng một slot cụ thể.
                 </p>
               </div>
             ) : (
@@ -1800,6 +1832,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
               </div>
             )}
           </div>
+        </div>
         </div>
       ) : null}
 
