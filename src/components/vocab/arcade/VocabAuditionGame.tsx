@@ -137,6 +137,7 @@ interface VocabAuditionGameProps {
   }) => void;
   onAuditionSessionSaved?: (session: VocabGameSessionRecord) => void;
   onReviewMissedInFlashcard?: (words: string[]) => void;
+  onPlayingStateChange?: (playing: boolean) => void;
   onBackToArcade: () => void;
 }
 
@@ -179,9 +180,21 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   onCompleteSession,
   onAuditionSessionSaved,
   onReviewMissedInFlashcard,
+  onPlayingStateChange,
   onBackToArcade,
 }) => {
   const [phase, setPhase] = useState<'setup' | 'playing' | 'summary'>('setup');
+
+  useEffect(() => {
+    onPlayingStateChange?.(phase === 'playing');
+  }, [onPlayingStateChange, phase]);
+
+  useEffect(
+    () => () => {
+      onPlayingStateChange?.(false);
+    },
+    [onPlayingStateChange]
+  );
   const [trackId, setTrackId] = useState<AuditionTrackId>('seoul_pop');
   const [teacherSongs, setTeacherSongs] = useState<AuditionSongRecord[]>([]);
   const [auditionHistory, setAuditionHistory] = useState<StudentAuditionHistoryPayload>({
@@ -752,9 +765,16 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isFullscreen || typeof document === 'undefined') return;
+    if ((!isFullscreen && phase !== 'playing') || typeof document === 'undefined') return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isFullscreen, phase]);
+
+  useEffect(() => {
+    if (!isFullscreen || typeof document === 'undefined') return;
     const onEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.fullscreenElement) {
         exitFullscreen();
@@ -762,7 +782,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     };
     window.addEventListener('keydown', onEscape);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onEscape);
     };
   }, [exitFullscreen, isFullscreen]);
@@ -1767,11 +1786,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     []
   );
 
-  const rootContainerClass = isFullscreen
-    ? phase === 'playing'
+  const rootContainerClass =
+    phase === 'playing'
       ? 'fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#050816] text-white flex flex-col overflow-hidden'
-      : 'fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#050816] text-white overflow-y-auto p-3 sm:p-5'
-    : 'space-y-4';
+      : isFullscreen
+        ? 'fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#050816] text-white overflow-y-auto p-3 sm:p-5'
+        : 'space-y-4';
 
   const handleBuyShopItem = useCallback(
     async (item: AuditionShopItem) => {
@@ -1969,7 +1989,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       getBeatPulse={isLobbyStage ? lobbyBeatPulse : getBeatPulse}
       hitBurstNonce={isLobbyStage ? 0 : hitBurstNonce}
       lastGrade={isLobbyStage ? null : (lastCallout?.grade ?? null)}
-      isFullscreen={!isLobbyStage && isFullscreen}
+      isFullscreen={phase === 'playing'}
       customDanceClips={teacherDanceClipMap}
       active={phase !== 'summary'}
     />
@@ -2030,7 +2050,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 <span
                   key={idx}
                   data-keycap-status={slot.isTargetKey ? slot.status : 'context'}
-                  className={`relative w-8 h-10 sm:w-9 sm:h-11 rounded-xl border flex items-center justify-center font-mono text-sm sm:text-base font-black transition-all select-none ${keycapClass}`}
+                  className={`relative w-8 h-9 sm:w-9 sm:h-10 rounded-xl border flex items-center justify-center font-mono text-sm sm:text-base font-black transition-all select-none ${keycapClass}`}
                 >
                   {slot.isTargetKey ? (
                     <span
@@ -2052,26 +2072,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
           return (
             <div
-              className={
-                isFullscreen
-                  ? `relative flex flex-col flex-1 min-h-0 w-full bg-[#070b1d] text-white ${
-                      isFever ? 'ring-2 ring-inset ring-amber-400/50' : ''
-                    }`
-                  : `relative max-w-[680px] mx-auto w-full rounded-3xl overflow-hidden border bg-[#070b1d] text-white shadow-2xl flex flex-col ${
-                      isFever
-                        ? 'border-amber-300/70 ring-2 ring-amber-400/40'
-                        : 'border-indigo-500/30'
-                    }`
-              }
+              data-audition-playing-shell="full-viewport"
+              className={`relative grid grid-rows-[minmax(0,62fr)_minmax(0,38fr)] flex-1 min-h-0 h-full w-full bg-[#070b1d] text-white overflow-hidden ${
+                isFever ? 'ring-2 ring-inset ring-amber-400/50' : ''
+              }`}
             >
-              {/* TOP: 100% UNOBSTRUCTED 3D STAGE (Zero bottom dock overlap!) */}
-              <div
-                className={
-                  isFullscreen
-                    ? 'relative flex-1 min-h-0 w-full'
-                    : 'relative w-full h-[460px] sm:h-[520px] shrink-0'
-                }
-              >
+              {/* ROW 1 (62%): EDGE-TO-EDGE UNOBSTRUCTED 3D STAGE */}
+              <div className="relative min-h-0 w-full h-full overflow-hidden">
                 <div
                   ref={setPlaySlot}
                   className="w-full h-full"
@@ -2084,9 +2091,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 />
 
               {/* TOP BAR: ONE Unified VS Tug-of-War Score Card + 4 Sleek Controls */}
-              <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex items-start justify-between gap-2 pointer-events-none">
+              <div className="absolute top-2.5 left-3 right-3 sm:top-3 sm:left-4 sm:right-4 z-20 flex items-start justify-between gap-2 pointer-events-none">
                 {/* Top-Left Unified Score / VS Tug-of-War Card */}
-                <div className="pointer-events-auto rounded-2xl bg-slate-950/65 backdrop-blur-md border border-white/15 px-3 py-2 w-[min(320px,calc(100vw-176px))] sm:w-[340px] shadow-lg overflow-hidden">
+                <div className="pointer-events-auto rounded-2xl bg-slate-950/65 backdrop-blur-md border border-white/15 px-3 py-1.5 sm:py-2 w-[min(300px,calc(100vw-164px))] sm:w-[330px] shadow-lg overflow-hidden">
                   {rivalProfile && duelGauge ? (
                     <>
                       <div className="flex items-center justify-between gap-2">
@@ -2369,85 +2376,25 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   </button>
                 </div>
               </div>
-
-              {/* 60-Second Pause Cap Overlay */}
-              {paused && !exitConfirmOpen ? (
-                <div
-                  data-audition-pause-overlay="true"
-                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
-                >
-                  <div className="max-w-sm w-full rounded-2xl bg-[#0e1530] border border-cyan-400/40 p-5 text-center space-y-3 shadow-2xl">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-300/40 text-[11px] font-black uppercase text-cyan-200">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>Đang tạm dừng (Tối đa 60s)</span>
-                    </div>
-                    <div className="text-3xl font-black text-white tabular-nums">
-                      Tự tiếp tục sau {pauseCountdownSec}s
-                    </div>
-                    <p className="text-xs text-slate-300">
-                      Nhạc và nhịp nhảy sẽ tự động tiếp tục khi hết 60 giây chờ.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleResumeFromPause}
-                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wide hover:brightness-110"
-                    >
-                      Tiếp tục ngay
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-                {/* Mid-Song Exit Confirmation Modal */}
-                {exitConfirmOpen ? (
-                  <div
-                    data-audition-exit-modal="true"
-                    className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
-                  >
-                    <div className="max-w-md w-full rounded-2xl bg-[#111834] border border-rose-400/40 p-5 space-y-3.5 shadow-2xl">
-                      <div className="text-base font-black text-white">
-                        Thoát giữa bài hát?
-                      </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
-                        Các từ em đã gõ trong lượt vừa rồi vẫn được lưu vào lịch sử từ yếu để ưu tiên ôn tập, nhưng điểm trận này sẽ <b>không tính vào kỷ lục</b>.
-                      </p>
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={handleCancelMidSongExit}
-                          className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"
-                        >
-                          Tiếp tục nhảy
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleConfirmMidSongExit}
-                          className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-xs font-extrabold text-white"
-                        >
-                          {attemptLogsRef.current.length > 0
-                            ? 'Thoát & xem thống kê nhanh'
-                            : 'Thoát về sảnh chờ'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
               </div>
 
-              {/* BOTTOM: DEDICATED 3-ROW TYPING & BEAT-BAR DECK BELOW STAGE (Zero character occlusion) */}
+              {/* ROW 2 (38%): DEDICATED LEARNING & RHYTHM DECK (Zero character occlusion, zero scroll) */}
               <div
+                data-audition-deck="true"
                 onClick={() => {
                   if (!settingsPopoverOpen) {
                     inputRef.current?.focus({ preventScroll: true });
                   }
                 }}
-                className="shrink-0 bg-[#080d22] border-t border-white/15 px-3 py-2.5 sm:px-4 sm:py-3 space-y-2"
+                className="min-h-0 h-full flex flex-col bg-[#080d22] border-t border-white/15 px-3 py-1.5 sm:px-5 sm:py-2.5 overflow-y-auto"
               >
-                {/* Compact status strip: Intro / GO! / Outro / Judgment Callout */}
+                <div className="w-full max-w-3xl mx-auto my-auto space-y-1.5 sm:space-y-2">
+                {/* Fixed-height status / callout strip (zero vertical layout shift) */}
+                <div className="min-h-[24px] flex items-center justify-center">
                 {introState.isIntro ? (
                   <div
                     data-audition-intro="active"
-                    className="flex items-center justify-center gap-3 rounded-xl bg-cyan-500/15 border border-cyan-300/35 px-3 py-1.5"
+                    className="flex items-center justify-center gap-3 rounded-xl bg-cyan-500/15 border border-cyan-300/35 px-3 py-1"
                   >
                     <div className="inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-cyan-200">
                       <Music2 className="w-3.5 h-3.5 animate-pulse" />
@@ -2455,7 +2402,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     </div>
                     <div
                       key={introState.countdownLabel ?? 'cnt'}
-                      className={`text-xl font-black tracking-widest uppercase leading-none ${
+                      className={`text-lg font-black tracking-widest uppercase leading-none ${
                         introState.countdownLabel === 'GO!'
                           ? 'text-amber-300 animate-bounce'
                           : 'text-white'
@@ -2467,26 +2414,22 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       <button
                         type="button"
                         onClick={handleSkipIntro}
-                        className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-[10.5px] font-extrabold text-white transition-colors"
+                        className="px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-[10.5px] font-extrabold text-white transition-colors"
                       >
                         Bỏ qua nhạc chờ →
                       </button>
                     ) : null}
                   </div>
                 ) : !introState.isIntro && introGoFlash ? (
-                  <div className="flex justify-center">
-                    <span className="px-4 py-0.5 rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 text-slate-950 text-xs font-black tracking-widest uppercase animate-bounce">
-                      GO! LÊN NHẠC!
-                    </span>
-                  </div>
+                  <span className="px-4 py-0.5 rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 text-slate-950 text-xs font-black tracking-widest uppercase animate-bounce">
+                    GO! LÊN NHẠC!
+                  </span>
                 ) : isOutro ? (
                   <div
                     data-audition-outro="active"
-                    className="flex justify-center"
+                    className="px-4 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-xs font-black text-amber-200 animate-pulse"
                   >
-                    <div className="px-4 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-xs font-black text-amber-200 animate-pulse">
-                      🎵 Đang kết bài... Đang tổng hợp thống kê...
-                    </div>
+                    🎵 Đang kết bài... Đang tổng hợp thống kê...
                   </div>
                 ) : lastCallout ? (
                   <div key={lastCallout.id} className="flex flex-wrap items-center justify-center gap-2">
@@ -2505,10 +2448,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       </span>
                     ) : null}
                   </div>
-                ) : null}
+                ) : (
+                  <span className="text-[10.5px] font-medium text-slate-400 text-center truncate">
+                    Gõ phím xanh dương theo thứ tự → nhấn SPACE khi bi vào vùng vàng 78%
+                  </span>
+                )}
+                </div>
 
                 {/* 3-ROW CONTENT */}
-                <div className="w-full max-w-2xl mx-auto space-y-2">
+                <div className="space-y-1.5 sm:space-y-2">
                   {/* ROW 1: Compact inline pills + beat badge + concise Meaning */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-[10.5px]">
@@ -2554,12 +2502,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     </div>
 
                     {introState.isIntro ? (
-                      <div className="text-sm sm:text-base font-extrabold text-cyan-100 text-center leading-snug">
+                      <div className="text-sm sm:text-base font-extrabold text-cyan-100 text-center leading-tight">
                         Cảm nhận nhịp trống — sẵn sàng gõ khi hiện GO!
                       </div>
                     ) : (
                       <>
-                        <div className="text-sm sm:text-lg font-extrabold text-white text-center leading-snug">
+                        <div className="text-sm sm:text-base md:text-lg font-extrabold text-white text-center leading-tight line-clamp-2">
                           {currentCard.toeic_meaning}
                         </div>
                         {wrongResetHint ? (
@@ -2567,7 +2515,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                             Gõ nhầm phím — đã reset, gõ lại phím xanh nhé!
                           </div>
                         ) : contextSentence ? (
-                          <p className="text-[11px] text-slate-300/80 text-center truncate italic">
+                          <p className="hidden [@media(min-height:680px)]:block text-[11px] text-slate-300/80 text-center truncate italic">
                             {contextSentence}
                           </p>
                         ) : null}
@@ -2648,7 +2596,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   {/* ROW 3: Single Beat Bar + inline SPACE button + Smart Invisible Desktop Input */}
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <div className="relative flex-1 min-w-0 h-8 rounded-full bg-slate-900/90 border border-white/15 overflow-visible flex items-center px-1">
+                      <div className="relative flex-1 min-w-0 h-8 sm:h-9 rounded-full bg-slate-900/90 border border-white/15 overflow-visible flex items-center px-1">
                         {/* Beat division ticks along single sweep */}
                         {Array.from({ length: Math.min(12, currentBudget.measures) }).map((_, idx) => {
                           const count = Math.min(12, currentBudget.measures);
@@ -2704,7 +2652,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         type="button"
                         disabled={paused || introState.isIntro || isOutro}
                         onClick={() => resolveTurn('space')}
-                        className={`min-h-[36px] px-3.5 sm:px-4 rounded-xl font-black text-xs uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-all shrink-0 disabled:opacity-50 ${
+                        className={`min-h-[34px] sm:min-h-[38px] px-3.5 sm:px-4 rounded-xl font-black text-xs uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-all shrink-0 disabled:opacity-50 ${
                           isTypedExactMatch
                             ? 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.75)] scale-[1.03] animate-pulse'
                             : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
@@ -2792,7 +2740,71 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     ) : null}
                   </div>
                 </div>
+                </div>
               </div>
+
+              {/* Full-Viewport 60-Second Pause Cap Overlay */}
+              {paused && !exitConfirmOpen ? (
+                <div
+                  data-audition-pause-overlay="true"
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+                >
+                  <div className="max-w-sm w-full rounded-2xl bg-[#0e1530] border border-cyan-400/40 p-5 text-center space-y-3 shadow-2xl">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-300/40 text-[11px] font-black uppercase text-cyan-200">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Đang tạm dừng (Tối đa 60s)</span>
+                    </div>
+                    <div className="text-3xl font-black text-white tabular-nums">
+                      Tự tiếp tục sau {pauseCountdownSec}s
+                    </div>
+                    <p className="text-xs text-slate-300">
+                      Nhạc và nhịp nhảy sẽ tự động tiếp tục khi hết 60 giây chờ.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResumeFromPause}
+                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wide hover:brightness-110"
+                    >
+                      Tiếp tục ngay
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Full-Viewport Mid-Song Exit Confirmation Modal */}
+              {exitConfirmOpen ? (
+                <div
+                  data-audition-exit-modal="true"
+                  className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+                >
+                  <div className="max-w-md w-full rounded-2xl bg-[#111834] border border-rose-400/40 p-5 space-y-3.5 shadow-2xl">
+                    <div className="text-base font-black text-white">
+                      Thoát giữa bài hát?
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      Các từ em đã gõ trong lượt vừa rồi vẫn được lưu vào lịch sử từ yếu để ưu tiên ôn tập, nhưng điểm trận này sẽ <b>không tính vào kỷ lục</b>.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleCancelMidSongExit}
+                        className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"
+                      >
+                        Tiếp tục nhảy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmMidSongExit}
+                        className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-xs font-extrabold text-white"
+                      >
+                        {attemptLogsRef.current.length > 0
+                          ? 'Thoát & xem thống kê nhanh'
+                          : 'Thoát về sảnh chờ'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </div>
           );
         })()

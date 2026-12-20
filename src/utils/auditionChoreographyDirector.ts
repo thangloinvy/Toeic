@@ -385,15 +385,15 @@ export function computeStageFormationPlan(params: {
     (1.18 - (Number.isFinite(viewportAspect) ? Math.max(0.45, viewportAspect) : 1.5)) * 1.35
   );
   const baseZ =
-    (hasRival ? (isPlayingHud ? 3.45 : 3.25) : isPlayingHud ? 2.75 : 2.55) +
+    (hasRival ? (isPlayingHud ? 4.05 : 3.65) : isPlayingHud ? 3.75 : 3.35) +
     aspectPullBack;
   const zoomDelta =
     arcPhase === 'finish_move'
-      ? -0.36 * m
+      ? -0.26 * m
       : isFever || (arcPhase === 'chorus' && unisonSync)
-        ? -0.28 * m
+        ? -0.2 * m
         : playerState === 'perfect' && spotlightOwner === 'player'
-          ? -0.16 * m
+          ? -0.12 * m
           : 0;
 
   const leaderBiasX = !hasRival

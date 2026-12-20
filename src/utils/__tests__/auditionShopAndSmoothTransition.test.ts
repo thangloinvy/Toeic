@@ -294,7 +294,14 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
     path.join(root, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
     'utf8'
   );
-  assert.ok(gameSrc.includes('max-w-[680px]'));
+  assert.ok(!gameSrc.includes('max-w-[680px]'), 'Narrow 680px side-margin cabinet must be removed');
+  assert.ok(
+    gameSrc.includes('grid-rows-[minmax(0,62fr)_minmax(0,38fr)]'),
+    '62/38 stage-to-deck height split required'
+  );
+  assert.ok(gameSrc.includes('data-audition-playing-shell="full-viewport"'));
+  assert.ok(gameSrc.includes('data-audition-deck="true"'));
+  assert.ok(gameSrc.includes('onPlayingStateChange'));
   assert.ok(gameSrc.includes('data-audition-shop-panel'));
   assert.ok(gameSrc.includes('VocabStarsDailyBar'));
   assert.ok(gameSrc.includes('×0.45 ★') && gameSrc.includes('×1.5 ★'));
@@ -320,7 +327,15 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
   );
   assert.ok(arcadeSrc.includes('awardVocabGameStars'));
   assert.ok(arcadeSrc.includes('VocabStarsDailyBar'));
+  assert.ok(arcadeSrc.includes('onAuditionPlayingChange'));
   assert.ok(arcadeSrc.includes("activeGame !== 'audition'"), 'Outer Arcade bar collapses inside Audition 3D');
+
+  const hubSrc = fs.readFileSync(
+    path.join(root, 'src/components/student/StudentHub.tsx'),
+    'utf8'
+  );
+  assert.ok(hubSrc.includes('isAuditionPlaying'), 'StudentHub must auto-collapse nav during Audition play');
+  assert.ok(hubSrc.includes('onAuditionPlayingChange={setIsAuditionPlaying}'));
 
   const stageSrc = fs.readFileSync(
     path.join(root, 'src/components/vocab/arcade/Audition3DStage.tsx'),

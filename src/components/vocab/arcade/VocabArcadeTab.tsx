@@ -77,6 +77,7 @@ interface VocabArcadeTabProps {
   gameSessions: VocabGameSessionRecord[];
   onSessionSaved: (session: VocabGameSessionRecord) => void;
   onReviewMissedInFlashcard: (words: string[]) => void;
+  onAuditionPlayingChange?: (playing: boolean) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -145,9 +146,23 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   gameSessions,
   onSessionSaved,
   onReviewMissedInFlashcard,
+  onAuditionPlayingChange,
   onNotify,
 }) => {
   const [activeGame, setActiveGame] = useState<VocabGameType | null>(null);
+
+  useEffect(() => {
+    if (activeGame !== 'audition') {
+      onAuditionPlayingChange?.(false);
+    }
+  }, [activeGame, onAuditionPlayingChange]);
+
+  useEffect(
+    () => () => {
+      onAuditionPlayingChange?.(false);
+    },
+    [onAuditionPlayingChange]
+  );
 
   // Warm the Audition 3D chunk + character/animation files in the background while the student browses games.
   useEffect(() => {
@@ -443,6 +458,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             onCompleteSession={(res) => void handleCompleteGame('audition', res)}
             onAuditionSessionSaved={onSessionSaved}
             onReviewMissedInFlashcard={onReviewMissedInFlashcard}
+            onPlayingStateChange={onAuditionPlayingChange}
             onBackToArcade={() => setActiveGame(null)}
           />
         </Suspense>

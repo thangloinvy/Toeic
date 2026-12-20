@@ -972,7 +972,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     roomEnv.dispose();
 
     const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 60);
-    camera.position.set(0, 1.24, liveRef.current.hasRival ? 3.25 : 2.55);
+    camera.position.set(0, 1.22, liveRef.current.hasRival ? 3.85 : 3.45);
 
     // 3-Point Idol Beauty Lighting calibrated for crisp anime faces & clean rim separation
     scene.add(new THREE.HemisphereLight('#f1f5f9', '#1e1b4b', 0.62));
@@ -1215,8 +1215,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    const camTargetPos = new THREE.Vector3(0, 1.24, liveRef.current.hasRival ? 3.25 : 2.55);
-    const camLookTarget = new THREE.Vector3(0, liveRef.current.isPlayingHud ? 0.72 : 0.94, 0);
+    const camTargetPos = new THREE.Vector3(0, 1.22, liveRef.current.hasRival ? 3.85 : 3.45);
+    const camLookTarget = new THREE.Vector3(0, 0.9, 0);
     const desiredLookPos = new THREE.Vector3();
 
     const renderFrame = (nowMs: number) => {

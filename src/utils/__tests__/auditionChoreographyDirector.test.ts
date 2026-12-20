@@ -430,6 +430,42 @@ import {
     'reducedMotion dampens finish_move zoom-in'
   );
 
+  // 3D vertical frustum framing check: shoes (0.0m) through crown/halo (1.88m) stay inside fov=35°
+  const soloFinishMove = computeStageFormationPlan({
+    arcPhase: 'finish_move',
+    hasRival: false,
+    unisonSync: false,
+    playerState: 'fever',
+    rivalState: 'groove',
+    playerScore: 3000,
+    rivalScore: 0,
+    isFever: true,
+    beatFloat: 6,
+    isPlayingHud: true,
+    reducedMotion: false,
+  });
+  const halfTan = Math.tan(((35 / 2) * Math.PI) / 180);
+  for (const [label, plan] of [
+    ['duel finish_move', normalCam],
+    ['solo finish_move', soloFinishMove],
+  ] as const) {
+    const dist = plan.camera.posZ - plan.player.z;
+    const centerAtPlayer =
+      plan.camera.posY +
+      ((plan.camera.lookY - plan.camera.posY) * dist) / Math.max(0.1, plan.camera.posZ);
+    const halfH = dist * halfTan;
+    const visibleMinY = centerAtPlayer - halfH;
+    const visibleMaxY = centerAtPlayer + halfH;
+    assert.ok(
+      visibleMinY <= 0,
+      `${label} clips shoes: visibleMinY=${visibleMinY.toFixed(3)}m`
+    );
+    assert.ok(
+      visibleMaxY >= 1.88,
+      `${label} clips head/crown: visibleMaxY=${visibleMaxY.toFixed(3)}m`
+    );
+  }
+
   console.log('✓ Test 3 passed: computeStageFormationPlan handles formations, lookY & reduced motion');
 }
 

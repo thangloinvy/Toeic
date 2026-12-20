@@ -283,6 +283,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [activeTab, setActiveTab] = useState<StudentHubTabId>(
     () => initialDeepLink.tab ?? (bookId ? 'reading' : 'assignments')
   );
+  const [isAuditionPlaying, setIsAuditionPlaying] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'arcade') {
+      setIsAuditionPlaying(false);
+    }
+  }, [activeTab]);
   const filterStudentId = hubData?.student.id;
   const [assignmentFilterChoice, setAssignmentFilterChoice] =
     useState<{ studentId: string; filter: AssignmentFilter }>();
@@ -2361,6 +2368,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   return (
     <div className="atelier-shell student-studio-shell student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col">
       {/* Mobile Header (< md, #412 LucianMobileHeader) */}
+      {!isAuditionPlaying && (
       <LucianMobileHeader
         className="atelier-shellbar atelier-brandbar"
         title={hubData.student.name}
@@ -2396,8 +2404,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           onClick: it.onClick,
         }))}
       />
+      )}
 
       {/* Desktop Student Topbar (>= md) */}
+      {!isAuditionPlaying && (
       <header className={`student-topbar hidden md:block sticky top-0 z-30${activeTab === 'assignments' && !isFocusedRoom ? ' student-topbar--today' : ''}`} data-testid="student-desktop-topbar">
         <div
           aria-hidden="true"
@@ -2473,6 +2483,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           </div>
         </div>
       </header>
+      )}
 
       {/* Main Content */}
       <main
@@ -3252,6 +3263,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         ) : activeTab === 'srs' || activeTab === 'arcade' || activeTab === 'paraphrase' ? (
           <StudentErrorBoundary key="vocab" scope="Từ vựng" compact>
           <div className="space-y-4">
+            {!isAuditionPlaying && (
             <StudentWorkspaceNavBar
               onBackHome={() => handlePrimaryTabChange('assignments')}
               centerSlot={
@@ -3288,6 +3300,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 },
               ]}
             />
+            )}
 
             {activeTab === 'srs' ? (
               <div className="max-w-3xl mx-auto">
@@ -3337,6 +3350,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   gameSessions={hubData.recent_game_sessions}
                   onSessionSaved={handleSessionSaved}
                   onReviewMissedInFlashcard={handleReviewMissedInFlashcard}
+                  onAuditionPlayingChange={setIsAuditionPlaying}
                   onNotify={onNotify}
                 />
               </Suspense>
@@ -3514,7 +3528,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       </main>
 
       {/* Mobile study dock (< md, hidden inside focused drills) */}
-      {!isFocusedRoom && (
+      {!isFocusedRoom && !isAuditionPlaying && (
         <div className="md:hidden fixed bottom-0 inset-x-0 z-30">
           <LucianNotchedTabBar
             items={mobileNavItems}
