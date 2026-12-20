@@ -1,6 +1,6 @@
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { BookshelfFirefly } from './BookshelfFirefly';
-import { chapterIllustration, CheckBeforeSubmit, PracticeHeading, ReadingReference, ShortQuestionMap } from './ReadingPractice';
+import { chapterIllustration, CheckBeforeSubmit, PracticeHeading, ReadingReference } from './ReadingPractice';
 import type { WritingProjectPayload } from '../../types/reading';
 import { ReadingJourney } from './ReadingJourney';
 import { getReadingJourney } from './readingJourneyModel';
@@ -798,23 +798,26 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     [isWorksheet, isSubmittedView, activeActivities, currentSectionAnswers]
   );
   const navigationRows = useMemo(() => navigationGroups.flatMap(group => group.rows), [navigationGroups]);
-  const navigationEnabled = !beforeReadingEnabled && navigationRows.length >= 8;
-  const shortMap = !beforeReadingEnabled && navigationGroups.length === 1 && navigationRows.length > 1
-    && navigationRows.length < 8 && navigationRows.every(row => row.standalone);
-  const canJump = !beforeReadingEnabled && navigationRows.length > 0;
+  const canJump = navigationRows.length > 0;
   const blanks = navigationRows.filter(row => !row.answered);
+  const beforeActivityId = beforeReadingEnabled ? activeActivities[beforeIndex]?.id : undefined;
   const selectedRow = navigationRows.find(row =>
     navSelection?.section === activeSectionId && readingNavKey(row) === navSelection.key
-  ) ?? navigationRows[0];
-  const pageQuestions = shortMap && activeActivities.length === 1 && activeActivities[0].activity_type === 'true_false';
+      && (!beforeActivityId || beforeActivityId === row.activityId)
+  ) ?? navigationRows.find(row => row.activityId === beforeActivityId) ?? navigationRows[0];
+  // Pagination changes the mobile content only. All books use the same map.
+  const pageQuestions = canJump && !beforeReadingEnabled && activeActivities.length === 1
+    && activeActivities[0].activity_type === 'true_false' && navigationRows.length <= 7;
+  const stepByQuestion = canJump && !beforeReadingEnabled && !pageQuestions && navigationRows.length > 1;
   const pageStart = pageQuestions ? Math.floor(navigationRows.indexOf(selectedRow) / 3) * 3 : 0;
   const selectNavigationRow = (row: ReadingNavRow) => {
     if (!activeSectionId) return;
     setMobilePane('exercises');
+    if (beforeReadingEnabled) setBeforeStep({ section: activeSectionId, stepId: row.activityId });
     setNavSelection({ section: activeSectionId, key: readingNavKey(row), request: ++jumpRequest.current });
   };
   useEffect(() => {
-    if (!canJump || !navSelection || navSelection.section !== activeSectionId) return;
+    if (!canJump || !navSelection?.request || navSelection.section !== activeSectionId) return;
     const frame = window.requestAnimationFrame(() => {
       const [activityId, itemId] = JSON.parse(navSelection.key) as [string, string | null];
       const activities = navWorkspace.current?.querySelectorAll<HTMLElement>('[data-reading-nav-activity]');
@@ -1033,7 +1036,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       if (target) {
         target.setAttribute('tabindex', '-1');
         target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: 'start', behavior: 'instant' });
+        // Start the chapter at its question map when it has one, so clicking
+        // the book contents doesn't scroll the newly consistent map away.
+        const start = sectionContentRef.current?.querySelector<HTMLElement>(':scope > .reading-exercise-bar') ?? target;
+        start.scrollIntoView({ block: 'start', behavior: 'instant' });
       }
     });
     return () => window.cancelAnimationFrame(frame);
@@ -1801,7 +1807,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           content: (
                             <div
                               data-reading-nav-activity={canJump ? act.id : undefined}
-                              data-reading-nav-active={navigationEnabled && navGroup ? act.id === selectedRow?.activityId : undefined}
+                              onFocusCapture={navGroup ? event => {
+                                const id = event.target.closest<HTMLElement>('[data-reading-nav-anchor]')?.dataset.readingNavAnchor;
+                                const row = navGroup.rows.find(item => item.itemId === (id ?? null));
+                                if (row && row !== selectedRow) {
+                                  setNavSelection({ section: activeSection.id, key: readingNavKey(row), request: 0 });
+                                }
+                              } : undefined}
+                              data-reading-nav-active={stepByQuestion && navGroup ? act.id === selectedRow?.activityId : undefined}
                               tabIndex={canJump ? -1 : undefined}
                               style={
                                 isSubmittedView
@@ -1826,7 +1839,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   labels: navLabels,
                                   page: pageQuestions ? pageStart / 3 : undefined,
                                   activeItemId: selectedRow?.activityId === act.id ? selectedRow.itemId : null,
-                                  standalone: navigationEnabled && selectedRow?.activityId === act.id && Boolean(selectedRow.standalone),
+                                  standalone: stepByQuestion && selectedRow?.activityId === act.id && Boolean(selectedRow.standalone),
                                 } : undefined}
                                 presentation={!isWorksheet ? 'paper' : undefined}
                                 mode={rendererMode}
@@ -1925,16 +1938,27 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         },
                       ];
 
-            const readingProgressCardNode = (
-              <LucianReadingProgressCard
-                title={!isWorksheet || isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
-                presentation={!isWorksheet ? 'paper' : undefined}
-                paperHeading={!isWorksheet ? <PracticeHeading section={activeSection}
+            const practiceHeading = !isWorksheet ? <PracticeHeading section={activeSection}
                   title={activeSection.category === 'chapter_check' && isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
                   review={isSubmittedView} rows={navigationRows}
                   score={activeSub && activeSub.auto_total > 0 && bookDetail.book.show_answers_after_submit !== false
                     ? `Đúng ${activeSub.auto_score}/${activeSub.auto_total} câu` : undefined}
-                  manual={isSubmittedView && activeSub?.grading_status === 'pending_review'} /> : undefined}
+                  manual={isSubmittedView && activeSub?.grading_status === 'pending_review'} /> : undefined;
+            const exerciseBar = canJump && !storyOnly && (
+              <header key={activeSection.id} className="reading-exercise-bar" data-testid="reading-exercise-bar">
+                {practiceHeading}
+                <ReadingQuestionNavigator groups={navigationGroups} current={selectedRow} onSelect={selectNavigationRow} />
+                {hasStoryPanel && !beforeReadingEnabled && <span className="reading-nav-position">
+                  Vị trí đọc {readingPosition?.section === activeSection.id ? readingPosition.value : 0}%
+                </span>}
+              </header>
+            );
+
+            const readingProgressCardNode = (
+              <LucianReadingProgressCard
+                title={!isWorksheet || isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
+                presentation={!isWorksheet ? 'paper' : undefined}
+                paperHeading={canJump ? false : practiceHeading}
                 badge={
                   isSplitLayout
                     ? `${activeActivities.length} hoạt động`
@@ -1952,8 +1976,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   isSplitLayout ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)]' : 'max-h-[72vh]'
                 }
                 navigationRoot={canJump ? navWorkspace : undefined}
-                hideSectionTabs={navigationEnabled}
-                footerExtra={navigationEnabled ? <ReadingQuestionSteps rows={navigationRows}
+                hideSectionTabs={canJump}
+                footerExtra={stepByQuestion ? <ReadingQuestionSteps rows={navigationRows}
                   current={selectedRow} onSelect={selectNavigationRow} /> : pageQuestions ? (
                   <div className="book-page-controls">
                     {pageStart > 0 ? <button type="button" onClick={() => selectNavigationRow(navigationRows[pageStart - 3])}>
@@ -1968,11 +1992,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     )}
                   </div>
                 ) : null}
-                headerExtra={<>
-                  {shortMap && <ShortQuestionMap rows={navigationRows} current={selectedRow} onSelect={selectNavigationRow} />}
-                  {navigationEnabled && <ReadingQuestionNavigator key={activeSection.id}
-                    groups={navigationGroups} current={selectedRow} onSelect={selectNavigationRow} />}
-                  {(() => {
+                headerExtra={(() => {
                   const secKey = activeSection.id;
                   const qLabels = evidenceQuestionLabels;
                   const activeQLabel = evidenceQuestionLabel;
@@ -2107,8 +2127,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       {evidenceControls}
                     </ReadingPaperDisclosure>
                   );
-                  })()}
-                </>}
+                })()}
                 sections={exerciseSections}
               />
             );
@@ -2540,11 +2559,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             if (beforeReadingEnabled) {
               const activity = activeActivities[beforeIndex];
               const passage = activity ? getBeforeReadingPassage(activity) : undefined;
-              return <div data-book-section>
+              return <>
+                {activity && exerciseBar}
+                <div data-book-section ref={navWorkspace}>
                 {redoBannerNode}
                 {teacherFeedbackNode}
                 <BeforeReadingWorkspace key={activeSection.id} title={activeSection.title}
                   position={beforeIndex} review={isSubmittedView}
+                  pane={mobilePane} onPaneChange={setMobilePane}
                   onSelect={index => setBeforeStep({ section: activeSection.id, stepId: activeActivities[index]?.id ?? '__review__' })}
                   steps={activeActivities.map((act, index) => ({
                     id: act.id, title: act.title?.trim() || `Hoạt động ${index + 1}`,
@@ -2557,7 +2579,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   question={exerciseSections[beforeIndex]?.content}
                   footer={actionFooterNode}
                 />
-              </div>;
+                </div>
+              </>;
             }
 
             return (
@@ -2566,19 +2589,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   hasActivities={hasActivities} chapterDone={chapterDone} bookDone={journeyBookDone}
                   cheer={cheerForCurrentSection} onNext={openJourneyNext} onContents={openBookProgress} /></div>}
                 {!journey && cheerForCurrentSection && (isWorksheet || !hasActivities) && <MascotSuccessCheer />}
+                {exerciseBar}
                 {(isWorksheet || !hasStoryPanel) && sectionControlsNode}
 
                 {!hasStoryPanel && !isSplitLayout && artwork && <img className="book-illustration book-illustration-single" src={artwork} alt="" width={1920} height={640} />}
                 {!isWorksheet && isSplitLayout && !storyOnly && (
                   <ReadingPaperSwitch pane={mobilePane} onChange={setMobilePane} />
                 )}
-                {navigationEnabled && hasStoryPanel && <div className="reading-nav-summary">
-                  {hasStoryPanel && <span>Vị trí đọc {readingPosition?.section === activeSection.id ? readingPosition.value : 0}%
-                    <progress aria-label="Vị trí đọc" max={100}
-                      value={readingPosition?.section === activeSection.id ? readingPosition.value : 0} />
-                  </span>}
-
-                </div>}
                 {/* #058 Reading Progress Card + MinerU Story Reader + #220 Selection Highlighter Tooltip */}
                 <LucianSelectionTooltip
                   enabled={isSubmittedView || Boolean(worksheetPassage || activeSection.content_markdown?.trim())}
@@ -2708,7 +2725,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       className={!isWorksheet ? (storyOnly ? 'edition-single space-y-4' : 'edition-spread') : storyOnly ? 'max-w-5xl mx-auto space-y-4' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'}
                     >
                       <div
-                        onScrollCapture={navigationEnabled ? event => {
+                        onScrollCapture={canJump ? event => {
                           const element = event.target;
                           if (!(element instanceof HTMLElement) ||
                               !element.matches('[data-edition], .editorial-reading-prose')) return;

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { ArrowRight, ListChecks, Send } from 'lucide-react';
 import type { ReadingBookRecord, ReadingSectionRecord } from '../../types/reading';
-import { readingNavKey, type ReadingNavRow } from './readingQuestionNavModel';
+import type { ReadingNavRow } from './readingQuestionNavModel';
 import { ReadingPaperHeading } from './ReadingPaper';
 import { renderRichTextWithInlineImages } from './ReadingActivityRenderer';
 import harbor from './ellis-harbor.jpg';
@@ -52,17 +52,6 @@ export function PracticeHeading({ section, title, rows, review, score, manual }:
       <progress aria-label="Tiến độ bài tập" max={rows.length} value={completed} />
     </label>}
   </div>;
-}
-
-export function ShortQuestionMap({ rows, current, onSelect }: {
-  rows: ReadingNavRow[]; current?: ReadingNavRow; onSelect: (row: ReadingNavRow) => void;
-}) {
-  return <nav className="book-short-map" aria-label="Chọn câu">
-    {rows.map(row => <button type="button" key={readingNavKey(row)} data-answered={row.answered}
-      aria-current={row === current ? 'step' : undefined}
-      aria-label={`Câu ${row.label}, ${row.answered ? 'đã làm' : 'chưa làm'}`}
-      onClick={() => onSelect(row)}>{row.label}</button>)}
-  </nav>;
 }
 
 export function CheckBeforeSubmit({ missing, onReturn, onSubmit, disabled }: {
