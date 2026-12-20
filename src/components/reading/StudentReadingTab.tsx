@@ -93,7 +93,12 @@ import {
   stripMarkdownForEvidenceMatching,
 } from '../../utils/readingWpmHelper';
 import { countWordsInText } from '../../utils/readingEngine';
-import { shouldReduceMotion } from '../../utils/studentDisplayPrefs';
+import {
+  loadStudentDisplayPrefs,
+  saveStudentDisplayPrefs,
+  shouldReduceMotion,
+  subscribeStudentDisplayPrefs,
+} from '../../utils/studentDisplayPrefs';
 import { resolveEffectiveSectionAudio } from '../../utils/readingAudioSegmenter';
 import { speakEnglishWord } from '../../utils/vocabStudy';
 import { resolveReadingSectionState } from '../../machines';
@@ -246,45 +251,32 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   });
   const [splitLayoutChoice, setSplitLayoutChoice] =
     useState<SplitLayoutChoice>('balanced');
-  const [splitRatioPct, setSplitRatioPct] = useState<number>(() => {
-    try {
-      const saved = Number(window.localStorage.getItem('fc_reading_split_ratio_v1'));
-      if (Number.isFinite(saved) && saved >= 36 && saved <= 68) return Math.round(saved);
-    } catch {
-      // ignore storage errors
-    }
-    return 54;
-  });
-  const [hideIllustrations, setHideIllustrations] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('fc_reading_hide_images_v1') === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [splitRatioPct, setSplitRatioPct] = useState<number>(
+    () => loadStudentDisplayPrefs().splitRatioPct
+  );
+  const [hideIllustrations, setHideIllustrations] = useState<boolean>(
+    () => loadStudentDisplayPrefs().hideIllustrations
+  );
   const [teacherFeedbackOpen, setTeacherFeedbackOpen] = useState<boolean>(true);
   const spreadGridRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef(false);
 
+  useEffect(() => {
+    return subscribeStudentDisplayPrefs((next) => {
+      setHideIllustrations(next.hideIllustrations);
+      setSplitRatioPct(next.splitRatioPct);
+    });
+  }, []);
+
   const updateSplitRatioPct = useCallback((nextRaw: number) => {
-    const clamped = Math.max(36, Math.min(68, Math.round(nextRaw)));
-    setSplitRatioPct(clamped);
-    try {
-      window.localStorage.setItem('fc_reading_split_ratio_v1', String(clamped));
-    } catch {
-      // ignore storage errors
-    }
+    const saved = saveStudentDisplayPrefs({ splitRatioPct: nextRaw });
+    setSplitRatioPct(saved.splitRatioPct);
   }, []);
 
   const toggleHideIllustrations = useCallback(() => {
     setHideIllustrations((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('fc_reading_hide_images_v1', next ? '1' : '0');
-      } catch {
-        // ignore storage errors
-      }
-      return next;
+      const saved = saveStudentDisplayPrefs({ hideIllustrations: !prev });
+      return saved.hideIllustrations;
     });
   }, []);
 

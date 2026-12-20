@@ -19,6 +19,7 @@ import {
   PlayCircle,
   RefreshCw,
   PenTool,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Zap,
@@ -214,6 +215,13 @@ const DailyGuidedSessionModal = lazyWithRetry(
     })),
   'DailyGuidedSessionModal',
 );
+const StudentSettingsModal = lazyWithRetry(
+  () =>
+    import('./StudentSettingsModal').then((m) => ({
+      default: m.StudentSettingsModal,
+    })),
+  'StudentSettingsModal',
+);
 import { buildDailyGuidedSessionPlan, startDailySession } from '../../utils/dailySessionPlanner';
 import { DailyGuidedSessionHeroCard } from './DailyGuidedSessionHeroCard';
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
@@ -291,6 +299,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     () => initialDeepLink.tab ?? (bookId ? 'reading' : 'assignments')
   );
   const [isAuditionPlaying, setIsAuditionPlaying] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [displayPrefs, setDisplayPrefs] = useState<StudentDisplayPrefs>(() =>
     loadStudentDisplayPrefs()
   );
@@ -2349,6 +2358,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       onClick: () => setActiveTab('assignments'),
     },
     {
+      id: 'settings',
+      label: 'Cá nhân & Cài đặt',
+      subtitle: 'Hồ sơ, cỡ chữ, giao diện & giảm chuyển động',
+      icon: SlidersHorizontal,
+      onClick: () => setSettingsModalOpen(true),
+    },
+    {
       id: 'logout',
       label: 'Đăng xuất mã PIN',
       subtitle: 'Đổi tài khoản học sinh khác',
@@ -3721,6 +3737,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         onUpdated={handleFeedbackReceiptUpdated}
         onNotify={onNotify}
       />
+
+      {settingsModalOpen ? (
+        <Suspense fallback={null}>
+          <StudentSettingsModal
+            open={settingsModalOpen}
+            onClose={() => setSettingsModalOpen(false)}
+            studentName={hubData.student.name}
+            classNames={enrolledClasses.map((c) => c.name)}
+            activeTracks={activeTracks}
+            trackGoals={studentTrackGoals}
+            isTestStudent={isTestStudentAccount(hubData.student)}
+            displayPrefs={displayPrefs}
+            onUpdatePrefs={updateDisplayPref}
+            onLogout={handleLogout}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 };

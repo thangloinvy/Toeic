@@ -84,6 +84,10 @@ import {
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ExamSubmitDialog } from './ExamSubmitDialog';
+import {
+  getExamTimeoutBannerCopy,
+  resolveExamTimeoutStage,
+} from '../../utils/examTimeoutPolicy';
 import { ExamSubmissionStatus } from './ExamSubmissionStatus';
 import { ExamReviewChoices } from './ExamReviewChoices';
 import { reviewAnswerText, needsManualExamReview, examReviewCounts, examReviewBreakdown, type RecentExamReview, type RecentExamReceipt } from './examResultReview';
@@ -995,7 +999,24 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }
   };
 
+  const activeLimitSec = examPayload ? Math.max(0, examPayload.assignment.time_limit_minutes * 60) : 0;
+  const timeoutState = resolveExamTimeoutStage({
+    limitSec: activeLimitSec,
+    elapsedSec: elapsedTotal,
+    submitting,
+    offlineQueued: offlineSyncState.active,
+  });
+  const isTimeoutLocked = phase === 'taking' && timeoutState.isLocked;
+  const timeoutBannerCopy = getExamTimeoutBannerCopy(timeoutState.stage);
+
+  useEffect(() => {
+    if (isTimeoutLocked && confirmSubmitOpen) {
+      setConfirmSubmitOpen(false);
+    }
+  }, [isTimeoutLocked, confirmSubmitOpen]);
+
   const handleSelectOption = (questionId: string, opt: AnswerOption | (string & {})) => {
+    if (isTimeoutLocked) return;
     const prev = answers[questionId];
     if (!prev) {
       setInitialOptions((p) => ({ ...p, [questionId]: opt }));
@@ -1006,10 +1027,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   };
 
   const handleChangeTextAnswer = (questionId: string, val: string) => {
+    if (isTimeoutLocked) return;
     setTextAnswers((p) => ({ ...p, [questionId]: val }));
   };
 
   const handleToggleMultiAnswer = (questionId: string, key: string) => {
+    if (isTimeoutLocked) return;
     setMultiAnswers((p) => {
       const cur = p[questionId] ?? [];
       const next = cur.includes(key)
@@ -1831,6 +1854,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <p className={`text-[13px] font-medium leading-5 ${assignment.show_result_immediately ? 'text-[var(--atelier-success)]' : 'text-[var(--atelier-muted)]'}`}>
                 {assignment.show_result_immediately ? 'Xem điểm ngay sau khi nộp' : 'Giáo viên chữa trên lớp'}
               </p>
+              {limitMinutes > 0 ? (
+                <p className="text-[13px] leading-5 text-[var(--atelier-muted)]">
+                  Hết giờ hệ thống tự khóa đáp án và nộp bài đã lưu (bản nháp được tự lưu liên tục).
+                </p>
+              ) : null}
               {hasListening ? (
                 <p className="text-[13px] leading-5 text-[var(--atelier-muted)]">
                   {assignment.max_audio_replays != null
@@ -3201,6 +3229,21 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         onRequestQuickAdd={openQuickVocabModal}
         className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4"
       >
+        {timeoutBannerCopy ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="exam-timeout-banner"
+            className={`rounded-xl border px-4 py-3 text-xs sm:text-sm ${
+              timeoutBannerCopy.tone === 'danger'
+                ? 'border-[#AF3047]/35 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
+                : 'border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
+            }`}
+          >
+            <strong className="font-bold block">{timeoutBannerCopy.title}</strong>
+            <span className="text-[var(--atelier-ink)]">{timeoutBannerCopy.detail}</span>
+          </div>
+        ) : null}
         {restoredBannerOpen && !offlineSyncState.active ? (
           <div
             role="status"
@@ -3461,7 +3504,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }}
       />
 
-      {confirmSubmitOpen && !isClockPaused && (
+      {confirmSubmitOpen && !isClockPaused && !isTimeoutLocked && (
         <ExamSubmitDialog
           total={examPayload.questions.length}
           answered={answeredCount}

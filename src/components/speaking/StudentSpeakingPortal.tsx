@@ -32,6 +32,7 @@ import {
   isBlockedSpeakingUrl,
 } from '../../utils/speakingMediaResolver';
 import { SpeakingPractice } from './SpeakingPractice';
+import { SpeakingLiveRecorder } from './SpeakingLiveRecorder';
 import { FluencyMascot } from '../reading/FluencyMascot';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 import {
@@ -591,6 +592,13 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 </div>
               </div>
             ) : null}
+
+            {/* BP06 Live Speaking Studio Recorder & Web Audio Waveform */}
+            <SpeakingLiveRecorder
+              key={activeTask.id}
+              taskTitle={activeTask.title}
+              onFirstInteraction={() => setSpeakingGuideDismissed(true)}
+            />
 
             {/* Submission Form */}
             <form
