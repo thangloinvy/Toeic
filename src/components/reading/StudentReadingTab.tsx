@@ -164,6 +164,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const feedbackBoxRef = useRef<HTMLDivElement | null>(null);
   const [highlightFeedbackRing, setHighlightFeedbackRing] = useState(false);
   const lastAppliedFocusTokenRef = useRef<number>(0);
+  const [feedbackDestination, setFeedbackDestination] = useState<{ book: string; section: string } | null>(null);
   const feedbackNotificationsRef = useRef(feedbackNotifications);
   feedbackNotificationsRef.current = feedbackNotifications;
   const [draftAnswersBySec, setDraftAnswersBySec] = useState<
@@ -435,9 +436,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
   }, [activeBookId, loadBookDetail]);
 
-  // Deep-link to exact section & scroll smoothly to teacher feedback box when focusFeedbackToken bumps
+  // Treat feedback links as one-time navigation requests, not a persistent section selection.
   useEffect(() => {
-    if (!bookDetail || focusFeedbackToken <= 0) return;
+    if (!bookDetail || !activeSectionId || !initialSectionId || focusFeedbackToken <= 0 ||
+      lastAppliedFocusTokenRef.current === focusFeedbackToken ||
+      bookDetail.book.id !== activeBookId ||
+      (initialBookId && bookDetail.book.id !== initialBookId)) return;
+    lastAppliedFocusTokenRef.current = focusFeedbackToken;
     if (splitLayoutChoice === 'story_full') {
       setSplitLayoutChoice('balanced');
     }
@@ -462,13 +467,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             ? bookDetail.sections.find((s) => s.id === sub.section_id)
             : undefined;
         })();
-      if (target && target.id !== activeSectionId) {
+      if (target && target.is_unlocked) {
         setActiveSectionId(target.id);
-        return;
+        setFeedbackDestination({ book: bookDetail.book.id, section: target.id });
       }
     }
-    if (lastAppliedFocusTokenRef.current === focusFeedbackToken) return;
-    lastAppliedFocusTokenRef.current = focusFeedbackToken;
+  }, [activeBookId, bookDetail, focusFeedbackToken, initialBookId, initialSectionId, activeSectionId, splitLayoutChoice]);
+
+  useEffect(() => {
+    if (!feedbackDestination || feedbackDestination.book !== activeBookId ||
+      feedbackDestination.section !== activeSectionId || loadingDetail) return;
+    let clearHighlight = 0;
     const t = window.setTimeout(() => {
       if (feedbackBoxRef.current) {
         feedbackBoxRef.current.scrollIntoView({
@@ -476,11 +485,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           block: 'center',
         });
         setHighlightFeedbackRing(true);
-        window.setTimeout(() => setHighlightFeedbackRing(false), 2600);
+        clearHighlight = window.setTimeout(() => setHighlightFeedbackRing(false), 2600);
       }
     }, 220);
-    return () => window.clearTimeout(t);
-  }, [bookDetail, focusFeedbackToken, initialSectionId, activeSectionId, splitLayoutChoice]);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(clearHighlight);
+      if (clearHighlight) setHighlightFeedbackRing(false);
+    };
+  }, [feedbackDestination, activeBookId, activeSectionId, loadingDetail]);
 
   // Đếm thời gian làm bài trên từng section
   useEffect(() => {
@@ -994,24 +1007,29 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       }));
   const cheerForCurrentSection = Boolean(isSubmittedView && cheerSection &&
     cheerSection.book === activeBookId && cheerSection.section === activeSectionId);
-  const journeyDestination = useRef<string | null>(null);
-  const openJourneyNext = (id: string) => {
-    if (journey?.next?.id !== id || !journey.next.is_unlocked) return;
-    journeyDestination.current = id;
+  const sectionContentRef = useRef<HTMLElement | null>(null);
+  const [sectionDestination, setSectionDestination] = useState<{ section: string } | null>(null);
+  const openReadingSection = (id: string) => {
+    setFeedbackDestination(null);
+    setSectionDestination({ section: id });
     setSplitLayoutChoice('balanced');
     setMobilePane('story');
     setActiveSectionId(id);
   };
+  const openJourneyNext = (id: string) => {
+    if (journey?.next?.id !== id || !journey.next.is_unlocked) return;
+    openReadingSection(id);
+  };
   useEffect(() => {
-    if (!activeSectionId || journeyDestination.current !== activeSectionId) return;
-    journeyDestination.current = null;
+    if (!sectionDestination || sectionDestination.section !== activeSectionId) return;
     const frame = window.requestAnimationFrame(() => {
       const story = storyContainerRef.current;
       const scrollers = story?.querySelectorAll<HTMLElement>('[data-edition], .editorial-reading-prose');
       scrollers?.forEach(element => { element.scrollTop = 0; });
-      const heading = story?.querySelector<HTMLElement>('h1, h2') ??
-        document.querySelector<HTMLElement>('[data-book-section] h2, .reading-edition .edition-chapter h2');
-      const target = heading ?? story;
+      const visible = (node: HTMLElement) => node.getClientRects().length > 0;
+      const heading = Array.from(story?.querySelectorAll<HTMLElement>('h1, h2') ?? []).find(visible) ??
+        Array.from(sectionContentRef.current?.querySelectorAll<HTMLElement>('h2, h3') ?? []).find(visible);
+      const target = heading ?? sectionContentRef.current;
       if (target) {
         target.setAttribute('tabindex', '-1');
         target.focus({ preventScroll: true });
@@ -1019,7 +1037,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeSectionId]);
+  }, [activeSectionId, sectionDestination]);
 
   // ==========================================================================
   // VIEW 1: BOOKSHELF LIST
@@ -1401,7 +1419,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 menu.open = false;
                 menu.querySelector('summary')?.focus({ preventScroll: true });
               }
-              setActiveSectionId(sec.id);
+              if (isWorksheet) setActiveSectionId(sec.id);
+              else openReadingSection(sec.id);
             };
             if (progress) {
               return <button key={sec.id} ref={active ? activeSectionPillRef : undefined} type="button"
@@ -1619,7 +1638,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       })()}
 
       {/* Main Workspace: Split-Screen Left (Story + Images) / Right (Exercises) */}
-      <section className="space-y-4">
+      <section className="space-y-4" ref={sectionContentRef}>
         {activeSection ? (
           (() => {
             const hasStoryPanel =

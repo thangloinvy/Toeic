@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { BookOpen, List, ListChecks } from 'lucide-react';
 import { READING_CATEGORY_LABELS, type ReadingSectionRecord } from '../../types';
 
@@ -18,11 +18,21 @@ export function ReadingPaperDisclosure({ children, label, className, icon, detai
   label: string;
   className: string;
   icon?: ReactNode;
-  detailsRef?: Ref<HTMLDetailsElement>;
+  detailsRef?: RefObject<HTMLDetailsElement | null>;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const internalRef = useRef<HTMLDetailsElement>(null);
+  const ref = detailsRef ?? internalRef;
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const disclosure = ref.current;
+      if (disclosure?.open && !event.composedPath().includes(disclosure)) disclosure.open = false;
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [ref]);
   return (
-    <details className={className} ref={detailsRef} data-escape-disclosure
+    <details className={className} ref={ref} data-escape-disclosure
       onToggle={onOpenChange ? event => onOpenChange(event.currentTarget.open) : undefined}
       onKeyDown={event => {
         if (event.key !== 'Escape' || !event.currentTarget.open) return;
@@ -32,7 +42,9 @@ export function ReadingPaperDisclosure({ children, label, className, icon, detai
         event.currentTarget.querySelector('summary')?.focus();
       }}
       onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        // Safari doesn't always focus a clicked button. A null blur destination may
+        // therefore be an item inside the disclosure, not a click outside it.
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
       }}>
       <summary>{icon}{label}</summary>
       {children}
@@ -41,7 +53,7 @@ export function ReadingPaperDisclosure({ children, label, className, icon, detai
 }
 
 export function ReadingPaperMenu({ children, detailsRef, onOpenChange }: {
-  children: ReactNode; detailsRef?: Ref<HTMLDetailsElement>; onOpenChange?: (open: boolean) => void;
+  children: ReactNode; detailsRef?: RefObject<HTMLDetailsElement | null>; onOpenChange?: (open: boolean) => void;
 }) {
   return <ReadingPaperDisclosure className="edition-book-menu" label="Mục lục" icon={<List className="size-4" aria-hidden />}
     detailsRef={detailsRef} onOpenChange={onOpenChange}>
