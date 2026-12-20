@@ -145,7 +145,7 @@ jobs:
       - name: Check teacher queue, student exams and video worksheets in local production builds
         run: |
           python3 -m pip install playwright==1.55.0
-          pnpm run preview -- --host 127.0.0.1 --port 4277 --strictPort &
+          pnpm run preview --host 127.0.0.1 --port 4277 --strictPort &
           curl --retry 12 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:4277/ -o /dev/null
           VITE_DIAGNOSTICS_PATH=/api/diagnostics VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-fixture \
             ./node_modules/.bin/vite build --outDir "$RUNNER_TEMP/configured-signin"

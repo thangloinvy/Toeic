@@ -202,8 +202,24 @@ def run(build: Path, screenshots: Path | None = None):
             assert params.get('select') == ['id']
             return route.fulfill(status=200, headers={**headers, 'content-range': '*/0'})
 
+        def synthetic_journey_rails(route):
+            request = route.request
+            headers = {
+                'access-control-allow-origin': ORIGIN,
+                'access-control-allow-headers': '*',
+                'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+            }
+            if request.method == 'OPTIONS':
+                return route.fulfill(status=204, headers=headers)
+            assert request.method in ('GET', 'HEAD')
+            assert request.headers.get('x-student-token') == TOKEN
+            params = parse_qs(urlparse(request.url).query)
+            assert params.get('student_id') == [f'eq.{STUDENT}']
+            return route.fulfill(status=200, headers=headers, json=[])
+
         page.route('**/*', local_assets)
         page.route(DB + '/rest/v1/student_paraphrase_srs?**', synthetic_paraphrase_due_count)
+        page.route(DB + '/rest/v1/student_journey_rails?**', synthetic_journey_rails)
         page.route(DB + '/rest/v1/rpc/**', synthetic_rpc)
         page.goto(ORIGIN + '/student')
         page.get_by_label('Mã PIN học sinh', exact=True).fill('870004')

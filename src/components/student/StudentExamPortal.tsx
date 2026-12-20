@@ -2263,12 +2263,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <h1 ref={resultHeadingRef} tabIndex={-1} className="atelier-display">
               Đã nộp bài thành công!
             </h1>
-            {(breakdown || counts) && (
+            {(counts || breakdown) && (
               <p data-testid="exam-result-counts" className="text-sm font-semibold">
-                {breakdown
-                  ? `${breakdown.correct} đúng · ${breakdown.needsFix} cần sửa${breakdown.pending > 0 ? ` · ${breakdown.pending} chờ chấm` : ''}`
-                  : counts
-                    ? `${counts.correct} đúng · ${counts.wrong} sai · ${counts.blank} bỏ trống`
+                {counts
+                  ? `${counts.correct} đúng · ${counts.wrong} sai · ${counts.blank} bỏ trống`
+                  : breakdown
+                    ? `${breakdown.correct} đúng · ${breakdown.needsFix} cần sửa${breakdown.pending > 0 ? ` · ${breakdown.pending} chờ chấm` : ''}`
                     : ''}
               </p>
             )}

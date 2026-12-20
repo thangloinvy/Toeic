@@ -859,7 +859,7 @@ export const auditionSongsDomain = {
       p_game_type: params.gameType,
       p_accuracy:
         params.accuracy === null || Number.isNaN(params.accuracy)
-          ? null
+          ? 100
           : Number(params.accuracy.toFixed(2)),
       p_duration_seconds: Math.max(0, Math.round(params.durationSeconds)),
       p_source_mode: params.sourceMode ?? 'due_or_weak',
