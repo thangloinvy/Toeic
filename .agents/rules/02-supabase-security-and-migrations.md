@@ -6,21 +6,24 @@ description: Supabase SQL migration numbering (post-026), idempotency standards,
 # 02 — Supabase Security & SQL Migrations (`toeic-1on1-coach`)
 
 ## 1. Migration Baseline, Database-as-Code & Numbering
-- **Mốc migration hiện tại:** `000_base_schema.sql` .. `058_audition_teacher_assets.sql` (chứa toàn bộ schema gốc, chuỗi bảo mật RLS `022–024`, dọn Preview RPC ở `025`, test student `026`, cloud pedagogy & rate limit `027`, idempotent exam `028`, Extensive Reading v1.8.0 `029–037`, teacher grading queue & error bank integrity `038–040`, video/text worksheets `041–049`, zero-trust solo-owner hardening & quick login `050`, cloud daily sessions / FSRS / momentum alerts `051`, mở rộng action `ai_usage_logs` cho Teacher AI Co-Pilot v2 `052`, mở rộng `vocab_game_sessions` cho Vocab Audition 3D `053`, sửa `error_redo_tasks`/`reading_books` `054`, đọc assignment qua token `055`, mở khóa Vocab Arcade cho tài khoản demo PIN `5678` `056`, bảng `audition_songs` + bucket `audition-audio` `057`, và bảng `audition_avatars` + `audition_dance_clips` + buckets `audition-models`/`audition-animations` cho phép chỉ giáo viên tải nhân vật/điệu nhảy Audition 3D `058`).
-- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`059_<ten_mo_ta>.sql`**.
+- **Mốc migration hiện tại:** `000_base_schema.sql` .. `076_vocab_stars_economy.sql` (gồm toàn bộ schema gốc, bảo mật RLS `022–028`, Extensive Reading `029–037`, Grading Queue & Error Bank `038–040`, Video/Text Worksheets `041–049`, Zero-Trust & FSRS `050–056`, Audition 3D assets & analytics `057–066`, Student Activity Timeline & Paraphrase Matrix `067–070`, Speed Reading WPM baseline & hub `071–073`, Student Journey Rails `074`, Audition Shop Wallet `075`, và kinh tế Sao Từ Vựng ★ `076`).
+- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`077_<ten_mo_ta>.sql`**.
 - **TUYỆT ĐỐI KHÔNG chạy SQL bằng tay trên trình duyệt (Supabase SQL Editor) cho môi trường production.** Mọi thay đổi schema / RPC bắt buộc thực hiện qua file trong `supabase/migrations/`:
-  1. Kiểm thử cục bộ trên Docker Postgres 17 bằng `npm run db:start` / `npm run db:reset` (`supabase start` / `supabase db reset`).
-  2. Chạy `npm run db:types` (`supabase gen types typescript --local --schema public > src/types/database.generated.ts`) để cập nhật type cho mọi `.rpc(...)` thông qua `src/types/supabaseDatabase.ts`.
-  3. Vượt qua `npm run typecheck && npm test && npm run build` và đẩy lên nhánh `main` để `.github/workflows/db-deploy.yml` chạy `supabase db push --remote` tự động.
+  1. Kiểm thử cục bộ trên Docker Postgres 17 bằng `pnpm run db:start` / `pnpm run db:reset` (`supabase start` / `supabase db reset`).
+  2. Chạy `pnpm run db:types` để cập nhật `src/types/database.generated.ts` cho mọi `.rpc(...)` thông qua `src/types/supabaseDatabase.ts`.
+  3. Vượt qua `pnpm run typecheck && pnpm test && pnpm run build` và đẩy lên nhánh `main` để `.github/workflows/db-deploy.yml` chạy `supabase db push --remote` tự động.
 - Không sửa ngược các file migration lịch sử đã chạy trên Supabase Cloud trừ khi người dùng yêu cầu rõ ràng.
 
 ---
 
-## 2. Chuẩn SQL Idempotent 100%
+## 2. Chuẩn SQL Idempotent 100% & Đồng bộ Typegen
 Mọi file migration trong `supabase/migrations/` phải chạy lại an toàn nhiều lần trên mọi trạng thái DB:
 - Dùng `CREATE EXTENSION IF NOT EXISTS ... WITH SCHEMA extensions;`, `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `DROP POLICY IF EXISTS ...`, `CREATE OR REPLACE FUNCTION ...`.
 - Trước khi thay đổi chữ ký tham số của RPC đã tồn tại, chạy block `DO $$ ... $$` quét `pg_proc` + `pg_namespace` (`nspname = 'public'`) để drop mọi overload cũ — phòng lỗi nạp chồng PostgREST (`PGRST203`).
 - Luôn kết thúc file migration bằng `NOTIFY pgrst, 'reload schema';`.
+- **Bất biến `supabase gen types` với tham số RPC (chống lỗi `TS2322` trên CI):**
+  - Trong `supabase gen types typescript --local` (chạy thật trên CI với Postgres 17), mọi tham số SQL **không có `DEFAULT`** (VD: `p_accuracy numeric`) được sinh kiểu bắt buộc & **không-nullable** (`number`, KHÔNG có `| null`). Chỉ tham số **có `DEFAULT`** (VD: `p_pin text default null`) mới trở thành optional và được `NormalizeRpcArgs` trong `src/types/supabaseDatabase.ts` cho phép `| null`.
+  - Khi cập nhật tay file bootstrap `src/types/database.generated.ts` lúc local chưa chạy Docker: **TUYỆT ĐỐI KHÔNG** tự thêm `| null` vào tham số không có `DEFAULT`. Nếu client cần gửi `null`, hãy thêm `default null` trong SQL; nếu không, ép giá trị mặc định hợp lệ ở phía TypeScript trước khi gọi `.rpc(...)`.
 
 ---
 

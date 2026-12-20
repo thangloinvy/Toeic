@@ -29,8 +29,20 @@ description: Core architecture, routing, Thin Demo Adapter Dual-Mode policy, and
 ---
 
 ## 3. Quality & Safety Gates
+- **Package Manager (`pnpm@12`):** Dự án dùng `pnpm` (trên máy local cài tại `~/Library/pnpm/bin/pnpm`; khi chạy qua shell cần đảm bảo có trong `PATH`).
+  - **Bất biến truyền tham số `pnpm`:** Khác với `npm`, **KHÔNG chèn `--`** giữa tên script và cờ (VD: dùng `pnpm run preview --host 127.0.0.1 --port 4277 --strictPort`, tuyệt đối không dùng `pnpm run preview -- --host ...` vì `pnpm` truyền nguyên `--` cho Vite làm sai cổng).
 - Mọi thay đổi mã nguồn phải vượt qua cả 3 lệnh kiểm tra với exit code `0`:
-  - `npm test` (toàn bộ `src/utils/__tests__/*.test.ts` qua `jiti`)
-  - `npm run typecheck` (`tsc --noEmit`)
-  - `npm run build` (`tsc -b && vite build`)
-- Sau khi hoàn thành bất kỳ yêu cầu nào của người dùng có thay đổi file và vượt qua cả 3 cổng kiểm tra (`npm test`, `npm run typecheck`, `npm run build`), **tự động `git add`, `git commit` và `git push` lên nhánh hiện tại** (trừ khi người dùng yêu cầu chỉ giữ ở local).
+  - `pnpm test` (toàn bộ test suites qua `jiti`)
+  - `pnpm run typecheck` (`tsc --noEmit`)
+  - `pnpm run build` (`tsc -b && vite build`)
+- **Cổng hồi quy Playwright Smoke (bắt buộc khi đụng luồng Học sinh / Giáo viên / CI):**
+  - Khi thay đổi `StudentHub`, `DailyGuidedSessionHeroCard`, `StudentExamPortal`, `VideoWorksheet`, `UnifiedGradingInbox`, `RecoveryFirefly`, hoặc thêm truy vấn `.from('<table>')` mới chạy lúc mở `StudentHub`: kích hoạt skill `ci-playwright-smoke-verify` để chạy các script smoke tương ứng trong `scripts/` trước khi push.
+  - Giữ ngân sách bundle màn hình đăng nhập học sinh (`Student sign-in JS (configured)`) luôn **`< 250,000` gzip bytes**.
+  - Tại `StudentExamPortal` (kết quả bài thi), giữ nhánh `counts` (`đúng · sai · bỏ trống`) làm mặc định cho bài tự chấm hoàn toàn (`!hasManualAnswers`), chỉ dùng `breakdown` (`chờ chấm`) khi có câu tự luận chấm tay.
+- Sau khi hoàn thành bất kỳ yêu cầu nào của người dùng có thay đổi file và vượt qua các cổng kiểm tra trên, **tự động `git add`, `git commit` và `git push` lên nhánh hiện tại** (trừ khi người dùng yêu cầu chỉ giữ ở local).
+
+---
+
+## 4. Chính sách Tài nguyên Nặng (3D / Audio / Video)
+- **KHÔNG commit file nhị phân lớn** (`.vrm`, `.glb`, `.vrma`, file âm thanh/video thô) vào `public/` của git repo.
+- Upload tài nguyên 3D/điệu nhảy/vật phẩm cửa hàng lên GitHub Releases (`thangloinvy/toeic-vocabulary-gif`) và phục vụ qua proxy CORS-safe (`/api/audition-asset`) có allowlist chặt chẽ.
