@@ -13,6 +13,7 @@ import type {
 export * from './classTrack';
 export * from './examFormats';
 export * from './structureClinic';
+export * from './journeyRails';
 import type {
   QuestionFormat,
   QuestionSkillSection,

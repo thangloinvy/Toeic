@@ -17,6 +17,7 @@ import {
   BookOpen,
   BookOpenCheck,
   FileText,
+  Flag,
   Gamepad2,
   Headphones,
   Layers,
@@ -63,6 +64,8 @@ import { listeningRedoService } from '../../services/modules/listeningRedoServic
 import { errorRedoService } from '../../services/modules/errorRedoService';
 import { videoWorksheetService } from '../../services/modules/videoWorksheetService';
 import { visitService } from '../../services/modules/visitService';
+import { journeyRailsService } from '../../services/modules/journeyRailsService';
+import { computeJourneyRailViews } from '../../utils/journeyRailsEngine';
 import type { StudentVideoWorksheetSummary, VideoWorksheetSubmission } from '../../types/videoWorksheet';
 import { clearVideoWorksheetDrafts } from '../../utils/studentVideoWorksheetDraft';
 import {
@@ -81,6 +84,7 @@ import {
   ErrorBankRecord,
   ErrorRedoTaskRecord,
   ISSUE_MODULE_LABELS,
+  JourneyActionType,
   ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
   ProgressCalculationResult,
@@ -90,6 +94,7 @@ import {
   StudentFeedbackNotificationRecord,
   StudentHubAssignmentItem,
   StudentHubPayload,
+  StudentJourneyRailRecord,
   StudentReadingBookSummary,
   StudentSpeakingHubTaskItem,
   StudentStructureClinicItem,
@@ -557,6 +562,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [activeListeningRedo, setActiveListeningRedo] =
     useState<ListeningRedoWithSubmission | null>(null);
   const [errorRedos, setErrorRedos] = useState<ErrorRedoTaskRecord[]>([]);
+  const [journeyRails, setJourneyRails] = useState<StudentJourneyRailRecord[]>([]);
   const [activeErrorRedo, setActiveErrorRedo] = useState<ErrorRedoTaskRecord | null>(
     null
   );
@@ -691,6 +697,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           })
           .catch(() => {
             if (request === extrasRequest.current) setVideoWorksheetError(stuId);
+          });
+        void journeyRailsService
+          .fetchStudentRails(stuId)
+          .then((rows) => {
+            if (request === extrasRequest.current) setJourneyRails(rows);
+          })
+          .catch(() => {
+            if (request === extrasRequest.current) setJourneyRails([]);
           });
       }
       const results = await Promise.allSettled([
@@ -1080,7 +1094,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     setReadingBooks([]); setSpeedTasks([]); setSpeedAttempts([]);
     setReadingFocusBookId(null); setReadingFocusSectionId(null); setActiveTab('assignments');
     setFeedbackNotifications([]); setStudentIssueReports([]);
-    setListeningRedos([]); setErrorRedos([]);
+    setListeningRedos([]); setErrorRedos([]); setJourneyRails([]);
     setOpenVideoWorksheet(null); setVideoWorksheets(null); setVideoWorksheetError(null);
     clearVideoWorksheetDrafts();
     clearStudentSession();
@@ -1448,8 +1462,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [hubData?.student, enrolledClasses]
   );
 
-  const hasToeicTrack = activeTracks.includes('toeic');
-
   useEffect(() => {
     if (activeTracks.length <= 1 && trackFilter !== 'all') {
       setTrackFilter('all');
@@ -1710,6 +1722,105 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const clinicCompletedCount = useMemo(
     () => scopedStructureClinics.filter((c) => c.submission?.workflow_status === 'completed').length,
     [scopedStructureClinics]
+  );
+  const readingCompletedCount = useMemo(
+    () => readingShelf.allBooks.reduce((sum, b) => sum + b.completedSections, 0),
+    [readingShelf.allBooks]
+  );
+
+  const primaryJourneyView = useMemo(() => {
+    const primaryGoal = studentTrackGoals[0];
+    if (!hubData?.student || !primaryGoal) return null;
+    return computeJourneyRailViews({
+      track: primaryGoal.track,
+      goal: primaryGoal,
+      student: hubData.student,
+      records: journeyRails,
+      signals: {
+        errorBank: ownErrorItems,
+        speedReadingAttempts: speedAttempts,
+        writingCompletedCount,
+        speakingCompletedCount,
+        clinicCompletedCount,
+        readingCompletedCount,
+      },
+    });
+  }, [
+    studentTrackGoals,
+    hubData?.student,
+    journeyRails,
+    ownErrorItems,
+    speedAttempts,
+    writingCompletedCount,
+    speakingCompletedCount,
+    clinicCompletedCount,
+    readingCompletedCount,
+  ]);
+
+  const handleOpenPinnedJourneyAction = useCallback(
+    (action: { type: JourneyActionType; id?: string | null }) => {
+      if (action.type === 'exam' && action.id) {
+        const matchTask = unifiedSummary.tasks.find(
+          (t) => t.kind === 'exam' && t.targetId === action.id
+        );
+        if (matchTask) {
+          handleOpenUnifiedTask(matchTask);
+          return;
+        }
+        setActiveTab('assignments');
+        return;
+      }
+      if (action.type === 'error_redo') {
+        const pendingRedo = errorRedos.find((r) => r.workflow_status !== 'completed');
+        if (pendingRedo) {
+          setActiveErrorRedo(pendingRedo);
+          return;
+        }
+        setActiveTab('insights');
+        return;
+      }
+      if (action.type === 'reading') {
+        if (action.id) {
+          handleOpenReadingBook(action.id);
+        } else if (readingShelf.allBooks.length === 1) {
+          handleOpenReadingBook(readingShelf.allBooks[0].bookId);
+        } else {
+          handleOpenReadingBookshelf();
+        }
+        return;
+      }
+      if (action.type === 'speed_reading') {
+        setActiveTab('speed-reading');
+        return;
+      }
+      if (action.type === 'writing') {
+        setWritingInitialSection('essays');
+        setWritingInitialClinicId(null);
+        setActiveTab('writing');
+        return;
+      }
+      if (action.type === 'speaking') {
+        setActiveTab('speaking');
+        return;
+      }
+      if (action.type === 'srs') {
+        setActiveTab('srs');
+        return;
+      }
+      if (action.type === 'insights') {
+        setActiveTab('insights');
+        return;
+      }
+      setActiveTab('assignments');
+    },
+    [
+      unifiedSummary.tasks,
+      handleOpenUnifiedTask,
+      errorRedos,
+      handleOpenReadingBook,
+      handleOpenReadingBookshelf,
+      readingShelf.allBooks,
+    ]
   );
 
   const progressCohort = useMemo(
@@ -2862,38 +2973,41 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               </section>
 
               {/* Keep long-term goals after actionable practice. */}
-              {(progressResult || !hasToeicTrack) ? (
-                <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Lộ trình mục tiêu..." />}>
-                  <MultiTrackRoadmapSection
-                    student={hubData.student}
-                    enrolledClasses={enrolledClasses}
-                    progressResult={progressResult}
-                    viewerRole="student"
-                    completedTasksCount={unifiedSummary.completedCount}
-                    writingCompletedCount={writingCompletedCount}
-                    speakingCompletedCount={speakingCompletedCount}
-                    clinicCompletedCount={clinicCompletedCount}
-                    recentExamAccuracyPct={cumulativeAccuracyPct}
-                    onNavigateAction={(target) => {
-                      if (target === 'reading') {
-                        if (readingShelf.allBooks.length === 1) {
-                          handleOpenReadingBook(readingShelf.allBooks[0].bookId);
-                        } else {
-                          handleOpenReadingBookshelf();
-                        }
-                        return;
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Lộ trình mục tiêu..." />}>
+                <MultiTrackRoadmapSection
+                  student={hubData.student}
+                  enrolledClasses={enrolledClasses}
+                  progressResult={progressResult}
+                  viewerRole="student"
+                  journeyRails={journeyRails}
+                  errorBank={ownErrorItems}
+                  speedReadingAttempts={speedAttempts}
+                  completedTasksCount={unifiedSummary.completedCount}
+                  writingCompletedCount={writingCompletedCount}
+                  speakingCompletedCount={speakingCompletedCount}
+                  clinicCompletedCount={clinicCompletedCount}
+                  readingCompletedCount={readingCompletedCount}
+                  recentExamAccuracyPct={cumulativeAccuracyPct}
+                  onOpenPinnedAction={handleOpenPinnedJourneyAction}
+                  onNavigateAction={(target) => {
+                    if (target === 'reading') {
+                      if (readingShelf.allBooks.length === 1) {
+                        handleOpenReadingBook(readingShelf.allBooks[0].bookId);
+                      } else {
+                        handleOpenReadingBookshelf();
                       }
-                      if (
-                        target === 'srs' ||
-                        target === 'arcade' ||
-                        target === 'insights'
-                      ) {
-                        setActiveTab(target);
-                      }
-                    }}
-                  />
-                </Suspense>
-              ) : null}
+                      return;
+                    }
+                    if (
+                      target === 'srs' ||
+                      target === 'arcade' ||
+                      target === 'insights'
+                    ) {
+                      setActiveTab(target);
+                    }
+                  }}
+                />
+              </Suspense>
 
             </div>
           )}
@@ -3180,6 +3294,47 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       ) : null}
                     </section>
                   ) : null}
+                  {primaryJourneyView?.pinnedGoal ? (
+                    <section className="today-weekly-goal-strip" aria-labelledby="today-weekly-goal-heading">
+                      <div className="today-weekly-goal-kicker" id="today-weekly-goal-heading">
+                        <Flag className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Mốc nhỏ tuần này · {primaryJourneyView.pinnedGoal.railLabel}</span>
+                      </div>
+                      <p className="today-weekly-goal-text">
+                        “{primaryJourneyView.pinnedGoal.goalText}”
+                      </p>
+                      <div className="today-weekly-goal-actions">
+                        {primaryJourneyView.pinnedGoal.actionType ? (
+                          <button
+                            type="button"
+                            className="today-text-action"
+                            onClick={() =>
+                              handleOpenPinnedJourneyAction({
+                                type: primaryJourneyView.pinnedGoal!.actionType!,
+                                id: primaryJourneyView.pinnedGoal!.actionId,
+                              })
+                            }
+                          >
+                            <span>{primaryJourneyView.pinnedGoal.actionLabel || 'Luyện mốc này ngay'}</span>
+                            <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                          </button>
+                        ) : <span />}
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)] underline underline-offset-4"
+                          onClick={() => {
+                            const details = document.getElementById('student-today-performance') as HTMLDetailsElement | null;
+                            if (details) {
+                              details.open = true;
+                              details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }
+                          }}
+                        >
+                          Xem bản đồ
+                        </button>
+                      </div>
+                    </section>
+                  ) : null}
                   {dueVocabCount > 0 ? (
                     <div className="today-vocab-compact">
                       <span className="text-sm font-semibold text-[var(--atelier-ink)] tabular-nums">
@@ -3238,12 +3393,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     student={hubData.student}
                     enrolledClasses={enrolledClasses}
                     trackGoals={studentTrackGoals}
+                    journeyRails={journeyRails}
+                    errorBank={ownErrorItems}
+                    speedReadingAttempts={speedAttempts}
                     completedTasksCount={unifiedSummary.completedCount}
                     totalTasksCount={unifiedSummary.totalCount}
                     cumulativeAccuracyPct={cumulativeAccuracyPct}
                     writingCompletedCount={writingCompletedCount}
                     speakingCompletedCount={speakingCompletedCount}
                     clinicCompletedCount={clinicCompletedCount}
+                    readingCompletedCount={readingCompletedCount}
+                    onOpenPinnedAction={handleOpenPinnedJourneyAction}
                     onNavigateAction={(target) => {
                       if (target === 'reading') {
                         if (readingShelf.allBooks.length === 1) {

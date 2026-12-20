@@ -45,6 +45,7 @@ import {
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
   ListeningRedoWithSubmission,
+  StudentJourneyRailRecord,
   StudentRecord,
   TRACK_META,
   TeacherTab,
@@ -60,6 +61,7 @@ import { ModalLoadingSkeleton } from '../ui/Skeleton';
 import { KpiBentoCard, SpotlightCard } from '../ui/magic';
 import { dataService } from '../../services/dataService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
+import { journeyRailsService } from '../../services/modules/journeyRailsService';
 import { countEnglishWords } from '../../utils/speedReadingEngine';
 import { ConfirmModal } from '../ui/ConfirmModal';
 
@@ -218,6 +220,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [listeningRedos, setListeningRedos] = useState<
     ListeningRedoWithSubmission[]
   >([]);
+  const [journeyRails, setJourneyRails] = useState<StudentJourneyRailRecord[]>([]);
 
   const student =
     workspace.students.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
@@ -238,6 +241,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       setWritingSubmissions([]);
       setSpeakingSubmissions([]);
       setListeningRedos([]);
+      setJourneyRails([]);
       setSrModalOpen(false);
       setSrEditingAttempt(null);
       setSrDeleteTarget(null);
@@ -251,6 +255,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       setWritingSubmissions([]);
       setSpeakingSubmissions([]);
       setListeningRedos([]);
+      setJourneyRails([]);
       setSrModalOpen(false);
       setSrEditingAttempt(null);
       setSrDeleteTarget(null);
@@ -329,6 +334,16 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       })
       .catch(() => {
         if (active && activeStudentIdRef.current === currentId) setListeningRedos([]);
+      });
+    journeyRailsService
+      .fetchStudentRails(currentId)
+      .then((rows) => {
+        if (active && activeStudentIdRef.current === currentId) {
+          setJourneyRails(rows.filter((r) => r.student_id === currentId));
+        }
+      })
+      .catch(() => {
+        if (active && activeStudentIdRef.current === currentId) setJourneyRails([]);
       });
     return () => {
       active = false;
@@ -780,16 +795,26 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         />
       )}
 
-      {/* Lộ trình Tiến độ Mục tiêu (TOEIC / IELTS / THPT QG / Giao tiếp) */}
-      {student && (milestoneProgress || !studentHasToeic) ? (
+      {/* Lộ trình Tiến độ Mục tiêu (Bản đồ Đường ray đa lộ trình + Gợi ý can thiệp GV) */}
+      {student ? (
         <MultiTrackRoadmapSection
           student={student}
           enrolledClasses={studentEnrolledClasses}
           progressResult={milestoneProgress}
           viewerRole="teacher"
+          journeyRails={journeyRails}
+          onJourneyRailsChange={setJourneyRails}
+          errorBank={studentErrors}
+          submissions={studentSubmissions}
+          assignments={workspace.assignments}
+          speedReadingAttempts={speedReadingAttempts}
+          writingSubmissions={writingSubmissions}
+          speakingSubmissions={speakingSubmissions}
           writingCompletedCount={writingCompletedCount}
           speakingCompletedCount={speakingCompletedCount}
           recentExamAccuracyPct={studentSubmissions.length > 0 ? avgAccuracy : null}
+          teacherId={teacherId}
+          onNotify={onNotify}
           onOpenUpdateModal={(tab) => setMilestoneModal({ open: true, tab })}
           onOpenTrackProfileModal={() => setTrackProfileModal({ open: true, student })}
           onCopyZalo={() => {

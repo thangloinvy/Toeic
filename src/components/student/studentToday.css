@@ -58,6 +58,10 @@
 .today-study-shelf { display:grid; gap:.75rem; }
 .today-study-shelf:empty { display:none; }
 .today-feedback-strip { border:1px solid var(--atelier-rule); border-radius:1rem; background:var(--atelier-sheet); padding:.95rem 1rem; display:grid; gap:.55rem; }
+.today-weekly-goal-strip { border:1px solid var(--atelier-rule); border-radius:1rem; background:var(--atelier-sheet); padding:.85rem 1rem; display:grid; gap:.45rem; }
+.today-weekly-goal-kicker { display:inline-flex; align-items:center; gap:.35rem; font-size:.7rem; font-weight:750; text-transform:uppercase; letter-spacing:.07em; color:var(--atelier-accent); }
+.today-weekly-goal-text { font-size:.86rem; font-weight:650; line-height:1.4; color:var(--atelier-ink); overflow-wrap:anywhere; }
+.today-weekly-goal-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.35rem .75rem; }
 .today-feedback-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
 .today-feedback-head h2 { font-family:var(--atelier-font-display); font-size:1.1rem; line-height:1.25; font-weight:650; color:var(--atelier-ink); min-height:0; }
 .today-feedback-list { display:grid; gap:.65rem; }

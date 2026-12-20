@@ -1,28 +1,34 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
+  ArrowRight,
   ChevronDown,
   ChevronUp,
   Flag,
   Map as MapIcon,
   Target,
 } from 'lucide-react';
-import { TRACK_META, type ProgressCalculationResult } from '../../types';
-import { calculateMultiTrackProgress } from '../../utils/progressEngine';
+import {
+  TRACK_META,
+  type ErrorBankRecord,
+  type JourneyActionType,
+  type ProgressCalculationResult,
+  type SpeedReadingAttemptRecord,
+  type StudentJourneyRailRecord,
+  type StudentTrackId,
+} from '../../types';
+import { computeJourneyRailViews } from '../../utils/journeyRailsEngine';
 import {
   buildStudentTrackGoals,
   type StudentGoalClassHint,
   type StudentGoalInput,
   type StudentTrackGoalItem,
 } from '../../utils/studentGoalProfile';
-import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
-import { MultiTrackRoadmapSection } from '../MultiTrackRoadmapSection';
 import { Button } from '../ui/button';
-import { Progress } from '../ui/progress';
 import { SpotlightCard } from '../ui/magic';
+import { StudentJourneyRailMap } from './StudentJourneyRailMap';
 
 interface CompactJourneyBarProps {
-  progressResult: ProgressCalculationResult | null;
+  progressResult?: ProgressCalculationResult | null;
   goalTargetLabel?: string;
   student?:
     | (StudentGoalInput & {
@@ -34,28 +40,33 @@ interface CompactJourneyBarProps {
     | null;
   enrolledClasses?: readonly StudentGoalClassHint[];
   trackGoals?: readonly StudentTrackGoalItem[];
+  journeyRails?: readonly StudentJourneyRailRecord[];
+  errorBank?: readonly ErrorBankRecord[];
+  speedReadingAttempts?: readonly SpeedReadingAttemptRecord[];
   completedTasksCount: number;
   totalTasksCount: number;
   cumulativeAccuracyPct: number | null;
   writingCompletedCount?: number;
   speakingCompletedCount?: number;
   clinicCompletedCount?: number;
+  readingCompletedCount?: number;
   onNavigateAction?: (target: string) => void;
+  onOpenPinnedAction?: (action: { type: JourneyActionType; id?: string | null }) => void;
 }
 
 export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
-  progressResult,
   goalTargetLabel,
   student,
   enrolledClasses,
   trackGoals,
-  completedTasksCount,
-  totalTasksCount,
-  cumulativeAccuracyPct,
+  journeyRails = [],
+  errorBank = [],
+  speedReadingAttempts = [],
   writingCompletedCount = 0,
   speakingCompletedCount = 0,
   clinicCompletedCount = 0,
-  onNavigateAction,
+  readingCompletedCount = 0,
+  onOpenPinnedAction,
 }) => {
   const [expanded, setExpanded] = useState(false);
 
@@ -65,98 +76,59 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
     return [];
   }, [trackGoals, student, enrolledClasses]);
 
-  const primaryGoal = effectiveGoals[0] ?? null;
+  const [selectedTrack, setSelectedTrack] = useState<StudentTrackId>(
+    () => effectiveGoals[0]?.track ?? 'toeic'
+  );
 
-  const taskPct =
-    totalTasksCount > 0
-      ? Math.min(100, Math.max(0, Math.round((completedTasksCount / totalTasksCount) * 100)))
-      : 0;
-
-  const { currentStationText, progressBarPct } = useMemo(() => {
-    if (primaryGoal && primaryGoal.track === 'ielts' && progressResult) {
-      const targetBand = primaryGoal.targetNumeric ?? 6.5;
-      const baselineBand =
-        primaryGoal.baselineNumeric ??
-        Math.max(3.5, Number((targetBand - 1.5).toFixed(1)));
-      const currentBand = primaryGoal.currentNumeric ?? baselineBand;
-      const multi = calculateMultiTrackProgress({
-        track: 'ielts',
-        summary: progressResult.summary,
-        ielts: {
-          baselineBand,
-          currentBand,
-          targetBand,
-          listeningBand: primaryGoal.ieltsSkills?.listening ?? null,
-          readingBand: primaryGoal.ieltsSkills?.reading ?? null,
-          writingBand: primaryGoal.ieltsSkills?.writing ?? null,
-          speakingBand: primaryGoal.ieltsSkills?.speaking ?? null,
-          writingCompletedCount,
-          speakingCompletedCount,
-        },
-      });
-      return {
-        currentStationText: multi.headline,
-        progressBarPct: Math.min(100, Math.max(0, Math.round(multi.totalPercent))),
-      };
+  useEffect(() => {
+    if (
+      effectiveGoals.length > 0 &&
+      !effectiveGoals.some((g) => g.track === selectedTrack)
+    ) {
+      setSelectedTrack(effectiveGoals[0].track);
     }
+  }, [effectiveGoals, selectedTrack]);
 
-    if (primaryGoal && primaryGoal.track === 'thptqg' && progressResult) {
-      const targetScore = primaryGoal.targetNumeric ?? 8.5;
-      const baselineScore =
-        primaryGoal.baselineNumeric ??
-        Math.max(4.0, Number((targetScore - 1.5).toFixed(1)));
-      const currentScore = primaryGoal.currentNumeric ?? baselineScore;
-      const multi = calculateMultiTrackProgress({
-        track: 'thptqg',
-        summary: progressResult.summary,
-        thptqg: {
-          baselineScore,
-          currentScore,
-          targetScore,
-          clinicCompletedCount,
-          recentExamAccuracyPct: cumulativeAccuracyPct,
-        },
-      });
-      return {
-        currentStationText: multi.headline,
-        progressBarPct: Math.min(100, Math.max(0, Math.round(multi.totalPercent))),
-      };
-    }
+  const activeGoal =
+    effectiveGoals.find((g) => g.track === selectedTrack) ?? effectiveGoals[0] ?? null;
 
-    if (primaryGoal && primaryGoal.track === 'communication') {
-      return {
-        currentStationText: primaryGoal.currentLabel
-          ? `${primaryGoal.currentLabel} → ${primaryGoal.targetLabel}`
-          : primaryGoal.targetLabel,
-        progressBarPct: taskPct,
-      };
-    }
-
-    const stationText = progressResult
-      ? `${progressResult.currentMilestone.id}: ${progressResult.currentMilestone.title
-          .replace(/^Mốc\s*\d+\s*·\s*/i, '')
-          .replace(/^M\d+\s*·\s*/i, '')}`
-      : completedTasksCount > 0
-        ? 'Đang vào nhịp luyện tập'
-        : 'Khởi động lộ trình';
-
-    const pct = Math.min(
-      100,
-      Math.max(0, progressResult ? Math.round(progressResult.totalPercent) : taskPct)
-    );
-    return { currentStationText: stationText, progressBarPct: pct };
+  const computed = useMemo(() => {
+    if (!activeGoal) return null;
+    return computeJourneyRailViews({
+      track: activeGoal.track,
+      goal: activeGoal,
+      student,
+      records: journeyRails,
+      signals: {
+        errorBank,
+        speedReadingAttempts,
+        writingCompletedCount,
+        speakingCompletedCount,
+        clinicCompletedCount,
+        readingCompletedCount,
+      },
+    });
   }, [
-    primaryGoal,
-    progressResult,
+    activeGoal,
+    student,
+    journeyRails,
+    errorBank,
+    speedReadingAttempts,
     writingCompletedCount,
     speakingCompletedCount,
     clinicCompletedCount,
-    cumulativeAccuracyPct,
-    taskPct,
-    completedTasksCount,
+    readingCompletedCount,
   ]);
 
-  const canExpand = Boolean(progressResult || (student && effectiveGoals.length > 0));
+  const compactPositionText = useMemo(() => {
+    if (!computed || computed.rails.length === 0) return 'Đang mở lộ trình';
+    return computed.rails
+      .slice(0, 3)
+      .map((r) => `${r.shortLabel} C${r.currentGate}`)
+      .join(' · ');
+  }, [computed]);
+
+  const canExpand = Boolean(activeGoal && computed);
 
   return (
     <SpotlightCard
@@ -192,7 +164,7 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
                 </div>
               ) : (
                 <div className="text-sm font-extrabold text-[var(--atelier-ink)] tabular-nums">
-                  {primaryGoal?.shortBadge ?? goalTargetLabel ?? 'TOEIC 600+'}
+                  {activeGoal?.shortBadge ?? goalTargetLabel ?? 'Lộ trình cá nhân'}
                 </div>
               )}
             </div>
@@ -200,44 +172,48 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
 
           <div className="hidden sm:block h-7 w-px bg-[var(--atelier-rule)] shrink-0" />
 
-          {/* Item 2: Chặng hiện tại */}
+          {/* Item 2: Vị trí hiện tại (các đường ray) */}
           <div className="flex items-center gap-2 min-w-0">
-            <Flag className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden="true" />
+            <MapIcon className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden="true" />
             <div className="leading-tight min-w-0">
               <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
-                Chặng hiện tại
+                Vị trí hiện tại
               </div>
-              <div className="text-xs sm:text-sm font-bold text-slate-800 truncate">
-                {currentStationText}
-              </div>
-            </div>
-          </div>
-
-          <div className="hidden md:block h-7 w-px bg-[var(--atelier-rule)] shrink-0" />
-
-          {/* Item 3: Tiến độ bài giao */}
-          <div className="flex items-center gap-2 shrink-0">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
-            <div className="leading-tight">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
-                Tiến độ bài giao
-              </div>
-              <div className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
-                {completedTasksCount}/{totalTasksCount} bài · {taskPct}%
+              <div className="text-xs sm:text-sm font-bold text-slate-800 truncate tabular-nums">
+                {compactPositionText}
               </div>
             </div>
           </div>
 
-          {cumulativeAccuracyPct !== null ? (
+          {/* Item 3: Mốc nhỏ tuần này (chỉ hiện khi giáo viên đã ghim) */}
+          {computed?.pinnedGoal ? (
             <>
-              <div className="hidden xl:block h-7 w-px bg-[var(--atelier-rule)] shrink-0" />
-              {/* Item 4: Chính xác tích lũy */}
-              <div className="leading-tight shrink-0">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
-                  Chính xác tích lũy
-                </div>
-                <div className="text-xs sm:text-sm font-extrabold text-indigo-700 tabular-nums">
-                  {cumulativeAccuracyPct}%
+              <div className="hidden md:block h-7 w-px bg-[var(--atelier-rule)] shrink-0" />
+              <div className="flex items-center gap-2 min-w-0 max-w-md">
+                <Flag className="w-3.5 h-3.5 text-[var(--atelier-accent)] shrink-0" aria-hidden="true" />
+                <div className="leading-tight min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-accent)]">
+                    Mốc tuần này
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-semibold text-slate-900 truncate">
+                      {computed.pinnedGoal.goalText}
+                    </span>
+                    {computed.pinnedGoal.actionType && onOpenPinnedAction ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenPinnedAction({
+                            type: computed.pinnedGoal!.actionType!,
+                            id: computed.pinnedGoal!.actionId,
+                          })
+                        }
+                        className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--atelier-accent)] hover:underline shrink-0"
+                      >
+                        Làm ngay <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </>
@@ -258,7 +234,7 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
             }
           >
             <MapIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>{expanded ? 'Thu gọn lộ trình' : 'Xem bản đồ lộ trình'}</span>
+            <span>{expanded ? 'Thu gọn bản đồ' : 'Xem bản đồ hành trình'}</span>
             {expanded ? (
               <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             ) : (
@@ -268,36 +244,18 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
         ) : null}
       </div>
 
-      {/* Slim bottom progress hairline */}
-      <Progress
-        value={progressBarPct}
-        aria-label="Tiến độ lộ trình mục tiêu"
-        className="h-1 rounded-none bg-[var(--atelier-inset)] [&_[data-slot=progress-indicator]]:bg-[var(--atelier-accent)]"
-      />
-
-      {expanded && canExpand ? (
+      {expanded && activeGoal && computed ? (
         <div className="p-4 sm:p-5 bg-[var(--atelier-paper)] border-t border-[var(--atelier-rule)]">
-          {student && effectiveGoals.length > 0 ? (
-            <MultiTrackRoadmapSection
-              student={student}
-              enrolledClasses={enrolledClasses}
-              progressResult={progressResult}
-              viewerRole="student"
-              completedTasksCount={completedTasksCount}
-              writingCompletedCount={writingCompletedCount}
-              speakingCompletedCount={speakingCompletedCount}
-              clinicCompletedCount={clinicCompletedCount}
-              recentExamAccuracyPct={cumulativeAccuracyPct}
-              onNavigateAction={onNavigateAction}
-            />
-          ) : progressResult ? (
-            <MilestoneRoadmapCard
-              result={progressResult}
-              viewerRole="student"
-              completedTasksCount={completedTasksCount}
-              onNavigateAction={onNavigateAction}
-            />
-          ) : null}
+          <StudentJourneyRailMap
+            activeGoal={activeGoal}
+            trackGoals={effectiveGoals}
+            onSelectTrack={setSelectedTrack}
+            rails={computed.rails}
+            pinnedGoal={computed.pinnedGoal}
+            latestTeacherUpdateAt={computed.latestTeacherUpdateAt}
+            onOpenPinnedAction={onOpenPinnedAction}
+            compact
+          />
         </div>
       ) : null}
     </SpotlightCard>
