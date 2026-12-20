@@ -30,10 +30,10 @@ export function LucianElasticTabs<T extends string = string>({
 
   const [thumb, setThumb] = useState<{
     left: number;
-    right: number;
+    width: number;
     tl: string;
-    tr: string;
-  }>({ left: 4, right: 4, tl: '0.5s', tr: '0.5s' });
+    tw: string;
+  }>({ left: 4, width: 0, tl: '0.45s', tw: '0.45s' });
 
   const measure = useCallback(
     (animateDirection: boolean) => {
@@ -51,15 +51,25 @@ export function LucianElasticTabs<T extends string = string>({
       }
 
       const left = btn.offsetLeft;
-      const right = Math.max(4, track.clientWidth - (btn.offsetLeft + btn.offsetWidth));
-      const tl = movingRight ? '0.62s' : movingLeft ? '0.38s' : '0.45s';
-      const tr = movingRight ? '0.38s' : movingLeft ? '0.62s' : '0.45s';
+      const width = btn.offsetWidth;
+      const tl = movingRight ? '0.52s' : movingLeft ? '0.36s' : '0.42s';
+      const tw = movingRight || movingLeft ? '0.44s' : '0.38s';
 
       setThumb((prev) =>
-        prev.left === left && prev.right === right && prev.tl === tl && prev.tr === tr
+        prev.left === left && prev.width === width && prev.tl === tl && prev.tw === tw
           ? prev
-          : { left, right, tl, tr }
+          : { left, width, tl, tw }
       );
+
+      if (animateDirection && track.scrollWidth > track.clientWidth + 1) {
+        const start = btn.offsetLeft - 8;
+        const end = btn.offsetLeft + btn.offsetWidth + 8;
+        if (start < track.scrollLeft) {
+          track.scrollTo({ left: Math.max(0, start), behavior: 'smooth' });
+        } else if (end > track.scrollLeft + track.clientWidth) {
+          track.scrollTo({ left: end - track.clientWidth, behavior: 'smooth' });
+        }
+      }
     },
     [items, value]
   );
@@ -86,7 +96,7 @@ export function LucianElasticTabs<T extends string = string>({
     <div
       ref={trackRef}
       role="tablist"
-      className={`lucian-elastic-track flex-wrap sm:flex-nowrap ${className}`}
+      className={`lucian-elastic-track flex-nowrap overflow-x-auto clean-scroll max-w-full ${className}`}
     >
       <span
         aria-hidden="true"
@@ -94,10 +104,10 @@ export function LucianElasticTabs<T extends string = string>({
         style={
           {
             '--l': `${thumb.left}px`,
-            '--r': `${thumb.right}px`,
+            '--w': `${thumb.width}px`,
             '--tl': thumb.tl,
-            '--tr': thumb.tr,
-            opacity: thumb.left >= 0 ? 1 : 0,
+            '--tw': thumb.tw,
+            opacity: thumb.width > 0 ? 1 : 0,
           } as React.CSSProperties
         }
       />

@@ -85,7 +85,13 @@
   .reading-nav-nearby button { min-width: 2.75rem; }
 }
 @media (width < 64rem) {
-  .reading-exercise-bar { position: static; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .75rem; }
+  .reading-exercise-bar {
+    position: static;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .3rem .75rem;
+    padding: .5rem var(--folio-padding);
+    min-height: 0;
+  }
   .reading-exercise-bar .book-practice-heading > div { grid-area: 1 / 1; }
   .reading-exercise-bar .book-practice-heading label { grid-area: 1 / 2; }
   .reading-nav-position { display: none; }
@@ -132,7 +138,9 @@
 .reading-nav-grid button { min-width: 44px; padding-inline: .5rem; border: 1px solid var(--folio-rule); background: var(--atelier-sheet); }
 .reading-nav-primary { border-radius: .625rem; font-weight: 600; }
 .reading-nav-steps { display: none; }
-[data-reading-nav-anchor]:focus, [data-reading-nav-activity]:focus { outline:2px solid #568bbc; outline-offset:3px; }
+[data-reading-nav-anchor]:focus-visible, [data-reading-nav-activity]:focus-visible { outline: 2px solid #568bbc; outline-offset: 3px; }
+.reading-edition :is(h1, h2, h3)[tabindex="-1"]:focus,
+.reading-edition :is(h1, h2, h3, [tabindex="-1"]):focus:not(:focus-visible) { outline: none; }
 @media(max-width:1023px){
  .reading-edition [data-paper-exercise-scroll] > section:has(> [data-reading-nav-active="false"]) { display: none; }
  .reading-edition [data-paper-exercise-scroll] > section:has(> [data-reading-nav-active="true"]) {
@@ -140,9 +148,10 @@
    padding-top: 0;
    border-top: 0;
  }
- .reading-nav-steps { display:flex; justify-content:flex-end; gap:.45rem; padding-top:.35rem; }
- .reading-nav-steps button { padding:.25rem .65rem; border-radius:.45rem; font-weight:680; background:#c5e1f7; }
+ .reading-nav-steps { display:flex; justify-content:space-between; gap:.625rem; padding-block:.75rem; margin-top:.75rem; margin-bottom:.5rem; }
+ .reading-nav-steps button { min-height:44px; padding:.45rem 1rem; border-radius:.625rem; font-weight:650; border:1px solid var(--folio-rule); background:var(--atelier-sheet); color:var(--folio-ink); }
+ .reading-nav-steps button:last-child { background:var(--atelier-action-soft); border-color:transparent; color:var(--folio-blue); }
  [data-reading-nav-active="false"], [data-reading-item-active="false"] { display:none!important; }
 }
 
-.reading-nav-steps { border-top:1px solid #0d214326; }
+.reading-nav-steps { border-top:1px solid #0d21431f; }

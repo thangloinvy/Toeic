@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { BookOpen, List, ListChecks } from 'lucide-react';
+import { BookOpen, List, ListChecks, X } from 'lucide-react';
 import { READING_CATEGORY_LABELS, type ReadingSectionRecord } from '../../types';
 
 export function ReadingPaperHeading({ section }: { section: ReadingSectionRecord }) {
@@ -55,9 +55,26 @@ export function ReadingPaperDisclosure({ children, label, className, icon, detai
 export function ReadingPaperMenu({ children, detailsRef, onOpenChange }: {
   children: ReactNode; detailsRef?: RefObject<HTMLDetailsElement | null>; onOpenChange?: (open: boolean) => void;
 }) {
+  const internalRef = useRef<HTMLDetailsElement>(null);
+  const ref = detailsRef ?? internalRef;
+  const closeMenu = () => {
+    if (ref.current) {
+      ref.current.open = false;
+      ref.current.querySelector('summary')?.focus({ preventScroll: true });
+    }
+  };
   return <ReadingPaperDisclosure className="edition-book-menu" label="Mục lục" icon={<List className="size-4" aria-hidden />}
-    detailsRef={detailsRef} onOpenChange={onOpenChange}>
-    {children}
+    detailsRef={ref} onOpenChange={onOpenChange}>
+    <div className="edition-toc-backdrop" onClick={closeMenu} aria-hidden="true" />
+    <div className="edition-toc-sheet" role="dialog" aria-label="Mục lục sách">
+      <div className="edition-toc-sheet-header">
+        <strong>Mục lục sách</strong>
+        <button type="button" onClick={closeMenu} aria-label="Đóng mục lục">
+          <X className="size-5" aria-hidden="true" />
+        </button>
+      </div>
+      {children}
+    </div>
   </ReadingPaperDisclosure>;
 }
 

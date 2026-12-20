@@ -40,6 +40,6 @@
 .edition-book-menu [data-book-activity-toc-row] .book-activity-section-name { text-align:left; justify-self:start; }
 @media(width < 34rem) {
  .edition-book-menu [data-testid="reading-horizontal-progress-strip"]:has([data-book-activity-toc-row]) > :last-child {
-   max-height:min(34dvh,23rem); overscroll-behavior:contain;
+   max-height: none; overscroll-behavior: contain;
  }
 }

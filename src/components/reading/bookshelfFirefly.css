@@ -29,7 +29,7 @@
 
 @keyframes bookshelf-firefly-turn {
   0% { transform: translateX(0); }
-  10.18.08% { transform: translateX(-25%); }
+  10.18% { transform: translateX(-25%); }
   18.08% { transform: translateX(-50%); }
   27.58%, 100% { transform: translateX(-75%); }
 }

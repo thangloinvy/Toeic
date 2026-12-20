@@ -31,22 +31,22 @@ export const StudentWorkspaceNavBar: React.FC<StudentWorkspaceNavBarProps> = ({
       data-testid="student-workspace-nav"
       className="flex flex-wrap items-center justify-between gap-2.5"
     >
-      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+      <div className="flex w-full md:w-auto flex-wrap items-center gap-2.5 min-w-0">
         <button
           type="button"
           data-testid="student-back-home-btn"
           onClick={onBackHome}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)] px-3 py-1.5 text-xs font-bold text-[var(--ux-ink)] shadow-2xs transition-colors hover:bg-[var(--atelier-inset)] shrink-0"
+          className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)] px-3 py-1.5 text-xs font-bold text-[var(--ux-ink)] shadow-2xs transition-colors hover:bg-[var(--atelier-inset)] shrink-0"
         >
           <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{backLabel}</span>
         </button>
 
-        {centerSlot ? <div className="min-w-0 max-w-full">{centerSlot}</div> : null}
+        {centerSlot ? <div className="w-full md:w-auto min-w-0 max-w-full">{centerSlot}</div> : null}
       </div>
 
       {quickLinks.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="hidden md:flex flex-wrap items-center gap-1.5">
           {quickLinks.map((link) => {
             const Icon = link.icon;
             return (

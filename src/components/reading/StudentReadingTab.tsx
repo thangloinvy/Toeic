@@ -36,6 +36,7 @@ import {
   Send,
   Sparkles,
   Volume2,
+  X,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
@@ -245,8 +246,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     Record<string, { durationSeconds: number; wpm: number }>
   >({});
   const [paperTools, setPaperTools] = useState<HTMLDivElement | null>(null);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'story' | 'exercises'>('story');
-  useEffect(() => setMobilePane('story'), [activeSectionId]);
+  useEffect(() => {
+    setMobilePane('story');
+    setMobileToolsOpen(false);
+  }, [activeSectionId]);
+  useEffect(() => {
+    if (!mobileToolsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileToolsOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileToolsOpen]);
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
   const [highlightedEvidence, setHighlightedEvidence] = useState<{
     query: string;
@@ -1013,6 +1026,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const sectionContentRef = useRef<HTMLElement | null>(null);
   const [sectionDestination, setSectionDestination] = useState<{ section: string } | null>(null);
   const openReadingSection = (id: string) => {
+    if (bookMenuRef.current) bookMenuRef.current.open = false;
+    setMobileToolsOpen(false);
     setFeedbackDestination(null);
     setSectionDestination({ section: id });
     setSplitLayoutChoice('balanced');
@@ -1036,10 +1051,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       if (target) {
         target.setAttribute('tabindex', '-1');
         target.focus({ preventScroll: true });
-        // Start the chapter at its question map when it has one, so clicking
-        // the book contents doesn't scroll the newly consistent map away.
-        const start = sectionContentRef.current?.querySelector<HTMLElement>(':scope > .reading-exercise-bar') ?? target;
-        start.scrollIntoView({ block: 'start', behavior: 'instant' });
+        if (window.matchMedia('(max-width: 1023px)').matches) {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        } else {
+          // Start the chapter at its question map when it has one, so clicking
+          // the book contents doesn't scroll the newly consistent map away.
+          const start = sectionContentRef.current?.querySelector<HTMLElement>(':scope > .reading-exercise-bar') ?? target;
+          start.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
       }
     });
     return () => window.cancelAnimationFrame(frame);
@@ -1073,28 +1092,34 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
     const isSingleBook = books.length === 1;
     return (
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3" data-testid="reading-bookshelf-heading">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+      <div className="space-y-4 sm:space-y-5 pb-6 md:pb-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3" data-testid="reading-bookshelf-heading">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <BookshelfFirefly />
             <div className="min-w-0">
-              <p className="atelier-kicker mb-1">Thư viện cá nhân</p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <p className="atelier-kicker mb-0">Thư viện cá nhân</p>
+                <span className="inline-flex md:hidden items-center gap-1 rounded-full bg-white border border-[var(--atelier-rule)] px-2 py-0.5 text-[10px] font-semibold text-[var(--atelier-muted)]">
+                  <BookOpen className="w-3 h-3 text-indigo-600" />
+                  <span>{books.length} cuốn</span>
+                </span>
+              </div>
               <h2
-                className="text-xl font-semibold text-slate-900 tracking-tight sm:text-2xl"
+                className="text-lg font-semibold text-slate-900 tracking-tight sm:text-2xl"
                 style={{ fontFamily: 'var(--atelier-font-display)' }}
               >
                 Tủ sách Đọc mở rộng
               </h2>
-              <p className="fluency-mascot-hint">Chọn sách để đọc tiếp từ phần em đang học.</p>
+              <p className="fluency-mascot-hint hidden sm:block">Chọn sách để đọc tiếp từ phần em đang học.</p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-[var(--atelier-muted)]">
+          <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-[var(--atelier-muted)]">
             <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
             <span>{books.length} cuốn đang mở</span>
           </span>
         </div>
 
-        <div className={isSingleBook ? 'grid grid-cols-1 gap-5' : 'grid grid-cols-1 md:grid-cols-2 gap-5'}>
+        <div className={isSingleBook ? 'grid grid-cols-1 gap-4 sm:gap-5' : 'grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5'}>
           {books.map((item) => {
             const pct =
               item.total_sections > 0
@@ -1111,18 +1136,19 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             return (
               <div
                 key={item.book.id}
-                className={`group bg-white border border-[var(--atelier-rule)] hover:border-slate-300 rounded-2xl p-5 sm:p-7 shadow-xs transition-all ${
+                className={`group bg-white border border-[var(--atelier-rule)] hover:border-slate-300 rounded-2xl p-4 sm:p-6 md:p-7 shadow-xs transition-all ${
                   isSingleBook
-                    ? 'grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 sm:gap-8 items-center'
-                    : 'flex flex-col justify-between gap-5'
+                    ? 'flex flex-col gap-4 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center'
+                    : 'flex flex-col justify-between gap-4 sm:gap-5'
                 }`}
               >
-                <div className={isSingleBook ? 'flex justify-center md:justify-start' : 'flex items-start gap-4'}>
+                <div className={isSingleBook ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
                   <ReadingBookCover
                     title={item.book.title}
                     coverUrl={item.book.cover_url}
                     level={item.book.level}
-                    size={isSingleBook ? 'featured' : 'shelf'}
+                    size={isSingleBook ? 'card' : 'shelf'}
+                    className={isSingleBook ? 'w-20 sm:w-28 md:w-44' : undefined}
                     completedBadge={pct >= 100}
                     onClick={() => setActiveBookId(item.book.id)}
                   />
@@ -1153,12 +1179,38 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         </p>
                       ) : null}
                     </div>
-                  ) : null}
+                  ) : (
+                    <div className="space-y-1.5 min-w-0 flex-1 md:hidden">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.book.level ? (
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-indigo-200/70 text-[11px] font-semibold text-indigo-800">
+                            {item.book.level}
+                          </span>
+                        ) : null}
+                        {hasNewFeedback ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
+                            💬 Nhận xét mới
+                          </span>
+                        ) : null}
+                      </div>
+                      <h3
+                        className="text-xl font-semibold text-slate-900 tracking-tight leading-snug"
+                        style={{ fontFamily: 'var(--atelier-font-display)' }}
+                      >
+                        {item.book.title}
+                      </h3>
+                      {item.book.description ? (
+                        <p className="text-xs sm:text-sm text-[var(--atelier-muted)] leading-relaxed line-clamp-3">
+                          {item.book.description}
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
 
-                <div className="space-y-4 min-w-0">
+                <div className="space-y-3 sm:space-y-4 min-w-0">
                   {isSingleBook ? (
-                    <div className="space-y-2">
+                    <div className="hidden md:block space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.book.level ? (
                           <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-indigo-200/70 text-[11px] font-semibold text-indigo-800">
@@ -1614,19 +1666,28 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <span>{isSubmittedView ? 'Đã nộp' : lastAutoSavedAt ? `Đã lưu nháp lúc ${lastAutoSavedAt}` : ''}</span>
             </div>
             <ReadingPaperMenu detailsRef={bookMenuRef} onOpenChange={setBookTocOpen}>
-              <div id={bookTocId}>
-                {bookContents}
-              </div>
               <div className="edition-menu-actions">
-                <button type="button" onClick={() => setInsightsModalTab('analytics')}>
+                <button type="button" onClick={() => { if (bookMenuRef.current) bookMenuRef.current.open = false; setInsightsModalTab('analytics'); }}>
                   <BarChart3 aria-hidden className="size-4" />Tiến độ WPM
                   {bookAvgWpm > 0 ? ` · ${bookAvgWpm}` : ''}
                 </button>
-                <button type="button" onClick={() => setInsightsModalTab('vault')}>
+                <button type="button" onClick={() => { if (bookMenuRef.current) bookMenuRef.current.open = false; setInsightsModalTab('vault'); }}>
                   <BookOpen aria-hidden className="size-4" />Kho từ sách ({bookVaultCount})
                 </button>
               </div>
+              <div id={bookTocId} className="edition-toc-body">
+                {bookContents}
+              </div>
             </ReadingPaperMenu>
+            <button
+              type="button"
+              className="edition-mobile-tools-btn"
+              aria-label="Cỡ chữ và tiện ích"
+              aria-expanded={mobileToolsOpen}
+              onClick={() => setMobileToolsOpen(true)}
+            >
+              <span aria-hidden="true">Aa</span>
+            </button>
             <div className="edition-reader-tools" ref={setPaperTools} />
             {bookActivityProgress && bookActivityProgress.total > 0 && (
               <button type="button" className="book-activity-overview" data-testid="book-activity-progress"
@@ -2290,7 +2351,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             );
 
             const sectionControlsNode = (
-                <div data-book-section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <div
+                  data-book-section
+                  className={`bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex-wrap items-center justify-between gap-3 ${
+                    !isWorksheet && !isSubmittedView ? 'hidden lg:flex' : 'flex'
+                  }`}
+                >
                   {isWorksheet && (
                     <div>
                       <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">Phiếu bài tập</div>
@@ -2341,7 +2407,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           setShowAllExplanations(next);
                           setExpandedActivityExplanations({});
                         }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
                           showAllExplanations
                             ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
                             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -2360,7 +2426,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         )}
                       </button>
 
-                      <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                      <div className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200`}>
                         {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(
                           ([k, lbl]) => (
                             <button
@@ -2388,7 +2454,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             source_label: `${bookDetail.book.title} • ${activeSection.title}`,
                           })
                         }
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                        className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors`}
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
@@ -2396,7 +2462,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                      <div className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200`}>
                         {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(
                           ([k, lbl]) => (
                             <button
@@ -2424,7 +2490,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             source_label: `${bookDetail.book.title} • ${activeSection.title}`,
                           })
                         }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                        className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors`}
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
@@ -2804,6 +2870,104 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           })()
         ) : null}
       </section>
+
+      {!isWorksheet && mobileToolsOpen && (
+        <>
+          <div
+            className="edition-tools-backdrop"
+            onClick={() => setMobileToolsOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            className="edition-tools-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cỡ chữ và tiện ích đọc"
+          >
+            <div className="edition-toc-sheet-header">
+              <strong>Cỡ chữ &amp; Tiện ích</strong>
+              <button
+                type="button"
+                onClick={() => setMobileToolsOpen(false)}
+                aria-label="Đóng bảng tiện ích"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="space-y-4 p-4">
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
+                  Cỡ chữ hiển thị
+                </p>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--atelier-inset)] p-1 border border-[var(--atelier-rule)]">
+                  {([['sm', 'A- Nhỏ'], ['md', 'Mặc định'], ['lg', 'A+ Lớn']] as const).map(
+                    ([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={reviewFont === k}
+                        onClick={() => changeReviewFont(k)}
+                        className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors ${
+                          reviewFont === k
+                            ? 'bg-white text-[var(--atelier-accent)] shadow-xs'
+                            : 'text-[var(--atelier-muted)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileToolsOpen(false);
+                  setStudentProposeDraft({
+                    word: '',
+                    example_sentence: '',
+                    source_label: `${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`,
+                  });
+                }}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 text-sm font-semibold text-indigo-800"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                <span>Lưu từ mới vào Kho chung</span>
+              </button>
+
+              {isSubmittedView && activeSub ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showAllExplanations;
+                    setShowAllExplanations(next);
+                    setExpandedActivityExplanations({});
+                    setMobileToolsOpen(false);
+                  }}
+                  className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold ${
+                    showAllExplanations
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
+                      : 'border-[var(--atelier-rule)] bg-white text-[var(--atelier-ink)]'
+                  }`}
+                >
+                  {showAllExplanations ? (
+                    <>
+                      <EyeOff className="size-4" aria-hidden="true" />
+                      <span>Ẩn tất cả giải thích</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="size-4" aria-hidden="true" />
+                      <span>Hiện tất cả giải thích</span>
+                    </>
+                  )}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </>
+      )}
 
       {insightsModalTab ? (
         <Suspense fallback={null}>
