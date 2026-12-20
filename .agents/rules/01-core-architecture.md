@@ -35,8 +35,10 @@ description: Core architecture, routing, Thin Demo Adapter Dual-Mode policy, and
   - `pnpm test` (toàn bộ test suites qua `jiti`)
   - `pnpm run typecheck` (`tsc --noEmit`)
   - `pnpm run build` (`tsc -b && vite build`)
-- **Cổng hồi quy Playwright Smoke (bắt buộc khi đụng luồng Học sinh / Giáo viên / CI):**
-  - Khi thay đổi `StudentHub`, `DailyGuidedSessionHeroCard`, `StudentExamPortal`, `VideoWorksheet`, `UnifiedGradingInbox`, `RecoveryFirefly`, hoặc thêm truy vấn `.from('<table>')` mới chạy lúc mở `StudentHub`: kích hoạt skill `ci-playwright-smoke-verify` để chạy các script smoke tương ứng trong `scripts/` trước khi push.
+- **Cổng hồi quy Playwright Smoke & Chụp ảnh màn hình (chính sách 3 mức tiết kiệm thời gian & token):**
+  - **Mức 1 (Sửa nhỏ / Logic / DB / Component có sẵn):** chỉ chạy `pnpm run typecheck && pnpm test && pnpm run build`; **không** chạy Playwright smoke local và **không** chụp ảnh (để GitHub Actions `ci-verify.yml` tự chạy đủ 7 smoke sau khi push).
+  - **Mức 2 (Sửa luồng lõi):** khi thay đổi `StudentHub`, `DailyGuidedSessionHeroCard`, `StudentExamPortal`, `StudentReadingTab` / `ReadingPractice`, `VideoWorksheet`, `UnifiedGradingInbox`, `RecoveryFirefly`, hoặc thêm truy vấn `.from('<table>')` mới chạy lúc mở `StudentHub`: chạy `typecheck`, `test`, `build` và chỉ **1–2 Playwright smoke script trúng vùng vừa sửa** trong `scripts/` (kích hoạt skill `ci-playwright-smoke-verify` khi cần — **không** chạy hết cả 7 bài khi không liên quan); **không** chụp ảnh.
+  - **Mức 3 (Đại tu UI / CSS lớn, layout mới, Story Scene):** chạy 1–2 smoke liên quan như Mức 2 + chỉ chụp tối đa **1–2 ảnh** (desktop/mobile) ở màn vừa làm (hoặc chỉ chụp khi người dùng yêu cầu).
   - Giữ ngân sách bundle màn hình đăng nhập học sinh (`Student sign-in JS (configured)`) luôn **`< 250,000` gzip bytes**.
   - Tại `StudentExamPortal` (kết quả bài thi), giữ nhánh `counts` (`đúng · sai · bỏ trống`) làm mặc định cho bài tự chấm hoàn toàn (`!hasManualAnswers`), chỉ dùng `breakdown` (`chờ chấm`) khi có câu tự luận chấm tay.
 - Sau khi hoàn thành bất kỳ yêu cầu nào của người dùng có thay đổi file và vượt qua các cổng kiểm tra trên, **tự động `git add`, `git commit` và `git push` lên nhánh hiện tại** (trừ khi người dùng yêu cầu chỉ giữ ở local).
