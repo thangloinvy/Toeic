@@ -580,14 +580,16 @@ export function checkAuditionTurnInput(
 
 export interface AuditionKeystrokeResult {
   nextTyped: string;
-  outcome: 'correct' | 'completed' | 'wrong_reset' | 'ignored';
+  outcome: 'correct' | 'completed' | 'wrong_key' | 'ignored';
   keyOrderIndex: number;
+  expectedChar?: string;
+  pressedChar?: string;
 }
 
 /**
- * Evaluates a single character keystroke against the ordered active target sequence (Audition Online style):
+ * Evaluates a single character keystroke against the ordered active target sequence:
  * - Matching next character advances `nextTyped`.
- * - Mismatched character triggers `'wrong_reset'` and resets `nextTyped` to `''`.
+ * - Mismatched character returns `'wrong_key'` while preserving already-typed characters.
  */
 export function applyAuditionKeystroke(params: {
   currentTyped: string;
@@ -617,10 +619,38 @@ export function applyAuditionKeystroke(params: {
     };
   }
   return {
-    nextTyped: '',
-    outcome: 'wrong_reset',
+    nextTyped: current,
+    outcome: 'wrong_key',
     keyOrderIndex: current.length,
+    expectedChar: expected,
+    pressedChar: cleanKey,
   };
+}
+
+export type AuditionPromptPhase = 'typing' | 'wait_yellow' | 'hit_space';
+
+export interface AuditionPromptStateInfo {
+  phase: AuditionPromptPhase;
+  label: string;
+}
+
+export function computeAuditionTurnPromptState(params: {
+  isTypedComplete: boolean;
+  beatProgress: number;
+  paceMode?: AuditionPaceMode;
+}): AuditionPromptStateInfo {
+  if (!params.isTypedComplete) {
+    return { phase: 'typing', label: 'Gõ các phím được tô sáng' };
+  }
+  const perfectWindow = params.paceMode
+    ? (AUDITION_SPEED_PROFILES[params.paceMode]?.perfectWindow ?? 0.075)
+    : 0.075;
+  const hitZoneStart = Math.max(0.45, AUDITION_SWEET_SPOT - perfectWindow);
+  const progress = Number.isFinite(params.beatProgress) ? params.beatProgress : 0;
+  if (progress < hitZoneStart) {
+    return { phase: 'wait_yellow', label: 'Chờ vạch vàng' };
+  }
+  return { phase: 'hit_space', label: 'SPACE!' };
 }
 
 export interface AuditionTimingResult {
@@ -715,6 +745,95 @@ export function gradeAuditionTiming(params: {
     nextCombo,
     nextPerfectChain,
     danceState,
+  };
+}
+
+export type AuditionFailureCategory = 'spelling' | 'timing';
+export type AuditionFailureCode =
+  | 'incomplete_typing'
+  | 'wrong_key_typing'
+  | 'too_early'
+  | 'too_late';
+
+export interface AuditionFailureFeedback {
+  category: AuditionFailureCategory;
+  code: AuditionFailureCode;
+  categoryTag: string;
+  label: string;
+  detail: string;
+}
+
+export function classifyAuditionFailureReason(params: {
+  reason: 'space' | 'timeout';
+  typedCorrect: boolean;
+  typedLength: number;
+  requiredLength: number;
+  wrongKeyCount: number;
+  beatProgress: number;
+}): AuditionFailureFeedback {
+  const typedLen = Math.max(0, Math.floor(params.typedLength));
+  const reqLen = Math.max(1, Math.floor(params.requiredLength));
+  const wrongCount = Math.max(0, Math.floor(params.wrongKeyCount));
+
+  if (!params.typedCorrect) {
+    if (params.reason === 'space') {
+      if (typedLen === 0 && wrongCount > 0) {
+        return {
+          category: 'spelling',
+          code: 'wrong_key_typing',
+          categoryTag: 'Lỗi chính tả',
+          label: 'Sai phím',
+          detail: `Gõ sai ${wrongCount} lần trước khi bấm SPACE`,
+        };
+      }
+      return {
+        category: 'spelling',
+        code: 'incomplete_typing',
+        categoryTag: 'Lỗi chính tả',
+        label: 'Gõ thiếu chữ',
+        detail:
+          typedLen > 0
+            ? `Mới gõ ${typedLen}/${reqLen} phím được tô sáng`
+            : 'Chưa gõ các phím được tô sáng',
+      };
+    }
+    if (wrongCount > 0) {
+      return {
+        category: 'spelling',
+        code: 'wrong_key_typing',
+        categoryTag: 'Lỗi chính tả',
+        label: 'Sai phím',
+        detail: `Vướng phím sai (${wrongCount} lần) · ${typedLen}/${reqLen} phím`,
+      };
+    }
+    return {
+      category: 'spelling',
+      code: 'incomplete_typing',
+      categoryTag: 'Lỗi chính tả',
+      label: 'Gõ thiếu chữ',
+      detail: `Hết nhịp · mới gõ ${typedLen}/${reqLen} phím`,
+    };
+  }
+
+  if (params.reason === 'timeout' || params.beatProgress > AUDITION_SWEET_SPOT) {
+    return {
+      category: 'timing',
+      code: 'too_late',
+      categoryTag: 'Lỗi bắt nhịp',
+      label: 'Bấm quá muộn',
+      detail:
+        params.reason === 'timeout'
+          ? 'Đã gõ đủ chữ nhưng chưa kịp bấm SPACE'
+          : 'Bi đã đi qua vạch vàng',
+    };
+  }
+
+  return {
+    category: 'timing',
+    code: 'too_early',
+    categoryTag: 'Lỗi bắt nhịp',
+    label: 'Bấm quá sớm',
+    detail: 'Hãy chờ bi chạm vạch vàng rồi bấm SPACE',
   };
 }
 

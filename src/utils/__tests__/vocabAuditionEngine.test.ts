@@ -12,8 +12,10 @@ import {
   buildProgressiveAuditionDeck,
   buildTeacherAuditionTrackSpec,
   checkAuditionTurnInput,
+  classifyAuditionFailureReason,
   computeAuditionIntroState,
   computeAuditionTurnPlan,
+  computeAuditionTurnPromptState,
   computeEffectiveAuditionBpm,
   computeProgressiveTurnBeatBudget,
   computeTurnBeatBudget,
@@ -617,17 +619,106 @@ console.log('Running vocabAuditionEngine.test.ts...');
   const idxD = pickAuditionRandomIndices('reimbursement', 1, 444);
   assert.ok(idxC[0] !== 0 || idxD[0] !== 0, 'Random picker should pick non-zero indices across seeds');
 
-  // Authentic Audition left-to-right keystroke evaluator & reset-on-wrong
+  // Non-destructive Audition left-to-right keystroke evaluator (preserves already-typed prefix on wrong key)
   const k1 = applyAuditionKeystroke({ currentTyped: '', keyChar: 'u', activeTargetSlice: 'ug' });
   assert.equal(k1.outcome, 'correct');
   assert.equal(k1.nextTyped, 'u');
   const kWrong = applyAuditionKeystroke({ currentTyped: k1.nextTyped, keyChar: 'z', activeTargetSlice: 'ug' });
-  assert.equal(kWrong.outcome, 'wrong_reset');
-  assert.equal(kWrong.nextTyped, '');
+  assert.equal(kWrong.outcome, 'wrong_key');
+  assert.equal(kWrong.nextTyped, 'u', 'Wrong keystroke must preserve already-typed correct letters');
   assert.equal(kWrong.keyOrderIndex, 1);
+  assert.equal(kWrong.expectedChar, 'g');
+  assert.equal(kWrong.pressedChar, 'z');
   const kDone = applyAuditionKeystroke({ currentTyped: 'u', keyChar: 'G', activeTargetSlice: 'ug' });
   assert.equal(kDone.outcome, 'completed');
   assert.equal(kDone.nextTyped, 'ug');
+
+  // 3-state sequential turn prompt: typing -> wait_yellow -> hit_space
+  assert.deepEqual(
+    computeAuditionTurnPromptState({ isTypedComplete: false, beatProgress: 0.2, paceMode: 'normal' }),
+    { phase: 'typing', label: 'Gõ các phím được tô sáng' }
+  );
+  assert.deepEqual(
+    computeAuditionTurnPromptState({ isTypedComplete: true, beatProgress: 0.45, paceMode: 'normal' }),
+    { phase: 'wait_yellow', label: 'Chờ vạch vàng' }
+  );
+  assert.deepEqual(
+    computeAuditionTurnPromptState({ isTypedComplete: true, beatProgress: AUDITION_SWEET_SPOT, paceMode: 'normal' }),
+    { phase: 'hit_space', label: 'SPACE!' }
+  );
+
+  // Spelling vs timing failure classifier
+  const incFail = classifyAuditionFailureReason({
+    reason: 'space',
+    typedCorrect: false,
+    typedLength: 2,
+    requiredLength: 5,
+    wrongKeyCount: 0,
+    beatProgress: 0.78,
+  });
+  assert.equal(incFail.category, 'spelling');
+  assert.equal(incFail.code, 'incomplete_typing');
+  assert.equal(incFail.label, 'Gõ thiếu chữ');
+
+  const wrongSpaceFail = classifyAuditionFailureReason({
+    reason: 'space',
+    typedCorrect: false,
+    typedLength: 0,
+    requiredLength: 4,
+    wrongKeyCount: 2,
+    beatProgress: 0.65,
+  });
+  assert.equal(wrongSpaceFail.category, 'spelling');
+  assert.equal(wrongSpaceFail.code, 'wrong_key_typing');
+  assert.equal(wrongSpaceFail.label, 'Sai phím');
+
+  const wrongTimeoutFail = classifyAuditionFailureReason({
+    reason: 'timeout',
+    typedCorrect: false,
+    typedLength: 3,
+    requiredLength: 5,
+    wrongKeyCount: 1,
+    beatProgress: 1.15,
+  });
+  assert.equal(wrongTimeoutFail.category, 'spelling');
+  assert.equal(wrongTimeoutFail.code, 'wrong_key_typing');
+  assert.equal(wrongTimeoutFail.label, 'Sai phím');
+
+  const earlyFail = classifyAuditionFailureReason({
+    reason: 'space',
+    typedCorrect: true,
+    typedLength: 4,
+    requiredLength: 4,
+    wrongKeyCount: 0,
+    beatProgress: 0.35,
+  });
+  assert.equal(earlyFail.category, 'timing');
+  assert.equal(earlyFail.code, 'too_early');
+  assert.equal(earlyFail.label, 'Bấm quá sớm');
+
+  const lateFail = classifyAuditionFailureReason({
+    reason: 'space',
+    typedCorrect: true,
+    typedLength: 4,
+    requiredLength: 4,
+    wrongKeyCount: 0,
+    beatProgress: 0.98,
+  });
+  assert.equal(lateFail.category, 'timing');
+  assert.equal(lateFail.code, 'too_late');
+  assert.equal(lateFail.label, 'Bấm quá muộn');
+
+  const lateTimeoutFail = classifyAuditionFailureReason({
+    reason: 'timeout',
+    typedCorrect: true,
+    typedLength: 4,
+    requiredLength: 4,
+    wrongKeyCount: 0,
+    beatProgress: 1.15,
+  });
+  assert.equal(lateTimeoutFail.category, 'timing');
+  assert.equal(lateTimeoutFail.code, 'too_late');
+  assert.equal(lateTimeoutFail.label, 'Bấm quá muộn');
 
   // Target-index slots across all 3 prompt modes
   const fullSlots = buildAuditionCharSlots('budget', 'u', 'full_visible', { targetIndices: [1, 3] });
@@ -665,6 +756,26 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(!gameSrc.includes('(elapsedBeats % 4) / 4'), 'Multi-measure looping must be removed in favor of 1 single bar');
   assert.ok(gameSrc.includes('elapsedBeats / Math.max(1, totalBeats)'));
   assert.ok(gameSrc.includes('ttsVolume'));
+  // Clean 3-state prompt, color-agnostic wording, no confusing 78% label, clear stale callout on turn change
+  assert.ok(!gameSrc.includes('78%'), 'Confusing 78% text must be removed from beat bar and hints');
+  assert.ok(!gameSrc.includes('phím xanh'), 'Instructions must stay color-agnostic (blue vs orange Finish Move)');
+  assert.ok(!gameSrc.includes('màu xanh'), 'Instructions must stay color-agnostic (blue vs orange Finish Move)');
+  assert.ok(gameSrc.includes('setLastCallout(null)'), 'Stale callout & revealedWord must clear on turn transition');
+  const advanceFnMatch = gameSrc.match(/const advanceOrFinishTurn = useCallback\([\s\S]*?\n  \},\s*\[/);
+  assert.ok(advanceFnMatch && advanceFnMatch[0].includes('setLastCallout(null)'), 'advanceOrFinishTurn must call setLastCallout(null)');
+  for (const token of [
+    'computeAuditionTurnPromptState',
+    'turnPromptState.label',
+    'data-audition-prompt-state',
+    'data-audition-failure-category',
+    'data-audition-failure-code',
+    'SPACE!',
+  ]) {
+    assert.ok(gameSrc.includes(token), `VocabAuditionGame.tsx missing ${token}`);
+  }
+  for (const label of ['Gõ các phím được tô sáng', 'Chờ vạch vàng', 'SPACE!']) {
+    assert.ok(engineSrc.includes(label), `vocabAuditionEngine.ts missing prompt label: ${label}`);
+  }
 
   const studySrc = fs.readFileSync(path.join(rootDir, 'src/utils/vocabStudy.ts'), 'utf8');
   assert.ok(studySrc.includes('utter.volume = safeVolume'));
