@@ -32,7 +32,7 @@ export const VocabStarsDailyBar: React.FC<VocabStarsDailyBarProps> = ({
       data-vocab-stars-daily-bar="true"
       className={`rounded-2xl border ${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} space-y-2 ${
         isDark
-          ? 'bg-slate-900/75 border-amber-300/25 text-white'
+          ? 'bg-[#0F1429] border-white/[0.08] text-white'
           : 'bg-amber-50/70 border-amber-200/80 text-slate-900'
       }`}
     >
@@ -41,11 +41,15 @@ export const VocabStarsDailyBar: React.FC<VocabStarsDailyBarProps> = ({
           <span
             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-black tabular-nums border ${
               isDark
-                ? 'bg-amber-400/20 border-amber-300/45 text-amber-200'
+                ? 'audition-num bg-[#FFD166]/14 border-[#FFD166]/40 text-[#FFD166]'
                 : 'bg-amber-400/25 border-amber-300 text-amber-900'
             }`}
           >
-            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+            <Star
+              className={`w-3.5 h-3.5 ${
+                isDark ? 'fill-[#FFD166] text-[#FFD166]' : 'fill-amber-400 text-amber-400'
+              }`}
+            />
             <span>{state.coinsBalance.toLocaleString('vi-VN')} ★</span>
           </span>
           <span
@@ -61,11 +65,11 @@ export const VocabStarsDailyBar: React.FC<VocabStarsDailyBarProps> = ({
           <span
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-extrabold border ${
               isDark
-                ? 'bg-orange-500/20 border-orange-300/40 text-orange-200'
+                ? 'audition-num bg-[#FFD166]/12 border-[#FFD166]/35 text-[#FFE5A3]'
                 : 'bg-orange-100 border-orange-200 text-orange-800'
             }`}
           >
-            <Flame className="w-3 h-3 text-orange-400" />
+            <Flame className={`w-3 h-3 ${isDark ? 'text-[#FFD166]' : 'text-orange-400'}`} />
             <span>Chuỗi {state.studyStreakDays} ngày</span>
           </span>
         ) : null}
@@ -73,8 +77,8 @@ export const VocabStarsDailyBar: React.FC<VocabStarsDailyBarProps> = ({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
         <div className="space-y-1">
-          <div className="flex items-center justify-between font-bold tabular-nums">
-            <span className={isDark ? 'text-cyan-200' : 'text-indigo-800'}>
+          <div className={`flex items-center justify-between font-bold ${isDark ? 'audition-num' : 'tabular-nums'}`}>
+            <span className={isDark ? 'text-[#30E6FF]' : 'text-indigo-800'}>
               Flashcard SRS
             </span>
             <span className={isDark ? 'text-slate-200' : 'text-slate-700'}>
@@ -87,15 +91,19 @@ export const VocabStarsDailyBar: React.FC<VocabStarsDailyBarProps> = ({
             }`}
           >
             <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-300"
+              className={`h-full rounded-full transition-all duration-300 ${
+                isDark
+                  ? 'bg-gradient-to-r from-[#7357FF] to-[#30E6FF]'
+                  : 'bg-gradient-to-r from-indigo-500 to-cyan-400'
+              }`}
               style={{ width: `${srsPct}%` }}
             />
           </div>
         </div>
 
         <div className="space-y-1">
-          <div className="flex items-center justify-between font-bold tabular-nums">
-            <span className={isDark ? 'text-pink-200' : 'text-rose-800'}>
+          <div className={`flex items-center justify-between font-bold ${isDark ? 'audition-num' : 'tabular-nums'}`}>
+            <span className={isDark ? 'text-[#FF6B9D]' : 'text-rose-800'}>
               Game Từ Vựng
             </span>
             <span className={isDark ? 'text-slate-200' : 'text-slate-700'}>
@@ -108,7 +116,11 @@ export const VocabStarsDailyBar: React.FC<VocabStarsDailyBarProps> = ({
             }`}
           >
             <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-pink-500 transition-all duration-300"
+              className={`h-full rounded-full transition-all duration-300 ${
+                isDark
+                  ? 'bg-gradient-to-r from-[#FFD166] to-[#FF6B9D]'
+                  : 'bg-gradient-to-r from-amber-400 to-pink-500'
+              }`}
               style={{ width: `${gamePct}%` }}
             />
           </div>
@@ -118,13 +130,13 @@ export const VocabStarsDailyBar: React.FC<VocabStarsDailyBarProps> = ({
       {showRecallHint ? (
         <div
           className={`flex items-center gap-1.5 text-[10.5px] font-semibold pt-0.5 ${
-            isDark ? 'text-cyan-200/90' : 'text-slate-600'
+            isDark ? 'text-slate-300' : 'text-slate-600'
           }`}
         >
-          <Sparkles className="w-3 h-3 shrink-0 text-amber-300" />
+          <Sparkles className={`w-3 h-3 shrink-0 ${isDark ? 'text-[#FFD166]' : 'text-amber-300'}`} />
           <span>
             Mẹo Audition: <b>Nhìn chữ ×0.45</b> · <b>Gợi ý dấu ? ×1.0</b> ·{' '}
-            <b className={isDark ? 'text-amber-300' : 'text-amber-700'}>
+            <b className={isDark ? 'text-[#FFD166]' : 'text-amber-700'}>
               Ẩn chữ tự nhớ ×1.5 ★
             </b>
           </span>

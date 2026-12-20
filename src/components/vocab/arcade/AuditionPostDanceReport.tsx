@@ -156,27 +156,27 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
   return (
     <div
       data-audition-report="true"
-      className={isFullscreen ? 'max-w-5xl mx-auto w-full space-y-4 pb-6' : 'space-y-4'}
+      className={`audition-theme ${isFullscreen ? 'max-w-5xl mx-auto w-full space-y-4 pb-6' : 'space-y-4'}`}
     >
       {/* Hero Banner */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0b1028] via-[#1a1548] to-[#0f172a] border border-indigo-500/30 text-white p-5 sm:p-6 shadow-lg space-y-3">
+      <div className="rounded-2xl bg-gradient-to-br from-[#080B18] via-[#111633] to-[#0B1024] border border-[#7357FF]/30 text-white p-5 sm:p-6 shadow-lg space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
-                Audition 3D · {trackTitle} ({bpm} BPM)
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#30E6FF]">
+                Fluency Coach · Audition 3D · {trackTitle} ({bpm} BPM)
               </span>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border ${
                   isCompleted
-                    ? 'bg-emerald-400/20 border-emerald-300/50 text-emerald-200'
-                    : 'bg-amber-400/20 border-amber-300/50 text-amber-200'
+                    ? 'bg-emerald-400/18 border-emerald-300/45 text-emerald-200'
+                    : 'bg-[#FFD166]/18 border-[#FFD166]/45 text-[#FFE5A3]'
                 }`}
               >
                 {isCompleted ? 'Trọn bài hát' : 'Thoát giữa bài · Không tính kỷ lục'}
               </span>
               {showNewPbBadge ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10.5px] font-black">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFD166] text-[#080B18] text-[10.5px] font-black">
                   <Sparkles className="w-3 h-3" />
                   KỶ LỤC MỚI!
                 </span>
@@ -184,25 +184,25 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
             </div>
             <h3 className="text-lg sm:text-2xl font-black leading-snug">{headline}</h3>
             {!isCompleted ? (
-              <p className="text-xs text-amber-100/90">
+              <p className="text-xs text-[#FFE5A3]/90">
                 Dữ liệu từ vựng em đã gõ vẫn được lưu để bài sau ưu tiên ôn các từ còn yếu.
               </p>
             ) : (
-              <p className="text-xs text-indigo-100/80">
+              <p className="text-xs text-slate-300">
                 Báo cáo tách riêng <b className="text-emerald-300">khả năng nhớ từ</b> và{' '}
-                <b className="text-cyan-300">kỹ năng bắt nhịp</b> để em biết chính xác cần luyện gì.
+                <b className="text-[#30E6FF]">kỹ năng bắt nhịp</b> để em biết chính xác cần luyện gì.
               </p>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {rivalName ? (
-              <div className="flex items-center gap-3 rounded-xl bg-white/10 border border-white/15 px-3.5 py-2 text-xs font-bold tabular-nums">
-                <span className="text-amber-300">
+              <div className="flex items-center gap-3 rounded-xl bg-white/[0.06] border border-white/[0.10] px-3.5 py-2 text-xs font-bold audition-num">
+                <span className="text-[#30E6FF]">
                   {studentName}: {score.toLocaleString('vi-VN')}
                 </span>
                 <span className="text-white/40">vs</span>
-                <span className="text-pink-300">
+                <span className="text-[#FF6B9D]">
                   {rivalName}: {(rivalScore ?? 0).toLocaleString('vi-VN')}
                 </span>
               </div>
@@ -211,7 +211,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
               <button
                 type="button"
                 onClick={onExitFullscreen}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/[0.12] text-xs font-bold text-white"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
                 <span>Thu nhỏ</span>
@@ -220,7 +220,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
             <button
               type="button"
               onClick={onBackToArcade}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-xs font-bold text-rose-100"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FF5277]/18 hover:bg-[#FF5277]/30 border border-[#FF5277]/40 text-xs font-bold text-[#FFB3C4]"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Thoát</span>
@@ -265,10 +265,10 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
           <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3">
             <div className="text-[11px] font-bold text-emerald-800">Chính xác chính tả</div>
-            <div className="text-2xl font-black text-emerald-900 tabular-nums mt-0.5">
+            <div className="text-2xl font-bold text-emerald-900 audition-num mt-0.5">
               {report.englishSkill.spellingAccuracyPct}%
             </div>
-            <div className="text-[11px] text-emerald-700/90 tabular-nums">
+            <div className="text-[11px] text-emerald-700/90 audition-num">
               {report.englishSkill.spellingCorrectTurns}/{report.totalTurns} lượt gõ đúng chữ
               {report.englishSkill.cleanSpellingTurns !== report.englishSkill.spellingCorrectTurns
                 ? ` (${report.englishSkill.cleanSpellingTurns} không nhầm phím)`
@@ -277,7 +277,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
           </div>
           <div className="rounded-xl bg-teal-50/70 border border-teal-200 p-3">
             <div className="text-[11px] font-bold text-teal-800">Từ đã nhớ</div>
-            <div className="text-2xl font-black text-teal-900 tabular-nums mt-0.5">
+            <div className="text-2xl font-bold text-teal-900 audition-num mt-0.5">
               {report.englishSkill.rememberedWordsCount}{' '}
               <span className="text-xs font-semibold text-teal-700">
                 / {report.wordRows.length} từ
@@ -289,7 +289,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
           </div>
           <div className="rounded-xl bg-rose-50/70 border border-rose-200 p-3">
             <div className="text-[11px] font-bold text-rose-800">Từ cần ôn</div>
-            <div className="text-2xl font-black text-rose-900 tabular-nums mt-0.5">
+            <div className="text-2xl font-bold text-rose-900 audition-num mt-0.5">
               {report.englishSkill.reviewWordsCount}{' '}
               <span className="text-xs font-semibold text-rose-700">từ</span>
             </div>
@@ -450,21 +450,21 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
 
         {/* 4 Game KPIs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-          <div className="rounded-xl bg-slate-900 text-white p-3">
-            <div className="text-[10.5px] font-bold text-cyan-200 inline-flex items-center gap-1">
+          <div className="rounded-xl bg-[#080B18] border border-white/[0.08] text-white p-3">
+            <div className="text-[10.5px] font-bold text-[#FFD166] inline-flex items-center gap-1">
               <Award className="w-3.5 h-3.5" />
               Tổng điểm
             </div>
-            <div className="text-xl font-black text-white tabular-nums mt-0.5">
+            <div className="audition-num text-xl font-bold text-white mt-0.5">
               {score.toLocaleString('vi-VN')} đ
             </div>
           </div>
           <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3">
             <div className="text-[10.5px] font-bold text-indigo-800">Khả năng bắt nhịp</div>
-            <div className="text-xl font-black text-indigo-900 tabular-nums mt-0.5">
+            <div className="audition-num text-xl font-bold text-indigo-900 mt-0.5">
               {report.gameSkill.rhythmAccuracyPct}%
             </div>
-            <div className="text-[10.5px] text-indigo-700 tabular-nums">
+            <div className="text-[10.5px] text-indigo-700 audition-num">
               {report.gameSkill.onBeatHits}/{report.totalTurns} lượt trúng nhịp
             </div>
           </div>
@@ -473,7 +473,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
               <Flame className="w-3.5 h-3.5" />
               Combo / Perfect Chain
             </div>
-            <div className="text-xl font-black text-amber-900 tabular-nums mt-0.5">
+            <div className="audition-num text-xl font-bold text-amber-900 mt-0.5">
               x{maxCombo}{' '}
               <span className="text-[11px] font-semibold text-amber-700">
                 (P×{maxPerfectChain})
@@ -485,7 +485,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
               <Clock className="w-3.5 h-3.5" />
               Thời gian nhảy
             </div>
-            <div className="text-xl font-black text-slate-900 tabular-nums mt-0.5">
+            <div className="audition-num text-xl font-bold text-slate-900 mt-0.5">
               {durationLabel}
             </div>
           </div>
@@ -493,7 +493,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
 
         {/* 5-grade strip + MISS cause breakdown */}
         <div className="space-y-2">
-          <div className="grid grid-cols-5 gap-2 text-center text-xs tabular-nums">
+          <div className="grid grid-cols-5 gap-2 text-center text-xs audition-num">
             <div className="rounded-xl bg-amber-50 border border-amber-200 p-2">
               <div className="text-[10px] font-bold text-amber-800">PERFECT</div>
               <div className="text-base sm:text-lg font-black text-amber-700">
@@ -668,7 +668,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
                 <span>Phần thưởng Sao Từ Vựng</span>
               </div>
               {typeof coinsBalance === 'number' ? (
-                <span className="text-[11px] font-bold text-slate-600 tabular-nums">
+                <span className="text-[11px] font-bold text-slate-600 audition-num">
                   Số dư: <b className="text-amber-700">{coinsBalance.toLocaleString('vi-VN')} ★</b>
                 </span>
               ) : null}
@@ -676,7 +676,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
 
             {typeof coinsAwarded === 'number' ? (
               coinsAwarded > 0 || streakBonus > 0 ? (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs sm:text-sm font-black text-amber-800 tabular-nums">
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs sm:text-sm font-bold text-amber-800 audition-num">
                   +{coinsAwarded.toLocaleString('vi-VN')} ★
                   {streakBonus > 0 ? ` (+${streakBonus} ★ thưởng chuỗi ngày!)` : ''}
                 </div>
@@ -785,7 +785,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
                           </span>
                         ))}
                       </div>
-                      <span className="text-[11px] font-semibold text-slate-600 tabular-nums whitespace-nowrap">
+                      <span className="text-[11px] font-semibold text-slate-600 audition-num whitespace-nowrap">
                         {formatTimingOffsetLabel(row.avgTimingOffsetMs)}
                       </span>
                     </div>
@@ -813,7 +813,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
           <button
             type="button"
             onClick={onOpenShop}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-sm transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FFD166] hover:bg-[#FFDC85] text-[#080B18] text-xs sm:text-sm font-extrabold shadow-sm transition-colors"
           >
             <ShoppingBag className="w-4 h-4" />
             <span>Mở Cửa hàng</span>
@@ -822,7 +822,7 @@ export const AuditionPostDanceReport: React.FC<AuditionPostDanceReportProps> = (
         <button
           type="button"
           onClick={onPlayAgain}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-indigo-600 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7357FF] hover:bg-[#5B3DF5] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors"
         >
           <RotateCcw className="w-4 h-4" />
           <span>Nhảy bài khác / Chơi lại</span>

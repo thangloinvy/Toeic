@@ -1,0 +1,34 @@
+/* Vocab Audition 3D — Futuristic Midnight Navy Music Stage Design System
+ * Consistent with Fluency Coach (Be Vietnam Pro + Indigo/Electric Violet harmony).
+ * Self-hosted fonts only (CSP font-src 'self' data:). */
+
+.audition-theme {
+  --audition-bg: #080B18;
+  --audition-surface: #0F1429;
+  --audition-surface-2: #151C38;
+  --audition-border: rgba(255, 255, 255, 0.08);
+  --audition-border-strong: rgba(255, 255, 255, 0.14);
+  --audition-primary: #7357FF;
+  --audition-primary-deep: #5B3DF5;
+  --audition-key: #30E6FF;
+  --audition-perfect: #FFD166;
+  --audition-error: #FF5277;
+  --audition-player: #30E6FF;
+  --audition-rival: #FF6B9D;
+  --audition-font-ui: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --audition-font-num: "Space Grotesk", "Be Vietnam Pro", system-ui, sans-serif;
+  font-family: var(--audition-font-ui);
+}
+
+.audition-num {
+  font-family: var(--audition-font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+}
+
+.audition-glass {
+  background-color: rgba(8, 11, 24, 0.78);
+  border: 1px solid var(--audition-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}

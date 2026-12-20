@@ -49,6 +49,12 @@ import type {
   AuditionShopCameraFocus,
   AuditionShopItem,
 } from '../../../utils/auditionShopCatalog';
+import {
+  AUDITION_DANCER_IDENTITY,
+  AUDITION_THEME,
+  computeStageLightingProfile,
+  type AuditionInputFocusState,
+} from '../../../utils/auditionThemeTokens';
 
 interface Audition3DStageProps {
   quality: AuditionGraphicsQuality;
@@ -76,6 +82,7 @@ interface Audition3DStageProps {
   playerScore?: number;
   rivalScore?: number;
   isPlayingHud?: boolean;
+  inputFocusState?: AuditionInputFocusState;
   getBeatFloat: () => number;
   getBeatPulse: () => number;
   hitBurstNonce: number;
@@ -179,7 +186,7 @@ function createFloorHaloAndShadow(
   contactShadowMesh: THREE.Mesh;
 } {
   const haloMesh = new THREE.Mesh(
-    new THREE.RingGeometry(0.42, 0.56, 42),
+    new THREE.RingGeometry(0.44, 0.54, 48),
     new THREE.MeshBasicMaterial({
       color: trimColor,
       side: THREE.DoubleSide,
@@ -189,6 +196,19 @@ function createFloorHaloAndShadow(
   );
   haloMesh.rotation.x = -Math.PI / 2;
   haloMesh.position.y = 0.018;
+
+  const innerDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.44, 36),
+    new THREE.MeshBasicMaterial({
+      color: trimColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    })
+  );
+  innerDisc.position.z = -0.001;
+  haloMesh.add(innerDisc);
 
   const contactShadowMesh = new THREE.Mesh(
     new THREE.CircleGeometry(0.46, 28),
@@ -335,8 +355,15 @@ function disposeLoadedActor(
     scene.remove(actor.contactShadowMesh);
     scene.remove(actor.lookAtTarget);
   }
-  actor.haloMesh.geometry.dispose();
-  (actor.haloMesh.material as THREE.Material).dispose();
+  actor.haloMesh.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.geometry?.dispose();
+      const mat = mesh.material;
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+      else mat?.dispose();
+    }
+  });
   actor.contactShadowMesh.geometry.dispose();
   (actor.contactShadowMesh.material as THREE.Material).dispose();
   if (actor.vrm) {
@@ -714,23 +741,30 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
   rivalDanceState = 'groove',
   isFever,
   combo,
+  inputFocusState = 'idle',
+  isPlayingHud = false,
   isFullscreen = false,
 }) => {
+  const isTypingCalm = isPlayingHud && inputFocusState === 'typing';
+  const playerColor = AUDITION_DANCER_IDENTITY.player.hex;
+  const rivalColor = AUDITION_DANCER_IDENTITY.rival.hex;
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-gradient-to-b from-[#080d22] via-[#13123a] to-[#0b1024] flex flex-col justify-between p-4 ${
-        isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/10'
+      className={`relative w-full h-full overflow-hidden bg-[#080B18] flex flex-col justify-between p-4 ${
+        isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/[0.08]'
       }`}
     >
       <div
-        className="absolute inset-0 opacity-30 pointer-events-none"
+        className={`absolute inset-0 pointer-events-none transition-opacity duration-300 ${
+          isTypingCalm ? 'opacity-15' : 'opacity-28'
+        }`}
         style={{
-          background: `radial-gradient(circle at 50% 65%, ${accentHex}44, transparent 60%), radial-gradient(circle at 20% 25%, ${secondaryHex}33, transparent 45%)`,
+          background: `radial-gradient(circle at 38% 68%, ${AUDITION_THEME.primary}44, transparent 58%), radial-gradient(circle at 75% 28%, ${secondaryHex}28, transparent 48%)`,
         }}
       />
       <div className="relative z-10 flex items-end justify-center gap-1 h-16 mt-6">
         {Array.from({ length: 16 }).map((_, idx) => {
-          const pct = 35 + ((idx * 19 + combo * 11) % 60);
+          const pct = (isTypingCalm ? 22 : 35) + ((idx * 19 + combo * 11) % (isTypingCalm ? 34 : 60));
           return (
             <div
               key={idx}
@@ -738,7 +772,7 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
               style={{
                 height: `${pct}%`,
                 background: idx % 2 === 0 ? accentHex : secondaryHex,
-                opacity: isFever ? 0.9 : 0.55,
+                opacity: isTypingCalm ? 0.28 : isFever ? 0.85 : 0.52,
               }}
             />
           );
@@ -756,28 +790,27 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
                   : '-translate-y-1'
             }`}
             style={{
-              borderColor: accentHex,
-              background: `${accentHex}26`,
+              borderColor: playerColor,
+              background: `${playerColor}1F`,
               color: '#fff',
-              boxShadow:
-                playerDanceState === 'miss'
-                  ? `0 0 18px ${accentHex}44`
-                  : `0 0 28px ${accentHex}66, 0 0 22px rgba(255,255,255,${
-                      playerDanceState === 'perfect' || playerDanceState === 'fever' ? 0.65 : 0.35
-                    })`,
+              boxShadow: isTypingCalm
+                ? `0 0 10px ${playerColor}28`
+                : playerDanceState === 'miss'
+                  ? `0 0 14px ${AUDITION_THEME.error}44`
+                  : `0 0 22px ${playerColor}55`,
             }}
           >
             {playerDanceState !== 'miss' ? (
               <>
                 <span
                   aria-hidden="true"
-                  className="absolute -left-3 top-3 text-xs text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.95)] animate-pulse"
+                  className="absolute -left-3 top-3 text-xs text-white/90"
                 >
                   ✦
                 </span>
                 <span
                   aria-hidden="true"
-                  className="absolute -right-3 top-4 text-xs text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.95)] animate-pulse"
+                  className="absolute -right-3 top-4 text-xs text-white/90"
                 >
                   ✦
                 </span>
@@ -785,7 +818,8 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
             ) : null}
             ♪
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-black/60 border border-white/15 text-[11px] font-bold text-white">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#080B18]/80 border border-white/[0.08] text-[11px] font-bold text-white">
+            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: playerColor }} />
             {playerName}
           </span>
         </div>
@@ -801,15 +835,16 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
                     : '-translate-y-1'
               }`}
               style={{
-                borderColor: secondaryHex,
-                background: `${secondaryHex}26`,
+                borderColor: rivalColor,
+                background: `${rivalColor}1F`,
                 color: '#fff',
-                boxShadow: `0 0 28px ${secondaryHex}66`,
+                boxShadow: isTypingCalm ? `0 0 10px ${rivalColor}28` : `0 0 22px ${rivalColor}55`,
               }}
             >
               ★
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-black/60 border border-white/15 text-[11px] font-bold text-white">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#080B18]/80 border border-white/[0.08] text-[11px] font-bold text-white">
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: rivalColor }} />
               {rivalName}
             </span>
           </div>
@@ -845,6 +880,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     playerScore = 0,
     rivalScore = 0,
     isPlayingHud = false,
+    inputFocusState = 'idle',
+    lastGrade = null,
     getBeatFloat,
     getBeatPulse,
     hitBurstNonce,
@@ -888,6 +925,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     playerScore,
     rivalScore,
     isPlayingHud,
+    inputFocusState,
+    lastGrade,
     getBeatFloat,
     getBeatPulse,
     hasRival: Boolean(rivalName),
@@ -913,6 +952,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     playerScore,
     rivalScore,
     isPlayingHud,
+    inputFocusState,
+    lastGrade,
     getBeatFloat,
     getBeatPulse,
     hasRival: Boolean(rivalName),
@@ -985,8 +1026,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#090d24');
-    scene.fog = new THREE.FogExp2('#090d24', 0.044);
+    scene.background = new THREE.Color(AUDITION_THEME.bg);
+    scene.fog = new THREE.FogExp2(AUDITION_THEME.bg, 0.044);
 
     // Studio IBL environment calibrated so MToon skin & outfits stay vibrant without glare
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -1033,7 +1074,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     let reflector: Reflector | null = null;
     if (quality === 'high') {
       reflector = new Reflector(new THREE.CircleGeometry(6.8, 48), {
-        color: '#121733',
+        color: '#0E132B',
         textureWidth: 512,
         textureHeight: 512,
         clipBias: 0.003,
@@ -1046,7 +1087,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(7.2, 7.6, 0.2, 48),
       new THREE.MeshStandardMaterial({
-        color: '#0d1433',
+        color: '#0B1024',
         roughness: 0.18,
         metalness: 0.78,
         transparent: quality === 'high',
@@ -1077,7 +1118,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     outerRing.position.y = 0.01;
     scene.add(outerRing);
 
-    const grid = new THREE.GridHelper(14, 22, accentHex, '#1e293b');
+    const grid = new THREE.GridHelper(14, 22, AUDITION_THEME.primary, '#161D3A');
     grid.position.y = 0.006;
     scene.add(grid);
 
@@ -1244,6 +1285,12 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     const camLookTarget = new THREE.Vector3(0, 0.9, 0);
     const desiredLookPos = new THREE.Vector3();
     const boneWorldPos = new THREE.Vector3();
+    const rimLeftTargetColor = new THREE.Color(accentHex);
+    const rimRightTargetColor = new THREE.Color(secondaryHex);
+    let eqScaleSmooth = 1;
+    let beamScaleSmooth = 1;
+    let rimScaleSmooth = 1;
+    let ringOpacityBaseSmooth = 0.42;
 
     const renderFrame = (nowMs: number) => {
       if (!liveRef.current.active) {
@@ -1309,20 +1356,52 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       });
 
       const smoothFactor = 1 - Math.exp(-dt * 4.5);
+      const lightingSmooth = 1 - Math.exp(-dt * 5.0);
       const beamLeftMat = beamLeft.material as THREE.MeshBasicMaterial;
       const beamRightMat = beamRight.material as THREE.MeshBasicMaterial;
 
-      stageRing.scale.setScalar(1 + pulse * 0.07 * stageEnergy);
-      stageRingMat.opacity = Math.min(0.95, 0.45 + pulse * 0.38 * stageEnergy);
-      outerRing.scale.setScalar(1 + (1 - pulse) * 0.04 * stageEnergy);
+      const lighting = computeStageLightingProfile({
+        beatPulse: pulse,
+        stageEnergy,
+        isFever: snap.isFever,
+        isPlayingHud: snap.isPlayingHud,
+        inputFocusState: snap.inputFocusState,
+        lastGrade: snap.lastGrade,
+        hitBurst: burstRef.current,
+      });
+      eqScaleSmooth = THREE.MathUtils.lerp(eqScaleSmooth, lighting.eqScaleFactor, lightingSmooth);
+      beamScaleSmooth = THREE.MathUtils.lerp(beamScaleSmooth, lighting.beamOpacityScale, lightingSmooth);
+      rimScaleSmooth = THREE.MathUtils.lerp(rimScaleSmooth, lighting.rimIntensityScale, lightingSmooth);
+      ringOpacityBaseSmooth = THREE.MathUtils.lerp(
+        ringOpacityBaseSmooth,
+        lighting.ringOpacityBase,
+        lightingSmooth
+      );
+      const effPulse = lighting.effectivePulse;
+
+      if (hasLiveRival) {
+        rimLeftTargetColor.set(AUDITION_DANCER_IDENTITY.player.hex);
+        rimRightTargetColor.set(AUDITION_DANCER_IDENTITY.rival.hex);
+      } else {
+        rimLeftTargetColor.set(AUDITION_THEME.primary);
+        rimRightTargetColor.set(themeAccent || AUDITION_THEME.targetKey);
+      }
+      rimLeft.color.lerp(rimLeftTargetColor, lightingSmooth);
+      rimRight.color.lerp(rimRightTargetColor, lightingSmooth);
+
+      stageRing.scale.setScalar(1 + effPulse * 0.065 * stageEnergy);
+      stageRingMat.opacity = Math.min(0.9, ringOpacityBaseSmooth + effPulse * 0.34 * stageEnergy);
+      outerRing.scale.setScalar(1 + (1 - effPulse) * 0.032 * stageEnergy);
       rimLeft.intensity =
-        1.2 +
-        pulse * (snap.isFever ? 1.8 : 1.0) * stageEnergy +
-        (formation.spotlightOwner === 'player' ? 0.45 : 0);
+        (1.1 +
+          effPulse * (snap.isFever ? 1.5 : 0.9) * stageEnergy +
+          (formation.spotlightOwner === 'player' ? 0.42 : 0)) *
+        rimScaleSmooth;
       rimRight.intensity =
-        1.2 +
-        (1 - pulse) * 1.0 * stageEnergy +
-        (formation.spotlightOwner === 'rival' ? 0.45 : 0);
+        (1.1 +
+          (1 - effPulse) * 0.85 * stageEnergy +
+          (formation.spotlightOwner === 'rival' ? 0.42 : 0)) *
+        rimScaleSmooth;
 
       // Gentle face-light tracking toward the active spotlight center
       const spotlightCenterX =
@@ -1338,17 +1417,16 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       );
 
       if (bloomPass) {
-        const targetStrength = snap.isFever
-          ? 0.28
-          : snap.playerDanceState === 'perfect'
-            ? 0.22
-            : 0.14 + Math.min(0.1, (stageEnergy - 1) * 0.08);
-        bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, targetStrength, 0.08);
+        bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, lighting.bloomStrength, 0.08);
       }
 
       for (let i = 0; i < eqBars.length; i++) {
         const wave = Math.abs(Math.sin(beat * 1.4 + i * 0.55));
-        const scaleY = 0.32 + wave * (snap.isFever ? 1.55 : 1.1) * Math.min(1.35, stageEnergy * 0.88) + pulse * 0.36;
+        const scaleY =
+          (0.28 +
+            wave * (snap.isFever ? 1.45 : 1.05) * Math.min(1.3, stageEnergy * 0.85) +
+            effPulse * 0.34) *
+          eqScaleSmooth;
         eqBars[i].scale.y = scaleY;
         eqBars[i].position.y = scaleY / 2;
       }
@@ -1370,15 +1448,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       beamRight.rotation.z = THREE.MathUtils.lerp(beamRight.rotation.z, beamRightAngle, smoothFactor);
       beamLeftMat.opacity = THREE.MathUtils.lerp(
         beamLeftMat.opacity,
-        formation.leftBeamOpacity * (quality === 'high' ? 1 : 0.72),
+        formation.leftBeamOpacity * (quality === 'high' ? 1 : 0.72) * beamScaleSmooth,
         smoothFactor
       );
       beamRightMat.opacity = THREE.MathUtils.lerp(
         beamRightMat.opacity,
-        formation.rightBeamOpacity * (quality === 'high' ? 1 : 0.72),
+        formation.rightBeamOpacity * (quality === 'high' ? 1 : 0.72) * beamScaleSmooth,
         smoothFactor
       );
-      particles.rotation.y += dt * (snap.isFever ? 0.36 : 0.14) * stageEnergy;
+      particles.rotation.y += dt * (snap.isFever ? 0.32 : 0.12) * stageEnergy * eqScaleSmooth;
 
       if (burstRef.current > 0.01) {
         burstRef.current *= 0.88;
@@ -1386,7 +1464,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         burstRing.scale.setScalar(spread);
         burstRing.position.x = playerActor ? playerActor.root.position.x : 0;
         burstRing.position.z = playerActor ? playerActor.root.position.z : 0;
-        burstMat.opacity = burstRef.current * 0.88;
+        burstMat.color.set(lighting.burstColorHex);
+        burstMat.opacity = burstRef.current * 0.85;
       } else {
         burstMat.opacity = 0;
       }
@@ -1780,7 +1859,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         actorKey: key,
         xPos: spot.x,
         zPos: spot.z,
-        trimColor: '#fde047',
+        trimColor: AUDITION_DANCER_IDENTITY.player.haloHex,
         castShadow: quality === 'high',
         shadowTexture: stageRef.current.shadowTexture,
         clipUrls: mergedClips,
@@ -1860,7 +1939,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         actorKey: key,
         xPos: RIVAL_SPOT.x,
         zPos: RIVAL_SPOT.z,
-        trimColor: '#38bdf8',
+        trimColor: AUDITION_DANCER_IDENTITY.rival.haloHex,
         castShadow: quality === 'high',
         shadowTexture: stageRef.current.shadowTexture,
         clipUrls: mergedClips,
@@ -2063,8 +2142,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-[#090d24] ${
-        isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/15'
+      className={`relative w-full h-full overflow-hidden bg-[#080B18] ${
+        isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/[0.08]'
       } ${shopShowcaseMode ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
     >
       <div
@@ -2072,26 +2151,44 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         className="w-full h-full"
         aria-label="Sân khấu Audition 3D"
       />
+      {rivalName && !shopShowcaseMode ? (
+        <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 z-10 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#080B18]/75 backdrop-blur-sm border border-white/[0.08] px-2.5 py-1 text-[10.5px] font-bold text-white/95 max-w-[44%] truncate">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: AUDITION_DANCER_IDENTITY.player.hex }}
+            />
+            <span className="truncate">{props.playerName}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#080B18]/75 backdrop-blur-sm border border-white/[0.08] px-2.5 py-1 text-[10.5px] font-bold text-white/95 max-w-[44%] truncate">
+            <span className="truncate">{rivalName}</span>
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: AUDITION_DANCER_IDENTITY.rival.hex }}
+            />
+          </span>
+        </div>
+      ) : null}
       {loadingOverlayVisible && isLoadingModels ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#090d24]/55 backdrop-blur-xs">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#080B18]/65 backdrop-blur-xs">
           <div
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={overallPercent}
             aria-label="Tiến độ tải nhân vật 3D"
-            className="w-[min(86%,300px)] rounded-2xl bg-slate-950/90 border border-cyan-400/40 px-4 py-3 shadow-lg space-y-2"
+            className="w-[min(86%,300px)] rounded-2xl bg-[#0F1429]/95 border border-white/[0.12] px-4 py-3 shadow-lg space-y-2"
           >
-            <div className="flex items-center justify-between gap-3 text-xs font-bold text-cyan-200">
+            <div className="flex items-center justify-between gap-3 text-xs font-bold text-slate-100">
               <span className="inline-flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-full border-2 border-cyan-300 border-t-transparent animate-spin" />
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-[#30E6FF] border-t-transparent animate-spin" />
                 Đang gọi vũ công 3D lên sân khấu...
               </span>
-              <span className="tabular-nums text-cyan-100">{overallPercent}%</span>
+              <span className="audition-num text-[#30E6FF]">{overallPercent}%</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-300 via-sky-400 to-fuchsia-400 transition-[width] duration-200"
+                className="h-full rounded-full bg-gradient-to-r from-[#7357FF] to-[#30E6FF] transition-[width] duration-200"
                 style={{ width: `${overallPercent}%` }}
               />
             </div>

@@ -125,6 +125,10 @@ import {
   type AuditionAvatarOutfitTint,
   type AuditionPresetTier,
 } from '../../../utils/vrmDanceChoreography';
+import {
+  AUDITION_DANCER_IDENTITY,
+  AUDITION_THEME,
+} from '../../../utils/auditionThemeTokens';
 import { Audition3DStage } from './Audition3DStage';
 import { AuditionPostDanceReport } from './AuditionPostDanceReport';
 
@@ -161,19 +165,19 @@ const QUALITY_OPTIONS: ReadonlyArray<{
 ];
 
 const GRADE_STYLE: Record<AuditionGrade, string> = {
-  PERFECT: 'from-amber-300 via-yellow-200 to-amber-400 text-amber-950 shadow-[0_0_32px_rgba(251,191,36,0.9)]',
-  GREAT: 'from-cyan-300 to-sky-400 text-slate-950 shadow-[0_0_24px_rgba(34,211,238,0.8)]',
-  COOL: 'from-emerald-300 to-teal-400 text-slate-950 shadow-[0_0_20px_rgba(52,211,153,0.7)]',
-  BAD: 'from-slate-300 to-slate-400 text-slate-900',
-  MISS: 'from-rose-500 to-red-600 text-white shadow-[0_0_24px_rgba(244,63,94,0.7)]',
+  PERFECT: 'bg-[#FFD166] text-[#080B18]',
+  GREAT: 'bg-[#30E6FF] text-[#080B18]',
+  COOL: 'bg-[#7357FF] text-white',
+  BAD: 'bg-slate-600/85 text-slate-100',
+  MISS: 'bg-[#FF5277] text-white',
 };
 
 const CHUNK_STYLE: Record<AuditionChunkKind, { target: string; label: string }> = {
-  prefix: { target: 'border-violet-300/60 bg-violet-400/10', label: 'text-violet-300' },
-  root: { target: 'border-sky-300/60 bg-sky-400/10', label: 'text-sky-300' },
-  suffix: { target: 'border-fuchsia-300/60 bg-fuchsia-400/10', label: 'text-fuchsia-300' },
-  syllable: { target: 'border-teal-300/60 bg-teal-400/10', label: 'text-teal-300' },
-  word: { target: 'border-cyan-300/40 bg-cyan-400/5', label: 'text-cyan-300' },
+  prefix: { target: 'border-transparent bg-transparent', label: 'text-slate-300/85' },
+  root: { target: 'border-transparent bg-transparent', label: 'text-slate-300/85' },
+  suffix: { target: 'border-transparent bg-transparent', label: 'text-slate-300/85' },
+  syllable: { target: 'border-transparent bg-transparent', label: 'text-slate-300/85' },
+  word: { target: 'border-transparent bg-transparent', label: 'text-slate-300/85' },
 };
 
 export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
@@ -2105,10 +2109,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
   const rootContainerClass =
     phase === 'playing'
-      ? 'fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#050816] text-white flex flex-col overflow-hidden'
+      ? 'audition-theme fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#080B18] text-white flex flex-col overflow-hidden'
       : isFullscreen
-        ? 'fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#050816] text-white overflow-y-auto p-3 sm:p-5'
-        : 'space-y-4';
+        ? 'audition-theme fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#080B18] text-white overflow-y-auto p-3 sm:p-5'
+        : 'audition-theme space-y-4';
 
   const handleBuyShopItem = useCallback(
     async (item: AuditionShopItem) => {
@@ -2270,6 +2274,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     return Math.max(0, 1 - (b - Math.floor(b)) * 2.2);
   };
 
+  const activeTurnPromptState = computeAuditionTurnPromptState({
+    isTypedComplete: isTypedExactMatch,
+    beatProgress: orbInHitZone ? AUDITION_SWEET_SPOT : 0,
+    paceMode,
+  });
+
   const stageElement = (
     <Audition3DStage
       quality={graphicsQuality}
@@ -2311,6 +2321,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       playerScore={isLobbyStage ? 0 : score}
       rivalScore={isLobbyStage ? 0 : rivalScore}
       isPlayingHud={!isLobbyStage}
+      inputFocusState={
+        phase === 'playing' && !introState.isIntro && !isOutro
+          ? activeTurnPromptState.phase
+          : 'idle'
+      }
       getBeatFloat={isLobbyStage ? lobbyBeatFloat : getBeatFloat}
       getBeatPulse={isLobbyStage ? lobbyBeatPulse : getBeatPulse}
       hitBurstNonce={isLobbyStage ? 0 : hitBurstNonce}
@@ -2330,6 +2345,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     <div
       ref={gameContainerRef}
       data-audition-fullscreen={isFullscreen ? 'true' : 'false'}
+      data-audition-theme="midnight-stage"
       className={rootContainerClass}
     >
       {phase === 'summary' ? summaryStatsCard : null}
@@ -2358,40 +2374,34 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       : '•';
 
               let keycapClass =
-                'bg-white/[0.04] border-white/10 text-slate-400/80 shadow-inner';
+                'bg-[#0F1429]/85 border-white/[0.07] text-slate-400/75';
               if (slot.status === 'correct') {
                 keycapClass =
-                  'bg-gradient-to-b from-emerald-300 via-green-500 to-emerald-700 border-emerald-200 text-white shadow-[0_0_16px_rgba(16,185,129,0.75)] scale-105';
+                  'bg-emerald-400/14 border-emerald-400/40 text-emerald-200';
               } else if (slot.status === 'wrong') {
                 keycapClass =
-                  'bg-gradient-to-b from-rose-400 via-red-600 to-rose-800 border-rose-200 text-white shadow-[0_0_18px_rgba(244,63,94,0.88)] scale-110 -translate-y-0.5';
+                  'bg-[#FF5277] border-[#FFB3C4] text-white scale-[1.06] -translate-y-0.5 shadow-[0_4px_14px_rgba(255,82,119,0.35)]';
               } else if (slot.isTargetKey) {
-                if (currentTurnPlan.isFinishMove) {
-                  keycapClass = slot.isNextCursor
-                    ? 'bg-gradient-to-b from-amber-300 via-orange-500 to-rose-600 border-amber-100 text-slate-950 ring-2 ring-amber-300/80 shadow-[0_0_20px_rgba(245,158,11,0.8)] scale-110 -translate-y-0.5'
-                    : 'bg-gradient-to-b from-amber-300/95 via-orange-500/95 to-rose-600/95 border-amber-200/80 text-slate-950 shadow-[0_3px_12px_rgba(244,63,94,0.45)] -translate-y-0.5';
-                } else {
-                  keycapClass = slot.isNextCursor
-                    ? 'bg-gradient-to-b from-sky-300 via-blue-500 to-blue-700 border-white text-white ring-2 ring-cyan-300/90 shadow-[0_0_18px_rgba(56,189,248,0.8)] scale-110 -translate-y-0.5'
-                    : 'bg-gradient-to-b from-sky-400 via-blue-500 to-blue-700 border-sky-200/80 text-white shadow-[0_3px_12px_rgba(37,99,235,0.55)] -translate-y-0.5';
-                }
+                keycapClass = slot.isNextCursor
+                  ? 'bg-[#30E6FF] border-[#B8F6FF] text-[#080B18] ring-2 ring-[#30E6FF]/40 scale-[1.06] -translate-y-0.5'
+                  : 'bg-[#30E6FF]/16 border-[#30E6FF]/65 text-[#D8FBFF] -translate-y-0.5';
               }
 
               return (
                 <span
                   key={idx}
                   data-keycap-status={slot.isTargetKey ? slot.status : 'context'}
-                  className={`relative w-8 h-9 sm:w-9 sm:h-10 rounded-xl border flex items-center justify-center font-mono text-sm sm:text-base font-black transition-all select-none ${keycapClass}`}
+                  className={`relative w-8 h-9 sm:w-9 sm:h-10 rounded-xl border flex items-center justify-center audition-num text-sm sm:text-base font-bold transition-all select-none ${keycapClass}`}
                 >
-                  {slot.isTargetKey ? (
+                  {slot.isTargetKey && currentTurnPlan.isFinishMove ? (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-1 top-0.5 h-1.5 rounded-full bg-white/35"
+                      className="pointer-events-none absolute inset-x-2 top-1 h-0.5 rounded-full bg-[#FFD166]"
                     />
                   ) : null}
                   <span>{letter}</span>
                 </span>
-              )
+              );
           };
 
 
@@ -2400,11 +2410,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             !isOutro &&
             songClock.remainingActiveSec <=
               Math.max(12, songClock.activeDurationSec * AUDITION_FINISH_MOVE_RATIO);
-          const turnPromptState = computeAuditionTurnPromptState({
-            isTypedComplete: isTypedExactMatch,
-            beatProgress: orbInHitZone ? AUDITION_SWEET_SPOT : 0,
-            paceMode,
-          });
+          const turnPromptState = activeTurnPromptState;
           const goldenZoneStartPct =
             Math.max(0.45, AUDITION_SWEET_SPOT - speedProfile.perfectWindow) * 100;
           const goldenZoneWidthPct = speedProfile.perfectWindow * 2 * 100;
@@ -2412,9 +2418,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           return (
             <div
               data-audition-playing-shell="full-viewport"
-              className={`relative grid grid-rows-[minmax(0,62fr)_minmax(0,38fr)] flex-1 min-h-0 h-full w-full bg-[#070b1d] text-white overflow-hidden ${
-                isFever ? 'ring-2 ring-inset ring-amber-400/50' : ''
-              }`}
+              className="relative grid grid-rows-[minmax(0,62fr)_minmax(0,38fr)] flex-1 min-h-0 h-full w-full bg-[#080B18] text-white overflow-hidden"
             >
               {/* ROW 1 (62%): EDGE-TO-EDGE UNOBSTRUCTED 3D STAGE */}
               <div className="relative min-h-0 w-full h-full overflow-hidden">
@@ -2432,46 +2436,63 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               {/* TOP BAR: ONE Unified VS Tug-of-War Score Card + 4 Sleek Controls */}
               <div className="absolute top-2.5 left-3 right-3 sm:top-3 sm:left-4 sm:right-4 z-20 flex items-start justify-between gap-2 pointer-events-none">
                 {/* Top-Left Unified Score / VS Tug-of-War Card */}
-                <div className="pointer-events-auto rounded-2xl bg-slate-950/65 backdrop-blur-md border border-white/15 px-3 py-1.5 sm:py-2 w-[min(300px,calc(100vw-164px))] sm:w-[330px] shadow-lg overflow-hidden">
+                <div className="pointer-events-auto rounded-2xl bg-[#080B18]/80 backdrop-blur-md border border-white/[0.09] px-3 py-1.5 sm:py-2 w-[min(300px,calc(100vw-164px))] sm:w-[330px] shadow-lg overflow-hidden">
                   {rivalProfile && duelGauge ? (
                     <>
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 truncate max-w-[92px] sm:max-w-[110px]">
-                            {studentName}
+                          <div
+                            className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider truncate max-w-[92px] sm:max-w-[110px]"
+                            style={{ color: AUDITION_DANCER_IDENTITY.player.hex }}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: AUDITION_DANCER_IDENTITY.player.hex }}
+                            />
+                            <span className="truncate">{studentName}</span>
                           </div>
-                          <div className="text-base sm:text-lg font-black text-white tabular-nums leading-tight">
+                          <div className="audition-num text-base sm:text-lg font-bold text-white leading-tight">
                             {score.toLocaleString('vi-VN')}
                           </div>
                         </div>
 
                         <div className="flex flex-col items-center shrink-0">
                           {isFever ? (
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/80 text-[9.5px] font-black uppercase text-amber-200">
-                              <Flame className="w-3 h-3 text-amber-300" />
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FFD166]/18 border border-[#FFD166]/55 text-[9.5px] font-black uppercase text-[#FFD166] audition-num">
+                              <Flame className="w-3 h-3 text-[#FFD166]" />
                               {combo}x · FEVER
                             </span>
                           ) : combo > 0 ? (
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-300/40 text-[9.5px] font-black uppercase text-indigo-100">
-                              <Flame className="w-3 h-3 text-amber-300" />
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#7357FF]/22 border border-[#7357FF]/45 text-[9.5px] font-black uppercase text-[#DDD6FE] audition-num">
+                              <Flame className="w-3 h-3 text-[#FFD166]" />
                               {combo}x
                             </span>
                           ) : isFinalWindow ? (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/60 text-[9.5px] font-black uppercase text-amber-200 animate-pulse">
+                            <span className="px-2 py-0.5 rounded-full bg-[#FFD166]/18 border border-[#FFD166]/55 text-[9.5px] font-black uppercase text-[#FFD166]">
                               ⚡ FINISH
                             </span>
                           ) : (
-                            <span className="text-[10px] font-black uppercase tracking-widest text-white/45">
+                            <span className="text-[10px] font-black uppercase tracking-widest text-white/40">
                               VS
                             </span>
                           )}
                         </div>
 
                         <div className="min-w-0 text-right">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-pink-300 truncate max-w-[92px] sm:max-w-[110px]">
-                            {rivalProfile.name}
+                          <div
+                            className="flex items-center justify-end gap-1 text-[10px] font-bold uppercase tracking-wider truncate max-w-[92px] sm:max-w-[110px]"
+                            style={{ color: AUDITION_DANCER_IDENTITY.rival.hex }}
+                          >
+                            <span className="truncate">{rivalProfile.name}</span>
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: AUDITION_DANCER_IDENTITY.rival.hex }}
+                            />
                           </div>
-                          <div className="text-base sm:text-lg font-black text-pink-200 tabular-nums leading-tight">
+                          <div
+                            className="audition-num text-base sm:text-lg font-bold leading-tight"
+                            style={{ color: '#FFC2D6' }}
+                          >
                             {rivalScore.toLocaleString('vi-VN')}
                           </div>
                         </div>
@@ -2480,28 +2501,34 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       {/* Sleek 6px VS Tug-of-War Gauge */}
                       <div className="mt-1.5 relative h-1.5 w-full rounded-full bg-white/10 overflow-hidden flex">
                         <div
-                          className="h-full bg-gradient-to-r from-cyan-400 to-sky-300 transition-all duration-300"
-                          style={{ width: `${duelGauge.playerPct}%` }}
+                          className="h-full transition-all duration-300"
+                          style={{
+                            width: `${duelGauge.playerPct}%`,
+                            backgroundColor: AUDITION_DANCER_IDENTITY.player.hex,
+                          }}
                         />
                         <div
-                          className="h-full bg-gradient-to-r from-fuchsia-400 to-pink-400 transition-all duration-300"
-                          style={{ width: `${duelGauge.rivalPct}%` }}
+                          className="h-full transition-all duration-300"
+                          style={{
+                            width: `${duelGauge.rivalPct}%`,
+                            backgroundColor: AUDITION_DANCER_IDENTITY.rival.hex,
+                          }}
                         />
                         <div
                           aria-hidden="true"
-                          className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_#fff] transition-all duration-300"
+                          className="absolute top-0 bottom-0 w-0.5 bg-white transition-all duration-300"
                           style={{ left: `${duelGauge.playerPct}%`, transform: 'translateX(-50%)' }}
                         />
                       </div>
 
-                      <div className="mt-1 flex items-center justify-between text-[10px] font-bold text-white/70 tabular-nums">
+                      <div className="mt-1 flex items-center justify-between text-[10px] font-bold text-slate-300 audition-num">
                         <span>
                           Lượt {turnNumber}
                           {isFinalWindow ? (
-                            <span className="ml-1.5 text-amber-300">⚡ Finish</span>
+                            <span className="ml-1.5 text-[#FFD166]">⚡ Finish</span>
                           ) : null}
                         </span>
-                        <span className="text-amber-200">
+                        <span className="text-slate-200">
                           {formatAuditionDurationClock(songClock.elapsedSec)} /{' '}
                           {formatAuditionDurationClock(songClock.activeDurationSec)}
                         </span>
@@ -2511,30 +2538,37 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     <>
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 truncate">
-                            {studentName} · Lượt {turnNumber}
+                          <div
+                            className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider truncate"
+                            style={{ color: AUDITION_DANCER_IDENTITY.player.hex }}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: AUDITION_DANCER_IDENTITY.player.hex }}
+                            />
+                            <span className="truncate">{studentName} · Lượt {turnNumber}</span>
                           </div>
-                          <div className="text-lg font-black text-white tabular-nums leading-tight">
+                          <div className="audition-num text-lg font-bold text-white leading-tight">
                             {score.toLocaleString('vi-VN')}
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-0.5 shrink-0">
                           {isFever ? (
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/80 text-[9.5px] font-black uppercase text-amber-200">
-                              <Flame className="w-3 h-3 text-amber-300" />
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FFD166]/18 border border-[#FFD166]/55 text-[9.5px] font-black uppercase text-[#FFD166] audition-num">
+                              <Flame className="w-3 h-3 text-[#FFD166]" />
                               {combo}x · FEVER
                             </span>
                           ) : combo > 0 ? (
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-300/40 text-[9.5px] font-black uppercase text-indigo-100">
-                              <Flame className="w-3 h-3 text-amber-300" />
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#7357FF]/22 border border-[#7357FF]/45 text-[9.5px] font-black uppercase text-[#DDD6FE] audition-num">
+                              <Flame className="w-3 h-3 text-[#FFD166]" />
                               {combo}x
                             </span>
                           ) : isFinalWindow ? (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/60 text-[9.5px] font-black uppercase text-amber-200 animate-pulse">
+                            <span className="px-2 py-0.5 rounded-full bg-[#FFD166]/18 border border-[#FFD166]/55 text-[9.5px] font-black uppercase text-[#FFD166]">
                               ⚡ FINISH
                             </span>
                           ) : null}
-                          <span className="text-[10px] font-bold text-amber-200 tabular-nums">
+                          <span className="text-[10px] font-bold text-slate-300 audition-num">
                             {formatAuditionDurationClock(songClock.elapsedSec)} /{' '}
                             {formatAuditionDurationClock(songClock.activeDurationSec)}
                           </span>
@@ -2546,7 +2580,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   {/* Hairline 2px song progress bar along bottom edge of score card */}
                   <div className="mt-1.5 -mx-3 -mb-2 h-0.5 w-[calc(100%+1.5rem)] bg-white/10 overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-cyan-400 via-pink-400 to-amber-300 transition-all duration-300"
+                      className="h-full bg-gradient-to-r from-[#7357FF] to-[#30E6FF] transition-all duration-300"
                       style={{ width: `${Math.round(songClock.progress * 100)}%` }}
                     />
                   </div>
@@ -2562,8 +2596,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       aria-expanded={settingsPopoverOpen}
                       className={`p-2 rounded-xl backdrop-blur-md border transition-colors ${
                         settingsPopoverOpen
-                          ? 'bg-cyan-500/35 border-cyan-300/70 text-white'
-                          : 'bg-slate-950/65 border-white/15 text-white/85 hover:text-white'
+                          ? 'bg-[#7357FF]/25 border-[#7357FF]/60 text-white'
+                          : 'bg-[#080B18]/75 border-white/[0.10] text-slate-200 hover:bg-[#151C38] hover:text-white'
                       }`}
                     >
                       <Settings className="w-4 h-4" />
@@ -2572,13 +2606,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     {settingsPopoverOpen ? (
                       <div
                         data-audition-settings-popover="true"
-                        className="absolute right-0 mt-2 w-64 rounded-2xl bg-slate-950/92 backdrop-blur-xl border border-white/20 p-3 shadow-2xl space-y-3 z-40"
+                        className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#0F1429]/95 backdrop-blur-xl border border-white/[0.10] p-3 shadow-2xl space-y-3 z-40"
                       >
                         <div className="space-y-1.5">
                           <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">
                             Đồ họa sân khấu
                           </div>
-                          <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/5 border border-white/10 p-0.5 text-[11px] font-bold">
+                          <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#080B18]/70 border border-white/[0.08] p-0.5 text-[11px] font-bold">
                             {QUALITY_OPTIONS.map((q) => (
                               <button
                                 key={q.id}
@@ -2586,8 +2620,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                                 onClick={() => setGraphicsQuality(q.id)}
                                 className={`px-2 py-1 rounded-lg transition-colors ${
                                   graphicsQuality === q.id
-                                    ? 'bg-white text-slate-950'
-                                    : 'text-white/75 hover:text-white'
+                                    ? 'bg-[#7357FF] text-white'
+                                    : 'text-slate-300 hover:text-white'
                                 }`}
                               >
                                 {q.label}
@@ -2596,23 +2630,23 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           </div>
                         </div>
 
-                        <div className="space-y-2 border-t border-white/10 pt-2.5 text-[11px] font-bold text-slate-200">
+                        <div className="space-y-2 border-t border-white/[0.08] pt-2.5 text-[11px] font-bold text-slate-200">
                           <div className="flex items-center justify-between">
                             <span>Âm thanh</span>
                             <button
                               type="button"
                               onClick={() => setMusicMuted((m) => !m)}
                               aria-label={musicMuted ? 'Bật nhạc nền' : 'Tắt nhạc nền'}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 text-[10.5px] font-bold"
                             >
                               {musicMuted ? (
                                 <>
-                                  <VolumeX className="w-3.5 h-3.5 text-rose-300" />
+                                  <VolumeX className="w-3.5 h-3.5 text-[#FF5277]" />
                                   <span>Đã tắt</span>
                                 </>
                               ) : (
                                 <>
-                                  <Volume2 className="w-3.5 h-3.5 text-cyan-300" />
+                                  <Volume2 className="w-3.5 h-3.5 text-[#30E6FF]" />
                                   <span>Đang bật</span>
                                 </>
                               )}
@@ -2622,7 +2656,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           <label className="block space-y-1">
                             <div className="flex justify-between text-[10.5px] text-slate-300">
                               <span>Nhạc nền</span>
-                              <span className="tabular-nums">{Math.round(musicVolume * 100)}%</span>
+                              <span className="audition-num">{Math.round(musicVolume * 100)}%</span>
                             </div>
                             <input
                               type="range"
@@ -2632,14 +2666,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               value={Math.round(musicVolume * 100)}
                               onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
                               aria-label="Âm lượng nhạc nền"
-                              className="w-full accent-pink-400"
+                              className="w-full accent-[#7357FF]"
                             />
                           </label>
 
                           <label className="block space-y-1">
                             <div className="flex justify-between text-[10.5px] text-slate-300">
                               <span>Hiệu ứng (SFX)</span>
-                              <span className="tabular-nums">{Math.round(sfxVolume * 100)}%</span>
+                              <span className="audition-num">{Math.round(sfxVolume * 100)}%</span>
                             </div>
                             <input
                               type="range"
@@ -2649,14 +2683,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               value={Math.round(sfxVolume * 100)}
                               onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
                               aria-label="Âm lượng hiệu ứng"
-                              className="w-full accent-amber-400"
+                              className="w-full accent-[#7357FF]"
                             />
                           </label>
 
                           <label className="block space-y-1">
                             <div className="flex justify-between text-[10.5px] text-slate-300">
                               <span>Đọc từ vựng</span>
-                              <span className="tabular-nums">{Math.round(ttsVolume * 100)}%</span>
+                              <span className="audition-num">{Math.round(ttsVolume * 100)}%</span>
                             </div>
                             <input
                               type="range"
@@ -2666,7 +2700,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               value={Math.round(ttsVolume * 100)}
                               onChange={(e) => setTtsVolume(Number(e.target.value) / 100)}
                               aria-label="Âm lượng giọng đọc từ vựng"
-                              className="w-full accent-amber-300"
+                              className="w-full accent-[#7357FF]"
                             />
                           </label>
                         </div>
@@ -2679,7 +2713,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     disabled={isOutro}
                     onClick={handleTogglePause}
                     aria-label={paused ? 'Tiếp tục' : 'Tạm dừng'}
-                    className="p-2 rounded-xl bg-slate-950/65 backdrop-blur-md border border-white/15 text-white/85 hover:text-white disabled:opacity-45"
+                    className="p-2 rounded-xl bg-[#080B18]/75 backdrop-blur-md border border-white/[0.10] text-slate-200 hover:bg-[#151C38] hover:text-white disabled:opacity-45"
                   >
                     {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
                   </button>
@@ -2688,7 +2722,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     type="button"
                     onClick={toggleFullscreen}
                     aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-[#080B18]/75 hover:bg-[#151C38] backdrop-blur-md border border-white/[0.10] text-xs font-bold text-slate-200 hover:text-white transition-colors"
                   >
                     {isFullscreen ? (
                       <>
@@ -2708,7 +2742,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     disabled={isOutro}
                     onClick={handleRequestExitMidSong}
                     aria-label="Thoát giữa bài hát"
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors disabled:opacity-45"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-[#080B18]/75 hover:bg-[#FF5277]/20 backdrop-blur-md border border-white/[0.10] hover:border-[#FF5277]/50 text-xs font-bold text-slate-200 hover:text-[#FFB3C4] transition-colors disabled:opacity-45"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Thoát</span>
@@ -2725,7 +2759,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     inputRef.current?.focus({ preventScroll: true });
                   }
                 }}
-                className="min-h-0 h-full flex flex-col bg-[#080d22] border-t border-white/15 px-3 py-1.5 sm:px-5 sm:py-2.5 overflow-y-auto"
+                className="min-h-0 h-full flex flex-col bg-[#080B18] border-t border-white/[0.08] px-3 py-1.5 sm:px-5 sm:py-2.5 overflow-y-auto"
               >
                 <div className="w-full max-w-3xl mx-auto my-auto space-y-1.5 sm:space-y-2">
                 {/* Fixed-height status / callout strip (zero vertical layout shift) */}
@@ -2733,17 +2767,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 {introState.isIntro ? (
                   <div
                     data-audition-intro="active"
-                    className="flex items-center justify-center gap-3 rounded-xl bg-cyan-500/15 border border-cyan-300/35 px-3 py-1"
+                    className="flex items-center justify-center gap-3 rounded-xl bg-[#7357FF]/15 border border-[#7357FF]/35 px-3 py-1"
                   >
-                    <div className="inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-cyan-200">
+                    <div className="inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-[#DDD6FE]">
                       <Music2 className="w-3.5 h-3.5 animate-pulse" />
                       <span>NHẠC CHỜ · {Math.max(1, Math.ceil(introState.remainingBeats))} PHÁCH</span>
                     </div>
                     <div
                       key={introState.countdownLabel ?? 'cnt'}
-                      className={`text-lg font-black tracking-widest uppercase leading-none ${
+                      className={`audition-num text-lg font-bold tracking-widest uppercase leading-none ${
                         introState.countdownLabel === 'GO!'
-                          ? 'text-amber-300 animate-bounce'
+                          ? 'text-[#FFD166] animate-bounce'
                           : 'text-white'
                       }`}
                     >
@@ -2753,27 +2787,27 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       <button
                         type="button"
                         onClick={handleSkipIntro}
-                        className="px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-[10.5px] font-extrabold text-white transition-colors"
+                        className="px-2.5 py-0.5 rounded-full bg-white/12 hover:bg-white/20 border border-white/[0.12] text-[10.5px] font-extrabold text-white transition-colors"
                       >
                         Bỏ qua nhạc chờ →
                       </button>
                     ) : null}
                   </div>
                 ) : !introState.isIntro && introGoFlash ? (
-                  <span className="px-4 py-0.5 rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 text-slate-950 text-xs font-black tracking-widest uppercase animate-bounce">
+                  <span className="px-4 py-0.5 rounded-full bg-[#FFD166] text-[#080B18] text-xs font-black tracking-widest uppercase animate-bounce">
                     GO! LÊN NHẠC!
                   </span>
                 ) : isOutro ? (
                   <div
                     data-audition-outro="active"
-                    className="px-4 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-xs font-black text-amber-200 animate-pulse"
+                    className="px-4 py-0.5 rounded-full bg-[#FFD166]/18 border border-[#FFD166]/45 text-xs font-black text-[#FFD166]"
                   >
                     🎵 Đang kết bài... Đang tổng hợp thống kê...
                   </div>
                 ) : lastCallout ? (
                   <div key={lastCallout.id} className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                     <span
-                      className={`px-3 py-0.5 rounded-full bg-gradient-to-r text-xs sm:text-sm font-black tracking-wider uppercase shadow ${GRADE_STYLE[lastCallout.grade]}`}
+                      className={`audition-num px-3 py-0.5 rounded-full text-xs sm:text-sm font-bold tracking-wider uppercase ${GRADE_STYLE[lastCallout.grade]}`}
                     >
                       {lastCallout.grade}
                       {lastCallout.grade === 'PERFECT' && lastCallout.perfectChain > 1
@@ -2782,7 +2816,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       {lastCallout.points > 0 ? ` +${lastCallout.points}` : ''}
                     </span>
                     {lastCallout.timingHint ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-300/45 text-[10.5px] font-bold text-amber-200">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#FFD166]/15 border border-[#FFD166]/45 text-[10.5px] font-bold text-[#FFE5A3]">
                         {lastCallout.timingHint}
                       </span>
                     ) : null}
@@ -2792,8 +2826,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         data-audition-failure-code={lastCallout.failure.code}
                         className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold ${
                           lastCallout.failure.category === 'spelling'
-                            ? 'bg-rose-950/90 border-rose-400/60 text-rose-100'
-                            : 'bg-amber-950/90 border-amber-400/60 text-amber-100'
+                            ? 'bg-[#FF5277]/15 border-[#FF5277]/50 text-[#FFB3C4]'
+                            : 'bg-[#FFD166]/15 border-[#FFD166]/45 text-[#FFE5A3]'
                         }`}
                       >
                         {lastCallout.failure.categoryTag} · {lastCallout.failure.label}
@@ -2803,8 +2837,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       </span>
                     ) : null}
                     {lastCallout.revealedWord ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-900/95 border border-rose-300/45 text-[11px] font-bold text-rose-100">
-                        Đáp án: <span className="text-amber-300">{lastCallout.revealedWord}</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#0F1429] border border-white/[0.12] text-[11px] font-bold text-slate-200">
+                        Đáp án: <span className="text-[#FFD166] audition-num">{lastCallout.revealedWord}</span>
                       </span>
                     ) : null}
                   </div>
@@ -2814,24 +2848,24 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     className="flex flex-wrap items-center justify-center gap-2"
                   >
                     {turnPromptState.phase === 'hit_space' ? (
-                      <span className="inline-flex items-center gap-1 px-3.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-slate-950 text-xs font-black tracking-wide shadow-[0_0_16px_rgba(251,191,36,0.75)] animate-pulse">
+                      <span className="inline-flex items-center gap-1 px-3.5 py-0.5 rounded-full bg-[#FFD166] text-[#080B18] text-xs font-black tracking-wide animate-pulse">
                         <Zap className="w-3.5 h-3.5" />
                         <span>{turnPromptState.label}</span>
                       </span>
                     ) : turnPromptState.phase === 'wait_yellow' ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-300/50 text-[11px] font-extrabold text-emerald-200">
-                        <Check className="w-3 h-3 text-emerald-300" />
+                      <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#7357FF]/20 border border-[#7357FF]/45 text-[11px] font-extrabold text-[#DDD6FE]">
+                        <Check className="w-3 h-3 text-[#30E6FF]" />
                         <span>Đã gõ đủ · {turnPromptState.label}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-slate-100">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#0F1429] border border-white/[0.09] text-[11px] font-bold text-slate-200">
                         <span>{turnPromptState.label}</span>
                       </span>
                     )}
                     {wrongKeyFeedback && turnPromptState.phase === 'typing' ? (
                       <span
                         key={wrongKeyFeedback.nonce}
-                        className="px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/60 text-[11px] font-extrabold text-rose-200 animate-pulse"
+                        className="px-2.5 py-0.5 rounded-full bg-[#FF5277]/15 border border-[#FF5277]/50 text-[11px] font-extrabold text-[#FFB3C4]"
                       >
                         Sai phím &ldquo;{wrongKeyFeedback.keyChar}&rdquo;
                       </span>
@@ -2847,15 +2881,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     <div className="flex items-center justify-between gap-2 text-[10.5px]">
                       <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         {introState.isIntro ? (
-                          <span className="px-2 py-0.5 rounded-full bg-cyan-500/25 border border-cyan-300/45 font-black uppercase tracking-wide text-cyan-100">
+                          <span className="px-2 py-0.5 rounded-full bg-[#7357FF]/20 border border-[#7357FF]/40 font-black uppercase tracking-wide text-[#DDD6FE]">
                             Intro Khởi Động
                           </span>
                         ) : (
                           <span
                             className={`px-2 py-0.5 rounded-full font-black uppercase tracking-wide whitespace-nowrap ${
                               currentTurnPlan.isFinishMove
-                                ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950'
-                                : 'bg-sky-500/25 border border-sky-400/45 text-sky-200'
+                                ? 'bg-[#FFD166] text-[#080B18]'
+                                : 'bg-[#7357FF]/18 border border-[#7357FF]/35 text-[#D6CEFF]'
                             }`}
                           >
                             {currentTurnPlan.isFinishMove
@@ -2868,13 +2902,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           </span>
                         )}
                         {!introState.isIntro && currentCard.part_of_speech ? (
-                          <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/30 font-semibold text-indigo-200">
+                          <span className="px-1.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.09] font-semibold text-slate-300">
                             {currentCard.part_of_speech}
                           </span>
                         ) : null}
                       </div>
 
-                      <span className="shrink-0 font-bold text-cyan-200/90 tabular-nums whitespace-nowrap">
+                      <span className="shrink-0 font-bold text-slate-300 audition-num whitespace-nowrap">
                         {track.audioUrl ? `${track.bpm} BPM` : `${stageBpm} BPM`} ·{' '}
                         {introState.isIntro ? (
                           <span>Còn {Math.max(1, Math.ceil(introState.remainingBeats))} phách</span>
@@ -2887,7 +2921,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     </div>
 
                     {introState.isIntro ? (
-                      <div className="text-sm sm:text-base font-extrabold text-cyan-100 text-center leading-tight">
+                      <div className="text-sm sm:text-base font-extrabold text-slate-100 text-center leading-tight">
                         Cảm nhận nhịp trống — sẵn sàng gõ khi hiện GO!
                       </div>
                     ) : (
@@ -2896,11 +2930,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           {currentCard.toeic_meaning}
                         </div>
                         {wrongKeyFeedback ? (
-                          <div className="text-[11px] font-extrabold text-rose-300 text-center">
+                          <div className="text-[11px] font-extrabold text-[#FFB3C4] text-center">
                             Sai phím &ldquo;{wrongKeyFeedback.keyChar}&rdquo; — giữ nguyên các chữ đã đúng, thử lại ô đang sáng
                           </div>
                         ) : contextSentence ? (
-                          <p className="hidden [@media(min-height:680px)]:block text-[11px] text-slate-300/80 text-center truncate italic">
+                          <p className="hidden [@media(min-height:680px)]:block text-[11px] text-slate-400 text-center truncate italic">
                             {contextSentence}
                           </p>
                         ) : null}
@@ -2908,7 +2942,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     )}
                   </div>
 
-                  {/* ROW 2: Glossy 3D Character Keycaps */}
+                  {/* ROW 2: Crisp Character Keycaps */}
                   {introState.isIntro ? (
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       {(['READY', '3', '2', '1'] as const).map((stepLabel, idx) => {
@@ -2916,12 +2950,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         return (
                           <span
                             key={stepLabel}
-                            className={`w-9 h-9 rounded-xl border flex items-center justify-center font-mono text-xs font-black transition-all select-none ${
+                            className={`w-9 h-9 rounded-xl border flex items-center justify-center audition-num text-xs font-bold transition-all select-none ${
                               isActiveStep
-                                ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 border-white text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.85)] scale-110'
+                                ? 'bg-[#FFD166] border-white text-[#080B18] scale-110'
                                 : idx === 0
-                                  ? 'bg-cyan-500/20 border-cyan-300/40 text-cyan-200'
-                                  : 'bg-white/[0.06] border-white/15 text-slate-300'
+                                  ? 'bg-[#7357FF]/20 border-[#7357FF]/45 text-[#DDD6FE]'
+                                  : 'bg-[#0F1429] border-white/[0.10] text-slate-300'
                             }`}
                           >
                             {idx === 0 ? '♪' : stepLabel}
@@ -2958,11 +2992,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               data-chunk-kind={chunk.kind}
                               data-chunk-target={isTargetChunk ? 'true' : 'false'}
                               className={`flex flex-col items-center gap-0.5 rounded-2xl border px-1.5 pt-0.5 pb-1 ${
-                                isTargetChunk ? style.target : 'border-transparent opacity-75'
+                                isTargetChunk ? style.target : 'border-transparent opacity-70'
                               }`}
                             >
                               <span
-                                className={`text-[8.5px] font-extrabold uppercase tracking-wider ${
+                                className={`text-[8.5px] font-bold uppercase tracking-wider ${
                                   chunk.kind === 'word' ? 'invisible' : style.label
                                 }`}
                               >
@@ -2981,7 +3015,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   {/* ROW 3: Single Beat Bar + inline SPACE button + Smart Invisible Desktop Input */}
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <div className="relative flex-1 min-w-0 h-8 sm:h-9 rounded-full bg-slate-900/90 border border-white/15 overflow-visible flex items-center px-1">
+                      <div className="relative flex-1 min-w-0 h-8 sm:h-9 rounded-full bg-[#0F1429] border border-white/[0.08] overflow-visible flex items-center px-1">
                         {/* Beat division ticks along single sweep */}
                         {Array.from({ length: Math.min(12, currentBudget.measures) }).map((_, idx) => {
                           const count = Math.min(12, currentBudget.measures);
@@ -2997,14 +3031,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         })}
                         {/* Outer GOOD zone (48% .. 98%) */}
                         <div
-                          className="absolute top-1 bottom-1 rounded-full bg-cyan-400/20 border border-cyan-300/30"
+                          className="absolute top-1 bottom-1 rounded-full bg-[#7357FF]/14 border border-[#7357FF]/25"
                           style={{ left: '48%', width: '50%' }}
                         />
                         {/* Golden PERFECT target zone sized to active speed profile */}
                         <div
-                          className={`absolute top-0.5 bottom-0.5 rounded-full bg-gradient-to-r from-amber-300/55 via-yellow-200/80 to-amber-300/55 border border-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.75)] transition-all ${
+                          className={`absolute top-0.5 bottom-0.5 rounded-full bg-[#FFD166]/28 border border-[#FFD166]/80 transition-all ${
                             turnPromptState.phase === 'hit_space'
-                              ? 'brightness-125 ring-1 ring-amber-100/90'
+                              ? 'brightness-115'
                               : ''
                           }`}
                           style={{
@@ -3015,16 +3049,16 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         {/* Clean vertical target hairline (no confusing percentage text) */}
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 w-0.5 bg-amber-100 shadow-[0_0_8px_#fef08a]"
+                          className="pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 w-0.5 bg-[#FFD166]"
                           style={{ left: `${AUDITION_SWEET_SPOT * 100}%` }}
                         />
                         {/* Beat progress trail */}
                         <div
                           ref={orbFillRef}
-                          className="absolute left-0 top-2 bottom-2 rounded-full opacity-55"
+                          className="absolute left-0 top-2 bottom-2 rounded-full opacity-60"
                           style={{
                             width: '0%',
-                            background: `linear-gradient(90deg, ${track.secondaryHex}, ${track.accentHex})`,
+                            background: 'linear-gradient(90deg, rgba(115, 87, 255, 0.35), #7357FF)',
                           }}
                         />
                         {/* Gliding Audition Beat Orb */}
@@ -3032,10 +3066,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           ref={orbRef}
                           className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full border-2 border-white transition-all ${
                             turnPromptState.phase === 'hit_space'
-                              ? 'bg-amber-300 shadow-[0_0_24px_#fde047] scale-110'
+                              ? 'bg-[#FFD166] scale-110'
                               : turnPromptState.phase === 'wait_yellow'
-                                ? 'bg-emerald-300 shadow-[0_0_18px_#6ee7b7]'
-                                : 'bg-cyan-300 shadow-[0_0_16px_#22d3ee]'
+                                ? 'bg-emerald-300'
+                                : 'bg-[#30E6FF]'
                           }`}
                           style={{ left: '0%' }}
                         />
@@ -3047,10 +3081,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         onClick={() => resolveTurn('space')}
                         className={`min-h-[34px] sm:min-h-[38px] px-3.5 sm:px-4 rounded-xl font-black text-xs uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition-all shrink-0 disabled:opacity-50 ${
                           turnPromptState.phase === 'hit_space'
-                            ? 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.85)] scale-[1.04] animate-pulse'
+                            ? 'bg-[#FFD166] text-[#080B18] scale-[1.03] animate-pulse'
                             : turnPromptState.phase === 'wait_yellow'
-                              ? 'bg-emerald-500/20 border border-emerald-300/55 text-emerald-100'
-                              : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                              ? 'bg-[#7357FF]/20 border border-[#7357FF]/45 text-[#DDD6FE]'
+                              : 'bg-[#151C38] hover:bg-[#1E274D] text-slate-200 border border-white/[0.10]'
                         }`}
                       >
                         <Zap className="w-3.5 h-3.5" />
@@ -3129,12 +3163,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           resolveTurn('space');
                         }
                       }}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/20 text-sm font-bold text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400 [@media(hover:hover)_and_(pointer:fine)]:sr-only"
+                      className="w-full px-3 py-2 rounded-xl bg-[#0F1429] border border-white/[0.12] text-sm font-bold text-white placeholder:text-slate-400 focus:outline-none focus:border-[#30E6FF] [@media(hover:hover)_and_(pointer:fine)]:sr-only"
                     />
 
                     {!inputFocused && !introState.isIntro && !isOutro && !paused && !settingsPopoverOpen ? (
                       <div className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex justify-center">
-                        <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-cyan-200">
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-semibold text-slate-300">
                           Bấm vào đây để tiếp tục gõ bàn phím
                         </span>
                       </div>
@@ -3148,14 +3182,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               {paused && !exitConfirmOpen ? (
                 <div
                   data-audition-pause-overlay="true"
-                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-[#080B18]/80 backdrop-blur-sm p-4"
                 >
-                  <div className="max-w-sm w-full rounded-2xl bg-[#0e1530] border border-cyan-400/40 p-5 text-center space-y-3 shadow-2xl">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-300/40 text-[11px] font-black uppercase text-cyan-200">
+                  <div className="max-w-sm w-full rounded-2xl bg-[#0F1429] border border-white/[0.10] p-5 text-center space-y-3 shadow-2xl">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7357FF]/20 border border-[#7357FF]/45 text-[11px] font-black uppercase text-[#DDD6FE]">
                       <Clock className="w-3.5 h-3.5" />
                       <span>Đang tạm dừng (Tối đa 60s)</span>
                     </div>
-                    <div className="text-3xl font-black text-white tabular-nums">
+                    <div className="audition-num text-3xl font-bold text-white">
                       Tự tiếp tục sau {pauseCountdownSec}s
                     </div>
                     <p className="text-xs text-slate-300">
@@ -3164,7 +3198,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     <button
                       type="button"
                       onClick={handleResumeFromPause}
-                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wide hover:brightness-110"
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#7357FF] hover:bg-[#8268FF] text-white text-xs font-black uppercase tracking-wide transition-colors"
                     >
                       Tiếp tục ngay
                     </button>
@@ -3176,9 +3210,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               {exitConfirmOpen ? (
                 <div
                   data-audition-exit-modal="true"
-                  className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+                  className="absolute inset-0 z-40 flex items-center justify-center bg-[#080B18]/85 backdrop-blur-sm p-4"
                 >
-                  <div className="max-w-md w-full rounded-2xl bg-[#111834] border border-rose-400/40 p-5 space-y-3.5 shadow-2xl">
+                  <div className="max-w-md w-full rounded-2xl bg-[#0F1429] border border-white/[0.10] p-5 space-y-3.5 shadow-2xl">
                     <div className="text-base font-black text-white">
                       Thoát giữa bài hát?
                     </div>
@@ -3189,14 +3223,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       <button
                         type="button"
                         onClick={handleCancelMidSongExit}
-                        className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"
+                        className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white"
                       >
                         Tiếp tục nhảy
                       </button>
                       <button
                         type="button"
                         onClick={handleConfirmMidSongExit}
-                        className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-xs font-extrabold text-white"
+                        className="px-4 py-2 rounded-xl bg-[#FF5277] hover:bg-[#FF6B8A] text-xs font-extrabold text-white"
                       >
                         {attemptLogsRef.current.length > 0
                           ? 'Thoát & xem thống kê nhanh'
@@ -3214,7 +3248,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       {/* SETUP LOBBY: 60/40 ABOVE-THE-FOLD SPLIT (LIVE 3D LEFT · SONGS/SHOP RIGHT) */}
       {phase === 'setup' ? (
       <div
-        className={`relative rounded-3xl overflow-hidden border border-indigo-500/30 bg-gradient-to-b from-[#070b1d] to-[#0f172a] text-white shadow-xl grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${
+        className={`relative rounded-3xl overflow-hidden border border-white/[0.09] bg-[#080B18] text-white shadow-xl grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${
           shopOpen
             ? 'md:grid-cols-[minmax(0,56fr)_minmax(0,44fr)] md:h-[min(calc(100dvh-150px),580px)] lg:h-[min(calc(100dvh-150px),580px)] lg:min-h-[480px]'
             : isFullscreen
@@ -3224,7 +3258,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       >
         {/* LEFT 60%: PINNED LIVE 3D STAGE / DRESSING ROOM TURNTABLE */}
         <div
-          className={`bg-[#070b1d] min-h-0 ${
+          className={`bg-[#080B18] min-h-0 ${
             shopOpen
               ? 'sticky top-0 z-20 h-[270px] sm:h-[310px] md:static md:h-full'
               : 'relative h-[300px] sm:h-[360px] lg:h-full'
@@ -3235,19 +3269,24 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           {/* Top-Left Minimal Brand & Star Balance (keeps top-center clear for head close-ups) */}
           <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
             <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-              <div className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3 py-1.5">
-                <Music2 className="w-4 h-4 text-pink-400 shrink-0" />
-                <span className="text-xs sm:text-sm font-black tracking-tight">
-                  {shopOpen ? 'Phòng thử đồ' : 'Vocab Audition 3D'}
-                </span>
+              <div className="inline-flex items-center gap-2 rounded-2xl bg-[#080B18]/78 backdrop-blur-md border border-white/[0.09] px-3 py-1.5">
+                <Music2 className="w-4 h-4 shrink-0" style={{ color: AUDITION_THEME.primary }} />
+                <div className="leading-none">
+                  <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                    Fluency Coach
+                  </div>
+                  <div className="text-xs sm:text-sm font-black tracking-tight text-white">
+                    {shopOpen ? 'Phòng thử đồ' : 'Vocab Audition 3D'}
+                  </div>
+                </div>
               </div>
-              <div className="rounded-xl bg-amber-400/20 backdrop-blur-md border border-amber-300/45 px-2.5 py-1.5 text-xs font-black text-amber-200 inline-flex items-center gap-1 tabular-nums">
-                <Coins className="w-3.5 h-3.5 text-amber-300" />
+              <div className="rounded-xl bg-[#FFD166]/14 backdrop-blur-md border border-[#FFD166]/40 px-2.5 py-1.5 text-xs font-bold text-[#FFD166] inline-flex items-center gap-1 audition-num">
+                <Coins className="w-3.5 h-3.5 text-[#FFD166]" />
                 <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
               </div>
               {!shopOpen && bestScore != null && bestScore > 0 ? (
-                <div className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-slate-950/70 backdrop-blur-md border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
-                  <Award className="w-3.5 h-3.5 text-amber-300" />
+                <div className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-[#080B18]/78 backdrop-blur-md border border-white/[0.09] px-2.5 py-1.5 text-[11px] font-bold text-[#FFD166] audition-num">
+                  <Award className="w-3.5 h-3.5 text-[#FFD166]" />
                   <span>{bestScore.toLocaleString('vi-VN')} đ</span>
                 </div>
               ) : null}
@@ -3280,8 +3319,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-colors backdrop-blur-md ${
                   shopOpen
-                    ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
-                    : 'bg-pink-500/30 hover:bg-pink-500/45 border-pink-300/45 text-pink-100'
+                    ? 'bg-[#FFD166] text-[#080B18] border-[#FFD166]'
+                    : 'bg-[#7357FF]/22 hover:bg-[#7357FF]/35 border-[#7357FF]/45 text-[#E4DEFF]'
                 }`}
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
@@ -3294,7 +3333,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   data-audition-lobby-settings-toggle="true"
                   onClick={() => setLobbySettingsOpen(true)}
                   aria-label="Cài đặt âm thanh & đồ họa"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-xs font-bold text-slate-100 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#080B18]/75 hover:bg-[#151C38] backdrop-blur-md border border-white/[0.10] text-xs font-bold text-slate-200 hover:text-white transition-colors"
                 >
                   <Settings className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Cài đặt</span>
@@ -3305,7 +3344,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#080B18]/75 hover:bg-[#151C38] backdrop-blur-md border border-white/[0.10] text-xs font-bold text-slate-200 hover:text-white transition-colors"
               >
                 {isFullscreen ? (
                   <>
@@ -3324,7 +3363,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 type="button"
                 onClick={handleExitGame}
                 aria-label="Thoát về Kho Game"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#080B18]/75 hover:bg-[#FF5277]/20 backdrop-blur-md border border-white/[0.10] hover:border-[#FF5277]/50 text-xs font-bold text-slate-200 hover:text-[#FFB3C4] transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Thoát</span>
@@ -3336,9 +3375,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           {shopOpen ? (
             <div
               data-audition-shop-controls="true"
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-white/15 px-2 py-1.5 max-w-[calc(100%-1.5rem)]"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-2xl bg-[#080B18]/80 backdrop-blur-md border border-white/[0.09] px-2 py-1.5 max-w-[calc(100%-1.5rem)]"
             >
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-300/35 text-[10px] font-bold text-cyan-100">
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-lg bg-[#7357FF]/22 border border-[#7357FF]/40 text-[10px] font-bold text-[#E4DEFF]">
                 {activeShopCameraFocus === 'head'
                   ? 'Cận cảnh: Đầu'
                   : activeShopCameraFocus === 'aura'
@@ -3354,7 +3393,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 onClick={() => handleShopOrbitDelta({ yawDelta: -Math.PI / 4 })}
                 aria-label="Xoay trái"
                 title="Xoay trái"
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -3363,7 +3402,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 onClick={() => handleShopOrbitDelta({ yawDelta: Math.PI / 4 })}
                 aria-label="Xoay phải"
                 title="Xoay phải"
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white transition-colors"
               >
                 <RotateCw className="w-3.5 h-3.5" />
               </button>
@@ -3372,7 +3411,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 onClick={() => handleShopOrbitDelta({ zoomDelta: 0.14 })}
                 aria-label="Thu nhỏ"
                 title="Thu nhỏ"
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white transition-colors"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -3381,7 +3420,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 onClick={() => handleShopOrbitDelta({ zoomDelta: -0.14 })}
                 aria-label="Phóng to"
                 title="Phóng to"
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white transition-colors"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -3395,9 +3434,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   setShopOrbitYaw(0);
                   setShopZoomFactor(1);
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-slate-100 transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[10.5px] font-bold text-slate-100 transition-colors"
               >
-                <Focus className="w-3.5 h-3.5 text-cyan-300" />
+                <Focus className="w-3.5 h-3.5 text-[#30E6FF]" />
                 <span>{activeShopCameraFocus === 'full' ? 'Cận cảnh' : 'Toàn thân'}</span>
               </button>
               <button
@@ -3405,15 +3444,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 onClick={() => setShopDancePreview((v) => !v)}
                 className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
                   shopDancePreview
-                    ? 'bg-pink-500 text-white'
-                    : 'bg-white/10 hover:bg-white/20 text-slate-200'
+                    ? 'bg-[#7357FF] text-white'
+                    : 'bg-white/10 hover:bg-white/15 text-slate-200'
                 }`}
               >
                 {shopDancePreview ? 'Đứng yên' : 'Nhảy thử'}
               </button>
             </div>
           ) : (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/15 px-2 py-1 max-w-[calc(100%-1.5rem)]">
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1 rounded-full bg-[#080B18]/80 backdrop-blur-md border border-white/[0.09] px-2 py-1 max-w-[calc(100%-1.5rem)]">
               {(
                 [
                   { id: 'groove', label: 'Groove' },
@@ -3429,7 +3468,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   onClick={() => setLobbyPreviewState(btn.id)}
                   className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold transition-colors ${
                     lobbyPreviewState === btn.id
-                      ? 'bg-pink-500 text-white shadow-[0_0_12px_rgba(236,72,153,0.5)]'
+                      ? 'bg-[#7357FF] text-white'
                       : 'text-slate-300 hover:text-white hover:bg-white/10'
                   }`}
                 >
@@ -3441,15 +3480,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         </div>
 
         {/* RIGHT 40%: COMPACT PLAY SETUP OR 4-TAB 3D DRESSING ROOM SHOP */}
-        <div className="flex flex-col min-h-0 bg-slate-950/90 border-t lg:border-t-0 lg:border-l border-white/10">
+        <div className="flex flex-col min-h-0 bg-[#0F1429] border-t lg:border-t-0 lg:border-l border-white/[0.08]">
           {shopOpen ? (
             <div
               data-audition-shop-panel="true"
               className="flex flex-col flex-1 min-h-0"
             >
-              <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 pt-3 pb-2 border-b border-white/10">
+              <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 pt-3 pb-2 border-b border-white/[0.08]">
                 <h3 className="text-sm font-black text-white flex items-center gap-1.5">
-                  <ShoppingBag className="w-4 h-4 text-amber-300" />
+                  <ShoppingBag className="w-4 h-4 text-[#FFD166]" />
                   <span>Tủ đồ &amp; Cửa hàng</span>
                 </h3>
                 <button
@@ -3462,7 +3501,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     setShopCameraFocusOverride(null);
                     setShopDancePreview(false);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-bold text-white"
                 >
                   <span>← Chọn bài hát</span>
                 </button>
@@ -3473,7 +3512,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 <VocabStarsDailyBar state={shopState} theme="dark" compact />
                 <div
                   data-audition-shop-tabs="true"
-                  className="grid grid-cols-4 gap-1 rounded-xl bg-white/5 border border-white/10 p-1"
+                  className="grid grid-cols-4 gap-1 rounded-xl bg-[#080B18]/70 border border-white/[0.08] p-1"
                 >
                   {(
                     [
@@ -3491,7 +3530,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         onClick={() => handleSwitchShopTab(tab.id)}
                         className={`py-1.5 px-1 rounded-lg text-[10.5px] font-extrabold transition-colors whitespace-nowrap ${
                           activeTab
-                            ? 'bg-white text-slate-950 shadow-sm'
+                            ? 'bg-[#7357FF] text-white'
                             : 'text-slate-300 hover:text-white hover:bg-white/5'
                         }`}
                       >
@@ -3509,7 +3548,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     className={`rounded-xl px-3 py-1.5 text-[11px] font-bold border ${
                       shopFeedback.tone === 'ok'
                         ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                        : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                        : 'bg-[#FF5277]/15 border-[#FF5277]/45 text-[#FFB3C4]'
                     }`}
                   >
                     {shopFeedback.text}
@@ -3517,7 +3556,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 ) : null}
 
                 {shopLockHint ? (
-                  <div className="rounded-xl px-3 py-1.5 text-[11px] font-bold border bg-amber-500/15 border-amber-400/40 text-amber-200">
+                  <div className="rounded-xl px-3 py-1.5 text-[11px] font-bold border bg-[#FFD166]/14 border-[#FFD166]/40 text-[#FFE5A3]">
                     {shopLockHint}
                   </div>
                 ) : null}
@@ -3528,10 +3567,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     const canAfford = shopState.coinsBalance >= entry.priceCoins;
                     const rarityBorder =
                       entry.rarity === 'legendary'
-                        ? 'from-fuchsia-500/25 via-transparent to-cyan-500/20'
+                        ? 'from-[#7357FF]/25 via-transparent to-[#FFD166]/15'
                         : entry.rarity === 'epic'
-                          ? 'from-amber-400/25 via-transparent to-pink-500/15'
-                          : 'from-cyan-400/20 via-transparent to-indigo-500/15';
+                          ? 'from-[#7357FF]/20 via-transparent to-[#30E6FF]/15'
+                          : 'from-[#151C38] via-transparent to-[#7357FF]/10';
                     return (
                       <button
                         key={entry.key}
@@ -3540,10 +3579,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         data-shop-card-selected={isSelected ? 'true' : 'false'}
                         className={`group text-left rounded-2xl border overflow-hidden transition-all flex flex-col ${
                           isSelected
-                            ? 'border-cyan-300 ring-2 ring-cyan-300/80 bg-cyan-500/15 shadow-[0_0_18px_rgba(34,211,238,0.22)]'
+                            ? 'border-[#7357FF] ring-1 ring-[#7357FF]/60 bg-[#7357FF]/14'
                             : entry.equipped
-                              ? 'border-emerald-400/60 bg-emerald-500/10 hover:border-emerald-300'
-                              : 'border-white/10 bg-white/[0.04] hover:border-white/30'
+                              ? 'border-emerald-400/50 bg-emerald-500/10 hover:border-emerald-300'
+                              : 'border-white/[0.08] bg-[#151C38]/55 hover:border-white/25'
                         }`}
                       >
                         <div className={`relative h-24 sm:h-28 w-full overflow-hidden bg-gradient-to-b ${rarityBorder}`}>
@@ -3556,14 +3595,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           <span
                             className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wide ${
                               entry.equipped
-                                ? 'bg-emerald-400 text-slate-950'
+                                ? 'bg-emerald-400 text-[#080B18]'
                                 : entry.owned
                                   ? entry.priceCoins === 0
-                                    ? 'bg-sky-400/90 text-slate-950'
-                                    : 'bg-cyan-400/90 text-slate-950'
+                                    ? 'bg-[#30E6FF]/90 text-[#080B18]'
+                                    : 'bg-[#7357FF] text-white'
                                   : entry.rarity === 'legendary'
-                                    ? 'bg-fuchsia-500/90 text-white'
-                                    : 'bg-slate-950/75 text-amber-200 border border-amber-300/35'
+                                    ? 'bg-[#FFD166] text-[#080B18]'
+                                    : 'bg-[#080B18]/80 text-[#FFD166] border border-white/[0.10]'
                             }`}
                           >
                             {entry.equipped
@@ -3581,7 +3620,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           <div className="text-[11px] font-extrabold text-white truncate">
                             {entry.name}
                           </div>
-                          <div className="text-[10px] font-bold truncate tabular-nums">
+                          <div className="text-[10px] font-bold truncate audition-num">
                             {entry.equipped ? (
                               <span className="text-emerald-300 inline-flex items-center gap-0.5">
                                 <Check className="w-3 h-3" /> Đang trang bị
@@ -3591,7 +3630,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                                 {entry.priceCoins === 0 ? 'Sẵn sàng dùng' : 'Đã sở hữu'}
                               </span>
                             ) : (
-                              <span className={canAfford ? 'text-amber-300' : 'text-rose-300'}>
+                              <span className={canAfford ? 'text-[#FFD166]' : 'text-[#FF5277]'}>
                                 {entry.priceCoins.toLocaleString('vi-VN')} ★
                               </span>
                             )}
@@ -3606,14 +3645,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               {/* Pinned Selected-Item Footer: THE ONLY Highlighted Buy / Equip CTA */}
               <div
                 data-audition-selected-footer="true"
-                className="shrink-0 border-t border-white/15 bg-slate-950/95 p-3 space-y-2"
+                className="shrink-0 border-t border-white/[0.08] bg-[#080B18]/90 p-3 space-y-2"
               >
                 {selectedShopEntry ? (
                   <div className="flex items-center gap-2.5">
                     <img
                       src={selectedShopEntry.previewImageUrl}
                       alt={selectedShopEntry.name}
-                      className="w-11 h-11 rounded-xl object-cover border border-white/20 shrink-0"
+                      className="w-11 h-11 rounded-xl object-cover border border-white/[0.12] shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-black text-white truncate">
@@ -3627,7 +3666,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       <button
                         type="button"
                         onClick={() => setShopPreviewItemId(null)}
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-200 shrink-0"
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-bold text-slate-200 shrink-0"
                       >
                         Bỏ thử
                       </button>
@@ -3649,10 +3688,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                             data-audition-selected-buy="true"
                             disabled={!canAfford || busy}
                             onClick={() => void handleBuyShopItem(targetItem)}
-                            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-black transition-all disabled:opacity-55 ${
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-black audition-num transition-all disabled:opacity-55 ${
                               canAfford
-                                ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-400 hover:brightness-110 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.45)]'
-                                : 'bg-white/10 border border-white/15 text-slate-200'
+                                ? 'bg-[#FFD166] hover:bg-[#FFDC85] text-[#080B18]'
+                                : 'bg-[#151C38] border border-white/[0.10] text-slate-300'
                             }`}
                           >
                             <Coins className="w-3.5 h-3.5" />
@@ -3671,7 +3710,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         type="button"
                         data-audition-selected-buy="true"
                         disabled
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-400/15 border border-amber-300/35 text-xs font-bold text-amber-200 opacity-85"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#FFD166]/14 border border-[#FFD166]/35 text-xs font-bold text-[#FFE5A3] opacity-85"
                       >
                         <Lock className="w-3.5 h-3.5" />
                         <span>Khóa · Liên hệ Giáo viên</span>
@@ -3695,10 +3734,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         }}
                         className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-black transition-all ${
                           selectedShopEntry.equipped && selectedShopEntry.shopItem?.category !== 'accessory'
-                            ? 'bg-emerald-400/20 border border-emerald-300/50 text-emerald-200'
+                            ? 'bg-emerald-400/18 border border-emerald-400/45 text-emerald-200'
                             : selectedShopEntry.equipped
-                              ? 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
-                              : 'bg-gradient-to-r from-emerald-300 to-cyan-300 hover:brightness-110 text-slate-950'
+                              ? 'bg-[#151C38] hover:bg-[#1E274D] text-white border border-white/[0.12]'
+                              : 'bg-[#30E6FF] hover:bg-[#5CEDFF] text-[#080B18]'
                         }`}
                       >
                         {selectedShopEntry.equipped && selectedShopEntry.shopItem?.category !== 'accessory'
@@ -3715,10 +3754,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     data-audition-play-now="true"
                     disabled={musicLoadFraction !== null}
                     onClick={() => void handleStartGame()}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-violet-500 hover:brightness-110 text-white text-xs font-black transition-all shrink-0 disabled:opacity-70"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#7357FF] hover:bg-[#8268FF] text-white text-xs font-black transition-colors shrink-0 disabled:opacity-70"
                   >
                     <Gamepad2 className="w-3.5 h-3.5" />
-                    <span>{musicLoadFraction !== null ? `${Math.round(musicLoadFraction * 100)}%` : 'CHƠI NGAY'}</span>
+                    <span className="audition-num">
+                      {musicLoadFraction !== null ? `${Math.round(musicLoadFraction * 100)}%` : 'CHƠI NGAY'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -3730,10 +3771,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 {/* 1. Song List */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
                       Chọn bài hát
                     </span>
-                    <span className="text-[10.5px] font-bold text-slate-400 tabular-nums">
+                    <span className="text-[10.5px] font-bold text-slate-400 audition-num">
                       {allTracks.length} bài
                     </span>
                   </div>
@@ -3747,8 +3788,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           key={t.id}
                           className={`px-2.5 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                             selected
-                              ? 'bg-pink-500/20 border-pink-300 shadow-[0_0_12px_rgba(236,72,153,0.28)]'
-                              : 'bg-white/5 border-white/10 hover:bg-white/10'
+                              ? 'bg-[#7357FF]/18 border-[#7357FF]/70'
+                              : 'bg-[#151C38]/55 border-white/[0.07] hover:bg-[#151C38]'
                           }`}
                         >
                           <button
@@ -3760,11 +3801,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               <span className="text-xs font-extrabold text-white truncate">
                                 {t.title}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black text-slate-950 shrink-0 bg-pink-300">
+                              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 bg-[#7357FF]/25 text-[#DDD6FE] border border-[#7357FF]/35">
                                 Nhạc lớp
                               </span>
                             </div>
-                            <div className="text-[10.5px] text-pink-100/80 truncate">
+                            <div className="text-[10.5px] text-slate-300 truncate audition-num">
                               {t.vibe} · {t.bpm} BPM
                             </div>
                           </button>
@@ -3774,8 +3815,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                             aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
                             className={`p-1.5 rounded-lg shrink-0 transition-colors ${
                               isPreviewing
-                                ? 'bg-pink-400 text-slate-950'
-                                : 'bg-white/10 hover:bg-white/20 text-white'
+                                ? 'bg-[#7357FF] text-white'
+                                : 'bg-white/[0.08] hover:bg-white/[0.14] text-slate-200'
                             }`}
                           >
                             {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -3792,8 +3833,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           key={t.id}
                           className={`px-2.5 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                             selected
-                              ? 'bg-white/15 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.22)]'
-                              : 'bg-white/5 border-white/10 hover:bg-white/10'
+                              ? 'bg-[#7357FF]/18 border-[#7357FF]/70'
+                              : 'bg-[#151C38]/55 border-white/[0.07] hover:bg-[#151C38]'
                           }`}
                         >
                           <button
@@ -3805,14 +3846,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               <span className="text-xs font-extrabold text-white truncate">
                                 {t.title}
                               </span>
-                              <span
-                                className="px-1.5 py-0.5 rounded-full text-[9.5px] font-black text-slate-950 shrink-0"
-                                style={{ backgroundColor: t.accentHex }}
-                              >
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#080B18]/75 text-slate-200 border border-white/[0.08] shrink-0 audition-num">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: t.accentHex }}
+                                />
                                 {t.bpm} BPM
                               </span>
                             </div>
-                            <div className="text-[10.5px] text-slate-300 truncate">
+                            <div className="text-[10.5px] text-slate-400 truncate">
                               {t.vibe} · {t.difficultyLabel}
                             </div>
                           </button>
@@ -3822,8 +3864,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                             aria-label={isPreviewing ? `Dừng nghe thử ${t.title}` : `Nghe thử ${t.title}`}
                             className={`p-1.5 rounded-lg shrink-0 transition-colors ${
                               isPreviewing
-                                ? 'bg-cyan-300 text-slate-950'
-                                : 'bg-white/10 hover:bg-white/20 text-white'
+                                ? 'bg-[#7357FF] text-white'
+                                : 'bg-white/[0.08] hover:bg-white/[0.14] text-slate-200'
                             }`}
                           >
                             {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -3836,7 +3878,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
                 {/* 2. Compact Word Recall Mode */}
                 <div className="space-y-1.5">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
                     Độ khó nhớ từ
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -3845,36 +3887,36 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       onClick={() => setPromptMode('full_visible')}
                       className={`p-2 rounded-xl border text-center transition-all ${
                         promptMode === 'full_visible'
-                          ? 'bg-cyan-500/20 border-cyan-300 text-white'
-                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                          ? 'bg-[#7357FF]/22 border-[#7357FF]/75 text-white'
+                          : 'bg-[#151C38]/55 border-white/[0.07] text-slate-300 hover:bg-[#151C38]'
                       }`}
                     >
                       <div className="text-[11px] font-extrabold leading-tight">Nhìn chữ</div>
-                      <div className="text-[9.5px] font-black text-slate-300 mt-0.5">×0.45 ★</div>
+                      <div className="text-[9.5px] font-bold text-slate-300 mt-0.5 audition-num">×0.45 ★</div>
                     </button>
                     <button
                       type="button"
                       onClick={() => setPromptMode('warmup_hint')}
                       className={`p-2 rounded-xl border text-center transition-all ${
                         promptMode === 'warmup_hint'
-                          ? 'bg-emerald-500/20 border-emerald-300 text-white'
-                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                          ? 'bg-[#7357FF]/22 border-[#7357FF]/75 text-white'
+                          : 'bg-[#151C38]/55 border-white/[0.07] text-slate-300 hover:bg-[#151C38]'
                       }`}
                     >
                       <div className="text-[11px] font-extrabold leading-tight">Gợi ý ?</div>
-                      <div className="text-[9.5px] font-black text-emerald-300 mt-0.5">×1.0 ★</div>
+                      <div className="text-[9.5px] font-bold text-slate-200 mt-0.5 audition-num">×1.0 ★</div>
                     </button>
                     <button
                       type="button"
                       onClick={() => setPromptMode('battle_recall')}
                       className={`p-2 rounded-xl border text-center transition-all ${
                         promptMode === 'battle_recall'
-                          ? 'bg-amber-500/20 border-amber-300 text-white'
-                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                          ? 'bg-[#7357FF]/22 border-[#7357FF]/75 text-white'
+                          : 'bg-[#151C38]/55 border-white/[0.07] text-slate-300 hover:bg-[#151C38]'
                       }`}
                     >
                       <div className="text-[11px] font-extrabold leading-tight">Ẩn chữ</div>
-                      <div className="text-[9.5px] font-black text-amber-300 mt-0.5">×1.5 ★</div>
+                      <div className="text-[9.5px] font-bold text-[#FFD166] mt-0.5 audition-num">×1.5 ★</div>
                     </button>
                   </div>
                 </div>
@@ -3884,11 +3926,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-slate-300">Tốc độ</span>
-                      <span className="font-extrabold text-emerald-300 tabular-nums">
+                      <span className="font-bold text-[#FFD166] audition-num">
                         Điểm x{speedProfile.scoreMultiplier}
                       </span>
                     </div>
-                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-white/5 border border-white/10 p-0.5">
+                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#080B18]/70 border border-white/[0.08] p-0.5">
                       {(['relaxed', 'normal', 'fast', 'crazy'] as const).map((pid) => {
                         const prof = AUDITION_SPEED_PROFILES[pid];
                         const active = paceMode === pid;
@@ -3899,11 +3941,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                             onClick={() => setPaceMode(pid)}
                             className={`py-1.5 rounded-lg text-[10.5px] font-extrabold transition-all ${
                               active
-                                ? pid === 'crazy'
-                                  ? 'bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950'
-                                  : pid === 'fast'
-                                    ? 'bg-cyan-400 text-slate-950'
-                                    : 'bg-emerald-400 text-slate-950'
+                                ? 'bg-[#7357FF] text-white'
                                 : 'text-slate-300 hover:text-white'
                             }`}
                           >
@@ -3916,10 +3954,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
                   <div className="space-y-1">
                     <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
-                      <Swords className="w-3 h-3 text-pink-300" />
+                      <Swords className="w-3 h-3" style={{ color: AUDITION_DANCER_IDENTITY.rival.hex }} />
                       <span>Đối thủ</span>
                     </span>
-                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-white/5 border border-white/10 p-0.5">
+                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#080B18]/70 border border-white/[0.08] p-0.5">
                       {(
                         [
                           { id: 'solo', label: 'Solo' },
@@ -3932,10 +3970,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           key={bm.id}
                           type="button"
                           onClick={() => setBattleMode(bm.id)}
-                          className={`py-1.5 rounded-lg text-[10.5px] font-extrabold transition-all ${
+                          className={`py-1.5 rounded-lg text-[10.5px] font-extrabold transition-all border ${
                             battleMode === bm.id
-                              ? 'bg-pink-500 text-white'
-                              : 'text-slate-300 hover:text-white'
+                              ? bm.id === 'solo'
+                                ? 'bg-[#7357FF] border-[#7357FF] text-white'
+                                : 'bg-[#FF6B9D]/22 border-[#FF6B9D]/60 text-[#FFC2D6]'
+                              : 'border-transparent text-slate-300 hover:text-white'
                           }`}
                         >
                           {bm.label}
@@ -3947,10 +3987,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               </div>
 
               {/* PINNED ABOVE-THE-FOLD PLAY NOW FOOTER */}
-              <div className="shrink-0 border-t border-white/10 p-3.5 bg-slate-950/95 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-300 tabular-nums">
-                  <span className="truncate text-white">{track.title}</span>
-                  <span className="shrink-0 inline-flex items-center gap-1 text-cyan-200">
+              <div className="shrink-0 border-t border-white/[0.08] p-3.5 bg-[#080B18]/85 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-300 audition-num">
+                  <span className="truncate text-white font-sans">{track.title}</span>
+                  <span className="shrink-0 inline-flex items-center gap-1 text-slate-300">
                     <Clock className="w-3 h-3" />
                     ~{formatAuditionDurationClock(lobbySongPlan.activeDurationSec)} · {weakReadyCount}/{poolCards.length} từ cần ôn
                   </span>
@@ -3962,7 +4002,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     data-audition-play-now="true"
                     disabled={musicLoadFraction !== null}
                     onClick={() => void handleStartGame()}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black tracking-wide shadow-[0_0_24px_rgba(236,72,153,0.45)] transition-all disabled:opacity-70 disabled:cursor-wait"
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7357FF] hover:bg-[#8268FF] text-white text-sm font-black tracking-wide transition-colors disabled:opacity-70 disabled:cursor-wait"
                   >
                     <Gamepad2 className="w-4 h-4" />
                     <span>
@@ -3981,7 +4021,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         void handleStartGame();
                       }}
                       title="Chơi Toàn màn hình"
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-2xl bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300/45 text-cyan-100 text-xs font-extrabold transition-colors disabled:opacity-50 shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-2xl bg-[#151C38] hover:bg-[#1E274D] border border-white/[0.10] text-slate-100 text-xs font-extrabold transition-colors disabled:opacity-50 shrink-0"
                     >
                       <Maximize2 className="w-4 h-4" />
                       <span className="hidden sm:inline">Full</span>
@@ -3998,22 +4038,22 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           <div
             data-audition-lobby-settings="true"
             onClick={() => setLobbySettingsOpen(false)}
-            className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+            className="absolute inset-0 z-30 flex items-center justify-center bg-[#080B18]/80 backdrop-blur-sm p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-2xl bg-[#0d1430] border border-white/20 p-4 sm:p-5 shadow-2xl space-y-3.5 max-h-[90%] overflow-y-auto"
+              className="w-full max-w-md rounded-2xl bg-[#0F1429] border border-white/[0.10] p-4 sm:p-5 shadow-2xl space-y-3.5 max-h-[90%] overflow-y-auto"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-black text-white flex items-center gap-1.5">
-                  <Settings className="w-4 h-4 text-cyan-300" />
+                  <Settings className="w-4 h-4 text-[#7357FF]" />
                   <span>Cài đặt</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setLobbySettingsOpen(false)}
                   aria-label="Đóng cài đặt"
-                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -4022,10 +4062,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               {/* Graphics Quality */}
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5 text-cyan-300" />
+                  <Layers className="w-3.5 h-3.5 text-[#7357FF]" />
                   <span>Chất lượng đồ họa</span>
                 </label>
-                <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/5 border border-white/10 p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#080B18]/70 border border-white/[0.08] p-1">
                   {QUALITY_OPTIONS.map((q) => (
                     <button
                       key={q.id}
@@ -4034,7 +4074,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       title={q.hint}
                       className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
                         graphicsQuality === q.id
-                          ? 'bg-cyan-400 text-slate-950'
+                          ? 'bg-[#7357FF] text-white'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
@@ -4045,11 +4085,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               </div>
 
               {/* Volume Sliders */}
-              <div className="space-y-2.5 border-t border-white/10 pt-3 text-xs">
+              <div className="space-y-2.5 border-t border-white/[0.08] pt-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
-                    <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>Giọng đọc từ: {Math.round(ttsVolume * 100)}%</span>
+                    <Volume2 className="w-3.5 h-3.5 text-[#30E6FF]" />
+                    <span>Giọng đọc từ: <span className="audition-num">{Math.round(ttsVolume * 100)}%</span></span>
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -4057,8 +4097,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       onClick={() => setTtsVolume((v) => (v > 0.01 ? 0 : 0.35))}
                       className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border ${
                         ttsVolume > 0.01
-                          ? 'bg-emerald-400/20 border-emerald-300/40 text-emerald-200'
-                          : 'bg-white/5 border-white/15 text-slate-400'
+                          ? 'bg-[#7357FF]/22 border-[#7357FF]/50 text-[#DDD6FE]'
+                          : 'bg-white/5 border-white/[0.10] text-slate-400'
                       }`}
                     >
                       {ttsVolume > 0.01 ? 'BẬT' : 'TẮT'}
@@ -4071,15 +4111,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       value={Math.round(ttsVolume * 100)}
                       onChange={(e) => setTtsVolume(Number(e.target.value) / 100)}
                       aria-label="Chỉnh âm lượng giọng đọc từ"
-                      className="w-24 accent-emerald-400"
+                      className="w-24 accent-[#7357FF]"
                     />
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
-                    <Music2 className="w-3.5 h-3.5 text-pink-300" />
-                    <span>Nhạc nền: {Math.round(musicVolume * 100)}%</span>
+                    <Music2 className="w-3.5 h-3.5 text-[#7357FF]" />
+                    <span>Nhạc nền: <span className="audition-num">{Math.round(musicVolume * 100)}%</span></span>
                   </span>
                   <input
                     type="range"
@@ -4089,14 +4129,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     value={Math.round(musicVolume * 100)}
                     onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
                     aria-label="Chỉnh âm lượng nhạc nền"
-                    className="w-36 accent-pink-400"
+                    className="w-36 accent-[#7357FF]"
                   />
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
-                    <Zap className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Hiệu ứng: {Math.round(sfxVolume * 100)}%</span>
+                    <Zap className="w-3.5 h-3.5 text-[#FFD166]" />
+                    <span>Hiệu ứng: <span className="audition-num">{Math.round(sfxVolume * 100)}%</span></span>
                   </span>
                   <input
                     type="range"
@@ -4106,14 +4146,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     value={Math.round(sfxVolume * 100)}
                     onChange={(e) => setSfxVolume(Number(e.target.value) / 100)}
                     aria-label="Chỉnh âm lượng hiệu ứng"
-                    className="w-36 accent-amber-400"
+                    className="w-36 accent-[#7357FF]"
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
                   <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>Bù trễ Bluetooth: {offsetMs >= 0 ? `+${offsetMs}` : offsetMs} ms</span>
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-300" />
+                    <span>Bù trễ Bluetooth: <span className="audition-num">{offsetMs >= 0 ? `+${offsetMs}` : offsetMs} ms</span></span>
                   </span>
                   <input
                     type="range"
@@ -4123,22 +4163,22 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     value={offsetMs}
                     onChange={(e) => setOffsetMs(Number(e.target.value))}
                     aria-label="Chỉnh độ trễ âm thanh Bluetooth"
-                    className="w-32 accent-cyan-400"
+                    className="w-32 accent-[#7357FF]"
                   />
                 </div>
               </div>
 
               {/* Optional Vocab Source Mode */}
               {onChangeSourceMode && sourceMode ? (
-                <div className="space-y-1.5 border-t border-white/10 pt-3">
+                <div className="space-y-1.5 border-t border-white/[0.08] pt-3">
                   <span className="text-[11px] font-bold text-slate-300">Nguồn từ vựng</span>
-                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/5 border border-white/10 p-1 text-[11px]">
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#080B18]/70 border border-white/[0.08] p-1 text-[11px]">
                     <button
                       type="button"
                       onClick={() => onChangeSourceMode('due_or_weak')}
                       className={`py-1.5 rounded-lg font-bold transition-colors ${
                         sourceMode === 'due_or_weak'
-                          ? 'bg-white text-slate-950'
+                          ? 'bg-[#7357FF] text-white'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
@@ -4149,7 +4189,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       onClick={() => onChangeSourceMode('all')}
                       className={`py-1.5 rounded-lg font-bold transition-colors ${
                         sourceMode === 'all'
-                          ? 'bg-white text-slate-950'
+                          ? 'bg-[#7357FF] text-white'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
@@ -4160,14 +4200,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               ) : null}
 
               {/* Progressive Word Ramp */}
-              <div className="border-t border-white/10 pt-3">
+              <div className="border-t border-white/[0.08] pt-3">
                 <button
                   type="button"
                   onClick={() => setProgressiveEnabled((v) => !v)}
                   className={`w-full px-3 py-2 rounded-xl border text-[11px] font-bold text-left transition-colors ${
                     progressiveEnabled
-                      ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
-                      : 'bg-white/5 border-white/15 text-slate-300'
+                      ? 'bg-[#FFD166]/14 border-[#FFD166]/45 text-[#FFE5A3]'
+                      : 'bg-white/5 border-white/[0.10] text-slate-300'
                   }`}
                 >
                   {progressiveEnabled
@@ -4179,7 +4219,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               <button
                 type="button"
                 onClick={() => setLobbySettingsOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black transition-colors"
+                className="w-full py-2.5 rounded-xl bg-[#7357FF] hover:bg-[#8268FF] text-white text-xs font-black transition-colors"
               >
                 Xong
               </button>
