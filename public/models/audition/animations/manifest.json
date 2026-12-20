@@ -7,5 +7,23 @@
     "fever": "fever.vrma",
     "miss": "miss.vrma"
   },
-  "note": "Tích hợp sẵn 6 điệu nhảy MoCap chuẩn .vrma (Quaternius CC0 + CMU MoCap). Có thể thay bằng file Mixamo .fbx (FBX Binary, Without Skin, 30fps) hoặc .vrma tùy chỉnh."
+  "variants": {
+    "groove": [
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/charleston.vrma",
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/lindy_hop.vrma"
+    ],
+    "great": [
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/dance_twist.vrma",
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/macarena.vrma"
+    ],
+    "perfect": [
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/pirouette.vrma",
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/salsa_spin.vrma"
+    ],
+    "fever": [
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/breakdance.vrma",
+      "https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-dances-v1/jump_twist.vrma"
+    ]
+  },
+  "note": "Tích hợp sẵn 6 điệu nhảy cơ bản nội bộ + 8 điệu nhảy mở rộng MoCap .vrma trên GitHub Release (audition-dances-v1), tự động xoay vòng qua proxy /api/audition-asset. Có thể thay bằng file Mixamo .fbx (Without Skin, 30fps) hoặc .vrma tùy chỉnh."
 }

@@ -95,4 +95,23 @@ assert.equal(resolveAuditionAssetFetchUrl('blob:https://fluencycoach.vercel.app/
 const vercelJson = fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8');
 assert.ok(vercelJson.includes('video-stream|audition-asset'));
 
-console.log('✓ auditionAssetProxy.test.ts: All URL allowlist, MIME, 400 guard, client rewrite & vercel.json checks passed!');
+// 6. manifest.json variants point to 8 approved GitHub Release VRMA dances + stage auto-rotation wired
+const manifest = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), 'public/models/audition/animations/manifest.json'), 'utf8')
+) as { variants?: Record<string, string[]> };
+assert.ok(manifest.variants && typeof manifest.variants === 'object', 'Missing variants in manifest.json');
+const allVariantUrls = Object.values(manifest.variants).flat();
+assert.equal(allVariantUrls.length, 8, 'Expected 8 GitHub Release dance variant URLs');
+for (const url of allVariantUrls) {
+  assert.ok(url.includes('/releases/download/audition-dances-v1/') && url.endsWith('.vrma'), url);
+  assert.equal(mod.normalizeApprovedAuditionReleaseUrl(url), url, url);
+  assert.equal(resolveAuditionAssetFetchUrl(url), `/api/audition-asset?url=${encodeURIComponent(url)}`);
+}
+const stageSrc = fs.readFileSync(
+  path.join(process.cwd(), 'src/components/vocab/arcade/Audition3DStage.tsx'),
+  'utf8'
+);
+assert.ok(stageSrc.includes('fetchAuditionAnimationManifestPack'));
+assert.ok(stageSrc.includes('actionVariants'));
+
+console.log('✓ auditionAssetProxy.test.ts: All URL allowlist, MIME, 400 guard, client rewrite, vercel.json & 8 dance variants checks passed!');

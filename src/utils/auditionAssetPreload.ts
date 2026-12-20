@@ -69,12 +69,16 @@ async function warmAll(extraAvatarUrls: string[]): Promise<void> {
   );
 
   const clipsDone = retarget
-    .fetchAuditionAnimationManifest()
-    .then((manifest) =>
-      Promise.all(
-        Object.values(manifest).map((url) => (url ? retarget.warmAuditionClip(url) : null))
-      )
-    )
+    .fetchAuditionAnimationManifestPack()
+    .then(async (pack) => {
+      await Promise.all(
+        Object.values(pack.clips).map((url) => (url ? retarget.warmAuditionClip(url) : null))
+      );
+      const variantUrls = Array.from(
+        new Set(Object.values(pack.variants).flatMap((list) => list ?? []))
+      );
+      await Promise.all(variantUrls.map((url) => retarget.warmAuditionClip(url)));
+    })
     .catch(() => null);
 
   const vrmDone = [...basicVrmUrls, ...extraAvatarUrls]

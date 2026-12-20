@@ -411,56 +411,97 @@ const VALID_DANCE_SLOTS: ReadonlySet<AuditionDanceState> = new Set([
   'miss',
 ]);
 
+export interface AuditionAnimationManifestPack {
+  clips: Partial<Record<AuditionDanceState, string>>;
+  variants: Partial<Record<AuditionDanceState, string[]>>;
+}
+
 const MANIFEST_TTL_MS = 5 * 60 * 1000;
 const manifestCache = new Map<
   string,
-  { ts: number; promise: Promise<Partial<Record<AuditionDanceState, string>>> }
+  { ts: number; promise: Promise<AuditionAnimationManifestPack> }
 >();
 
+function normalizeManifestClipUrl(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.startsWith('/') || trimmed.startsWith('blob:') || trimmed.startsWith('http')
+    ? trimmed
+    : `/models/audition/animations/${trimmed.replace(/^\.\//, '')}`;
+}
+
 /**
- * Reads `/models/audition/animations/manifest.json` cleanly (returns empty map if no clips are configured).
- * Memoized for a few minutes so lobby -> game -> rematch never re-fetches it.
+ * Reads `/models/audition/animations/manifest.json` cleanly, returning both
+ * primary `clips` and optional multi-clip `variants` per dance slot.
+ * Memoized for 5 minutes so lobby -> game -> rematch never re-fetches it.
  */
-export function fetchAuditionAnimationManifest(
+export function fetchAuditionAnimationManifestPack(
   manifestUrl = '/models/audition/animations/manifest.json'
-): Promise<Partial<Record<AuditionDanceState, string>>> {
+): Promise<AuditionAnimationManifestPack> {
   const cached = manifestCache.get(manifestUrl);
   if (cached && Date.now() - cached.ts < MANIFEST_TTL_MS) {
     return cached.promise;
   }
-  const promise = readAuditionAnimationManifest(manifestUrl);
+  const promise = readAuditionAnimationManifestPack(manifestUrl);
   manifestCache.set(manifestUrl, { ts: Date.now(), promise });
   void promise.then((result) => {
-    if (Object.keys(result).length === 0 && manifestCache.get(manifestUrl)?.promise === promise) {
+    if (
+      Object.keys(result.clips).length === 0 &&
+      Object.keys(result.variants).length === 0 &&
+      manifestCache.get(manifestUrl)?.promise === promise
+    ) {
       manifestCache.delete(manifestUrl);
     }
   });
   return promise;
 }
 
-async function readAuditionAnimationManifest(
-  manifestUrl: string
+/**
+ * Backwards-compatible helper returning only primary `clips` from `manifest.json`.
+ */
+export function fetchAuditionAnimationManifest(
+  manifestUrl = '/models/audition/animations/manifest.json'
 ): Promise<Partial<Record<AuditionDanceState, string>>> {
+  return fetchAuditionAnimationManifestPack(manifestUrl).then((pack) => pack.clips);
+}
+
+async function readAuditionAnimationManifestPack(
+  manifestUrl: string
+): Promise<AuditionAnimationManifestPack> {
   try {
     const res = await fetch(manifestUrl, { cache: 'no-cache' });
-    if (!res.ok) return {};
+    if (!res.ok) return { clips: {}, variants: {} };
     const contentType = res.headers.get('content-type') ?? '';
-    if (contentType.includes('text/html')) return {};
-    const parsed = (await res.json()) as { clips?: Record<string, unknown> } | null;
-    const rawClips = parsed?.clips;
-    if (!rawClips || typeof rawClips !== 'object') return {};
+    if (contentType.includes('text/html')) return { clips: {}, variants: {} };
+    const parsed = (await res.json()) as {
+      clips?: Record<string, unknown>;
+      variants?: Record<string, unknown>;
+    } | null;
 
-    const out: Partial<Record<AuditionDanceState, string>> = {};
-    for (const [key, val] of Object.entries(rawClips)) {
-      if (!VALID_DANCE_SLOTS.has(key as AuditionDanceState)) continue;
-      if (typeof val !== 'string' || !val.trim()) continue;
-      const trimmed = val.trim();
-      out[key as AuditionDanceState] = trimmed.startsWith('/') || trimmed.startsWith('blob:') || trimmed.startsWith('http')
-        ? trimmed
-        : `/models/audition/animations/${trimmed.replace(/^\.\//, '')}`;
+    const clips: Partial<Record<AuditionDanceState, string>> = {};
+    if (parsed?.clips && typeof parsed.clips === 'object') {
+      for (const [key, val] of Object.entries(parsed.clips)) {
+        if (!VALID_DANCE_SLOTS.has(key as AuditionDanceState)) continue;
+        if (typeof val !== 'string' || !val.trim()) continue;
+        clips[key as AuditionDanceState] = normalizeManifestClipUrl(val);
+      }
     }
-    return out;
+
+    const variants: Partial<Record<AuditionDanceState, string[]>> = {};
+    if (parsed?.variants && typeof parsed.variants === 'object') {
+      for (const [key, val] of Object.entries(parsed.variants)) {
+        if (!VALID_DANCE_SLOTS.has(key as AuditionDanceState)) continue;
+        if (!Array.isArray(val)) continue;
+        const normalized = val
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map(normalizeManifestClipUrl);
+        if (normalized.length > 0) {
+          variants[key as AuditionDanceState] = Array.from(new Set(normalized));
+        }
+      }
+    }
+
+    return { clips, variants };
   } catch {
-    return {};
+    return { clips: {}, variants: {} };
   }
 }

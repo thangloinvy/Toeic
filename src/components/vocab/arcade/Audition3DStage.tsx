@@ -27,7 +27,7 @@ import {
   type AuditionAvatarOutfitTint,
 } from '../../../utils/vrmDanceChoreography';
 import {
-  fetchAuditionAnimationManifest,
+  fetchAuditionAnimationManifestPack,
   loadAuditionDanceClipForVrm,
 } from '../../../utils/mixamoVrmRetarget';
 import {
@@ -75,6 +75,9 @@ interface LoadedDancerActor {
   mixer: THREE.AnimationMixer | null;
   vrmMixer: THREE.AnimationMixer | null;
   actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>>;
+  actionVariants: Partial<Record<AuditionDanceState, THREE.AnimationAction[]>>;
+  variantCursors: Partial<Record<AuditionDanceState, number>>;
+  activeAction: THREE.AnimationAction | null;
   activeActionState: AuditionDanceState | null;
   haloMesh: THREE.Mesh;
   contactShadowMesh: THREE.Mesh;
@@ -218,9 +221,15 @@ function disposeLoadedActor(
   actor.vrmMixer?.stopAllAction();
   actor.mixer?.uncacheRoot(actor.root);
   actor.vrmMixer?.uncacheRoot(actor.root);
+  const uncachedClips = new Set<THREE.AnimationClip>();
   for (const action of Object.values(actor.actions)) {
-    if (action) actor.vrmMixer?.uncacheClip(action.getClip());
+    if (action) uncachedClips.add(action.getClip());
   }
+  for (const list of Object.values(actor.actionVariants)) {
+    if (!list) continue;
+    for (const action of list) uncachedClips.add(action.getClip());
+  }
+  uncachedClips.forEach((clip) => actor.vrmMixer?.uncacheClip(clip));
   actor.handTrails?.dispose(scene);
   if (scene) {
     scene.remove(actor.root);
@@ -268,44 +277,96 @@ function attachActorToScene(scene: THREE.Scene, actor: LoadedDancerActor): void 
 
 const yieldToMain = (): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, 0));
 
+function filterUnoverriddenVariants(
+  variants: Partial<Record<AuditionDanceState, string[]>>,
+  customClips?: Partial<Record<AuditionDanceState, string>>
+): Partial<Record<AuditionDanceState, string[]>> {
+  const out: Partial<Record<AuditionDanceState, string[]>> = {};
+  for (const [slot, urls] of Object.entries(variants)) {
+    if (customClips?.[slot as AuditionDanceState]) continue;
+    if (Array.isArray(urls) && urls.length > 0) {
+      out[slot as AuditionDanceState] = urls;
+    }
+  }
+  return out;
+}
+
 async function attachMixamoClipsToVrm(
   vrm: VRM,
-  clipUrls: Partial<Record<AuditionDanceState, string>>
+  clipUrls: Partial<Record<AuditionDanceState, string>>,
+  variantUrls?: Partial<Record<AuditionDanceState, string[]>>
 ): Promise<{
   vrmMixer: THREE.AnimationMixer | null;
   actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>>;
+  actionVariants: Partial<Record<AuditionDanceState, THREE.AnimationAction[]>>;
 }> {
   const entries = Object.entries(clipUrls).filter(
     (entry): entry is [AuditionDanceState, string] =>
       typeof entry[1] === 'string' && entry[1].trim().length > 0
   );
-  if (entries.length === 0) {
-    return { vrmMixer: null, actions: {} };
+  const variantEntries: Array<{ slot: AuditionDanceState; url: string; idx: number }> = [];
+  if (variantUrls) {
+    for (const [slot, urls] of Object.entries(variantUrls)) {
+      if (!Array.isArray(urls)) continue;
+      urls.forEach((url, idx) => {
+        if (typeof url === 'string' && url.trim().length > 0) {
+          variantEntries.push({ slot: slot as AuditionDanceState, url, idx });
+        }
+      });
+    }
+  }
+  if (entries.length === 0 && variantEntries.length === 0) {
+    return { vrmMixer: null, actions: {}, actionVariants: {} };
   }
 
-  const results = await Promise.all(
-    entries.map(async ([slot, url]) => {
-      const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}`);
-      return { slot, clip };
-    })
-  );
+  const [primaryResults, variantResults] = await Promise.all([
+    Promise.all(
+      entries.map(async ([slot, url]) => {
+        const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}`);
+        return { slot, clip };
+      })
+    ),
+    Promise.all(
+      variantEntries.map(async ({ slot, url, idx }) => {
+        const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}_v${idx + 1}`);
+        return { slot, clip };
+      })
+    ),
+  ]);
 
-  const valid = results.filter(
+  const validPrimary = primaryResults.filter(
     (item): item is { slot: AuditionDanceState; clip: THREE.AnimationClip } =>
       Boolean(item.clip)
   );
-  if (valid.length === 0) {
-    return { vrmMixer: null, actions: {} };
+  const validVariants = variantResults.filter(
+    (item): item is { slot: AuditionDanceState; clip: THREE.AnimationClip } =>
+      Boolean(item.clip)
+  );
+  if (validPrimary.length === 0 && validVariants.length === 0) {
+    return { vrmMixer: null, actions: {}, actionVariants: {} };
   }
 
   const vrmMixer = new THREE.AnimationMixer(vrm.scene);
   const actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>> = {};
-  for (const { slot, clip } of valid) {
+  const actionVariants: Partial<Record<AuditionDanceState, THREE.AnimationAction[]>> = {};
+
+  for (const { slot, clip } of validPrimary) {
     const action = vrmMixer.clipAction(clip);
     action.setLoop(THREE.LoopRepeat, Infinity);
     actions[slot] = action;
+    actionVariants[slot] = [action];
   }
-  return { vrmMixer, actions };
+  for (const { slot, clip } of validVariants) {
+    const action = vrmMixer.clipAction(clip);
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    if (!actions[slot]) {
+      actions[slot] = action;
+    }
+    const list = actionVariants[slot] ?? [];
+    list.push(action);
+    actionVariants[slot] = list;
+  }
+  return { vrmMixer, actions, actionVariants };
 }
 
 async function loadDancerActorIntoScene(params: {
@@ -317,6 +378,8 @@ async function loadDancerActorIntoScene(params: {
   castShadow: boolean;
   shadowTexture: THREE.CanvasTexture | null;
   clipUrls: Partial<Record<AuditionDanceState, string>>;
+  variantUrls?: Partial<Record<AuditionDanceState, string[]>>;
+  initialVariantCursorOffset?: number;
   outfitTint?: AuditionAvatarOutfitTint | null;
   enableHandTrails: boolean;
   quality: AuditionGraphicsQuality;
@@ -333,6 +396,8 @@ async function loadDancerActorIntoScene(params: {
     castShadow,
     shadowTexture,
     clipUrls,
+    variantUrls,
+    initialVariantCursorOffset = 0,
     outfitTint,
     enableHandTrails,
     quality,
@@ -385,7 +450,17 @@ async function loadDancerActorIntoScene(params: {
     const hipsNode = vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Hips);
     const initialHipsY = hipsNode ? hipsNode.position.y : 0.92;
 
-    const { vrmMixer, actions } = await attachMixamoClipsToVrm(vrm, clipUrls);
+    const { vrmMixer, actions, actionVariants } = await attachMixamoClipsToVrm(
+      vrm,
+      clipUrls,
+      variantUrls
+    );
+    const variantCursors: Partial<Record<AuditionDanceState, number>> = {};
+    if (initialVariantCursorOffset !== 0) {
+      for (const slot of Object.keys(actionVariants) as AuditionDanceState[]) {
+        variantCursors[slot] = initialVariantCursorOffset - 1;
+      }
+    }
     onProgress?.(0.98);
     const handTrails = enableHandTrails
       ? createAuditionHandTrailRig({
@@ -406,6 +481,9 @@ async function loadDancerActorIntoScene(params: {
       mixer: null,
       vrmMixer,
       actions,
+      actionVariants,
+      variantCursors,
+      activeAction: null,
       activeActionState: null,
       haloMesh,
       contactShadowMesh,
@@ -454,6 +532,9 @@ async function loadDancerActorIntoScene(params: {
     mixer,
     vrmMixer: null,
     actions: {},
+    actionVariants: {},
+    variantCursors: {},
+    activeAction: null,
     activeActionState: null,
     haloMesh,
     contactShadowMesh,
@@ -1051,24 +1132,36 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
 
           if (resolvedMixamo && actor.vrmMixer) {
             if (actor.activeActionState !== resolvedMixamo.slot) {
-              const prevAction = actor.activeActionState
-                ? actor.actions[actor.activeActionState]
-                : null;
-              resolvedMixamo.action.reset();
-              if (phaseOffset > 0 && resolvedMixamo.action.getClip().duration > 0.2) {
-                resolvedMixamo.action.time =
-                  (resolvedMixamo.action.getClip().duration * 0.37) %
-                  resolvedMixamo.action.getClip().duration;
+              const prevAction = actor.activeAction;
+              const variantList = actor.actionVariants[resolvedMixamo.slot];
+              let nextAction = resolvedMixamo.action;
+              if (variantList && variantList.length > 1) {
+                const nextIdx =
+                  ((actor.variantCursors[resolvedMixamo.slot] ?? -1) + 1) %
+                  variantList.length;
+                actor.variantCursors[resolvedMixamo.slot] = nextIdx;
+                nextAction = variantList[nextIdx] ?? resolvedMixamo.action;
               }
-              resolvedMixamo.action.play();
-              if (prevAction && prevAction !== resolvedMixamo.action) {
-                prevAction.crossFadeTo(resolvedMixamo.action, 0.25, false);
+              nextAction.reset();
+              if (phaseOffset > 0 && nextAction.getClip().duration > 0.2) {
+                nextAction.time =
+                  (nextAction.getClip().duration * 0.37) %
+                  nextAction.getClip().duration;
               }
+              nextAction.play();
+              if (prevAction && prevAction !== nextAction) {
+                prevAction.crossFadeTo(nextAction, 0.25, false);
+              }
+              actor.activeAction = nextAction;
               actor.activeActionState = resolvedMixamo.slot;
             }
             actor.vrmMixer.update(dt * animTimeScale);
           } else {
-            if (actor.activeActionState && actor.actions[actor.activeActionState]) {
+            if (actor.activeAction) {
+              actor.activeAction.fadeOut(0.2);
+              actor.activeAction = null;
+              actor.activeActionState = null;
+            } else if (actor.activeActionState && actor.actions[actor.activeActionState]) {
               actor.actions[actor.activeActionState]?.fadeOut(0.2);
               actor.activeActionState = null;
             }
@@ -1216,11 +1309,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     setRoleProgress('player', 0);
 
     void (async () => {
-      const manifestClips = await fetchAuditionAnimationManifest();
+      const manifestPack = await fetchAuditionAnimationManifestPack();
       const mergedClips: Partial<Record<AuditionDanceState, string>> = {
-        ...manifestClips,
+        ...manifestPack.clips,
         ...(customDanceClips ?? {}),
       };
+      const variantUrls = filterUnoverriddenVariants(
+        manifestPack.variants,
+        customDanceClips
+      );
       const spot = liveRef.current.hasRival ? PLAYER_SPOT_DUEL : PLAYER_SPOT_SOLO;
       const actor = await loadDancerActorIntoScene({
         url: playerAvatarUrl,
@@ -1231,6 +1328,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         castShadow: quality === 'high',
         shadowTexture: stageRef.current.shadowTexture,
         clipUrls: mergedClips,
+        variantUrls,
+        initialVariantCursorOffset: 0,
         outfitTint: playerOutfitTint,
         enableHandTrails: true,
         quality,
@@ -1291,11 +1390,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     setRoleProgress('rival', 0);
 
     void (async () => {
-      const manifestClips = await fetchAuditionAnimationManifest();
+      const manifestPack = await fetchAuditionAnimationManifestPack();
       const mergedClips: Partial<Record<AuditionDanceState, string>> = {
-        ...manifestClips,
+        ...manifestPack.clips,
         ...(customDanceClips ?? {}),
       };
+      const variantUrls = filterUnoverriddenVariants(
+        manifestPack.variants,
+        customDanceClips
+      );
       const actor = await loadDancerActorIntoScene({
         url: rivalAvatarUrl,
         actorKey: key,
@@ -1305,6 +1408,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         castShadow: quality === 'high',
         shadowTexture: stageRef.current.shadowTexture,
         clipUrls: mergedClips,
+        variantUrls,
+        initialVariantCursorOffset: 1,
         outfitTint: rivalOutfitTint,
         enableHandTrails: false,
         quality,
