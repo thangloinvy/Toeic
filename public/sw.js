@@ -3,7 +3,7 @@
 // STRICT SECURITY INVARIANT:
 // NEVER cache Supabase REST, RPC, Auth, Edge Functions, Storage, Realtime, Range/audio, or x-student-token requests.
 
-const CACHE_VERSION = 'v2026-12-18-mam-bat-r1';
+const CACHE_VERSION = 'v2026-12-20-design-v4-r1';
 const SHELL_CACHE = `toeic-coach-shell-${CACHE_VERSION}`;
 const ASSETS_CACHE = `toeic-coach-assets-${CACHE_VERSION}`;
 const STATIC_ICON_CACHE = `toeic-coach-icons-${CACHE_VERSION}`;

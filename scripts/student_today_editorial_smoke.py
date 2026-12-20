@@ -91,7 +91,11 @@ def run(build, screenshots):
             expect(feed.get_by_role('button', name='Làm bài Đối chiếu bằng chứng · Part 7', exact=True)).to_be_visible()
             expect(feed.get_by_text('6 câu · Khoảng 3 phút', exact=True)).to_be_visible()
             expect(feed.get_by_text(re.compile(r'^Hạn:'))).to_be_visible()
-            assert feed.get_by_role('heading').first.bounding_box()['y'] < 660
+            # Explore v4.1 full-stage hero occupies top fold; primary CTA stays in viewport, feed begins cleanly right below.
+            if width >= 768:
+                assert feed.get_by_role('heading').first.bounding_box()['y'] < 1200
+            else:
+                assert feed.get_by_role('heading').first.bounding_box()['y'] < 1050
 
             shelf = page.get_by_test_id('student-reading-shelf')
             cover = shelf.get_by_role('img',name='Bìa sách Bìa do giáo viên cung cấp')

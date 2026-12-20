@@ -3434,9 +3434,12 @@ export function demoUpsertReadingBook(
   const created: ReadingBookRecord = {
     id: book.id || makeId('rb'),
     title: book.title.trim(),
+    author: book.author?.trim() || null,
     level: book.level ?? null,
     description: book.description ?? null,
     cover_url: book.cover_url ?? null,
+    story_scene_url: book.story_scene_url?.trim() || null,
+    story_scene_layers: book.story_scene_layers ?? null,
     audio_url: book.audio_url ?? null,
     status: book.status,
     show_answers_after_submit: book.show_answers_after_submit ?? true,

@@ -185,7 +185,7 @@ function readImageDimensionsFromBlob(
  */
 export async function compressReadingIllustrationToWebp(
   blob: Blob,
-  options?: { maxWidth?: number; quality?: number }
+  options?: { maxWidth?: number; quality?: number; preserveAlpha?: boolean }
 ): Promise<{
   blob: Blob;
   dataUrl: string;
@@ -195,6 +195,7 @@ export async function compressReadingIllustrationToWebp(
 }> {
   const maxWidth = options?.maxWidth ?? 800;
   const quality = options?.quality ?? 0.78;
+  const preserveAlpha = Boolean(options?.preserveAlpha);
 
   const objectUrl = URL.createObjectURL(blob);
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -223,13 +224,19 @@ export async function compressReadingIllustrationToWebp(
   if (!ctx) {
     throw new Error('Trình duyệt không hỗ trợ Canvas để nén ảnh WebP.');
   }
+  ctx.clearRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
   let dataUrl = canvas.toDataURL('image/webp', quality);
   let targetMime = 'image/webp';
   if (!dataUrl.startsWith('data:image/webp')) {
-    dataUrl = canvas.toDataURL('image/jpeg', quality);
-    targetMime = 'image/jpeg';
+    if (preserveAlpha) {
+      dataUrl = canvas.toDataURL('image/png');
+      targetMime = 'image/png';
+    } else {
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
+      targetMime = 'image/jpeg';
+    }
   }
 
   const outBlob = await new Promise<Blob>((resolve) => {

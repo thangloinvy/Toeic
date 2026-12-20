@@ -17,7 +17,7 @@ import {
   parsePedagogicalTaskOrder,
 } from './studentCopyFormatter';
 import { computeAverageReadingWpm } from './readingWpmHelper';
-import { normalizeCoverUrl } from './readingCoverHelpers';
+import { normalizeCoverUrl, normalizeStorySceneLayers } from './readingCoverHelpers';
 import type { StudentVideoWorksheetSummary } from '../types/videoWorksheet';
 
 export type UnifiedStudentTaskKind =
@@ -60,7 +60,10 @@ export interface UnifiedStudentTask {
     nextSectionIndex: number | null;
     nextSectionTitle: string | null;
     reviewedCount: number;
+    author?: string | null;
     coverUrl?: string | null;
+    storySceneUrl?: string | null;
+    storySceneLayers?: import('../types/reading').StorySceneLayers | null;
     level?: string | null;
     description?: string | null;
     avgWpm?: number;
@@ -438,7 +441,10 @@ export function buildUnifiedStudentTasks(params: {
         nextSectionIndex: rb.next_section_index ?? null,
         nextSectionTitle: rb.next_section_title ?? null,
         reviewedCount: rb.reviewed_sections,
+        author: rb.book.author?.trim() || null,
         coverUrl: normalizeCoverUrl(rb.book.cover_url),
+        storySceneUrl: normalizeCoverUrl(rb.book.story_scene_url),
+        storySceneLayers: normalizeStorySceneLayers(rb.book.story_scene_layers),
         level: rb.book.level?.trim() || null,
         description: rb.book.description?.trim() || null,
         avgWpm: worksheet ? undefined : computeAverageReadingWpm(rb.section_progress ?? []),

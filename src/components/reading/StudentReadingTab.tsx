@@ -30,8 +30,11 @@ import {
   Gauge,
   Headphones,
   Highlighter,
+  Home,
+  Layers,
   Lock,
   MessageSquareQuote,
+  PenTool,
   Plus,
   RotateCcw,
   Save,
@@ -133,6 +136,9 @@ interface StudentReadingTabProps {
   onWorksheetExit?: () => void;
   onWorksheetSubmitted?: () => void;
   onExitBook?: () => void;
+  onNavigateTab?: (tab: 'assignments' | 'reading' | 'writing' | 'srs') => void;
+  studentInitials?: string;
+  onOpenSettings?: () => void;
   student: { id: string; name: string };
   pin: string;
   initialBookId?: string | null;
@@ -151,6 +157,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   onWorksheetExit,
   onWorksheetSubmitted,
   onExitBook,
+  onNavigateTab,
+  studentInitials,
+  onOpenSettings,
   initialBookId = null,
   initialSectionId = null,
   focusFeedbackToken = 0,
@@ -1209,12 +1218,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           className={`group rounded-2xl p-4 sm:p-6 ${
             featured
               ? 'reading-featured-explore fc-explore-ambient md:p-7 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center'
-              : 'bg-white border border-[var(--atelier-rule)] hover:border-slate-300 flex flex-col justify-between gap-4 sm:gap-5 shadow-xs'
+              : 'reading-shelf-card fc-book-lift flex flex-col justify-between gap-4 sm:gap-5'
           } transition-all flex flex-col gap-4`}
         >
           <div className={featured ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
             <ReadingBookCover
               title={item.book.title}
+              author={item.book.author}
               coverUrl={item.book.cover_url}
               level={item.book.level}
               size={featured ? 'featured' : 'shelf'}
@@ -1228,24 +1238,27 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <div className="space-y-1.5 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {item.book.level ? (
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-indigo-800">
+                    <span className="reading-shelf-badge inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
                       {item.book.level}
                     </span>
                   ) : null}
                   {hasNewFeedback ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[11px] font-semibold">
                       Nhận xét mới
                     </span>
                   ) : null}
                 </div>
                 <h3
-                  className="text-xl font-semibold text-slate-900"
+                  className="reading-shelf-title text-xl font-semibold"
                   style={{ fontFamily: 'var(--atelier-font-display)' }}
                 >
                   {item.book.title}
                 </h3>
+                {item.book.author ? (
+                  <p className="reading-shelf-meta text-xs font-medium">{item.book.author}</p>
+                ) : null}
                 {item.book.description ? (
-                  <p className="text-sm text-[var(--atelier-muted)] leading-relaxed line-clamp-3">
+                  <p className="reading-shelf-desc text-sm leading-relaxed line-clamp-3">
                     {item.book.description}
                   </p>
                 ) : null}
@@ -1254,24 +1267,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <div className="space-y-1.5 min-w-0 flex-1 md:hidden">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {item.book.level ? (
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-indigo-800">
+                    <span className="reading-featured-level inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
                       {item.book.level}
                     </span>
                   ) : null}
                   {hasNewFeedback ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[11px] font-semibold">
                       Nhận xét mới
                     </span>
                   ) : null}
                 </div>
                 <h3
-                  className="text-xl font-semibold text-slate-900 tracking-tight leading-snug"
+                  className="reading-featured-title text-xl font-semibold tracking-tight leading-snug"
                   style={{ fontFamily: 'var(--atelier-font-display)' }}
                 >
                   {item.book.title}
                 </h3>
                 {item.book.description ? (
-                  <p className="text-xs sm:text-sm text-[var(--atelier-muted)] leading-relaxed line-clamp-3">
+                  <p className="reading-featured-desc text-xs sm:text-sm leading-relaxed line-clamp-3">
                     {item.book.description}
                   </p>
                 ) : null}
@@ -1310,38 +1323,38 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   {item.book.title}
                 </h3>
                 {item.book.description ? (
-                  <p className="reading-featured-desc text-sm sm:text-base leading-relaxed max-w-2xl">
-                    {item.book.description}
+                  <p className="reading-featured-desc text-sm sm:text-base italic leading-relaxed max-w-2xl">
+                    “{item.book.description}”
                   </p>
                 ) : null}
               </div>
             ) : null}
 
-            <div className={`space-y-3 pt-3 border-t ${featured ? 'reading-featured-divider' : 'border-[var(--atelier-rule)]'}`}>
+            <div className={`space-y-3 pt-3 border-t ${featured ? 'reading-featured-divider' : 'reading-shelf-divider'}`}>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className={`font-semibold ${featured ? 'reading-featured-title' : 'text-slate-800'}`}>
+                  <span className={`font-semibold ${featured ? 'reading-featured-title' : 'reading-shelf-title'}`}>
                     Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
                   </span>
-                  <span className={`font-bold tabular-nums ${featured ? 'reading-featured-pct' : 'text-indigo-700'}`}>
+                  <span className={`font-bold tabular-nums ${featured ? 'reading-featured-pct' : 'reading-shelf-pct'}`}>
                     {pct}%
                   </span>
                 </div>
-                <div className={`h-2 rounded-full overflow-hidden ${featured ? 'reading-featured-track' : 'bg-[var(--atelier-inset)]'}`}>
+                <div className={`h-2 rounded-full overflow-hidden ${featured ? 'reading-featured-track' : 'reading-shelf-track'}`}>
                   <div
                     style={{ width: `${pct}%` }}
-                    className={`h-full rounded-full transition-all ${featured ? 'reading-featured-fill' : 'bg-[var(--atelier-accent)]'}`}
+                    className={`h-full rounded-full transition-all ${featured ? 'reading-featured-fill' : 'reading-shelf-fill'}`}
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-3 pt-0.5">
                   {item.reviewed_sections > 0 ? (
-                    <span className={`text-xs font-semibold ${featured ? 'reading-featured-pct' : 'text-emerald-700'}`}>
+                    <span className={`text-xs font-semibold ${featured ? 'reading-featured-pct' : 'reading-shelf-pct'}`}>
                       Giáo viên đã nhận xét {item.reviewed_sections} mục
                     </span>
                   ) : null}
                   {avgWpm > 0 ? (
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums ${featured ? 'reading-featured-level' : 'bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-slate-700'}`}>
-                      <Gauge className={`w-3.5 h-3.5 ${featured ? '' : 'text-indigo-600'}`} />
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums ${featured ? 'reading-featured-level' : 'reading-shelf-badge'}`}>
+                      <Gauge className="w-3.5 h-3.5" />
                       <span>Tốc độ đọc TB: {avgWpm} WPM</span>
                     </span>
                   ) : null}
@@ -1352,7 +1365,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 type="button"
                 onClick={() => setActiveBookId(item.book.id)}
                 className={`fc-press-btn min-h-[46px] ${
-                  featured ? 'reading-featured-cta w-full sm:w-auto px-6' : 'w-full px-4 bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white'
+                  featured ? 'reading-featured-cta w-full sm:w-auto px-6' : 'reading-shelf-cta w-full px-4'
                 } py-2.5 rounded-xl text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors`}
               >
                 <BookOpen className="w-4 h-4" />
@@ -1368,29 +1381,29 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     };
 
     return (
-      <div className="space-y-4 sm:space-y-5 pb-6 md:pb-0">
+      <div className="reading-bookshelf-explore space-y-5 sm:space-y-6 pb-6 md:pb-0">
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3" data-testid="reading-bookshelf-heading">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <BookshelfFirefly />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <p className="atelier-kicker mb-0">Thư viện cá nhân</p>
-                <span className="inline-flex md:hidden items-center gap-1 rounded-full bg-white border border-[var(--atelier-rule)] px-2 py-0.5 text-[10px] font-semibold text-[var(--atelier-muted)]">
-                  <BookOpen className="w-3 h-3 text-indigo-600" />
+                <p className="reading-shelf-kicker mb-0">Thư viện cá nhân</p>
+                <span className="reading-shelf-count inline-flex md:hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                  <BookOpen className="w-3 h-3" />
                   <span>{books.length} cuốn</span>
                 </span>
               </div>
               <h2
-                className="text-lg font-semibold text-slate-900 tracking-tight sm:text-2xl"
+                className="reading-shelf-heading text-xl font-semibold tracking-tight sm:text-3xl"
                 style={{ fontFamily: 'var(--atelier-font-display)' }}
               >
                 Tủ sách Đọc mở rộng
               </h2>
-              <p className="fluency-mascot-hint hidden sm:block">Chọn sách để đọc tiếp từ phần em đang học.</p>
+              <p className="reading-shelf-meta hidden sm:block text-sm mt-0.5">Chọn sách để đọc tiếp từ phần em đang học.</p>
             </div>
           </div>
-          <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-[var(--atelier-muted)]">
-            <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+          <span className="reading-shelf-count hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold">
+            <BookOpen className="w-3.5 h-3.5" />
             <span>{books.length} cuốn đang mở</span>
           </span>
         </div>
@@ -1401,8 +1414,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           <div className="space-y-3">
             {featuredBook ? (
               <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1">
-                <h3 className="text-base font-bold text-[var(--atelier-ink)]">
-                  Các cuốn khác trên kệ ({shelfBooks.length})
+                <h3 className="reading-shelf-kicker text-xs font-bold">
+                  Tất cả sách trên kệ ({shelfBooks.length})
                 </h3>
               </div>
             ) : null}
@@ -1451,7 +1464,69 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   };
 
   return (
-    <div className={isWorksheet ? 'space-y-4' : 'reading-edition space-y-3'}>
+    <div className={isWorksheet ? 'space-y-4' : 'reading-edition reading-edition--with-rail space-y-3'}>
+      {!isWorksheet && onNavigateTab && (
+        <aside className="reading-siderail" aria-label="Điều hướng nhanh">
+          <button
+            type="button"
+            className="reading-siderail-brand"
+            aria-label="Về trang Hôm nay"
+            onClick={() => onNavigateTab('assignments')}
+          >
+            <img src="/icons/fluency-wordmark.webp?v=20261218" width={40} height={29} alt="" />
+          </button>
+          <nav className="reading-siderail-nav" aria-label="Các mục học tập">
+            <button
+              type="button"
+              title="Hôm nay"
+              aria-label="Hôm nay"
+              onClick={() => onNavigateTab('assignments')}
+              className="reading-siderail-btn"
+            >
+              <Home className="size-[19px]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              title="Đọc mở rộng"
+              aria-label="Đọc mở rộng"
+              aria-current="page"
+              onClick={goBack}
+              className="reading-siderail-btn is-active"
+            >
+              <BookOpen className="size-[19px]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              title="Writing"
+              aria-label="Writing"
+              onClick={() => onNavigateTab('writing')}
+              className="reading-siderail-btn"
+            >
+              <PenTool className="size-[19px]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              title="Từ vựng"
+              aria-label="Từ vựng"
+              onClick={() => onNavigateTab('srs')}
+              className="reading-siderail-btn"
+            >
+              <Layers className="size-[19px]" aria-hidden="true" />
+            </button>
+          </nav>
+          {onOpenSettings && (
+            <button
+              type="button"
+              title="Cài đặt hiển thị"
+              aria-label="Cài đặt hiển thị"
+              onClick={onOpenSettings}
+              className="reading-siderail-avatar"
+            >
+              {studentInitials || student.name.trim().slice(0, 2).toUpperCase() || 'HS'}
+            </button>
+          )}
+        </aside>
+      )}
       {isWorksheet && (
         <>
           {/* #415 Dynamic Breadcrumb */}

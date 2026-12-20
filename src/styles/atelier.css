@@ -716,3 +716,234 @@ html.fc-explore-light .atelier-bookmark-ribbon--explore {
   background: var(--atelier-sheet);
   color: #3730A3;
 }
+
+/* Fluency Coach v4.1 — Full-bleed Explore Mode Shell (Home & Bookshelf) */
+.student-studio-shell[data-fc-mode="explore"] {
+  background-color: var(--fc-explore-canvas);
+  color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar .atelier-shellbar {
+  background-color: rgb(7 29 38 / 0.92);
+  border-bottom-color: var(--fc-explore-divider);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-brand {
+  background-color: rgb(255 255 255 / 0.96);
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.625rem;
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-brand span {
+  color: var(--atelier-ink);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-track {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-thumb {
+  display: none;
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-track > [role="tab"] {
+  color: var(--fc-explore-muted);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-track > [role="tab"]:hover {
+  color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-track > [role="tab"][aria-selected="true"] {
+  color: var(--fc-explore-gold);
+  border-bottom-color: var(--fc-explore-gold);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-track > [role="tab"][aria-selected="true"] > span:last-child:not(:nth-child(2)) {
+  background: rgba(255, 218, 121, 0.16);
+  color: var(--fc-explore-gold);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button,
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button {
+  background-color: var(--fc-explore-surface);
+  border-color: var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button:hover,
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button:hover {
+  background-color: var(--fc-explore-hover);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="group"] {
+  background-color: var(--fc-explore-surface);
+  border-color: var(--fc-explore-divider);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="group"] button {
+  color: var(--fc-explore-text);
+  background-color: transparent;
+  border-color: transparent;
+}
+/* Ensure account menu dropdown popover stays readable light card */
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="menu"],
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions .atelier-popover {
+  background-color: var(--atelier-sheet);
+  color: var(--atelier-ink);
+  border-color: var(--atelier-rule);
+}
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="menu"] button,
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions .atelier-popover button {
+  background-color: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+/* Explore dark sub-nav workspace bar on Bookshelf */
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] button,
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] a {
+  background-color: var(--fc-explore-surface);
+  border-color: var(--fc-explore-divider);
+  color: var(--fc-explore-muted);
+}
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] button:hover {
+  background-color: var(--fc-explore-hover);
+  color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] nav,
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] [role="tablist"],
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] > div > div {
+  background-color: var(--fc-explore-surface);
+  border-color: var(--fc-explore-divider);
+}
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] [aria-selected="true"],
+.student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] [aria-current="page"] {
+  background-color: rgba(255, 218, 121, 0.16);
+  color: var(--fc-explore-gold);
+  border-color: rgba(255, 218, 121, 0.45);
+}
+
+.student-studio-shell[data-fc-mode="explore"] .atelier-brandbar {
+  background-color: rgb(7 29 38 / 0.94);
+  border-bottom-color: var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .text-\[var\(--ux-ink\)\] {
+  color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .text-\[var\(--ux-ink-2\)\] {
+  color: var(--fc-explore-muted);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-toggle,
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .flex.items-center.gap-1\.5 button {
+  background-color: var(--fc-explore-surface);
+  border-color: var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-bar > span {
+  background-color: var(--fc-explore-text);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer {
+  background-color: var(--atelier-sheet);
+  color: var(--atelier-ink);
+  border-top-color: var(--atelier-rule);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer button {
+  color: var(--atelier-ink);
+  border-color: var(--atelier-rule);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer .text-\[var\(--ux-ink\)\] {
+  color: var(--atelier-ink);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer .text-\[var\(--ux-ink-2\)\] {
+  color: var(--atelier-muted);
+}
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden div.bg-\[var\(--ux-ink\)\] {
+  background-color: var(--fc-explore-gold);
+  color: var(--fc-explore-on-gold);
+}
+.student-studio-shell[data-fc-mode="explore"] .atelier-dock {
+  background-color: #071D26;
+  border-top: 1px solid var(--fc-explore-divider);
+}
+.student-studio-shell[data-fc-mode="explore"] .atelier-dock-tab {
+  color: var(--fc-explore-muted);
+}
+.student-studio-shell[data-fc-mode="explore"] .atelier-dock-tab[aria-current="page"] {
+  color: var(--fc-explore-gold);
+}
+.student-studio-shell[data-fc-mode="explore"] .atelier-dock-tab[aria-current="page"] .atelier-dock-icon {
+  background-color: rgba(255, 218, 121, 0.14);
+  border-color: rgba(255, 218, 121, 0.45);
+  color: var(--fc-explore-gold);
+}
+
+/* Light Explore preference cleanly reverts shell to Warm Editorial Light */
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] {
+  background-color: var(--atelier-paper);
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar .atelier-shellbar {
+  background-color: rgb(255 255 255 / 0.88);
+  border-bottom-color: var(--atelier-rule);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-brand {
+  background-color: transparent;
+  padding: 0;
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-brand span {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-track > [role="tab"] {
+  color: var(--atelier-muted);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar .lucian-pill-track > [role="tab"][aria-selected="true"] {
+  color: var(--atelier-accent);
+  border-bottom-color: var(--atelier-accent);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button,
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button,
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="group"] {
+  background-color: var(--atelier-sheet);
+  border-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] button,
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] a,
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] nav,
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] [role="tablist"],
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] [data-testid="student-workspace-nav"] > div > div {
+  background-color: #FFFFFF;
+  border-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .atelier-brandbar {
+  background-color: rgb(255 255 255 / 0.92);
+  border-bottom-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .text-\[var\(--ux-ink\)\] {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .text-\[var\(--ux-ink-2\)\] {
+  color: var(--atelier-muted);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden button {
+  background-color: #FFFFFF;
+  border-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden button span.bg-\[var\(--ux-ink\)\] {
+  background-color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden div.bg-\[var\(--ux-ink\)\] {
+  background-color: var(--atelier-ink);
+  color: #FFFFFF;
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .atelier-dock {
+  background-color: #FFFFFF;
+  border-top-color: var(--atelier-rule);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .atelier-dock-tab {
+  color: var(--atelier-muted);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .atelier-dock-tab[aria-current="page"] {
+  color: var(--atelier-accent);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .atelier-dock-tab[aria-current="page"] .atelier-dock-icon {
+  background-color: var(--atelier-action-soft);
+  border-color: var(--atelier-accent);
+  color: var(--atelier-accent);
+}

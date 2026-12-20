@@ -31,65 +31,12 @@ const SIZE_CLASSES: Record<ReadingBookCoverSize, string> = {
   preview: 'w-20',
 };
 
-interface EditorialCoverPalette {
-  bg: string;
-  border: string;
-  innerBorder: string;
-  titleColor: string;
-  mutedColor: string;
-}
-
-const EDITORIAL_FALLBACK_PALETTES: readonly EditorialCoverPalette[] = [
-  {
-    bg: 'bg-[#0F2537]',
-    border: 'border-[#1E3A52]',
-    innerBorder: 'border-[#FCD36A]/35',
-    titleColor: 'text-[#FAF9F6]',
-    mutedColor: 'text-[#FCD36A]',
-  },
-  {
-    bg: 'bg-[#FEF3C7]',
-    border: 'border-[#FDE68A]',
-    innerBorder: 'border-[#B45309]/25',
-    titleColor: 'text-[#0F172A]',
-    mutedColor: 'text-[#92400E]',
-  },
-  {
-    bg: 'bg-[#EEF2FF]',
-    border: 'border-[#C7D2FE]',
-    innerBorder: 'border-[#4338CA]/25',
-    titleColor: 'text-[#0F172A]',
-    mutedColor: 'text-[#3730A3]',
-  },
-  {
-    bg: 'bg-[#ECFDF5]',
-    border: 'border-[#A7F3D0]',
-    innerBorder: 'border-[#15803D]/25',
-    titleColor: 'text-[#0F172A]',
-    mutedColor: 'text-[#15803D]',
-  },
-  {
-    bg: 'bg-[#232A36]',
-    border: 'border-[#334155]',
-    innerBorder: 'border-[#FCD36A]/30',
-    titleColor: 'text-[#FAF9F6]',
-    mutedColor: 'text-[#FCD36A]',
-  },
-];
-
-function pickEditorialPalette(title: string): EditorialCoverPalette {
-  const key = String(title ?? '').trim().toLowerCase();
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  return EDITORIAL_FALLBACK_PALETTES[hash % EDITORIAL_FALLBACK_PALETTES.length];
-}
-
 /**
  * Bìa sách Đọc mở rộng dùng chung (tỉ lệ 2:3 nguyên bản, không cắt ảnh).
- * Khi chưa có ảnh bìa thật (coverUrl trống hoặc lỗi), hiển thị bìa chữ editorial
- * theo phong cách Design System v3.2: tên sách + cấp độ + tác giả.
+ * Khi chưa có ảnh bìa thật (coverUrl trống hoặc lỗi), hiển thị bìa biên tập
+ * theo chuẩn Design System v4.1 (`BookCover · State=FallbackTitle`):
+ * nền `#102E3A`, gáy sách mảnh, khung vàng `#FFDA79`, tên sách Lora + tác giả,
+ * không chứa tem kỹ thuật.
  */
 export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
   title,
@@ -105,7 +52,6 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
   const normalizedUrl = normalizeCoverUrl(coverUrl);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  const palette = pickEditorialPalette(title);
   const showImage = Boolean(normalizedUrl && normalizedUrl !== failedUrl);
   const cleanTitle = title.trim() || 'Graded Reader';
   const cleanLevel = level?.trim() || '';
@@ -128,36 +74,28 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
         />
       ) : (
         <div
-          className={`flex h-full w-full flex-col ${palette.bg} ${isCompact ? 'p-1.5' : 'p-2.5'}`}
+          className={`flex h-full w-full flex-col bg-[#102E3A] ${isCompact ? 'p-1.5' : 'p-2.5'}`}
         >
           <div
-            className={`flex h-full w-full flex-col items-center justify-between rounded-[4px] border ${palette.innerBorder} ${isCompact ? 'px-1 py-1.5' : 'px-2 py-2.5'} text-center`}
+            className={`flex h-full w-full flex-col items-center justify-between rounded-[4px] border-[0.75px] border-[#FFDA79]/75 ${isCompact ? 'px-1.5 py-2' : 'px-2.5 py-4'} text-center`}
           >
-            <span
-              className={`${palette.mutedColor} font-bold uppercase tracking-[0.09em] leading-tight line-clamp-1 ${isCompact ? 'text-[7px]' : isLarge ? 'text-[10px]' : 'text-[8px]'}`}
-            >
-              {cleanLevel || 'READER'}
-            </span>
+            <span aria-hidden="true" className={`${isCompact ? 'w-4' : 'w-7'} h-px shrink-0 bg-[#FFDA79]`} />
 
-            <div className="flex w-full flex-col items-center gap-1.5">
-              <span aria-hidden="true" className={`h-px w-6 border-t ${palette.innerBorder}`} />
-              <span
-                style={{ fontFamily: 'var(--atelier-font-display)' }}
-                className={`${palette.titleColor} font-semibold leading-tight line-clamp-3 ${isCompact ? 'text-[9px]' : isLarge ? 'text-base sm:text-lg' : 'text-[11px]'}`}
-              >
-                {cleanTitle}
-              </span>
-              <span aria-hidden="true" className={`h-px w-6 border-t ${palette.innerBorder}`} />
-            </div>
+            <span
+              style={{ fontFamily: 'var(--atelier-font-display)' }}
+              className={`text-[#FFF8E9] font-semibold leading-snug line-clamp-3 ${isCompact ? 'text-[9px]' : isLarge ? 'text-base sm:text-lg' : 'text-[11px]'}`}
+            >
+              {cleanTitle}
+            </span>
 
             {!isCompact ? (
               <span
-                className={`${palette.mutedColor} font-medium leading-tight line-clamp-1 ${isLarge ? 'text-[11px]' : 'text-[8px]'}`}
+                className={`text-[#B9CDD2] font-normal leading-tight line-clamp-2 ${isLarge ? 'text-xs' : 'text-[9px]'}`}
               >
-                {cleanAuthor || 'Fluency Coach'}
+                {cleanAuthor || cleanLevel}
               </span>
             ) : (
-              <span className="sr-only">{cleanAuthor}</span>
+              <span className="sr-only">{cleanAuthor || cleanLevel}</span>
             )}
           </div>
         </div>
@@ -166,17 +104,17 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
       {/* Subtle book-spine shade */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-[6px] bg-black/10"
+        className={`pointer-events-none absolute inset-y-0 left-0 ${showImage ? 'w-[6px] bg-black/10' : 'w-[4px] bg-[#2B4854]'}`}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-black/10"
+        className={`pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ${showImage ? 'ring-black/10' : 'ring-[#2B4854]'}`}
       />
 
       {hasRibbon && (
         <span
           aria-hidden="true"
-          className="absolute top-0 right-3 h-6 w-3 rounded-b-[2px] bg-[var(--atelier-bookmark-ribbon)] shadow-sm"
+          className="absolute top-0 right-3 h-6 w-3 rounded-b-[2px] bg-[var(--fc-explore-ribbon)] shadow-sm"
         />
       )}
 
@@ -191,7 +129,7 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
     </>
   );
 
-  const containerClass = `relative aspect-[2/3] ${SIZE_CLASSES[size]} rounded-xl overflow-hidden shrink-0 select-none ${showImage ? 'bg-slate-100' : `${palette.bg} border ${palette.border}`} shadow-[0_8px_18px_-8px_rgba(15,23,42,0.28)] ${className}`;
+  const containerClass = `relative aspect-[2/3] ${SIZE_CLASSES[size]} rounded-xl overflow-hidden shrink-0 select-none ${showImage ? 'bg-[#102E3A]/60' : 'bg-[#102E3A] border border-[#2B4854]'} shadow-[0_8px_18px_-8px_rgba(7,29,38,0.42)] ${className}`;
 
   if (onClick) {
     return (

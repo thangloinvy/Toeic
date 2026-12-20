@@ -1,9 +1,10 @@
 import {
   isReadingFeedbackModule,
+  type StorySceneLayers,
   type StudentFeedbackNotificationRecord,
   type StudentReadingBookSummary,
 } from '../types';
-import { normalizeCoverUrl } from './readingCoverHelpers';
+import { normalizeCoverUrl, normalizeStorySceneLayers } from './readingCoverHelpers';
 import { computeAverageReadingWpm } from './readingWpmHelper';
 
 export type ReadingShelfStatus =
@@ -17,7 +18,12 @@ export interface StudentReadingShelfItem {
   summary: StudentReadingBookSummary;
   bookId: string;
   title: string;
+  author: string | null;
+  description: string | null;
   coverUrl: string | null;
+  storySceneUrl: string | null;
+  storySceneLayers: StorySceneLayers | null;
+  nextSectionTitle: string | null;
   level: string | null;
   completedSections: number;
   totalSections: number;
@@ -136,7 +142,12 @@ export function selectStudentReadingShelf(
           summary: rb,
           bookId: rb.book.id,
           title: rb.book.title,
+          author: rb.book.author?.trim() || null,
+          description: rb.book.description?.trim() || null,
           coverUrl: normalizeCoverUrl(rb.book.cover_url),
+          storySceneUrl: normalizeCoverUrl(rb.book.story_scene_url),
+          storySceneLayers: normalizeStorySceneLayers(rb.book.story_scene_layers),
+          nextSectionTitle: rb.next_section_title?.trim() || null,
           level: rb.book.level?.trim() || null,
           completedSections: rb.completed_sections,
           totalSections: rb.total_sections,

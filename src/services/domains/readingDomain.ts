@@ -418,6 +418,9 @@ export const readingDomain = {
     const extendedBookPayload = {
       ...baseBookPayload,
       audio_url: book.audio_url ?? null,
+      author: book.author?.trim() || null,
+      story_scene_url: book.story_scene_url?.trim() || null,
+      story_scene_layers: (book.story_scene_layers ?? null) as never,
     };
     const audioColErr = book.audio_url?.trim()
       ? 'Database chưa có cột reading_books.audio_url (Migration 034 chưa chạy hoặc PostgREST chưa reload schema).'
@@ -428,7 +431,7 @@ export const readingDomain = {
       return runWithSchemaFallback<ReadingBookRecord>(
         async () => sb.from('reading_books').update(extendedBookPayload).eq('id', bookId).select().single(),
         async () => sb.from('reading_books').update(baseBookPayload).eq('id', bookId).select().single(),
-        /audio_url/i,
+        /audio_url|author|story_scene_url|story_scene_layers/i,
         audioColErr
       ).then(async (saved) => {
         await deleteUnreferencedReadingMediaUrlsHelper(staleCoverUrls);
@@ -438,7 +441,7 @@ export const readingDomain = {
     return runWithSchemaFallback<ReadingBookRecord>(
       async () => sb.from('reading_books').insert(extendedBookPayload).select().single(),
       async () => sb.from('reading_books').insert(baseBookPayload).select().single(),
-      /audio_url/i,
+      /audio_url|author|story_scene_url|story_scene_layers/i,
       audioColErr
     );
   },

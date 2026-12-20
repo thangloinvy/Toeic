@@ -2252,6 +2252,21 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           : 'assignments';
 
   const isFocusedRoom = Boolean(activeSelfPractice || videoAssignmentId);
+  const isExplorePage = Boolean(
+    !isFocusedRoom &&
+      !videoAssignmentId &&
+      !activeErrorRedo &&
+      !activeSelfPractice &&
+      !activeListeningRedo &&
+      !isAuditionPlaying &&
+      (activeTab === 'assignments' || (activeTab === 'reading' && !readingFocusBookId))
+  );
+  const studentInitials = (() => {
+    const parts = (hubData?.student?.name ?? '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'HS';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+  })();
 
   const defaultSkillSubTab: StudentHubTabId =
     scopedWritingTasks.length === 0 &&
@@ -2455,7 +2470,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
 
   return (
-    <div className="atelier-shell student-studio-shell student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col">
+    <div
+      className="atelier-shell student-studio-shell student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col"
+      data-fc-mode={isExplorePage ? 'explore' : 'focus'}
+    >
       {/* Mobile Header (< md, #412 LucianMobileHeader) */}
       {!isAuditionPlaying && (
       <LucianMobileHeader
@@ -2978,6 +2996,35 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   }
                   recommendation={recommendation}
                   fallbackPractice={fallbackPractice}
+                  activeShelfBook={(() => {
+                    const topBook = readingShelf.activeBooks[0] ?? readingShelf.allBooks[0];
+                    if (!topBook) return null;
+                    return {
+                      bookId: topBook.bookId,
+                      title: topBook.title,
+                      author: topBook.author,
+                      level: topBook.level,
+                      coverUrl: topBook.coverUrl,
+                      storySceneUrl: topBook.storySceneUrl,
+                      storySceneLayers: topBook.storySceneLayers,
+                      completedSections: topBook.completedSections,
+                      totalSections: topBook.totalSections,
+                      nextSectionTitle: topBook.nextSectionTitle,
+                    };
+                  })()}
+                  dueVocabCount={dueVocabCount}
+                  onOpenVocab={() => setActiveTab('srs')}
+                  secondaryTask={(() => {
+                    const nextTask = todayTaskGroups.todo.find(
+                      (t) => t.id !== recommendation.task?.id
+                    );
+                    if (!nextTask) return null;
+                    return {
+                      title: nextTask.title,
+                      subtitle: nextTask.subtitle,
+                      onOpen: () => handleOpenUnifiedTask(nextTask),
+                    };
+                  })()}
                   onBudget={setBudget}
                   onOpen={handleOpenUnifiedTask}
                   onExtra={() => setActiveTab('srs')}
@@ -3514,6 +3561,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     handlePrimaryTabChange('assignments');
                   }}
                   onWorksheetSubmitted={() => void loadUnifiedExtras(activePin, hubData.student.id)}
+                  onNavigateTab={(tab) => {
+                    setReadingFocusBookId(null);
+                    setReadingFocusSectionId(null);
+                    if (tab === 'assignments') handlePrimaryTabChange('assignments');
+                    else if (tab === 'reading') setActiveTab('reading');
+                    else if (tab === 'writing') setActiveTab('writing');
+                    else if (tab === 'srs') setActiveTab('srs');
+                  }}
+                  studentInitials={studentInitials}
+                  onOpenSettings={() => setSettingsModalOpen(true)}
                   student={{
                     id: hubData.student.id,
                     name: hubData.student.name,

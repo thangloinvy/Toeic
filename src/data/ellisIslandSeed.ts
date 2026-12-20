@@ -866,6 +866,7 @@ export function buildEllisIslandSeedBundle(): ReadingSeedBundle {
   const book: ReadingBookRecord = {
     id: ELLIS_ISLAND_BOOK_ID,
     title: 'Ellis Island',
+    author: 'John Escott',
     level: 'Graded Reader • A2 / B1',
     description:
       'Hành trình vượt Đại Tây Dương năm 1910 của cô bé Rosalia từ Sicily (Ý) đến đảo Ellis Island (New York) — Gồm 14 mục đọc hiểu, từ vựng, ngữ pháp, thảo luận và dự án viết.',

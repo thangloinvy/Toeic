@@ -28,20 +28,20 @@ export function ExerciseChoice({ label, children, selected, multiple, disabled, 
       {outcome === 'correct' && <CircleCheck className="ml-auto shrink-0" size={20} aria-label="Đáp án đúng" />}
       {outcome === 'wrong' && <XCircle className="ml-auto shrink-0" size={20} aria-label="Đáp án sai" />}
       {!outcome && !multiple && selected && (
-        <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[var(--atelier-accent)]">
-          <span>Đang chọn</span>
+        <span className="ml-auto inline-flex shrink-0 items-center">
+          <span className="sr-only">Đang chọn</span>
           <span
             aria-hidden="true"
-            className="inline-flex size-4 items-center justify-center rounded-full border-2 border-[var(--atelier-accent)]"
+            className="inline-flex size-5 items-center justify-center rounded-full border-2 border-[var(--fc-study-primary)] bg-white"
           >
-            <span className="size-2 rounded-full bg-[var(--atelier-accent)]" />
+            <span className="fc-radio-dot-active size-2.5 rounded-full bg-[var(--fc-study-primary)]" />
           </span>
         </span>
       )}
       {!outcome && !multiple && !selected && (
         <span
           aria-hidden="true"
-          className="ml-auto size-4 shrink-0 rounded-full border border-[var(--atelier-border-input)]"
+          className="ml-auto size-5 shrink-0 rounded-full border-[1.5px] border-[var(--atelier-border-input)] bg-white"
         />
       )}
     </button>

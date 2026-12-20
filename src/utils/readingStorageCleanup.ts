@@ -1,9 +1,29 @@
+import type { StorySceneLayers } from '../types/reading';
 import { extractSectionMarkdownImages } from './readingSectionImageEditor';
 
 export const READING_MEDIA_BUCKET = 'reading-media';
 
 const STORAGE_OBJECT_PREFIX_RE =
   /\/storage\/v1\/object\/(?:(?:public|sign|authenticated)\/)?reading-media\/([^?#\s"'<>]+)/i;
+
+function collectStorySceneUrlsFromFields(
+  storySceneUrl: string | null | undefined,
+  layers: StorySceneLayers | null | undefined
+): string[] {
+  const out: string[] = [];
+  const push = (raw: string | null | undefined) => {
+    const clean = String(raw ?? '').trim();
+    if (clean) out.push(clean);
+  };
+  push(storySceneUrl);
+  if (layers && typeof layers === 'object') {
+    push(layers.base_url);
+    push(layers.clouds_url);
+    push(layers.foreground_url);
+    push(layers.light_url);
+  }
+  return out;
+}
 
 /**
  * Trích xuất đường dẫn object tương đối bên trong bucket `reading-media` từ một URL Supabase Storage.
@@ -43,15 +63,20 @@ export function extractReadingMediaPathFromUrl(
 }
 
 /**
- * Thu thập toàn bộ URL ảnh xuất hiện trong ảnh bìa + nội dung Markdown của các chương.
+ * Thu thập toàn bộ URL ảnh xuất hiện trong ảnh bìa + StoryScene + nội dung Markdown của các chương.
  */
 export function collectImageUrlsFromBookAndSections(
   coverUrl: string | null | undefined,
-  markdowns: ReadonlyArray<string | null | undefined>
+  markdowns: ReadonlyArray<string | null | undefined>,
+  storySceneUrl?: string | null,
+  storySceneLayers?: StorySceneLayers | null
 ): string[] {
   const urls = new Set<string>();
   const cleanCover = String(coverUrl ?? '').trim();
   if (cleanCover) urls.add(cleanCover);
+  for (const sceneUrl of collectStorySceneUrlsFromFields(storySceneUrl, storySceneLayers)) {
+    urls.add(sceneUrl);
+  }
 
   for (const md of markdowns) {
     const source = String(md ?? '');
@@ -72,12 +97,17 @@ export function collectImageUrlsFromBookAndSections(
 }
 
 /**
- * So sánh chéo danh sách ảnh ứng viên cần xóa với toàn bộ `cover_url` và `content_markdown`
- * của các sách/chương HIỆN CÒN trong DB để KHÔNG BAO GIỜ xóa nhầm ảnh đang được sách khác dùng chung.
+ * So sánh chéo danh sách ảnh ứng viên cần xóa với toàn bộ `cover_url`, `story_scene_url`,
+ * `story_scene_layers` và `content_markdown` của các sách/chương HIỆN CÒN trong DB để
+ * KHÔNG BAO GIỜ xóa nhầm ảnh đang được sách khác dùng chung.
  */
 export function computeUnreferencedStoragePaths(
   candidateUrlsOrPaths: ReadonlyArray<string | null | undefined>,
-  survivingBooks: ReadonlyArray<{ cover_url?: string | null }>,
+  survivingBooks: ReadonlyArray<{
+    cover_url?: string | null;
+    story_scene_url?: string | null;
+    story_scene_layers?: StorySceneLayers | null;
+  }>,
   survivingSections: ReadonlyArray<{ content_markdown?: string | null }>
 ): string[] {
   const candidates = new Set<string>();
@@ -104,6 +134,13 @@ export function computeUnreferencedStoragePaths(
   for (const book of survivingBooks) {
     const p = extractReadingMediaPathFromUrl(book.cover_url);
     if (p) activePaths.add(p);
+    for (const sceneUrl of collectStorySceneUrlsFromFields(
+      book.story_scene_url,
+      book.story_scene_layers
+    )) {
+      const sp = extractReadingMediaPathFromUrl(sceneUrl);
+      if (sp) activePaths.add(sp);
+    }
   }
   for (const sec of survivingSections) {
     const urls = collectImageUrlsFromBookAndSections(null, [sec.content_markdown]);

@@ -1,4 +1,4 @@
-import type { ReadingSectionRecord } from '../types';
+import type { ReadingSectionRecord, StorySceneLayers } from '../types';
 
 export interface BookCoverCandidate {
   url: string;
@@ -123,6 +123,22 @@ export function extractBookCoverCandidatesFromSections(
   }
 
   return results;
+}
+
+/**
+ * Sanitize optional Banana 3 / Motion v4.3 StoryScene layer URLs.
+ * Returns null if none of the 4 slots contain a valid URL.
+ */
+export function normalizeStorySceneLayers(
+  raw: StorySceneLayers | null | undefined
+): StorySceneLayers | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const base_url = normalizeCoverUrl(raw.base_url);
+  const clouds_url = normalizeCoverUrl(raw.clouds_url);
+  const foreground_url = normalizeCoverUrl(raw.foreground_url);
+  const light_url = normalizeCoverUrl(raw.light_url);
+  if (!base_url && !clouds_url && !foreground_url && !light_url) return null;
+  return { base_url, clouds_url, foreground_url, light_url };
 }
 
 /**

@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { examReviewBreakdown } from '../../components/student/examResultReview';
+import { normalizeStorySceneLayers } from '../readingCoverHelpers';
+import {
+  collectImageUrlsFromBookAndSections,
+  computeUnreferencedStoragePaths,
+} from '../readingStorageCleanup';
 import type { StudentSubmissionResult } from '../../types';
 
 type ReviewItem = StudentSubmissionResult['review_items'][number];
@@ -112,6 +117,94 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(portalSrc.includes("e.key === 'a' || e.key === 'A'"));
   assert.ok(portalSrc.includes('Buổi ôn hôm nay'));
   console.log('✓ Test 6 passed: Vocab Flashcard Front/Back states and keyboard shortcuts verified');
+}
+
+// 7. Design System v4.1–v4.3: StoryScene 3-tier fallback, layered motion, SideRail, SW cache bump & storage protection
+{
+  const sceneSrc = read('src/components/student/StoryScene.tsx');
+  assert.ok(sceneSrc.includes('data-story-scene-mode="layered"'));
+  assert.ok(sceneSrc.includes('data-story-scene-mode="teacher-scene"'));
+  assert.ok(sceneSrc.includes('data-story-scene-mode="fallback-cover"'));
+  assert.ok(sceneSrc.includes('data-story-scene-mode="fallback-title"'));
+  assert.ok(sceneSrc.includes('fc-scene-layer--clouds'));
+  assert.ok(sceneSrc.includes('fc-scene-layer--front'));
+  assert.ok(sceneSrc.includes('fc-scene-layer--light'));
+
+  const motionCss = read('src/styles/motion-v4.css');
+  assert.ok(motionCss.includes('fc-scene-clouds-drift'));
+  assert.ok(motionCss.includes('fc-scene-front-rock'));
+  assert.ok(motionCss.includes('fc-scene-light-pulse'));
+  assert.ok(motionCss.includes('fc-radio-dot-pop'));
+  assert.ok(motionCss.includes('html.fc-reduce-motion .fc-scene-layer--clouds'));
+
+  const readingCss = read('src/components/reading/readingPractice.css');
+  assert.ok(readingCss.includes('.reading-siderail'));
+  assert.ok(readingCss.includes('.reading-shelf-card'));
+
+  const swSrc = read('public/sw.js');
+  assert.ok(!swSrc.includes("v2026-12-18-mam-bat-r1"), 'SW cache version must be bumped for v4 design system');
+
+  const sanitized = normalizeStorySceneLayers({
+    base_url: 'https://example.com/base.webp',
+    clouds_url: 'javascript:alert(1)',
+    foreground_url: '',
+    light_url: '/local/light.webp',
+  });
+  assert.deepEqual(sanitized, {
+    base_url: 'https://example.com/base.webp',
+    clouds_url: null,
+    foreground_url: null,
+    light_url: '/local/light.webp',
+  });
+  assert.equal(normalizeStorySceneLayers({ base_url: '', clouds_url: null }), null);
+
+  const prefix = 'https://demo.supabase.co/storage/v1/object/public/reading-media/';
+  const protectedUrls = collectImageUrlsFromBookAndSections(
+    `${prefix}t1/cover.webp`,
+    [],
+    `${prefix}t1/scene.webp`,
+    {
+      base_url: `${prefix}t1/base.webp`,
+      clouds_url: `${prefix}t1/clouds.webp`,
+      foreground_url: `${prefix}t1/front.webp`,
+      light_url: `${prefix}t1/light.webp`,
+    }
+  );
+  assert.equal(protectedUrls.length, 6);
+
+  const orphans = computeUnreferencedStoragePaths(
+    [
+      't1/cover.webp',
+      't1/scene.webp',
+      't1/base.webp',
+      't1/clouds.webp',
+      't1/front.webp',
+      't1/light.webp',
+      't1/unused.webp',
+    ],
+    [
+      {
+        cover_url: `${prefix}t1/cover.webp`,
+        story_scene_url: `${prefix}t1/scene.webp`,
+        story_scene_layers: {
+          base_url: `${prefix}t1/base.webp`,
+          clouds_url: `${prefix}t1/clouds.webp`,
+          foreground_url: `${prefix}t1/front.webp`,
+          light_url: `${prefix}t1/light.webp`,
+        },
+      },
+    ],
+    []
+  );
+  assert.deepEqual(orphans, ['t1/unused.webp']);
+
+  const migrationSql = read('supabase/migrations/077_reading_book_story_scene.sql');
+  assert.ok(migrationSql.includes('add column if not exists story_scene_url text'));
+  assert.ok(migrationSql.includes('add column if not exists story_scene_layers jsonb'));
+  assert.ok(migrationSql.includes('add column if not exists author text'));
+  assert.ok(migrationSql.includes("notify pgrst, 'reload schema';"));
+
+  console.log('✓ Test 7 passed: v4.1–v4.3 StoryScene, layers, motion, SideRail, SW cache & storage safety verified');
 }
 
 console.log('ALL designSystemV32Sync TESTS PASSED!');

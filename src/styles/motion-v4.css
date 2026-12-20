@@ -136,6 +136,118 @@ html.fc-explore-light .fc-explore-ambient::after {
   animation: none;
 }
 
+/* Motion v4.3 — Radio indicator spring (text stays completely still) */
+@keyframes fc-radio-dot-pop {
+  0% { transform: scale(0.76); }
+  62% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.fc-radio-dot-active {
+  animation: fc-radio-dot-pop var(--fc-motion-select) cubic-bezier(.22, 1.28, .36, 1) both;
+}
+
+/* StoryScene — Explore layered pop-up diorama & ambient motion (Motion v4.3) */
+@keyframes fc-scene-clouds-drift {
+  0%, 100% { transform: translateX(-8px); opacity: 0.94; }
+  50% { transform: translateX(8px); opacity: 1; }
+}
+@keyframes fc-scene-front-rock {
+  0%, 100% { transform: translateY(-2px) rotate(-0.5deg); }
+  50% { transform: translateY(2px) rotate(0.5deg); }
+}
+@keyframes fc-scene-light-pulse {
+  0%, 100% { opacity: 0.92; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+@keyframes fc-scene-halo-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+.fc-story-scene {
+  overflow: visible;
+  pointer-events: none;
+}
+.fc-scene-halo {
+  position: absolute;
+  inset: 8% 12% 16%;
+  z-index: 0;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(255, 218, 121, 0.14) 0%, rgba(255, 218, 121, 0.05) 42%, transparent 72%);
+  filter: blur(18px);
+  animation: fc-scene-halo-breathe 6s ease-in-out infinite;
+  pointer-events: none;
+}
+.fc-scene-halo--cover {
+  inset: 6% 24% 12%;
+}
+.fc-scene-shadow {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 4%;
+  height: 8%;
+  z-index: 1;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, transparent 74%);
+  pointer-events: none;
+}
+.fc-scene-shadow--cover {
+  left: 32%;
+  right: 32%;
+  bottom: 6%;
+  height: 18px;
+}
+.fc-scene-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+.fc-scene-layer--light {
+  z-index: 2;
+  transform-origin: center 34%;
+  animation: fc-scene-light-pulse 6s ease-in-out infinite;
+}
+.fc-scene-layer--clouds {
+  z-index: 3;
+  animation: fc-scene-clouds-drift 20s ease-in-out infinite;
+}
+.fc-scene-layer--base {
+  z-index: 4;
+}
+/* Softly feather outer edges of opaque flat pop-up images so #061D26 blends invisibly into #071D26 */
+.fc-story-scene--scene .fc-scene-layer--base {
+  -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 53%, #000 58%, transparent 96%);
+  mask-image: radial-gradient(ellipse 68% 72% at 50% 53%, #000 58%, transparent 96%);
+}
+html.fc-explore-light .fc-story-scene--scene .fc-scene-layer--base {
+  -webkit-mask-image: none;
+  mask-image: none;
+  border-radius: 0.75rem;
+}
+.fc-scene-layer--front {
+  z-index: 5;
+  transform-origin: center bottom;
+  animation: fc-scene-front-rock 8s ease-in-out infinite;
+}
+
+html.fc-explore-light .fc-scene-halo {
+  background: radial-gradient(ellipse at center, rgba(79, 82, 200, 0.09) 0%, transparent 72%);
+  animation: none;
+}
+html.fc-explore-light .fc-scene-shadow {
+  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.16) 0%, transparent 72%);
+}
+html.fc-explore-light .fc-scene-layer--clouds,
+html.fc-explore-light .fc-scene-layer--front,
+html.fc-explore-light .fc-scene-layer--light {
+  animation: none;
+}
+
 /* Strict Reduced Motion: OS preference OR student Account Menu toggle */
 html.fc-reduce-motion,
 html.fc-reduce-motion * {
@@ -151,7 +263,12 @@ html.fc-reduce-motion *::after {
 html.fc-reduce-motion .fc-book-lift:hover {
   transform: none !important;
 }
-html.fc-reduce-motion .fc-explore-ambient::after {
+html.fc-reduce-motion .fc-explore-ambient::after,
+html.fc-reduce-motion .fc-scene-halo,
+html.fc-reduce-motion .fc-scene-layer--clouds,
+html.fc-reduce-motion .fc-scene-layer--front,
+html.fc-reduce-motion .fc-scene-layer--light,
+html.fc-reduce-motion .fc-radio-dot-active {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -160,6 +277,11 @@ html.fc-reduce-motion .fc-explore-ambient::after {
   .fc-switch,
   .fc-switch-thumb,
   .fc-evidence-bar,
+  .fc-radio-dot-active,
+  .fc-scene-halo,
+  .fc-scene-layer--clouds,
+  .fc-scene-layer--front,
+  .fc-scene-layer--light,
   .fc-explore-ambient::after {
     animation: none !important;
     transition: none !important;

@@ -67,15 +67,24 @@ export function isManualReadingGradingMode(
   return mode === 'manual' || mode === 'teacher_review';
 }
 
+export interface StorySceneLayers {
+  base_url?: string | null;
+  clouds_url?: string | null;
+  foreground_url?: string | null;
+  light_url?: string | null;
+}
+
 export interface ReadingBookRecord {
   /** Non-null identifies a class worksheet, not an extensive-reading book. */
   worksheet_class_id?: string | null;
   id: string;
   title: string;
+  author?: string | null;
   level: string | null;
   description: string | null;
   cover_url: string | null;
   story_scene_url?: string | null;
+  story_scene_layers?: StorySceneLayers | null;
   audio_url?: string | null;
   status: ReadingBookStatus;
   show_answers_after_submit?: boolean;

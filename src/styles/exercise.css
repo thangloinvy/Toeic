@@ -95,19 +95,20 @@
 .exercise-options, .exercise-judgment { display: grid; grid-template-columns: minmax(0,1fr); gap: .5rem 1rem; }
 .exercise-choice, .exercise-judgment button {
   display: flex; align-items: center; gap: .875rem;
-  min-width: 0; min-height: 52px; padding: .625rem .875rem; border-radius: .625rem;
-  border: 1px solid var(--atelier-rule); background: var(--atelier-sheet);
+  min-width: 0; min-height: 60px; padding: .75rem 1rem; border-radius: .75rem;
+  border: 1px solid #DCE1EB; background: var(--atelier-sheet);
   text-align: left; font-size: 1.0625rem; line-height: 1.55; font-weight: 500; color: var(--atelier-ink);
   overflow-wrap: anywhere;
+  transition: background-color var(--fc-motion-tint, 120ms) ease-out, border-color var(--fc-motion-tint, 120ms) ease-out;
 }
 .exercise-choice svg { flex: none; }
 .exercise-letter {
-  border-radius: 2rem; min-width: 2rem; height: 2rem; padding-inline: .35rem; flex: none;
-  display: inline-grid; place-items: center; font-size: .9375rem; font-weight: 600;
-  background: var(--atelier-sheet); border: 1px solid var(--atelier-control); color: var(--atelier-muted);
+  border-radius: .5rem; min-width: 2rem; height: 2rem; padding-inline: .35rem; flex: none;
+  display: inline-grid; place-items: center; font-size: .875rem; font-weight: 700;
+  background: #F5F6FA; border: 1px solid #DCE1EB; color: #536178;
 }
-.exercise-choice[aria-pressed=true], .exercise-judgment button[aria-pressed=true] { background: var(--atelier-action-soft); border-color: var(--atelier-accent); }
-.exercise-choice[aria-pressed=true] .exercise-letter { background: var(--atelier-accent); border-color: transparent; color: white; }
+.exercise-choice[aria-pressed=true], .exercise-judgment button[aria-pressed=true] { background: var(--fc-study-selected, #EEEDFF); border-color: var(--fc-study-primary, #4F52C8); }
+.exercise-choice[aria-pressed=true] .exercise-letter { background: var(--fc-study-primary, #4F52C8); border-color: transparent; color: white; }
 .exercise-choice[aria-pressed=true] svg, .exercise-judgment button[aria-pressed=true] { color: var(--atelier-accent); }
 .exercise-judgment button { justify-content: center; border: 1px solid var(--atelier-control); background: white; font-size: .925rem; font-weight: 600; }
 .exercise-field { min-height: 52px; border-radius: .625rem; }

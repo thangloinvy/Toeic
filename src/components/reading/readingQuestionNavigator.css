@@ -70,16 +70,19 @@
   overscroll-behavior-x: contain;
   padding: .25rem;
 }
-.reading-nav-nearby button { flex: none; min-width: 2.0625rem; padding: 0 .35rem; white-space: nowrap; }
+.reading-nav-nearby button { flex: none; min-width: 2.25rem; min-height: 2.25rem; padding: 0 .45rem; white-space: nowrap; }
 .reading-nav-pan { flex: none; color: var(--folio-muted); width: 1.5rem; }
 .reading-nav-pan:disabled { visibility: hidden; }
-.reading-nav [data-reading-nav-tile] { border-radius: .5rem; font-weight: 600; overflow-wrap: anywhere; }
-.reading-nav [data-reading-nav-tile][data-answered] { background: var(--atelier-action-soft); color: var(--folio-blue); }
-.reading-nav [data-reading-nav-tile][aria-current] { background: var(--folio-blue); color: white; }
+.reading-nav [data-reading-nav-tile] { border-radius: .5rem; font-weight: 650; overflow-wrap: anywhere; border: 1px solid #DCE1EB; background: #FFFFFF; }
+.reading-nav [data-reading-nav-tile][data-answered] { background: var(--fc-study-selected, #EEEDFF); border-color: #C7D2FE; color: var(--fc-study-primary, #4F52C8); }
+.reading-nav [data-reading-nav-tile][aria-current] { background: var(--fc-study-primary, #4F52C8); border-color: transparent; color: white; }
 .reading-nav [data-reading-nav-tile]:hover:not([aria-current]), .reading-nav-open:hover { background: var(--folio-rule); }
 .reading-nav-next:enabled:hover { text-decoration: underline; }
 @media (hover: hover) and (pointer: fine) {
   .reading-edition .reading-nav-toolbar button { min-height: 2.25rem; }
+}
+@media (min-width: 1366px) and (pointer: fine) {
+  .reading-nav-nearby button { min-width: 2.5rem; min-height: 2.25rem; }
 }
 @media (pointer: coarse) {
   .reading-nav-nearby button { min-width: 2.75rem; }

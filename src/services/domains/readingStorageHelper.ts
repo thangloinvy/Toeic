@@ -1,3 +1,4 @@
+import type { StorySceneLayers } from '../../types/reading';
 import {
   READING_MEDIA_BUCKET,
   collectImageUrlsFromBookAndSections,
@@ -36,16 +37,32 @@ export async function collectBookMediaUrlsHelper(bookId: string): Promise<string
   if (!sb) return [];
 
   try {
-    const [{ data: bookRow }, { data: secRows }] = await Promise.all([
-      sb.from('reading_books').select('cover_url').eq('id', bookId).maybeSingle(),
-      sb.from('reading_sections').select('content_markdown').eq('book_id', bookId),
-    ]);
+    const bookRes = await sb
+      .from('reading_books')
+      .select('cover_url, story_scene_url, story_scene_layers')
+      .eq('id', bookId)
+      .maybeSingle();
+    const bookRow = bookRes.error
+      ? (await sb.from('reading_books').select('cover_url').eq('id', bookId).maybeSingle()).data
+      : bookRes.data;
+    const { data: secRows } = await sb
+      .from('reading_sections')
+      .select('content_markdown')
+      .eq('book_id', bookId);
+
+    const typedBook = bookRow as {
+      cover_url?: string | null;
+      story_scene_url?: string | null;
+      story_scene_layers?: StorySceneLayers | null;
+    } | null;
 
     return collectImageUrlsFromBookAndSections(
-      (bookRow as { cover_url?: string | null } | null)?.cover_url,
+      typedBook?.cover_url,
       ((secRows ?? []) as Array<{ content_markdown?: string | null }>).map(
         (r) => r.content_markdown
-      )
+      ),
+      typedBook?.story_scene_url,
+      typedBook?.story_scene_layers
     );
   } catch {
     return [];
@@ -169,15 +186,28 @@ export async function collectRemovedSectionMediaUrlsHelper(
 }
 
 async function fetchSurvivingReadingReferences(sb: NonNullable<ReturnType<typeof getSupabaseClient>>) {
-  const [{ data: books, error: bErr }, { data: sections, error: sErr }] =
+  const [booksExtendedRes, { data: sections, error: sErr }] =
     await Promise.all([
-      sb.from('reading_books').select('cover_url'),
+      sb.from('reading_books').select('cover_url, story_scene_url, story_scene_layers'),
       sb.from('reading_sections').select('content_markdown'),
     ]);
-  if (bErr) throw new Error(bErr.message);
+  let books = booksExtendedRes.data;
+  if (booksExtendedRes.error) {
+    if (/story_scene_url|story_scene_layers/i.test(booksExtendedRes.error.message)) {
+      const fallback = await sb.from('reading_books').select('cover_url');
+      if (fallback.error) throw new Error(fallback.error.message);
+      books = fallback.data as typeof books;
+    } else {
+      throw new Error(booksExtendedRes.error.message);
+    }
+  }
   if (sErr) throw new Error(sErr.message);
   return {
-    books: (books ?? []) as Array<{ cover_url?: string | null }>,
+    books: (books ?? []) as Array<{
+      cover_url?: string | null;
+      story_scene_url?: string | null;
+      story_scene_layers?: StorySceneLayers | null;
+    }>,
     sections: (sections ?? []) as Array<{ content_markdown?: string | null }>,
   };
 }
