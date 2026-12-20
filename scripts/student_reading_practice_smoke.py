@@ -1,9 +1,10 @@
-"""Exercise the reading desk against local Vite on port 4726, in an isolated demo account."""
+"""Exercise the reading desk against local Vite, in an isolated demo account."""
+import os
 import sys
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
-ORIGIN = 'http://127.0.0.1:4726'
+ORIGIN = os.environ.get('READING_PRACTICE_ORIGIN', 'http://127.0.0.1:4726').rstrip('/')
 STORY = """Rosalia opened the last box in her new apartment. Under a pile of old letters, she found a little red sketchbook. She hadn’t seen it for years.
 
 “Look at this,” she called to her children. “My friend Nicoletta gave me this book before I left Sicily. I wonder where she is now.”
@@ -16,6 +17,9 @@ They turned the pages together. In the first drawing, a great ship waited in the
 def check(page, images):
     page.set_default_timeout(10000)
     page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN + '/') else r.abort())
+    page.route(ORIGIN + '/portrait.svg', lambda r: r.fulfill(content_type='image/svg+xml', body=(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1400">'
+        '<rect x="6" y="6" width="588" height="1388" stroke="navy" stroke-width="12" fill="#ddeefa"/></svg>')))
     page.goto(ORIGIN + '/student')
     page.get_by_label('Mã PIN học sinh', exact=True).wait_for()
     pin = page.evaluate("""async story => {
@@ -40,12 +44,25 @@ def check(page, images):
         snap.readingActivities.push({...research, id:'intro-reflection', title:'Think Ahead', sort_order:4,
             instruction:'Reflect on the story.', payload:{questions:[...research.payload.questions,
                 {id:'4',prompt:'What would you like to know about Rosalia?'}]}})
+        // Other book titles and a tall illustration exercise the same shared template.
+        for (const [id,title] of [['robin','Robin Hood'], ['carol','A Christmas Carol']]) {
+            const robin = id === 'robin'
+            snap.readingBooks.push({...book,id,title})
+            snap.readingSections.push({...intro,id,book_id:id,title:robin ? 'Robin Hood Country' : 'Before Reading',
+                content_markdown:robin ? '![Portrait](' + location.origin + '/portrait.svg)\\n\\n' + story : ''})
+            snap.readingActivities.push({...research,id,section_id:id,sort_order:1,
+                title:robin ? 'LISTENING • Robin Hood Country' : 'First activity',
+                payload:{questions:Array.from({length:robin ? 12 : 2},(_,i)=>({id:String(i+1),prompt:'Where is Sherwood Forest?'}))}})
+            if (!robin) snap.readingActivities.push({...research,id:'second',section_id:id,sort_order:2,
+                payload:{...research.payload,reading_box:{title:'Reference',text:story}}})
+        }
         store.saveDemoSnapshot(snap)
         return student.pin_code
     }""", STORY)
 
-    def open_section(section):
-        page.goto(f'{ORIGIN}/student?tab=reading&bookId=rb-ellis-island&sectionId=rs-ellis-{section:02}')
+    def open_section(section, book='rb-ellis-island'):
+        section_id = f'rs-ellis-{section:02}' if isinstance(section, int) else section
+        page.goto(f'{ORIGIN}/student?tab=reading&bookId={book}&sectionId={section_id}')
         login = page.get_by_label('Mã PIN học sinh', exact=True)
         page.locator('.reading-edition').or_(login).first.wait_for()
         if login.is_visible():
@@ -59,9 +76,48 @@ def check(page, images):
             page.screenshot(path=images / (name + '.png'), animations='disabled')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
 
+    header = page.get_by_test_id('reading-exercise-bar')
+    rail = header.locator('.reading-nav-nearby')
+    open_section('robin', 'robin')
+    expect(rail.get_by_role('button')).to_have_count(12)
+    portrait = page.locator('.edition-plate img')
+    expect(portrait).to_be_visible()
+    portrait.evaluate('el => el.decode()')
+    for width, height in [(1440, 960), (1318, 800), (1024, 720)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+        page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))')
+        header_box = header.bounding_box()
+        spread = page.locator('.edition-spread').bounding_box()
+        print(width, header_box, spread)
+        assert header_box['y'] + header_box['height'] <= spread['y'] + 1
+        assert header_box['height'] < 95
+        assert portrait.evaluate('''el => {
+            const pane = el.closest('.editorial-reading-prose')
+            return Math.abs(el.offsetWidth / el.offsetHeight - el.naturalWidth / el.naturalHeight) < .01
+              && el.offsetHeight <= pane.clientHeight && el.offsetWidth <= pane.clientWidth
+              && el.parentElement.offsetHeight >= el.offsetHeight
+        }''')
+        photo(f'map-{width}')
+    # Long pages must not let the bar pin over the story when the window scrolls.
+    assert header.evaluate("el => getComputedStyle(el).position !== 'sticky'")
+    header.locator('.reading-nav-open').click()
+    page.locator('.reading-nav-dialog [data-reading-nav-tile]').last.click()
+    expect(rail.locator('[aria-current]')).to_have_text('12')
+    expect(rail.locator('[aria-current]')).to_be_in_viewport(ratio=.95)
+    page.locator('[data-reading-nav-anchor="5"] textarea').focus()
+    expect(rail.locator('[aria-current]')).to_have_text('5')
+    open_section('carol', 'carol')
+    expect(rail.get_by_role('button')).to_have_count(2)
+    header.locator('.reading-nav-open').click()
+    page.locator('.reading-nav-dialog [data-reading-nav-tile]').last.click()
+    expect(page.locator('.before-reading-passage')).to_be_visible()
+    expect(page.locator('[data-reading-nav-anchor="3"]:focus')).to_have_count(1)
+    photo('before-reading')
+    print('PASS map position, tall image, jump to last, focus sync and Before Reading')
+
     open_section(1)
     page.set_viewport_size({'width': 1320, 'height': 900})
-    header = page.locator('[data-paper-exercise-header]')
     expect(header.locator('progress')).to_have_attribute('max', '11')
     toolbar = header.locator('.reading-nav-toolbar')
     chooser = toolbar.get_by_role('button', name='Danh sách câu', exact=False)
@@ -94,7 +150,7 @@ def check(page, images):
         if width < 1024:
             page.locator('.edition-mobile-switch button').last.click()
         assert toolbar.evaluate('el => el.scrollWidth <= el.clientWidth')
-        assert header.bounding_box()['height'] < 130
+        assert header.bounding_box()['height'] < (175 if width < 640 else 110)
         photo(f'compact-{width}')
         chooser.click()
         expect(questions.locator('[data-reading-nav-tile]')).to_have_count(11)
@@ -106,6 +162,7 @@ def check(page, images):
     print('PASS compact navigation, keyboard return, filtering, group switch and long titles')
 
     open_section(2)
+    expect(rail.get_by_role('button')).to_have_count(6)
     rows = page.locator('.book-judgment')
     expect(rows).to_have_count(6)
     expect(page.locator('.book-illustration')).to_be_visible()
@@ -147,6 +204,8 @@ def check(page, images):
     for section, kind in [(1, 'multi_select'), (3, 'fill_word_bank'), (4, 'ordering'), (5, 'multiple_choice'), (6, 'matching'),
                           (8, 'inline_choice'), (12, 'text_highlight'), (14, 'writing_project')]:
         open_section(section)
+        expect(header).to_be_visible()
+        expect(page.locator('.edition-book-menu > summary')).to_be_visible()
         expect(page.locator(f'[data-activity-format="{kind}"]').first).to_be_attached()
         if section in (1, 3, 14):
             expect(page.locator('.book-illustration').first).to_be_visible()

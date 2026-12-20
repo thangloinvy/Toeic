@@ -60,6 +60,7 @@ with sync_playwright() as pw:
     chapter1.click()
     expect(page.get_by_role('heading', name='The Red Sketchbook', exact=True)).to_be_focused()
     expect(page.locator('.edition-mobile-switch button').first).to_have_attribute('aria-pressed', 'true')
+    expect(page.get_by_test_id('reading-exercise-bar')).to_be_in_viewport(ratio=.9)
     summary.click()
     chapter2.click()
     expect(page.get_by_role('heading', name='The Harbor', exact=True)).to_be_focused()

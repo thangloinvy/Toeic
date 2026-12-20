@@ -213,18 +213,34 @@
   position: relative;
   display: block;
   width: 100%;
-  background: #80b4e314;
-  overflow: hidden;
+  background: transparent;
+  height: auto;
+  max-height: none;
+  padding: 0;
   cursor: zoom-in;
 }
 .edition-plate img {
   width: 100%;
   height: auto;
-  aspect-ratio: auto 3 / 2;
+  max-width: 100%;
   object-fit: contain;
   display: block;
 }
-[data-edition] .edition-plate img { max-height: min(75vh, 45rem); }
+/* Fit the entire illustration in the reading pane. The original opens on click. */
+[data-edition] .edition-plate img {
+  width: auto;
+  margin-inline: auto;
+  max-height: min(50dvh, 38rem);
+}
+.reading-edition :is([data-paper-activity], .book-reference, .before-reading-passage) figure img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(48dvh, 34rem);
+  object-fit: contain;
+  margin-inline: auto;
+}
 .edition-plate button span {
   position: absolute;
   bottom: .5rem;

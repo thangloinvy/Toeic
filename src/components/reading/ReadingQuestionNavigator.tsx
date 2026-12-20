@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, List, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, List, X } from 'lucide-react';
 import { nextUnanswered, readingNavKey, type ReadingNavGroup, type ReadingNavRow } from './readingQuestionNavModel';
 import './readingQuestionNavigator.css';
 
@@ -12,22 +12,52 @@ export function ReadingQuestionNavigator({ groups, current, onSelect }: {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const group = groups.find(g => g.id === current?.activityId) ?? groups[0];
+  const rail = useRef<HTMLDivElement>(null);
+  const currentKey = current && readingNavKey(current);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
+  useLayoutEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    const update = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollWidth - el.clientWidth - el.scrollLeft > 1;
+      setOverflow(old => old.left === left && old.right === right ? old : { left, right });
+    };
+    const reveal = () => {
+      const active = el.querySelector<HTMLElement>('[aria-current]');
+      if (active) {
+        const start = active.offsetLeft;
+        const end = start + active.offsetWidth;
+        if (start < el.scrollLeft) el.scrollLeft = start;
+        else if (end > el.scrollLeft + el.clientWidth) el.scrollLeft = end - el.clientWidth;
+      }
+      update();
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(el.parentElement!);
+    el.addEventListener('scroll', update);
+    reveal();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', update);
+    };
+  }, [currentKey, group?.rows.length]);
   if (!group) return null;
 
   const rows = groups.flatMap(g => g.rows);
   const answered = rows.filter(row => row.answered).length;
   const next = nextUnanswered(rows, current);
   const groupProgress = (g: ReadingNavGroup) => `${g.rows.filter(row => row.answered).length}/${g.rows.length}`;
-  const index = group.rows.findIndex(row => current && readingNavKey(row) === readingNavKey(current));
-  // Keep a short window around the current question, even in chapters with dozens of items.
-  const start = Math.max(0, Math.min(index - 1, group.rows.length - 4));
-  const nearby = group.rows.slice(start, start + 4);
+  const page = (direction: number) => {
+    const el = rail.current;
+    if (el) el.scrollLeft += direction * el.clientWidth;
+  };
   const select = (row: ReadingNavRow) => {
     if (dialogRef.current?.open) dialogRef.current.close('jump');
     onSelect(row);
   };
   const tile = (g: ReadingNavGroup, row: ReadingNavRow) => {
-    const active = current && readingNavKey(row) === readingNavKey(current);
+    const active = readingNavKey(row) === currentKey;
     return <button key={readingNavKey(row)} type="button" data-reading-nav-tile
       data-answered={row.answered || undefined} aria-current={active ? 'true' : undefined}
       aria-label={`${g.label}, ${row.label}, ${row.answered ? 'đã trả lời' : 'chưa trả lời'}`}
@@ -37,7 +67,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect }: {
   return <nav className="reading-nav reading-question-map" aria-label="Điều hướng câu hỏi">
     <div className="reading-nav-toolbar">
       <button ref={openRef} type="button" className="reading-nav-open" aria-haspopup="dialog"
-        title="Xem tất cả hoạt động và câu hỏi"
+        title={`${group.label} · Xem tất cả hoạt động và câu hỏi`}
         aria-label={`Danh sách câu · ${group.label}, ${groupProgress(group)}`}
         onClick={() => {
           const dialog = dialogRef.current;
@@ -48,11 +78,18 @@ export function ReadingQuestionNavigator({ groups, current, onSelect }: {
         }}>
         <List aria-hidden size={16} />
         <span>{group.label}</span>
-        <small>{groupProgress(group)}</small>
+        {groups.length > 1 && <small>{groupProgress(group)}</small>}
         <ChevronDown aria-hidden size={14} />
       </button>
-      {group.rows.length > 1 && nearby.every(row => row.label.length <= 3) &&
-        <div className="reading-nav-nearby">{nearby.map(row => tile(group, row))}</div>}
+      <div className="reading-nav-strip">
+        {(overflow.left || overflow.right) && <button type="button" disabled={!overflow.left} className="reading-nav-pan" aria-label="Xem các câu trước"
+          onClick={() => page(-1)}><ChevronLeft size={16} aria-hidden /></button>}
+        <div ref={rail} className="reading-nav-nearby">
+          {group.rows.map(row => tile(group, row))}
+        </div>
+        {(overflow.left || overflow.right) && <button type="button" disabled={!overflow.right} className="reading-nav-pan" aria-label="Xem các câu sau"
+          onClick={() => page(1)}><ChevronRight size={16} aria-hidden /></button>}
+      </div>
       <button type="button" className="reading-nav-next" disabled={!next}
         aria-label={next ? 'Đến câu chưa làm' : 'Đã làm hết'}
         onClick={() => { if (next) select(next); }}>
