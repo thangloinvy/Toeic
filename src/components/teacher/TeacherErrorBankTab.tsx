@@ -1,14 +1,18 @@
 import { LessonCoachPanel } from './LessonCoachPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   BookOpen,
   Check,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
   ClipboardPaste,
   Clock,
+  Copy,
   Dna,
   Eye,
   EyeOff,
@@ -88,7 +92,9 @@ import {
   hydrateAndMigrateTeacherErrorInterventions,
   readErrorInterventions,
   subscribeErrorInterventions,
+  type ErrorInterventionFilterBucket,
   type ErrorInterventionMap,
+  type ErrorInterventionStatusResult,
 } from '../../utils/errorInterventionStore';
 import { resolveQuestionAudioUrl } from '../../utils/audioSourceResolver';
 import {
@@ -199,6 +205,8 @@ const TwinQuestionGeneratorModal = lazyWithRetry(
   'TwinQuestionGeneratorModal',
 );
 import { errorRedoService } from '../../services/modules/errorRedoService';
+import { listeningRedoService } from '../../services/modules/listeningRedoService';
+import { buildStudentHubLink } from '../../utils/routing';
 import {
   formatErrorMasteryProgress,
   getErrorMasteryThreshold,
@@ -497,12 +505,59 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     };
   }, [teacherId, errorRedos]);
 
+  const [deletedErrorRedoIds, setDeletedErrorRedoIds] = useState<Record<string, boolean>>({});
+  const [deletedListeningRedoIds, setDeletedListeningRedoIds] = useState<Record<string, boolean>>({});
   const effectiveErrorRedos = useMemo(() => {
     const byId = new Map<string, ErrorRedoTaskRecord>();
-    fetchedErrorRedos.forEach((r) => byId.set(r.id, r));
-    errorRedos.forEach((r) => byId.set(r.id, r));
+    fetchedErrorRedos.forEach((r) => {
+      if (!deletedErrorRedoIds[r.id]) byId.set(r.id, r);
+    });
+    errorRedos.forEach((r) => {
+      if (!deletedErrorRedoIds[r.id]) byId.set(r.id, r);
+    });
     return Array.from(byId.values());
-  }, [errorRedos, fetchedErrorRedos]);
+  }, [errorRedos, fetchedErrorRedos, deletedErrorRedoIds]);
+  const effectiveListeningRedos = useMemo(
+    () => listeningRedos.filter((lr) => !deletedListeningRedoIds[lr.task.id]),
+    [listeningRedos, deletedListeningRedoIds]
+  );
+  const [redoFilter, setRedoFilter] = useState<'all' | ErrorInterventionFilterBucket>('all');
+  const [activeRedoTaskFilterId, setActiveRedoTaskFilterId] = useState<string | null>(null);
+  const [redoStripOpen, setRedoStripOpen] = useState(false);
+  const [justAssignedIds, setJustAssignedIds] = useState<Record<string, boolean>>({});
+  const justAssignedTimerRef = useRef<number | null>(null);
+  const [revokeRedoTarget, setRevokeRedoTarget] = useState<{
+    id: string;
+    kind: 'targeted_redo' | 'listening_redo';
+    title: string;
+    itemCount: number;
+  } | null>(null);
+  const [revokingRedo, setRevokingRedo] = useState(false);
+
+  const flashJustAssigned = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const map: Record<string, boolean> = {};
+    ids.forEach((id) => {
+      map[id] = true;
+    });
+    setJustAssignedIds(map);
+    setRedoStripOpen(true);
+    if (justAssignedTimerRef.current !== null) {
+      window.clearTimeout(justAssignedTimerRef.current);
+    }
+    justAssignedTimerRef.current = window.setTimeout(() => {
+      setJustAssignedIds({});
+      justAssignedTimerRef.current = null;
+    }, 9000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (justAssignedTimerRef.current !== null) {
+        window.clearTimeout(justAssignedTimerRef.current);
+      }
+    };
+  }, []);
   const [bulkScriptModalOpen, setBulkScriptModalOpen] = useState(false);
   const [bulkScriptExamCode, setBulkScriptExamCode] = useState('');
   const [bulkScriptRawText, setBulkScriptRawText] = useState('');
@@ -990,8 +1045,122 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [activeStudentErrors]
   );
 
+  const interventionByErrorId = useMemo(() => {
+    const map = new Map<string, ErrorInterventionStatusResult>();
+    for (const item of activeStudentErrors) {
+      map.set(
+        item.id,
+        getErrorInterventionStatus(
+          item,
+          interventionsMap,
+          assignments,
+          effectiveListeningRedos,
+          effectiveErrorRedos
+        )
+      );
+    }
+    return map;
+  }, [
+    activeStudentErrors,
+    interventionsMap,
+    assignments,
+    effectiveListeningRedos,
+    effectiveErrorRedos,
+  ]);
+
+  const studentRedoStats = useMemo(() => {
+    let unassigned = 0;
+    let pending = 0;
+    let completed = 0;
+    for (const item of activeStudentErrors) {
+      if (statusFilter === 'all' && item.status === 'mastered') continue;
+      const bucket = interventionByErrorId.get(item.id)?.filterBucket ?? 'unassigned';
+      if (bucket === 'pending') pending += 1;
+      else if (bucket === 'completed') completed += 1;
+      else unassigned += 1;
+    }
+    return {
+      total: unassigned + pending + completed,
+      unassigned,
+      pending,
+      completed,
+    };
+  }, [activeStudentErrors, interventionByErrorId, statusFilter]);
+
+  const trackedRedoTasksForStudent = useMemo(() => {
+    if (!activeStudent) return [];
+    const targeted = effectiveErrorRedos
+      .filter((t) => t.student_id === activeStudent.id)
+      .map((t) => ({
+        id: t.id,
+        kind: 'targeted_redo' as const,
+        kindLabel: 'Chọn lọc',
+        title: t.title,
+        workflowStatus: t.workflow_status,
+        createdAt: t.created_at,
+        dueAt: t.due_at ?? null,
+        completedAt: t.completed_at ?? null,
+        itemCount: t.items.length,
+        scoreText:
+          t.workflow_status === 'completed'
+            ? `${t.score_correct}/${t.score_total || t.items.length}`
+            : null,
+        isOverdue:
+          t.workflow_status !== 'completed' &&
+          Boolean(t.due_at) &&
+          Number.isFinite(Date.parse(t.due_at!)) &&
+          Date.parse(t.due_at!) < Date.now(),
+        errorBankIds: new Set(t.items.map((it) => it.error_bank_id).filter(Boolean)),
+        questionIds: new Set(
+          t.items.map((it) => it.question_id).filter((q): q is string => Boolean(q))
+        ),
+      }));
+    const listening = effectiveListeningRedos
+      .filter((lr) => lr.task.student_id === activeStudent.id)
+      .map((lr) => ({
+        id: lr.task.id,
+        kind: 'listening_redo' as const,
+        kindLabel: 'Nghe 2 bước',
+        title: lr.task.title,
+        workflowStatus: lr.task.workflow_status,
+        createdAt: lr.task.created_at,
+        dueAt: lr.task.due_at ?? null,
+        completedAt: lr.task.completed_at ?? lr.submission?.submitted_at ?? lr.submission?.updated_at ?? null,
+        itemCount: lr.task.items.length,
+        scoreText: null as string | null,
+        isOverdue:
+          lr.task.workflow_status !== 'completed' &&
+          Boolean(lr.task.due_at) &&
+          Number.isFinite(Date.parse(lr.task.due_at!)) &&
+          Date.parse(lr.task.due_at!) < Date.now(),
+        errorBankIds: new Set<string>(),
+        questionIds: new Set(
+          lr.task.items.map((it) => it.question_id).filter((q): q is string => Boolean(q))
+        ),
+      }));
+    return [...targeted, ...listening].sort((a, b) => {
+      const aDone = a.workflowStatus === 'completed' ? 1 : 0;
+      const bDone = b.workflowStatus === 'completed' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+  }, [activeStudent, effectiveErrorRedos, effectiveListeningRedos]);
+
+  const activeRedoTaskFilter = useMemo(
+    () =>
+      activeRedoTaskFilterId
+        ? trackedRedoTasksForStudent.find((t) => t.id === activeRedoTaskFilterId) ?? null
+        : null,
+    [activeRedoTaskFilterId, trackedRedoTasksForStudent]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const bucketRank: Record<ErrorInterventionFilterBucket, number> = {
+      unassigned: 0,
+      pending: 1,
+      completed: 2,
+    };
     return activeStudentErrors
       .filter((item) => {
         if (
@@ -999,6 +1168,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           (!item.question_id || !activeFocusQuestionIdSet.has(item.question_id))
         ) {
           return false;
+        }
+        if (activeRedoTaskFilter) {
+          const hitEb = activeRedoTaskFilter.errorBankIds.has(item.id);
+          const hitQ =
+            Boolean(item.question_id) && activeRedoTaskFilter.questionIds.has(item.question_id!);
+          if (!hitEb && !hitQ) return false;
         }
         if (partFilter !== 'all' && item.part !== partFilter) return false;
         if (statusFilter === 'all' && item.status === 'mastered') return false;
@@ -1025,6 +1200,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           if (taughtFilter === 'taught' && !isTaught) return false;
           if (taughtFilter === 'untaught' && isTaught) return false;
         }
+        if (redoFilter !== 'all') {
+          const bucket = interventionByErrorId.get(item.id)?.filterBucket ?? 'unassigned';
+          if (bucket !== redoFilter) return false;
+        }
 
         if (tagFilter !== 'all') {
           const hasTag = (item.error_tags ?? []).some(
@@ -1039,6 +1218,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         return true;
       })
       .sort((a, b) => {
+        const ra = bucketRank[interventionByErrorId.get(a.id)?.filterBucket ?? 'unassigned'];
+        const rb = bucketRank[interventionByErrorId.get(b.id)?.filterBucket ?? 'unassigned'];
+        if (ra !== rb) return ra - rb;
         if (verifyFilter === 'pending_review' || verifyFilter === 'low_confidence') {
           return Number(a.auto_confidence ?? 0) - Number(b.auto_confidence ?? 0);
         }
@@ -1049,11 +1231,14 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   }, [
     activeStudentErrors,
     activeFocusQuestionIdSet,
+    activeRedoTaskFilter,
+    interventionByErrorId,
     search,
     partFilter,
     statusFilter,
     verifyFilter,
     taughtFilter,
+    redoFilter,
     taughtMap,
     tagFilter,
   ]);
@@ -1077,7 +1262,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   useEffect(() => {
     setErrorPage(1);
     setSelectedIds({});
-  }, [selectedStudentId, selectedClassId, selectedTrack, search, partFilter, statusFilter, verifyFilter, taughtFilter, tagFilter]);
+  }, [selectedStudentId, selectedClassId, selectedTrack, search, partFilter, statusFilter, verifyFilter, taughtFilter, redoFilter, activeRedoTaskFilterId, tagFilter]);
+
+  useEffect(() => {
+    setActiveRedoTaskFilterId(null);
+    setJustAssignedIds({});
+  }, [selectedStudentId]);
 
   // Mode B: Group active errors across scoped students to discover Class Common Traps
   const classHotspots = useMemo<ClassHotspotGroup[]>(() => {
@@ -2451,6 +2641,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     const clusterTagLabel = cluster.tag
                       ? getTagLabel(cluster.tag as ErrorTag)
                       : 'Lỗi chưa phân loại';
+                    const clusterPendingCount = cluster.items.filter(
+                      (it) => interventionByErrorId.get(it.id)?.filterBucket === 'pending'
+                    ).length;
+                    const clusterUnassignedCount = cluster.items.length - clusterPendingCount;
                     return (
                       <div
                         key={cluster.key}
@@ -2465,19 +2659,41 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               {clusterTagLabel}
                             </div>
                           </div>
-                          <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold tabular-nums">
-                            {cluster.items.length} câu sai
-                          </span>
+                          <div className="shrink-0 flex flex-col items-end gap-1">
+                            <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold tabular-nums">
+                              {cluster.items.length} câu sai
+                            </span>
+                            {clusterPendingCount > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold tabular-nums">
+                                {clusterPendingCount} đang chờ HS
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
                           <button
                             type="button"
-                            onClick={() => handleOpenClusterRedo(cluster.items)}
+                            onClick={() => {
+                              const targetItems =
+                                clusterPendingCount > 0 && clusterUnassignedCount > 0
+                                  ? cluster.items.filter(
+                                      (it) =>
+                                        interventionByErrorId.get(it.id)?.filterBucket !== 'pending'
+                                    )
+                                  : cluster.items;
+                              handleOpenClusterRedo(targetItems);
+                            }}
                             className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-extrabold transition-colors"
                           >
                             <RotateCcw className="w-3 h-3" />
-                            <span>Yêu cầu Làm lại câu sai</span>
+                            <span>
+                              {clusterPendingCount > 0 && clusterUnassignedCount > 0
+                                ? `Giao lại ${clusterUnassignedCount} câu chưa giao`
+                                : clusterPendingCount > 0 && clusterUnassignedCount === 0
+                                  ? 'Đã giao · Giao lại lần nữa'
+                                  : 'Yêu cầu Làm lại câu sai'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -2646,9 +2862,221 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               </div>
             ) : null}
 
+            {/* Dải thu gọn "Phiếu làm lại đang theo dõi" */}
+            {trackedRedoTasksForStudent.length > 0 ? (() => {
+              const pendingTasksCount = trackedRedoTasksForStudent.filter(
+                (t) => t.workflowStatus === 'assigned'
+              ).length;
+              const inProgressTasksCount = trackedRedoTasksForStudent.filter(
+                (t) => t.workflowStatus === 'in_progress'
+              ).length;
+              const doneTasksCount = trackedRedoTasksForStudent.filter(
+                (t) => t.workflowStatus === 'completed'
+              ).length;
+              const formatShortDate = (iso: string | null | undefined) => {
+                if (!iso) return '';
+                const d = new Date(iso);
+                if (!Number.isFinite(d.getTime())) return '';
+                return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+              };
+              const copyRedoReminder = async (t: (typeof trackedRedoTasksForStudent)[number]) => {
+                const url = buildStudentHubLink();
+                const dueTxt = t.dueAt ? ` (Hạn: ${formatShortDate(t.dueAt)})` : '';
+                const msg =
+                  `Chào ${activeStudent.name}, thầy/cô đã giao phiếu "${t.title}" (${t.itemCount} câu)${dueTxt}.\n` +
+                  `Em vào làm lại giúp thầy/cô tại: ${url} (PIN: ${activeStudent.pin_code})`;
+                try {
+                  await navigator.clipboard.writeText(msg);
+                  onNotify?.('Đã copy tin nhắn & link nhắc học sinh qua Zalo!', 'success');
+                } catch {
+                  onNotify?.('Không copy tự động được, bạn vui lòng copy thủ công.', 'error');
+                }
+              };
+              return (
+                <div className="bg-indigo-50/50 border border-indigo-200 rounded-2xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setRedoStripOpen((v) => !v)}
+                    className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-indigo-50/90 transition-colors"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <RotateCcw className="w-3.5 h-3.5 text-indigo-700" />
+                      <span className="font-extrabold text-indigo-950">
+                        Phiếu làm lại đang theo dõi ({trackedRedoTasksForStudent.length})
+                      </span>
+                      {pendingTasksCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold tabular-nums">
+                          Chờ HS: {pendingTasksCount}
+                        </span>
+                      ) : null}
+                      {inProgressTasksCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[11px] font-bold tabular-nums">
+                          Đang làm: {inProgressTasksCount}
+                        </span>
+                      ) : null}
+                      {doneTasksCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-bold tabular-nums">
+                          Đã xong: {doneTasksCount}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700">
+                      <span>{redoStripOpen ? 'Thu gọn' : 'Xem & thao tác'}</span>
+                      {redoStripOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+                  </button>
+
+                  {redoStripOpen ? (
+                    <div className="border-t border-indigo-200/70 bg-white divide-y divide-slate-100">
+                      {trackedRedoTasksForStudent.map((t) => {
+                        const isFiltered = activeRedoTaskFilterId === t.id;
+                        const statusMeta =
+                          t.workflowStatus === 'completed'
+                            ? {
+                                label: t.scoreText ? `✓ Đã nộp (${t.scoreText})` : '✓ Đã hoàn thành',
+                                cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                              }
+                            : t.isOverdue
+                              ? {
+                                  label: '⚠ Quá hạn',
+                                  cls: 'bg-rose-50 text-rose-800 border-rose-200',
+                                }
+                              : t.workflowStatus === 'in_progress'
+                                ? {
+                                    label: '◔ Đang làm',
+                                    cls: 'bg-sky-50 text-sky-800 border-sky-200',
+                                  }
+                                : {
+                                    label: '⏳ Chờ HS làm',
+                                    cls: 'bg-amber-50 text-amber-900 border-amber-200',
+                                  };
+                        return (
+                          <div
+                            key={`${t.kind}-${t.id}`}
+                            className={`px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                              isFiltered ? 'bg-indigo-50/60' : ''
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                  {t.kindLabel}
+                                </span>
+                                <span className="font-bold text-slate-900 truncate">{t.title}</span>
+                                <span className={`px-2 py-0.5 rounded-full border text-[10.5px] font-bold ${statusMeta.cls}`}>
+                                  {statusMeta.label}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 tabular-nums">
+                                {t.itemCount} câu · Giao {formatShortDate(t.createdAt) || '—'}
+                                {t.dueAt ? ` · Hạn ${formatShortDate(t.dueAt)}` : ''}
+                                {t.completedAt ? ` · Nộp ${formatShortDate(t.completedAt)}` : ''}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveRedoTaskFilterId((cur) => (cur === t.id ? null : t.id));
+                                  setRedoFilter('all');
+                                  setIndividualSubView('questions');
+                                }}
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                                  isFiltered
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                                }`}
+                              >
+                                {isFiltered ? 'Đang lọc phiếu' : 'Lọc câu'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void copyRedoReminder(t)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-bold"
+                                title="Copy tin nhắn & link nhắc học sinh qua Zalo"
+                              >
+                                <Copy className="w-3 h-3" />
+                                <span>Copy Zalo</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRevokeRedoTarget({
+                                    id: t.id,
+                                    kind: t.kind,
+                                    title: t.title,
+                                    itemCount: t.itemCount,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-[11px] font-bold"
+                                title="Thu hồi / Xóa phiếu này"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Thu hồi</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })() : null}
+
             {/* Individual Filters */}
             {individualSubView === 'questions' ? (
             <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+            {/* Quick Redo Status Filter Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 mr-1">
+                  Trạng thái giao làm lại:
+                </span>
+                {(
+                  [
+                    ['all', `Tất cả (${studentRedoStats.total})`],
+                    ['unassigned', `Chưa giao (${studentRedoStats.unassigned})`],
+                    ['pending', `Đang chờ HS làm (${studentRedoStats.pending})`],
+                    ['completed', `Đã xong (${studentRedoStats.completed})`],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setRedoFilter(k)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                      redoFilter === k
+                        ? k === 'unassigned'
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : k === 'pending'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : k === 'completed'
+                              ? 'bg-[#119C72] text-white border-[#119C72]'
+                              : 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-slate-50'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              {activeRedoTaskFilter ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveRedoTaskFilterId(null)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-[11px] font-bold hover:bg-indigo-200"
+                >
+                  <span>Đang lọc: {activeRedoTaskFilter.title}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              ) : null}
+            </div>
+
             {/* Quick Teaching Status Filter Pills */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2883,6 +3311,30 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       onClick={() => {
                         const next: Record<string, boolean> = {};
                         filtered.forEach((e) => {
+                          if ((interventionByErrorId.get(e.id)?.filterBucket ?? 'unassigned') === 'unassigned') {
+                            next[e.id] = true;
+                          }
+                        });
+                        setSelectedIds(next);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold transition-colors"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>
+                        Chọn câu chưa giao (
+                        {filtered.filter(
+                          (e) =>
+                            (interventionByErrorId.get(e.id)?.filterBucket ?? 'unassigned') ===
+                            'unassigned'
+                        ).length}
+                        )
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next: Record<string, boolean> = {};
+                        filtered.forEach((e) => {
                           next[e.id] = true;
                         });
                         setSelectedIds(next);
@@ -2890,7 +3342,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition-colors"
                     >
                       <CheckCheck className="w-3.5 h-3.5" />
-                      <span>Chọn tất cả câu đang lọc ({filtered.length})</span>
+                      <span>Chọn tất cả ({filtered.length})</span>
                     </button>
                     {selectedIdList.length > 0 ? (
                       <button
@@ -2906,7 +3358,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               </div>
             </div>
 
-            {search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all' ? (
+            {search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all' || redoFilter !== 'all' || activeRedoTaskFilterId ? (
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -2915,6 +3367,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     setPartFilter('all');
                     setStatusFilter('all');
                     setTagFilter('all');
+                    setRedoFilter('all');
+                    setActiveRedoTaskFilterId(null);
                   }}
                   className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
                 >
@@ -2949,21 +3403,25 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             const selectedItems = activeStudentErrors.filter((e) =>
               selectedIdList.includes(e.id)
             );
+            const selectedPendingItems = selectedItems.filter(
+              (e) => interventionByErrorId.get(e.id)?.filterBucket === 'pending'
+            );
             const firstItem = selectedItems[0];
             return (
-              <div className="sticky top-3 z-20 rounded-2xl bg-[#16151B] text-white px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs sm:text-sm font-bold">
-                  Đã chọn <span className="text-amber-300">{selectedItems.length} câu yếu</span> của {activeStudent.name}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTargetedRedoItems(selectedItems)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold shadow-xs"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>↺ Giao Làm lại {selectedItems.length} câu đã chọn</span>
-                  </button>
+              <div className="sticky top-3 z-20 rounded-2xl bg-[#16151B] text-white px-4 py-3 shadow-lg flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs sm:text-sm font-bold">
+                    Đã chọn <span className="text-amber-300">{selectedItems.length} câu yếu</span> của {activeStudent.name}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTargetedRedoItems(selectedItems)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold shadow-xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>↺ Giao Làm lại {selectedItems.length} câu đã chọn</span>
+                    </button>
                   {firstItem ? (
                     <button
                       type="button"
@@ -2990,7 +3448,32 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   >
                     Bỏ chọn
                   </button>
+                  </div>
                 </div>
+                {selectedPendingItems.length > 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/15 text-[11.5px] text-amber-200">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      Có {selectedPendingItems.length} câu đang chờ HS làm lại (tránh giao trùng).
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pendingIds = new Set(selectedPendingItems.map((e) => e.id));
+                        setSelectedIds((prev) => {
+                          const next: Record<string, boolean> = {};
+                          for (const [k, v] of Object.entries(prev)) {
+                            if (v && !pendingIds.has(k)) next[k] = true;
+                          }
+                          return next;
+                        });
+                      }}
+                      className="px-2.5 py-0.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-100 font-bold"
+                    >
+                      Bỏ câu đang chờ
+                    </button>
+                  </div>
+                ) : null}
               </div>
             );
           })() : null}
@@ -3069,11 +3552,38 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       )
                     : null;
 
+                const itemIv =
+                  interventionByErrorId.get(item.id) ??
+                  getErrorInterventionStatus(
+                    item,
+                    interventionsMap,
+                    assignments,
+                    effectiveListeningRedos,
+                    effectiveErrorRedos
+                  );
+                const isPendingRedo = itemIv.filterBucket === 'pending';
+                const isCompletedRedo = itemIv.filterBucket === 'completed';
+                const isJustAssigned = Boolean(justAssignedIds[item.id]);
+                const formatShortMetaDate = (iso: string | null | undefined) => {
+                  if (!iso) return '';
+                  const d = new Date(iso);
+                  if (!Number.isFinite(d.getTime())) return '';
+                  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+                };
+
                 return (
                   <div
                     key={item.id}
                     data-vocab-source={item.source_label}
-                    className="bg-white border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs"
+                    className={`border rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs transition-colors ${
+                      isJustAssigned
+                        ? 'bg-indigo-50/45 border-indigo-400 ring-2 ring-indigo-200'
+                        : isPendingRedo
+                          ? 'bg-slate-50/85 border-indigo-200/80 opacity-[0.88]'
+                          : isCompletedRedo
+                            ? 'bg-emerald-50/20 border-emerald-200/75 opacity-[0.9]'
+                            : 'bg-white border-[var(--ux-line)]'
+                    }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -3115,32 +3625,69 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           Đúng liên tiếp: {item.consecutive_correct_count}/2
                         </span>
 
-                        {(() => {
-                          const iv = getErrorInterventionStatus(
-                            item,
-                            interventionsMap,
-                            assignments,
-                            listeningRedos,
-                            effectiveErrorRedos
-                          );
-                          return (
-                            <span
-                              title={iv.detailLabel ?? undefined}
-                              className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${
-                                iv.status === 'mastered'
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                  : iv.status === 'assigned'
-                                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
-                                    : 'bg-rose-50 text-rose-700 border-rose-200'
-                              }`}
-                            >
-                              {iv.badgeLabel}
-                            </span>
-                          );
-                        })()}
+                        {isJustAssigned ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-extrabold bg-indigo-600 text-white animate-pulse">
+                            ✨ Vừa giao
+                          </span>
+                        ) : null}
+                        <span
+                          title={itemIv.detailLabel ?? undefined}
+                          className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${
+                            itemIv.status === 'mastered' || itemIv.filterBucket === 'completed'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : itemIv.isOverdue
+                                ? 'bg-rose-50 text-rose-800 border-rose-300'
+                                : itemIv.status === 'assigned'
+                                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {itemIv.badgeLabel}
+                        </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                    {itemIv.taskTitle && itemIv.status === 'assigned' ? (
+                      <div
+                        className={`w-full order-last rounded-xl px-3 py-2 text-[11.5px] flex flex-wrap items-center justify-between gap-2 border ${
+                          itemIv.isOverdue
+                            ? 'bg-rose-50/70 border-rose-200 text-rose-900'
+                            : itemIv.filterBucket === 'completed'
+                              ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900'
+                              : 'bg-indigo-50/60 border-indigo-200 text-indigo-900'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                          <span className="font-bold truncate">Phiếu: {itemIv.taskTitle}</span>
+                          <span className="text-[11px] opacity-80 tabular-nums">
+                            {itemIv.assignedAt ? `Giao ${formatShortMetaDate(itemIv.assignedAt)}` : ''}
+                            {itemIv.dueAt ? ` · Hạn ${formatShortMetaDate(itemIv.dueAt)}` : ''}
+                            {itemIv.completedAt ? ` · Nộp ${formatShortMetaDate(itemIv.completedAt)}` : ''}
+                            {itemIv.workflowStatus === 'completed' &&
+                            itemIv.scoreCorrect !== null &&
+                            itemIv.scoreCorrect !== undefined &&
+                            itemIv.scoreTotal
+                              ? ` · Điểm ${itemIv.scoreCorrect}/${itemIv.scoreTotal}`
+                              : ''}
+                          </span>
+                        </div>
+                        {itemIv.taskId ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRedoStripOpen(true);
+                              setActiveRedoTaskFilterId((cur) =>
+                                cur === itemIv.taskId ? null : (itemIv.taskId ?? null)
+                              );
+                            }}
+                            className="shrink-0 text-[11px] font-bold underline hover:opacity-80"
+                          >
+                            {activeRedoTaskFilterId === itemIv.taskId ? 'Bỏ lọc phiếu' : 'Lọc phiếu này'}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2">
                         {(() => {
                           const { taught, taughtAt } = getErrorTaughtState(item, taughtMap);
                           const formattedAt = formatTaughtAtVi(taughtAt);
@@ -4323,6 +4870,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             existingErrorRedos={effectiveErrorRedos}
             track={resolveActiveTrackForDrill(targetedRedoItems)}
             onAssigned={(created) => {
+              const assignedItemIds = created.items
+                .map((it) => it.error_bank_id)
+                .filter(Boolean);
               setFetchedErrorRedos((prev) => [
                 created,
                 ...prev.filter((r) => r.id !== created.id),
@@ -4330,6 +4880,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               setInterventionsMap(readErrorInterventions());
               setSelectedIds({});
               setTargetedRedoItems(null);
+              flashJustAssigned(assignedItemIds);
               onRefreshModules?.();
             }}
             onNotify={(m, t) => onNotify?.(m, t)}
@@ -4388,6 +4939,47 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           />
         </Suspense>
       ) : null}
+      <ConfirmModal
+        open={Boolean(revokeRedoTarget)}
+        title="Thu hồi phiếu làm lại câu sai?"
+        message={
+          revokeRedoTarget
+            ? `Phiếu "${revokeRedoTarget.title}" (${revokeRedoTarget.itemCount} câu) sẽ bị xóa. Các câu sai bên trong sẽ quay lại trạng thái "Chưa giao" để bạn giao lại khi cần.`
+            : ''
+        }
+        confirmLabel={revokingRedo ? 'Đang thu hồi...' : 'Thu hồi phiếu'}
+        onConfirm={async () => {
+          if (!revokeRedoTarget) return;
+          setRevokingRedo(true);
+          try {
+            if (revokeRedoTarget.kind === 'listening_redo') {
+              await listeningRedoService.deleteTask(revokeRedoTarget.id);
+              setDeletedListeningRedoIds((prev) => ({ ...prev, [revokeRedoTarget.id]: true }));
+            } else {
+              await errorRedoService.deleteTask(revokeRedoTarget.id);
+              setDeletedErrorRedoIds((prev) => ({ ...prev, [revokeRedoTarget.id]: true }));
+              setFetchedErrorRedos((prev) => prev.filter((r) => r.id !== revokeRedoTarget.id));
+            }
+            if (activeRedoTaskFilterId === revokeRedoTarget.id) {
+              setActiveRedoTaskFilterId(null);
+            }
+            setRevokeRedoTarget(null);
+            onRefreshModules?.();
+            onNotify?.('Đã thu hồi phiếu — các câu sai đã quay lại đầu danh sách "Chưa giao".', 'info');
+          } catch (err) {
+            onNotify?.(
+              err instanceof Error ? err.message : 'Không thể thu hồi phiếu làm lại.',
+              'error'
+            );
+          } finally {
+            setRevokingRedo(false);
+          }
+        }}
+        onCancel={() => {
+          if (!revokingRedo) setRevokeRedoTarget(null);
+        }}
+      />
+
     </div>
   );
 };

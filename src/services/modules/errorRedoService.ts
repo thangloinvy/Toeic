@@ -268,4 +268,21 @@ export const errorRedoService = {
     }
     return nowIso;
   },
+
+  async deleteTask(taskId: string): Promise<void> {
+    if (!isLiveSupabase()) {
+      const { loadDemoErrorRedoTasks, saveDemoErrorRedoTasks } = await loadDemoStore();
+      saveDemoErrorRedoTasks(loadDemoErrorRedoTasks().filter((t) => t.id !== taskId));
+      return;
+    }
+
+    const sb = getSupabaseClient()!;
+    const { error } = await sb
+      .from('error_redo_tasks')
+      .delete()
+      .eq('id', taskId);
+    if (error) {
+      throw new Error(`Không thể thu hồi phiếu làm lại câu sai: ${error.message}`);
+    }
+  },
 };

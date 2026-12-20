@@ -414,48 +414,73 @@ export async function hydrateAndMigrateTeacherErrorInterventions(
 }
 
 export type ErrorInterventionBadgeState = 'mastered' | 'assigned' | 'new';
+export type ErrorInterventionFilterBucket = 'unassigned' | 'pending' | 'completed';
 
 export interface ErrorInterventionStatusResult {
   status: ErrorInterventionBadgeState;
+  filterBucket: ErrorInterventionFilterBucket;
   badgeLabel: string;
   detailLabel: string | null;
   latestRecord: ErrorInterventionRecord | null;
+  taskId?: string | null;
+  taskKind?: 'targeted_redo' | 'listening_redo' | 'reading_redo' | 'booster_drill' | 'other' | null;
+  taskTitle?: string | null;
+  workflowStatus?: 'new' | 'assigned' | 'in_progress' | 'completed' | 'mastered';
+  assignedAt?: string | null;
+  dueAt?: string | null;
+  completedAt?: string | null;
+  scoreCorrect?: number | null;
+  scoreTotal?: number | null;
+  isOverdue?: boolean;
+}
+
+function isPastDue(dueAt: string | null | undefined, nowMs = Date.now()): boolean {
+  if (!dueAt) return false;
+  const ms = Date.parse(dueAt);
+  return Number.isFinite(ms) && ms < nowMs;
+}
+
+function matchesErrorInTargetedTask(eb: ErrorBankRecord, task: ErrorRedoTaskRecord): boolean {
+  return task.items.some(
+    (it) =>
+      it.error_bank_id === eb.id ||
+      (Boolean(eb.question_id) && it.question_id === eb.question_id)
+  );
 }
 
 /**
  * Determines clean pedagogical status of an error item:
- * - mastered: student mastered it
+ * - mastered: student mastered it (completed bucket)
  * - assigned: teacher already assigned Redo (Listening/Reading), Booster, Clinic, or Vocab SRS
- * - new: newly recorded mistake without teacher intervention yet
+ * - new: newly recorded mistake without teacher intervention yet (unassigned bucket)
  */
 export function getErrorInterventionStatus(
   eb: ErrorBankRecord,
   map: ErrorInterventionMap,
   assignments: readonly AssignmentRecord[] = [],
   listeningRedos: readonly ListeningRedoWithSubmission[] = [],
-  errorRedos: readonly ErrorRedoTaskRecord[] = []
+  errorRedos: readonly ErrorRedoTaskRecord[] = [],
+  nowMs: number = Date.now()
 ): ErrorInterventionStatusResult {
   if (eb.status === 'mastered') {
     return {
       status: 'mastered',
+      filterBucket: 'completed',
       badgeLabel: '✓ Đã làm chủ',
       detailLabel: 'Học sinh đã làm đúng & vượt qua câu này',
       latestRecord: null,
+      workflowStatus: 'mastered',
     };
   }
 
-  // Kiểm tra xem câu yếu này có đang nằm trong 1 phiếu Giao làm lại chọn lọc chưa hoàn thành hay không
-  const pendingTargeted = errorRedos.find(
-    (t) =>
-      t.student_id === eb.student_id &&
-      t.workflow_status !== 'completed' &&
-      t.items.some(
-        (it) =>
-          it.error_bank_id === eb.id ||
-          (eb.question_id && it.question_id === eb.question_id)
-      )
-  );
+  // 1) Ưu tiên phiếu Giao làm lại chọn lọc đang mở (chưa hoàn thành)
+  const matchingTargeted = errorRedos
+    .filter((t) => t.student_id === eb.student_id && matchesErrorInTargetedTask(eb, t))
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  const pendingTargeted = matchingTargeted.find((t) => t.workflow_status !== 'completed');
   if (pendingTargeted) {
+    const overdue = isPastDue(pendingTargeted.due_at, nowMs);
+    const inProgress = pendingTargeted.workflow_status === 'in_progress';
     const rec: ErrorInterventionRecord = {
       kind: 'targeted_redo',
       title: pendingTargeted.title,
@@ -463,9 +488,116 @@ export function getErrorInterventionStatus(
     };
     return {
       status: 'assigned',
-      badgeLabel: '⏳ Đang giao HS làm lại',
+      filterBucket: 'pending',
+      badgeLabel: overdue
+        ? '⚠ Quá hạn · Chờ HS làm'
+        : inProgress
+          ? '◔ HS đang làm lại'
+          : '⏳ Đang chờ HS làm lại',
       detailLabel: `${pendingTargeted.title} (${pendingTargeted.items.length} câu)`,
       latestRecord: rec,
+      taskId: pendingTargeted.id,
+      taskKind: 'targeted_redo',
+      taskTitle: pendingTargeted.title,
+      workflowStatus: pendingTargeted.workflow_status,
+      assignedAt: pendingTargeted.created_at,
+      dueAt: pendingTargeted.due_at ?? null,
+      scoreCorrect: pendingTargeted.score_correct,
+      scoreTotal: pendingTargeted.score_total || pendingTargeted.items.length,
+      isOverdue: overdue,
+    };
+  }
+
+  // 2) Cross-check Listening Redo 2-step tasks (pending before completed)
+  if (eb.question_id) {
+    const matchingListening = listeningRedos
+      .filter(
+        (lr) =>
+          lr.task.student_id === eb.student_id &&
+          lr.task.items.some((item) => item.question_id === eb.question_id)
+      )
+      .sort((a, b) => (b.task.created_at || '').localeCompare(a.task.created_at || ''));
+    const pendingListening = matchingListening.find(
+      (lr) => lr.task.workflow_status !== 'completed'
+    );
+    if (pendingListening) {
+      const inProgress = pendingListening.task.workflow_status === 'in_progress';
+      const rec: ErrorInterventionRecord = {
+        kind: 'listening_redo',
+        title: pendingListening.task.title,
+        assignedAt: pendingListening.task.created_at,
+      };
+      return {
+        status: 'assigned',
+        filterBucket: 'pending',
+        badgeLabel: inProgress ? '◔ HS đang làm Nghe 2 bước' : '⏳ Chờ HS làm Nghe 2 bước',
+        detailLabel: `${KIND_LABELS_VI.listening_redo}: ${pendingListening.task.title}`,
+        latestRecord: rec,
+        taskId: pendingListening.task.id,
+        taskKind: 'listening_redo',
+        taskTitle: pendingListening.task.title,
+        workflowStatus: pendingListening.task.workflow_status,
+        assignedAt: pendingListening.task.created_at,
+        dueAt: pendingListening.task.due_at ?? null,
+        scoreTotal: pendingListening.task.items.length,
+        isOverdue: isPastDue(pendingListening.task.due_at, nowMs),
+      };
+    }
+
+    const completedListening = matchingListening[0];
+    if (completedListening && matchingTargeted.length === 0) {
+      const rec: ErrorInterventionRecord = {
+        kind: 'listening_redo',
+        title: completedListening.task.title,
+        assignedAt: completedListening.task.created_at,
+      };
+      return {
+        status: 'assigned',
+        filterBucket: 'completed',
+        badgeLabel: '✓ Đã nộp Nghe 2 bước',
+        detailLabel: `${KIND_LABELS_VI.listening_redo}: ${completedListening.task.title}`,
+        latestRecord: rec,
+        taskId: completedListening.task.id,
+        taskKind: 'listening_redo',
+        taskTitle: completedListening.task.title,
+        workflowStatus: 'completed',
+        assignedAt: completedListening.task.created_at,
+        completedAt:
+          completedListening.task.completed_at ??
+          completedListening.submission?.submitted_at ??
+          completedListening.submission?.updated_at ??
+          null,
+        scoreTotal: completedListening.task.items.length,
+        isOverdue: false,
+      };
+    }
+  }
+
+  // 3) Nếu đã có phiếu làm lại chọn lọc hoàn thành (mà câu chưa lên mastered)
+  const completedTargeted = matchingTargeted[0];
+  if (completedTargeted) {
+    const rec: ErrorInterventionRecord = {
+      kind: 'targeted_redo',
+      title: completedTargeted.title,
+      assignedAt: completedTargeted.created_at,
+    };
+    const total = completedTargeted.score_total || completedTargeted.items.length;
+    return {
+      status: 'assigned',
+      filterBucket: 'completed',
+      badgeLabel: `✓ Đã nộp phiếu (${completedTargeted.score_correct}/${total})`,
+      detailLabel: `${completedTargeted.title} (${completedTargeted.items.length} câu)`,
+      latestRecord: rec,
+      taskId: completedTargeted.id,
+      taskKind: 'targeted_redo',
+      taskTitle: completedTargeted.title,
+      workflowStatus: 'completed',
+      assignedAt: completedTargeted.created_at,
+      dueAt: completedTargeted.due_at ?? null,
+      completedAt: completedTargeted.completed_at ?? completedTargeted.updated_at ?? null,
+      scoreCorrect: completedTargeted.score_correct,
+      scoreTotal: total,
+      isOverdue: false,
     };
   }
 
@@ -474,28 +606,6 @@ export function getErrorInterventionStatus(
   const localRecords = [...fromMapEb, ...fromMapQ].sort((a, b) =>
     b.assignedAt.localeCompare(a.assignedAt)
   );
-
-  // Cross-check real Listening Redo tasks assigned to this student containing this question
-  if (eb.question_id) {
-    const matchedRedo = listeningRedos.find(
-      (lr) =>
-        lr.task.student_id === eb.student_id &&
-        lr.task.items.some((item) => item.question_id === eb.question_id)
-    );
-    if (matchedRedo) {
-      const rec: ErrorInterventionRecord = {
-        kind: 'listening_redo',
-        title: matchedRedo.task.title,
-        assignedAt: matchedRedo.task.created_at,
-      };
-      return {
-        status: 'assigned',
-        badgeLabel: '⏳ Đã giao Làm lại / Bài bổ sung',
-        detailLabel: `${KIND_LABELS_VI.listening_redo}: ${matchedRedo.task.title}`,
-        latestRecord: rec,
-      };
-    }
-  }
 
   // Cross-check Reading Redo or Booster assignments explicitly locked to this student
   const studentLockedDrills = assignments.filter((a) => {
@@ -514,13 +624,25 @@ export function getErrorInterventionStatus(
 
   if (localRecords.length > 0) {
     const latest = localRecords[0];
+    const mappedKind: ErrorInterventionStatusResult['taskKind'] =
+      latest.kind === 'targeted_redo' ||
+      latest.kind === 'listening_redo' ||
+      latest.kind === 'reading_redo' ||
+      latest.kind === 'booster_drill'
+        ? latest.kind
+        : 'other';
     return {
       status: 'assigned',
+      filterBucket: 'pending',
       badgeLabel: '⏳ Đã giao Làm lại / Bài bổ sung',
       detailLabel: `${KIND_LABELS_VI[latest.kind]}: ${latest.title}${
         latest.code ? ` (${latest.code})` : ''
       }`,
       latestRecord: latest,
+      taskKind: mappedKind,
+      taskTitle: latest.title,
+      workflowStatus: 'assigned',
+      assignedAt: latest.assignedAt,
     };
   }
 
@@ -534,27 +656,37 @@ export function getErrorInterventionStatus(
     );
   });
   if (matchedAssignmentByTitle) {
+    const kind = matchedAssignmentByTitle.code.toUpperCase().startsWith('REDO-R-')
+      ? 'reading_redo'
+      : 'booster_drill';
     const rec: ErrorInterventionRecord = {
-      kind: matchedAssignmentByTitle.code.toUpperCase().startsWith('REDO-R-')
-        ? 'reading_redo'
-        : 'booster_drill',
+      kind,
       title: matchedAssignmentByTitle.title,
       code: matchedAssignmentByTitle.code,
       assignedAt: matchedAssignmentByTitle.created_at,
     };
     return {
       status: 'assigned',
+      filterBucket: 'pending',
       badgeLabel: '⏳ Đã giao Làm lại / Bài bổ sung',
       detailLabel: `${KIND_LABELS_VI[rec.kind]}: ${rec.title}`,
       latestRecord: rec,
+      taskKind: kind,
+      taskTitle: matchedAssignmentByTitle.title,
+      workflowStatus: 'assigned',
+      assignedAt: matchedAssignmentByTitle.created_at,
+      dueAt: matchedAssignmentByTitle.due_at ?? null,
+      isOverdue: isPastDue(matchedAssignmentByTitle.due_at, nowMs),
     };
   }
 
   return {
     status: 'new',
+    filterBucket: 'unassigned',
     badgeLabel: '● Mới sai · Chưa giao ôn lại',
     detailLabel: 'Chưa giao Làm lại hoặc Bài tập bổ sung cho câu này',
     latestRecord: null,
+    workflowStatus: 'new',
   };
 }
 
