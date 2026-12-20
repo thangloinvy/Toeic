@@ -154,4 +154,18 @@ const TASK: SpeedReadingTaskRecord = {
   assert.ok(analyticsSrc.includes('key={student.id}'), 'Must remount SpeedReadingProgressChart per student');
 }
 
+// 5. Migration 073 drops legacy 002 overloads and restores canonical server-graded submit_speed_reading_attempt RPC
+{
+  const migSrc = fs.readFileSync(
+    path.join(process.cwd(), 'supabase/migrations/073_fix_submit_speed_reading_attempt_rpc.sql'),
+    'utf8'
+  );
+  assert.ok(migSrc.includes("p.proname = 'submit_speed_reading_attempt'"));
+  assert.ok(migSrc.includes('drop function if exists'));
+  assert.ok(migSrc.includes('p_quiz_answers jsonb'));
+  assert.ok(migSrc.includes('p_scan_answers jsonb'));
+  assert.ok(migSrc.includes('public.resolve_authorized_student_id('));
+  assert.ok(migSrc.includes("notify pgrst, 'reload schema'"));
+}
+
 console.log('✓ speedReadingAttemptRecording.test.ts: All Speed Reading WPM recording checks passed!');
