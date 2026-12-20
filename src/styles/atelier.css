@@ -777,12 +777,51 @@ html.fc-explore-light .atelier-bookmark-ribbon--explore {
   background-color: transparent;
   border-color: transparent;
 }
-/* Ensure account menu dropdown popover stays readable light card */
+/* Explore dark account popover (portaled to document.body) */
+.lucian-account-popover[data-fc-theme="explore"] {
+  --ux-surface: var(--fc-explore-surface);
+  --ux-surface-2: rgb(7 29 38 / 0.55);
+  --ux-ink: var(--fc-explore-text);
+  --ux-ink-2: var(--fc-explore-muted);
+  --ux-line: var(--fc-explore-divider);
+  --ux-border: var(--fc-explore-divider);
+  --ux-danger: #FDA4AF;
+  --ux-accent: var(--fc-explore-gold);
+  background-color: var(--fc-explore-surface);
+  border-color: var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+  box-shadow: 0 22px 48px -16px rgb(4 16 22 / 0.65);
+}
+.lucian-account-popover[data-fc-theme="explore"] .lucian-account-caret {
+  background-color: var(--fc-explore-surface);
+  border-color: var(--fc-explore-divider);
+}
+.lucian-account-popover[data-fc-theme="explore"] .lucian-account-item:hover {
+  background-color: var(--fc-explore-hover);
+}
+.lucian-account-popover[data-fc-theme="explore"] .lucian-account-item.text-\[var\(--ux-danger\)\]:hover {
+  background-color: rgb(175 48 71 / 0.22);
+}
+.lucian-account-popover[data-fc-theme="explore"] [role="group"] button {
+  color: var(--fc-explore-text);
+  border-color: var(--fc-explore-divider);
+  background-color: rgb(7 29 38 / 0.6);
+}
+.lucian-account-popover[data-fc-theme="explore"] [role="group"] button[aria-pressed="true"] {
+  background-color: var(--fc-explore-gold);
+  color: var(--fc-explore-on-gold);
+  border-color: var(--fc-explore-gold);
+}
+.lucian-account-popover[data-fc-theme="explore"] button:focus-visible {
+  outline: 2px solid var(--fc-explore-gold);
+  outline-offset: 2px;
+}
+/* Account menu dropdown popover in Explore mode */
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="menu"],
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions .atelier-popover {
-  background-color: var(--atelier-sheet);
-  color: var(--atelier-ink);
-  border-color: var(--atelier-rule);
+  background-color: var(--fc-explore-surface);
+  color: var(--fc-explore-text);
+  border-color: var(--fc-explore-divider);
 }
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="menu"] button,
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions .atelier-popover button {
@@ -836,19 +875,19 @@ html.fc-explore-light .atelier-bookmark-ribbon--explore {
   background-color: var(--fc-explore-text);
 }
 .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer {
-  background-color: var(--atelier-sheet);
-  color: var(--atelier-ink);
-  border-top-color: var(--atelier-rule);
+  background-color: var(--fc-explore-surface);
+  color: var(--fc-explore-text);
+  border-top-color: var(--fc-explore-divider);
 }
 .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer button {
-  color: var(--atelier-ink);
-  border-color: var(--atelier-rule);
+  color: var(--fc-explore-text);
+  border-color: var(--fc-explore-divider);
 }
 .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer .text-\[var\(--ux-ink\)\] {
-  color: var(--atelier-ink);
+  color: var(--fc-explore-text);
 }
 .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer .text-\[var\(--ux-ink-2\)\] {
-  color: var(--atelier-muted);
+  color: var(--fc-explore-muted);
 }
 .student-studio-shell[data-fc-mode="explore"] header.md\:hidden div.bg-\[var\(--ux-ink\)\] {
   background-color: var(--fc-explore-gold);
@@ -931,6 +970,21 @@ html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:h
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden div.bg-\[var\(--ux-ink\)\] {
   background-color: var(--atelier-ink);
   color: #FFFFFF;
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer {
+  background-color: #FFFFFF;
+  color: var(--atelier-ink);
+  border-top-color: var(--atelier-rule);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer button {
+  color: var(--atelier-ink);
+  border-color: var(--atelier-rule);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer .text-\[var\(--ux-ink\)\] {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .lucian-mhdr-drawer .text-\[var\(--ux-ink-2\)\] {
+  color: var(--atelier-muted);
 }
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .atelier-dock {
   background-color: #FFFFFF;

@@ -20,6 +20,7 @@ interface LucianAccountMenuProps {
   items: readonly LucianAccountMenuItem[];
   headerSlot?: React.ReactNode;
   compactTrigger?: boolean;
+  theme?: 'light' | 'explore';
 }
 
 /**
@@ -35,6 +36,7 @@ export const LucianAccountMenu: React.FC<LucianAccountMenuProps> = ({
   items,
   headerSlot,
   compactTrigger = false,
+  theme = 'light',
 }) => {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{
@@ -133,13 +135,14 @@ export const LucianAccountMenu: React.FC<LucianAccountMenuProps> = ({
               transformOrigin: coords.flipUp ? 'bottom right' : 'top right',
               boxShadow: '0 20px 44px -16px var(--ux-shadow-strong)',
             }}
+            data-fc-theme={theme}
             className="lucian-account-popover bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-2 text-sm"
           >
             {!coords.flipUp ? (
               <div
                 aria-hidden="true"
                 style={{ right: `${coords.caretRight}px` }}
-                className="absolute -top-1.5 w-3 h-3 rotate-45 bg-[var(--ux-surface)] border-l border-t border-[var(--ux-line)]"
+                className="lucian-account-caret absolute -top-1.5 w-3 h-3 rotate-45 bg-[var(--ux-surface)] border-l border-t border-[var(--ux-line)]"
               />
             ) : null}
 

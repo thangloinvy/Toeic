@@ -9,8 +9,8 @@
   column-gap: clamp(1rem, 2vw, 2rem);
   align-items: center;
   align-content: center;
-  padding: .55rem var(--folio-padding);
-  min-height: 4.5rem;
+  padding: .35rem var(--folio-padding);
+  min-height: 3.25rem;
   background: var(--folio-paper);
   border-bottom: 1px solid var(--folio-rule);
   /* Desktop panes scroll internally. Keep the bar in normal flow so that

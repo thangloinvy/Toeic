@@ -219,14 +219,8 @@ html.fc-explore-light .fc-explore-ambient::after {
 .fc-scene-layer--base {
   z-index: 4;
 }
-/* Softly feather outer edges of opaque flat pop-up images so #061D26 blends invisibly into #071D26 */
+/* Keep all four corners of StoryScene artwork crisp and unclipped (moon, statue, book edges, ribbon) */
 .fc-story-scene--scene .fc-scene-layer--base {
-  -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 53%, #000 58%, transparent 96%);
-  mask-image: radial-gradient(ellipse 68% 72% at 50% 53%, #000 58%, transparent 96%);
-}
-html.fc-explore-light .fc-story-scene--scene .fc-scene-layer--base {
-  -webkit-mask-image: none;
-  mask-image: none;
   border-radius: 0.75rem;
 }
 .fc-scene-layer--midground {

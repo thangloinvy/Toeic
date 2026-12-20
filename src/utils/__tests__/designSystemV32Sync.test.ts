@@ -208,6 +208,29 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   const migrationSql = read('supabase/migrations/077_reading_book_story_scene.sql');
   assert.ok(migrationSql.includes('add column if not exists story_scene_url text'));
   assert.ok(migrationSql.includes('add column if not exists story_scene_layers jsonb'));
+
+  // Design System v4.1–v4.4 compliance checks (dark Explore menu/switches, topbar cleanup, unclipped StoryScene, 56px reading header, exam rail)
+  const atelierCss = read('src/styles/atelier.css');
+  assert.ok(atelierCss.includes('.lucian-account-popover[data-fc-theme="explore"]'));
+  assert.ok(atelierCss.includes('--fc-explore-surface'));
+
+  const hubSrc = read('src/components/student/StudentHub.tsx');
+  assert.ok(hubSrc.includes('fc-switch--explore'));
+  assert.ok(hubSrc.includes("theme={isDarkExploreUi ? 'explore' : 'light'}"));
+  assert.ok(!hubSrc.includes('<StudentFontScaleControl stepperOnly />'));
+  assert.ok(hubSrc.includes("activeTab !== 'reading'"));
+
+  const sceneCssSection = motionCss.slice(motionCss.indexOf('.fc-story-scene--scene .fc-scene-layer--base'));
+  assert.ok(!sceneCssSection.slice(0, 140).includes('mask-image:'), 'StoryScene flat image must not mask/fade corners');
+
+  assert.ok(readingCss.includes('min-height: 56px;'));
+
+  const exerciseCss = read('src/styles/exercise.css');
+  assert.ok(exerciseCss.includes('.exam-siderail'));
+  assert.ok(exerciseCss.includes('grid-template-columns: minmax(0, 1fr);'));
+
+  const examPortalSrc = read('src/components/student/StudentExamPortal.tsx');
+  assert.ok(examPortalSrc.includes('className="exam-siderail"'));
   assert.ok(migrationSql.includes('add column if not exists author text'));
   assert.ok(migrationSql.includes("notify pgrst, 'reload schema';"));
 

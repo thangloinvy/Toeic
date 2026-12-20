@@ -15,8 +15,10 @@ import {
   Eye,
   EyeOff,
   Flag,
+  FileText,
   Headphones,
   HelpCircle,
+  Home,
   KeyRound,
   LayoutList,
   Lock,
@@ -3146,8 +3148,57 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     );
   };
 
+  const examStudentInitials = (() => {
+    const parts = (examPayload.student.name ?? '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'HS';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+  })();
+
+  const handleExamRailHome = () => {
+    if (onGoToStudentHub) onGoToStudentHub();
+    else window.location.assign('/student');
+  };
+
   return (
-    <div className="atelier-exam exercise-sheet min-h-screen flex flex-col">
+    <div className="atelier-exam atelier-exam--with-rail exercise-sheet min-h-screen flex flex-col">
+      <aside className="exam-siderail" aria-label="Điều hướng nhanh">
+        <button
+          type="button"
+          className="exam-siderail-brand"
+          aria-label="Về trang Hôm nay"
+          onClick={handleExamRailHome}
+        >
+          <img src="/icons/fluency-wordmark.webp?v=20261218" width={40} height={29} alt="" />
+        </button>
+        <nav className="exam-siderail-nav" aria-label="Các mục học tập">
+          <button
+            type="button"
+            title="Hôm nay"
+            aria-label="Hôm nay"
+            onClick={handleExamRailHome}
+            className="exam-siderail-btn"
+          >
+            <Home className="size-[19px]" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            title="Đang làm bài"
+            aria-label="Đang làm bài"
+            aria-current="page"
+            className="exam-siderail-btn is-active"
+          >
+            <FileText className="size-[19px]" aria-hidden="true" />
+          </button>
+        </nav>
+        <div
+          className="exam-siderail-avatar"
+          title={examPayload.student.name}
+          aria-label={examPayload.student.name}
+        >
+          {examStudentInitials}
+        </div>
+      </aside>
       {/* Sticky CBT Header */}
       <header ref={examHeader} className="atelier-shellbar sticky top-0 z-30 px-3 py-1.5 sm:px-6 sm:py-3">
         <div className="exercise-toolbar">
