@@ -26,12 +26,15 @@ export interface AuditionAvatarPreset {
   outfitTint?: AuditionAvatarOutfitTint;
 }
 
+export const AUDITION_MODELS_RELEASE_BASE =
+  'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audition-models-v1';
+
 export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
   {
     id: 'shibu',
     name: 'Shibu · Áo trắng',
     subtitle: 'Đồ cơ bản mặc định · Miễn phí (CC0)',
-    modelUrl: '/models/audition/shibu.vrm',
+    modelUrl: `${AUDITION_MODELS_RELEASE_BASE}/shibu.vrm`,
     themeColor: '#38bdf8',
     tier: 'basic',
     priceCoins: 0,
@@ -40,7 +43,7 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     id: 'shibu_casual',
     name: 'Shibu · Xám Xanh',
     subtitle: 'Đồ cơ bản thường ngày · Miễn phí (CC0)',
-    modelUrl: '/models/audition/shibu.vrm',
+    modelUrl: `${AUDITION_MODELS_RELEASE_BASE}/shibu.vrm`,
     themeColor: '#94a3b8',
     tier: 'basic',
     priceCoins: 0,
@@ -53,7 +56,7 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     id: 'vita',
     name: 'Vita · Cyber Idol',
     subtitle: 'Đồ đẹp VIP · Mở bán tại Shop (CC0)',
-    modelUrl: '/models/audition/vita.vrm',
+    modelUrl: `${AUDITION_MODELS_RELEASE_BASE}/vita.vrm`,
     themeColor: '#ec4899',
     tier: 'shop_premium',
     priceCoins: 500,
@@ -62,7 +65,7 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
     id: 'victoria',
     name: 'Victoria · Pop Star',
     subtitle: 'Đồ đẹp VIP · Mở bán tại Shop (CC0)',
-    modelUrl: '/models/audition/victoria.vrm',
+    modelUrl: `${AUDITION_MODELS_RELEASE_BASE}/victoria.vrm`,
     themeColor: '#a855f7',
     tier: 'shop_premium',
     priceCoins: 600,

@@ -22,6 +22,7 @@ import {
   shouldSpaceTriggerBeat,
   simulateRivalBotTurn,
 } from '../vocabAuditionEngine';
+import { resolveAuditionAssetFetchUrl } from '../auditionAssetCache';
 import {
   buildDemoTestArcadeCards,
   computePersonalBests,
@@ -31,6 +32,7 @@ import {
 } from '../vocabGames';
 import {
   AUDITION_AVATAR_PRESETS,
+  AUDITION_MODELS_RELEASE_BASE,
   getVrmLocalAxisSign,
   pickRivalAvatarPreset,
 } from '../vrmDanceChoreography';
@@ -230,7 +232,6 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.equal(victoriaPreset?.tier, 'shop_premium');
   assert.ok((victoriaPreset?.priceCoins ?? 0) > 0);
 
-  const rootDir = process.cwd();
   for (const preset of AUDITION_AVATAR_PRESETS) {
     const rival = pickRivalAvatarPreset(preset.id);
     assert.notEqual(
@@ -243,19 +244,18 @@ console.log('Running vocabAuditionEngine.test.ts...');
       'basic',
       'Rival idol must wear basic starter outfit, never unpaid VIP gear'
     );
-    const relPath = preset.modelUrl.replace(/^\//, '');
-    const fullPath = path.join(rootDir, 'public', relPath);
-    assert.ok(fs.existsSync(fullPath), `Missing VRM asset: ${fullPath}`);
-    const buf = fs.readFileSync(fullPath);
-    assert.equal(buf.toString('ascii', 0, 4), 'glTF', `${preset.id} must have glTF magic`);
-    const jsonLen = buf.readUInt32LE(12);
-    const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen)) as {
-      extensions?: Record<string, unknown>;
-    };
-    assert.ok(gltf.extensions?.VRM || gltf.extensions?.VRMC_vrm, `${preset.id} must preserve VRM extension`);
-    assert.ok(buf.length < 8 * 1024 * 1024, `${preset.id} must stay optimized under 8 MB`);
+    assert.ok(
+      preset.modelUrl.startsWith(`${AUDITION_MODELS_RELEASE_BASE}/`) &&
+        preset.modelUrl.endsWith('.vrm'),
+      `${preset.id} must point to GitHub Release audition-models-v1 .vrm asset`
+    );
+    assert.equal(
+      resolveAuditionAssetFetchUrl(preset.modelUrl),
+      `/api/audition-asset?url=${encodeURIComponent(preset.modelUrl)}`,
+      `${preset.id} must auto-route through CORS-safe /api/audition-asset proxy`
+    );
   }
-  console.log('✓ Test 7 passed: Basic Shibu default, Shop VIP tiers & VRM headers validated');
+  console.log('✓ Test 7 passed: Basic Shibu default, Shop VIP tiers & GitHub Release proxy URLs validated');
 }
 
 // 8. Demo PIN 5678 & Test Student Starter Arcade Pack + Migration 056

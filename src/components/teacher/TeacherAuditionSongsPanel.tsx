@@ -30,6 +30,7 @@ import type {
   StudentRecord,
 } from '../../types';
 import { inferAuditionDanceSlotFromFilename } from '../../utils/mixamoVrmRetarget';
+import { AUDITION_MODELS_RELEASE_BASE } from '../../utils/vrmDanceChoreography';
 import { AuditionBeatSyncStudio } from './AuditionBeatSyncStudio';
 import { TeacherAuditionAnalyticsPanel } from './TeacherAuditionAnalyticsPanel';
 
@@ -1117,7 +1118,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   onClick={() => {
                     setAvName('Vita · Cyber Idol');
                     setAvSubtitle('Đồ đẹp VIP · Mở bán tại Shop');
-                    setAvModelUrl('/models/audition/vita.vrm');
+                    setAvModelUrl(`${AUDITION_MODELS_RELEASE_BASE}/vita.vrm`);
                     setAvStoragePath(null);
                     setAvThemeColor('#ec4899');
                     setAvTier('shop_premium');
@@ -1132,7 +1133,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   onClick={() => {
                     setAvName('Victoria · Pop Star');
                     setAvSubtitle('Đồ đẹp VIP · Mở bán tại Shop');
-                    setAvModelUrl('/models/audition/victoria.vrm');
+                    setAvModelUrl(`${AUDITION_MODELS_RELEASE_BASE}/victoria.vrm`);
                     setAvStoragePath(null);
                     setAvThemeColor('#a855f7');
                     setAvTier('shop_premium');
