@@ -259,34 +259,34 @@ export const TwinQuestionGeneratorModal: React.FC<
     >
       <div className="space-y-5">
         {/* Skill Tag Banner */}
-        <div className="rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-sky-50 border border-indigo-200 p-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-sky-50 border border-[var(--atelier-border-indigo-soft)] p-4 flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-indigo-800">
-              <Dna className="w-4 h-4 text-indigo-600" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
+              <Dna className="w-4 h-4 text-[var(--fc-study-primary)]" />
               <span>Nhãn kỹ năng mục tiêu: {skillTagLabel}</span>
             </div>
             <p className="text-xs text-slate-700 leading-relaxed">
               Sinh <b>2–3 câu hỏi MỚI 100%</b> khác ngữ cảnh bề mặt nhưng giữ nguyên cấu trúc bẫy{' '}
-              <code className="px-1.5 py-0.5 rounded bg-white border border-indigo-200 font-mono text-[11px] text-indigo-900">
+              <code className="px-1.5 py-0.5 rounded bg-white border border-[var(--atelier-border-indigo-soft)] font-mono text-[11px] text-[var(--atelier-ink)]">
                 {resolvedSkillTag}
               </code>{' '}
               (đề xuất chế độ <code className="font-mono">mini_test · is_unseen = true</code>) để mở khóa chính thức trạng thái <b>Mastered</b> trên Server khi học sinh làm đúng vào ngày khác.
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-indigo-800">
+          <span className="px-2.5 py-1 rounded-full bg-white border border-[var(--atelier-border-indigo-soft)] text-[11px] font-bold text-[var(--fc-study-primary)]">
             Part {targetPart} · {sourceErrors.length} câu gốc tham chiếu
           </span>
         </div>
 
         {createdAssignment ? (
-          <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-5 space-y-3">
+          <div className="rounded-2xl bg-[var(--fc-study-success-bg)] border-2 border-[#168260]/35 p-5 space-y-3">
             <div className="flex items-start gap-3">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-6 h-6 text-[var(--fc-study-success)] shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <h3 className="text-sm font-extrabold text-emerald-950">
+                <h3 className="text-sm font-extrabold text-[var(--fc-study-success-ink)]">
                   Đã duyệt &amp; Giao Phiếu Kiểm chứng Tầng 3 thành công!
                 </h3>
-                <p className="text-xs text-emerald-900 leading-relaxed">
+                <p className="text-xs text-[var(--fc-study-success-ink)] leading-relaxed">
                   Mã đề: <b className="font-mono">{createdAssignment.code}</b> · Tiêu đề:{' '}
                   <b>{createdAssignment.title}</b> · Khóa riêng cho học viên{' '}
                   <b>{student.name}</b> (`mini_test` · Unseen). Hãy dặn học viên làm bài vào <b>ngày mai</b> (≥ 1 ngày khác biệt) để Server mở khóa trạng thái <b>Mastered</b> cho nhãn <code className="font-mono">{resolvedSkillTag}</code>.
@@ -309,7 +309,7 @@ export const TwinQuestionGeneratorModal: React.FC<
                     onNotify('Không thể copy tự động.', 'info');
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Copy link gửi Học sinh làm ngày mai</span>
@@ -318,7 +318,7 @@ export const TwinQuestionGeneratorModal: React.FC<
                 href={buildStudentExamLink(createdAssignment.code)}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#168260]/35 hover:bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] text-xs font-bold"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Mở phòng thi ({createdAssignment.code})</span>
@@ -335,13 +335,13 @@ export const TwinQuestionGeneratorModal: React.FC<
         ) : (
           <>
             {/* BƯỚC 1: 1-Click Copy AI Prompt */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold inline-flex items-center justify-center">
+                  <span className="w-6 h-6 rounded-full bg-[var(--fc-study-primary)] text-white text-xs font-extrabold inline-flex items-center justify-center">
                     1
                   </span>
-                  <h3 className="text-sm font-extrabold text-slate-900">
+                  <h3 className="text-sm font-extrabold text-[var(--atelier-ink)]">
                     Sinh trực tiếp bằng AI Server (hoặc Copy Prompt dùng tay)
                   </h3>
                 </div>
@@ -356,8 +356,8 @@ export const TwinQuestionGeneratorModal: React.FC<
                       onClick={() => setTwinCount(cnt)}
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                         twinCount === cnt
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                          : 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)] hover:bg-slate-100'
                       }`}
                     >
                       {cnt} câu
@@ -371,7 +371,7 @@ export const TwinQuestionGeneratorModal: React.FC<
                   type="button"
                   disabled={aiGenerating}
                   onClick={() => void handleGenerateWithAi()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-xs transition-all bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-55 text-white"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-xs transition-all bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-55 text-white"
                 >
                   {aiGenerating ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -390,8 +390,8 @@ export const TwinQuestionGeneratorModal: React.FC<
                   onClick={() => void handleCopyPrompt()}
                   className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition-colors ${
                     promptCopied
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                      ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
+                      : 'bg-white hover:bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)]'
                   }`}
                 >
                   {promptCopied ? (
@@ -416,7 +416,7 @@ export const TwinQuestionGeneratorModal: React.FC<
               </div>
 
               {aiGenMeta ? (
-                <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-900">
+                <div className="rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--atelier-ink)]">
                   <span>
                     <b>✨ AI gợi ý — kiểm tra trước khi giao</b> ({aiGenMeta.provider}/{aiGenMeta.model} · lượt hôm nay {aiGenMeta.usage.today_used}/{aiGenMeta.usage.daily_limit})
                   </span>
@@ -431,13 +431,13 @@ export const TwinQuestionGeneratorModal: React.FC<
             </div>
 
             {/* BƯỚC 2: Dán & Duyệt Nhanh trong 5 giây */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center justify-center">
+                  <span className="w-6 h-6 rounded-full bg-[var(--fc-study-success)] text-white text-xs font-extrabold inline-flex items-center justify-center">
                     2
                   </span>
-                  <h3 className="text-sm font-extrabold text-slate-900">
+                  <h3 className="text-sm font-extrabold text-[var(--atelier-ink)]">
                     Dán kết quả từ AI &amp; Duyệt giao trong 5 giây
                   </h3>
                 </div>
@@ -459,7 +459,7 @@ export const TwinQuestionGeneratorModal: React.FC<
                   type="text"
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
               </div>
 
@@ -473,13 +473,13 @@ export const TwinQuestionGeneratorModal: React.FC<
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
                 placeholder={`Dán ${twinCount} câu hỏi AI vừa sinh vào đây (định dạng văn bản chuẩn hoặc JSON)...`}
-                className="w-full px-3 py-2.5 text-xs sm:text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2.5 text-xs sm:text-sm font-mono border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               />
 
               {parsedResult.errors.length > 0 ? (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 space-y-1 text-xs text-rose-900">
+                <div className="rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 p-3 space-y-1 text-xs text-[var(--fc-study-error)]">
                   <div className="font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <AlertTriangle className="w-4 h-4 text-[var(--fc-study-error)] shrink-0" />
                     <span>Cần chỉnh lại nội dung vừa dán:</span>
                   </div>
                   {parsedResult.errors.map((err, i) => (
@@ -489,7 +489,7 @@ export const TwinQuestionGeneratorModal: React.FC<
               ) : null}
 
               {parsedResult.warnings.length > 0 ? (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1 text-xs text-amber-900">
+                <div className="rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 p-3 space-y-1 text-xs text-[var(--fc-study-pending)]">
                   {parsedResult.warnings.map((w, i) => (
                     <div key={i}>⚠ {w}</div>
                   ))}
@@ -498,7 +498,7 @@ export const TwinQuestionGeneratorModal: React.FC<
 
               {parsedResult.valid.length > 0 ? (
                 <div className="space-y-2.5">
-                  <div className="text-xs font-extrabold text-emerald-800 flex items-center gap-1.5">
+                  <div className="text-xs font-extrabold text-[var(--fc-study-success-ink)] flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>
                       Xem trước {parsedResult.valid.length} Câu hỏi Song sinh (tự gắn tag{' '}
@@ -509,22 +509,22 @@ export const TwinQuestionGeneratorModal: React.FC<
                     {parsedResult.valid.map((q, idx) => (
                       <div
                         key={idx}
-                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5 text-xs"
+                        className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 p-3 space-y-1.5 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-extrabold text-slate-900">
+                          <span className="font-extrabold text-[var(--atelier-ink)]">
                             Câu #{idx + 1} · Part {q.part}
                           </span>
                           <div className="flex items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-[var(--fc-study-primary)] font-bold">
                               {resolvedSkillTag}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] font-extrabold">
                               Đáp án: ({q.correct_option})
                             </span>
                           </div>
                         </div>
-                        <div className="font-semibold text-slate-900">
+                        <div className="font-semibold text-[var(--atelier-ink)]">
                           {q.question_text}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-slate-700">
@@ -535,7 +535,7 @@ export const TwinQuestionGeneratorModal: React.FC<
                                 key={k}
                                 className={
                                   k === q.correct_option
-                                    ? 'font-bold text-emerald-800'
+                                    ? 'font-bold text-[var(--fc-study-success-ink)]'
                                     : ''
                                 }
                               >
@@ -565,7 +565,7 @@ export const TwinQuestionGeneratorModal: React.FC<
                     parsedResult.errors.length > 0
                   }
                   onClick={() => void handleApproveAndAssign()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs sm:text-sm font-extrabold shadow-xs"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] disabled:opacity-45 text-white text-xs sm:text-sm font-extrabold shadow-xs"
                 >
                   <Check className="w-4 h-4" />
                   <span>

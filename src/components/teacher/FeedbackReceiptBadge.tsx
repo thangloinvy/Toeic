@@ -73,7 +73,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
       return (
         <span
           title={`HS hỏi lại: ${receipt.student_followup_note || ''}`}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-300 text-rose-800 text-[10px] font-extrabold max-w-[220px] truncate"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[#AF3047]/35 text-[var(--fc-study-error)] text-[10px] font-extrabold max-w-[220px] truncate"
         >
           <span>
             ❓ HS hỏi lại{notePreview ? `: "${notePreview}"` : ''}
@@ -107,7 +107,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
     return (
       <span
         title="Học sinh chưa mở xem lời phê này"
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50/90 border border-amber-200 text-amber-900 text-[10px] font-bold"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)]/90 border border-[#85520A]/25 text-[var(--fc-study-pending)] text-[10px] font-bold"
       >
         <span>⚪ HS chưa xem lời phê</span>
       </span>
@@ -119,20 +119,20 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
     return (
       <div
         data-testid="teacher-receipt-banner"
-        className="rounded-2xl bg-rose-50 border-2 border-rose-300 p-3.5 sm:p-4 flex flex-wrap items-start justify-between gap-3"
+        className="rounded-2xl bg-[var(--fc-study-error-bg)] border-2 border-[#AF3047]/35 p-3.5 sm:p-4 flex flex-wrap items-start justify-between gap-3"
       >
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
-          <HelpCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <HelpCircle className="w-5 h-5 text-[var(--fc-study-error)] shrink-0 mt-0.5" />
           <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-rose-950">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-[var(--fc-study-error)]">
               <span>❓ HS hỏi lại về lời phê này</span>
               {seenStr ? (
-                <span className="text-[11px] font-semibold text-rose-700">
+                <span className="text-[11px] font-semibold text-[var(--fc-study-error)]">
                   (Đã xem lúc {seenStr})
                 </span>
               ) : null}
             </div>
-            <p className="text-sm font-semibold text-rose-900 bg-white/80 rounded-xl px-3 py-2 border border-rose-200">
+            <p className="text-sm font-semibold text-[var(--fc-study-error)] bg-white/80 rounded-xl px-3 py-2 border border-[#AF3047]/25">
               “{receipt.student_followup_note || 'Em có thắc mắc cần giải đáp thêm.'}”
             </p>
           </div>
@@ -141,7 +141,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
           <button
             type="button"
             onClick={() => void onMarkFollowupSeen(receipt.id)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-error)] hover:opacity-90 text-white text-xs font-extrabold shrink-0"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>✓ Đã xem câu hỏi</span>
@@ -189,15 +189,15 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
   return (
     <div
       data-testid="teacher-receipt-banner"
-      className="rounded-2xl bg-amber-50/85 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+      className="rounded-2xl bg-[var(--fc-study-pending-bg)]/85 border border-[#85520A]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
     >
-      <div className="flex items-center gap-2 font-extrabold text-amber-950">
+      <div className="flex items-center gap-2 font-extrabold text-[var(--fc-study-pending)]">
         <span>⚪ HS chưa xem lời phê</span>
       </div>
       <button
         type="button"
         onClick={handleCopyZaloReminder}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-extrabold transition-colors"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[var(--fc-study-pending)] text-[11px] font-extrabold transition-colors"
       >
         <Copy className="w-3.5 h-3.5" />
         <span>📋 Copy lời nhắc gửi Zalo</span>

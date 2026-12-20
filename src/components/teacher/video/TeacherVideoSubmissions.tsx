@@ -38,9 +38,9 @@ function gradeBadgeLabel(status: VideoWorksheetGradeStatus, source: 'auto' | 'te
 }
 
 function gradeBadgeClass(status: VideoWorksheetGradeStatus): string {
-  if (status === 'correct') return 'border-emerald-300 bg-emerald-50 text-emerald-900';
-  if (status === 'partial') return 'border-amber-300 bg-amber-50 text-amber-900';
-  if (status === 'incorrect') return 'border-rose-300 bg-rose-50 text-rose-900';
+  if (status === 'correct') return 'border-[#168260]/35 bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]';
+  if (status === 'partial') return 'border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]';
+  if (status === 'incorrect') return 'border-[#AF3047]/35 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]';
   return 'border-slate-300 bg-slate-100 text-slate-700';
 }
 
@@ -293,10 +293,10 @@ function VideoFeedbackForm({
         )}
         <span className={`ml-2 inline-block rounded-full border px-2 py-0.5 text-xs font-semibold ${
           gradeRecord?.confirmed_at
-            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            ? 'border-[#168260]/25 bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
             : summary.openPending > 0
-              ? 'border-amber-200 bg-amber-50 text-amber-900'
-              : 'border-slate-200 bg-slate-50 text-slate-700'
+              ? 'border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
+              : 'border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] text-slate-700'
         }`}>
           {summaryStatusText}
         </span>
@@ -317,12 +317,12 @@ function VideoFeedbackForm({
               </span>
             )}
             {summary.openTotal > 0 && (
-              <span className={`font-semibold ${summary.openPending > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
+              <span className={`font-semibold ${summary.openPending > 0 ? 'text-[var(--fc-study-pending)]' : 'text-[var(--fc-study-success-ink)]'}`}>
                 Tự luận: {summary.openGraded}/{summary.openTotal} câu đã chấm
               </span>
             )}
             {gradeRecord?.confirmed_at && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-900">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--fc-study-success-bg)] px-2 py-0.5 font-semibold text-[var(--fc-study-success-ink)]">
                 <CheckCircle2 className="size-3.5" aria-hidden="true" />
                 Đã xác nhận lúc {new Date(gradeRecord.confirmed_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
               </span>
@@ -352,14 +352,14 @@ function VideoFeedbackForm({
                       {isMcq ? 'Trắc nghiệm' : 'Tự luận'}
                     </span>
                     <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
-                      isHidden ? 'border-slate-200 bg-white text-slate-600' : gradeBadgeClass(qItem.status)
+                      isHidden ? 'border-[var(--atelier-rule)] bg-white text-slate-600' : gradeBadgeClass(qItem.status)
                     }`}>
                       {badgeText}
                     </span>
                   </div>
                 </div>
 
-                <p className="rounded border border-slate-200 bg-white px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <p className="rounded border border-[var(--atelier-rule)] bg-white px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {submittedAnswer(submission, index)}
                 </p>
 
@@ -369,7 +369,7 @@ function VideoFeedbackForm({
                       <p className={`rounded px-2.5 py-1.5 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] ${
                         isMcq
                           ? 'bg-sky-50 text-sky-950 border border-sky-200'
-                          : 'bg-amber-50 text-amber-950 border border-amber-200'
+                          : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25'
                       }`}>
                         <strong>{isMcq ? 'Đáp án chuẩn:' : 'Đáp án gợi ý cho giáo viên:'}</strong>{' '}
                         {qItem.correctAnswer}
@@ -388,7 +388,7 @@ function VideoFeedbackForm({
                         className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
                           qItem.status === 'correct' && qItem.source === 'teacher'
                             ? 'border-emerald-700 bg-emerald-700 text-white'
-                            : 'border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-50'
+                            : 'border-[#168260]/35 bg-white text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-study-success-bg)]'
                         }`}>
                         <Check className="size-3.5" aria-hidden="true" /> Đúng
                       </button>
@@ -401,7 +401,7 @@ function VideoFeedbackForm({
                           className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
                             qItem.status === 'partial' && qItem.source === 'teacher'
                               ? 'border-amber-700 bg-amber-700 text-white'
-                              : 'border-amber-300 bg-white text-amber-900 hover:bg-amber-50'
+                              : 'border-[#85520A]/30 bg-white text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]'
                           }`}>
                           <Minus className="size-3.5" aria-hidden="true" /> Một phần
                         </button>
@@ -414,7 +414,7 @@ function VideoFeedbackForm({
                         className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
                           qItem.status === 'incorrect' && qItem.source === 'teacher'
                             ? 'border-rose-700 bg-rose-700 text-white'
-                            : 'border-rose-300 bg-white text-rose-900 hover:bg-rose-50'
+                            : 'border-[#AF3047]/35 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]'
                         }`}>
                         <X className="size-3.5" aria-hidden="true" /> Chưa đạt
                       </button>
@@ -446,7 +446,7 @@ function VideoFeedbackForm({
                 disabled={busy || aiDraftBusy}
                 onClick={() => void handleAiDraftOpenQuestions()}
               >
-                <Sparkles className="size-4 text-indigo-600" aria-hidden="true" />
+                <Sparkles className="size-4 text-[var(--fc-study-primary)]" aria-hidden="true" />
                 {aiDraftBusy ? 'AI đang chấm nháp…' : 'AI Chấm nháp tự luận'}
               </button>
             ) : null}
@@ -469,7 +469,7 @@ function VideoFeedbackForm({
             </button>
           </div>
           {!summary.canConfirm && summary.openPending > 0 && (
-            <p className="text-xs font-medium text-amber-800">
+            <p className="text-xs font-medium text-[var(--fc-study-pending)]">
               Còn {summary.openPending} câu tự luận cần giáo viên chọn Đúng / Một phần / Chưa đạt để xác nhận hoàn tất.
             </p>
           )}

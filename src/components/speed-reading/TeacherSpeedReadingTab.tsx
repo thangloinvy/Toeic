@@ -707,8 +707,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-2">
-            <Zap className="w-5 h-5 text-indigo-600" />
+          <h1 className="text-xl font-semibold text-[var(--atelier-ink)] tracking-tight flex items-center gap-2">
+            <Zap className="w-5 h-5 text-[var(--fc-study-primary)]" />
             <span>Trạm Luyện Đọc Nhanh 3-trong-1 (Speed Reading Lab)</span>
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -721,7 +721,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
             type="button"
             onClick={() => void loadTasks()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)] rounded-xl disabled:opacity-50"
             title="Tải lại danh sách bài và tốc độ đọc mới nhất của học sinh"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -730,7 +730,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           <button
             type="button"
             onClick={openCreateComposer}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[var(--fc-study-primary)] rounded-lg hover:bg-[var(--fc-study-hover)]"
           >
             <Plus className="w-4 h-4" />
             <span>Soạn bài Đọc nhanh mới</span>
@@ -740,14 +740,14 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
 
       {/* View Switcher & Search bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex bg-white p-1 rounded-xl border border-slate-200">
+        <div className="inline-flex bg-white p-1 rounded-xl border border-[var(--atelier-rule)]">
           <button
             type="button"
             onClick={() => setActiveView('tasks')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
               activeView === 'tasks'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[var(--fc-study-primary)] text-white shadow-xs'
+                : 'text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -759,7 +759,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
               activeView === 'student_results'
                 ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                : 'text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             <BarChart3 className="w-3.5 h-3.5" />
@@ -784,16 +784,16 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 ? 'Tìm theo tiêu đề, chủ đề, trình độ CEFR...'
                 : 'Tìm theo tên học sinh (VD: Ngọc, Phúc)...'
             }
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
           />
         </div>
       </div>
 
       {/* Visible Error Banner if attempts failed to load */}
       {attemptsLoadError ? (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900">
+        <div className="rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-study-error)]">
           <div className="flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-4 h-4 text-[var(--fc-study-error)] shrink-0 mt-0.5" />
             <div>
               <b>Không tải được dữ liệu tốc độ đọc:</b> {attemptsLoadError}
             </div>
@@ -801,7 +801,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           <button
             type="button"
             onClick={() => void loadTasks()}
-            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold"
+            className="px-3 py-1 rounded-lg bg-[var(--fc-study-error)] hover:opacity-90 text-white font-bold"
           >
             Thử lại
           </button>
@@ -888,8 +888,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
 
           return (
             <div className="space-y-4">
-              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-                <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl overflow-hidden shadow-2xs">
+                <div className="px-4 py-3 border-b border-slate-100 bg-[var(--fc-study-workspace)]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="font-bold text-slate-800">
                     Tổng hợp WPM toàn lớp ({filteredRows.length} bản ghi: {combinedSpeedRows.length} Đọc nhanh · {combinedReadingRows.length} Đọc mở rộng)
                   </div>
@@ -900,7 +900,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         setResultsTask(tasks[0]);
                         openNewAttemptForm(tasks[0]);
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white font-bold"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Nhập bù kết quả</span>
@@ -927,10 +927,10 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                          <div className="flex flex-wrap items-center gap-1.5 font-bold text-[var(--atelier-ink)]">
                             <span>{row.studentName}</span>
                             {row.isTestOrDemo ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-100 text-indigo-800">
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-100 text-[var(--fc-study-primary)]">
                                 TEST/DEMO
                               </span>
                             ) : null}
@@ -938,13 +938,13 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                               className={`px-1.5 py-0.5 text-[10px] font-bold rounded border ${
                                 row.kind === 'speed_lab'
                                   ? 'bg-sky-50 text-sky-800 border-sky-200'
-                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
                               }`}
                             >
                               {row.contextLabel}
                             </span>
                             {row.isSuspicious ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-rose-100 text-rose-800">
+                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]">
                                 Nghi đọc lướt (&gt;600)
                               </span>
                             ) : null}
@@ -969,10 +969,10 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           <span
                             className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums border ${
                               row.isSuspicious
-                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
                                 : row.wpm
                                 ? 'bg-sky-50 text-sky-900 border-sky-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                                : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
                             }`}
                           >
                             {row.wpm
@@ -988,7 +988,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                                 setResultsTask(row.rawTask!);
                                 openEditAttemptForm(row.rawAttempt!, row.rawTask!);
                               }}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                               title="Sửa chỉ số lượt này"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -1002,7 +1002,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               </div>
 
               {q && matchedStudentsWithZero.length > 0 ? (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-950">
+                <div className="rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 px-4 py-2.5 text-xs text-[var(--fc-study-pending)]">
                   <b>Học sinh khớp "{studentResultsQuery}" nhưng chưa có bản ghi WPM:</b>{' '}
                   {matchedStudentsWithZero.map((s) => s.name).join(', ')}
                   {tasks[0] ? (
@@ -1013,7 +1013,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         openNewAttemptForm(tasks[0]);
                         setAttStudentId(matchedStudentsWithZero[0].id);
                       }}
-                      className="ml-2 underline font-bold text-indigo-700"
+                      className="ml-2 underline font-bold text-[var(--fc-study-primary)]"
                     >
                       + Nhập bù cho {matchedStudentsWithZero[0].name}
                     </button>
@@ -1024,13 +1024,13 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           );
         })()
       ) : loading ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-xl p-10 text-center text-sm text-slate-500">
           Đang tải danh sách bài Đọc nhanh...
         </div>
       ) : filteredTasks.length === 0 ? (
         <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center space-y-3">
           <BookOpen className="w-8 h-8 text-indigo-500 mx-auto" />
-          <div className="text-sm font-bold text-slate-900">
+          <div className="text-sm font-bold text-[var(--atelier-ink)]">
             Chưa có bài Đọc nhanh nào khớp bộ lọc hiện tại
           </div>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
@@ -1053,16 +1053,16 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
             const delivery = evaluateSpeedReadingDelivery(t, students, classes, classMembers);
             const deliveryBadgeClass =
               delivery.badgeTone === 'emerald'
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
                 : delivery.badgeTone === 'amber'
-                ? 'bg-amber-50 text-amber-900 border-amber-300'
+                ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30'
                 : delivery.badgeTone === 'rose'
-                ? 'bg-rose-50 text-rose-800 border-rose-300'
-                : 'bg-slate-100 text-slate-600 border-slate-200';
+                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
+                : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]';
             return (
               <div
                 key={t.id}
-                className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-2xs"
+                className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-2xs"
               >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1075,7 +1075,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">
                         {t.cefr_level}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 text-[11px] font-bold tabular-nums">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] text-[11px] font-bold tabular-nums">
                         {t.word_count} từ ·{' '}
                         {t.enabled_modes?.guided_pacer
                           ? t.pacer_config?.pacer_mode === 'auto'
@@ -1089,7 +1089,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditComposer(t)}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                         title="Chỉnh sửa bài"
                       >
                         <Edit3 className="w-4 h-4" />
@@ -1097,7 +1097,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(t)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
                         title="Xóa bài"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1106,7 +1106,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   </div>
 
                   <div>
-                    <h3 className="text-base font-extrabold text-slate-900">{t.title}</h3>
+                    <h3 className="text-base font-extrabold text-[var(--atelier-ink)]">{t.title}</h3>
                     {t.topic && (
                       <div className="text-xs text-slate-500 mt-0.5">Chủ đề: {t.topic}</div>
                     )}
@@ -1141,7 +1141,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
                         taskAttempts.length > 0
                           ? 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'
-                          : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                          : 'bg-[var(--fc-study-workspace)] text-slate-500 border-[var(--atelier-rule)] hover:bg-slate-100'
                       }`}
                       title="Bấm để xem bảng tốc độ đọc (WPM) và độ hiểu của từng học sinh"
                     >
@@ -1161,7 +1161,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     {t.allow_self_practice && (
                       <>
                         <span>•</span>
-                        <span className="text-emerald-700 font-semibold">Mở Tự luyện</span>
+                        <span className="text-[var(--fc-study-success-ink)] font-semibold">Mở Tự luyện</span>
                       </>
                     )}
                     {t.due_at && (
@@ -1204,7 +1204,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         'noopener'
                       )
                     }
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 hover:bg-[var(--fc-study-pending-bg)]"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Mở link Học sinh</span>
@@ -1226,16 +1226,16 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
       >
         <form onSubmit={handleSaveTask} className="space-y-5">
           {/* Smart Quick Import Panel */}
-          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
+          <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/50 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--atelier-ink)]">
+                <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)]" />
                 <span>Nhập nhanh thông minh (Text / Markdown / JSON)</span>
               </div>
               <button
                 type="button"
                 onClick={() => setQuickImportOpen((o) => !o)}
-                className="px-3 py-1 rounded-lg text-xs font-semibold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100"
+                className="px-3 py-1 rounded-lg text-xs font-semibold bg-white border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
               >
                 {quickImportOpen ? 'Thu gọn khung nhập nhanh' : 'Mở khung dán nhanh'}
               </button>
@@ -1248,16 +1248,16 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   value={quickImportRaw}
                   onChange={(e) => setQuickImportRaw(e.target.value)}
                   placeholder="Dán cả bài (tiêu đề + đoạn văn + câu hỏi + đáp án) HOẶC chỉ dán danh sách câu hỏi để giữ nguyên đoạn văn đã nhập..."
-                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-[var(--atelier-border-indigo-soft)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
 
                 {/* Live Parse Preview — Kiểm tra kết quả nhận diện trước khi điền */}
                 {quickImportPreview && (
-                  <div className="rounded-xl border border-indigo-200/80 bg-white p-3 space-y-2.5 text-xs">
+                  <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)]/80 bg-white p-3 space-y-2.5 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-bold text-slate-800 mr-1">Xem trước nhận diện:</span>
                       {quickImportPreview.hasExplicitTitle && quickImportPreview.title ? (
-                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] font-semibold">
                           Tiêu đề: {quickImportPreview.title}
                         </span>
                       ) : null}
@@ -1266,15 +1266,15 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           Đoạn văn: {quickImportPreview.word_count} từ
                         </span>
                       ) : passageText.trim() ? (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-medium">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-[var(--atelier-rule)] text-slate-700 font-medium">
                           Giữ nguyên đoạn văn đã nhập ({liveWordCount} từ)
                         </span>
                       ) : null}
                       <span
                         className={`px-2 py-0.5 rounded-full border font-semibold ${
                           quickImportPreview.comprehension_questions.length > 0
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                            : 'bg-slate-50 border-slate-200 text-slate-500'
+                            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
+                            : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-500'
                         }`}
                       >
                         {quickImportPreview.comprehension_questions.length} câu Quiz
@@ -1283,14 +1283,14 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           : ''}
                       </span>
                       {quickImportPreview.scan_items.length > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-[var(--fc-study-pending)] font-semibold">
                           {quickImportPreview.scan_items.length} câu Scan
                         </span>
                       ) : null}
                     </div>
 
                     {quickImportPreview.warnings.length > 0 ? (
-                      <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900 space-y-0.5">
+                      <div className="rounded-lg bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 px-2.5 py-1.5 text-[11px] text-[var(--fc-study-pending)] space-y-0.5">
                         {quickImportPreview.warnings.map((w, i) => (
                           <div key={i}>• {w}</div>
                         ))}
@@ -1298,14 +1298,14 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     ) : null}
 
                     {quickImportPreview.comprehension_questions.length > 0 ? (
-                      <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                      <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 border border-[var(--atelier-rule)] rounded-lg">
                         {quickImportPreview.comprehension_questions.map((q, idx) => {
                           const optEntries = (['A', 'B', 'C', 'D'] as const).filter(
                             (k) => q.options[k]?.trim()
                           );
                           return (
                             <div key={q.id} className="px-3 py-2 space-y-1">
-                              <div className="font-semibold text-slate-900">
+                              <div className="font-semibold text-[var(--atelier-ink)]">
                                 {idx + 1}. {q.question}
                               </div>
                               <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -1316,8 +1316,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                                       key={k}
                                       className={`px-2 py-0.5 rounded-md border ${
                                         isAns
-                                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold'
-                                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                                          ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)] font-bold'
+                                          : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-600'
                                       }`}
                                     >
                                       {isAns ? '✓ ' : ''}
@@ -1339,7 +1339,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setQuickImportRaw(QUICK_IMPORT_TEMPLATE)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-[var(--atelier-rule)] text-slate-700 hover:bg-[var(--fc-study-workspace)]"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span>Dán mẫu nhanh để thử</span>
@@ -1359,7 +1359,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   <button
                     type="button"
                     onClick={handleRunQuickImport}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold bg-[var(--fc-study-primary)] text-white hover:bg-[var(--fc-study-hover)]"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Phân tích &amp; Điền vào form</span>
@@ -1381,7 +1381,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="VD: Urban Vertical Farming"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
               />
             </div>
             <div className="sm:col-span-3">
@@ -1393,7 +1393,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
                 placeholder="VD: Environment"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
               />
             </div>
             <div className="sm:col-span-2">
@@ -1401,7 +1401,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               <select
                 value={cefrLevel}
                 onChange={(e) => setCefrLevel(e.target.value as CefrLevel)}
-                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                className="w-full px-2.5 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
               >
                 {CEFR_LEVELS.map((lv) => (
                   <option key={lv} value={lv}>
@@ -1417,7 +1417,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               <select
                 value={track}
                 onChange={(e) => setTrack(e.target.value as SpeedReadingTrack)}
-                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                className="w-full px-2.5 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
               >
                 <option value="ielts">IELTS</option>
                 <option value="thptqg">THPT QG</option>
@@ -1429,25 +1429,25 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           </div>
 
           {/* 3 Modes Toggle & Sequence */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+          <div className="p-4 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-800">
                 Bật/tắt &amp; Sắp xếp thứ tự chuỗi chế độ
               </span>
               {!enabledModes.guided_pacer ? (
-                <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                <span className="text-[11px] font-medium text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[#168260]/25 px-2.5 py-1 rounded-full">
                   Chế độ B tự đo WPM thực tế — không cần nhập trước tốc độ
                 </span>
               ) : null}
             </div>
 
             {enabledModes.guided_pacer ? (
-              <div className="p-3 rounded-xl bg-white border border-indigo-200/80 space-y-2.5">
+              <div className="p-3 rounded-xl bg-white border border-[var(--atelier-border-indigo-soft)]/80 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-slate-800">
                     Tốc độ khởi đầu cho Chế độ A (Máy dẫn nhịp mắt)
                   </div>
-                  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-semibold">
+                  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-[var(--atelier-rule)] text-[11px] font-semibold">
                     <button
                       type="button"
                       onClick={() =>
@@ -1460,8 +1460,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       }
                       className={`px-2.5 py-1 rounded-md transition-all ${
                         effectivePacerMode === 'auto'
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[var(--fc-study-primary)] text-white shadow-xs'
+                          : 'text-slate-600 hover:text-[var(--atelier-ink)]'
                       }`}
                     >
                       Tự động theo từng HS
@@ -1478,8 +1478,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       }
                       className={`px-2.5 py-1 rounded-md transition-all ${
                         effectivePacerMode === 'manual'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white text-[var(--atelier-ink)] shadow-xs'
+                          : 'text-slate-600 hover:text-[var(--atelier-ink)]'
                       }`}
                     >
                       Tự nhập cố định
@@ -1488,8 +1488,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 </div>
 
                 {effectivePacerMode === 'auto' ? (
-                  <div className="text-[11px] text-slate-600 bg-indigo-50/70 border border-indigo-100 rounded-lg px-3 py-2 leading-relaxed">
-                    <div className="font-semibold text-indigo-950">
+                  <div className="text-[11px] text-slate-600 bg-[var(--fc-study-selected)]/70 border border-indigo-100 rounded-lg px-3 py-2 leading-relaxed">
+                    <div className="font-semibold text-[var(--atelier-ink)]">
                       Không cần biết trước WPM: dự kiến khởi đầu{' '}
                       <b className="tabular-nums">{suggestedPacerWpm.initialWpm} WPM</b> → mục tiêu{' '}
                       <b className="tabular-nums">{suggestedPacerWpm.targetWpm} WPM</b>
@@ -1530,7 +1530,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                             initial_wpm: Number(e.target.value) || CEFR_PACER_BENCHMARKS[cefrLevel].initial_wpm,
                           }))
                         }
-                        className="w-16 px-2 py-1 border border-slate-200 rounded bg-white tabular-nums"
+                        className="w-16 px-2 py-1 border border-[var(--atelier-rule)] rounded bg-white tabular-nums"
                       />
                     </label>
                     <label className="flex items-center gap-1.5">
@@ -1547,7 +1547,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                             target_wpm: Number(e.target.value) || CEFR_PACER_BENCHMARKS[cefrLevel].target_wpm,
                           }))
                         }
-                        className="w-16 px-2 py-1 border border-slate-200 rounded bg-white tabular-nums"
+                        className="w-16 px-2 py-1 border border-[var(--atelier-rule)] rounded bg-white tabular-nums"
                       />
                     </label>
                     <button
@@ -1559,7 +1559,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           target_wpm: suggestedPacerWpm.targetWpm,
                         }))
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] font-semibold"
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>
@@ -1580,8 +1580,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     key={mode}
                     className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border ${
                       enabled
-                        ? 'bg-white border-indigo-200'
-                        : 'bg-slate-100/70 border-slate-200 opacity-65'
+                        ? 'bg-white border-[var(--atelier-border-indigo-soft)]'
+                        : 'bg-slate-100/70 border-[var(--atelier-rule)] opacity-65'
                     }`}
                   >
                     <button
@@ -1590,12 +1590,12 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       className="flex items-center gap-2 text-left flex-1"
                     >
                       {enabled ? (
-                        <CheckSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+                        <CheckSquare className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
                       ) : (
                         <Square className="w-4 h-4 text-slate-400 shrink-0" />
                       )}
                       <div>
-                        <div className="text-xs font-bold text-slate-900">{meta.title}</div>
+                        <div className="text-xs font-bold text-[var(--atelier-ink)]">{meta.title}</div>
                         <div className="text-[11px] text-slate-500">{meta.description}</div>
                       </div>
                     </button>
@@ -1631,7 +1631,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               <label className="text-xs font-medium text-slate-700">
                 Đoạn văn tiếng Anh *
               </label>
-              <span className="text-xs font-semibold text-indigo-700 tabular-nums">
+              <span className="text-xs font-semibold text-[var(--fc-study-primary)] tabular-nums">
                 {liveWordCount} từ · {sentences.length} câu
               </span>
             </div>
@@ -1641,15 +1641,15 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               value={passageText}
               onChange={(e) => setPassageText(e.target.value)}
               placeholder="Dán đoạn văn tiếng Anh vào đây (có thể chia nhiều đoạn bằng xuống dòng)..."
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg leading-relaxed"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg leading-relaxed"
             />
           </div>
 
           {/* Comprehension Quiz Builder */}
           {enabledModes.timed_wpm && (
-            <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
+            <div className="p-4 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/40 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-900">
+                <span className="text-xs font-bold text-[var(--fc-study-success-ink)]">
                   Câu hỏi trắc nghiệm ý chính (Đóng văn bản - {quizList.length} câu)
                 </span>
                 <button
@@ -1666,7 +1666,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       },
                     ])
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--fc-study-success)] text-white hover:bg-[var(--fc-study-success-ink)]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Thêm câu Quiz
@@ -1676,7 +1676,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               {quizList.map((q, qIdx) => (
                 <div
                   key={q.id}
-                  className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2"
+                  className="p-3 rounded-xl bg-white border border-[#168260]/25 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700">
@@ -1687,7 +1687,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       onClick={() =>
                         setQuizList((prev) => prev.filter((_, idx) => idx !== qIdx))
                       }
-                      className="text-xs text-rose-600 hover:underline"
+                      className="text-xs text-[var(--fc-study-error)] hover:underline"
                     >
                       Xóa
                     </button>
@@ -1703,7 +1703,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       )
                     }
                     placeholder="Nhập câu hỏi nắm ý chính..."
-                    className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {(['A', 'B', 'C', 'D'] as const).map((opt) => (
@@ -1741,7 +1741,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                               ? 'Đáp án D (tùy chọn — bỏ trống nếu chỉ có 3 đáp án)'
                               : `Đáp án ${opt}`
                           }
-                          className="flex-1 px-2.5 py-1 text-xs border border-slate-200 rounded"
+                          className="flex-1 px-2.5 py-1 text-xs border border-[var(--atelier-rule)] rounded"
                         />
                       </div>
                     ))}
@@ -1757,7 +1757,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       )
                     }
                     placeholder="Giải thích ngắn (tùy chọn)..."
-                    className="w-full px-2.5 py-1 text-xs border border-slate-200 rounded"
+                    className="w-full px-2.5 py-1 text-xs border border-[var(--atelier-rule)] rounded"
                   />
                 </div>
               ))}
@@ -1766,9 +1766,9 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
 
           {/* Skim & Scan Builder with Click-to-Select Sentence Picker */}
           {enabledModes.skim_scan && (
-            <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
+            <div className="p-4 rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]/40 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-amber-950">
+                <span className="text-xs font-bold text-[var(--fc-study-pending)]">
                   Thử thách Skim &amp; Scan ({scanList.length} câu — Click chọn câu trực tiếp ở dưới)
                 </span>
                 <button
@@ -1787,7 +1787,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     ]);
                     setActiveScanPickerIdx(nextIdx);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--fc-study-pending)] text-white hover:opacity-90"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Thêm câu Scan
@@ -1801,11 +1801,11 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   className={`p-3 rounded-xl bg-white border space-y-2 cursor-pointer ${
                     activeScanPickerIdx === sIdx
                       ? 'border-amber-500 ring-1 ring-amber-300'
-                      : 'border-amber-200'
+                      : 'border-[#85520A]/25'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-[var(--fc-study-pending)] flex items-center gap-1.5">
                       <Target className="w-3.5 h-3.5" />
                       Câu Scan {sIdx + 1} → Đang chọn: Câu [{(sc.target_sentence_index ?? 0) + 1}]
                     </span>
@@ -1830,7 +1830,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                               )
                             )
                           }
-                          className="w-14 px-1.5 py-0.5 border border-slate-200 rounded"
+                          className="w-14 px-1.5 py-0.5 border border-[var(--atelier-rule)] rounded"
                         />
                       </label>
                       <button
@@ -1839,7 +1839,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           ev.stopPropagation();
                           setScanList((prev) => prev.filter((_, idx) => idx !== sIdx));
                         }}
-                        className="text-xs text-rose-600 hover:underline"
+                        className="text-xs text-[var(--fc-study-error)] hover:underline"
                       >
                         Xóa
                       </button>
@@ -1857,7 +1857,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       )
                     }
                     placeholder="VD: Tìm câu nhắc tới số liệu tiết kiệm 95% nước..."
-                    className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
                   />
                   <input
                     type="text"
@@ -1870,15 +1870,15 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       )
                     }
                     placeholder="Giải thích ngắn khi chấm..."
-                    className="w-full px-3 py-1 text-xs border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-1 text-xs border border-[var(--atelier-rule)] rounded-lg"
                   />
                 </div>
               ))}
 
               {/* Interactive Sentence Picker */}
               {scanList.length > 0 && sentences.length > 0 && (
-                <div className="p-3 rounded-xl bg-white border border-amber-200 space-y-2">
-                  <div className="text-[11px] font-bold text-amber-900">
+                <div className="p-3 rounded-xl bg-white border border-[#85520A]/25 space-y-2">
+                  <div className="text-[11px] font-bold text-[var(--fc-study-pending)]">
                     Click vào câu trong đoạn văn để gán đáp án cho Câu Scan{' '}
                     {Math.min(activeScanPickerIdx + 1, scanList.length)}:
                   </div>
@@ -1906,11 +1906,11 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           }}
                           className={`text-left px-2.5 py-1.5 rounded-lg border transition-colors ${
                             picked
-                              ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-semibold'
-                              : 'bg-slate-50 border-transparent text-slate-700 hover:bg-amber-50'
+                              ? 'bg-[var(--fc-study-success-bg)] border-emerald-400 text-[var(--fc-study-success-ink)] font-semibold'
+                              : 'bg-[var(--fc-study-workspace)] border-transparent text-slate-700 hover:bg-[var(--fc-study-pending-bg)]'
                           }`}
                         >
-                          <span className="font-mono font-bold text-indigo-700 mr-1.5">
+                          <span className="font-mono font-bold text-[var(--fc-study-primary)] mr-1.5">
                             [Câu {s.index + 1}]
                           </span>
                           {s.text}
@@ -1924,7 +1924,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           )}
 
           {/* Assignment Targeting & Schedule */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]">
             <div className="space-y-2">
               <div className="text-xs font-bold text-slate-800">Giao cho Lớp học</div>
               <div className="flex flex-wrap gap-1.5">
@@ -1948,7 +1948,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${
                           checked
                             ? `${opt.pillClass} ring-1 ring-indigo-400`
-                            : 'bg-white text-slate-600 border-slate-200'
+                            : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
                         }`}
                       >
                         {checked ? '✓ ' : ''}
@@ -1978,8 +1978,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                       }
                       className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
                         checked
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white text-slate-700 border-slate-200'
+                          ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                          : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
                       }`}
                     >
                       {stu.name}
@@ -1997,7 +1997,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as SpeedReadingTaskStatus)}
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
                 >
                   <option value="published">Xuất bản ngay (Học sinh nhìn thấy)</option>
                   <option value="draft">Bản nháp (Chỉ Giáo viên xem)</option>
@@ -2013,7 +2013,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   type="datetime-local"
                   value={dueAt}
                   onChange={(e) => setDueAt(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
                 />
               </div>
 
@@ -2032,14 +2032,14 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
             <button
               type="button"
               onClick={() => setComposerOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] rounded-lg hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               <span>{saving ? 'Đang lưu...' : 'Lưu bài Đọc nhanh'}</span>
@@ -2086,8 +2086,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           return (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-lg font-extrabold text-slate-900 tabular-nums">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
+                  <div className="text-lg font-extrabold text-[var(--atelier-ink)] tabular-nums">
                     {taskAttempts.length}
                   </div>
                   <div className="text-[11px] font-semibold text-slate-600">Lượt nộp</div>
@@ -2098,17 +2098,17 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   </div>
                   <div className="text-[11px] font-semibold text-sky-700">WPM TB</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
-                  <div className="text-lg font-extrabold text-indigo-900 tabular-nums">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)]">
+                  <div className="text-lg font-extrabold text-[var(--atelier-ink)] tabular-nums">
                     {bestWpm ?? '—'}
                   </div>
-                  <div className="text-[11px] font-semibold text-indigo-700">WPM cao nhất</div>
+                  <div className="text-[11px] font-semibold text-[var(--fc-study-primary)]">WPM cao nhất</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <div className="text-lg font-extrabold text-emerald-900 tabular-nums">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25">
+                  <div className="text-lg font-extrabold text-[var(--fc-study-success-ink)] tabular-nums">
                     {avgComp !== null ? `${avgComp}%` : '—'}
                   </div>
-                  <div className="text-[11px] font-semibold text-emerald-700">Hiểu bài TB</div>
+                  <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)]">Hiểu bài TB</div>
                 </div>
               </div>
 
@@ -2116,13 +2116,13 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               {attemptFormOpen ? (
                 <form
                   onSubmit={handleSaveManualAttempt}
-                  className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-3 text-xs"
+                  className="p-3.5 rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] space-y-3 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-indigo-950">
+                    <span className="font-bold text-[var(--atelier-ink)]">
                       {editingAttemptId ? 'Chỉnh sửa chỉ số lượt nộp' : 'Nhập bù kết quả cho học sinh'}
                     </span>
-                    <span className="text-[11px] text-indigo-700 tabular-nums">
+                    <span className="text-[11px] text-[var(--fc-study-primary)] tabular-nums">
                       Độ dài bài: <b>{wc}</b> từ
                     </span>
                   </div>
@@ -2256,7 +2256,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     </label>
                   </div>
 
-                  <p className="text-[11px] text-indigo-800">
+                  <p className="text-[11px] text-[var(--fc-study-primary)]">
                     Chỉ cần nhập <b>Thời gian đọc</b> hoặc <b>WPM</b> — ô còn lại sẽ tự tính theo {wc} từ.
                   </p>
 
@@ -2267,14 +2267,14 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         setAttemptFormOpen(false);
                         setEditingAttemptId(null);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50"
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[var(--atelier-rule)] text-slate-700 font-semibold hover:bg-[var(--fc-study-workspace)]"
                     >
                       Hủy
                     </button>
                     <button
                       type="submit"
                       disabled={savingAttempt}
-                      className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white font-bold disabled:opacity-50"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>{savingAttempt ? 'Đang lưu...' : 'Lưu chỉ số'}</span>
@@ -2286,7 +2286,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   <button
                     type="button"
                     onClick={() => openNewAttemptForm(resultsTask)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Nhập bù kết quả cho học sinh</span>
@@ -2295,12 +2295,12 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               )}
 
               {taskAttempts.length === 0 ? (
-                <div className="p-6 text-center rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 space-y-1.5">
+                <div className="p-6 text-center rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-xs text-slate-500 space-y-1.5">
                   <div className="font-bold text-slate-700">Chưa có lượt hoàn thành nào được ghi nhận.</div>
                   <div>Bạn có thể bấm <b>Nhập bù kết quả cho học sinh</b> phía trên nếu học sinh đã đọc xong mà chưa kịp lưu.</div>
                 </div>
               ) : (
-                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-[var(--atelier-rule)] rounded-xl">
                   {taskAttempts.map((att) => {
                     const stu = studentById.get(att.student_id);
                     const isTestOrDemo = stu ? isTestStudentAccount(stu) : false;
@@ -2316,10 +2316,10 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                          <div className="flex flex-wrap items-center gap-1.5 font-bold text-[var(--atelier-ink)]">
                             <span>{stu?.name ?? 'Học sinh'}</span>
                             {isTestOrDemo ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-100 text-indigo-800">
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-100 text-[var(--fc-study-primary)]">
                                 TEST/DEMO
                               </span>
                             ) : null}
@@ -2327,7 +2327,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                               {att.attempt_context === 'self_practice' ? 'Tự luyện' : 'Bài giao'}
                             </span>
                             {att.is_suspicious_wpm ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-rose-100 text-rose-800">
+                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]">
                                 Nghi đọc lướt (&gt;600)
                               </span>
                             ) : null}
@@ -2354,10 +2354,10 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           <span
                             className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums border ${
                               att.is_suspicious_wpm
-                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
                                 : typeof att.wpm_score === 'number' && att.wpm_score > 0
                                 ? 'bg-sky-50 text-sky-900 border-sky-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                                : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
                             }`}
                           >
                             {wpmLabel}
@@ -2365,7 +2365,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditAttemptForm(att, resultsTask)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                             title="Sửa chỉ số lượt này"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -2373,7 +2373,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                           <button
                             type="button"
                             onClick={() => setDeleteAttemptTarget(att)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
                             title="Xóa lượt này"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2447,25 +2447,25 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
           return (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <div className="text-lg font-extrabold text-emerald-900 tabular-nums">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25">
+                  <div className="text-lg font-extrabold text-[var(--fc-study-success-ink)] tabular-nums">
                     {check.realAssignedCount}
                   </div>
-                  <div className="text-[11px] font-semibold text-emerald-700">HS được giao</div>
+                  <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)]">HS được giao</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-                  <div className="text-lg font-extrabold text-amber-900 tabular-nums">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25">
+                  <div className="text-lg font-extrabold text-[var(--fc-study-pending)] tabular-nums">
                     {check.realSelfPracticeOnlyCount}
                   </div>
-                  <div className="text-[11px] font-semibold text-amber-700">Chỉ thấy Tự luyện</div>
+                  <div className="text-[11px] font-semibold text-[var(--fc-study-pending)]">Chỉ thấy Tự luyện</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
-                  <div className="text-lg font-extrabold text-indigo-900 tabular-nums">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)]">
+                  <div className="text-lg font-extrabold text-[var(--atelier-ink)] tabular-nums">
                     {check.testPreviewCount}
                   </div>
-                  <div className="text-[11px] font-semibold text-indigo-700">TEST / DEMO</div>
+                  <div className="text-[11px] font-semibold text-[var(--fc-study-primary)]">TEST / DEMO</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
                   <div className="text-lg font-extrabold text-slate-800 tabular-nums">
                     {check.notReceivingRealCount}
                   </div>
@@ -2474,8 +2474,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               </div>
 
               {check.hasZeroRealAssigned && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs text-[var(--fc-study-error)] flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-[var(--fc-study-error)] shrink-0 mt-0.5" />
                   <div>
                     <b>Chưa có học sinh thật nào nhận được bài trong mục Bài được giao.</b>{' '}
                     Hãy bấm <b>Chỉnh sửa bài</b> để chọn Lớp học hoặc Học sinh cụ thể (và đảm bảo trạng thái là <i>Xuất bản ngay</i>).
@@ -2483,7 +2483,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 </div>
               )}
 
-              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-[var(--atelier-rule)] rounded-xl">
                 {check.rows.length === 0 ? (
                   <div className="p-4 text-center text-xs text-slate-500">
                     Chưa có hồ sơ học sinh nào.
@@ -2492,12 +2492,12 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   check.rows.map((r) => {
                     const statusTone =
                       r.status === 'assigned_direct' || r.status === 'assigned_class'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
                         : r.status === 'test_preview'
-                        ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                        ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
                         : r.status === 'self_practice'
-                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                        : 'bg-slate-100 text-slate-600 border-slate-200';
+                        ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25'
+                        : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]';
                     const statusText =
                       r.status === 'assigned_direct' || r.status === 'assigned_class'
                         ? 'Đã nhận'
@@ -2514,10 +2514,10 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                         className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                          <div className="flex items-center gap-1.5 font-bold text-[var(--atelier-ink)]">
                             <span>{r.studentName}</span>
                             {r.isTestOrDemo ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-100 text-indigo-800">
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-100 text-[var(--fc-study-primary)]">
                                 TEST/DEMO
                               </span>
                             ) : null}
@@ -2541,7 +2541,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                     setDeliveryTask(null);
                     openEditComposer(target);
                   }}
-                  className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white"
                 >
                   Chỉnh sửa giao bài
                 </button>
@@ -2566,8 +2566,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
         subtitle="Phòng tránh trường hợp xuất bản bài nhưng không học sinh nào nhìn thấy"
       >
         <div className="space-y-4 text-xs text-slate-700">
-          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-amber-950 leading-relaxed">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 flex items-start gap-2.5 text-[var(--fc-study-pending)] leading-relaxed">
+            <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
             <div>
               Bài <b>"{title.trim() || 'Bài Đọc nhanh mới'}"</b> đang ở trạng thái{' '}
               <b>Xuất bản ngay</b> nhưng chưa chọn <b>Lớp học</b> hoặc <b>Học sinh</b> nào.
@@ -2587,7 +2587,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
             <button
               type="button"
               onClick={() => setZeroRecipientConfirmOpen(false)}
-              className="px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+              className="px-4 py-2 rounded-lg text-xs font-bold bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white"
             >
               Quay lại chọn lớp / HS
             </button>
@@ -2595,7 +2595,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               type="button"
               disabled={saving}
               onClick={() => void performSaveTask('draft')}
-              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50"
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-[var(--fc-study-workspace)]"
             >
               Lưu thành Bản nháp
             </button>
@@ -2603,7 +2603,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
               type="button"
               disabled={saving}
               onClick={() => void performSaveTask('published')}
-              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-100 border border-amber-300 text-amber-950 hover:bg-amber-200"
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[var(--fc-study-pending)] hover:bg-amber-200"
             >
               {allowSelfPractice ? 'Vẫn xuất bản (chỉ Tự luyện)' : 'Vẫn xuất bản'}
             </button>

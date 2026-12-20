@@ -211,7 +211,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                 <button
                   type="button"
                   onClick={startCreateNew}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Tạo lớp mới
@@ -219,7 +219,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
               </div>
 
               {classes.length === 0 ? (
-                <div className="p-6 border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-500">
+                <div className="p-6 border border-dashed border-[var(--atelier-rule)] rounded-xl text-center text-xs text-slate-500">
                   Chưa có lớp nào. Điền thông tin ở khung bên phải để tạo lớp đầu tiên.
                 </div>
               ) : (
@@ -237,10 +237,10 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                         key={cls.id}
                         className={`p-3 rounded-xl border transition-colors ${
                           isEditing
-                            ? 'border-indigo-500 bg-indigo-50/40'
+                            ? 'border-indigo-500 bg-[var(--fc-study-selected)]/40'
                             : cls.is_archived
-                            ? 'border-slate-200 bg-slate-50 opacity-70'
-                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            ? 'border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] opacity-70'
+                            : 'border-[var(--atelier-rule)] bg-white hover:border-slate-300'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -249,7 +249,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                               <span
                                 className={`w-2.5 h-2.5 rounded-full shrink-0 ${colorOpt.dotClass}`}
                               />
-                              <span className="text-sm font-semibold text-slate-900 truncate">
+                              <span className="text-sm font-semibold text-[var(--atelier-ink)] truncate">
                                 {cls.name}
                               </span>
                               {cls.is_archived && (
@@ -286,7 +286,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                             <button
                               type="button"
                               onClick={() => startEditClass(cls)}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                               title="Chỉnh sửa lớp & danh sách học sinh"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -294,7 +294,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setArchiveTarget(cls)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-amber-700 hover:bg-amber-50"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]"
                               title={cls.is_archived ? 'Khôi phục lớp' : 'Lưu trữ lớp'}
                             >
                               <Archive className="w-3.5 h-3.5" />
@@ -311,10 +311,10 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
             {/* Right: Create / Edit class form */}
             <form
               onSubmit={handleSaveClass}
-              className="lg:col-span-7 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4"
+              className="lg:col-span-7 bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl p-4 space-y-4"
             >
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-slate-900">
+                <h4 className="text-sm font-semibold text-[var(--atelier-ink)]">
                   {editingClassId ? 'Chỉnh sửa lớp học' : 'Tạo lớp học mới'}
                 </h4>
                 {editingClassId && (
@@ -338,7 +338,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="VD: Lớp TOEIC 650 Tối 2-4-6"
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                     required
                   />
                 </div>
@@ -355,7 +355,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                         setSupportedTracks((prev) => [...prev, val]);
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                   >
                     {PRIMARY_TRACK_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -375,7 +375,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="VD: 19h30 - 21h00 | Nền tảng + Luyện đề ETS"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
               </div>
 
@@ -396,7 +396,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                           className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
                             checked
                               ? `${meta.badgeClass} ring-1 ring-offset-1 ring-indigo-300`
-                              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-100'
+                              : 'bg-white text-slate-500 border-[var(--atelier-rule)] hover:bg-slate-100'
                           }`}
                         >
                           {checked ? '✓ ' : ''}
@@ -420,7 +420,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border ${
                           color === opt.id
                             ? `${opt.pillClass} ring-2 ring-indigo-400 font-semibold`
-                            : 'bg-white text-slate-600 border-slate-200'
+                            : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
                         }`}
                       >
                         <span className={`w-2.5 h-2.5 rounded-full ${opt.dotClass}`} />
@@ -440,7 +440,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedStudentIds(realStudents.map((s) => s.id))}
-                      className="text-indigo-600 hover:underline"
+                      className="text-[var(--fc-study-primary)] hover:underline"
                     >
                       Chọn tất cả
                     </button>
@@ -453,7 +453,7 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[150px] overflow-y-auto clean-scroll bg-white border border-slate-200 rounded-lg p-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[150px] overflow-y-auto clean-scroll bg-white border border-[var(--atelier-rule)] rounded-lg p-2">
                   {realStudents.length === 0 ? (
                     <p className="text-xs text-slate-400 p-2 col-span-2">
                       Chưa có học sinh nào.
@@ -468,13 +468,13 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                           onClick={() => toggleMember(stu.id)}
                           className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left text-xs border transition-colors ${
                             checked
-                              ? 'bg-indigo-50 border-indigo-300 text-indigo-900 font-medium'
-                              : 'bg-slate-50 border-transparent text-slate-700 hover:bg-slate-100'
+                              ? 'bg-[var(--fc-study-selected)] border-[var(--fc-study-primary)]/45 text-[var(--atelier-ink)] font-medium'
+                              : 'bg-[var(--fc-study-workspace)] border-transparent text-slate-700 hover:bg-slate-100'
                           }`}
                         >
                           <span className="flex items-center gap-1.5 truncate">
                             {checked ? (
-                              <CheckSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                              <CheckSquare className="w-3.5 h-3.5 text-[var(--fc-study-primary)] shrink-0" />
                             ) : (
                               <Square className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             )}
@@ -490,18 +490,18 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--atelier-rule)]">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
                 >
                   Đóng
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[var(--fc-study-primary)] rounded-lg hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
                   {saving

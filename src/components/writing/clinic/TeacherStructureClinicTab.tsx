@@ -681,13 +681,13 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
   return (
     <div className="space-y-4">
       {/* Top Banner & Actions */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-xs">
             <Stethoscope className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">
+            <h2 className="text-base font-extrabold text-[var(--atelier-ink)]">
               Phòng khám Cấu trúc &amp; Đặt câu (Sentence &amp; Structure Clinic)
             </h2>
             <p className="text-xs text-slate-500">
@@ -724,7 +724,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
           <button
             type="button"
             onClick={() => openEditorWithInput(createEmptyClinicDraft())}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>+ Tạo Phiếu mới</span>
@@ -739,8 +739,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
           onClick={() => setSubView('library')}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
             subView === 'library'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+              : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
           }`}
         >
           <Stethoscope className="w-3.5 h-3.5" />
@@ -752,8 +752,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
           onClick={() => setSubView('grading')}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
             subView === 'grading'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+              : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
           }`}
         >
           <ClipboardCheck className="w-3.5 h-3.5" />
@@ -767,12 +767,12 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       </div>
 
       {loading ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-xs text-slate-500">
           Đang tải danh sách Phiếu Cấu trúc...
         </div>
       ) : subView === 'library' ? (
         filteredClinics.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
+          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center space-y-3">
             <Stethoscope className="w-9 h-9 text-teal-500 mx-auto" />
             <div className="text-sm font-bold text-slate-800">
               Chưa có Phiếu Củng Cố Cấu Trúc nào
@@ -802,7 +802,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
               return (
                 <div
                   key={clinic.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-2xs"
+                  className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-2xs"
                 >
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -817,17 +817,17 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         </span>
                       </div>
                       {pendingForClinic > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-[11px] font-bold">
                           {pendingForClinic} bài chờ duyệt
                         </span>
                       ) : null}
                     </div>
 
                     <div>
-                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      <h3 className="text-sm sm:text-base font-extrabold text-[var(--atelier-ink)]">
                         {clinic.title}
                       </h3>
-                      <div className="text-xs font-mono font-bold text-indigo-700 mt-0.5">
+                      <div className="text-xs font-mono font-bold text-[var(--fc-study-primary)] mt-0.5">
                         Cụm trọng tâm: {clinic.target_structure}
                       </div>
                     </div>
@@ -855,8 +855,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     </div>
 
                     {clinic.teacher_personal_note ? (
-                      <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-1.5">
-                        <MessageSquareHeart className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="p-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-[11px] text-[var(--fc-study-pending)] flex items-start gap-1.5">
+                        <MessageSquareHeart className="w-3.5 h-3.5 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                         <span className="line-clamp-2">
                           {clinic.teacher_personal_note}
                         </span>
@@ -878,7 +878,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                       <button
                         type="button"
                         onClick={() => void handleCopyZaloInvite(clinic)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25 text-xs font-bold"
                       >
                         <Copy className="w-3.5 h-3.5" />
                         <span>Copy link &amp; lời dặn gửi Zalo</span>
@@ -913,7 +913,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(clinic)}
-                        className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600"
+                        className="p-1.5 rounded-xl bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]"
                         title="Xóa phiếu"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -928,8 +928,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       ) : (
         /* ===================== GRADING SUBVIEW ===================== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-            <div className="p-3 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
+          <div className="lg:col-span-4 bg-white border border-[var(--atelier-rule)] rounded-2xl overflow-hidden shadow-2xs">
+            <div className="p-3 bg-[var(--fc-study-workspace)] border-b border-[var(--atelier-rule)] text-xs font-bold text-slate-700">
               Danh sách bài nộp ({submissions.length})
             </div>
             <div className="divide-y divide-slate-100 max-h-[68vh] overflow-y-auto clean-scroll">
@@ -949,12 +949,12 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                       type="button"
                       onClick={() => setSelectedSubId(sub.id)}
                       className={`w-full text-left p-3.5 transition-colors ${
-                        active ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                        active ? 'bg-[var(--fc-study-selected)]/70' : 'hover:bg-[var(--fc-study-workspace)]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate">
+                          <div className="text-xs font-bold text-[var(--atelier-ink)] truncate">
                             {stu?.name ?? 'Học sinh'}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
@@ -983,14 +983,14 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
 
           <div className="lg:col-span-8">
             {!activeSub ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+              <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-xs text-slate-500">
                 Chọn 1 bài nộp ở cột bên trái để duyệt các câu học sinh tự đặt.
               </div>
             ) : (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
+              <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div>
-                    <div className="text-sm font-extrabold text-slate-900">
+                    <div className="text-sm font-extrabold text-[var(--atelier-ink)]">
                       {studentMap.get(activeSub.student_id)?.name ?? 'Học sinh'} ·{' '}
                       {clinicMap.get(activeSub.clinic_id)?.target_structure ?? ''}
                     </div>
@@ -1016,25 +1016,25 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                   )?.concept_gate_telemetry as ConceptGateTelemetry | undefined;
                   if (!gateStats) return null;
                   return (
-                    <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-xs space-y-1.5">
-                      <div className="font-bold text-indigo-900 flex flex-wrap items-center justify-between gap-2">
+                    <div className="rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] p-3 text-xs space-y-1.5">
+                      <div className="font-bold text-[var(--atelier-ink)] flex flex-wrap items-center justify-between gap-2">
                         <span>
                           Chẩn đoán Cổng Kiểm định Chặng 1: {gateStats.total_attempts} lượt trả lời ·{' '}
                           {gateStats.total_mistakes} lỗi
                         </span>
                         {gateStats.failed_constructs.length > 0 ? (
-                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px]">
+                          <span className="px-2 py-0.5 rounded bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-[11px]">
                             Vướng: {gateStats.failed_constructs.join(', ')}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px]">
+                          <span className="px-2 py-0.5 rounded bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] text-[11px]">
                             Pass 100% ngay lần đầu
                           </span>
                         )}
                       </div>
                       {gateStats.mistakes_log.length > 0 ? (
                         <details className="text-[11px] text-slate-700">
-                          <summary className="cursor-pointer font-semibold text-indigo-700">
+                          <summary className="cursor-pointer font-semibold text-[var(--fc-study-primary)]">
                             Xem {gateStats.mistakes_log.length} phương án sai học sinh đã chọn
                           </summary>
                           <ul className="mt-1.5 space-y-1 pl-4 list-disc">
@@ -1063,43 +1063,43 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     return (
                       <div
                         key={entry.prompt_id}
-                        className="rounded-xl border border-slate-200 p-3.5 space-y-2.5 bg-slate-50/40"
+                        className="rounded-xl border border-[var(--atelier-rule)] p-3.5 space-y-2.5 bg-[var(--fc-study-workspace)]/40"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-indigo-700">
+                          <span className="text-xs font-extrabold text-[var(--fc-study-primary)]">
                             Câu #{idx + 1} · {entry.prompt_label || entry.prompt_id}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
                             {(entry.revealed_scaffold_hints?.length ?? 0) === 0 ? (
                               <span
                                 title="Học sinh không mở gợi ý tiếng Anh nào cho đề này"
-                                className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                className="px-2 py-0.5 rounded bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25"
                               >
                                 Tự nhớ 100% từ vựng (0 gợi ý)
                               </span>
                             ) : (
                               <span
                                 title={`Đã mở xem: ${(entry.revealed_scaffold_hints ?? []).join(', ')}`}
-                                className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200"
+                                className="px-2 py-0.5 rounded bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]"
                               >
                                 Đã xem {entry.revealed_scaffold_hints?.length ?? 0} gợi ý:{' '}
                                 {(entry.revealed_scaffold_hints ?? []).join(', ')}
                               </span>
                             )}
                             {entry.trap_warnings_triggered > 0 ? (
-                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                              <span className="px-2 py-0.5 rounded bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]">
                                 Máy nhắc bẫy {entry.trap_warnings_triggered} lần · Tự sửa:{' '}
                                 {entry.self_fixed_traps}
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                              <span className="px-2 py-0.5 rounded bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]">
                                 Sạch bẫy từ lần đầu
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <div className="p-3 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900">
+                        <div className="p-3 rounded-xl bg-white border border-[var(--atelier-rule)] text-sm font-semibold text-[var(--atelier-ink)]">
                           {entry.sentence}
                         </div>
 
@@ -1119,7 +1119,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                                   )
                                 );
                               }}
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-semibold"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white font-semibold"
                             >
                               <option value="great">✅ Chuẩn &amp; tự nhiên</option>
                               <option value="needs_polish">💡 Cần chỉnh tự nhiên hơn</option>
@@ -1142,7 +1142,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                                 );
                               }}
                               placeholder="VD: Ý hay, đổi chữ staff thành employees..."
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white"
                             />
                           </div>
                           <div>
@@ -1161,7 +1161,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                                 );
                               }}
                               placeholder="Tùy chọn..."
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white"
                             />
                           </div>
                         </div>
@@ -1179,7 +1179,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     value={teacherFeedback}
                     onChange={(e) => setTeacherFeedback(e.target.value)}
                     placeholder="Khen ngợi sự tiến bộ hoặc dặn dò thêm..."
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                    className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
                   />
                 </div>
 
@@ -1188,7 +1188,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     type="button"
                     disabled={savingGrade}
                     onClick={() => void handleGradeSubmit('needs_redo')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30 text-xs font-bold disabled:opacity-50"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Yêu cầu sửa lại (Redo)</span>
@@ -1197,7 +1197,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     type="button"
                     disabled={savingGrade}
                     onClick={() => void handleGradeSubmit('completed')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold disabled:opacity-50"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Duyệt hoàn thành</span>
@@ -1227,7 +1227,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                 required
                 value={draft.title}
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs"
               />
             </div>
             <div>
@@ -1242,7 +1242,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                   setDraft({ ...draft, target_structure: e.target.value })
                 }
                 placeholder="VD: be in the (best) interests of"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-mono"
               />
             </div>
           </div>
@@ -1260,7 +1260,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     track: e.target.value as StructureClinicTrack,
                   })
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs bg-white"
               >
                 <option value="ielts">IELTS</option>
                 <option value="toeic">TOEIC</option>
@@ -1279,7 +1279,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                 onChange={(e) =>
                   setDraft({ ...draft, cefr_or_band: e.target.value })
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs"
               />
             </div>
             <div>
@@ -1294,7 +1294,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     status: e.target.value as UpsertStructureClinicInput['status'],
                   })
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs bg-white"
               >
                 <option value="published">Công bố giao ngay</option>
                 <option value="draft">Bản nháp</option>
@@ -1304,8 +1304,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
           </div>
 
           {/* Theory Core */}
-          <div className="rounded-2xl bg-indigo-50/50 border border-indigo-200 p-3.5 space-y-2.5">
-            <div className="text-xs font-extrabold text-indigo-800">
+          <div className="rounded-2xl bg-[var(--fc-study-selected)]/50 border border-[var(--atelier-border-indigo-soft)] p-3.5 space-y-2.5">
+            <div className="text-xs font-extrabold text-[var(--fc-study-primary)]">
               Chặng 1 · Phương trình Nghĩa &amp; Công thức
             </div>
             <div>
@@ -1325,7 +1325,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                   })
                 }
                 placeholder="VD: be in the (best) interests of [Ai đó] = mang lại lợi ích tốt nhất cho ai..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs bg-white"
               />
             </div>
 
@@ -1351,7 +1351,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         },
                       });
                     }}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono bg-white"
+                    className="w-full px-3 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs font-mono bg-white"
                   />
                 </div>
                 <div>
@@ -1374,7 +1374,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         },
                       });
                     }}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                    className="w-full px-3 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white"
                   />
                 </div>
               </div>
@@ -1382,14 +1382,14 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
 
             {/* X-Ray mistakes editable + Teacher Ink Style Config */}
             {draft.theory_guide.xray_mistakes.length > 0 ? (
-              <div className="space-y-2.5 pt-2 border-t border-indigo-200/70">
+              <div className="space-y-2.5 pt-2 border-t border-[var(--atelier-border-indigo-soft)]/70">
                 {draft.theory_guide.xray_mistakes.map((xItem, xIdx) => (
                   <div
                     key={xItem.id || `xray-edit-${xIdx}`}
                     className="grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-xl bg-white/75 border border-indigo-100 p-2.5"
                   >
                     <div className="sm:col-span-4">
-                      <label className="block text-[11px] font-bold text-rose-700 mb-1">
+                      <label className="block text-[11px] font-bold text-[var(--fc-study-error)] mb-1">
                         Câu mắc lỗi X-Ray #{xIdx + 1} (Sai)
                       </label>
                       <input
@@ -1408,11 +1408,11 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                             },
                           });
                         }}
-                        className="w-full px-3 py-1.5 rounded-lg border border-rose-200 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-[#AF3047]/25 text-xs bg-white"
                       />
                     </div>
                     <div className="sm:col-span-4">
-                      <label className="block text-[11px] font-bold text-emerald-700 mb-1">
+                      <label className="block text-[11px] font-bold text-[var(--fc-study-success-ink)] mb-1">
                         Câu sửa chuẩn #{xIdx + 1} (Đúng)
                       </label>
                       <input
@@ -1431,11 +1431,11 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                             },
                           });
                         }}
-                        className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-[#168260]/25 text-xs bg-white"
                       />
                     </div>
                     <div className="sm:col-span-4">
-                      <label className="block text-[11px] font-bold text-indigo-800 mb-1">
+                      <label className="block text-[11px] font-bold text-[var(--fc-study-primary)] mb-1">
                         Kiểu nét mực X-Ray
                       </label>
                       <select
@@ -1454,7 +1454,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                             },
                           });
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 text-xs bg-white font-semibold text-slate-800"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-border-indigo-soft)] text-xs bg-white font-semibold text-slate-800"
                       >
                         <option value="auto">Tự động thông minh theo loại lỗi (Mặc định)</option>
                         <option value="strike">Gạch xóa — Từ thừa / Lặp nghĩa</option>
@@ -1470,13 +1470,13 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
           </div>
 
           {/* Stage 3: A/B/C/D Error Doctor Editor */}
-          <div className="rounded-2xl bg-rose-50/45 border border-rose-200 p-3.5 space-y-3">
+          <div className="rounded-2xl bg-[var(--fc-study-error-bg)]/45 border border-[#AF3047]/25 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-xs font-extrabold text-rose-950">
+                <div className="text-xs font-extrabold text-[var(--fc-study-error)]">
                   Chặng 3 · Bác sĩ Bắt bệnh (Chọn lỗi A/B/C/D &amp; Gõ cụm sửa)
                 </div>
-                <p className="text-[11px] text-rose-800 mt-0.5">
+                <p className="text-[11px] text-[var(--fc-study-error)] mt-0.5">
                   Đánh dấu 4 vị trí ngay trong câu bằng cú pháp <code>[A: ...]</code> <code>[B: ...]</code> <code>[C: ...]</code> <code>[D: ...]</code> và nhập các cụm sửa đúng cách nhau bởi dấu <code>/</code>.
                 </p>
               </div>
@@ -1505,7 +1505,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     },
                   });
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#AF3047]/25 text-[11px] font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Thêm câu bệnh</span>
@@ -1544,10 +1544,10 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                   return (
                     <div
                       key={ef.id || `ef-edit-${efIdx}`}
-                      className="rounded-xl bg-white border border-rose-200/80 p-3 space-y-2"
+                      className="rounded-xl bg-white border border-[#AF3047]/25/80 p-3 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-extrabold text-rose-900">
+                        <span className="text-[11px] font-extrabold text-[var(--fc-study-error)]">
                           Câu bệnh #{efIdx + 1}
                         </span>
                         <button
@@ -1564,7 +1564,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                               },
                             });
                           }}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                          className="p-1 text-slate-400 hover:text-[var(--fc-study-error)] rounded"
                           title="Xóa câu này"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1601,7 +1601,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                             });
                           }}
                           placeholder="[A: It is] in [B: the best interests] of [C: students to be given] more [D: career advice]."
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-mono"
+                          className="w-full px-3 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white font-mono"
                         />
                         {parsedPreview.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -1610,8 +1610,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                                 key={`${ef.id}-pv-${p.option}`}
                                 className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
                                   ef.error_option === p.option
-                                    ? 'bg-rose-50 border-rose-300 text-rose-800'
-                                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                                    ? 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/35 text-[var(--fc-study-error)]'
+                                    : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-700'
                                 }`}
                               >
                                 <b>{p.option}:</b> {p.text}
@@ -1623,7 +1623,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                         <div className="sm:col-span-3">
-                          <label className="block text-[11px] font-bold text-rose-800 mb-1">
+                          <label className="block text-[11px] font-bold text-[var(--fc-study-error)] mb-1">
                             Vị trí chứa lỗi *
                           </label>
                           <select
@@ -1646,7 +1646,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                                     : ef.reference_answers,
                               });
                             }}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs bg-white font-bold text-slate-900"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-[#AF3047]/25 text-xs bg-white font-bold text-[var(--atelier-ink)]"
                           >
                             <option value="A">Đáp án lỗi: A</option>
                             <option value="B">Đáp án lỗi: B</option>
@@ -1656,7 +1656,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         </div>
 
                         <div className="sm:col-span-9">
-                          <label className="block text-[11px] font-bold text-emerald-800 mb-1">
+                          <label className="block text-[11px] font-bold text-[var(--fc-study-success-ink)] mb-1">
                             Các cụm sửa được chấp nhận (cách nhau bằng dấu <code>/</code>)
                           </label>
                           <input
@@ -1684,14 +1684,14 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                               });
                             }}
                             placeholder="schools to give / schools to give students / universities to provide"
-                            className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-white"
+                            className="w-full px-3 py-1.5 rounded-lg border border-[#168260]/25 text-xs bg-white"
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-amber-800 mb-1">
+                          <label className="block text-[11px] font-bold text-[var(--fc-study-pending)] mb-1">
                             Gợi ý tư duy ẩn (Không lộ vị trí A–D hay đáp án)
                           </label>
                           <input
@@ -1704,7 +1704,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                               })
                             }
                             placeholder="Hãy kiểm tra chủ thể sau 'of' đang ở thể chủ động hay bị động..."
-                            className="w-full px-3 py-1.5 rounded-lg border border-amber-200 text-xs bg-white"
+                            className="w-full px-3 py-1.5 rounded-lg border border-[#85520A]/25 text-xs bg-white"
                           />
                         </div>
 
@@ -1719,7 +1719,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                               updateEf({ explanation_vi: e.target.value })
                             }
                             placeholder="Giải thích ngắn gọn bản chất lỗi..."
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                            className="w-full px-3 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white"
                           />
                         </div>
                       </div>
@@ -1731,8 +1731,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
           </div>
 
           {/* Stage 4 first production prompt + Trap rules */}
-          <div className="rounded-2xl bg-amber-50/50 border border-amber-200 p-3.5 space-y-2.5">
-            <div className="text-xs font-extrabold text-amber-900">
+          <div className="rounded-2xl bg-[var(--fc-study-pending-bg)]/50 border border-[#85520A]/25 p-3.5 space-y-2.5">
+            <div className="text-xs font-extrabold text-[var(--fc-study-pending)]">
               Chặng 4 · Đề Tự đặt câu &amp; Quy tắc bắt bẫy tự động (0đ AI)
             </div>
             {draft.practice_steps.production_prompts[0] ? (
@@ -1756,7 +1756,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                       },
                     });
                   }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white"
                 />
               </div>
             ) : null}
@@ -1806,13 +1806,13 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                 value={forbiddenWordsText}
                 onChange={(e) => setForbiddenWordsText(e.target.value)}
                 placeholder="beneficial :: Cụm này đã có nghĩa có lợi rồi, bỏ 'beneficial' đi nhé!"
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-mono"
+                className="w-full px-3 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-white font-mono"
               />
             </div>
           </div>
 
           {/* Target Classes & Individual Students + Personal Note + Due Date */}
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+          <div className="rounded-2xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-extrabold text-slate-800">
                 Giao bài &amp; Lời nhắn động viên cá nhân hóa
@@ -1820,10 +1820,10 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
               <div
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                   draftRecipientSummary.hasRecipients
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
                     : draft.status === 'published'
-                    ? 'bg-rose-50 text-rose-800 border-rose-200'
-                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                    ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
+                    : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25'
                 }`}
               >
                 {draftRecipientSummary.hasRecipients
@@ -1843,7 +1843,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                   setDraft({ ...draft, teacher_personal_note: e.target.value })
                 }
                 placeholder="VD: Cả lớp luyện kỹ 4 chặng và chú ý phần X-Ray trước khi viết câu..."
-                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
+                className="w-full px-3 py-1.5 rounded-xl border border-[var(--atelier-rule)] text-xs bg-white"
               />
             </div>
 
@@ -1869,8 +1869,8 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         }
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
                           checked
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-slate-700 border-slate-200'
+                            ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                            : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
                         }`}
                       >
                         {cls.name}
@@ -1903,7 +1903,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
                           checked
                             ? 'bg-teal-600 text-white border-teal-600'
-                            : 'bg-white text-slate-700 border-slate-200'
+                            : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
                         }`}
                       >
                         {stu.name}
@@ -1916,7 +1916,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
             </div>
 
             {(draft.assigned_student_ids ?? []).length > 0 ? (
-              <div className="space-y-2 pt-2 border-t border-slate-200">
+              <div className="space-y-2 pt-2 border-t border-[var(--atelier-rule)]">
                 <div className="text-[11px] font-extrabold text-teal-800">
                   Lời nhắn riêng theo từng Học viên (chỉ học sinh đó nhìn thấy, không lộ sang bạn khác)
                 </div>
@@ -1942,7 +1942,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                             }))
                           }
                           placeholder={`VD: Thầy gửi riêng cho ${stu.name}: Em sửa lỗi Writing hôm trước nhé!`}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-slate-50 focus:bg-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs bg-[var(--fc-study-workspace)] focus:bg-white"
                         />
                       </div>
                     );
@@ -1961,7 +1961,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     key={p.id}
                     type="button"
                     onClick={() => setDueLocalInput(computeDueDateLocalValue(p.id))}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-indigo-300"
+                    className="px-2 py-1 rounded-lg bg-white border border-[var(--atelier-rule)] text-[11px] font-semibold text-slate-700 hover:border-[var(--fc-study-primary)]/45"
                   >
                     {p.label}
                   </button>
@@ -1971,7 +1971,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                 type="datetime-local"
                 value={dueLocalInput}
                 onChange={(e) => setDueLocalInput(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
+                className="px-3 py-1.5 rounded-xl border border-[var(--atelier-rule)] text-xs bg-white"
               />
             </div>
           </div>
@@ -1987,7 +1987,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
             <button
               type="submit"
               disabled={savingDraft}
-              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
+              className="px-5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold disabled:opacity-50"
             >
               {savingDraft ? 'Đang lưu...' : 'Lưu Phiếu Cấu trúc'}
             </button>
@@ -2003,7 +2003,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-3">
-          <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
+          <div className="rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--atelier-ink)]">
             <span>
               Dán Prompt chuẩn gửi ChatGPT/Gemini để tạo giáo án 4 chặng cho bất kỳ cấu trúc nào, rồi dán JSON kết quả vào ô dưới:
             </span>
@@ -2017,18 +2017,18 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                   onNotify('Không copy được tự động.', 'error');
                 }
               }}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] text-white font-bold hover:bg-[var(--fc-study-hover)]"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Copy Prompt AI mẫu</span>
             </button>
           </div>
 
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11.5px] text-slate-700 space-y-1">
-            <div className="font-bold text-slate-900">
+          <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 text-[11.5px] text-slate-700 space-y-1">
+            <div className="font-bold text-[var(--atelier-ink)]">
               Cú pháp soạn nhanh Chặng 3 (Markdown 1 dòng):
             </div>
-            <div className="font-mono text-[11px] text-indigo-900 bg-white border border-slate-200 rounded-lg p-2 overflow-x-auto whitespace-nowrap">
+            <div className="font-mono text-[11px] text-[var(--atelier-ink)] bg-white border border-[var(--atelier-rule)] rounded-lg p-2 overflow-x-auto whitespace-nowrap">
               Lỗi: [A: It is] in [B: the best interests] of [C: students to be given] more [D: career advice]. | Đáp án: C | Sửa: schools to give / universities to provide | Gợi ý: Kiểm tra thể chủ động sau &apos;of&apos;. | Giải thích: Sau &apos;of&apos; dùng chủ thể + to V chủ động.
             </div>
           </div>
@@ -2041,11 +2041,11 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
               setQuickImportError(null);
             }}
             placeholder={`Dán JSON (hoặc Markdown ngắn gồm # Tiêu đề, Cấu trúc: ..., Nghĩa: ..., Công thức: ..., Ví dụ: ...) vào đây...`}
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
           />
 
           {quickImportError ? (
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-1.5">
+            <div className="p-2.5 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs text-[var(--fc-study-error)] flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{quickImportError}</span>
             </div>
@@ -2063,7 +2063,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
               type="button"
               disabled={savingDraft}
               onClick={() => void handleQuickImportParseAndSave()}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
+              className="px-4 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold disabled:opacity-50"
             >
               {savingDraft ? 'Đang nhập...' : 'Phân tích & Xuất bản Phiếu'}
             </button>

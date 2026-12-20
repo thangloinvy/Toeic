@@ -255,6 +255,26 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
 
   const vocabPortalSrc = read('src/components/student/StudentVocabPortal.tsx');
   assert.ok(!vocabPortalSrc.includes('bg-indigo-600'), 'VocabPortal must use v4.1 tokens');
+
+  // Wave 3 & Wave 4 checks: Listening timeline markers, Insights 3-question synthesis, StudentEntry & Teacher v4.x alignment
+  assert.ok(atelierCss.includes('.atelier-exam {'));
+  const examSection = atelierCss.slice(atelierCss.indexOf('.atelier-exam {'), atelierCss.indexOf('.atelier-exam .atelier-priority'));
+  assert.ok(examSection.includes('--atelier-action: #4F52C8;'), '.atelier-exam must use #4F52C8 primary token');
+  assert.ok(examPortalSrc.includes('buildListeningReviewMarkers'), 'Listening review must wire timeline markers');
+  assert.ok(hubSrc.includes('student-insights-three-questions'), 'Insights tab must include BP10 3-question strip');
+
+  const entrySrc = read('src/components/student/StudentEntry.tsx');
+  assert.ok(!entrySrc.includes('bg-indigo-600'), 'StudentEntry must use v4.1 tokens');
+
+  for (const teacherRel of [
+    'src/components/teacher/TeacherShell.tsx',
+    'src/components/teacher/AssignmentsTab.tsx',
+    'src/components/teacher/TeacherReadingTab.tsx',
+    'src/components/teacher/TeacherAnalyticsTab.tsx',
+  ]) {
+    const tSrc = read(teacherRel);
+    assert.ok(!tSrc.includes('bg-indigo-600'), `${teacherRel} must not use legacy bg-indigo-600`);
+  }
   assert.ok(migrationSql.includes('add column if not exists author text'));
   assert.ok(migrationSql.includes("notify pgrst, 'reload schema';"));
 

@@ -60,7 +60,7 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
           <select
             value={category}
             onChange={(e) => onCategoryChange(e.target.value as ReadingSectionCategory)}
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+            className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
           >
             {Object.entries(READING_CATEGORY_LABELS).map(([k, lbl]) => (
               <option key={k} value={k}>
@@ -80,7 +80,7 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
               value={title}
               onChange={(e) => onTitleChange(e.target.value)}
               placeholder="VD: Chapter 10"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
             />
           </div>
           <div className="sm:col-span-3">
@@ -92,7 +92,7 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
               min={1}
               value={sortOrder}
               onChange={(e) => onSortOrderChange(Number(e.target.value) || 1)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
             />
           </div>
         </div>
@@ -100,13 +100,13 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
+            className="px-4 py-2 text-xs font-medium text-slate-600 border border-[var(--atelier-rule)] rounded-lg"
           >
             Hủy
           </button>
           <button
             type="submit"
-            className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg"
+            className="px-4 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] rounded-lg"
           >
             {editingSectionTarget ? 'Lưu chương' : 'Thêm mục'}
           </button>

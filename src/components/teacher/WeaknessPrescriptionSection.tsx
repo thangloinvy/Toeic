@@ -41,9 +41,9 @@ const HEALTH_STYLE: Record<
   { badge: string; border: string; bar: string; label: string }
 > = {
   critical: {
-    badge: 'bg-rose-100 text-rose-800 border-rose-300',
-    border: 'border-rose-300 bg-rose-50/40',
-    bar: 'bg-rose-500',
+    badge: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35',
+    border: 'border-[#AF3047]/35 bg-[var(--fc-study-error-bg)]/40',
+    bar: 'bg-[var(--fc-study-error)]',
     label: 'Yếu nặng',
   },
   weak: {
@@ -53,20 +53,20 @@ const HEALTH_STYLE: Record<
     label: 'Cần vá lỗi',
   },
   developing: {
-    badge: 'bg-amber-100 text-amber-900 border-amber-300',
-    border: 'border-amber-200 bg-amber-50/30',
-    bar: 'bg-amber-500',
+    badge: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30',
+    border: 'border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]/30',
+    bar: 'bg-[var(--fc-study-pending)]',
     label: 'Đang lên',
   },
   strong: {
-    badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-    border: 'border-emerald-200 bg-emerald-50/30',
-    bar: 'bg-emerald-500',
+    badge: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/35',
+    border: 'border-[#168260]/25 bg-[var(--fc-study-success-bg)]/30',
+    bar: 'bg-[var(--fc-study-success)]',
     label: 'Vững',
   },
   no_data: {
-    badge: 'bg-slate-100 text-slate-500 border-slate-200',
-    border: 'border-slate-200 bg-slate-50/40',
+    badge: 'bg-slate-100 text-slate-500 border-[var(--atelier-rule)]',
+    border: 'border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/40',
     bar: 'bg-slate-300',
     label: 'Chưa có bài',
   },
@@ -110,11 +110,11 @@ export const WeaknessPrescriptionSection: React.FC<
   return (
     <div className="space-y-5">
       {/* 1. 7-Part Skill Health Matrix */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Target className="w-4 h-4 text-indigo-600" />
+            <h2 className="text-base font-bold text-[var(--atelier-ink)] flex items-center gap-2">
+              <Target className="w-4 h-4 text-[var(--fc-study-primary)]" />
               <span>Bản đồ Sức khỏe 7 Part (Part 1 → Part 7)</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -125,7 +125,7 @@ export const WeaknessPrescriptionSection: React.FC<
           <button
             type="button"
             onClick={handleCopyZaloPlan}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]"
           >
             <Copy className="w-3.5 h-3.5" />
             <span>Copy kế hoạch luyện tập gửi Zalo</span>
@@ -143,7 +143,7 @@ export const WeaknessPrescriptionSection: React.FC<
                 className={`p-3 rounded-xl border text-left transition-all hover:shadow-xs space-y-2 ${st.border}`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-extrabold text-slate-900">
+                  <span className="text-xs font-extrabold text-[var(--atelier-ink)]">
                     Part {ph.part}
                   </span>
                   <span
@@ -153,7 +153,7 @@ export const WeaknessPrescriptionSection: React.FC<
                   </span>
                 </div>
 
-                <div className="text-lg font-extrabold text-slate-900 tabular-nums">
+                <div className="text-lg font-extrabold text-[var(--atelier-ink)] tabular-nums">
                   {ph.level === 'no_data' ? '—' : `${ph.effectiveAccuracy}%`}
                 </div>
 
@@ -182,10 +182,10 @@ export const WeaknessPrescriptionSection: React.FC<
       </div>
 
       {/* 2. Top 3-5 Priority Weakness Prescriptions */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-4">
         <div>
-          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <Flame className="w-4 h-4 text-rose-600" />
+          <h2 className="text-base font-bold text-[var(--atelier-ink)] flex items-center gap-2">
+            <Flame className="w-4 h-4 text-[var(--fc-study-error)]" />
             <span>Chẩn đoán Điểm yếu &amp; Đề xuất Dạng bài cần vá ngay</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -194,14 +194,14 @@ export const WeaknessPrescriptionSection: React.FC<
         </div>
 
         {rankedWeaknesses.length === 0 ? (
-          <div className="p-8 rounded-xl bg-emerald-50/50 border border-emerald-200 text-center space-y-1.5">
-            <CheckCircle2 className="w-7 h-7 text-emerald-600 mx-auto" />
-            <div className="text-sm font-bold text-emerald-950">
+          <div className="p-8 rounded-xl bg-[var(--fc-study-success-bg)]/50 border border-[#168260]/25 text-center space-y-1.5">
+            <CheckCircle2 className="w-7 h-7 text-[var(--fc-study-success)] mx-auto" />
+            <div className="text-sm font-bold text-[var(--fc-study-success-ink)]">
               {submissions.length === 0
                 ? 'Chưa có dữ liệu lỗi sai để chẩn đoán'
                 : 'Không còn câu yếu tồn đọng!'}
             </div>
-            <p className="text-xs text-emerald-800">
+            <p className="text-xs text-[var(--fc-study-success-ink)]">
               {submissions.length === 0
                 ? 'Sau khi học sinh nộp bài tập đầu tiên, hệ thống sẽ tự động gắn nhãn lỗi và đề xuất phác đồ luyện tập tại đây.'
                 : 'Học sinh đang giữ phong độ tốt — bạn có thể giao bài nâng tốc độ hoặc tăng độ khó Part 7.'}
@@ -212,17 +212,17 @@ export const WeaknessPrescriptionSection: React.FC<
             {rankedWeaknesses.map((w, idx) => (
               <div
                 key={w.key}
-                className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3.5"
+                className="p-4 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/50 flex flex-col justify-between gap-3.5"
               >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
                         idx === 0
-                          ? 'bg-rose-100 text-rose-900 border-rose-300'
+                          ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
                           : idx === 1
                             ? 'bg-orange-100 text-orange-900 border-orange-300'
-                            : 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30'
                       }`}
                     >
                       Ưu tiên #{idx + 1}
@@ -238,17 +238,17 @@ export const WeaknessPrescriptionSection: React.FC<
                     </span>
                   </div>
 
-                  <div className="text-sm sm:text-base font-extrabold text-slate-900">
+                  <div className="text-sm sm:text-base font-extrabold text-[var(--atelier-ink)]">
                     {w.prescription.weaknessTitle}
                   </div>
 
-                  <div className="space-y-1.5 text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200/80">
+                  <div className="space-y-1.5 text-xs text-slate-700 bg-white p-3 rounded-xl border border-[var(--atelier-rule)]/80">
                     <p>
-                      <b className="text-indigo-800">Dạng bài nên làm thêm:</b>{' '}
+                      <b className="text-[var(--fc-study-primary)]">Dạng bài nên làm thêm:</b>{' '}
                       {w.prescription.recommendedDrillType}
                     </p>
                     <p>
-                      <b className="text-emerald-800">Gợi ý dạy trên lớp:</b>{' '}
+                      <b className="text-[var(--fc-study-success-ink)]">Gợi ý dạy trên lớp:</b>{' '}
                       {w.prescription.teacherActionHint}
                     </p>
                   </div>
@@ -270,7 +270,7 @@ export const WeaknessPrescriptionSection: React.FC<
                             : null,
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold shadow-2xs transition-colors"
                   >
                     <Zap className="w-3.5 h-3.5" />
                     <span>

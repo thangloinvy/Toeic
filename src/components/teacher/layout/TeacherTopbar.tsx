@@ -444,9 +444,9 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('vocab')}
-              className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-amber-50 hover:bg-amber-100/90 border border-amber-200 text-amber-800 text-xs font-bold whitespace-nowrap shadow-2xs transition-colors"
+              className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)]/90 border border-[#85520A]/25 text-[var(--fc-study-pending)] text-xs font-bold whitespace-nowrap shadow-2xs transition-colors"
             >
-              <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+              <span className="size-1.5 rounded-full bg-[var(--fc-study-pending)]" aria-hidden="true" />
               <span>Từ đề xuất · {pendingVocabCount}</span>
             </button>
           ) : null}

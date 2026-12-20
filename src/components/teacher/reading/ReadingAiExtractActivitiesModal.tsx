@@ -156,9 +156,9 @@ export const ReadingAiExtractActivitiesModal: React.FC<
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-4">
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950 space-y-2">
+        <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/70 p-3.5 text-xs text-[var(--atelier-ink)] space-y-2">
           <div className="font-bold flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-indigo-600" />
+            <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)]" />
             <span>
               Quét văn bản Markdown hiện có của chương (đã tự lọc bỏ ảnh Base64), tách câu hỏi & gợi ý đáp án chuẩn B1.
             </span>
@@ -169,13 +169,13 @@ export const ReadingAiExtractActivitiesModal: React.FC<
               value={customHint}
               onChange={(e) => setCustomHint(e.target.value)}
               placeholder="Ghi chú thêm cho AI (tuỳ chọn, VD: Chỉ tách Chapter Check và Vocabulary)"
-              className="flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="flex-1 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-white px-3 py-1.5 text-xs text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
             />
             <button
               type="button"
               disabled={extracting || saving}
               onClick={() => void handleRunExtract()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50 shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold disabled:opacity-50 shrink-0"
             >
               {extracting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -194,15 +194,15 @@ export const ReadingAiExtractActivitiesModal: React.FC<
         </div>
 
         {errorMsg ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800 flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div className="rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--fc-study-error)] flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-[var(--fc-study-error)] shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         ) : null}
 
         {summaryNote ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)] px-3.5 py-2 text-xs font-bold text-[var(--fc-study-success-ink)] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" />
             <span>{summaryNote}</span>
           </div>
         ) : null}
@@ -216,8 +216,8 @@ export const ReadingAiExtractActivitiesModal: React.FC<
                   key={act.tempId}
                   className={`block rounded-xl border p-3.5 cursor-pointer transition-colors space-y-2 ${
                     checked
-                      ? 'border-indigo-400 bg-indigo-50/30'
-                      : 'border-slate-200 bg-white opacity-70'
+                      ? 'border-indigo-400 bg-[var(--fc-study-selected)]/30'
+                      : 'border-[var(--atelier-rule)] bg-white opacity-70'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -226,10 +226,10 @@ export const ReadingAiExtractActivitiesModal: React.FC<
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleDraft(act.tempId)}
-                        className="mt-0.5 rounded border-slate-300 text-indigo-600"
+                        className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-primary)]"
                       />
                       <div>
-                        <div className="text-xs font-extrabold text-slate-900">
+                        <div className="text-xs font-extrabold text-[var(--atelier-ink)]">
                           #{idx + 1} • {act.title}
                         </div>
                         <div className="text-xs text-slate-600 mt-0.5">
@@ -239,14 +239,14 @@ export const ReadingAiExtractActivitiesModal: React.FC<
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1 shrink-0">
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-[var(--fc-study-primary)] text-[10px] font-bold">
                         {READING_ACTIVITY_TYPE_LABELS[act.activity_type]}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           act.grading_mode === 'auto'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-900'
+                            ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
+                            : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
                         }`}
                       >
                         {act.grading_mode === 'auto'
@@ -257,7 +257,7 @@ export const ReadingAiExtractActivitiesModal: React.FC<
                   </div>
 
                   {act.answer_key ? (
-                    <div className="pl-6 text-[11px] font-mono text-emerald-900 bg-emerald-50/80 border border-emerald-200 rounded-lg px-2.5 py-1.5 overflow-x-auto">
+                    <div className="pl-6 text-[11px] font-mono text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)]/80 border border-[#168260]/25 rounded-lg px-2.5 py-1.5 overflow-x-auto">
                       Gợi ý đáp án: {JSON.stringify(act.answer_key)}
                     </div>
                   ) : null}
@@ -266,16 +266,16 @@ export const ReadingAiExtractActivitiesModal: React.FC<
             })}
           </div>
         ) : !extracting ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-dashed border-slate-300 bg-[var(--fc-study-workspace)] p-6 text-center text-xs text-slate-500">
             Bấm nút <strong>Chạy AI bóc tách</strong> phía trên để AI đọc nội dung mục &ldquo;{section.title}&rdquo; và tạo danh sách bài tập xem trước tại đây.
           </div>
         ) : null}
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--atelier-rule)]">
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
           >
             Đóng
           </button>
@@ -283,7 +283,7 @@ export const ReadingAiExtractActivitiesModal: React.FC<
             type="button"
             disabled={saving || extracting || checkedIds.size === 0}
             onClick={() => void handleSaveSelected()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-xs font-bold text-white disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="w-4 h-4 animate-spin" />

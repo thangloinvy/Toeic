@@ -249,7 +249,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
                 }
               }}
               maxLength={36}
-              className="w-full px-1.5 py-0.5 text-xs font-semibold text-slate-900 bg-white border border-indigo-300 rounded focus:outline-none"
+              className="w-full px-1.5 py-0.5 text-xs font-semibold text-[var(--atelier-ink)] bg-white border border-[var(--fc-study-primary)]/45 rounded focus:outline-none"
             />
           ) : (
             <div
@@ -330,7 +330,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           <div className="min-w-0 flex items-center gap-1.5 text-[11px]">
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
-                isLiveSupabase ? 'bg-emerald-500' : 'bg-amber-500'
+                isLiveSupabase ? 'bg-[var(--fc-study-success)]' : 'bg-[var(--fc-study-pending)]'
               }`}
             />
             <span
@@ -369,7 +369,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             onCloseMobile();
             onSignOut();
           }}
-          className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 font-semibold"
+          className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-error)]/20 hover:bg-[var(--fc-study-error)]/35 text-rose-200 font-semibold"
         >
           Đăng xuất
         </button>

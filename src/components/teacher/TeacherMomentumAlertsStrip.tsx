@@ -70,7 +70,7 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 shrink-0">
             <AlertTriangle className="w-4 h-4" />
           </span>
           <div className="min-w-0">
@@ -79,7 +79,7 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
                 Cảnh báo Giữ nhịp Học tập ({alerts.length} học viên cần nhắc)
               </h3>
               {criticalCount > 0 ? (
-                <Badge className="bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200 text-[11px] font-bold">
+                <Badge className="bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-[#AF3047]/25 text-[11px] font-bold">
                   {criticalCount} ưu tiên gấp
                 </Badge>
               ) : null}
@@ -123,8 +123,8 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
                         <AvatarFallback
                           className={
                             isCritical
-                              ? 'bg-rose-50 text-rose-700 font-bold text-[10px]'
-                              : 'bg-amber-50 text-amber-800 font-bold text-[10px]'
+                              ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] font-bold text-[10px]'
+                              : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] font-bold text-[10px]'
                           }
                         >
                           {getStudentInitials(alert.studentName)}

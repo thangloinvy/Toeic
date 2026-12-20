@@ -181,8 +181,8 @@ function renderAnnotatedParagraphText(
               onSelectAnnotation(ann);
             }}
             title={`${ann.tag_code}: ${ann.comment}`}
-            className={`px-0.5 text-slate-900 ${
-              isFocused ? 'font-bold bg-amber-100/70 rounded' : ''
+            className={`px-0.5 text-[var(--atelier-ink)] ${
+              isFocused ? 'font-bold bg-[var(--fc-study-pending-bg)]/70 rounded' : ''
             }`}
           >
             {snippet}
@@ -202,7 +202,7 @@ function renderAnnotatedParagraphText(
               borderBottom: `2px solid ${color}`,
               outline: isFocused ? `2px solid ${color}` : undefined,
             }}
-            className={`cursor-pointer rounded-sm px-0.5 text-slate-900 transition-all ${
+            className={`cursor-pointer rounded-sm px-0.5 text-[var(--atelier-ink)] transition-all ${
               isFocused ? 'lucian-hl-mark font-semibold' : ''
             }`}
           >
@@ -1088,13 +1088,13 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   return (
     <div className="space-y-5">
       {/* Header + Subtabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-[var(--fc-study-primary)] text-white flex items-center justify-center shadow-sm">
             <PenTool className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-900">
+            <h1 className="text-lg font-bold text-[var(--atelier-ink)]">
               IELTS Writing Studio · Chấm 7 Mã màu & Chống Gian Lận AI
             </h1>
             <p className="text-xs text-slate-500">
@@ -1109,7 +1109,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
             onClick={() => setSubTab('grading')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
               subTab === 'grading'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[var(--fc-study-primary)] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -1127,7 +1127,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
             onClick={() => setSubTab('tasks')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
               subTab === 'tasks'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[var(--fc-study-primary)] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -1140,7 +1140,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
             onClick={() => setSubTab('tags_bank')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
               subTab === 'tags_bank'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[var(--fc-study-primary)] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -1169,7 +1169,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
           <button
             type="button"
             onClick={openCreateTaskModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--fc-study-success)] text-white hover:bg-[var(--fc-study-success-ink)]"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
             <span>+ Tạo đề Writing</span>
@@ -1178,7 +1178,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
       </div>
 
       {loading ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-slate-500">
           Đang tải dữ liệu Phòng chấm IELTS Writing...
         </div>
       ) : null}
@@ -1187,8 +1187,8 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
       {!loading && subTab === 'grading' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Inbox */}
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-            <div className="p-3.5 border-b border-slate-100 space-y-2.5 bg-slate-50">
+          <div className="lg:col-span-4 bg-white border border-[var(--atelier-rule)] rounded-2xl overflow-hidden shadow-sm">
+            <div className="p-3.5 border-b border-slate-100 space-y-2.5 bg-[var(--fc-study-workspace)]">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -1196,7 +1196,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   value={inboxQuery}
                   onChange={(e) => setInboxQuery(e.target.value)}
                   placeholder="Tìm tên học sinh hoặc đề bài..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
                 />
               </div>
               <div className="flex flex-wrap gap-1">
@@ -1214,8 +1214,8 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     onClick={() => setStatusFilter(f.id)}
                     className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                       statusFilter === f.id
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                        ? 'bg-[var(--fc-study-primary)] text-white'
+                        : 'bg-white border border-[var(--atelier-rule)] text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     {f.label}
@@ -1242,12 +1242,12 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       type="button"
                       onClick={() => setSelectedSubId(sub.id)}
                       className={`w-full text-left p-3.5 transition-colors ${
-                        isActive ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                        isActive ? 'bg-[var(--fc-study-selected)]/70' : 'hover:bg-[var(--fc-study-workspace)]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                          <div className="text-xs font-bold text-[var(--atelier-ink)] truncate flex items-center gap-1.5">
                             <span className="truncate">{stu?.name ?? 'Học sinh'}</span>
                             {isTestStudentAccount(stu) ? (
                               <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[9px] font-extrabold shrink-0">
@@ -1270,10 +1270,10 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                         <span
                           className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
                             risk === 'high'
-                              ? 'bg-rose-100 text-rose-800'
+                              ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
                               : risk === 'medium'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-emerald-100 text-emerald-800'
+                                ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
+                                : 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
                           }`}
                         >
                           <ShieldAlert className="w-3 h-3" />
@@ -1287,7 +1287,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           {sub.draft1_word_count} từ
                         </span>
                         {sub.criteria_scores?.overall_band !== undefined ? (
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold tabular-nums">
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-[var(--fc-study-primary)] text-[10px] font-bold tabular-nums">
                             Band {sub.criteria_scores.overall_band.toFixed(1)}
                           </span>
                         ) : null}
@@ -1307,7 +1307,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
           {/* Right Grading Workspace */}
           <div className="lg:col-span-8 space-y-4">
             {!activeSub || !activeTask ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+              <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-slate-500">
                 Chọn 1 bài Writing ở cột bên trái để kiểm tra độ trung thực AI và chấm 7 mã màu.
               </div>
             ) : (
@@ -1324,10 +1324,10 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   examRef: 'Bàn chấm Writing', privateTerms: activeStudent?.name ? [activeStudent.name] : [],
                 }} />
                 {/* Highlight & 7-Color Annotation Desk */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900">
+                      <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
                         Bôi đen văn bản bên dưới để gắn 1 trong 7 Mã màu lỗi (hoặc nhấn phím 1–7)
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
@@ -1379,7 +1379,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       },
                     }))}
                   >
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 text-sm leading-7 text-slate-800 select-text">
+                    <div className="bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl p-4 space-y-3 text-sm leading-7 text-slate-800 select-text">
                       {activeSub.draft1_text.split('\n').map((para, pIdx) => (
                         <div
                           key={pIdx}
@@ -1403,11 +1403,11 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
 
                   {/* Annotation Creation Popover */}
                   {selectionPopover ? (
-                    <div className="border-2 border-indigo-400 bg-indigo-50/70 rounded-xl p-4 space-y-3">
+                    <div className="border-2 border-indigo-400 bg-[var(--fc-study-selected)]/70 rounded-xl p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="text-xs">
-                          <span className="font-bold text-indigo-900">Đoạn đang chọn: </span>
-                          <span className="italic bg-white px-2 py-0.5 rounded border border-indigo-200 text-slate-800">
+                          <span className="font-bold text-[var(--atelier-ink)]">Đoạn đang chọn: </span>
+                          <span className="italic bg-white px-2 py-0.5 rounded border border-[var(--atelier-border-indigo-soft)] text-slate-800">
                             "{selectionPopover.selectedText}"
                           </span>
                         </div>
@@ -1454,7 +1454,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                         .length > 0 ? (
                         <div className="space-y-1">
                           <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
-                            <Sparkles className="w-3 h-3 text-indigo-600" />
+                            <Sparkles className="w-3 h-3 text-[var(--fc-study-primary)]" />
                             Kho nhận xét 1-click ({selectionPopover.tagCode}):
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -1465,7 +1465,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                                   key={item.id}
                                   type="button"
                                   onClick={() => void handleApplyBankComment(item)}
-                                  className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                                 >
                                   + {item.short_title}
                                 </button>
@@ -1488,7 +1488,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                               )
                             }
                             placeholder="Giải thích ngắn vì sao sai và cách sửa..."
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
                           />
                         </div>
                         <div>
@@ -1504,7 +1504,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                               )
                             }
                             placeholder="VD: mitigate the adverse impacts..."
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
                           />
                         </div>
                       </div>
@@ -1519,7 +1519,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                                 p ? { ...p, mustFix: e.target.checked } : p
                               )
                             }
-                            className="rounded border-slate-300 text-indigo-600"
+                            className="rounded border-slate-300 text-[var(--fc-study-primary)]"
                           />
                           <span>Bắt buộc sửa (Must-Fix khi học sinh viết lại)</span>
                         </label>
@@ -1541,7 +1541,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleSavePopoverToCommentBank()}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 hover:bg-slate-100"
                           >
                             <BookmarkPlus className="w-3.5 h-3.5" />
                             <span>Lưu vào kho mẫu</span>
@@ -1549,7 +1549,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           <button
                             type="button"
                             onClick={handleAddAnnotationFromPopover}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] text-white text-xs font-bold hover:bg-[var(--fc-study-hover)]"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Gắn lỗi này</span>
@@ -1574,8 +1574,8 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                               key={ann.id}
                               className={`border rounded-xl p-2.5 text-xs space-y-1 ${
                                 focusedAnnotationId === ann.id
-                                  ? 'border-indigo-400 bg-indigo-50/40'
-                                  : 'border-slate-200 bg-white'
+                                  ? 'border-indigo-400 bg-[var(--fc-study-selected)]/40'
+                                  : 'border-[var(--atelier-rule)] bg-white'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -1595,7 +1595,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                                       prev.filter((x) => x.id !== ann.id)
                                     )
                                   }
-                                  className="text-slate-400 hover:text-rose-600"
+                                  className="text-slate-400 hover:text-[var(--fc-study-error)]"
                                   title="Xóa thẻ lỗi này"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1606,7 +1606,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                               </div>
                               <div className="text-slate-800">{ann.comment}</div>
                               {ann.better_suggestion ? (
-                                <div className="text-emerald-700 font-medium">
+                                <div className="text-[var(--fc-study-success-ink)] font-medium">
                                   → {ann.better_suggestion}
                                 </div>
                               ) : null}
@@ -1650,16 +1650,16 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 ) : null}
 
                 {/* 4 IELTS Criteria + Final Verdict */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-slate-900">
+                    <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
                       Chấm điểm 4 tiêu chí IELTS (bước 0.5) &amp; Quyết định
                     </h3>
                     <button
                       type="button"
                       disabled={aiGradingWriting || savingGrade}
                       onClick={() => void handleAiDraftGradeWriting()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold disabled:opacity-50 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] text-xs font-bold disabled:opacity-50 transition-colors"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>{aiGradingWriting ? 'AI đang chấm nháp...' : 'AI Gợi ý chấm nháp'}</span>
@@ -1688,12 +1688,12 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           onChange={(e) =>
                             handleCriterionChange(item.key, Number(e.target.value))
                           }
-                          className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-200 rounded-lg tabular-nums"
+                          className="w-full px-2.5 py-1.5 text-sm font-bold border border-[var(--atelier-rule)] rounded-lg tabular-nums"
                         />
                       </div>
                     ))}
                     <div>
-                      <label className="block text-[11px] font-bold text-indigo-700 mb-1">
+                      <label className="block text-[11px] font-bold text-[var(--fc-study-primary)] mb-1">
                         Overall Band
                       </label>
                       <input
@@ -1711,7 +1711,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                             ),
                           }));
                         }}
-                        className="w-full px-2.5 py-1.5 text-sm font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg tabular-nums"
+                        className="w-full px-2.5 py-1.5 text-sm font-extrabold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] rounded-lg tabular-nums"
                       />
                     </div>
                   </div>
@@ -1736,7 +1736,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           }))
                         }
                         placeholder="VD: 8.5"
-                        className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
+                        className="w-full px-2.5 py-1.5 text-sm border border-[var(--atelier-rule)] rounded-lg tabular-nums"
                       />
                     </div>
                   ) : null}
@@ -1751,7 +1751,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                         value={teacherOverallFeedback}
                         onChange={(e) => setTeacherOverallFeedback(e.target.value)}
                         placeholder="Điểm mạnh, điểm cần cải thiện trọng tâm để lên Band..."
-                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                        className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
                       />
                     </div>
                     <div>
@@ -1763,7 +1763,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                         value={sampleUpgradeText}
                         onChange={(e) => setSampleUpgradeText(e.target.value)}
                         placeholder="Viết lại 1 đoạn mẫu để học sinh học cách paraphrase..."
-                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                        className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
                       />
                     </div>
                   </div>
@@ -1789,7 +1789,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       type="button"
                       disabled={savingGrade}
                       onClick={() => void handleSaveGrade('needs_redo', 'flagged_only')}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold hover:bg-amber-100 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-xs font-bold hover:bg-[var(--fc-study-pending-bg)] disabled:opacity-50"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Yêu cầu Sửa các câu lỗi</span>
@@ -1807,7 +1807,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       type="button"
                       disabled={savingGrade}
                       onClick={() => void handleSaveGrade('completed', 'none')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-success)] text-white text-xs font-bold hover:bg-[var(--fc-study-success-ink)] disabled:opacity-50"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Hoàn thành chấm</span>
@@ -1828,20 +1828,20 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
             return (
               <div
                 key={task.id}
-                className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3"
+                className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
                       {WRITING_TASK_TYPE_LABELS[task.task_type]}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         task.status === 'published'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
                           : task.status === 'draft'
                             ? 'bg-slate-100 text-slate-600'
-                            : 'bg-amber-100 text-amber-800'
+                            : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
                       }`}
                     >
                       {task.status === 'published'
@@ -1851,7 +1851,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           : 'Lưu trữ'}
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-slate-900">{task.title}</h3>
+                  <h3 className="text-sm font-bold text-[var(--atelier-ink)]">{task.title}</h3>
                   <p className="text-xs text-slate-600 line-clamp-3">
                     {task.prompt_text}
                   </p>
@@ -1861,7 +1861,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       <span>· {task.time_limit_minutes} phút</span>
                     ) : null}
                     {task.strict_no_paste ? (
-                      <span className="inline-flex items-center gap-0.5 text-rose-700 font-semibold">
+                      <span className="inline-flex items-center gap-0.5 text-[var(--fc-study-error)] font-semibold">
                         <Lock className="w-3 h-3" /> Khóa Paste
                       </span>
                     ) : null}
@@ -1893,7 +1893,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     <button
                       type="button"
                       onClick={() => setDeleteTaskTarget(task)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-xs font-bold hover:bg-[var(--fc-study-error-bg)]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Xóa</span>
@@ -1910,10 +1910,10 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
       {!loading && subTab === 'tags_bank' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* 7 Tags */}
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div className="lg:col-span-5 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <Tag className="w-4 h-4 text-indigo-600" />
+              <h3 className="text-sm font-bold text-[var(--atelier-ink)] flex items-center gap-1.5">
+                <Tag className="w-4 h-4 text-[var(--fc-study-primary)]" />
                 <span>Bộ 7 Mã màu lỗi Writing</span>
               </h3>
               <button
@@ -1928,7 +1928,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     is_active: true,
                   })
                 }
-                className="text-xs font-bold text-indigo-600 hover:underline"
+                className="text-xs font-bold text-[var(--fc-study-primary)] hover:underline"
               >
                 + Thêm mã mới
               </button>
@@ -1938,7 +1938,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
               {errorTags.map((tag) => (
                 <div
                   key={tag.code}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200"
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[var(--atelier-rule)]"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <span
@@ -1946,7 +1946,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       className="w-3.5 h-3.5 rounded-full shrink-0 mt-1"
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900">
+                      <div className="text-xs font-bold text-[var(--atelier-ink)]">
                         {tag.code} · {tag.label}
                         {!tag.is_active ? (
                           <span className="ml-1.5 text-[10px] text-slate-400">(Ẩn)</span>
@@ -1981,9 +1981,9 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
             {editingTag ? (
               <form
                 onSubmit={handleSaveTag}
-                className="p-3 rounded-xl bg-slate-50 border border-indigo-200 space-y-2.5"
+                className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-border-indigo-soft)] space-y-2.5"
               >
-                <div className="text-xs font-bold text-indigo-900">
+                <div className="text-xs font-bold text-[var(--atelier-ink)]">
                   {editingTag.id ? `Sửa mã ${editingTag.code}` : 'Thêm mã lỗi mới'}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -1997,7 +1997,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       )
                     }
                     placeholder="Mã (VD: ART)"
-                    className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg font-mono font-bold"
+                    className="px-2 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg font-mono font-bold"
                   />
                   <input
                     type="text"
@@ -2007,7 +2007,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       setEditingTag((p) => (p ? { ...p, label: e.target.value } : p))
                     }
                     placeholder="Tên hiển thị"
-                    className="col-span-2 px-2 py-1.5 text-xs border border-slate-200 rounded-lg"
+                    className="col-span-2 px-2 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
                   />
                 </div>
                 <input
@@ -2019,7 +2019,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     )
                   }
                   placeholder="Mô tả lỗi..."
-                  className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg"
+                  className="w-full px-2 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
                 />
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -2050,13 +2050,13 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditingTag(null)}
-                      className="px-2.5 py-1 text-xs rounded-lg bg-white border border-slate-200"
+                      className="px-2.5 py-1 text-xs rounded-lg bg-white border border-[var(--atelier-rule)]"
                     >
                       Hủy
                     </button>
                     <button
                       type="submit"
-                      className="px-3 py-1 text-xs font-bold rounded-lg bg-indigo-600 text-white"
+                      className="px-3 py-1 text-xs font-bold rounded-lg bg-[var(--fc-study-primary)] text-white"
                     >
                       Lưu
                     </button>
@@ -2067,21 +2067,21 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
           </div>
 
           {/* Comment Bank */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <MessageSquarePlus className="w-4 h-4 text-indigo-600" />
+          <div className="lg:col-span-7 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-sm space-y-4">
+            <h3 className="text-sm font-bold text-[var(--atelier-ink)] flex items-center gap-1.5">
+              <MessageSquarePlus className="w-4 h-4 text-[var(--fc-study-primary)]" />
               <span>Kho Nhận Xét Nhanh 1-Click ({commentBank.length})</span>
             </h3>
 
             <form
               onSubmit={handleCreateBankItem}
-              className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+              className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-2.5"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <select
                   value={newBankTagCode}
                   onChange={(e) => setNewBankTagCode(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg font-bold"
+                  className="px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg font-bold"
                 >
                   {errorTags.map((t) => (
                     <option key={t.code} value={t.code}>
@@ -2095,7 +2095,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   value={newBankTitle}
                   onChange={(e) => setNewBankTitle(e.target.value)}
                   placeholder="Tên nút bấm ngắn (VD: Sai hòa hợp chủ-vị)"
-                  className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
                 />
               </div>
               <textarea
@@ -2104,7 +2104,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 value={newBankComment}
                 onChange={(e) => setNewBankComment(e.target.value)}
                 placeholder="Nội dung nhận xét đầy đủ chèn vào bài..."
-                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <input
@@ -2112,11 +2112,11 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   value={newBankPattern}
                   onChange={(e) => setNewBankPattern(e.target.value)}
                   placeholder="Gợi ý sửa mẫu (tùy chọn)..."
-                  className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] text-white text-xs font-bold hover:bg-[var(--fc-study-hover)]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Thêm vào Kho</span>
@@ -2135,7 +2135,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3"
+                      className="p-3 rounded-xl border border-[var(--atelier-rule)] flex items-start justify-between gap-3"
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2">
@@ -2148,7 +2148,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           >
                             {item.tag_code}
                           </span>
-                          <span className="text-xs font-bold text-slate-900">
+                          <span className="text-xs font-bold text-[var(--atelier-ink)]">
                             {item.short_title}
                           </span>
                           <span className="text-[10px] text-slate-400">
@@ -2157,7 +2157,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                         </div>
                         <p className="text-xs text-slate-700">{item.comment_text}</p>
                         {item.suggested_pattern ? (
-                          <p className="text-[11px] text-emerald-700 font-medium">
+                          <p className="text-[11px] text-[var(--fc-study-success-ink)] font-medium">
                             Gợi ý: {item.suggested_pattern}
                           </p>
                         ) : null}
@@ -2165,7 +2165,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       <button
                         type="button"
                         onClick={() => setDeleteBankTarget(item)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600"
+                        className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)]"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -2182,7 +2182,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
       {!loading && subTab === 'clinic' ? (
         <Suspense
           fallback={
-            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+            <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-xs text-slate-500">
               Đang tải Phòng khám Cấu trúc &amp; Đặt câu...
             </div>
           }
@@ -2214,11 +2214,11 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
       >
         {clinicQuickAssignState ? (
           <div className="space-y-3.5">
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs space-y-1">
-              <div className="font-bold text-rose-800">
+            <div className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs space-y-1">
+              <div className="font-bold text-[var(--fc-study-error)]">
                 Đoạn lỗi đã bôi màu [{clinicQuickAssignState.tagCode}]:
               </div>
-              <div className="font-semibold text-rose-950">
+              <div className="font-semibold text-[var(--fc-study-error)]">
                 &quot;{clinicQuickAssignState.selectedText}&quot;
               </div>
             </div>
@@ -2235,7 +2235,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     prev ? { ...prev, personalNote: e.target.value } : prev
                   )
                 }
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
             </div>
 
@@ -2250,13 +2250,13 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   {clinicQuickAssignState.clinics.map((c) => (
                     <div
                       key={c.id}
-                      className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 bg-slate-50/50"
+                      className="p-2.5 rounded-xl border border-[var(--atelier-rule)] flex items-center justify-between gap-2 bg-[var(--fc-study-workspace)]/50"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-900 truncate">
+                        <div className="text-xs font-bold text-[var(--atelier-ink)] truncate">
                           {c.title}
                         </div>
-                        <div className="text-[11px] font-mono text-indigo-700 truncate">
+                        <div className="text-[11px] font-mono text-[var(--fc-study-primary)] truncate">
                           {c.target_structure}
                         </div>
                       </div>
@@ -2305,7 +2305,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   setClinicQuickAssignState(null);
                   setSubTab('clinic');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] text-xs font-bold"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Soạn Phiếu mới từ lỗi này</span>
@@ -2341,7 +2341,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
               value={tTitle}
               onChange={(e) => setTTitle(e.target.value)}
               placeholder="VD: IELTS Task 2 · Remote Work vs Office"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-xl"
             />
           </div>
 
@@ -2353,7 +2353,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
               <select
                 value={tTrack}
                 onChange={(e) => setTTrack(e.target.value as WritingTrack)}
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl bg-white"
               >
                 <option value="ielts">IELTS</option>
                 <option value="thptqg">THPT Quốc gia</option>
@@ -2368,7 +2368,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
               <select
                 value={tType}
                 onChange={(e) => setTType(e.target.value as WritingTaskType)}
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl bg-white"
               >
                 <option value="ielts_task1">IELTS Task 1</option>
                 <option value="ielts_task2">IELTS Task 2</option>
@@ -2385,7 +2385,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 min={0}
                 value={tMinWords}
                 onChange={(e) => setTMinWords(Number(e.target.value))}
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl tabular-nums"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl tabular-nums"
               />
             </div>
             <div>
@@ -2398,7 +2398,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 value={tTimeLimit}
                 onChange={(e) => setTTimeLimit(e.target.value)}
                 placeholder="40"
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl tabular-nums"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl tabular-nums"
               />
             </div>
           </div>
@@ -2413,7 +2413,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
               value={tPrompt}
               onChange={(e) => setTPrompt(e.target.value)}
               placeholder="Nhập đề bài tiếng Anh..."
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+              className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
             />
           </div>
 
@@ -2429,12 +2429,12 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 placeholder="https://..."
                 className={`w-full px-3 py-2 text-xs border rounded-xl ${
                   isBlockedBase64ImageUrl(tChartUrl)
-                    ? 'border-rose-500 bg-rose-50'
-                    : 'border-slate-200'
+                    ? 'border-rose-500 bg-[var(--fc-study-error-bg)]'
+                    : 'border-[var(--atelier-rule)]'
                 }`}
               />
               {isBlockedBase64ImageUrl(tChartUrl) ? (
-                <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                <p className="text-[11px] text-[var(--fc-study-error)] mt-1 flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3" /> {BASE64_IMAGE_BLOCK_MESSAGE}
                 </p>
               ) : null}
@@ -2448,12 +2448,12 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   type="datetime-local"
                   value={tDueAt}
                   onChange={(e) => setTDueAt(e.target.value)}
-                  className="px-2 py-2 text-xs border border-slate-200 rounded-xl"
+                  className="px-2 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
                 />
                 <select
                   value={tStatus}
                   onChange={(e) => setTStatus(e.target.value as WritingTaskStatus)}
-                  className="px-2 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                  className="px-2 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl bg-white"
                 >
                   <option value="published">Đang giao</option>
                   <option value="draft">Lưu nháp</option>
@@ -2472,12 +2472,12 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
               value={tRubric}
               onChange={(e) => setTRubric(e.target.value)}
               placeholder="VD: Dùng đủ 4 đoạn, nêu rõ số liệu nổi bật..."
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+              className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
             />
           </div>
 
           {/* Required Items Builder */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-2">
             <div className="text-xs font-bold text-slate-800">
               Checklist Từ vựng / Cấu trúc Bắt buộc (Auto-tick live khi HS gõ)
             </div>
@@ -2487,19 +2487,19 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 value={newReqPhrase}
                 onChange={(e) => setNewReqPhrase(e.target.value)}
                 placeholder="Cụm từ bắt buộc (VD: mitigate isolation)"
-                className="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                className="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
               />
               <input
                 type="text"
                 value={newReqHint}
                 onChange={(e) => setNewReqHint(e.target.value)}
                 placeholder="Gợi ý nghĩa ngắn..."
-                className="flex-1 min-w-[150px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                className="flex-1 min-w-[150px] px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
               />
               <button
                 type="button"
                 onClick={handleAddRequiredItem}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold"
+                className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] text-white text-xs font-bold"
               >
                 + Thêm
               </button>
@@ -2509,7 +2509,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 {tRequiredItems.map((item) => (
                   <span
                     key={item.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-indigo-200 text-xs font-medium text-indigo-900"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[var(--atelier-border-indigo-soft)] text-xs font-medium text-[var(--atelier-ink)]"
                   >
                     <span>{item.phrase}</span>
                     {item.hint ? (
@@ -2520,7 +2520,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       onClick={() =>
                         setTRequiredItems((p) => p.filter((x) => x.id !== item.id))
                       }
-                      className="text-slate-400 hover:text-rose-600"
+                      className="text-slate-400 hover:text-[var(--fc-study-error)]"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -2531,7 +2531,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
           </div>
 
           {/* Anti-cheat & Rewrite Policy */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-amber-50/60 border border-amber-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-[var(--fc-study-pending-bg)]/60 border border-[#85520A]/25">
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
                 <input
@@ -2559,7 +2559,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 onChange={(e) =>
                   setTRewritePolicy(e.target.value as WritingRewritePolicy)
                 }
-                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
               >
                 <option value="teacher_decides">GV chọn khi chấm</option>
                 <option value="full_essay">Luôn yêu cầu viết lại Toàn bài</option>
@@ -2590,8 +2590,8 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                           checked
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-slate-700 border-slate-200'
+                            ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                            : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
                         }`}
                       >
                         {c.name}
@@ -2606,14 +2606,14 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
             <button
               type="button"
               onClick={() => setTaskModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-bold text-slate-600"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={savingTask}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-primary)] text-white text-xs font-bold hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{savingTask ? 'Đang lưu...' : 'Lưu đề Writing'}</span>

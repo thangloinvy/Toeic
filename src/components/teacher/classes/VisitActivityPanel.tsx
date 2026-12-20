@@ -30,11 +30,11 @@ import {
 const VISIT_DAYS_WINDOW = 14;
 
 const TONE_CLASS: Record<string, string> = {
-  rose: 'bg-rose-50 text-rose-800 border-rose-200',
-  amber: 'bg-amber-50 text-amber-900 border-amber-200',
+  rose: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25',
+  amber: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
   violet: 'bg-violet-50 text-violet-800 border-violet-200',
-  emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  slate: 'bg-slate-50 text-slate-700 border-slate-200',
+  emerald: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25',
+  slate: 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)]',
 };
 
 export function useTeacherVisitSummary(days = VISIT_DAYS_WINDOW) {
@@ -199,9 +199,9 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
   const grid = useMemo(() => buildHeatmapGrid(heat?.cells ?? []), [heat]);
 
   const kpis: Array<{ label: string; value: number; tone: string }> = [
-    { label: 'Đã vào hôm nay', value: overview.visitedToday, tone: 'text-emerald-700' },
-    { label: 'Vắng ≥ 3 ngày', value: overview.absent, tone: 'text-amber-700' },
-    { label: 'Chưa vào lần nào', value: overview.neverVisited, tone: 'text-rose-700' },
+    { label: 'Đã vào hôm nay', value: overview.visitedToday, tone: 'text-[var(--fc-study-success-ink)]' },
+    { label: 'Vắng ≥ 3 ngày', value: overview.absent, tone: 'text-[var(--fc-study-pending)]' },
+    { label: 'Chưa vào lần nào', value: overview.neverVisited, tone: 'text-[var(--fc-study-error)]' },
     { label: 'Vào nhưng ít học', value: overview.visitOnly, tone: 'text-violet-700' },
   ];
 
@@ -210,15 +210,15 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
       ref={panelRef}
       data-testid="visit-activity-panel"
       aria-label="Hoạt động truy cập và học tập của học viên"
-      className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden"
+      className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl overflow-hidden"
     >
       <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] shrink-0">
             <Activity className="w-4 h-4" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
               Hoạt động truy cập ({VISIT_DAYS_WINDOW} ngày)
             </h2>
             <p className="text-xs text-slate-500">
@@ -231,7 +231,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
             type="button"
             onClick={onReload}
             disabled={loading}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Làm mới</span>
@@ -240,7 +240,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700"
           >
             <span>{open ? 'Thu gọn' : 'Mở rộng'}</span>
             {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -251,7 +251,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
       {open ? (
         <div className="p-4 space-y-4">
           {error ? (
-            <div role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-900">
+            <div role="alert" className="rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 p-3 text-xs text-[var(--fc-study-error)]">
               {error}{' '}
               <button type="button" onClick={onReload} className="font-bold underline">
                 Thử lại
@@ -261,7 +261,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             {kpis.map((k) => (
-              <div key={k.label} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <div key={k.label} className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60 p-3">
                 <div className={`text-2xl font-extrabold tabular-nums ${k.tone}`}>
                   {k.value}
                   <span className="text-xs font-semibold text-slate-400">/{overview.total}</span>
@@ -274,10 +274,10 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
           {scopedRows.length === 0 && !loading ? (
             <p className="text-xs text-slate-500">Chưa có học viên nào trong phạm vi lọc hiện tại.</p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <div className="overflow-x-auto rounded-xl border border-[var(--atelier-rule)]">
               <table className="w-full text-xs border-collapse min-w-[640px]">
                 <thead>
-                  <tr className="bg-slate-50 text-slate-500 text-left">
+                  <tr className="bg-[var(--fc-study-workspace)] text-slate-500 text-left">
                     <th className="py-2 px-3 font-semibold">Học viên</th>
                     <th className="py-2 px-3 font-semibold">Vào gần nhất</th>
                     <th className="py-2 px-3 font-semibold text-center">Vào / Học</th>
@@ -295,10 +295,10 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
                       <tr
                         key={r.student_id}
                         onClick={() => setFocusId(active ? null : r.student_id)}
-                        className={`cursor-pointer ${active ? 'bg-indigo-50/70' : 'hover:bg-slate-50/70'}`}
+                        className={`cursor-pointer ${active ? 'bg-[var(--fc-study-selected)]/70' : 'hover:bg-[var(--fc-study-workspace)]/70'}`}
                         title="Bấm để xem học viên đã làm bài tập nào, ôn từ vựng gì và giờ vào"
                       >
-                        <td className="py-2 px-3 font-semibold text-slate-900">
+                        <td className="py-2 px-3 font-semibold text-[var(--atelier-ink)]">
                           <div>{r.student_name}</div>
                           {r.top_tab || r.last_device ? (
                             <div className="text-[11px] font-normal text-slate-500 flex items-center gap-1 mt-0.5">
@@ -321,7 +321,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
                         <td className="py-2 px-3 text-center tabular-nums whitespace-nowrap">
                           <span className="font-semibold text-slate-800">{r.visit_days}</span>
                           <span className="text-slate-400"> / </span>
-                          <span className="font-semibold text-emerald-700">{r.study_days} ngày</span>
+                          <span className="font-semibold text-[var(--fc-study-success-ink)]">{r.study_days} ngày</span>
                         </td>
                         <td className="py-2 px-3 text-slate-700 whitespace-nowrap tabular-nums">
                           {workSummary}
@@ -339,8 +339,8 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
                             }}
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                               active
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                                ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                                : 'bg-white text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
                             }`}
                           >
                             <span>{active ? 'Đang xem' : 'Xem làm gì'}</span>
@@ -371,7 +371,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setFocusId(null)}
-                    className="ml-2 text-[11px] font-semibold text-indigo-700 underline"
+                    className="ml-2 text-[11px] font-semibold text-[var(--fc-study-primary)] underline"
                   >
                     Xem cả lớp
                   </button>
@@ -381,7 +381,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
                 Cao điểm: <b>{formatPeakWindow(grid.peak)}</b> · {grid.total} lượt vào
               </span>
             </div>
-            {heatError ? <p className="text-xs text-rose-700">{heatError}</p> : null}
+            {heatError ? <p className="text-xs text-[var(--fc-study-error)]">{heatError}</p> : null}
             <div className="overflow-x-auto">
               <div className="min-w-[560px]" data-testid="visit-heatmap">
                 <div className="grid grid-cols-[28px_repeat(24,minmax(0,1fr))] gap-[2px] text-[9px] text-slate-400 mb-0.5">
@@ -417,7 +417,7 @@ export const VisitActivityPanel: React.FC<VisitActivityPanelProps> = ({
           {heat && heat.recent.length > 0 ? (
             <div className="space-y-1.5">
               <h3 className="text-xs font-bold text-slate-800">Lượt vào gần đây</h3>
-              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs max-h-48 overflow-y-auto">
+              <ul className="divide-y divide-slate-100 rounded-xl border border-[var(--atelier-rule)] text-xs max-h-48 overflow-y-auto">
                 {heat.recent.slice(0, 12).map((item, idx) => (
                   <li
                     key={`${item.student_id}-${item.visited_at}-${idx}`}

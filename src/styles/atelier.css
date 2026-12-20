@@ -486,11 +486,11 @@
   padding: .5rem .625rem;
 }
 .atelier-exam {
-  /* Quiet CBT roles: calm neutral reading surface without distraction. */
-  --atelier-paper: #F7F6F2;
-  --atelier-action: #1E293B;
-  --atelier-action-hover: #0F172A;
-  --atelier-action-press: #020617;
+  /* Quiet CBT roles synced to Focus v4.1 (#FAF9F6 paper, #4F52C8 cobalt primary). */
+  --atelier-paper: #FAF9F6;
+  --atelier-action: #4F52C8;
+  --atelier-action-hover: #4043B4;
+  --atelier-action-press: #343793;
   background: var(--atelier-paper);
 }
 .atelier-exam .atelier-priority {

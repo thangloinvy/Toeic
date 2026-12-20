@@ -442,12 +442,12 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
     >
       {createdBooster ? (
         <div className="space-y-4">
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
-              <Check className="w-4 h-4 text-emerald-600" />
+          <div className="rounded-2xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 p-4 space-y-2">
+            <div className="flex items-center gap-2 text-[var(--fc-study-success-ink)] font-bold text-sm">
+              <Check className="w-4 h-4 text-[var(--fc-study-success)]" />
               <span>Đã tạo &amp; giao thành công Bộ bài tập Bổ sung!</span>
             </div>
-            <p className="text-xs text-emerald-800 leading-relaxed">
+            <p className="text-xs text-[var(--fc-study-success-ink)] leading-relaxed">
               Mã bài: <strong className="font-mono">{createdBooster.code}</strong> · Tiêu đề:{' '}
               <strong>{createdBooster.title}</strong> · Khóa riêng cho học sinh{' '}
               <strong>{student.name}</strong> (học sinh khác hoàn toàn không thấy).
@@ -462,7 +462,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                 );
                 onNotify('Đã sao chép link bài bổ sung!', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Copy link gửi HS</span>
@@ -470,7 +470,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700"
             >
               Đóng
             </button>
@@ -509,14 +509,14 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                   onClick={() => setActiveMode(tab.id)}
                   className={`text-left p-3 rounded-xl border transition-all ${
                     active
-                      ? 'bg-indigo-50/90 border-indigo-400 ring-1 ring-indigo-300'
-                      : 'bg-white border-slate-200 hover:bg-slate-50'
+                      ? 'bg-[var(--fc-study-selected)] border-indigo-400 ring-1 ring-indigo-300'
+                      : 'bg-white border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--atelier-ink)]">
                     <Icon
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        active ? 'text-indigo-600' : 'text-slate-500'
+                        active ? 'text-[var(--fc-study-primary)]' : 'text-slate-500'
                       }`}
                     />
                     <span>{tab.title}</span>
@@ -539,7 +539,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                     type="text"
                     value={customTitle}
                     onChange={(e) => setCustomTitle(e.target.value)}
-                    className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
                   />
                 </div>
                 <div className="space-y-1">
@@ -555,7 +555,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                         className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${
                           pickLimit === cnt
                             ? 'bg-[#6A57F2] text-white border-[#6A57F2]'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
+                            : 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)] hover:bg-white'
                         }`}
                       >
                         {cnt} câu
@@ -565,13 +565,13 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <Layers className="w-4 h-4 text-indigo-600" />
+                    <Layers className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     <span>
                       Tìm thấy{' '}
-                      <strong className="text-indigo-700">
+                      <strong className="text-[var(--fc-study-primary)]">
                         {bankResult.totalPoolAvailable}
                       </strong>{' '}
                       câu Part {targetPart} chưa từng xuất hiện trong bài làm của{' '}
@@ -579,7 +579,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                     </span>
                   </span>
                   {bankResult.matched.length > 0 ? (
-                    <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[#168260]/25 px-2 py-0.5 rounded-full">
                       Sẵn sàng giao {bankResult.matched.length} câu
                     </span>
                   ) : null}
@@ -591,10 +591,10 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                       {bankResult.matched.map((q, idx) => (
                         <div
                           key={q.id}
-                          className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs flex items-start justify-between gap-2"
+                          className="p-2.5 rounded-lg bg-white border border-[var(--atelier-rule)] text-xs flex items-start justify-between gap-2"
                         >
                           <div className="min-w-0">
-                            <span className="font-bold text-slate-900 mr-1.5">
+                            <span className="font-bold text-[var(--atelier-ink)] mr-1.5">
                               #{idx + 1} · Part {q.part} ({q.source_label}):
                             </span>
                             <span className="text-slate-700 line-clamp-1">
@@ -624,21 +624,21 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                     </div>
                   </>
                 ) : (
-                  <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5">
+                  <div className="text-xs text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 rounded-lg px-3 py-2.5">
                     Kho đề hiện chưa còn câu Part {targetPart} nào mà {student.name} chưa làm. Hãy dùng khung <strong>Copy Prompt AI + Nhập nhanh câu bổ sung</strong> ngay bên dưới để sinh thêm 5 câu tương tự trong 10 giây!
                   </div>
                 )}
               </div>
 
               {/* Quick Paste + Copy AI Prompt Fallback */}
-              <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)]/80 bg-[var(--fc-study-selected)]/40 p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setShowQuickPaste((v) => !v)}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900 hover:underline"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-ink)] hover:underline"
                   >
-                    <ClipboardPaste className="w-4 h-4 text-indigo-600" />
+                    <ClipboardPaste className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     <span>
                       📋 Nhập nhanh câu bổ sung / Copy Prompt tạo 5 câu tương tự
                     </span>
@@ -659,7 +659,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                         'success'
                       );
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-indigo-300 hover:bg-indigo-100 text-xs font-bold text-indigo-700"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[var(--fc-study-primary)]/45 hover:bg-[var(--fc-study-selected)] text-xs font-bold text-[var(--fc-study-primary)]"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Copy Prompt tạo 5 câu tương tự</span>
@@ -675,7 +675,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                       placeholder={
                         'Dán bộ câu hỏi mới (từ AI hoặc tự soạn) theo chuẩn:\nQ1. The quarterly report will be submitted ____ Friday.\n(A) on  (B) in  (C) at  (D) by\nĐáp án: D | Giải thích: ...'
                       }
-                      className="w-full p-3 text-xs bg-white border border-indigo-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                      className="w-full p-3 text-xs bg-white border border-[var(--atelier-border-indigo-soft)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] text-slate-600">
@@ -689,7 +689,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                         onClick={() =>
                           void handleAssignQuestionsList(parsedPaste.valid, true)
                         }
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-bold"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] disabled:opacity-45 text-white text-xs font-bold"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>
@@ -736,7 +736,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
               </div>
 
               {sortedClinics.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-6 text-center text-xs text-slate-500">
                   Chưa có Phiếu Phòng khám Cấu trúc nào trong kho. Bấm nút Soạn Phiếu Cấu trúc mới ở trên để tạo.
                 </div>
               ) : (
@@ -748,14 +748,14 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                     return (
                       <div
                         key={clinic.id}
-                        className="p-3 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                        className="p-3 rounded-xl border border-[var(--atelier-rule)] bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold uppercase">
                               {clinic.track} · {clinic.cefr_or_band}
                             </span>
-                            <span className="text-xs font-extrabold text-slate-900">
+                            <span className="text-xs font-extrabold text-[var(--atelier-ink)]">
                               {clinic.target_structure}
                             </span>
                           </div>
@@ -769,7 +769,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                           onClick={() => void handleAssignClinic(clinic)}
                           className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                             alreadyAssigned
-                              ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                              ? 'bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success-ink)]'
                               : 'bg-teal-600 hover:bg-teal-700 text-white'
                           }`}
                         >
@@ -798,20 +798,20 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
           {/* MODE 3: Push Vocab SRS */}
           {activeMode === 'vocab' ? (
             <div className="space-y-3">
-              <div className="flex flex-col sm:flex-row gap-2 bg-slate-50 border border-slate-200 p-3 rounded-xl">
+              <div className="flex flex-col sm:flex-row gap-2 bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 rounded-xl">
                 <input
                   type="text"
                   value={newVocabWord}
                   onChange={(e) => setNewVocabWord(e.target.value)}
                   placeholder="Thêm nhanh từ vựng / cụm từ (VD: implement)..."
-                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none"
+                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none"
                 />
                 <input
                   type="text"
                   value={newVocabMeaning}
                   onChange={(e) => setNewVocabMeaning(e.target.value)}
                   placeholder="Nghĩa tiếng Việt..."
-                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none"
+                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none"
                 />
                 <button
                   type="button"
@@ -824,7 +824,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
 
               <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
                 {vocabDrafts.length === 0 ? (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">
+                  <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-5 text-center text-xs text-slate-500">
                     Chưa trích xuất được từ nổi bật từ câu sai này — hãy gõ từ mới vào ô ở trên.
                   </div>
                 ) : (
@@ -833,8 +833,8 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                       key={v.key}
                       className={`p-2.5 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center gap-2 ${
                         v.checked
-                          ? 'bg-indigo-50/40 border-indigo-200'
-                          : 'bg-white border-slate-200'
+                          ? 'bg-[var(--fc-study-selected)]/40 border-[var(--atelier-border-indigo-soft)]'
+                          : 'bg-white border-[var(--atelier-rule)]'
                       }`}
                     >
                       <label className="flex items-center gap-2 min-w-[150px] cursor-pointer">
@@ -850,11 +850,11 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                               )
                             )
                           }
-                          className="w-4 h-4 rounded text-indigo-600"
+                          className="w-4 h-4 rounded text-[var(--fc-study-primary)]"
                         />
-                        <span className="font-extrabold text-slate-900">{v.word}</span>
+                        <span className="font-extrabold text-[var(--atelier-ink)]">{v.word}</span>
                         {v.alreadyInSrs ? (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] font-semibold">
                             Đã có
                           </span>
                         ) : null}
@@ -871,7 +871,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                             )
                           )
                         }
-                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none"
+                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none"
                       />
                     </div>
                   ))
@@ -882,7 +882,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600"
+                  className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-600"
                 >
                   Đóng
                 </button>
@@ -892,7 +892,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
                     submittingVocab || vocabDrafts.every((item) => !item.checked)
                   }
                   onClick={() => void handlePushSelectedVocab()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-50 text-white text-xs font-bold"
                 >
                   <Brain className="w-3.5 h-3.5" />
                   <span>

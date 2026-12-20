@@ -1049,16 +1049,16 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         />
 
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-6 pb-10">
-        {failedModules.length > 0 && <div role="status" className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+        {failedModules.length > 0 && <div role="status" className="mb-3 rounded-xl bg-[var(--fc-study-pending-bg)] p-3 text-sm text-[var(--fc-study-pending)]">
           Chưa thể cập nhật. Dữ liệu hiện có có thể chưa đầy đủ.
           {failedModules.map(({ key, label }) => <button key={key} type="button"
             className="ml-3 font-semibold underline" onClick={() => void refreshModuleData([key])}>Thử lại · {label}</button>)}
         </div>}
-        {loadError && <div role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-rose-900">
+        {loadError && <div role="alert" className="mb-3 rounded-xl bg-[var(--fc-study-error-bg)] p-3 text-[var(--fc-study-error)]">
           {loadError} <button className="font-bold underline" onClick={() => void loadWorkspace()}>Tải lại</button>
         </div>}
         {loading || (!loadError && loadedCache !== cache) ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
+          <div className="bg-white border border-[var(--atelier-rule)] rounded-xl p-12 text-center text-sm text-slate-500">
             Đang tải dữ liệu Cổng Giáo viên...
           </div>
         ) : workspace && loadedCache === cache ? (

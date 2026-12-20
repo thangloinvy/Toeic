@@ -522,7 +522,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
     >
       <div className="space-y-4">
         {isEditing ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-rule)] pb-3">
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
@@ -530,7 +530,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                 onClick={() => setActiveTab('general')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   activeTab === 'general'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    ? 'bg-[var(--fc-study-primary)] text-white shadow-2xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -544,7 +544,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                 onClick={() => setActiveTab('sections')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   activeTab === 'sections'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    ? 'bg-[var(--fc-study-primary)] text-white shadow-2xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -555,7 +555,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
                       activeTab === 'sections'
                         ? 'bg-white/25 text-white'
-                        : 'bg-indigo-100 text-indigo-800'
+                        : 'bg-indigo-100 text-[var(--fc-study-primary)]'
                     }`}
                   >
                     🎧 {sectionsWithAudioCount}
@@ -569,7 +569,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                 onClick={() => setActiveTab('answers')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   activeTab === 'answers'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    ? 'bg-[var(--fc-study-primary)] text-white shadow-2xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -579,8 +579,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
                       activeTab === 'answers'
-                        ? 'bg-amber-300 text-amber-950'
-                        : 'bg-amber-100 text-amber-900'
+                        ? 'bg-amber-300 text-[var(--fc-study-pending)]'
+                        : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
                     }`}
                   >
                     {missingKeysCount} chưa cài
@@ -593,8 +593,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                 onClick={() => setActiveTab('bulk_key')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   activeTab === 'bulk_key'
-                    ? 'bg-emerald-600 text-white shadow-2xs'
-                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                    ? 'bg-[var(--fc-study-success)] text-white shadow-2xs'
+                    : 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25 hover:bg-[var(--fc-study-success-bg)]'
                 }`}
               >
                 <Key className="w-3.5 h-3.5" />
@@ -618,7 +618,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="VD: Robin Hood"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
                 />
               </div>
               <div>
@@ -630,7 +630,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
                   placeholder="VD: John Escott"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
                 />
               </div>
               <div>
@@ -642,7 +642,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   value={level}
                   onChange={(e) => setLevel(e.target.value)}
                   placeholder="Graded Reader • A2 / B1"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
                 />
               </div>
             </div>
@@ -656,7 +656,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Tóm tắt nội dung cuốn sách..."
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
               />
             </div>
 
@@ -665,7 +665,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Ảnh bìa sách (URL, tải ảnh lên hoặc chọn từ chương)
               </label>
-              <div className="flex items-start gap-3.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60">
+              <div className="flex items-start gap-3.5 p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60">
                   <ReadingBookCover
                   title={title.trim() || 'Bìa sách'}
                   author={author.trim() || null}
@@ -680,14 +680,14 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                       value={coverUrl}
                       onChange={(e) => setCoverUrl(e.target.value)}
                       placeholder="https://... (để trống để dùng bìa gradient tự động)"
-                      className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white"
+                      className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
                     />
                     {coverUrl.trim() ? (
                       <button
                         type="button"
                         onClick={() => setCoverUrl('')}
                         title="Xóa ảnh bìa"
-                        className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 transition-colors shrink-0"
+                        className="p-2 rounded-lg border border-[var(--atelier-rule)] bg-white text-slate-500 hover:text-[var(--fc-study-error)] hover:border-[#AF3047]/25 transition-colors shrink-0"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -710,7 +710,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                       type="button"
                       disabled={uploadingCover}
                       onClick={() => coverFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition-colors disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-xs font-bold text-[var(--fc-study-primary)] transition-colors disabled:opacity-60"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>
@@ -740,8 +740,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                               title={`Dùng ảnh từ "${cand.sectionTitle}"`}
                               className={`relative w-10 aspect-[2/3] rounded-md overflow-hidden border-2 shrink-0 transition-all ${
                                 isSelected
-                                  ? 'border-indigo-600 ring-2 ring-indigo-300 scale-105'
-                                  : 'border-slate-200 hover:border-indigo-400'
+                                  ? 'border-[var(--fc-study-primary)] ring-2 ring-indigo-300 scale-105'
+                                  : 'border-[var(--atelier-rule)] hover:border-indigo-400'
                               }`}
                             >
                               <img
@@ -766,7 +766,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700">
                 StoryScene Trang chủ Explore (16:9 · Tự đổi theo từng học sinh)
               </label>
-              <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-3.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60">
+              <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-3.5 p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60">
                 <div className="rounded-xl bg-[#071D26] border border-[#2B4854] p-2.5 flex items-center justify-center overflow-hidden min-h-[146px]">
                   <StoryScene
                     bookTitle={title.trim() || 'Tên sách'}
@@ -785,14 +785,14 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                       value={storySceneUrl}
                       onChange={(e) => setStorySceneUrl(e.target.value)}
                       placeholder="https://... (ảnh pop-up 16:9 PNG/WebP — để trống sẽ tự fallback sang ảnh bìa)"
-                      className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white"
+                      className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
                     />
                     {storySceneUrl.trim() ? (
                       <button
                         type="button"
                         onClick={() => setStorySceneUrl('')}
                         title="Xóa ảnh StoryScene"
-                        className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 transition-colors shrink-0"
+                        className="p-2 rounded-lg border border-[var(--atelier-rule)] bg-white text-slate-500 hover:text-[var(--fc-study-error)] hover:border-[#AF3047]/25 transition-colors shrink-0"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -814,7 +814,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                       type="button"
                       disabled={uploadingSceneSlot === 'scene'}
                       onClick={() => sceneFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition-colors disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-xs font-bold text-[var(--fc-study-primary)] transition-colors disabled:opacity-60"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>
@@ -828,7 +828,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                     </span>
                   </div>
 
-                  <details className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <details className="rounded-lg border border-[var(--atelier-rule)] bg-white px-3 py-2">
                     <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none">
                       Lớp tách chuyển động (Motion v4.3 · Banana 3 — tối đa 5 lớp, tùy chọn)
                     </summary>
@@ -842,7 +842,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                         (storySceneLayers.midground_url ?? '').trim() ||
                         (storySceneLayers.foreground_url ?? '').trim()
                     ) ? (
-                      <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+                      <div className="mt-2 flex items-start gap-1.5 rounded-md border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] px-2.5 py-1.5 text-[11px] text-[var(--fc-study-pending)]">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>
                           Cần điền thêm Lớp 3 (Sách mở &amp; nền cảnh chính) để bật hiển thị ghép lớp.
@@ -899,9 +899,9 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                   }))
                                 }
                                 placeholder="URL PNG/WebP trong suốt"
-                                className="min-w-0 flex-1 px-2 py-1.5 text-[11px] border border-slate-200 rounded-md"
+                                className="min-w-0 flex-1 px-2 py-1.5 text-[11px] border border-[var(--atelier-rule)] rounded-md"
                               />
-                              <label className="inline-flex cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 shrink-0">
+                              <label className="inline-flex cursor-pointer items-center justify-center rounded-md border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] shrink-0">
                                 {uploadingSceneSlot === key ? '…' : 'Tải'}
                                 <input
                                   type="file"
@@ -922,7 +922,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                     setStorySceneLayers((prev) => ({ ...prev, [key]: '' }))
                                   }
                                   aria-label={`Xóa ${label}`}
-                                  className="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-rose-600 shrink-0"
+                                  className="p-1.5 rounded-md border border-[var(--atelier-rule)] text-slate-500 hover:text-[var(--fc-study-error)] shrink-0"
                                 >
                                   <X className="w-3 h-3" />
                                 </button>
@@ -940,10 +940,10 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
             {isEditing ? (
               <>
                 {/* Preserved Book-Wide Audio URL */}
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/40 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
-                      <Volume2 className="w-4 h-4 text-indigo-600" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--atelier-ink)]">
+                      <Volume2 className="w-4 h-4 text-[var(--fc-study-primary)]" />
                       <span>Link MP3 cả cuốn sách (nếu dùng 1 file dài)</span>
                     </span>
                     <button
@@ -952,7 +952,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                         onClose();
                         onOpenAudioManager();
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-[11px] font-bold"
                     >
                       <Headphones className="w-3.5 h-3.5" />
                       <span>Mở Phòng Audio MP3 (Nghe 10s AI &amp; Cắt mốc)</span>
@@ -964,14 +964,14 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                       value={bookAudioUrl}
                       onChange={(e) => setBookAudioUrl(e.target.value)}
                       placeholder="https://... (để trống nếu gắn MP3 riêng cho từng chương ở Tab 2)"
-                      className="flex-1 px-3 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
+                      className="flex-1 px-3 py-1.5 text-xs border border-[var(--atelier-border-indigo-soft)] rounded-lg bg-white"
                     />
                     {bookAudioUrl.trim() ? (
                       <button
                         type="button"
                         onClick={() => setBookAudioUrl('')}
                         title="Xóa link MP3 cả cuốn"
-                        className="p-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50"
+                        className="p-1.5 rounded-lg border border-[#AF3047]/25 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -995,7 +995,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                     <select
                       value={status}
                       onChange={(e) => setStatus(e.target.value as ReadingBookStatus)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                      className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
                     >
                       <option value="draft">Bản nháp (Draft)</option>
                       <option value="published">Đã xuất bản (Published)</option>
@@ -1006,7 +1006,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                       type="checkbox"
                       checked={showAnswersAfterSubmit}
                       onChange={(e) => setShowAnswersAfterSubmit(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600"
+                      className="rounded border-slate-300 text-[var(--fc-study-primary)]"
                     />
                     <span>Hiện đáp án sau khi HS nộp bài</span>
                   </label>
@@ -1014,18 +1014,18 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
               </>
             ) : null}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--atelier-rule)]">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
+                className="px-4 py-2 text-xs font-medium text-slate-600 border border-[var(--atelier-rule)] rounded-lg"
               >
                 Đóng
               </button>
               <button
                 type="submit"
                 disabled={savingGeneral}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] rounded-lg disabled:opacity-50"
               >
                 {savingGeneral ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1041,7 +1041,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
         {/* TAB 2: INLINE BULK EDIT FOR CHAPTERS, CATEGORY, LOCK/UNLOCK & AUDIO */}
         {isEditing && activeTab === 'sections' && book ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-3 py-2.5">
               <div className="text-xs font-bold text-slate-700">
                 Chỉnh sửa trực tiếp tên chương, phân loại, khóa/mở và link MP3 của từng phần:
               </div>
@@ -1052,7 +1052,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                     onClose();
                     onOpenAudioManager();
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-[11px] font-bold"
                 >
                   <Headphones className="w-3 h-3" />
                   <span>Gắn Audio 10s AI / Cắt mốc</span>
@@ -1065,8 +1065,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   }}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                     healthIssueCount > 0
-                      ? 'bg-emerald-600 border-emerald-700 text-white'
-                      : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      ? 'bg-[var(--fc-study-success)] border-emerald-700 text-white'
+                      : 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
                   }`}
                 >
                   <Stethoscope className="w-3 h-3" />
@@ -1080,7 +1080,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                     onClose();
                     onOpenSmartImport();
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] text-[11px] font-bold"
                 >
                   <Sparkles className="w-3 h-3" />
                   <span>Nhập / Thay chương</span>
@@ -1092,8 +1092,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                     onClick={() => onRequestDeleteAllSections(book)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                       realSubmissionsCount > 0
-                        ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                        : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'
+                        ? 'bg-slate-100 border-[var(--atelier-rule)] text-slate-400 cursor-not-allowed'
+                        : 'bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border-[#AF3047]/25 text-[var(--fc-study-error)]'
                     }`}
                   >
                     <Trash2 className="w-3 h-3" />
@@ -1108,7 +1108,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
             </div>
 
             {bookSections.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 rounded-xl border border-slate-200">
+              <div className="p-6 text-center text-xs text-slate-500 rounded-xl border border-[var(--atelier-rule)]">
                 Sách này chưa có chương nào. Hãy bấm &ldquo;Nhập / Thay chương&rdquo; ở trên để tạo mục lục.
               </div>
             ) : (
@@ -1131,7 +1131,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   return (
                     <div
                       key={sec.id}
-                      className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-2"
+                      className="rounded-xl border border-[var(--atelier-rule)] bg-white p-2.5 space-y-2"
                     >
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
                         <div className="md:col-span-5 flex items-center gap-1.5">
@@ -1147,7 +1147,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                 [sec.id]: { ...d, title: e.target.value },
                               }))
                             }
-                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-bold text-slate-900 border border-slate-200 rounded-lg"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-bold text-[var(--atelier-ink)] border border-[var(--atelier-rule)] rounded-lg"
                           />
                         </div>
 
@@ -1163,7 +1163,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                 },
                               }))
                             }
-                            className="w-full px-2 py-1.5 text-[11px] font-semibold text-slate-700 border border-slate-200 rounded-lg bg-slate-50"
+                            className="w-full px-2 py-1.5 text-[11px] font-semibold text-slate-700 border border-[var(--atelier-rule)] rounded-lg bg-[var(--fc-study-workspace)]"
                           >
                             {Object.entries(READING_CATEGORY_LABELS).map(([k, lbl]) => (
                               <option key={k} value={k}>
@@ -1179,7 +1179,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             disabled={reorderingSec || idx === 0}
                             onClick={() => void handleMoveChapter(idx, -1)}
                             title="Đưa lên trên"
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                            className="p-1.5 rounded-lg border border-[var(--atelier-rule)] text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                           >
                             <ArrowUp className="w-3 h-3" />
                           </button>
@@ -1188,7 +1188,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             disabled={reorderingSec || idx === bookSections.length - 1}
                             onClick={() => void handleMoveChapter(idx, 1)}
                             title="Đưa xuống dưới"
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                            className="p-1.5 rounded-lg border border-[var(--atelier-rule)] text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                           >
                             <ArrowDown className="w-3 h-3" />
                           </button>
@@ -1203,7 +1203,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             title={d.is_unlocked ? 'Đang mở' : 'Đang khóa'}
                             className={`p-1.5 rounded-lg border ${
                               d.is_unlocked
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
                                 : 'bg-slate-100 border-slate-300 text-slate-500'
                             }`}
                           >
@@ -1219,7 +1219,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                               onClose();
                               onJumpToSectionEditor(sec.id);
                             }}
-                            className="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[11px] font-bold text-indigo-700"
+                            className="px-2 py-1 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-[11px] font-bold text-[var(--fc-study-primary)]"
                             title="Mở trang soạn thảo chi tiết của mục này"
                           >
                             Soạn ({secActs.length})
@@ -1229,7 +1229,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
 
                       {/* Audio row for this section */}
                       <div className="flex flex-wrap items-center gap-2 pl-6 text-[11px]">
-                        <Headphones className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                        <Headphones className="w-3.5 h-3.5 text-[var(--fc-study-primary)] shrink-0" />
                         <input
                           type="url"
                           value={d.audio_url}
@@ -1244,7 +1244,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                               ? `Đang phát đoạn ${formatAudioTimestamp(sec.audio_start_sec ?? 0)}–${formatAudioTimestamp(sec.audio_end_sec ?? 0)} từ MP3 cả cuốn (hoặc dán link riêng...)`
                               : 'Link MP3 riêng cho chương/mục này (https://...)'
                           }
-                          className="flex-1 min-w-[200px] px-2.5 py-1 text-[11px] border border-slate-200 rounded-lg bg-slate-50 focus:bg-white"
+                          className="flex-1 min-w-[200px] px-2.5 py-1 text-[11px] border border-[var(--atelier-rule)] rounded-lg bg-[var(--fc-study-workspace)] focus:bg-white"
                         />
                         {d.audio_url.trim() ? (
                           <button
@@ -1255,13 +1255,13 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                 [sec.id]: { ...d, audio_url: '' },
                               }))
                             }
-                            className="px-2 py-1 rounded border border-rose-200 bg-rose-50 text-rose-600 font-bold hover:bg-rose-100"
+                            className="px-2 py-1 rounded border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] font-bold hover:bg-[var(--fc-study-error-bg)]"
                           >
                             Gỡ link
                           </button>
                         ) : null}
                         {actAudioCount > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] font-bold">
                             +{actAudioCount} bài nghe có audio
                           </span>
                         ) : null}
@@ -1272,7 +1272,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--atelier-rule)]">
               <span className="text-xs text-slate-500">
                 {dirtySectionsCount > 0
                   ? `Có ${dirtySectionsCount} mục đang chỉnh sửa chưa lưu.`
@@ -1282,7 +1282,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
+                  className="px-4 py-2 text-xs font-medium text-slate-600 border border-[var(--atelier-rule)] rounded-lg"
                 >
                   Đóng
                 </button>
@@ -1290,7 +1290,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   type="button"
                   disabled={savingSections || dirtySectionsCount === 0}
                   onClick={() => void handleSaveSectionsBatch()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] rounded-lg disabled:opacity-50"
                 >
                   {savingSections ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1307,14 +1307,14 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
         {/* TAB 3: BULK REVIEW/EDIT GRADING MODE, ALLOW REF & ANSWER SUMMARY */}
         {isEditing && activeTab === 'answers' && book ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-3 py-2.5">
               <span className="text-xs text-slate-700 font-semibold">
                 Kiểm tra nhanh toàn bộ đáp án, đổi chế độ <b>Tự động / GV tự chấm</b>, hoặc mở Tab 4 để dán bộ Answer Key hàng loạt.
               </span>
               <button
                 type="button"
                 onClick={() => setActiveTab('bulk_key')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold"
               >
                 <Key className="w-3.5 h-3.5" />
                 <span>Chuyển sang Dán Answer Key hàng loạt</span>
@@ -1322,12 +1322,12 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
             </div>
 
             {bookActivities.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 rounded-xl border border-slate-200 space-y-2">
+              <div className="p-6 text-center text-xs text-slate-500 rounded-xl border border-[var(--atelier-rule)] space-y-2">
                 <p>Sách chưa có bài tập nào.</p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('bulk_key')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-success)] text-white text-xs font-bold"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Dùng Dán Answer Key (Mode B) để tự tạo khung bài tập</span>
@@ -1341,10 +1341,10 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   return (
                     <div
                       key={sec.id}
-                      className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+                      className="rounded-xl border border-[var(--atelier-rule)] bg-white overflow-hidden"
                     >
-                      <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-slate-900">
+                      <div className="px-3 py-2 bg-slate-100 border-b border-[var(--atelier-rule)] flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[var(--atelier-ink)]">
                           {sec.title} ({secActs.length} bài tập)
                         </span>
                         <button
@@ -1353,7 +1353,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             onClose();
                             onJumpToSectionEditor(sec.id);
                           }}
-                          className="text-[11px] font-bold text-indigo-700 hover:underline"
+                          className="text-[11px] font-bold text-[var(--fc-study-primary)] hover:underline"
                         >
                           Mở soạn thảo mục này →
                         </button>
@@ -1375,25 +1375,25 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             >
                               <div className="min-w-0 flex-1 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-bold text-slate-900">
+                                  <span className="font-bold text-[var(--atelier-ink)]">
                                     #{act.sort_order} · {act.title || act.instruction.slice(0, 42)}
                                   </span>
                                   <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600">
                                     {READING_ACTIVITY_TYPE_LABELS[act.activity_type]}
                                   </span>
                                   {act.payload?.audio_url?.trim() ? (
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-[10px] font-bold text-amber-900">
+                                    <span className="px-1.5 py-0.5 rounded bg-[var(--fc-study-pending-bg)] text-[10px] font-bold text-[var(--fc-study-pending)]">
                                       🎧 Audio
                                     </span>
                                   ) : null}
                                 </div>
                                 <div
                                   className={`text-[11px] flex items-center gap-1 ${
-                                    hasMissing ? 'text-amber-700 font-semibold' : 'text-slate-600'
+                                    hasMissing ? 'text-[var(--fc-study-pending)] font-semibold' : 'text-slate-600'
                                   }`}
                                 >
                                   {hasMissing ? (
-                                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <AlertCircle className="w-3.5 h-3.5 text-[var(--fc-study-pending)] shrink-0" />
                                   ) : (
                                     <Key className="w-3 h-3 text-indigo-500 shrink-0" />
                                   )}
@@ -1415,8 +1415,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                   }
                                   className={`px-2 py-1 rounded-lg border text-[11px] font-bold ${
                                     isManual
-                                      ? 'bg-amber-50 border-amber-300 text-amber-950'
-                                      : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                                      ? 'bg-[var(--fc-study-pending-bg)] border-[#85520A]/30 text-[var(--fc-study-pending)]'
+                                      : 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
                                   }`}
                                 >
                                   <option value="auto">Tự động chấm (Auto)</option>
@@ -1437,7 +1437,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                         },
                                       }))
                                     }
-                                    className="rounded border-slate-300 text-indigo-600"
+                                    className="rounded border-slate-300 text-[var(--fc-study-primary)]"
                                   />
                                   <span>Hiện gợi ý</span>
                                 </label>
@@ -1448,7 +1448,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                                     onClose();
                                     onEditActivity(sec.id, act);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-slate-200 text-[11px] font-bold text-indigo-700"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-rule)] text-[11px] font-bold text-[var(--fc-study-primary)]"
                                 >
                                   <Pencil className="w-3 h-3" />
                                   <span>Sửa chi tiết</span>
@@ -1464,7 +1464,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--atelier-rule)]">
               <span className="text-xs text-slate-500">
                 {dirtyActivitiesCount > 0
                   ? `Có ${dirtyActivitiesCount} bài tập đã đổi chế độ chấm / gợi ý chưa lưu.`
@@ -1474,7 +1474,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
+                  className="px-4 py-2 text-xs font-medium text-slate-600 border border-[var(--atelier-rule)] rounded-lg"
                 >
                   Đóng
                 </button>
@@ -1482,7 +1482,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   type="button"
                   disabled={savingActivities || dirtyActivitiesCount === 0}
                   onClick={() => void handleSaveActivitiesBatch()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] rounded-lg disabled:opacity-50"
                 >
                   {savingActivities ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

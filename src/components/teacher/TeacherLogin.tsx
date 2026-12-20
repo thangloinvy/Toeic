@@ -87,7 +87,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           </div>
 
           {!isLive ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-slate-600 border-slate-200">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-slate-600 border-[var(--atelier-rule)]">
               <Database className="w-3.5 h-3.5" />
               <span>Demo Mode</span>
             </span>
@@ -166,7 +166,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-[var(--atelier-inset)] hover:text-slate-900 transition-colors"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-[var(--atelier-inset)] hover:text-[var(--atelier-ink)] transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -190,7 +190,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             <div className="p-3.5 rounded-xl bg-[var(--atelier-sky-soft)] border border-[var(--atelier-rule)] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
                 <span className="font-semibold text-[var(--atelier-ink)] inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                   Tài khoản Demo Giáo viên
                 </span>
                 <span className="text-[11px] font-mono text-[var(--atelier-muted)] break-all">

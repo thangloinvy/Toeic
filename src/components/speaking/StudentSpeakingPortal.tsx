@@ -491,7 +491,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => sendP2({ type: 'START_OR_TOGGLE' })}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-selected)]0 text-white text-xs font-bold hover:bg-indigo-400"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] text-white text-xs font-bold hover:bg-indigo-400"
                     >
                       {p2Running ? (
                         <>

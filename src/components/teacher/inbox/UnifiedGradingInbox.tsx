@@ -162,25 +162,25 @@ const SKILL_BADGE_META: Record<
   { label: string; icon: React.ComponentType<{ className?: string }>; cls: string }
 > = {
   exam: { label: 'Đề thi', icon: FileCheck2, cls: 'bg-slate-100 text-slate-700' },
-  reading: { label: 'Đọc mở rộng', icon: BookOpen, cls: 'bg-emerald-50 text-emerald-700' },
-  writing: { label: 'Writing', icon: PenTool, cls: 'bg-indigo-50 text-indigo-700' },
+  reading: { label: 'Đọc mở rộng', icon: BookOpen, cls: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]' },
+  writing: { label: 'Writing', icon: PenTool, cls: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]' },
   structure_clinic: {
     label: 'Cấu trúc câu',
     icon: Stethoscope,
     cls: 'bg-teal-50 text-teal-800',
   },
-  speaking: { label: 'Speaking', icon: Mic, cls: 'bg-rose-50 text-rose-700' },
+  speaking: { label: 'Speaking', icon: Mic, cls: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]' },
   listening_redo: {
     label: 'Nghe 2 bước',
     icon: Headphones,
-    cls: 'bg-indigo-50 text-indigo-800',
+    cls: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]',
   },
   error_redo: {
     label: 'Làm lại câu yếu',
     icon: RotateCcw,
     cls: 'bg-violet-50 text-violet-800',
   },
-  speed_reading: { label: 'Đọc nhanh', icon: Zap, cls: 'bg-amber-50 text-amber-800' },
+  speed_reading: { label: 'Đọc nhanh', icon: Zap, cls: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]' },
   video_worksheet: { label: 'Video Worksheet', icon: FileCheck2, cls: 'bg-sky-50 text-sky-800' },
 };
 
@@ -1962,7 +1962,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                       className="hidden grid-cols-3 gap-2 border-white/15 py-4 text-center text-xs text-[var(--atelier-on-dark-muted)] sm:grid xl:border-l xl:pl-6">
                       <li className="relative flex min-w-0 flex-col items-center gap-2">
                         <span className="absolute left-1/2 top-4 h-px w-[calc(100%+0.5rem)] bg-indigo-400/70" aria-hidden="true" />
-                        <span className="z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-indigo-500 text-white shadow-sm ring-2 ring-indigo-300/35"><Check aria-hidden="true" className="h-4 w-4" /></span>
+                        <span className="z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--fc-study-primary)] text-white shadow-sm ring-2 ring-indigo-300/35"><Check aria-hidden="true" className="h-4 w-4" /></span>
                         <span className="font-medium text-indigo-100">Đã nộp</span>
                       </li>
                       <li aria-current="step" className="relative flex min-w-0 flex-col items-center gap-2 font-bold text-white">
@@ -2065,7 +2065,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           <details data-testid="teacher-inbox-filters" className="atelier-panel group min-w-0">
             <summary ref={queueFiltersSummary} className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-2xl px-3 text-xs text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 [&::-webkit-details-marker]:hidden">
               <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />
-              <strong className="shrink-0 text-slate-900">Bộ lọc</strong>
+              <strong className="shrink-0 text-[var(--atelier-ink)]">Bộ lọc</strong>
               <span className="min-w-0 flex-1 truncate text-[var(--atelier-muted)]">{INBOX_STATUS_LABELS[statusTab]}{skillFilter !== 'all' ? ` · ${SKILL_BADGE_META[skillFilter].label}` : ''}{selectedStudentName ? ` · ${selectedStudentName}` : ''}{onlyUnseenFeedback ? ' · Nhận xét chưa đọc' : ''}{showDemoItems ? ' · Có HS Test' : ''}</span>
               <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 group-open:rotate-180" />
             </summary>
@@ -2249,7 +2249,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
       {/* ===================== VIEW 2: GOOGLE CLASSROOM PROGRESS MATRIX ===================== */}
       {viewMode === 'matrix' ? (
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-semibold text-slate-600">
@@ -2259,7 +2259,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 <select
                   value={matrixClass?.id ?? ''}
                   onChange={(e) => setMatrixClassId(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+                  className="px-3 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-lg"
                 >
                   {activeClasses.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -2281,7 +2281,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopyMatrixZaloReminder()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Copy Nhắc bài Zalo theo Lớp</span>
@@ -2291,14 +2291,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
           {/* Anti-Overload Matrix Filters + Individual Toggle + Column Pagination */}
           {matrixClass ? (
-            <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="bg-[var(--fc-study-workspace)]/80 border border-[var(--atelier-rule)]/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={matrixTimeScope}
                   onChange={(e) =>
                     setMatrixTimeScope(e.target.value as typeof matrixTimeScope)
                   }
-                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-800"
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-lg text-slate-800"
                 >
                   <option value="active">Đang mở / Cần hoàn thành</option>
                   <option value="last_14d">14 ngày gần đây</option>
@@ -2312,7 +2312,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   onChange={(e) =>
                     setMatrixSkillFilter(e.target.value as typeof matrixSkillFilter)
                   }
-                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-800"
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-lg text-slate-800"
                 >
                   <option value="all">Tất cả kỹ năng</option>
                   <option value="writing_clinic">Writing &amp; Cấu trúc</option>
@@ -2331,16 +2331,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     value={matrixSearch}
                     onChange={(e) => setMatrixSearch(e.target.value)}
                     placeholder="Tìm nhanh tên bài..."
-                    className="pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="pl-8 pr-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/20"
                   />
                 </div>
 
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer px-2 py-1 rounded-lg bg-white border border-slate-200">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer px-2 py-1 rounded-lg bg-white border border-[var(--atelier-rule)]">
                   <input
                     type="checkbox"
                     checked={includeIndividualTasks}
                     onChange={(e) => setIncludeIndividualTasks(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
+                    className="rounded border-slate-300 text-[var(--fc-study-primary)]"
                   />
                   <span>Hiện cả bài giao riêng lẻ cho HS trong lớp</span>
                 </label>
@@ -2367,7 +2367,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('classes')}
-                className="px-3.5 py-2 rounded-lg bg-indigo-600 text-white font-semibold"
+                className="px-3.5 py-2 rounded-lg bg-[var(--fc-study-primary)] text-white font-semibold"
               >
                 Mở không gian Lớp học để tạo lớp
               </button>
@@ -2387,7 +2387,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     setMatrixSkillFilter('all');
                     setMatrixSearch('');
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 font-semibold text-indigo-600 hover:bg-indigo-50"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-[var(--atelier-rule)] font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                 >
                   Xem tất cả {allMatrixColumns.length} bài của lớp
                 </button>
@@ -2397,8 +2397,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90">
-                    <th className="py-2.5 px-3 text-left font-bold text-slate-700 sticky left-0 z-20 bg-slate-50 min-w-[160px] shadow-[1px_0_0_0_#e2e8f0]">
+                  <tr className="border-b border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/90">
+                    <th className="py-2.5 px-3 text-left font-bold text-slate-700 sticky left-0 z-20 bg-[var(--fc-study-workspace)] min-w-[160px] shadow-[1px_0_0_0_#e2e8f0]">
                       Học viên
                     </th>
                     {matrixColumns.map((col) => {
@@ -2408,7 +2408,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                           key={col.key}
                           className="py-2 px-2.5 text-left font-semibold text-slate-700 min-w-[140px]"
                         >
-                          <div className="text-[10px] font-bold text-indigo-600">
+                          <div className="text-[10px] font-bold text-[var(--fc-study-primary)]">
                             {sk.label}
                           </div>
                           <div className="truncate max-w-[150px]" title={col.title}>
@@ -2421,8 +2421,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {matrixStudents.map((stu) => (
-                    <tr key={stu.id} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 px-3 font-semibold text-slate-900 sticky left-0 z-10 bg-white shadow-[1px_0_0_0_#f1f5f9]">
+                    <tr key={stu.id} className="hover:bg-[var(--fc-study-workspace)]/60">
+                      <td className="py-2.5 px-3 font-semibold text-[var(--atelier-ink)] sticky left-0 z-10 bg-white shadow-[1px_0_0_0_#f1f5f9]">
                         {stu.name}
                       </td>
                       {matrixColumns.map((col) => {
@@ -2431,7 +2431,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                           return (
                             <td key={col.key} className="py-2 px-2.5">
                               <span
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-50 text-slate-400 border border-slate-200/70"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--fc-study-workspace)] text-slate-400 border border-[var(--atelier-rule)]/70"
                                 title="Bài giao riêng cho học viên khác trong lớp"
                               >
                                 — Không giao
@@ -2454,7 +2454,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                                 ) : null}
                               </span>
                               {cell.overdue ? (
-                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-600">
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--fc-study-error)]">
                                   <AlertTriangle className="w-2.5 h-2.5" /> Quá hạn
                                 </span>
                               ) : null}
@@ -2522,27 +2522,27 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               const st = summarizeListeningRedoStats(selectedListeningRedo);
               return (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
                     <div className="text-slate-500">Hoàn thành</div>
-                    <div className="text-base font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                    <div className="text-base font-extrabold text-[var(--atelier-ink)] mt-0.5 tabular-nums">
                       {st.completedCount}/{st.totalCount} câu
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
                     <div className="text-slate-500">Nghe lại TB</div>
                     <div className="text-base font-extrabold text-[var(--ux-accent)] mt-0.5 tabular-nums">
                       {st.avgAudioReplays} lượt/câu
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-                    <div className="text-amber-800">Chép lại tự lực</div>
-                    <div className="text-base font-extrabold text-amber-950 mt-0.5 tabular-nums">
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25">
+                    <div className="text-[var(--fc-study-pending)]">Chép lại tự lực</div>
+                    <div className="text-base font-extrabold text-[var(--fc-study-pending)] mt-0.5 tabular-nums">
                       {st.cleanRetryItemCount} câu
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <div className="text-emerald-800">Đúng lần 1 B2</div>
-                    <div className="text-base font-extrabold text-emerald-950 mt-0.5 tabular-nums">
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25">
+                    <div className="text-[var(--fc-study-success-ink)]">Đúng lần 1 B2</div>
+                    <div className="text-base font-extrabold text-[var(--fc-study-success-ink)] mt-0.5 tabular-nums">
                       {st.firstTryCorrectCount}/{st.totalCount} câu
                     </div>
                   </div>
@@ -2562,12 +2562,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     key={`${item.question_id}-${idx}`}
                     className={`rounded-xl border p-3.5 space-y-1.5 text-xs ${
                       done
-                        ? 'bg-emerald-50/40 border-emerald-200'
-                        : 'bg-white border-slate-200'
+                        ? 'bg-[var(--fc-study-success-bg)]/40 border-[#168260]/25'
+                        : 'bg-white border-[var(--atelier-rule)]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-extrabold text-slate-900">
+                      <span className="font-extrabold text-[var(--atelier-ink)]">
                         {item.part_label}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -2577,15 +2577,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                               Nghe {prog.audio_replay_count}x
                             </span>
                             {(prog.clean_retry_count ?? 0) > 0 ? (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                              <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] font-bold">
                                 Vòng chép lại tự lực ({prog.clean_retry_count}x)
                               </span>
                             ) : null}
                             <span
                               className={`px-2 py-0.5 rounded-full font-bold ${
                                 prog.step2_first_try_correct
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-indigo-100 text-indigo-800'
+                                  ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
+                                  : 'bg-indigo-100 text-[var(--fc-study-primary)]'
                               }`}
                             >
                               {prog.step2_first_try_correct
@@ -2594,7 +2594,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                             </span>
                           </>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 font-bold">
                             Chưa làm xong
                           </span>
                         )}
@@ -2605,7 +2605,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                       <b>Câu chốt:</b> {item.target_dictation_sentence}
                     </div>
                     {prog?.final_typed_sentence ? (
-                      <div className="text-slate-800 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                      <div className="text-slate-800 bg-white px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)]">
                         <b>HS đã gõ:</b> {prog.final_typed_sentence}
                       </div>
                     ) : null}
@@ -2629,7 +2629,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     );
                     setSelectedListeningRedo(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Đã duyệt bài Nghe 2 bước</span>
@@ -2654,9 +2654,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         {selectedErrorRedo ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
                 <div className="text-slate-500">Trạng thái</div>
-                <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-sm font-extrabold text-[var(--atelier-ink)] mt-0.5">
                   {selectedErrorRedo.workflow_status === 'completed'
                     ? 'Đã hoàn thành'
                     : 'Chờ học sinh làm'}
@@ -2669,15 +2669,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   {selectedErrorRedo.score_total || selectedErrorRedo.items.length} câu
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
                 <div className="text-slate-500">Xáo trộn A–D</div>
-                <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-sm font-extrabold text-[var(--atelier-ink)] mt-0.5">
                   {selectedErrorRedo.shuffle_options ? 'Có bật' : 'Tắt'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
                 <div className="text-slate-500">Trích bằng chứng</div>
-                <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-sm font-extrabold text-[var(--atelier-ink)] mt-0.5">
                   {selectedErrorRedo.require_evidence ? 'Có yêu cầu' : 'Không'}
                 </div>
               </div>
@@ -2696,13 +2696,13 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     className={`rounded-xl border p-3 text-xs space-y-1.5 ${
                       ans
                         ? ans.is_correct
-                          ? 'bg-emerald-50/40 border-emerald-200'
-                          : 'bg-rose-50/40 border-rose-200'
-                        : 'bg-slate-50 border-slate-200'
+                          ? 'bg-[var(--fc-study-success-bg)]/40 border-[#168260]/25'
+                          : 'bg-[var(--fc-study-error-bg)]/40 border-[#AF3047]/25'
+                        : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-extrabold text-slate-900">
+                      <span className="font-extrabold text-[var(--atelier-ink)]">
                         Câu #{idx + 1} · Part {item.part}
                         {item.source_label ? ` · ${item.source_label}` : ''}
                       </span>
@@ -2710,8 +2710,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         <span
                           className={`px-2 py-0.5 rounded-full font-bold ${
                             ans.is_correct
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-rose-100 text-rose-800'
+                              ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
+                              : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
                           }`}
                         >
                           {ans.is_correct ? '✓ Đúng' : '✕ Sai'} · HS chọn gốc ({ans.selected_original_key ?? ans.selected_display_letter ?? '—'}) / Chuẩn ({item.correct_option})
@@ -2722,7 +2722,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     </div>
                     <p className="text-slate-800 font-medium">{item.question_text}</p>
                     {ans?.evidence_quote ? (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700">
+                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-[var(--atelier-rule)] text-slate-700">
                         <strong>Bằng chứng HS trích:</strong> “{ans.evidence_quote}”
                       </div>
                     ) : null}
@@ -2743,7 +2743,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     );
                     setSelectedErrorRedo(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>✓ Đánh dấu Đã kiểm tra</span>

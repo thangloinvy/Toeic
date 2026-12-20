@@ -111,7 +111,7 @@ function renderInlineEvidencePassage(
     return (
       <>
         {cleanText.slice(0, idx)}
-        <mark className="bg-amber-200/90 text-amber-950 font-semibold px-1 py-0.5 rounded">
+        <mark className="bg-amber-200/90 text-[var(--fc-study-pending)] font-semibold px-1 py-0.5 rounded">
           {cleanText.slice(idx, idx + needle.length)}
         </mark>
         {cleanText.slice(idx + needle.length)}
@@ -162,10 +162,10 @@ function renderTrapAndAnswerHighlights(
         title={r.span.tooltip}
         className={
           r.span.kind === 'trap' || r.span.kind === 'wrong_speaker'
-            ? 'bg-rose-200/70 text-rose-950 border-b border-dashed border-rose-600 px-0.5 rounded-xs'
+            ? 'bg-rose-200/70 text-[var(--fc-study-error)] border-b border-dashed border-rose-600 px-0.5 rounded-xs'
             : r.span.kind === 'pivot'
-              ? 'bg-amber-200 text-amber-950 font-semibold px-0.5 rounded-xs'
-              : 'bg-emerald-200/70 text-emerald-950 font-semibold px-0.5 rounded-xs'
+              ? 'bg-amber-200 text-[var(--fc-study-pending)] font-semibold px-0.5 rounded-xs'
+              : 'bg-emerald-200/70 text-[var(--fc-study-success-ink)] font-semibold px-0.5 rounded-xs'
         }
       >
         {seg}
@@ -577,11 +577,11 @@ export const GradingQuestionOptionsPanel: React.FC<
       case 'COMPREHENSION / PRAGMATICS':
         return 'bg-violet-100 text-violet-900 border-violet-300';
       case 'COMPREHENSION / FORM':
-        return 'bg-rose-100 text-rose-900 border-rose-300';
+        return 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35';
       case 'LISTENING / PROCESSING':
         return 'bg-sky-100 text-sky-900 border-sky-300';
       default:
-        return 'bg-amber-100 text-amber-950 border-amber-300';
+        return 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30';
     }
   };
 
@@ -596,15 +596,15 @@ export const GradingQuestionOptionsPanel: React.FC<
       }} />}
       {/* 0. Cảnh báo đỏ nổi bật khi phát hiện nghi vấn lệch Đáp án Gốc (không đổ lỗi cho HS) */}
       {!isCoSittingMode && activeKeyConflict ? (
-        <div className="rounded-xl border-2 border-rose-500 bg-rose-50 px-3.5 py-3 space-y-2 text-xs text-rose-950 shadow-2xs">
+        <div className="rounded-xl border-2 border-rose-500 bg-[var(--fc-study-error-bg)] px-3.5 py-3 space-y-2 text-xs text-[var(--fc-study-error)] shadow-2xs">
           <div className="flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertTriangle className="w-4 h-4 text-[var(--fc-study-error)] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1 min-w-0 flex-1 leading-relaxed">
-              <div className="font-extrabold text-rose-900">
+              <div className="font-extrabold text-[var(--fc-study-error)]">
                 🚨 CẢNH BÁO NGHI VẤN LỆCH ĐÁP ÁN GỐC: {activeKeyConflict.reason_vi}
               </div>
               {activeKeyConflict.studentPickedSuggested ? (
-                <div className="text-[11px] font-semibold text-rose-800">
+                <div className="text-[11px] font-semibold text-[var(--fc-study-error)]">
                   Học sinh đã chọn đúng phương án ({activeKeyConflict.suggestedOption}) — khả năng rất cao câu này đang bị chấm oan do gán sai đáp án đề!
                 </div>
               ) : null}
@@ -616,7 +616,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                 type="button"
                 disabled={changingKeyOpt !== null}
                 onClick={() => void handleQuickKeySwitch(activeKeyConflict.suggestedOption)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 shadow-2xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold text-white bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] disabled:opacity-50 shadow-2xs transition-colors"
               >
                 <Check className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
@@ -650,12 +650,12 @@ export const GradingQuestionOptionsPanel: React.FC<
                   </span>
                   {loopPlaybackState.isLooping &&
                   loopPlaybackState.activePhase === 'stem' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-600 text-white animate-pulse">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--fc-study-primary)] text-white animate-pulse">
                       🔊 Đang phát lặp
                     </span>
                   ) : null}
                 </div>
-                <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-relaxed break-words">
+                <p className="text-sm sm:text-[15px] font-semibold text-[var(--atelier-ink)] leading-relaxed break-words">
                   {isCoSittingMode
                     ? displayPart2Stem
                     : renderTrapAndAnswerHighlights(displayPart2Stem, stemHighlights)}
@@ -674,7 +674,7 @@ export const GradingQuestionOptionsPanel: React.FC<
           ) : customQuestionNode ? (
             customQuestionNode
           ) : (
-            <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-relaxed break-words">
+            <p className="text-sm sm:text-[15px] font-semibold text-[var(--atelier-ink)] leading-relaxed break-words">
               {questionText}
             </p>
           )}
@@ -696,7 +696,7 @@ export const GradingQuestionOptionsPanel: React.FC<
             </button>
           ) : (
             <div className="no-print shrink-0 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-[var(--atelier-rule)]">
                 <Headphones className="w-3 h-3 text-slate-400" aria-hidden="true" />
                 <span>Chưa gắn file MP3 gốc</span>
               </span>
@@ -704,7 +704,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                 <button
                   type="button"
                   onClick={() => setEditingAudioUrl((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)] transition-colors"
                 >
                   <Link2 className="w-3 h-3" aria-hidden="true" />
                   <span>{editingAudioUrl ? 'Đóng' : 'Gắn link MP3'}</span>
@@ -739,13 +739,13 @@ export const GradingQuestionOptionsPanel: React.FC<
       ) : null}
 
       {part <= 4 && editingAudioUrl && canEditAudioUrl && onSaveQuickAudioUrl ? (
-        <div className="no-print rounded-xl border border-indigo-200 bg-indigo-50/40 p-2.5 flex flex-wrap items-center gap-2">
+        <div className="no-print rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/40 p-2.5 flex flex-wrap items-center gap-2">
           <input
             type="url"
             value={audioUrlDraft}
             onChange={(e) => setAudioUrlDraft(e.target.value)}
             placeholder="Dán link MP3 gốc (VD: https://github.com/.../2022-T1-Q7.mp3)..."
-            className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+            className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-white border border-[var(--atelier-border-indigo-soft)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
           />
           <button
             type="button"
@@ -761,7 +761,7 @@ export const GradingQuestionOptionsPanel: React.FC<
       {/* 2. Full Options Grid (A–D / A–C) OR Gap-fill Comparison */}
       {isTextEntryFormat ? (
         isCoSittingMode ? (
-          <div className="rounded-xl px-3.5 py-2.5 border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 mt-2">
+          <div className="rounded-xl px-3.5 py-2.5 border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-600 mt-2">
             🙈 Đang bật Chế độ Ngồi cạnh HS — đáp án & bài làm cũ đã được ẩn.
           </div>
         ) : (
@@ -834,7 +834,7 @@ export const GradingQuestionOptionsPanel: React.FC<
             const cardCls = isLoopingKeyCard
               ? 'bg-violet-50/90 border-2 border-violet-500 text-violet-950 ring-2 ring-violet-300/60 shadow-2xs'
               : isLoopingDistractorCard
-                ? 'bg-amber-50/90 border-2 border-amber-500 text-amber-950 ring-2 ring-amber-300/60 shadow-2xs'
+                ? 'bg-[var(--fc-study-pending-bg)]/90 border-2 border-amber-500 text-[var(--fc-study-pending)] ring-2 ring-amber-300/60 shadow-2xs'
                 : isCorrectOpt
                   ? 'bg-[#F2FBF7] border-[#119C72]/40 text-[#0D6E50]'
                   : isStudentSel
@@ -868,12 +868,12 @@ export const GradingQuestionOptionsPanel: React.FC<
 
                   <div className="shrink-0 flex flex-wrap items-center gap-1">
                     {isLoopingKeyCard ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-600 text-white animate-pulse">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--fc-study-primary)] text-white animate-pulse">
                         🔊 Đang phát lặp
                       </span>
                     ) : null}
                     {isLoopingDistractorCard ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-600 text-white animate-pulse">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[var(--fc-study-pending)] text-white animate-pulse">
                         🔊 Đang phát câu bẫy
                       </span>
                     ) : null}
@@ -899,7 +899,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                           e.stopPropagation();
                           void handleQuickKeySwitch(opt);
                         }}
-                        className="no-print inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-50 transition-colors shadow-2xs"
+                        className="no-print inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold text-[var(--fc-study-primary)] bg-white border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-primary)] hover:text-white hover:border-[var(--fc-study-primary)] disabled:opacity-50 transition-colors shadow-2xs"
                         title={`Đặt (${opt}) làm đáp án đúng chuẩn cho đề & chấm lại`}
                       >
                         <KeyRound className="w-3 h-3" aria-hidden="true" />
@@ -914,8 +914,8 @@ export const GradingQuestionOptionsPanel: React.FC<
                 </div>
 
                 {isRegrettableSwitchOrigin ? (
-                  <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-bold">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[var(--fc-study-pending)] text-[11px] font-bold">
+                    <AlertTriangle className="w-3.5 h-3.5 text-[var(--fc-study-pending)] shrink-0" aria-hidden="true" />
                     <span>
                       Ban đầu đã chọn đúng rồi lại đổi sang ({selUpper || 'bỏ trống'})!
                     </span>
@@ -936,9 +936,9 @@ export const GradingQuestionOptionsPanel: React.FC<
       {/* 3. Full explanation / pipe pedagogical note (wrap cleanly, never cut off) */}
       {!isCoSittingMode && pedagogicalNote ? (
         <div className="rounded-xl bg-[#FAF9F7] border border-[var(--ux-line)] px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed text-slate-700 whitespace-pre-line break-words flex items-start gap-2">
-          <Lightbulb className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <Lightbulb className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <span className="font-bold text-slate-900 mr-1.5">Giải thích / Ghi chú:</span>
+            <span className="font-bold text-[var(--atelier-ink)] mr-1.5">Giải thích / Ghi chú:</span>
             <span>{pedagogicalNote}</span>
           </div>
         </div>
@@ -951,10 +951,10 @@ export const GradingQuestionOptionsPanel: React.FC<
           onClick={(e) => e.stopPropagation()}
         >
           {keyPickerOpen ? (
-            <div className="rounded-xl bg-indigo-50/75 border border-indigo-200 p-3 space-y-2.5 text-xs">
+            <div className="rounded-xl bg-[var(--fc-study-selected)]/75 border border-[var(--atelier-border-indigo-soft)] p-3 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-extrabold text-indigo-950">
-                  <KeyRound className="w-4 h-4 text-indigo-600" aria-hidden="true" />
+                <div className="flex items-center gap-1.5 font-extrabold text-[var(--atelier-ink)]">
+                  <KeyRound className="w-4 h-4 text-[var(--fc-study-primary)]" aria-hidden="true" />
                   <span>
                     {isTextEntryFormat
                       ? 'Sửa đáp án đúng câu Tự gõ từ / Điền khuyết'
@@ -964,7 +964,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                 <button
                   type="button"
                   onClick={() => setKeyPickerOpen(false)}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 px-2 py-0.5 rounded-md hover:bg-white"
+                  className="text-xs font-semibold text-slate-500 hover:text-[var(--atelier-ink)] px-2 py-0.5 rounded-md hover:bg-white"
                 >
                   Đóng
                 </button>
@@ -977,13 +977,13 @@ export const GradingQuestionOptionsPanel: React.FC<
                     value={textKeyDraft}
                     onChange={(e) => setTextKeyDraft(e.target.value)}
                     placeholder="Nhập đáp án đúng (hỗ trợ nhiều đáp án cách nhau bởi /)..."
-                    className="flex-1 min-w-[220px] px-3 py-2 text-xs font-semibold bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="flex-1 min-w-[220px] px-3 py-2 text-xs font-semibold bg-white border border-[var(--atelier-border-indigo-soft)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                   />
                   <button
                     type="button"
                     disabled={savingTextKey || !textKeyDraft.trim()}
                     onClick={() => void handleSaveTextKey()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-[var(--fc-study-success)] text-white hover:bg-[var(--fc-study-success-ink)] disabled:opacity-50"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>{savingTextKey ? 'Đang lưu...' : '✓ Lưu & Chấm lại'}</span>
@@ -1005,9 +1005,9 @@ export const GradingQuestionOptionsPanel: React.FC<
                           onClick={() => setDraftKeyOpt(opt)}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-extrabold border text-xs transition-all ${
                             isDraftSelected
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs ring-2 ring-indigo-500/20'
+                              ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)] shadow-xs ring-2 ring-indigo-500/20'
                               : isCurrentKey
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/35'
                                 : 'bg-white text-slate-800 border-slate-300 hover:border-indigo-400'
                           }`}
                         >
@@ -1016,7 +1016,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                             <span className="text-[10px] font-bold opacity-85">Đề</span>
                           ) : null}
                           {isPickedByStu ? (
-                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-900">
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]">
                               HS chọn
                             </span>
                           ) : null}
@@ -1035,7 +1035,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                     onClick={() => {
                       if (draftKeyOpt) void handleQuickKeySwitch(draftKeyOpt);
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-[var(--fc-study-success)] text-white hover:bg-[var(--fc-study-success-ink)] disabled:opacity-45 shadow-xs transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>
@@ -1048,7 +1048,7 @@ export const GradingQuestionOptionsPanel: React.FC<
               )}
 
               {keySaveError ? (
-                <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">
+                <div className="rounded-lg bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-error)]">
                   {keySaveError}
                 </div>
               ) : null}
@@ -1058,10 +1058,10 @@ export const GradingQuestionOptionsPanel: React.FC<
               <button
                 type="button"
                 onClick={() => setKeyPickerOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-800 bg-indigo-50/70 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)] transition-colors"
                 title="Đổi đáp án chuẩn của đề cho câu này & tự động chấm lại điểm"
               >
-                <KeyRound className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
+                <KeyRound className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" aria-hidden="true" />
                 <span>🔑 Sửa đáp án đề (đang là: {corUpper || '?'})</span>
               </button>
             </div>
@@ -1073,14 +1073,14 @@ export const GradingQuestionOptionsPanel: React.FC<
       {part <= 4 && (showDiagnosisCallout || canEditScript) ? (
         <div className="space-y-2">
           {!isCoSittingMode && !activeKeyConflict && showDiagnosisCallout && (primaryTag || autoTagReason || hypotheses.length > 0) ? (
-            <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/50 px-3.5 py-3 space-y-2.5 text-xs">
+            <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/50 px-3.5 py-3 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2 min-w-0 flex-1">
                   <Target className="w-4 h-4 text-[var(--ux-accent)] shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="space-y-1 leading-relaxed min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {primaryTag ? (
-                        <span className="font-extrabold text-indigo-950">
+                        <span className="font-extrabold text-[var(--atelier-ink)]">
                           Chẩn đoán:{' '}
                           <span className="text-[var(--ux-danger)]">
                             {getTagLabel(primaryTag)}
@@ -1088,7 +1088,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                         </span>
                       ) : null}
                       {diagnosticEvidence?.is_double_trap ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-extrabold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/35 text-[10px] font-extrabold">
                           <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                           <span>
                             {diagnosticEvidence.double_trap_label_vi ||
@@ -1098,7 +1098,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                       ) : null}
                     </div>
                     {diagnosticEvidence?.stem_speech_act ? (
-                      <div className="text-[11px] font-semibold text-indigo-800/90">
+                      <div className="text-[11px] font-semibold text-[var(--fc-study-primary)]/90">
                         Chức năng câu hỏi: {diagnosticEvidence.stem_speech_act}
                       </div>
                     ) : null}
@@ -1112,7 +1112,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                   <button
                     type="button"
                     onClick={() => setEditingScript((v) => !v)}
-                    className="no-print shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 transition-colors"
+                    className="no-print shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[var(--fc-study-primary)] bg-white border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)] transition-colors"
                   >
                     <Pencil className="w-3 h-3" aria-hidden="true" />
                     <span>{editingScript ? 'Đóng khung Script' : 'Sửa nhanh Script câu này'}</span>
@@ -1121,7 +1121,7 @@ export const GradingQuestionOptionsPanel: React.FC<
               </div>
 
               {hypotheses.length > 0 ? (
-                <div className="space-y-1.5 pl-1 border-l-2 border-indigo-200 ml-1.5">
+                <div className="space-y-1.5 pl-1 border-l-2 border-[var(--atelier-border-indigo-soft)] ml-1.5">
                   {hypotheses.map((hyp) => {
                     const isListeningOrProcess =
                       hyp.layer === 'LISTENING / PROCESSING' || hyp.layer === 'PROCESS';
@@ -1143,7 +1143,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                           >
                             #{hyp.rank} · {hyp.layer}
                           </span>
-                          <span className="font-bold text-slate-900">{hyp.title_vi}</span>
+                          <span className="font-bold text-[var(--atelier-ink)]">{hyp.title_vi}</span>
                         </div>
                         <p className="text-slate-700 leading-relaxed break-words pl-5">
                           {hyp.detail_vi}
@@ -1155,8 +1155,8 @@ export const GradingQuestionOptionsPanel: React.FC<
               ) : null}
 
               {diagnosticEvidence?.remediation_tip_vi ? (
-                <div className="rounded-lg bg-[#FFFDF7] border border-amber-200 px-3 py-2 flex items-start gap-2 text-amber-950">
-                  <Lightbulb className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="rounded-lg bg-[#FFFDF7] border border-[#85520A]/25 px-3 py-2 flex items-start gap-2 text-[var(--fc-study-pending)]">
+                  <Lightbulb className="w-3.5 h-3.5 text-[var(--fc-study-pending)] shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="leading-relaxed">
                     <span className="font-extrabold mr-1">Hướng nhắc HS khắc phục:</span>
                     <span>{diagnosticEvidence.remediation_tip_vi}</span>
@@ -1169,7 +1169,7 @@ export const GradingQuestionOptionsPanel: React.FC<
               <button
                 type="button"
                 onClick={() => setEditingScript((v) => !v)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-indigo-50/70 border border-indigo-200 hover:bg-indigo-100/70 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]/70 transition-colors"
               >
                 <Pencil className="w-3 h-3" aria-hidden="true" />
                 <span>{editingScript ? 'Đóng khung Script' : 'Sửa nhanh Script câu này'}</span>
@@ -1178,9 +1178,9 @@ export const GradingQuestionOptionsPanel: React.FC<
           ) : null}
 
           {editingScript && onSaveQuickScript ? (
-            <div className="no-print rounded-xl border-2 border-indigo-300 bg-white p-3.5 space-y-2.5 shadow-xs">
+            <div className="no-print rounded-xl border-2 border-[var(--fc-study-primary)]/45 bg-white p-3.5 space-y-2.5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-extrabold text-indigo-950">
+                <label className="text-xs font-extrabold text-[var(--atelier-ink)]">
                   Nhập / Dán Audio Script (hỗ trợ câu hỏi `?`, câu trần thuật `.`, mã câu `2022-T1-Q7`, các ký hiệu `(A)` / `[A]` / `A.` / `A -` &amp; ghi chú sau `|`)
                 </label>
               </div>
@@ -1202,9 +1202,9 @@ export const GradingQuestionOptionsPanel: React.FC<
 
               {/* Multi-question paste detection banner */}
               {multiDetect.isMultiQuestion ? (
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/75 px-3 py-2.5 space-y-2 text-xs">
+                <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/75 px-3 py-2.5 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-indigo-950">
+                    <span className="font-bold text-[var(--atelier-ink)]">
                       ⚡ Phát hiện trọn bộ {multiDetect.entries.length} câu trong đoạn vừa dán
                       {multiDetect.matchedEntry
                         ? ` (tự khớp câu ${multiDetect.matchedEntry.rawHeader || multiDetect.matchedEntry.qKey} cho câu hiện tại)`
@@ -1215,7 +1215,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                         <button
                           type="button"
                           onClick={() => setScriptDraft(multiDetect.matchedEntry!.script)}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-semibold hover:bg-indigo-100"
+                          className="px-2.5 py-1 rounded-lg bg-white border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] font-semibold hover:bg-[var(--fc-study-selected)]"
                         >
                           Chỉ tách lấy riêng câu này
                         </button>
@@ -1225,7 +1225,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                           type="button"
                           disabled={bulkSyncingScript}
                           onClick={() => void handleTriggerBulkDetectedSync()}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white font-bold disabled:opacity-50"
                         >
                           <Sparkles className="w-3 h-3" />
                           <span>
@@ -1247,14 +1247,14 @@ export const GradingQuestionOptionsPanel: React.FC<
                 <div
                   className={`rounded-xl border px-3 py-2 text-xs flex items-start gap-2 ${
                     livePreview.isComplete
-                      ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                      : 'bg-amber-50/80 border-amber-200 text-amber-950'
+                      ? 'bg-[var(--fc-study-success-bg)]/80 border-[#168260]/25 text-[var(--fc-study-success-ink)]'
+                      : 'bg-[var(--fc-study-pending-bg)]/80 border-[#85520A]/25 text-[var(--fc-study-pending)]'
                   }`}
                 >
                   {livePreview.isComplete ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-[var(--fc-study-success)] shrink-0 mt-0.5" />
                   ) : (
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                   )}
                   <div>
                     <span className="font-bold mr-1">
@@ -1267,8 +1267,8 @@ export const GradingQuestionOptionsPanel: React.FC<
 
               {/* Explicit save error alert — NEVER clears user's typed text */}
               {saveScriptError ? (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2">
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                <div className="rounded-xl border border-[#AF3047]/35 bg-[var(--fc-study-error-bg)] px-3 py-2 text-xs text-[var(--fc-study-error)] flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 text-[var(--fc-study-error)] shrink-0 mt-0.5" />
                   <span>{saveScriptError}</span>
                 </div>
               ) : null}
@@ -1313,7 +1313,7 @@ export const GradingQuestionOptionsPanel: React.FC<
               <BookOpen className="w-3.5 h-3.5 text-[var(--ux-accent)]" aria-hidden="true" />
               <span>Xem đoạn văn / Audio Script &amp; Câu bằng chứng</span>
               {evidenceSentence?.trim() ? (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30">
                   Có câu bằng chứng
                 </span>
               ) : null}
@@ -1329,7 +1329,7 @@ export const GradingQuestionOptionsPanel: React.FC<
           {contextExpanded ? (
             <div className="p-3.5 space-y-3 border-t border-[var(--ux-line)] bg-white">
               {!isCoSittingMode && evidenceSentence?.trim() ? (
-                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 leading-relaxed">
+                <div className="rounded-lg bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 px-3 py-2 text-xs text-[var(--fc-study-pending)] leading-relaxed">
                   <b className="mr-1">Câu bằng chứng:</b>
                   <span className="bg-amber-200/80 px-1 py-0.5 rounded font-semibold">
                     {evidenceSentence.trim()}

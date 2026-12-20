@@ -52,12 +52,12 @@ export const BulkScriptPasteModal: React.FC<BulkScriptPasteModalProps> = ({
               value={examCode}
               onChange={(e) => onExamCodeChange(e.target.value)}
               placeholder="Để trống để tự khớp theo số câu Q7, Q21... của học sinh đang chọn"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
             />
           </div>
-          <div className="text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          <div className="text-xs font-semibold text-slate-600 bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-lg px-3 py-2">
             Nhận diện được: <b>{matchPreview.length}</b> đoạn • Khớp sẵn:{' '}
-            <b className="text-emerald-700">
+            <b className="text-[var(--fc-study-success-ink)]">
               {
                 matchPreview.filter(
                   (m) => m.matchedErrors.length > 0 || m.matchedQuestions.length > 0
@@ -73,11 +73,11 @@ export const BulkScriptPasteModal: React.FC<BulkScriptPasteModalProps> = ({
           value={rawText}
           onChange={(e) => onRawTextChange(e.target.value)}
           placeholder={`Ví dụ:\n7. Do you have the images from the graphics department?\n(A) OK, that won't be a problem.\n(B) I went to the photo lab.\n(C) Let me check my folder.\n\n21. Would you like ice cream or cake?\n(A) Yes, two scoops.\n(B) Yes, I liked it.\n(C) Either is fine with me.`}
-          className="w-full p-3 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] leading-relaxed"
+          className="w-full p-3 text-xs sm:text-sm font-mono bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] leading-relaxed"
         />
 
         {matchPreview.length > 0 ? (
-          <div className="max-h-40 overflow-y-auto clean-scroll rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
+          <div className="max-h-40 overflow-y-auto clean-scroll rounded-xl border border-[var(--atelier-rule)] divide-y divide-slate-100 text-xs">
             {matchPreview.map((m, idx) => {
               const hitCount = m.matchedErrors.length + m.matchedQuestions.length;
               return (
@@ -86,7 +86,7 @@ export const BulkScriptPasteModal: React.FC<BulkScriptPasteModalProps> = ({
                   className="px-3 py-2 flex items-center justify-between gap-2 bg-white"
                 >
                   <div className="min-w-0 truncate">
-                    <b className="text-indigo-800 mr-1.5">Q{m.qKey}</b>
+                    <b className="text-[var(--fc-study-primary)] mr-1.5">Q{m.qKey}</b>
                     <span className="text-slate-600 truncate">
                       {m.script.split('\n')[0]}
                     </span>
@@ -94,7 +94,7 @@ export const BulkScriptPasteModal: React.FC<BulkScriptPasteModalProps> = ({
                   <span
                     className={`shrink-0 px-2 py-0.5 rounded-full font-bold ${
                       hitCount > 0
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25'
                         : 'bg-slate-100 text-slate-500'
                     }`}
                   >

@@ -310,7 +310,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
               onClick={() => setShowAnswer((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
                 showAnswer
-                  ? 'bg-emerald-500 text-white border-emerald-400'
+                  ? 'bg-[var(--fc-study-success)] text-white border-emerald-400'
                   : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
               }`}
             >
@@ -330,12 +330,12 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
         </div>
 
         {agenda.items.length === 0 ? (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center space-y-2">
-            <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-            <div className="text-sm font-extrabold text-emerald-950">
+          <div className="rounded-2xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)] p-8 text-center space-y-2">
+            <CheckCircle2 className="w-8 h-8 text-[var(--fc-study-success)] mx-auto" />
+            <div className="text-sm font-extrabold text-[var(--fc-study-success-ink)]">
               {student.name} không còn câu yếu chưa làm chủ nào cần giảng!
             </div>
-            <p className="text-xs text-emerald-800">
+            <p className="text-xs text-[var(--fc-study-success-ink)]">
               Hãy dùng <b>Trợ lý Câu hỏi Song sinh</b> để giao phiếu kiểm chứng Tầng 3 cho các kỹ năng đang ở mức Resolved.
             </p>
           </div>
@@ -358,25 +358,25 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                     onClick={() => setActiveIdx(idx)}
                     className={`w-full text-left rounded-xl border p-3 transition-all space-y-1.5 ${
                       isSelected
-                        ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200'
-                        : 'border-slate-200 bg-white hover:border-indigo-300'
+                        ? 'border-indigo-500 bg-[var(--fc-study-selected)]/70 ring-2 ring-indigo-200'
+                        : 'border-[var(--atelier-rule)] bg-white hover:border-[var(--fc-study-primary)]/45'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-slate-900">
+                      <span className="text-xs font-extrabold text-[var(--atelier-ink)]">
                         #{idx + 1} · Part {it.error.part} ·{' '}
                         {it.error.source_label || 'Câu yếu'}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         {isDone ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
                         ) : null}
                         <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold tabular-nums">
                           {it.priorityScore}đ
                         </span>
                       </div>
                     </div>
-                    <div className="text-[11px] font-bold text-rose-700 leading-snug">
+                    <div className="text-[11px] font-bold text-[var(--fc-study-error)] leading-snug">
                       {it.primaryReasonBadge}
                     </div>
                     <div className="text-[10.5px] font-semibold text-slate-500">
@@ -389,7 +389,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleRecordFullSession()}
-                className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs"
+                className="w-full py-2.5 px-3 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs"
               >
                 <Check className="w-4 h-4" />
                 <span>Ghi nhận hoàn tất cả {agenda.items.length} câu</span>
@@ -416,7 +416,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
               );
 
               return (
-                <section className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+                <section className="lg:col-span-8 rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 sm:p-5 space-y-4">
                   {/* Reason badges + Skill header */}
                   <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
                     <div className="space-y-1.5">
@@ -425,13 +425,13 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                           Câu #{activeIdx + 1}/{agenda.items.length} · Part{' '}
                           {eb.part}
                         </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold">
                           {activeItem.skillTag
                             ? getTagLabel(activeItem.skillTag)
                             : `Part ${eb.part}`}
                         </span>
                         {isItemRecorded ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold inline-flex items-center gap-1">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] text-xs font-bold inline-flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Đã ghi nhận can thiệp</span>
                           </span>
@@ -444,10 +444,10 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                             key={rIdx}
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                               r.kind === 'relapsed'
-                                ? 'bg-rose-100 text-rose-900 border-rose-300'
+                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
                                 : r.kind === 'changed_right_wrong' ||
                                     r.kind === 'abnormal_stall'
-                                  ? 'bg-amber-100 text-amber-950 border-amber-300'
+                                  ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30'
                                   : 'bg-sky-50 text-sky-900 border-sky-200'
                             }`}
                           >
@@ -476,7 +476,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                             items: [eb],
                           });
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold shadow-2xs shrink-0"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-extrabold shadow-2xs shrink-0"
                       >
                         <Dna className="w-3.5 h-3.5" />
                         <span>Tạo Câu hỏi Song sinh (Tầng 3)</span>
@@ -514,8 +514,8 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
 
                   {/* Passage if Reading */}
                   {eb.passage_text?.trim() ? (
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs sm:text-sm text-slate-800 whitespace-pre-line max-h-44 overflow-y-auto leading-relaxed">
-                      <div className="text-[11px] font-extrabold uppercase text-indigo-700 mb-1 flex items-center gap-1">
+                    <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3.5 text-xs sm:text-sm text-slate-800 whitespace-pre-line max-h-44 overflow-y-auto leading-relaxed">
+                      <div className="text-[11px] font-extrabold uppercase text-[var(--fc-study-primary)] mb-1 flex items-center gap-1">
                         <BookOpen className="w-3.5 h-3.5" />
                         <span>Ngữ cảnh / Đoạn văn</span>
                       </div>
@@ -525,7 +525,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
 
                   {/* Question Stem & Options */}
                   <div className="space-y-3">
-                    <div className="text-base font-bold text-slate-900 leading-relaxed">
+                    <div className="text-base font-bold text-[var(--atelier-ink)] leading-relaxed">
                       {stemText}
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -549,10 +549,10 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                             key={opt}
                             className={`rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed ${
                               isCor
-                                ? 'bg-emerald-50 border-2 border-emerald-500 text-emerald-950 font-bold'
+                                ? 'bg-[var(--fc-study-success-bg)] border-2 border-emerald-500 text-[var(--fc-study-success-ink)] font-bold'
                                 : isWrongPick
-                                  ? 'bg-rose-50 border-2 border-rose-300 text-rose-900'
-                                  : 'bg-white border-slate-200 text-slate-800'
+                                  ? 'bg-[var(--fc-study-error-bg)] border-2 border-[#AF3047]/35 text-[var(--fc-study-error)]'
+                                  : 'bg-white border-[var(--atelier-rule)] text-slate-800'
                             }`}
                           >
                             <span className="font-bold mr-1.5">({opt})</span>
@@ -564,25 +564,25 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                   </div>
 
                   {showAnswer && eb.explanation?.trim() ? (
-                    <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-3.5 text-xs sm:text-sm text-emerald-950 whitespace-pre-line leading-relaxed">
+                    <div className="rounded-xl bg-[var(--fc-study-success-bg)]/80 border border-[#168260]/25 p-3.5 text-xs sm:text-sm text-[var(--fc-study-success-ink)] whitespace-pre-line leading-relaxed">
                       <b>Giải thích chuẩn:</b> {eb.explanation}
                     </div>
                   ) : null}
 
                   {/* 1-Click Session Intervention Footer */}
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+                  <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="text"
                         value={sessionNote}
                         onChange={(e) => setSessionNote(e.target.value)}
                         placeholder="Ghi chú nhanh buổi dạy 1:1 (tùy chọn)..."
-                        className="flex-1 min-w-[200px] px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="flex-1 min-w-[200px] px-3 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                       />
                       <button
                         type="button"
                         onClick={() => void handleRecordSingleIntervention(activeItem)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-2xs"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-extrabold shadow-2xs"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Ghi nhận can thiệp câu này (1-Click)</span>
@@ -594,7 +594,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                         type="button"
                         disabled={activeIdx <= 0}
                         onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[var(--atelier-rule)] text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                       >
                         <ChevronLeft className="w-4 h-4" />
                         <span>Câu trước</span>

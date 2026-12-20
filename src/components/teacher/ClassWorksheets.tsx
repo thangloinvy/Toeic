@@ -15,7 +15,7 @@ interface Props {
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const field = 'w-full mt-1 rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900';
+const field = 'w-full mt-1 rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-[var(--atelier-ink)]';
 const action = 'inline-flex items-center gap-1.5 rounded-lg bg-[#0D2143] px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-blue-900';
 const secondary = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-sky-50';
 
@@ -114,7 +114,7 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
             </select>
           </label>
           {existing && <p>{sections.length} mục · {count} bài tập · Giữ nguyên nội dung, bài làm, người nhận và trạng thái. Bài sẽ không còn ở Đọc mở rộng.</p>}
-          {existing && classId && !matches && <p role="alert" className="text-rose-700">Người nhận hiện tại không trùng với lớp. Không thể chuyển.</p>}
+          {existing && classId && !matches && <p role="alert" className="text-[var(--fc-study-error)]">Người nhận hiện tại không trùng với lớp. Không thể chuyển.</p>}
         </> : <>
           <label className="block font-semibold">Nội dung phiếu (Markdown hoặc JSON)
             <textarea className={field + ' min-h-40 font-mono text-xs'} value={source}
@@ -127,7 +127,7 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
             <p>Phiếu chỉ được lưu nháp. Mở phiếu để rà soát đề và đáp án trước khi giao.</p>
           </div>}
         </>}
-        {error && <p role="alert" className="break-words text-rose-700">{error}</p>}
+        {error && <p role="alert" className="break-words text-[var(--fc-study-error)]">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={action} disabled={!roster.length ||
             (mode === 'convert' ? !matches || !count : !source.trim() || Boolean(draft && !draft.title.trim()))}

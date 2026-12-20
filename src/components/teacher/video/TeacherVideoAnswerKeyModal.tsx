@@ -298,7 +298,7 @@ export function TeacherVideoAnswerKeyModal({
               </div>
               {bulkStatus && <p role="status" className="text-xs font-medium text-[var(--atelier-ink)]">{bulkStatus}</p>}
               {bulkWarnings.length > 0 && (
-                <ul className="space-y-0.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-950">
+                <ul className="space-y-0.5 rounded-lg border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] px-2.5 py-2 text-xs text-[var(--fc-study-pending)]">
                   {bulkWarnings.map((warning, wIdx) => (
                     <li key={wIdx}>• {warning}</li>
                   ))}
@@ -327,7 +327,7 @@ export function TeacherVideoAnswerKeyModal({
                             </span>
                           )}
                           {isHidden && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">
+                            <span className="rounded bg-[var(--fc-study-pending-bg)] px-1.5 py-0.5 font-semibold text-[var(--fc-study-pending)]">
                               Đang ẩn với học viên
                             </span>
                           )}

@@ -156,14 +156,14 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 </div>
                 <div role="alert" className="flex items-center gap-3">
                   {recoveryKind && <RecoveryFirefly kind={recoveryKind} />}
-                  <p className="min-w-0 text-xs text-amber-900 leading-relaxed">{restoreError}</p>
+                  <p className="min-w-0 text-xs text-[var(--fc-study-pending)] leading-relaxed">{restoreError}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => void loginWithPin?.(savedSession?.pin ?? '', true)}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                    className="fc-press-btn bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold"
                   >
                     {recoveryKind === 'offline' ? 'Thử kết nối lại' : 'Thử tải lại dữ liệu'}
                   </Button>
@@ -172,7 +172,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                     size="sm"
                     variant="outline"
                     onClick={handleLogout}
-                    className="border-amber-300 bg-white text-amber-950 hover:bg-amber-50 text-xs font-semibold"
+                    className="border-[#85520A]/30 bg-white text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)] text-xs font-semibold"
                   >
                     Đăng xuất tài khoản khác
                   </Button>
@@ -195,7 +195,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 {hasDeepLink ? (
                   <div
                     data-testid="student-deeplink-hint"
-                    className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2.5 text-xs font-medium text-indigo-900"
+                    className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] px-3.5 py-2.5 text-xs font-medium text-[var(--atelier-ink)]"
                   >
                     Sau khi nhập mã PIN, hệ thống sẽ mở thẳng bài tập thầy/cô vừa gửi.
                   </div>
@@ -203,7 +203,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
                 {loginError ? (
                   <div role="alert" className={recoveryKind
-                    ? 'flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950'
+                    ? 'flex items-center gap-3 rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] p-3 text-sm text-[var(--fc-study-pending)]'
                     : 'atelier-dialog-question !border-[var(--atelier-danger)] !bg-[var(--atelier-danger-soft)] !text-[var(--atelier-danger)] text-sm'}>
                     {recoveryKind && <RecoveryFirefly kind={recoveryKind} />}
                     <p className="min-w-0">{loginError}</p>
@@ -213,12 +213,12 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 <div className="space-y-2">
                   <Label
                     htmlFor="student-hub-pin"
-                    className="text-xs font-bold text-slate-700"
+                    className="text-xs font-bold text-[var(--atelier-ink)]"
                   >
                     Mã PIN học sinh
                   </Label>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <KeyRound className="w-4 h-4 text-[var(--atelier-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <Input
                       id="student-hub-pin"
                       name="pin"
@@ -239,7 +239,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                       type="button"
                       onClick={() => setShowPin((v) => !v)}
                       aria-label={showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-[var(--atelier-inset)] hover:text-slate-900 transition-colors"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-[var(--atelier-muted)] hover:bg-[var(--atelier-inset)] hover:text-[var(--atelier-ink)] transition-colors"
                     >
                       {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -255,9 +255,9 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                           key={idx}
                           className={`h-1.5 rounded-full transition-all duration-200 motion-reduce:transition-none ${
                             filled
-                              ? 'bg-indigo-600'
+                              ? 'bg-[var(--fc-study-primary)]'
                               : isCurrent
-                                ? 'bg-indigo-200'
+                                ? 'bg-[var(--atelier-border-indigo-soft)]'
                                 : 'bg-[var(--atelier-inset)]'
                           }`}
                         />
@@ -268,8 +268,8 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                   {!isLiveSupabaseMode() ? (
                     <div className="mt-2 space-y-2 pt-1">
                       {isForceDemoEnabled() && isSupabaseConfigured() ? (
-                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-amber-900">
+                        <div className="p-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-[var(--fc-study-pending)]">
                             Trình duyệt đang giữ Chế độ Demo cũ nên chưa đăng nhập tài khoản thật.
                           </span>
                           <button
@@ -279,7 +279,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
                               window.location.reload();
                             }}
-                            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold"
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--fc-study-pending)] hover:opacity-90 text-white text-[11px] font-bold"
                           >
                             Chuyển về chế độ trực tuyến
                           </button>
@@ -295,7 +295,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                             variant="outline"
                             size="xs"
                             onClick={() => setPinInput('4601')}
-                            className="bg-white border-[var(--atelier-rule)] text-indigo-700 hover:bg-[var(--atelier-action-soft)] font-bold"
+                            className="bg-white border-[var(--atelier-rule)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] font-bold"
                           >
                             4601 · Minh Khôi
                           </Button>
@@ -304,7 +304,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                             variant="outline"
                             size="xs"
                             onClick={() => setPinInput('5678')}
-                            className="bg-white border-[var(--atelier-rule)] text-emerald-700 hover:bg-emerald-50 font-bold"
+                            className="bg-white border-[var(--atelier-rule)] text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-study-success-bg)] font-bold"
                           >
                             5678 · Test Arcade
                           </Button>
@@ -318,7 +318,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                   type="submit"
                   disabled={loading || !pinInput.trim()}
                   aria-busy={loading}
-                  className="atelier-button w-full h-11 text-sm font-semibold bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white"
+                  className="atelier-button fc-press-btn w-full min-h-[48px] rounded-[10px] text-sm font-semibold bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white"
                 >
                   <span>{loading ? 'Đang đăng nhập...' : recoveryKind === 'offline' ? 'Thử kết nối lại' : recoveryKind === 'timeout' ? 'Thử lại' : 'Vào Cổng Học sinh'}</span>
                   <ArrowRight className="w-4 h-4" />

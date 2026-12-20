@@ -35,21 +35,21 @@ export function LessonCoachPanel(props: Props) {
   const total = recent.reduce((n, s) => n + s.score_total, 0);
   const correct = recent.reduce((n, s) => n + s.score_correct, 0);
   const next = checks.find(c => c.outcome === 'retry') ?? checks.find(c => c.outcome === 'waiting');
-  return <section className="rounded-2xl border border-indigo-200 bg-white p-4 space-y-3 text-sm text-slate-800">
+  return <section className="rounded-2xl border border-[var(--atelier-border-indigo-soft)] bg-white p-4 space-y-3 text-sm text-slate-800">
     <div className="flex flex-wrap justify-between gap-2">
-      <h2 className="font-bold text-indigo-950">Gợi ý cho buổi tới</h2>
+      <h2 className="font-bold text-[var(--atelier-ink)]">Gợi ý cho buổi tới</h2>
       <span className="text-xs">{total ? '7 ngày qua · ' + correct + '/' + total + ' câu đúng' : 'Chưa có bài thi trong 7 ngày qua'}</span>
     </div>
     <ol className="grid sm:grid-cols-3 gap-2 text-xs leading-5">
-      <li className="bg-indigo-50 rounded-xl p-3"><b>1 · Nhắc lại · {warmup} phút</b><br/>
+      <li className="bg-[var(--fc-study-selected)] rounded-xl p-3"><b>1 · Nhắc lại · {warmup} phút</b><br/>
         {next ? 'Yêu cầu giải thích quy tắc · ' + getTagLabel(next.tag) : 'Cho học viên giải thích cách chọn đáp án ở câu gần nhất.'}</li>
-      <li className="bg-indigo-50 rounded-xl p-3"><b>2 · Luyện có hướng dẫn · {minutes - warmup - independent} phút</b><br/>
+      <li className="bg-[var(--fc-study-selected)] rounded-xl p-3"><b>2 · Luyện có hướng dẫn · {minutes - warmup - independent} phút</b><br/>
         {lesson.items.slice(0,2).map(i => i.skillTagLabel + ' · ' + i.primaryReasonBadge).join(' / ') || 'Dùng bài ngắn để xác định điểm cần luyện.'}</li>
-      <li className="bg-indigo-50 rounded-xl p-3"><b>3 · Kiểm tra độc lập · {independent} phút</b><br/>
+      <li className="bg-[var(--fc-study-selected)] rounded-xl p-3"><b>3 · Kiểm tra độc lập · {independent} phút</b><br/>
         Làm câu mới cùng kỹ năng, bấm giờ và hỏi lý do chọn đáp án.</li>
     </ol>
     <details>
-      <summary className="cursor-pointer font-semibold text-indigo-800">
+      <summary className="cursor-pointer font-semibold text-[var(--fc-study-primary)]">
         Đã thử {summary.tested}/{summary.total} kỹ năng đã sửa trong 14 ngày · {summary.tested ? 'Đạt ' + summary.passed + '/' + summary.tested : 'Chưa có kết quả'} · {summary.pending} chưa thử
       </summary>
       <p className="text-xs my-3">Tính câu chưa gặp đầu tiên trong 7 ngày sau lần sửa gần nhất. Cần trả lời đúng, không đoán và trong giới hạn thời gian hoặc số lượt nghe.</p>
@@ -60,7 +60,7 @@ export function LessonCoachPanel(props: Props) {
               (row.attempt.is_lucky_guess ? ' · Đoán' : !row.attempt.is_correct ? ' · Sai' : !row.attempt.cbt_passed ? ' · Vượt thời gian hoặc số lượt nghe' : '')
             : 'Hạn ' + date(row.deadline)}</p></div>
         {row.outcome !== 'passed' && (scheduled.has(row.tag) ? <span>Đã giao câu mới</span> :
-          onPrepare && <button className="rounded-xl px-3 py-2 bg-indigo-600 text-white font-bold text-xs"
+          onPrepare && <button className="rounded-xl px-3 py-2 bg-[var(--fc-study-primary)] text-white font-bold text-xs"
             onClick={() => onPrepare(row)}>Soạn & hẹn câu mới</button>)}
       </div>)}
     </details>

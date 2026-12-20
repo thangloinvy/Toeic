@@ -670,13 +670,13 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
   return (
     <div className="space-y-5">
       {/* Header + Subtabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-[var(--fc-study-error)] text-white flex items-center justify-center shadow-sm">
             <Mic className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-900">
+            <h1 className="text-lg font-bold text-[var(--atelier-ink)]">
               Speaking & Shadowing Hub · GitHub Releases + Gom file Zalo
             </h1>
             <p className="text-xs text-slate-500">
@@ -691,7 +691,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             onClick={() => setSubTab('grading')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
               subTab === 'grading'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[var(--fc-study-primary)] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -709,7 +709,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             onClick={() => setSubTab('class_matrix')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
               subTab === 'class_matrix'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[var(--fc-study-primary)] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -722,7 +722,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             onClick={() => setSubTab('tasks')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
               subTab === 'tasks'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[var(--fc-study-primary)] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
@@ -733,7 +733,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
           <button
             type="button"
             onClick={() => openZaloModal()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 hover:bg-amber-400"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--fc-study-pending)] text-white hover:opacity-90"
           >
             <UploadCloud className="w-3.5 h-3.5" />
             <span>+ Gắn file Zalo / Link ngoài</span>
@@ -742,7 +742,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
           <button
             type="button"
             onClick={openCreateTaskModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--fc-study-success)] text-white hover:bg-[var(--fc-study-success-ink)]"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
             <span>+ Tạo đề Speaking</span>
@@ -751,7 +751,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
       </div>
 
       {loading ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-slate-500">
           Đang tải Trung tâm Speaking & Shadowing...
         </div>
       ) : null}
@@ -760,8 +760,8 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
       {!loading && subTab === 'grading' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Inbox */}
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-            <div className="p-3.5 border-b border-slate-100 space-y-2.5 bg-slate-50">
+          <div className="lg:col-span-4 bg-white border border-[var(--atelier-rule)] rounded-2xl overflow-hidden shadow-sm">
+            <div className="p-3.5 border-b border-slate-100 space-y-2.5 bg-[var(--fc-study-workspace)]">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -769,7 +769,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                   value={inboxQuery}
                   onChange={(e) => setInboxQuery(e.target.value)}
                   placeholder="Tìm tên học sinh hoặc bài Speaking..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
                 />
               </div>
               <div className="flex flex-wrap gap-1">
@@ -787,8 +787,8 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                     onClick={() => setStatusFilter(f.id)}
                     className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                       statusFilter === f.id
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                        ? 'bg-[var(--fc-study-primary)] text-white'
+                        : 'bg-white border border-[var(--atelier-rule)] text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     {f.label}
@@ -804,7 +804,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                   <button
                     type="button"
                     onClick={() => openZaloModal()}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 font-bold"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] font-bold"
                   >
                     <UploadCloud className="w-3.5 h-3.5" /> Gắn file Zalo ngay
                   </button>
@@ -824,12 +824,12 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                       type="button"
                       onClick={() => setSelectedSubId(sub.id)}
                       className={`w-full text-left p-3.5 transition-colors ${
-                        isActive ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                        isActive ? 'bg-[var(--fc-study-selected)]/70' : 'hover:bg-[var(--fc-study-workspace)]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                          <div className="text-xs font-bold text-[var(--atelier-ink)] truncate flex items-center gap-1.5">
                             <span className="truncate">{stu?.name ?? 'Học sinh'}</span>
                             {isTestStudentAccount(stu) ? (
                               <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[9px] font-extrabold shrink-0">
@@ -853,12 +853,12 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                           {sub.attempts.length} lượt nộp
                         </span>
                         {latestAttempt?.submitted_by === 'teacher_zalo_upload' ? (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] font-bold">
                             Từ Zalo
                           </span>
                         ) : null}
                         {typeof sub.rubric_scores?.overall_band === 'number' ? (
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold tabular-nums">
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-[var(--fc-study-primary)] font-bold tabular-nums">
                             Band {sub.rubric_scores.overall_band.toFixed(1)}
                           </span>
                         ) : null}
@@ -876,19 +876,19 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
           {/* Right Grading Workspace */}
           <div className="lg:col-span-8 space-y-4">
             {!activeSub || !activeTask ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+              <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-slate-500">
                 Chọn 1 bài Speaking bên trái hoặc bấm "+ Gắn file Zalo / Link ngoài" để bắt đầu chấm theo mốc giây.
               </div>
             ) : (
               <>
                 {/* Top Summary & Attempt Switcher */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+                <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-sm space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="text-xs font-bold text-indigo-600 uppercase tracking-wide">
+                      <div className="text-xs font-bold text-[var(--fc-study-primary)] uppercase tracking-wide">
                         {SPEAKING_TASK_MODE_LABELS[activeTask.task_mode]}
                       </div>
-                      <h2 className="text-base font-bold text-slate-900 mt-0.5">
+                      <h2 className="text-base font-bold text-[var(--atelier-ink)] mt-0.5">
                         {activeStudent?.name ?? 'Học sinh'} — {activeTask.title}
                       </h2>
                       {activeTask.prompts?.topic ? (
@@ -903,7 +903,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                       onClick={() =>
                         openZaloModal(activeTask.id, activeSub.student_id)
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold hover:bg-amber-100"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-[var(--fc-study-pending)] text-[11px] font-bold hover:bg-[var(--fc-study-pending-bg)]"
                     >
                       <UploadCloud className="w-3.5 h-3.5" />
                       <span>Gắn thêm Lần thu mới</span>
@@ -927,8 +927,8 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                           onClick={() => setActiveAttemptNum(att.attempt_number)}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                             activeAttemptNum === att.attempt_number
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                              ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                              : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
                           }`}
                         >
                           Lần {att.attempt_number} ·{' '}
@@ -943,7 +943,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
 
                 {/* Audio Reviewer + 1-Click SRS Push */}
                 {currentAttempt ? (
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+                  <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 shadow-sm">
                     <TimestampedAudioReviewer
                       recordingUrl={currentAttempt.recording_url}
                       sourceType={currentAttempt.source_type}
@@ -960,18 +960,18 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 ) : null}
 
                 {/* Rubric & Final Feedback */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-slate-900">
+                    <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
                       Chấm điểm Speaking & Xuất phiếu Zalo
                     </h3>
-                    <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-bold">
+                    <div className="inline-flex rounded-lg border border-[var(--atelier-rule)] p-0.5 bg-[var(--fc-study-workspace)] text-xs font-bold">
                       <button
                         type="button"
                         onClick={() => setRubricMode('ielts')}
                         className={`px-2.5 py-1 rounded-md ${
                           rubricMode === 'ielts'
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-[var(--fc-study-primary)] text-white'
                             : 'text-slate-600'
                         }`}
                       >
@@ -982,7 +982,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                         onClick={() => setRubricMode('comm')}
                         className={`px-2.5 py-1 rounded-md ${
                           rubricMode === 'comm'
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-[var(--fc-study-primary)] text-white'
                             : 'text-slate-600'
                         }`}
                       >
@@ -1017,12 +1017,12 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                                 Number(e.target.value)
                               )
                             }
-                            className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-200 rounded-lg tabular-nums"
+                            className="w-full px-2.5 py-1.5 text-sm font-bold border border-[var(--atelier-rule)] rounded-lg tabular-nums"
                           />
                         </div>
                       ))}
                       <div>
-                        <label className="block text-[11px] font-bold text-indigo-700 mb-1">
+                        <label className="block text-[11px] font-bold text-[var(--fc-study-primary)] mb-1">
                           Overall Band
                         </label>
                         <input
@@ -1039,7 +1039,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                               ),
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 text-sm font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg tabular-nums"
+                          className="w-full px-2.5 py-1.5 text-sm font-extrabold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] rounded-lg tabular-nums"
                         />
                       </div>
                     </div>
@@ -1083,7 +1083,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                                   : undefined,
                               }))
                             }
-                            className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-200 rounded-lg tabular-nums"
+                            className="w-full px-2.5 py-1.5 text-sm font-bold border border-[var(--atelier-rule)] rounded-lg tabular-nums"
                           />
                         </div>
                       ))}
@@ -1100,7 +1100,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                         value={teacherFeedback}
                         onChange={(e) => setTeacherFeedback(e.target.value)}
                         placeholder="Tổng kết điểm mạnh & 2 điểm phát âm / phản xạ cần cải thiện ngay..."
-                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                        className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
                       />
                     </div>
                     <div>
@@ -1112,7 +1112,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                         value={modelUpgrade}
                         onChange={(e) => setModelUpgrade(e.target.value)}
                         placeholder="Gợi ý cách diễn đạt tự nhiên như người bản xứ / Band 7.5+..."
-                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                        className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
                       />
                     </div>
                   </div>
@@ -1152,7 +1152,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                         type="button"
                         disabled={savingGrade}
                         onClick={() => void handleSaveGrade('needs_redo')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold hover:bg-amber-100 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-xs font-bold hover:bg-[var(--fc-study-pending-bg)] disabled:opacity-50"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Yêu cầu Thu âm lại (Redo)</span>
@@ -1161,7 +1161,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                         type="button"
                         disabled={savingGrade}
                         onClick={() => void handleSaveGrade('completed')}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-success)] text-white text-xs font-bold hover:bg-[var(--fc-study-success-ink)] disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Hoàn thành chấm</span>
@@ -1177,10 +1177,10 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
 
       {/* ===================== SUBTAB 2: CLASS MATRIX & QUICK ZALO ===================== */}
       {!loading && subTab === 'class_matrix' ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
                 Bảng Tiến độ Speaking 4 Trạng thái & Gom nhanh Voice Zalo
               </h2>
               <p className="text-xs text-slate-500">
@@ -1190,7 +1190,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             <select
               value={matrixTask?.id ?? ''}
               onChange={(e) => setMatrixTaskId(e.target.value)}
-              className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl min-w-[260px]"
+              className="px-3 py-2 text-xs font-bold bg-white border border-[var(--atelier-rule)] rounded-xl min-w-[260px]"
             >
               {filteredTasks.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -1208,7 +1208,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 text-left">
+                  <tr className="border-b border-[var(--atelier-rule)] text-slate-500 text-left">
                     <th className="py-2.5 px-3 font-bold">Học sinh</th>
                     <th className="py-2.5 px-3 font-bold">Trạng thái</th>
                     <th className="py-2.5 px-3 font-bold">Lần nộp / Nguồn</th>
@@ -1228,8 +1228,8 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                     const lastAtt = sub?.attempts[sub.attempts.length - 1];
 
                     return (
-                      <tr key={stu.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-3 font-bold text-slate-900">
+                      <tr key={stu.id} className="hover:bg-[var(--fc-study-workspace)]">
+                        <td className="py-2.5 px-3 font-bold text-[var(--atelier-ink)]">
                           {stu.name}
                         </td>
                         <td className="py-2.5 px-3">
@@ -1251,7 +1251,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                             <span className="text-slate-400">Chưa có bài</span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 font-bold text-indigo-700 tabular-nums">
+                        <td className="py-2.5 px-3 font-bold text-[var(--fc-study-primary)] tabular-nums">
                           {typeof sub?.rubric_scores?.overall_band === 'number'
                             ? `Band ${sub.rubric_scores.overall_band.toFixed(1)}`
                             : typeof sub?.rubric_scores?.shadowing_match_pct ===
@@ -1267,7 +1267,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                                 setSelectedSubId(sub.id);
                                 setSubTab('grading');
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold hover:bg-indigo-100"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] font-bold hover:bg-[var(--fc-study-selected)]"
                             >
                               Chấm bài
                             </button>
@@ -1275,7 +1275,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                           <button
                             type="button"
                             onClick={() => openZaloModal(matrixTask.id, stu.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold hover:bg-amber-200"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] font-bold hover:bg-amber-200"
                           >
                             <UploadCloud className="w-3 h-3" /> Gắn file Zalo
                           </button>
@@ -1300,20 +1300,20 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             return (
               <div
                 key={task.id}
-                className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3"
+                className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
                       {SPEAKING_TASK_MODE_LABELS[task.task_mode]}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         task.status === 'published'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
                           : task.status === 'draft'
                             ? 'bg-slate-100 text-slate-600'
-                            : 'bg-amber-100 text-amber-800'
+                            : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
                       }`}
                     >
                       {task.status === 'published'
@@ -1323,7 +1323,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                           : 'Lưu trữ'}
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-slate-900">{task.title}</h3>
+                  <h3 className="text-sm font-bold text-[var(--atelier-ink)]">{task.title}</h3>
                   {task.prompts?.topic ? (
                     <p className="text-xs text-slate-600 line-clamp-2">
                       {task.prompts.topic}
@@ -1333,7 +1333,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                     <span>Chuẩn bị {task.prep_seconds}s</span>
                     <span>· Nói {task.speaking_seconds}s</span>
                     {task.model_audio_url ? (
-                      <span className="text-indigo-700 font-semibold">
+                      <span className="text-[var(--fc-study-primary)] font-semibold">
                         · Có Audio mẫu
                       </span>
                     ) : null}
@@ -1364,7 +1364,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setDeleteTaskTarget(task)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-xs font-bold hover:bg-[var(--fc-study-error-bg)]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Xóa</span>
@@ -1398,7 +1398,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 required
                 value={zTaskId}
                 onChange={(e) => setZTaskId(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl font-semibold"
+                className="w-full px-3 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-xl font-semibold"
               >
                 {tasks.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -1415,7 +1415,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 required
                 value={zStudentId}
                 onChange={(e) => setZStudentId(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl font-semibold"
+                className="w-full px-3 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-xl font-semibold"
               >
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1426,13 +1426,13 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             </div>
           </div>
 
-          <div className="inline-flex rounded-xl border border-slate-200 p-0.5 bg-slate-100 text-xs font-bold">
+          <div className="inline-flex rounded-xl border border-[var(--atelier-rule)] p-0.5 bg-slate-100 text-xs font-bold">
             <button
               type="button"
               onClick={() => setZInputMode('github')}
               className={`px-3 py-1.5 rounded-lg ${
                 zInputMode === 'github'
-                  ? 'bg-white text-indigo-700 shadow-sm'
+                  ? 'bg-white text-[var(--fc-study-primary)] shadow-sm'
                   : 'text-slate-600'
               }`}
             >
@@ -1443,7 +1443,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               onClick={() => setZInputMode('external')}
               className={`px-3 py-1.5 rounded-lg ${
                 zInputMode === 'external'
-                  ? 'bg-white text-indigo-700 shadow-sm'
+                  ? 'bg-white text-[var(--fc-study-primary)] shadow-sm'
                   : 'text-slate-600'
               }`}
             >
@@ -1471,10 +1471,10 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               value={zUrl}
               onChange={(e) => setZUrl(e.target.value)}
               placeholder="https://github.com/.../releases/download/speaking-zalo/minh-anh.m4a"
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+              className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
             />
             {zUrl.trim() && !isBlockedSpeakingUrl(zUrl) ? (
-              <div className="text-[11px] text-indigo-700 mt-1 flex items-center gap-1 font-semibold">
+              <div className="text-[11px] text-[var(--fc-study-primary)] mt-1 flex items-center gap-1 font-semibold">
                 <Sparkles className="w-3 h-3" /> Nhận diện nguồn:{' '}
                 {SPEAKING_SOURCE_TYPE_LABELS[detectSpeakingSourceType(zUrl)]}
               </div>
@@ -1493,7 +1493,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 value={zScorePct}
                 onChange={(e) => setZScorePct(e.target.value)}
                 placeholder="VD: 84"
-                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
             </div>
             <div className="sm:col-span-2">
@@ -1505,7 +1505,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 value={zScreenshotUrl}
                 onChange={(e) => setZScreenshotUrl(e.target.value)}
                 placeholder="https://..."
-                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
             </div>
           </div>
@@ -1519,7 +1519,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               value={zStudentNote}
               onChange={(e) => setZStudentNote(e.target.value)}
               placeholder="VD: HS gửi file Zalo lúc 20:15"
-              className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl"
+              className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-xl"
             />
           </div>
 
@@ -1527,14 +1527,14 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             <button
               type="button"
               onClick={() => setZaloModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-bold text-slate-600"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={savingZalo}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-pending)] text-white text-xs font-bold hover:bg-amber-400 disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{savingZalo ? 'Đang gắn...' : 'Gắn bài & Chấm ngay'}</span>
@@ -1569,7 +1569,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               value={tTitle}
               onChange={(e) => setTTitle(e.target.value)}
               placeholder="VD: IELTS Part 2 · Describe a useful skill"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-xl"
             />
           </div>
 
@@ -1581,7 +1581,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               <select
                 value={tTrack}
                 onChange={(e) => setTTrack(e.target.value as SpeakingTrack)}
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl bg-white"
               >
                 <option value="ielts">IELTS</option>
                 <option value="communication">Giao tiếp</option>
@@ -1606,7 +1606,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                     setTSpeakSec(240);
                   }
                 }}
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl bg-white"
               >
                 {(
                   Object.keys(SPEAKING_TASK_MODE_LABELS) as SpeakingTaskMode[]
@@ -1626,7 +1626,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 min={0}
                 value={tPrepSec}
                 onChange={(e) => setTPrepSec(Number(e.target.value))}
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl tabular-nums"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl tabular-nums"
               />
             </div>
             <div>
@@ -1638,7 +1638,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 min={10}
                 value={tSpeakSec}
                 onChange={(e) => setTSpeakSec(Number(e.target.value))}
-                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl tabular-nums"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl tabular-nums"
               />
             </div>
           </div>
@@ -1652,7 +1652,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               value={tTopic}
               onChange={(e) => setTTopic(e.target.value)}
               placeholder="VD: Describe a skill you learned from a family member..."
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+              className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
             />
           </div>
 
@@ -1666,7 +1666,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 value={tCuePointsText}
                 onChange={(e) => setTCuePointsText(e.target.value)}
                 placeholder={'What the skill is\nWho taught you...\nWhy it is helpful...'}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
             </div>
             <div>
@@ -1678,13 +1678,13 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 value={tQuestionsText}
                 onChange={(e) => setTQuestionsText(e.target.value)}
                 placeholder={'1. Do you prefer...\n2. How has this changed...'}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
             </div>
           </div>
 
           {/* Model Audio URL + GitHub Releases Picker */}
-          <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="space-y-2 p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-bold text-slate-800">
                 Link Audio mẫu (Shadowing / Native Model)
@@ -1692,7 +1692,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               <button
                 type="button"
                 onClick={() => setShowModelPicker((v) => !v)}
-                className="text-xs font-bold text-indigo-600 hover:underline"
+                className="text-xs font-bold text-[var(--fc-study-primary)] hover:underline"
               >
                 {showModelPicker
                   ? 'Ẩn kho GitHub Releases'
@@ -1704,7 +1704,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
               value={tModelAudioUrl}
               onChange={(e) => setTModelAudioUrl(e.target.value)}
               placeholder="https://github.com/.../releases/download/shadowing-models/sample.mp3"
-              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+              className="w-full px-3 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-xl"
             />
             {showModelPicker ? (
               <GitHubAudioAssetPicker
@@ -1726,7 +1726,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 value={tExternalUrl}
                 onChange={(e) => setTExternalUrl(e.target.value)}
                 placeholder="https://youglish.com/..."
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -1738,7 +1738,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                   type="datetime-local"
                   value={tDueAt}
                   onChange={(e) => setTDueAt(e.target.value)}
-                  className="w-full px-2 py-2 text-xs border border-slate-200 rounded-xl"
+                  className="w-full px-2 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
                 />
               </div>
               <div>
@@ -1748,7 +1748,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 <select
                   value={tStatus}
                   onChange={(e) => setTStatus(e.target.value as SpeakingTaskStatus)}
-                  className="w-full px-2 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                  className="w-full px-2 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl bg-white"
                 >
                   <option value="published">Đang giao</option>
                   <option value="draft">Nháp</option>
@@ -1768,7 +1768,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 value={tRefScript}
                 onChange={(e) => setTRefScript(e.target.value)}
                 placeholder="WELL, I‿d HAVE to SAY that..."
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
               <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 mt-1 cursor-pointer">
                 <input
@@ -1788,7 +1788,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 value={tVocabText}
                 onChange={(e) => setTVocabText(e.target.value)}
                 placeholder={'in the long run\nrecharge my batteries'}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
               />
             </div>
           </div>
@@ -1814,8 +1814,8 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                           checked
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-slate-700 border-slate-200'
+                            ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                            : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
                         }`}
                       >
                         {c.name}
@@ -1830,14 +1830,14 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
             <button
               type="button"
               onClick={() => setTaskModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-bold text-slate-600"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={savingTask}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-primary)] text-white text-xs font-bold hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{savingTask ? 'Đang lưu...' : 'Lưu đề Speaking'}</span>

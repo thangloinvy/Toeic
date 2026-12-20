@@ -34,7 +34,7 @@ export const FilteredEmptyBanner: React.FC<FilteredEmptyBannerProps> = ({
   ].filter(Boolean);
 
   return (
-    <div className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-6 text-center space-y-2.5">
+    <div className="bg-[var(--fc-study-workspace)]/90 border border-[var(--atelier-rule)]/90 rounded-2xl p-6 text-center space-y-2.5">
       <div className="text-sm font-semibold text-slate-800">
         Chưa có {entityLabel} thuộc {parts.join(' · ')}
       </div>
@@ -45,7 +45,7 @@ export const FilteredEmptyBanner: React.FC<FilteredEmptyBannerProps> = ({
         <button
           type="button"
           onClick={onResetFilters}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] hover:border-[var(--atelier-border-indigo-soft)] transition-colors"
         >
           <FilterX className="w-3.5 h-3.5" />
           <span>Bấm để xem Tất cả lớp &amp; hệ</span>

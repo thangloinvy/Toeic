@@ -111,8 +111,8 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
         onClick={(e) => void handleCopy(e, 'link')}
         className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors ${
           done
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-            : 'bg-white border-slate-200 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'
+            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
+            : 'bg-white border-[var(--atelier-rule)] text-slate-600 hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] hover:border-[var(--atelier-border-indigo-soft)]'
         } ${className}`}
       >
         {done ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
@@ -141,8 +141,8 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
         onClick={(e) => void handleCopy(e, 'link')}
         className={`inline-flex items-center gap-1.5 border font-semibold transition-colors whitespace-nowrap ${paddingClass} ${
           linkDone
-            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-            : 'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
+            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
+            : 'bg-[var(--fc-study-selected)] border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]'
         }`}
       >
         {linkDone ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Link2 className="w-3.5 h-3.5 shrink-0" />}
@@ -158,8 +158,8 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
           onClick={(e) => void handleCopy(e, 'invite')}
           className={`inline-flex items-center gap-1 border font-semibold transition-colors whitespace-nowrap ${paddingClass} ${
             inviteDone
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-              : 'bg-white border-slate-200 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-200'
+              ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
+              : 'bg-white border-[var(--atelier-rule)] text-slate-700 hover:bg-[var(--fc-study-success-bg)] hover:text-[var(--fc-study-success-ink)] hover:border-[#168260]/25'
           }`}
         >
           {inviteDone ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}

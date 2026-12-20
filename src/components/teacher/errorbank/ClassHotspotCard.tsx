@@ -44,18 +44,18 @@ const SEVERITY_STYLE: Record<
   { card: string; chip: string; bar: string }
 > = {
   critical: {
-    card: 'border-rose-300 bg-rose-50/20',
-    chip: 'bg-rose-600 text-white border-rose-700',
-    bar: 'bg-rose-500',
+    card: 'border-[#AF3047]/35 bg-[var(--fc-study-error-bg)]/20',
+    chip: 'bg-[var(--fc-study-error)] text-white border-rose-700',
+    bar: 'bg-[var(--fc-study-error)]',
   },
   high: {
-    card: 'border-amber-300 bg-amber-50/20',
-    chip: 'bg-amber-100 text-amber-950 border-amber-300',
-    bar: 'bg-amber-500',
+    card: 'border-[#85520A]/30 bg-[var(--fc-study-pending-bg)]/20',
+    chip: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30',
+    bar: 'bg-[var(--fc-study-pending)]',
   },
   watch: {
     card: 'border-[var(--ux-line)] bg-white',
-    chip: 'bg-slate-100 text-slate-700 border-slate-200',
+    chip: 'bg-slate-100 text-slate-700 border-[var(--atelier-rule)]',
     bar: 'bg-slate-400',
   },
 };
@@ -91,7 +91,7 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
           <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-extrabold tabular-nums">
             #{rank}
           </span>
-          <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[var(--ux-accent)] text-xs font-extrabold">
+          <span className="px-2 py-0.5 rounded bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--ux-accent)] text-xs font-extrabold">
             Part {hotspot.part}
           </span>
           <span
@@ -115,7 +115,7 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
         </div>
         <p className="text-xs font-bold text-slate-500">{hotspot.sourceLabel}</p>
         {hotspot.questionText?.trim() ? (
-          <p className="text-sm font-semibold text-slate-900 leading-snug line-clamp-3 whitespace-pre-line">
+          <p className="text-sm font-semibold text-[var(--atelier-ink)] leading-snug line-clamp-3 whitespace-pre-line">
             {hotspot.questionText}
           </p>
         ) : (
@@ -131,11 +131,11 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
           <h3 className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
             Các bạn đã chọn gì?
           </h3>
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs flex items-start gap-2">
-            <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-extrabold shrink-0">
+          <div className="rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/70 px-3 py-2 text-xs flex items-start gap-2">
+            <span className="px-1.5 py-0.5 rounded bg-[var(--fc-study-success)] text-white font-extrabold shrink-0">
               ✓ ({correct})
             </span>
-            <span className="text-emerald-950 font-semibold leading-snug">
+            <span className="text-[var(--fc-study-success-ink)] font-semibold leading-snug">
               Đáp án đúng{correctText ? `: ${correctText}` : ''}
             </span>
           </div>
@@ -148,7 +148,7 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
                       className={`px-1.5 py-0.5 rounded font-extrabold shrink-0 ${
                         row.kind === 'blank'
                           ? 'bg-slate-200 text-slate-800'
-                          : 'bg-rose-100 text-rose-900'
+                          : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
                       }`}
                     >
                       {row.kind === 'wrong_choice' || row.kind === 'matches_key'
@@ -164,7 +164,7 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
                       ) : null}
                     </span>
                   </span>
-                  <span className="font-extrabold tabular-nums text-slate-900 shrink-0">
+                  <span className="font-extrabold tabular-nums text-[var(--atelier-ink)] shrink-0">
                     {row.count} bạn
                     <span className="text-slate-500 font-semibold"> · {row.pct}%</span>
                   </span>
@@ -202,14 +202,14 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
                   title={p.info.longLabel}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${
                     isBlank
-                      ? 'bg-slate-50 border-slate-300 text-slate-800'
-                      : 'bg-rose-50 border-rose-200 text-rose-900'
+                      ? 'bg-[var(--fc-study-workspace)] border-slate-300 text-slate-800'
+                      : 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25 text-[var(--fc-study-error)]'
                   }`}
                 >
                   <span className="font-bold">{p.student.name}</span>
                   <span
                     className={`text-[11px] font-extrabold ${
-                      isBlank ? 'text-slate-600' : 'text-rose-700'
+                      isBlank ? 'text-slate-600' : 'text-[var(--fc-study-error)]'
                     }`}
                   >
                     {p.info.shortLabel}
@@ -226,11 +226,11 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
         </section>
       </div>
 
-      <footer className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
+      <footer className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--atelier-rule)]/80">
         <button
           type="button"
           onClick={onBuildDrill}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] transition-colors"
         >
           <Target className="w-3.5 h-3.5" />
           <span>Giao bài ôn cho {picks.length} bạn bị sai</span>
@@ -238,7 +238,7 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
         <button
           type="button"
           onClick={onProject}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)] transition-colors"
         >
           <MonitorPlay className="w-3.5 h-3.5" />
           <span>Chiếu chữa chung</span>
@@ -247,7 +247,7 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
           type="button"
           onClick={onToggleExpanded}
           aria-expanded={showDetail}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-[var(--fc-study-workspace)] transition-colors"
         >
           {showDetail ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           <span>{showDetail ? 'Thu gọn câu hỏi' : 'Xem câu hỏi, audio & giải thích'}</span>
@@ -259,7 +259,7 @@ export const ClassHotspotCard: React.FC<ClassHotspotCardProps> = ({
           className={`ml-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
             keyEditorOpen
               ? 'bg-slate-900 text-white border-slate-900'
-              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-[var(--fc-study-workspace)]'
           }`}
         >
           <KeyRound className="w-3.5 h-3.5" />

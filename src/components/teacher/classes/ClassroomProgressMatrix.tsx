@@ -194,7 +194,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       >
         <div className="space-y-4">
           {/* Assignment selector + Zalo copy */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl p-3.5">
             <div className="w-full flex-1 min-w-0">
               <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
                 Chọn bài tập cần theo dõi
@@ -202,7 +202,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
               <select
                 value={selectedAssignment?.id ?? ''}
                 onChange={(e) => setFocusedAssignmentId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               >
                 {assignments.map((a) => {
                   const meta = TRACK_META[a.track ?? 'toeic'];
@@ -216,7 +216,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 px-2 py-1.5 bg-white border border-slate-200 rounded-lg cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 px-2 py-1.5 bg-white border border-[var(--atelier-rule)] rounded-lg cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeDemo}
@@ -229,7 +229,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                 <button
                   type="button"
                   onClick={handleCopyZaloReminder}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--fc-study-success)] text-white hover:bg-[var(--fc-study-success-ink)]"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   Copy nhắc bài Zalo
@@ -241,44 +241,44 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
           {/* Summary KPI chips */}
           {selectedAssignment && (
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+              <div className="p-2.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]">
                 <div className="text-[11px] text-slate-500">Chưa làm</div>
                 <div className="text-lg font-bold text-slate-800">{counts.not_started}</div>
               </div>
-              <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50">
-                <div className="text-[11px] text-amber-800">Chờ chấm</div>
-                <div className="text-lg font-bold text-amber-900">
+              <div className="p-2.5 rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]">
+                <div className="text-[11px] text-[var(--fc-study-pending)]">Chờ chấm</div>
+                <div className="text-lg font-bold text-[var(--fc-study-pending)]">
                   {counts.submitted_pending}
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50">
-                <div className="text-[11px] text-rose-800">Cần sửa (Redo)</div>
-                <div className="text-lg font-bold text-rose-900">{counts.needs_redo}</div>
+              <div className="p-2.5 rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)]">
+                <div className="text-[11px] text-[var(--fc-study-error)]">Cần sửa (Redo)</div>
+                <div className="text-lg font-bold text-[var(--fc-study-error)]">{counts.needs_redo}</div>
               </div>
-              <div className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50">
-                <div className="text-[11px] text-emerald-800">Hoàn thành</div>
-                <div className="text-lg font-bold text-emerald-900">{counts.completed}</div>
+              <div className="p-2.5 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]">
+                <div className="text-[11px] text-[var(--fc-study-success-ink)]">Hoàn thành</div>
+                <div className="text-lg font-bold text-[var(--fc-study-success-ink)]">{counts.completed}</div>
               </div>
-              <div className="p-2.5 rounded-xl border border-rose-300 bg-white">
-                <div className="text-[11px] text-rose-700 font-medium">Quá hạn</div>
-                <div className="text-lg font-bold text-rose-700">{counts.overdue}</div>
+              <div className="p-2.5 rounded-xl border border-[#AF3047]/35 bg-white">
+                <div className="text-[11px] text-[var(--fc-study-error)] font-medium">Quá hạn</div>
+                <div className="text-lg font-bold text-[var(--fc-study-error)]">{counts.overdue}</div>
               </div>
             </div>
           )}
 
           {/* Table */}
           {!selectedAssignment ? (
-            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-[var(--atelier-rule)] rounded-xl">
               Chưa có bài tập nào để hiển thị tiến độ.
             </div>
           ) : rows.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-[var(--atelier-rule)] rounded-xl">
               Không có học sinh mục tiêu nào khớp bộ lọc lớp hiện tại.
             </div>
           ) : (
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="border border-[var(--atelier-rule)] rounded-xl overflow-hidden">
               <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                <thead className="bg-[var(--fc-study-workspace)] text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-[var(--atelier-rule)]">
                   <tr>
                     <th className="px-4 py-2.5">Học sinh</th>
                     <th className="px-4 py-2.5">Trạng thái</th>
@@ -294,9 +294,9 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                       ? updatingId === latestSubmission.id
                       : false;
                     return (
-                      <tr key={student.id} className="hover:bg-slate-50/70">
+                      <tr key={student.id} className="hover:bg-[var(--fc-study-workspace)]/70">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                          <div className="font-semibold text-[var(--atelier-ink)] flex items-center gap-1.5">
                             {student.name}
                             {isTestStudentAccount(student) && (
                               <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-violet-100 text-violet-800 border border-violet-300">
@@ -316,7 +316,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                               {meta.shortLabel}
                             </span>
                             {isOverdue && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--fc-study-error)] text-white text-[10px] font-semibold">
                                 <Clock className="w-3 h-3" />
                                 Quá hạn
                               </span>
@@ -326,7 +326,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                         <td className="px-4 py-3">
                           {latestSubmission ? (
                             <div>
-                              <span className="font-semibold text-slate-900">
+                              <span className="font-semibold text-[var(--atelier-ink)]">
                                 {latestSubmission.score_correct}/{latestSubmission.score_total}
                               </span>
                               <span className="text-slate-500 ml-1">
@@ -352,7 +352,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                         </td>
                         <td className="px-4 py-3 max-w-[220px]">
                           {latestSubmission?.redo_note ? (
-                            <div className="flex items-start gap-1 text-rose-700">
+                            <div className="flex items-start gap-1 text-[var(--fc-study-error)]">
                               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                               <span className="line-clamp-2">{latestSubmission.redo_note}</span>
                             </div>
@@ -368,7 +368,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                                   type="button"
                                   disabled={busy}
                                   onClick={() => handleMarkCompleted(latestSubmission)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25 hover:bg-[var(--fc-study-success-bg)] disabled:opacity-50"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   Hoàn thành
@@ -386,7 +386,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                                     });
                                     setRedoNoteInput(latestSubmission.redo_note ?? '');
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 hover:bg-[var(--fc-study-error-bg)] disabled:opacity-50"
                                 >
                                   <RotateCcw className="w-3.5 h-3.5" />
                                   Cần sửa (Redo)
@@ -431,21 +431,21 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
               value={redoNoteInput}
               onChange={(e) => setRedoNoteInput(e.target.value)}
               placeholder="VD: Em xem lại các câu Part 5 thì quá khứ đơn (Q104, Q109) và làm lại lượt 2 nhé!"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
             />
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setRedoModalSubmission(null)}
-              className="px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              className="px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={Boolean(updatingId)}
-              className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50"
+              className="px-4 py-1.5 text-xs font-semibold text-white bg-[var(--fc-study-error)] rounded-lg hover:opacity-90 disabled:opacity-50"
             >
               Xác nhận Cần sửa (Redo)
             </button>

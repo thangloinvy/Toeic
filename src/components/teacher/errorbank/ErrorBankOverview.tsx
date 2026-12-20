@@ -23,9 +23,9 @@ const LEVEL_STYLE: Record<
   StudentPriorityLevel,
   { dot: string; ring: string; label: string }
 > = {
-  urgent: { dot: 'bg-rose-500', ring: 'border-rose-300', label: 'Cần xử lý gấp' },
-  attention: { dot: 'bg-amber-500', ring: 'border-amber-300', label: 'Cần theo dõi' },
-  ok: { dot: 'bg-emerald-500', ring: 'border-[var(--ux-line)]', label: 'Ổn định' },
+  urgent: { dot: 'bg-[var(--fc-study-error)]', ring: 'border-[#AF3047]/35', label: 'Cần xử lý gấp' },
+  attention: { dot: 'bg-[var(--fc-study-pending)]', ring: 'border-[#85520A]/30', label: 'Cần theo dõi' },
+  ok: { dot: 'bg-[var(--fc-study-success)]', ring: 'border-[var(--ux-line)]', label: 'Ổn định' },
 };
 
 const KpiCard: React.FC<{
@@ -37,10 +37,10 @@ const KpiCard: React.FC<{
   onClick?: () => void;
 }> = ({ label, value, hint, tone, icon, onClick }) => {
   const toneCls = {
-    slate: 'bg-slate-50 text-slate-700 border-slate-200',
-    amber: 'bg-amber-50 text-amber-900 border-amber-200',
-    rose: 'bg-rose-50 text-rose-900 border-rose-200',
-    emerald: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+    slate: 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)]',
+    amber: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
+    rose: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25',
+    emerald: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25',
   }[tone];
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -147,14 +147,14 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
                   title={`${style.label} · bấm để mở hồ sơ câu yếu của ${row.student.name}`}
                   className={`text-left rounded-xl border p-3 space-y-2 transition-all ${
                     isSel
-                      ? 'border-[var(--ux-accent)] bg-indigo-50/70 ring-2 ring-[var(--ux-accent)]/25'
+                      ? 'border-[var(--ux-accent)] bg-[var(--fc-study-selected)]/70 ring-2 ring-[var(--ux-accent)]/25'
                       : `bg-white hover:border-[var(--ux-accent)]/60 ${style.ring}`
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 min-w-0">
                       <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} aria-hidden="true" />
-                      <span className="text-sm font-extrabold text-slate-900 truncate">
+                      <span className="text-sm font-extrabold text-[var(--atelier-ink)] truncate">
                         {row.student.name}
                       </span>
                       {isTestStudentAccount(row.student) ? (
@@ -163,7 +163,7 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
                         </span>
                       ) : null}
                     </span>
-                    <span className="text-lg font-extrabold tabular-nums text-slate-900 shrink-0">
+                    <span className="text-lg font-extrabold tabular-nums text-[var(--atelier-ink)] shrink-0">
                       {row.active}
                       <span className="text-[10px] font-bold text-slate-500 ml-0.5">câu</span>
                     </span>
@@ -185,12 +185,12 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
 
                   <div className="flex flex-wrap gap-1 text-[10.5px] font-bold">
                     {row.relapsed > 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/35">
                         {row.relapsed} tái phát
                       </span>
                     ) : null}
                     {row.untaught > 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25">
                         {row.untaught} chưa giảng
                       </span>
                     ) : null}
@@ -201,14 +201,14 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
                     ) : null}
                     {row.blankCount > 0 ? (
                       <span
-                        className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                        className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-[var(--atelier-rule)]"
                         title="Số câu chưa ghi nhận được đáp án học sinh đã chọn (bỏ trống / hết giờ / dữ liệu cũ)"
                       >
                         {row.blankCount} bỏ trống
                       </span>
                     ) : null}
                     {row.active === 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25">
                         Không còn câu tồn
                       </span>
                     ) : null}

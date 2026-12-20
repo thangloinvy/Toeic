@@ -114,18 +114,18 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
       className={
         isPortalPrintTarget
           ? 'error-bank-print-portal hidden'
-          : 'bg-white border border-slate-200 rounded-xl p-5 sm:p-7 space-y-5 text-slate-900'
+          : 'bg-white border border-[var(--atelier-rule)] rounded-xl p-5 sm:p-7 space-y-5 text-[var(--atelier-ink)]'
       }
     >
       {/* Header A4 */}
       <div className="border-b-2 border-slate-900 pb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]">
             {printMode === 'analysis'
               ? 'BÁO CÁO PHÂN TÍCH LỖI CHUYÊN SÂU'
               : 'PHIẾU BÀI TẬP LÀM LẠI CÂU YẾU'}
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">{meta.title}</h2>
+          <h2 className="text-xl font-extrabold text-[var(--atelier-ink)] mt-0.5">{meta.title}</h2>
           <p className="text-xs text-slate-600 mt-1">
             Học viên: <b>{meta.studentName || 'Tổng hợp theo lớp'}</b>
             {meta.classLabel ? ` • ${meta.classLabel}` : ''} • Tổng số:{' '}
@@ -149,14 +149,14 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
           return (
             <div
               key={`${isPortalPrintTarget ? 'p' : 'v'}-${row.id}`}
-              className="print-break-inside-avoid rounded-xl border border-slate-200 p-4 space-y-2.5 bg-white"
+              className="print-break-inside-avoid rounded-xl border border-[var(--atelier-rule)] p-4 space-y-2.5 bg-white"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-extrabold tabular-nums">
                     Câu {idx + 1}
                   </span>
-                  <span className="text-xs font-extrabold text-indigo-800">
+                  <span className="text-xs font-extrabold text-[var(--fc-study-primary)]">
                     {row.sourceLabel}
                   </span>
                   <span className="text-xs font-semibold text-slate-600">
@@ -166,11 +166,11 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
 
                 {printMode === 'analysis' ? (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                    <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 tabular-nums">
                       Sai {row.wrongCount} lần
                       {row.timeSpentSeconds > 0 ? ` · ${row.timeSpentSeconds}s` : ''}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-[var(--atelier-rule)]">
                       {row.statusLabel}
                     </span>
                   </div>
@@ -178,19 +178,19 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
               </div>
 
               {/* Stem */}
-              <div className="text-sm font-bold text-slate-900 leading-relaxed">
+              <div className="text-sm font-bold text-[var(--atelier-ink)] leading-relaxed">
                 {row.stemText}
               </div>
 
               {printMode === 'analysis' && row.evidenceSentence ? (
-                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-950">
+                <div className="rounded-lg bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 px-3 py-1.5 text-xs text-[var(--fc-study-pending)]">
                   <b>Bằng chứng Reading:</b> &ldquo;{row.evidenceSentence}&rdquo;
                 </div>
               ) : null}
 
               {row.part34Transcript && printMode === 'analysis' ? (
-                <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700 whitespace-pre-line leading-relaxed">
-                  <b className="text-slate-900">Audio Script: </b>
+                <div className="rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] px-3 py-2 text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+                  <b className="text-[var(--atelier-ink)]">Audio Script: </b>
                   {row.part34Transcript}
                 </div>
               ) : null}
@@ -205,7 +205,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                       return (
                         <div
                           key={k}
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-[13px] text-slate-800 flex items-start gap-2"
+                          className="rounded-lg border border-[var(--atelier-rule)] px-3 py-2 text-xs sm:text-[13px] text-slate-800 flex items-start gap-2"
                         >
                           <span className="inline-block w-4 h-4 rounded border border-slate-400 shrink-0 mt-0.5" />
                           <span>
@@ -221,10 +221,10 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                         key={k}
                         className={`rounded-lg border px-3 py-2 text-xs sm:text-[13px] leading-relaxed flex items-start justify-between gap-2 ${
                           isCor
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)] font-semibold'
                             : isSel
-                              ? 'bg-rose-50 border-rose-300 text-rose-900'
-                              : 'bg-slate-50/70 border-slate-200 text-slate-700'
+                              ? 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/35 text-[var(--fc-study-error)]'
+                              : 'bg-[var(--fc-study-workspace)]/70 border-[var(--atelier-rule)] text-slate-700'
                         }`}
                       >
                         <span>
@@ -232,11 +232,11 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                           {row.options[k]}
                         </span>
                         {isCor ? (
-                          <span className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-extrabold text-emerald-800">
+                          <span className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[var(--fc-study-success-ink)]">
                             <CheckCircle2 className="w-3 h-3" /> Đúng
                           </span>
                         ) : isSel ? (
-                          <span className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-extrabold text-rose-800">
+                          <span className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[var(--fc-study-error)]">
                             <XCircle className="w-3 h-3" /> HS chọn
                           </span>
                         ) : null}
@@ -250,20 +250,20 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
               {printMode === 'analysis' ? (
                 <div className="space-y-2 pt-1">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
+                    <div className="rounded-lg bg-[var(--fc-study-success-bg)] border border-[#168260]/25 px-3 py-2 text-[var(--fc-study-success-ink)]">
                       <b>Đáp án đúng:</b> {row.correctFullText}
                     </div>
-                    <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-rose-950">
+                    <div className="rounded-lg bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 px-3 py-2 text-[var(--fc-study-error)]">
                       <b>Học sinh chọn:</b> {row.selectedFullText}
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-indigo-50/60 border border-indigo-200 px-3 py-2.5 text-xs space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5 font-extrabold text-indigo-950">
-                      <Target className="w-3.5 h-3.5 text-indigo-700" />
+                  <div className="rounded-lg bg-[var(--fc-study-selected)]/60 border border-[var(--atelier-border-indigo-soft)] px-3 py-2.5 text-xs space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 font-extrabold text-[var(--atelier-ink)]">
+                      <Target className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                       <span>{row.primaryTagLabel}</span>
                       {row.isDoubleTrap && row.doubleTrapLabel ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-[10px]">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/35 text-[10px]">
                           <AlertTriangle className="w-3 h-3" />
                           <span>{row.doubleTrapLabel}</span>
                         </span>
@@ -271,14 +271,14 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                     </div>
 
                     {row.hypotheses.length > 0 ? (
-                      <div className="space-y-1 pl-2 border-l-2 border-indigo-200">
+                      <div className="space-y-1 pl-2 border-l-2 border-[var(--atelier-border-indigo-soft)]">
                         {row.hypotheses.map((h) => (
                           <div key={`rep-h-${row.id}-${h.rank}`} className="text-slate-800 leading-relaxed">
-                            <span className="inline-flex items-center gap-1 font-bold text-indigo-950 mr-1">
+                            <span className="inline-flex items-center gap-1 font-bold text-[var(--atelier-ink)] mr-1">
                               {h.layer === 'LISTENING / PROCESSING' || h.layer === 'PROCESS' ? (
                                 <Headphones className="w-3 h-3 text-sky-700" />
                               ) : (
-                                <Sparkles className="w-3 h-3 text-indigo-700" />
+                                <Sparkles className="w-3 h-3 text-[var(--fc-study-primary)]" />
                               )}
                               <span>
                                 [#{h.rank} {h.layer}] {h.title_vi}:
@@ -293,8 +293,8 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                     )}
 
                     {row.remediationTip ? (
-                      <div className="flex items-start gap-1.5 text-amber-950 bg-amber-50/90 border border-amber-200 rounded px-2.5 py-1.5">
-                        <Lightbulb className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                      <div className="flex items-start gap-1.5 text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)]/90 border border-[#85520A]/25 rounded px-2.5 py-1.5">
+                        <Lightbulb className="w-3.5 h-3.5 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                         <span>
                           <b>Mẹo sửa lỗi:</b> {row.remediationTip}
                         </span>
@@ -327,7 +327,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
       >
         <div className="space-y-4">
           {/* Action Export Bar */}
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -335,7 +335,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white text-slate-800 border border-slate-300 hover:border-[var(--ux-accent)] hover:text-[var(--ux-accent)] transition-colors"
               >
                 {copiedType === 'markdown' ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <Check className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
@@ -370,7 +370,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                   downloadErrorBankCsv(normalizedRows, meta);
                   onNotify?.('Đã tải file CSV (UTF-8 BOM) mở chuẩn bằng Excel / Sheets!');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white transition-colors"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>Tải CSV / Excel</span>
@@ -379,7 +379,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
           </div>
 
           {/* Format Tabs + Print Mode Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--atelier-rule)] pb-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -398,7 +398,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
                       active
                         ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -410,7 +410,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
 
             {activeTab === 'print' ? (
               <div
-                className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold"
+                className="inline-flex rounded-lg border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-0.5 text-xs font-bold"
                 role="group"
                 aria-label="Chế độ bản in A4"
               >
@@ -419,8 +419,8 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                   onClick={() => setPrintMode('analysis')}
                   className={`px-3 py-1 rounded-md transition-colors ${
                     printMode === 'analysis'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[var(--atelier-ink)] shadow-2xs'
+                      : 'text-slate-600 hover:text-[var(--atelier-ink)]'
                   }`}
                 >
                   Bản Phân tích Đầy đủ
@@ -430,8 +430,8 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                   onClick={() => setPrintMode('worksheet')}
                   className={`px-3 py-1 rounded-md transition-colors ${
                     printMode === 'worksheet'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[var(--atelier-ink)] shadow-2xs'
+                      : 'text-slate-600 hover:text-[var(--atelier-ink)]'
                   }`}
                 >
                   Phiếu Bài Tập Làm Lại (Ẩn đáp án)
@@ -449,7 +449,7 @@ export const ErrorBankReportModal: React.FC<ErrorBankReportModalProps> = ({
                 readOnly
                 rows={18}
                 value={activeTab === 'markdown' ? markdownText : zaloText}
-                className="w-full p-4 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl text-slate-800 leading-relaxed focus:outline-none"
+                className="w-full p-4 text-xs sm:text-sm font-mono bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl text-slate-800 leading-relaxed focus:outline-none"
               />
             )}
           </div>

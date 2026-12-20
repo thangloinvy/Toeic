@@ -784,7 +784,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Header & Clean Score Action Toolbar (hidden when printing A4) */}
-      <div className="no-print bg-white border border-slate-200/80 rounded-2xl px-4 sm:px-5 py-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print bg-white border border-[var(--atelier-rule)]/80 rounded-2xl px-4 sm:px-5 py-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <button
             type="button"
@@ -795,7 +795,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             <span>Hộp thư</span>
           </button>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+            <h1 className="text-sm sm:text-base font-bold text-[var(--atelier-ink)] truncate">
               {assignment.title}
             </h1>
             <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
@@ -830,10 +830,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           <button
             type="button"
             onClick={() => setKeyAuditModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 hover:bg-[var(--fc-study-pending-bg)] rounded-xl transition-colors"
             title="Rà soát & Sửa nhanh đáp án chuẩn cả đề và chấm lại toàn bộ bài nộp"
           >
-            <KeyRound className="w-3.5 h-3.5 text-amber-700" />
+            <KeyRound className="w-3.5 h-3.5 text-[var(--fc-study-pending)]" />
             <span>Rà soát Đáp án đề &amp; Chấm lại</span>
           </button>
 
@@ -847,7 +847,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   advance: Boolean(allowReviewNext),
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
               title="Tạo phiếu làm lại toàn bộ câu sai chưa giao, copy tin nhắn Zalo và chuyển bài tiếp"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -861,7 +861,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             <button
               type="button"
               onClick={() => void handleCopyPendingRedoZalo()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] text-xs font-bold transition-colors"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Đã giao {alreadyPendingCount} câu · Copy Zalo nhắc HS</span>
@@ -870,7 +870,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
           {onMarkReviewed ? (
             isReviewed ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs font-bold text-[var(--fc-study-success-ink)]">
                 <Check className="w-3.5 h-3.5" />
                 <span>Đã duyệt</span>
               </span>
@@ -893,7 +893,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                     setMarkingReviewed(false);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>{markingReviewed ? 'Đang lưu...' : 'Đánh dấu Đã duyệt'}</span>
@@ -923,15 +923,15 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       {/* 1. Summary Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print-break-inside-avoid">
         {/* KPI 1: Điểm số bài làm + So sánh phong độ TB */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+        <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 shadow-2xs">
           <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             Điểm số bài làm
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-bold text-slate-900 tabular-nums">
+            <span className="text-3xl font-bold text-[var(--atelier-ink)] tabular-nums">
               {effectiveSubmission.score_correct}/{effectiveSubmission.score_total}
             </span>
-            <span className="text-sm font-bold text-indigo-600 tabular-nums">
+            <span className="text-sm font-bold text-[var(--fc-study-primary)] tabular-nums">
               {pct}%
             </span>
             {(() => {
@@ -943,18 +943,18 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 score_total: effectiveSubmission.score_total,
               });
               return scaledLbl ? (
-                <span className="ml-auto px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold tabular-nums">
+                <span className="ml-auto px-2.5 py-1 rounded-lg bg-[var(--fc-study-primary)] text-white text-xs font-extrabold tabular-nums">
                   {scaledLbl}
                 </span>
               ) : null;
             })()}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-emerald-700 tabular-nums">
+            <span className="font-semibold text-[var(--fc-study-success-ink)] tabular-nums">
               Đúng {effectiveSubmission.score_correct}
             </span>
             <span className="text-slate-300">·</span>
-            <span className="font-semibold text-rose-600 tabular-nums">
+            <span className="font-semibold text-[var(--fc-study-error)] tabular-nums">
               Sai {wrongCount}
             </span>
           </div>
@@ -966,9 +966,9 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 <span
                   className={
                     priorComparison.deltaPct > 0
-                      ? 'font-bold text-emerald-600'
+                      ? 'font-bold text-[var(--fc-study-success)]'
                       : priorComparison.deltaPct < 0
-                      ? 'font-bold text-rose-600'
+                      ? 'font-bold text-[var(--fc-study-error)]'
                       : 'font-semibold text-slate-500'
                   }
                 >
@@ -983,7 +983,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         </div>
 
         {/* KPI 2: Tỷ lệ chính xác từng Part / dạng bài */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+        <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 shadow-2xs">
           <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {submission.section_breakdown &&
             Object.keys(submission.section_breakdown).length > 0 &&
@@ -1007,10 +1007,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       key={fmtKey}
                       className={`px-2.5 py-1.5 rounded-lg border text-xs tabular-nums ${
                         fmtPct >= 75
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
                           : fmtPct >= 50
-                          ? 'bg-amber-50 border-amber-200 text-amber-800'
-                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                          ? 'bg-[var(--fc-study-pending-bg)] border-[#85520A]/25 text-[var(--fc-study-pending)]'
+                          : 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25 text-[var(--fc-study-error)]'
                       }`}
                     >
                       <span className="font-bold">{meta?.shortLabel ?? fmtKey}:</span>{' '}
@@ -1023,10 +1023,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                     key={p.part}
                     className={`px-2.5 py-1.5 rounded-lg border text-xs tabular-nums ${
                       p.percent >= 75
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
                         : p.percent >= 50
-                          ? 'bg-amber-50 border-amber-200 text-amber-800'
-                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                          ? 'bg-[var(--fc-study-pending-bg)] border-[#85520A]/25 text-[var(--fc-study-pending)]'
+                          : 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25 text-[var(--fc-study-error)]'
                     }`}
                   >
                     <span className="font-bold">{p.label}:</span> {p.correct}/{p.total} ({p.percent}%)
@@ -1037,16 +1037,16 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
         {/* KPI 3: Thích ứng theo kỹ năng (Nghe: Tâm lý & Điểm nghẽn; Đọc: Nhịp độ thực tế vs Mục tiêu) */}
         {isListeningOnly ? (
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 shadow-2xs">
             <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               Tâm lý & Điểm nghẽn Nghe hiểu
             </div>
             <div className="mt-2 flex flex-wrap items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900 tabular-nums">
+              <span className="text-2xl font-bold text-[var(--atelier-ink)] tabular-nums">
                 {wrongCount} câu sai
               </span>
               {switchedCount > 0 ? (
-                <span className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-[var(--fc-study-error)] text-xs font-bold tabular-nums">
                   {switchedCount} đổi Đúng → Sai
                 </span>
               ) : null}
@@ -1055,7 +1055,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               {topListeningTrap ? (
                 <span>
                   Bẫy chính:{' '}
-                  <strong className="text-indigo-700">
+                  <strong className="text-[var(--fc-study-primary)]">
                     {topListeningTrap.label}
                   </strong>{' '}
                   <span className="text-slate-500 tabular-nums">
@@ -1063,14 +1063,14 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   </span>
                 </span>
               ) : (
-                <span className="text-emerald-700 font-semibold">
+                <span className="text-[var(--fc-study-success-ink)] font-semibold">
                   Không phát hiện bẫy nghe nổi bật
                 </span>
               )}
             </div>
           </div>
         ) : (
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 shadow-2xs">
             <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               {diagnostics.examSkillScope === 'mixed'
                 ? 'Thời gian Đọc vs Mục tiêu'
@@ -1090,18 +1090,18 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               return (
                 <>
                   <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                    <span className="text-2xl font-bold text-[var(--atelier-ink)] tabular-nums">
                       {formatSmartDuration(actualSec)}
                     </span>
                   </div>
                   <div className="mt-2 text-xs tabular-nums">
                     {overSec > 0 ? (
-                      <span className="text-rose-700 font-semibold">
+                      <span className="text-[var(--fc-study-error)] font-semibold">
                         Vượt chuẩn {formatSmartDuration(targetSec)} (+
                         {formatSmartDuration(overSec)})
                       </span>
                     ) : (
-                      <span className="text-emerald-700 font-semibold">
+                      <span className="text-[var(--fc-study-success-ink)] font-semibold">
                         Đạt chuẩn co giãn {formatSmartDuration(targetSec)}
                       </span>
                     )}
@@ -1116,14 +1116,14 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       {/* 2. Smart Red Flags Box + 3. Adaptive Analytics Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print-break-inside-avoid">
         {/* Red Flags (5 cols) — chỉ hiển thị cảnh báo thực sự phát sinh + thu gọn các chỉ số an toàn */}
-        <div className="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-3">
+        <div className="lg:col-span-5 bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-3">
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
+              <div className="p-1.5 rounded-lg bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]">
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900">
+                <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
                   Cảnh báo Hành vi & Lỗ hổng (Red Flags)
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -1139,11 +1139,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 activeFlags.push(
                   <div
                     key="switched"
-                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 space-y-1.5"
+                    className="p-3 rounded-xl border bg-[var(--fc-study-error-bg)]/70 border-[#AF3047]/25 text-[var(--fc-study-error)] space-y-1.5"
                   >
                     <div className="font-bold flex items-center justify-between text-xs">
                       <span>Đổi đáp án từ Đúng → Sai</span>
-                      <span className="tabular-nums text-rose-700">
+                      <span className="tabular-nums text-[var(--fc-study-error)]">
                         {diagnostics.redFlags.switchedCorrectToWrongRows.length} câu
                       </span>
                     </div>
@@ -1153,7 +1153,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           key={r.question.id}
                           type="button"
                           onClick={() => jumpToQuestion(r.question.id)}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer tabular-nums"
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#AF3047]/35 text-[11px] font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] transition-colors cursor-pointer tabular-nums"
                         >
                           Câu {r.question.order_index}: {r.answer.initial_option} →{' '}
                           {r.answer.selected_option ?? 'Bỏ trống'}
@@ -1168,11 +1168,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 activeFlags.push(
                   <div
                     key="unanswered"
-                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 space-y-1.5"
+                    className="p-3 rounded-xl border bg-[var(--fc-study-error-bg)]/70 border-[#AF3047]/25 text-[var(--fc-study-error)] space-y-1.5"
                   >
                     <div className="font-bold flex items-center justify-between text-xs">
                       <span>Câu bỏ trống chưa chọn đáp án</span>
-                      <span className="tabular-nums text-rose-700">
+                      <span className="tabular-nums text-[var(--fc-study-error)]">
                         {diagnostics.redFlags.unansweredRows.length} câu
                       </span>
                     </div>
@@ -1182,7 +1182,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           key={r.question.id}
                           type="button"
                           onClick={() => jumpToQuestion(r.question.id)}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer tabular-nums"
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#AF3047]/35 text-[11px] font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] transition-colors cursor-pointer tabular-nums"
                         >
                           Câu {r.question.order_index}
                         </button>
@@ -1201,16 +1201,16 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 activeFlags.push(
                   <div
                     key="streak"
-                    className="p-3 rounded-xl border bg-amber-50/80 border-amber-200 text-amber-950 space-y-1.5"
+                    className="p-3 rounded-xl border bg-[var(--fc-study-pending-bg)]/80 border-[#85520A]/25 text-[var(--fc-study-pending)] space-y-1.5"
                   >
                     <div className="font-bold flex items-center justify-between text-xs">
                       <span>Chuỗi câu sai liên tiếp (Mất tập trung)</span>
-                      <span className="tabular-nums text-amber-800">
+                      <span className="tabular-nums text-[var(--fc-study-pending)]">
                         {diagnostics.redFlags.maxWrongStreak.length} câu liền
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] text-amber-800">
+                      <span className="text-[11px] text-[var(--fc-study-pending)]">
                         Đoạn Câu {firstRow?.question.order_index}–
                         {lastRow?.question.order_index}:
                       </span>
@@ -1219,7 +1219,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           key={r.question.id}
                           type="button"
                           onClick={() => jumpToQuestion(r.question.id)}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer tabular-nums"
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#85520A]/30 text-[11px] font-bold text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)] transition-colors cursor-pointer tabular-nums"
                         >
                           Câu {r.question.order_index}
                         </button>
@@ -1233,11 +1233,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 activeFlags.push(
                   <div
                     key="lucky"
-                    className="p-3 rounded-xl border bg-amber-50/80 border-amber-200 text-amber-950 space-y-1.5"
+                    className="p-3 rounded-xl border bg-[var(--fc-study-pending-bg)]/80 border-[#85520A]/25 text-[var(--fc-study-pending)] space-y-1.5"
                   >
                     <div className="font-bold flex items-center justify-between text-xs">
                       <span>Đúng nhưng tích &ldquo;Khoanh đại&rdquo;</span>
-                      <span className="tabular-nums text-amber-800">
+                      <span className="tabular-nums text-[var(--fc-study-pending)]">
                         {diagnostics.redFlags.luckyGuessCorrectRows.length} câu
                       </span>
                     </div>
@@ -1247,7 +1247,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           key={r.question.id}
                           type="button"
                           onClick={() => jumpToQuestion(r.question.id)}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer tabular-nums"
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#85520A]/30 text-[11px] font-bold text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)] transition-colors cursor-pointer tabular-nums"
                         >
                           Câu {r.question.order_index}
                         </button>
@@ -1261,10 +1261,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 activeFlags.push(
                   <div
                     key="tabswitch"
-                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 flex items-center justify-between text-xs"
+                    className="p-3 rounded-xl border bg-[var(--fc-study-error-bg)]/70 border-[#AF3047]/25 text-[var(--fc-study-error)] flex items-center justify-between text-xs"
                   >
                     <span className="font-bold">Rời màn hình / Chuyển tab</span>
-                    <span className="font-bold tabular-nums text-rose-700">
+                    <span className="font-bold tabular-nums text-[var(--fc-study-error)]">
                       {diagnostics.redFlags.tabSwitchCount} lần
                     </span>
                   </div>
@@ -1279,11 +1279,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 activeFlags.push(
                   <div
                     key="reading-pace"
-                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 space-y-1.5"
+                    className="p-3 rounded-xl border bg-[var(--fc-study-error-bg)]/70 border-[#AF3047]/25 text-[var(--fc-study-error)] space-y-1.5"
                   >
                     <div className="font-bold flex items-center justify-between text-xs">
                       <span>Nhịp độ Đọc bất thường (Chậm / Khoanh vội)</span>
-                      <span className="tabular-nums text-rose-700">
+                      <span className="tabular-nums text-[var(--fc-study-error)]">
                         {diagnostics.redFlags.readingSlowRows.length +
                           diagnostics.redFlags.readingRushedRows.length}{' '}
                         câu
@@ -1295,7 +1295,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           key={`slow-${r.question.id}`}
                           type="button"
                           onClick={() => jumpToQuestion(r.question.id)}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer tabular-nums"
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#AF3047]/35 text-[11px] font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] transition-colors cursor-pointer tabular-nums"
                         >
                           Câu {r.question.order_index} ({r.answer.time_spent_seconds}s · Chậm)
                         </button>
@@ -1305,7 +1305,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           key={`rush-${r.question.id}`}
                           type="button"
                           onClick={() => jumpToQuestion(r.question.id)}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer tabular-nums"
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#85520A]/30 text-[11px] font-bold text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)] transition-colors cursor-pointer tabular-nums"
                         >
                           Câu {r.question.order_index} ({r.answer.time_spent_seconds}s · Vội)
                         </button>
@@ -1317,8 +1317,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
               if (activeFlags.length === 0) {
                 return (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-4 text-xs font-medium text-emerald-800 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/70 px-3.5 py-4 text-xs font-medium text-[var(--fc-study-success-ink)] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" />
                     <span>
                       Không phát hiện dấu hiệu làm bài bất thường (không đổi sai, không khoanh đại, không chuyển tab).
                     </span>
@@ -1341,7 +1341,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               safeParts.push('0 câu khoanh đại');
             if (safeParts.length === 0) return null;
             return (
-              <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+              <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] font-medium text-[var(--fc-study-success-ink)]">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Làm bài nghiêm túc: {safeParts.join(' · ')}</span>
               </div>
@@ -1360,14 +1360,14 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
       {/* Navigation Bridge Card: Send teacher straight to Error Bank for diagnosis & remediation */}
       {wrongCount > 0 ? (
-        <div className="no-print rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-purple-50 border border-indigo-200/90 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 shadow-2xs">
+        <div className="no-print rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-purple-50 border border-[var(--atelier-border-indigo-soft)]/90 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 shadow-2xs">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#6A57F2] text-white flex items-center justify-center shrink-0">
               <Target className="w-5 h-5" />
             </div>
             <div className="space-y-1 min-w-0">
-              <div className="text-sm font-extrabold text-slate-900">
-                🎯 Học sinh có <span className="text-rose-600">{wrongCount} câu sai</span> đã được gom vào Kho Câu yếu
+              <div className="text-sm font-extrabold text-[var(--atelier-ink)]">
+                🎯 Học sinh có <span className="text-[var(--fc-study-error)]">{wrongCount} câu sai</span> đã được gom vào Kho Câu yếu
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Gắn nhãn lỗi chuyên sâu, dán Audio Script, giao Làm lại 2 bước (Nghe / Đọc) và kê đơn Bài tập Bổ sung đều được xử lý tập trung tại Kho Câu yếu của <strong>{student.name}</strong>.
@@ -1380,7 +1380,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 type="button"
                 disabled={assigningQuickRedo}
                 onClick={() => void handleQuickAssignRedo({ markReviewed: false, advance: false })}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-300 text-indigo-800 text-xs font-bold transition-colors disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/45 text-[var(--fc-study-primary)] text-xs font-bold transition-colors disabled:opacity-60"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>
@@ -1393,7 +1393,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopyPendingRedoZalo()}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-300 text-indigo-800 text-xs font-bold transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/45 text-[var(--fc-study-primary)] text-xs font-bold transition-colors"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>✓ Đã giao lại {alreadyPendingCount} câu sai · Copy Zalo</span>
@@ -1414,10 +1414,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       ) : null}
 
       {/* 4. Per-Question Score & Key Verification Breakdown */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-4 shadow-2xs">
+      <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-5 space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
               Bảng đối chiếu Đáp án &amp; Điểm từng câu
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -1427,7 +1427,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
           <div className="no-print flex flex-wrap items-center gap-2">
             {/* Filter Pills */}
-            <div className="inline-flex flex-wrap bg-slate-100 p-0.5 rounded-xl border border-slate-200 gap-0.5">
+            <div className="inline-flex flex-wrap bg-slate-100 p-0.5 rounded-xl border border-[var(--atelier-rule)] gap-0.5">
               {(
                 [
                   { id: 'all', label: `Tất cả (${diagnostics.rows.length})` },
@@ -1445,8 +1445,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   onClick={() => setTableFilter(pill.id)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all tabular-nums ${
                     tableFilter === pill.id
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[var(--atelier-ink)] shadow-2xs'
+                      : 'text-slate-600 hover:text-[var(--atelier-ink)]'
                   }`}
                 >
                   {pill.label}
@@ -1457,7 +1457,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         </div>
 
         {activeTrapBucket ? (
-          <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-xs text-[var(--atelier-ink)]">
             <span>
               Đang lọc theo bẫy:{' '}
               <strong>{activeTrapBucket.label}</strong> ({visibleRows.length} câu hiển thị)
@@ -1465,7 +1465,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             <button
               type="button"
               onClick={() => setSelectedTrapKey(null)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-700 font-semibold hover:bg-indigo-100"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] font-semibold hover:bg-[var(--fc-study-selected)]"
             >
               <X className="w-3 h-3" />
               <span>Bỏ lọc bẫy</span>
@@ -1479,7 +1479,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           className="space-y-3"
         >
           {visibleRows.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-4 py-8 text-center text-xs text-slate-500">
               Không có câu nào khớp bộ lọc hiện tại.{' '}
               <button
                 type="button"
@@ -1487,7 +1487,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   setTableFilter('all');
                   setSelectedTrapKey(null);
                 }}
-                className="font-bold text-indigo-600 hover:underline ml-1"
+                className="font-bold text-[var(--fc-study-primary)] hover:underline ml-1"
               >
                 Xem tất cả {diagnostics.rows.length} câu
               </button>
@@ -1506,12 +1506,12 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 data-vocab-source={q.source_label}
                 className={`scroll-mt-20 p-4 rounded-xl border space-y-3 print-break-inside-avoid transition-all duration-300 ${
                   isHighlighted
-                    ? 'ring-2 ring-indigo-500 ring-offset-2 border-indigo-400 bg-indigo-50/35'
+                    ? 'ring-2 ring-indigo-500 ring-offset-2 border-indigo-400 bg-[var(--fc-study-selected)]/35'
                     : !a.is_correct
-                    ? 'border-rose-200 bg-rose-50/25'
+                    ? 'border-[#AF3047]/25 bg-[var(--fc-study-error-bg)]/25'
                     : a.is_lucky_guess
-                    ? 'border-amber-200 bg-amber-50/25'
-                    : 'border-slate-200 bg-white'
+                    ? 'border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]/25'
+                    : 'border-[var(--atelier-rule)] bg-white'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1533,22 +1533,22 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           ? q.accepted_answers.join(' / ')
                           : q.correct_option;
                       return !a.is_correct ? (
-                        <span className="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] rounded-full">
                           Sai: Trả lời &ldquo;{stuDisplay}&rdquo; (Đúng: {corDisplay})
                         </span>
                       ) : a.is_lucky_guess ? (
-                        <span className="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded-full inline-flex items-center gap-1">
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] rounded-full inline-flex items-center gap-1">
                           <Flag className="w-3 h-3" /> Đúng do Khoanh đại ({corDisplay})
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] rounded-full">
                           Đúng ({stuDisplay})
                         </span>
                       );
                     })()}
 
                     {eb ? (
-                      <span className="px-2 py-0.5 text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
+                      <span className="px-2 py-0.5 text-[11px] font-semibold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] rounded-full">
                         Đã gom vào Kho Câu yếu
                       </span>
                     ) : null}
@@ -1560,7 +1560,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold tabular-nums ${
                           row.isReadingSlow || row.isReadingRushed
-                            ? 'bg-rose-100 text-rose-800'
+                            ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
                             : 'bg-slate-100 text-slate-700'
                         }`}
                       >
@@ -1573,7 +1573,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       <span
                         className={`px-2 py-0.5 rounded font-semibold ${
                           row.switchedCorrectToWrong
-                            ? 'bg-rose-100 text-rose-800'
+                            ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
                             : 'bg-slate-100 text-slate-700'
                         }`}
                       >
@@ -1616,7 +1616,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           targetField="question_text"
                           highlights={q.chunk_highlights ?? []}
                           canEdit={false}
-                          className="text-sm sm:text-[15px] font-semibold text-slate-900"
+                          className="text-sm sm:text-[15px] font-semibold text-[var(--atelier-ink)]"
                         />
                       }
                       options={q.options}
@@ -1680,20 +1680,20 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             rows={11}
             readOnly
             value={zaloText}
-            className="w-full p-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl font-sans leading-relaxed focus:outline-none"
+            className="w-full p-3.5 text-sm bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl font-sans leading-relaxed focus:outline-none"
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setZaloModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
             >
               Đóng
             </button>
             <button
               type="button"
               onClick={handleCopyZalo}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[var(--fc-study-success)] rounded-lg hover:bg-[var(--fc-study-success-ink)]"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Sao chép gửi Zalo ngay</span>

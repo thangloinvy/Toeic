@@ -109,9 +109,9 @@ export const WeeklyProgressSharePanel: React.FC<WeeklyProgressSharePanelProps> =
   return (
     <div className="space-y-4">
       {/* 1-Tap Export Actions Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-indigo-50/70 border border-indigo-200 p-3.5">
-        <div className="flex items-center gap-2 text-xs text-indigo-950 font-semibold">
-          <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] p-3.5">
+        <div className="flex items-center gap-2 text-xs text-[var(--atelier-ink)] font-semibold">
+          <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
           <span>
             Thẻ đồ họa &amp; tin nhắn khích lệ 7 ngày qua ({card.periodLabel}) · Dành cho Học viên &amp; Phụ huynh
           </span>
@@ -121,7 +121,7 @@ export const WeeklyProgressSharePanel: React.FC<WeeklyProgressSharePanelProps> =
           <button
             type="button"
             onClick={() => void handleCopyImage()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-extrabold shadow-xs"
           >
             {copiedImage ? (
               <Check className="w-3.5 h-3.5 text-emerald-300" />
@@ -135,19 +135,19 @@ export const WeeklyProgressSharePanel: React.FC<WeeklyProgressSharePanelProps> =
             type="button"
             disabled={exportingPng}
             onClick={() => void handleDownloadPng()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--fc-study-workspace)] border border-slate-300 text-slate-800 text-xs font-bold disabled:opacity-50"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <Download className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
             <span>Tải ảnh Thẻ Báo cáo (.PNG)</span>
           </button>
 
           <button
             type="button"
             onClick={() => void handleCopySummaryText()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[var(--fc-study-success-bg)] border border-[#168260]/35 text-[var(--fc-study-success-ink)] text-xs font-bold"
           >
             {copiedText ? (
-              <Check className="w-3.5 h-3.5 text-emerald-600" />
+              <Check className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}
@@ -158,23 +158,23 @@ export const WeeklyProgressSharePanel: React.FC<WeeklyProgressSharePanelProps> =
 
       {/* Preview Split Grid: Canvas Card + Zalo Plain-Text Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start max-h-[58vh] overflow-y-auto clean-scroll pr-1">
-        <div className="lg:col-span-7 bg-slate-100 rounded-2xl border border-slate-200 p-3 flex justify-center">
+        <div className="lg:col-span-7 bg-slate-100 rounded-2xl border border-[var(--atelier-rule)] p-3 flex justify-center">
           <canvas
             ref={canvasRef}
-            className="w-full max-w-[460px] h-auto rounded-2xl shadow-md border border-slate-200/80 bg-white"
+            className="w-full max-w-[460px] h-auto rounded-2xl shadow-md border border-[var(--atelier-rule)]/80 bg-white"
             aria-label={`Thẻ Tổng kết Tuần của ${student.name}`}
           />
         </div>
 
         <div className="lg:col-span-5 space-y-3">
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+          <div className="rounded-2xl bg-white border border-[var(--atelier-rule)] p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--atelier-ink)]">
                 <MessageSquareHeart className="w-4 h-4 text-rose-500" />
                 <span>Tin nhắn tóm tắt kèm theo (Zalo / Messenger)</span>
               </div>
               {!card.deltas.hasPriorWeekBaseline ? (
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 text-[10px] font-bold">
                   Tuần khởi động
                 </span>
               ) : null}
@@ -183,7 +183,7 @@ export const WeeklyProgressSharePanel: React.FC<WeeklyProgressSharePanelProps> =
               readOnly
               rows={15}
               value={card.summaryMessageText}
-              className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 leading-relaxed focus:outline-none font-sans"
+              className="w-full p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-xs text-slate-800 leading-relaxed focus:outline-none font-sans"
             />
           </div>
         </div>

@@ -302,7 +302,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="VD: Nguyễn Minh Anh"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               required
             />
           </div>
@@ -315,7 +315,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
               value={pinCode}
               onChange={(e) => setPinCode(e.target.value.toUpperCase())}
               placeholder="VD: 1234"
-              className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 text-sm font-mono uppercase border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               required
             />
           </div>
@@ -326,7 +326,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
           className={`p-3 rounded-xl border transition-colors ${
             isTestStudent
               ? 'bg-violet-50 border-violet-300'
-              : 'bg-slate-50/80 border-slate-200'
+              : 'bg-[var(--fc-study-workspace)]/80 border-[var(--atelier-rule)]'
           }`}
         >
           <label className="flex items-start gap-2.5 cursor-pointer">
@@ -337,13 +337,13 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
               className="mt-0.5 rounded border-slate-300 text-violet-600 focus:ring-violet-500"
             />
             <div className="space-y-1 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
-                <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[10px] font-extrabold">
+              <div className="flex flex-wrap items-center gap-1.5 font-bold text-[var(--atelier-ink)]">
+                <span className="px-1.5 py-0.5 rounded bg-[var(--fc-study-primary)] text-white text-[10px] font-extrabold">
                   [TEST]
                 </span>
                 <span>Đánh dấu là Tài khoản Học sinh Test (isTestStudent)</span>
               </div>
-              <p className="text-[11px] text-amber-900 leading-relaxed">
+              <p className="text-[11px] text-[var(--fc-study-pending)] leading-relaxed">
                 ⚠️ Chỉ bật cho tài khoản thử nghiệm riêng của Giáo viên. Học sinh Test mở được mọi đề không cần gán lớp, được loại khỏi thống kê lớp thật và có thể bị xóa sạch bài làm qua nút Reset.
               </p>
             </div>
@@ -372,7 +372,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
                       checked
                         ? `${opt.pillClass} ring-1 ring-indigo-400`
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        : 'bg-[var(--fc-study-workspace)] text-slate-600 border-[var(--atelier-rule)] hover:bg-slate-100'
                     }`}
                   >
                     {checked ? (
@@ -405,7 +405,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                     active
                       ? `${meta.badgeClass} ring-1 ring-offset-1 ring-indigo-400`
-                      : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                      : 'bg-white text-slate-500 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${meta.dotClass}`} />
@@ -506,8 +506,8 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
           )}
 
           {activeTracks.includes('ielts') && (
-            <div className="p-3 rounded-xl border border-rose-200 bg-rose-50/50 space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-900">
+            <div className="p-3 rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)]/50 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fc-study-error)]">
                 <Target className="w-3.5 h-3.5" />
                 Mục tiêu IELTS (Band 0.0 - 9.0)
               </div>
@@ -524,7 +524,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="VD: 4.5"
                     value={ieltsBaseline}
                     onChange={(e) => setIeltsBaseline(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#AF3047]/25 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
@@ -539,7 +539,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="VD: 5.0"
                     value={ieltsCurrent}
                     onChange={(e) => setIeltsCurrent(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#AF3047]/25 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
@@ -553,7 +553,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     step={0.5}
                     value={ieltsTarget}
                     onChange={(e) => setIeltsTarget(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#AF3047]/25 rounded-lg tabular-nums"
                   />
                 </div>
               </div>
@@ -568,7 +568,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="—"
                     value={ieltsL}
                     onChange={(e) => setIeltsL(e.target.value)}
-                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#AF3047]/25/70 rounded-lg"
                   />
                 </div>
                 <div>
@@ -581,7 +581,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="—"
                     value={ieltsR}
                     onChange={(e) => setIeltsR(e.target.value)}
-                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#AF3047]/25/70 rounded-lg"
                   />
                 </div>
                 <div>
@@ -594,7 +594,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="—"
                     value={ieltsW}
                     onChange={(e) => setIeltsW(e.target.value)}
-                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#AF3047]/25/70 rounded-lg"
                   />
                 </div>
                 <div>
@@ -607,7 +607,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="—"
                     value={ieltsS}
                     onChange={(e) => setIeltsS(e.target.value)}
-                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#AF3047]/25/70 rounded-lg"
                   />
                 </div>
               </div>
@@ -615,8 +615,8 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
           )}
 
           {activeTracks.includes('thptqg') && (
-            <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
+            <div className="p-3 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/50 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fc-study-success-ink)]">
                 <Target className="w-3.5 h-3.5" />
                 Mục tiêu THPT Quốc gia (Thang 10)
               </div>
@@ -633,7 +633,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="Chưa có"
                     value={thptBaseline}
                     onChange={(e) => setThptBaseline(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg tabular-nums"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#168260]/25 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
@@ -648,7 +648,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     placeholder="Chưa có"
                     value={thptCurrent}
                     onChange={(e) => setThptCurrent(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg tabular-nums"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#168260]/25 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
@@ -662,7 +662,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     step={0.25}
                     value={thptTarget}
                     onChange={(e) => setThptTarget(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg tabular-nums"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#168260]/25 rounded-lg tabular-nums"
                   />
                 </div>
               </div>
@@ -670,8 +670,8 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
           )}
 
           {activeTracks.includes('communication') && (
-            <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/50 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+            <div className="p-3 rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]/50 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fc-study-pending)]">
                 <Target className="w-3.5 h-3.5" />
                 Mục tiêu Giao tiếp / Phát âm
               </div>
@@ -685,7 +685,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     value={commLevel}
                     onChange={(e) => setCommLevel(e.target.value)}
                     placeholder="VD: A2 / B1"
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-amber-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#85520A]/25 rounded-lg"
                   />
                 </div>
                 <div>
@@ -697,7 +697,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     value={commGoal}
                     onChange={(e) => setCommGoal(e.target.value)}
                     placeholder="VD: Phỏng vấn xin việc bằng tiếng Anh"
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-amber-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-[#85520A]/25 rounded-lg"
                   />
                 </div>
               </div>
@@ -709,14 +709,14 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[var(--fc-study-primary)] rounded-lg hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
             {saving ? 'Đang lưu...' : 'Lưu hồ sơ học sinh'}

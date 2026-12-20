@@ -90,6 +90,7 @@ import {
   getExamTimeoutBannerCopy,
   resolveExamTimeoutStage,
 } from '../../utils/examTimeoutPolicy';
+import { buildListeningReviewMarkers } from '../../utils/listeningReviewTimeline';
 import { ExamSubmissionStatus } from './ExamSubmissionStatus';
 import { ExamReviewChoices } from './ExamReviewChoices';
 import { reviewAnswerText, needsManualExamReview, examReviewCounts, examReviewBreakdown, type RecentExamReview, type RecentExamReceipt } from './examResultReview';
@@ -2141,33 +2142,33 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[0.85em] font-bold text-slate-800">
+              <span className="text-[0.85em] font-bold text-[var(--atelier-ink)]">
                 Câu {extractQuestionNumber(item, item.order_index || idx + 1)} · Part {item.part}
               </span>
-              <span className="text-[0.75em] text-slate-500">({item.source_label})</span>
+              <span className="text-[0.75em] text-[var(--atelier-muted)]">({item.source_label})</span>
               {unanswered ? (
-                <span className="px-2 py-0.5 text-[0.75em] font-bold bg-orange-100 text-orange-800 border border-orange-300 rounded-full">
+                <span className="px-2 py-0.5 text-[0.75em] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 rounded-full">
                   Chưa chọn đáp án
                 </span>
               ) : null}
               {item.is_lucky_guess ? (
-                <span className="px-2 py-0.5 text-[0.75em] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-full">
+                <span className="px-2 py-0.5 text-[0.75em] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30 rounded-full">
                   Chưa chắc
                 </span>
               ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[0.85em] font-bold">
-              <span className="text-slate-500">
+              <span className="text-[var(--atelier-muted)]">
                 Trả lời: {answerText || '—'} → Đáp án: {item.accepted_answers?.join(' / ') || item.correct_option || '—'}
               </span>
               {item.is_correct ? (
-                <span className="text-emerald-700 inline-flex items-center gap-1">
+                <span className="text-[var(--fc-study-success-ink)] inline-flex items-center gap-1">
                   <CheckCircle2 className="w-4 h-4" /> Đúng
                 </span>
               ) : unanswered ? (
-                <span className="text-orange-700">Bỏ trống</span>
+                <span className="text-[var(--fc-study-pending)]">Bỏ trống</span>
               ) : (
-                <span className="text-rose-700 inline-flex items-center gap-1">
+                <span className="text-[var(--fc-study-error)] inline-flex items-center gap-1">
                   <XCircle className="w-4 h-4" /> Sai
                 </span>
               )}
@@ -2196,22 +2197,42 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
           </div>
 
-          {item.audio_url && !isSharedWithPrev ? (
-            <AudioPlayer
-              audioUrl={item.audio_url}
-              replayCount={0}
-              onIncrementReplay={() => {}}
-              reviewMode
-            />
-          ) : null}
+          {item.audio_url && !isSharedWithPrev ? (() => {
+            const audioGroup = reviewItems.filter(
+              (r) =>
+                r.part === item.part &&
+                ((Boolean(item.group_id) && r.group_id === item.group_id) ||
+                  r.audio_url === item.audio_url)
+            );
+            const timelinePlan = buildListeningReviewMarkers(
+              (audioGroup.length ? audioGroup : [item]).map((r, rIdx) => ({
+                questionNumber: extractQuestionNumber(r, r.order_index || rIdx + 1),
+                isCorrect: Boolean(r.is_correct),
+                evidenceSentence: r.evidence_sentence,
+                transcriptText: transcriptText,
+              }))
+            );
+            return (
+              <AudioPlayer
+                audioUrl={item.audio_url}
+                replayCount={0}
+                onIncrementReplay={() => {}}
+                reviewMode
+                markers={timelinePlan.markers}
+                evidenceStartRatio={timelinePlan.primaryEvidence?.startRatio ?? null}
+                evidenceEndRatio={timelinePlan.primaryEvidence?.endRatio ?? null}
+                evidenceLabel={timelinePlan.primaryEvidence?.label ?? null}
+              />
+            );
+          })() : null}
 
           {passageText ? (
-            <div className="text-[1.05em] sm:text-[1.1em] text-slate-900 leading-relaxed bg-white p-4 rounded-lg border border-slate-200 whitespace-pre-line">
+            <div className="text-[1.05em] sm:text-[1.1em] text-[var(--atelier-ink)] leading-relaxed bg-white p-4 rounded-xl border border-[var(--atelier-rule)] whitespace-pre-line">
               {passageText}
             </div>
           ) : null}
 
-          <p className="text-[1.05em] sm:text-[1.1em] leading-relaxed text-slate-900 font-medium">
+          <p className="text-[1.05em] sm:text-[1.1em] leading-relaxed text-[var(--atelier-ink)] font-medium">
             {item.question_text}
           </p>
 
@@ -2227,10 +2248,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     [item.question_id]: !isExplainOpen,
                   }))
                 }
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
+                className={`fc-press-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs sm:text-sm font-semibold border transition-colors ${
                   isExplainOpen
-                    ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
-                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                    ? 'bg-[var(--fc-study-workspace)] text-[var(--atelier-ink)] border-[var(--atelier-rule)] hover:bg-[var(--atelier-rule)]/50'
+                    : 'bg-white text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
                 }`}
               >
                 {isExplainOpen ? (

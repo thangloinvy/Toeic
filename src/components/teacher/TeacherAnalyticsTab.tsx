@@ -611,7 +611,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            <h1 className="text-xl font-semibold text-[var(--atelier-ink)] tracking-tight">
               Phân tích dài hạn & Tổng quan Học sinh
             </h1>
             <p className="text-sm text-slate-500 mt-0.5">
@@ -622,7 +622,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             <select
               value={student?.id ?? ''}
               onChange={(e) => setSelectedStudentId(e.target.value)}
-              className="no-print px-3 py-1.5 text-sm font-semibold bg-white border border-slate-200 rounded-lg"
+              className="no-print px-3 py-1.5 text-sm font-semibold bg-white border border-[var(--atelier-rule)] rounded-lg"
             >
               {realStudents.length > 0 && (
                 <optgroup label={`Học sinh (${realStudents.length})`}>
@@ -658,7 +658,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             type="button"
             disabled={!student}
             onClick={() => setDiagnosticReportOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] rounded-lg hover:bg-[var(--fc-study-hover)] disabled:opacity-45"
             title="Xuất & gửi báo cáo 5 lớp dữ liệu thuần túy cho học sinh đang chọn"
           >
             <Send className="w-3.5 h-3.5" />
@@ -667,7 +667,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           <button
             type="button"
             onClick={() => setZaloModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[#168260]/25 rounded-lg hover:bg-[var(--fc-study-success-bg)]"
           >
             <MessageSquareShare className="w-3.5 h-3.5" />
             <span>Copy báo cáo gửi Zalo</span>
@@ -675,7 +675,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Xuất PDF / In</span>
@@ -683,9 +683,9 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           <button
             type="button"
             onClick={handleExportStudentCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
             <span>Xuất CSV / Excel</span>
           </button>
           <button
@@ -700,7 +700,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             <button
               type="button"
               onClick={() => setTrackProfileModal({ open: true, student })}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] rounded-lg hover:bg-[var(--fc-study-selected)]"
             >
               <Edit3 className="w-3.5 h-3.5" />
               <span>Sửa hồ sơ / Đa mục tiêu</span>
@@ -717,7 +717,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 setStudentModalOpen(true);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>Thêm HS</span>
@@ -727,7 +727,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
 
       {/* Multi-class & Multi-track summary strip */}
       {student ? (
-        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-slate-500 font-medium">Lộ trình:</span>
             {studentActiveTracks.map((tr) => {
@@ -772,7 +772,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                     <b>{goal.currentLabel}</b> →{' '}
                   </>
                 ) : null}
-                <b className="text-slate-900">{goal.targetLabel}</b>
+                <b className="text-[var(--atelier-ink)]">{goal.targetLabel}</b>
               </span>
             ))}
           </div>
@@ -885,7 +885,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             <SpotlightCard tone="indigo" className="p-4">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
                 <span>Mục tiêu học tập</span>
-                <span className="inline-flex size-7 items-center justify-center rounded-lg border border-indigo-200/80 bg-indigo-50 text-indigo-700" aria-hidden="true">
+                <span className="inline-flex size-7 items-center justify-center rounded-lg border border-[var(--atelier-border-indigo-soft)]/80 bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]" aria-hidden="true">
                   <Target className="w-3.5 h-3.5" />
                 </span>
               </div>
@@ -921,7 +921,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             tone="rose"
             icon={AlertCircle}
             footer={
-              <span className="font-medium text-indigo-700">
+              <span className="font-medium text-[var(--fc-study-primary)]">
                 {studentErrors.filter((e) => e.error_tags.length === 0).length} câu chờ gắn nhãn
               </span>
             }
@@ -1030,7 +1030,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
               Tỷ lệ câu đúng (%) qua các bài kiểm tra nộp online
             </p>
             {submissionAccuracyChartData.length === 0 ? (
-              <div className="h-[260px] flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-xs text-slate-500 px-4 text-center">
+              <div className="h-[260px] flex items-center justify-center rounded-xl border border-dashed border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60 text-xs text-slate-500 px-4 text-center">
                 Chưa có bài kiểm tra nộp online để vẽ biểu đồ độ chính xác
               </div>
             ) : (
@@ -1059,8 +1059,8 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         )}
 
         {/* Top Root Error Tags BarChart */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
-          <h2 className="text-sm font-bold text-slate-900">
+        <div className="lg:col-span-6 bg-white border border-[var(--atelier-rule)] rounded-xl p-5">
+          <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
             Thống kê Top gốc rễ lỗi sai nhiều nhất
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
@@ -1112,11 +1112,11 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
 
       {/* Listening Redo 2-Step Remediation Summary */}
       {student ? (
-        <div className="print-break-inside-avoid bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+        <div className="print-break-inside-avoid bg-white border border-[var(--atelier-rule)] rounded-xl p-5 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Headphones className="w-4 h-4 text-[var(--ux-accent)]" />
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
                 Làm lại Listening (2 Bước: Chép câu chốt + Chọn lại đáp án) — {student.name}
               </h3>
             </div>
@@ -1137,17 +1137,17 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 return (
                   <div
                     key={lr.task.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-1.5"
+                    className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60 p-3.5 space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-slate-900 truncate">
+                      <span className="text-xs font-extrabold text-[var(--atelier-ink)] truncate">
                         {lr.task.title}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                           done
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            : 'bg-amber-50 text-amber-900 border border-amber-200'
+                            ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25'
+                            : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25'
                         }`}
                       >
                         {st.completedCount}/{st.totalCount} câu
@@ -1245,7 +1245,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         return (
           <div className="print-break-inside-avoid space-y-2">
             {speedReadingError || readingWpmError ? (
-              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs text-rose-800 space-y-1">
+              <div className="rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 px-3.5 py-2 text-xs text-[var(--fc-study-error)] space-y-1">
                 {speedReadingError ? (
                   <div>
                     <b>Lỗi tải dữ liệu Đọc nhanh (Speed Lab) của {student.name}:</b> {speedReadingError}
@@ -1287,7 +1287,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                     <button
                       type="button"
                       onClick={openSrNew}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Nhập bù WPM</span>
@@ -1303,14 +1303,14 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                         <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                           Lượt Đọc nhanh Speed Lab ({sortedAttempts.length})
                         </div>
-                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                        <div className="divide-y divide-slate-100 border border-[var(--atelier-rule)] rounded-xl overflow-hidden">
                           {sortedAttempts.map((att) => (
                             <div
                               key={att.id}
-                              className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50/40"
+                              className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-[var(--fc-study-workspace)]/40"
                             >
                               <div className="min-w-0">
-                                <div className="font-bold text-slate-900">
+                                <div className="font-bold text-[var(--atelier-ink)]">
                                   {att.task_title || 'Bài Đọc nhanh'}{' '}
                                   <span className="ml-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-100 text-slate-600">
                                     {att.attempt_context === 'self_practice' ? 'Tự luyện' : 'Bài giao'}
@@ -1338,10 +1338,10 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums border ${
                                     att.is_suspicious_wpm
-                                      ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                      ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
                                       : typeof att.wpm_score === 'number' && att.wpm_score > 0
-                                      ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
-                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                      ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
+                                      : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
                                   }`}
                                 >
                                   {typeof att.wpm_score === 'number' && att.wpm_score > 0
@@ -1353,7 +1353,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => openSrEdit(att)}
-                                  className="no-print p-1 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+                                  className="no-print p-1 rounded-lg text-slate-500 hover:text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                                   title="Sửa chỉ số lượt này"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
@@ -1361,7 +1361,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setSrDeleteTarget(att)}
-                                  className="no-print p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                  className="no-print p-1 rounded-lg text-slate-400 hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
                                   title="Xóa lượt này"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1378,11 +1378,11 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                         <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                           Tốc độ đo từ Đọc mở rộng ({extReadingWpmRows.length})
                         </div>
-                        <div className="divide-y divide-slate-100 border border-emerald-200 rounded-xl overflow-hidden">
+                        <div className="divide-y divide-slate-100 border border-[#168260]/25 rounded-xl overflow-hidden">
                           {extReadingWpmRows.slice(0, 8).map((row) => (
                             <div
                               key={row.id}
-                              className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-emerald-50/30"
+                              className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-[var(--fc-study-success-bg)]/30"
                             >
                               <div className="min-w-0">
                                 <div className="font-semibold text-slate-800">{row.title}</div>
@@ -1398,7 +1398,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                                   {row.durationSec > 0 ? ` · Đọc ${Math.round(row.durationSec)}s` : ''}
                                 </div>
                               </div>
-                              <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25">
                                 {row.wpm} WPM
                               </span>
                             </div>
@@ -1416,18 +1416,18 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
 
       {/* IELTS Writing Band & 7-Tag Error Frequency */}
       {student ? (
-        <div className="print-break-inside-avoid bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="print-break-inside-avoid bg-white border border-[var(--atelier-rule)] rounded-xl p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-sm font-bold text-slate-900">
+              <PenTool className="w-4 h-4 text-[var(--fc-study-primary)]" />
+              <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
                 IELTS Writing: Tiến độ Band & Tần suất 7 Mã lỗi — {student.name}
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span>{writingSubmissions.length} bài đã nộp</span>
               {writingBandHistory.length > 0 ? (
-                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] font-bold">
                   Band gần nhất: {writingBandHistory[writingBandHistory.length - 1].band.toFixed(1)}
                 </span>
               ) : null}
@@ -1467,10 +1467,10 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                     {writingBandHistory.map((item) => (
                       <div
                         key={item.idx}
-                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-xs"
                       >
                         <span className="font-semibold text-slate-700">Bài #{item.idx} ({item.words} từ)</span>
-                        <span className="font-extrabold text-indigo-700 tabular-nums">
+                        <span className="font-extrabold text-[var(--fc-study-primary)] tabular-nums">
                           Band {item.band.toFixed(1)}
                         </span>
                       </div>
@@ -1485,11 +1485,11 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
 
       {/* Speaking & Shadowing: Band & 6 Timestamp Error Categories */}
       {student ? (
-        <div className="print-break-inside-avoid bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="print-break-inside-avoid bg-white border border-[var(--atelier-rule)] rounded-xl p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Mic className="w-4 h-4 text-rose-600" />
-              <h3 className="text-sm font-bold text-slate-900">
+              <Mic className="w-4 h-4 text-[var(--fc-study-error)]" />
+              <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
                 Speaking & Shadowing: Tiến độ Band & 6 Nhóm lỗi nói — {student.name}
               </h3>
             </div>
@@ -1497,7 +1497,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
               <span>{speakingSubmissions.length} bài đã nộp</span>
               {speakingBandHistory.length > 0 &&
               speakingBandHistory[speakingBandHistory.length - 1].band !== null ? (
-                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] font-bold">
                   Band gần nhất:{' '}
                   {speakingBandHistory[speakingBandHistory.length - 1].band!.toFixed(1)}
                 </span>
@@ -1552,12 +1552,12 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                     {speakingBandHistory.map((item) => (
                       <div
                         key={item.idx}
-                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-xs"
                       >
                         <span className="font-semibold text-slate-700">
                           Bài #{item.idx} ({item.attempts} lượt)
                         </span>
-                        <span className="font-extrabold text-rose-700 tabular-nums">
+                        <span className="font-extrabold text-[var(--fc-study-error)] tabular-nums">
                           {item.band !== null
                             ? `Band ${item.band.toFixed(1)}`
                             : `${item.matchPct}% Shadowing`}
@@ -1588,7 +1588,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 value={sName}
                 onChange={(e) => setSName(e.target.value)}
                 placeholder="VD: Bảo Ngọc"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
               />
             </div>
             <div>
@@ -1599,7 +1599,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 maxLength={8}
                 value={sPin}
                 onChange={(e) => setSPin(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono font-bold border border-slate-200 rounded-lg"
+                className="w-full px-3 py-2 text-sm font-mono font-bold border border-[var(--atelier-rule)] rounded-lg"
               />
             </div>
           </div>
@@ -1611,7 +1611,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 step={5}
                 value={sL}
                 onChange={(e) => setSL(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg tabular-nums"
               />
             </div>
             <div>
@@ -1621,7 +1621,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 step={5}
                 value={sR}
                 onChange={(e) => setSR(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg tabular-nums"
               />
             </div>
             <div>
@@ -1631,7 +1631,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 step={5}
                 value={sTarget}
                 onChange={(e) => setSTarget(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg tabular-nums"
               />
             </div>
           </div>
@@ -1639,7 +1639,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             <button
               type="button"
               onClick={() => setStudentModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
             >
               Hủy
             </button>
@@ -1668,7 +1668,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 value={cpLabel}
                 onChange={(e) => setCpLabel(e.target.value)}
                 placeholder="VD: Full Test Tuần 5"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
               />
             </div>
             <div>
@@ -1677,7 +1677,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 type="date"
                 value={cpDate}
                 onChange={(e) => setCpDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
               />
             </div>
           </div>
@@ -1689,7 +1689,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 step={5}
                 value={cpL}
                 onChange={(e) => setCpL(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg tabular-nums"
               />
             </div>
             <div>
@@ -1699,7 +1699,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 step={5}
                 value={cpR}
                 onChange={(e) => setCpR(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg tabular-nums"
               />
             </div>
             <div>
@@ -1714,13 +1714,13 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             value={cpNote}
             onChange={(e) => setCpNote(e.target.value)}
             placeholder="Nhận xét..."
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
           />
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => setCpModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
             >
               Hủy
             </button>
@@ -1745,13 +1745,13 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             rows={8}
             readOnly
             value={zaloSummary}
-            className="w-full p-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl"
+            className="w-full p-3.5 text-sm bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl"
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setZaloModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
             >
               Đóng
             </button>
@@ -1765,7 +1765,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                     setZaloModalOpen(false);
                   });
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[var(--fc-study-success)] rounded-lg hover:bg-[var(--fc-study-success-ink)]"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Copy gửi Zalo</span>
@@ -2007,14 +2007,14 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                     setSrModalOpen(false);
                     setSrEditingAttempt(null);
                   }}
-                  className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50"
+                  className="px-3.5 py-1.5 rounded-lg bg-white border border-[var(--atelier-rule)] text-slate-700 font-semibold hover:bg-[var(--fc-study-workspace)]"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={srSaving}
-                  className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white font-bold disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{srSaving ? 'Đang lưu...' : 'Lưu chỉ số'}</span>

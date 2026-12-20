@@ -28,11 +28,11 @@ const SEGMENTS: Array<{
   bar: string;
   chip: string;
 }> = [
-  { key: 'relapsed', label: 'Tái phát', bar: 'bg-rose-700', chip: 'bg-rose-100 text-rose-900 border-rose-300' },
-  { key: 'newest', label: 'Mới sai', bar: 'bg-rose-400', chip: 'bg-rose-50 text-rose-800 border-rose-200' },
-  { key: 'reviewing', label: 'Đang ôn', bar: 'bg-amber-400', chip: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { key: 'relapsed', label: 'Tái phát', bar: 'bg-rose-700', chip: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35' },
+  { key: 'newest', label: 'Mới sai', bar: 'bg-rose-400', chip: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25' },
+  { key: 'reviewing', label: 'Đang ôn', bar: 'bg-amber-400', chip: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25' },
   { key: 'resolved', label: 'Đã xử lý câu cũ', bar: 'bg-sky-400', chip: 'bg-sky-50 text-sky-800 border-sky-200' },
-  { key: 'mastered', label: 'Đã làm chủ', bar: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  { key: 'mastered', label: 'Đã làm chủ', bar: 'bg-[var(--fc-study-success)]', chip: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25' },
 ];
 
 export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
@@ -61,20 +61,20 @@ export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
           </span>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+              <h2 className="text-base sm:text-lg font-extrabold text-[var(--atelier-ink)] truncate">
                 Hồ sơ câu yếu · {student.name}
               </h2>
               {trackLabels.map((label) => (
                 <span
                   key={label}
-                  className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-[var(--ux-accent)] border border-indigo-200"
+                  className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--ux-accent)] border border-[var(--atelier-border-indigo-soft)]"
                 >
                   {label}
                 </span>
               ))}
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              <b className="text-slate-900 tabular-nums">{stats.active}</b> câu đang tồn đọng
+              <b className="text-[var(--atelier-ink)] tabular-nums">{stats.active}</b> câu đang tồn đọng
               {stats.active > 0 ? (
                 <>
                   {' '}
@@ -84,7 +84,7 @@ export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
               ) : null}
             </p>
             {priorityHint ? (
-              <p className="text-xs font-semibold text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-lg px-2.5 py-1 inline-block">
+              <p className="text-xs font-semibold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-indigo-100 rounded-lg px-2.5 py-1 inline-block">
                 🎯 Ưu tiên xử lý: {priorityHint}
               </p>
             ) : null}
@@ -110,7 +110,7 @@ export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
             type="button"
             disabled={stats.active === 0}
             onClick={onReadingRedo}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] disabled:opacity-45 shadow-xs transition-colors"
             title="Giao bài Làm lại câu Đọc yếu (2 bước)"
           >
             <RotateCcw className="w-4 h-4" />

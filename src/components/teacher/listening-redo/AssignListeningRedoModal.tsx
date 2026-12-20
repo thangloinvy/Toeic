@@ -281,7 +281,7 @@ export const AssignListeningRedoModal: React.FC<
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]/30"
+              className="w-full px-3 py-2 text-sm font-semibold bg-white border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]/30"
             />
           </div>
 
@@ -292,7 +292,7 @@ export const AssignListeningRedoModal: React.FC<
             <select
               value={String(maxHintRatio)}
               onChange={(e) => setMaxHintRatio(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full px-3 py-2 text-sm font-semibold bg-white border border-[var(--atelier-rule)] rounded-xl focus:outline-none"
             >
               <option value="0.2">20% (Khắt khe)</option>
               <option value="0.25">25% (Mặc định)</option>
@@ -308,7 +308,7 @@ export const AssignListeningRedoModal: React.FC<
               type="datetime-local"
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-xl focus:outline-none"
             />
           </div>
 
@@ -321,14 +321,14 @@ export const AssignListeningRedoModal: React.FC<
               value={teacherNote}
               onChange={(e) => setTeacherNote(e.target.value)}
               placeholder="VD: Nghe kỹ 3 từ đầu câu hỏi Part 2 trước khi chọn đáp án..."
-              className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-xl focus:outline-none"
+              className="w-full px-3 py-2 text-xs font-medium bg-white border border-[var(--atelier-rule)] rounded-xl focus:outline-none"
             />
           </div>
 
-          <div className="md:col-span-12 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+          <div className="md:col-span-12 pt-2 border-t border-[var(--atelier-rule)]/80 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
-                <Eye className="w-3.5 h-3.5 text-indigo-600" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-ink)]">
+                <Eye className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>👁 Chế độ hiển thị Đề Bước 2:</span>
               </span>
               <select
@@ -336,7 +336,7 @@ export const AssignListeningRedoModal: React.FC<
                 onChange={(e) =>
                   setListeningMaskMode(e.target.value as ListeningMaskMode)
                 }
-                className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-indigo-200 rounded-xl"
+                className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-border-indigo-soft)] rounded-xl"
               >
                 {(['off', 'exam_standard', 'stem_only'] as ListeningMaskMode[]).map(
                   (k) => (
@@ -352,7 +352,7 @@ export const AssignListeningRedoModal: React.FC<
                 type="checkbox"
                 checked={allowStudentToggleMask}
                 onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="h-4 w-4 rounded border-slate-300 text-[var(--fc-study-primary)]"
               />
               <span>Cho phép HS bấm Bật/Tắt xem chữ câu hỏi</span>
             </label>
@@ -362,14 +362,14 @@ export const AssignListeningRedoModal: React.FC<
         {/* Summary Selection Pill Row */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-[var(--ux-accent)] border border-indigo-200 font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--fc-study-selected)] text-[var(--ux-accent)] border border-[var(--atelier-border-indigo-soft)] font-bold">
               <Headphones className="w-3.5 h-3.5" />
               <span>
                 Đã chọn {selectedItems.length}/{items.length} câu Listening
               </span>
             </span>
             {missingDictationCount > 0 ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-300 font-bold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30 font-bold">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 <span>
                   {missingDictationCount} câu chưa có câu chốt — hãy gõ nhanh bên dưới
@@ -403,7 +403,7 @@ export const AssignListeningRedoModal: React.FC<
 
         {/* Candidate Items List */}
         {items.length === 0 ? (
-          <div className="p-8 text-center rounded-2xl border border-slate-200 bg-slate-50 text-sm text-slate-500">
+          <div className="p-8 text-center rounded-2xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] text-sm text-slate-500">
             Không có câu Listening sai nào trong danh sách này.
           </div>
         ) : (
@@ -420,7 +420,7 @@ export const AssignListeningRedoModal: React.FC<
                   className={`rounded-2xl border p-4 space-y-3 transition-all ${
                     item.selected
                       ? 'bg-white border-[var(--ux-accent)]/35 shadow-2xs'
-                      : 'bg-slate-50/70 border-slate-200 opacity-65'
+                      : 'bg-[var(--fc-study-workspace)]/70 border-[var(--atelier-rule)] opacity-65'
                   }`}
                 >
                   {/* Item Top Header */}
@@ -437,7 +437,7 @@ export const AssignListeningRedoModal: React.FC<
                         }
                         className="w-4 h-4 rounded border-slate-300 text-[var(--ux-accent)]"
                       />
-                      <span className="text-sm font-extrabold text-slate-900">
+                      <span className="text-sm font-extrabold text-[var(--atelier-ink)]">
                         {item.part_label}
                       </span>
                       {item.source_label ? (
@@ -446,7 +446,7 @@ export const AssignListeningRedoModal: React.FC<
                         </span>
                       ) : null}
                       {item.original_wrong_option ? (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25">
                           HS chọn: {item.original_wrong_option} → Đúng: {item.correct_option}
                         </span>
                       ) : null}
@@ -454,12 +454,12 @@ export const AssignListeningRedoModal: React.FC<
 
                     <div className="flex flex-wrap items-center gap-2">
                       {hasRealAudio ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25">
                           <Volume2 className="w-3 h-3" />
                           <span>Audio MP3 gốc</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25">
                           <AlertTriangle className="w-3 h-3" />
                           <span>Chưa khớp link MP3</span>
                         </span>
@@ -469,7 +469,7 @@ export const AssignListeningRedoModal: React.FC<
                         <button
                           type="button"
                           onClick={() => handleTogglePart2Mode(idx)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-[var(--ux-accent)] border border-indigo-200 text-[11px] font-bold transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-[var(--ux-accent)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-bold transition-colors"
                         >
                           <RefreshCw className="w-3 h-3" />
                           <span>
@@ -520,7 +520,7 @@ export const AssignListeningRedoModal: React.FC<
                         }))
                       }
                       placeholder="Nhập hoặc chọn câu chốt cần học sinh nghe chép chính tả..."
-                      className="w-full px-3 py-2 text-sm font-bold text-slate-900 bg-white border border-[#119C72]/35 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#119C72]/30"
+                      className="w-full px-3 py-2 text-sm font-bold text-[var(--atelier-ink)] bg-white border border-[#119C72]/35 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#119C72]/30"
                     />
 
                     {item.context_after ? (
@@ -532,7 +532,7 @@ export const AssignListeningRedoModal: React.FC<
 
                   {/* 1-Click Script Candidate Selector */}
                   {item.scriptCandidates.length > 1 ? (
-                    <details className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+                    <details className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 px-3 py-2">
                       <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none">
                         Bấm chọn câu khác trong Audio Script ({item.scriptCandidates.length} câu)
                       </summary>
@@ -556,7 +556,7 @@ export const AssignListeningRedoModal: React.FC<
                               className={`text-left px-2.5 py-1.5 rounded-lg text-xs border transition-colors ${
                                 isCurrent
                                   ? 'bg-[#119C72] text-white border-[#119C72] font-bold'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:border-[var(--ux-accent)]'
+                                  : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:border-[var(--ux-accent)]'
                               }`}
                             >
                               {isCurrent ? (
@@ -581,7 +581,7 @@ export const AssignListeningRedoModal: React.FC<
         )}
 
         {/* Footer Buttons */}
-        <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="pt-3 border-t border-[var(--atelier-rule)] flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-slate-500 inline-flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-[var(--ux-mint)]" />
             <span>
@@ -593,7 +593,7 @@ export const AssignListeningRedoModal: React.FC<
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+              className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-xl hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>

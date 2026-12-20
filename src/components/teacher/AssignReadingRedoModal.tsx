@@ -183,12 +183,12 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
     >
       {createdAssignment ? (
         <div className="space-y-4">
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
-              <Check className="w-4 h-4 text-emerald-600" />
+          <div className="rounded-2xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 p-4 space-y-2">
+            <div className="flex items-center gap-2 text-[var(--fc-study-success-ink)] font-bold text-sm">
+              <Check className="w-4 h-4 text-[var(--fc-study-success)]" />
               <span>Đã giao thành công bài Làm lại Đọc hiểu 2 bước!</span>
             </div>
-            <p className="text-xs text-emerald-800 leading-relaxed">
+            <p className="text-xs text-[var(--fc-study-success-ink)] leading-relaxed">
               Mã bài: <strong className="font-mono">{createdAssignment.code}</strong> · Đã khóa riêng trên Cổng Học sinh của <strong>{student.name}</strong>.
               Học sinh sẽ phải hoàn thành <strong>Bước 1 (Tìm dấu hiệu ngữ pháp / manh mối từ khóa)</strong> thì các nút A–B–C–D ở Bước 2 mới mở khóa.
             </p>
@@ -202,7 +202,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                 void navigator.clipboard?.writeText(url);
                 onNotify('Đã sao chép link làm bài cho học sinh!', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Copy link gửi học sinh</span>
@@ -210,7 +210,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700"
             >
               Đóng
             </button>
@@ -218,12 +218,12 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-xl bg-indigo-50/80 border border-indigo-200 p-3.5 text-xs text-indigo-950 space-y-1.5">
+          <div className="rounded-xl bg-[var(--fc-study-selected)]/80 border border-[var(--atelier-border-indigo-soft)] p-3.5 text-xs text-[var(--atelier-ink)] space-y-1.5">
             <div className="font-bold flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+              <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
               <span>Cơ chế 2 bước sư phạm cho Reading (Part 5–7):</span>
             </div>
-            <p className="text-indigo-900/90 leading-relaxed">
+            <p className="text-[var(--atelier-ink)]/90 leading-relaxed">
               <strong>Bước 1 (Tìm manh mối):</strong> Khóa tạm 4 phương án A–D, yêu cầu học sinh chỉ ra dấu hiệu ngữ pháp / cụm từ khóa manh mối.
               {' '}<strong>Bước 2 (Làm lại):</strong> Sau khi xác nhận manh mối, đáp án được mở khóa với thứ tự đã xáo trộn để chống nhớ vẹt chữ cái cũ.
             </p>
@@ -237,20 +237,20 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
             />
           </div>
 
-          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] cursor-pointer">
             <input
               type="checkbox"
               checked={shuffleEnabled}
               onChange={(e) => setShuffleEnabled(e.target.checked)}
-              className="w-4 h-4 rounded text-indigo-600"
+              className="w-4 h-4 rounded text-[var(--fc-study-primary)]"
             />
             <div className="text-xs">
               <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                <Shuffle className="w-3.5 h-3.5 text-indigo-600" />
+                <Shuffle className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>Tự động xáo trộn vị trí A-B-C-D (chống nhớ vẹt đáp án cũ)</span>
               </div>
               <div className="text-slate-500 mt-0.5">
@@ -268,7 +268,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedIds(readingItems.map((i) => i.id))}
-                  className="font-semibold text-indigo-600 hover:underline"
+                  className="font-semibold text-[var(--fc-study-primary)] hover:underline"
                 >
                   Chọn hết
                 </button>
@@ -284,7 +284,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
             </div>
 
             {readingItems.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
+              <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-4 text-center text-xs text-slate-500">
                 Không có câu Reading (Part 5–7) nào trong lựa chọn hiện tại.
               </div>
             ) : (
@@ -296,15 +296,15 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                       key={eb.id}
                       className={`flex items-start gap-2.5 p-3 rounded-xl border text-xs cursor-pointer transition-colors ${
                         checked
-                          ? 'bg-indigo-50/50 border-indigo-300'
-                          : 'bg-white border-slate-200 hover:bg-slate-50'
+                          ? 'bg-[var(--fc-study-selected)]/50 border-[var(--fc-study-primary)]/45'
+                          : 'bg-white border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleItem(eb.id)}
-                        className="mt-0.5 w-4 h-4 rounded text-indigo-600"
+                        className="mt-0.5 w-4 h-4 rounded text-[var(--fc-study-primary)]"
                       />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -315,7 +315,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                             {eb.source_label}
                           </span>
                           {eb.primary_tag ? (
-                            <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 font-semibold text-[10px]">
                               {getTagShortLabel(eb.primary_tag)}
                             </span>
                           ) : null}
@@ -324,7 +324,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                           {eb.question_text}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          HS chọn sai: <strong className="text-rose-700">{eb.last_selected_option ?? eb.selected_option ?? '—'}</strong> · Đáp án đúng cũ: <strong className="text-emerald-700">{eb.correct_option}</strong>
+                          HS chọn sai: <strong className="text-[var(--fc-study-error)]">{eb.last_selected_option ?? eb.selected_option ?? '—'}</strong> · Đáp án đúng cũ: <strong className="text-[var(--fc-study-success-ink)]">{eb.correct_option}</strong>
                         </div>
                       </div>
                     </label>
@@ -338,7 +338,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-600"
             >
               Hủy
             </button>

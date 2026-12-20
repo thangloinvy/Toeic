@@ -17,18 +17,18 @@ const SOURCE_BADGE: Record<
   'builtin_local' | 'github_release' | 'teacher_custom',
   string
 > = {
-  builtin_local: 'bg-slate-100 text-slate-700 border-slate-200',
-  github_release: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  teacher_custom: 'bg-amber-50 text-amber-800 border-amber-200',
+  builtin_local: 'bg-slate-100 text-slate-700 border-[var(--atelier-rule)]',
+  github_release: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25',
+  teacher_custom: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
 };
 
 const SLOT_HEADER_ACCENT: Record<string, string> = {
-  idle: 'bg-slate-100 text-slate-700 border-slate-200',
-  groove: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  idle: 'bg-slate-100 text-slate-700 border-[var(--atelier-rule)]',
+  groove: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]',
   great: 'bg-cyan-50 text-cyan-800 border-cyan-200',
-  perfect: 'bg-amber-50 text-amber-800 border-amber-200',
+  perfect: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
   fever: 'bg-pink-50 text-pink-700 border-pink-200',
-  miss: 'bg-rose-50 text-rose-700 border-rose-200',
+  miss: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25',
 };
 
 export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProps> = ({
@@ -40,12 +40,12 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
     <div data-audition-dance-report="true" className="space-y-4">
       {/* Top KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-xs">
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-500" />
             <span>Tổng điệu đang áp dụng</span>
           </div>
-          <div className="text-2xl font-black text-slate-900 tabular-nums mt-1">
+          <div className="text-2xl font-black text-[var(--atelier-ink)] tabular-nums mt-1">
             {totals.totalActiveMoves} điệu
           </div>
           <div className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
@@ -54,25 +54,25 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
           </div>
         </div>
 
-        <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 shadow-xs">
-          <div className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+        <div className="bg-[var(--fc-study-success-bg)]/80 border border-[#168260]/25 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-bold text-[var(--fc-study-success-ink)] flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
             <span>Trạng thái áp dụng</span>
           </div>
-          <div className="text-base sm:text-lg font-black text-emerald-900 mt-1">
+          <div className="text-base sm:text-lg font-black text-[var(--fc-study-success-ink)] mt-1">
             Đang chạy trên Sân khấu 3D
           </div>
-          <div className="text-[11px] text-emerald-700 mt-0.5">
+          <div className="text-[11px] text-[var(--fc-study-success-ink)] mt-0.5">
             Tải qua proxy chống CORS &amp; nối vòng lặp mượt C1
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-xs">
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-indigo-500" />
             <span>Độ phủ trạng thái</span>
           </div>
-          <div className="text-2xl font-black text-indigo-900 tabular-nums mt-1">
+          <div className="text-2xl font-black text-[var(--atelier-ink)] tabular-nums mt-1">
             {totals.coveredSlotCount}/6 slot
           </div>
           <div className="text-[11px] text-slate-600 mt-0.5">
@@ -80,12 +80,12 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 shadow-xs">
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <Music2 className="w-3.5 h-3.5 text-pink-500" />
             <span>Số bài hát áp dụng</span>
           </div>
-          <div className="text-2xl font-black text-slate-900 tabular-nums mt-1">
+          <div className="text-2xl font-black text-[var(--atelier-ink)] tabular-nums mt-1">
             {totals.totalSongsCount} bài
           </div>
           <div className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
@@ -97,12 +97,12 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
       {/* Section 1: Dance Inventory by 6 Slots */}
       <section
         data-audition-dance-inventory="true"
-        className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs"
+        className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <Disc3 className="w-4 h-4 text-indigo-600" />
+            <h4 className="text-sm font-extrabold text-[var(--atelier-ink)] flex items-center gap-2">
+              <Disc3 className="w-4 h-4 text-[var(--fc-study-primary)]" />
               <span>Báo cáo danh mục tất cả điệu nhảy đang hoạt động</span>
             </h4>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -110,13 +110,13 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
-            <span className="px-2 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-slate-200">
+            <span className="px-2 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-[var(--atelier-rule)]">
               Cơ bản nội bộ
             </span>
-            <span className="px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
+            <span className="px-2 py-0.5 rounded-full border bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25">
               GitHub Release (mới)
             </span>
-            <span className="px-2 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-200">
+            <span className="px-2 py-0.5 rounded-full border bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25">
               GV tải lên (ghi đè)
             </span>
           </div>
@@ -126,7 +126,7 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
           {slots.map((slotReport) => (
             <div
               key={slotReport.slot}
-              className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5"
+              className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60 p-3.5 space-y-2.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -137,14 +137,14 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
                       {slotReport.label}
                     </span>
                     {slotReport.overriddenByTeacher ? (
-                      <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded-md bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-[10px] font-bold">
                         Đang ghi đè bởi GV
                       </span>
                     ) : null}
                   </div>
                   <p className="text-[11px] text-slate-600 mt-1">{slotReport.triggerRule}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-black text-slate-800 tabular-nums shrink-0">
+                <span className="px-2 py-0.5 rounded-full bg-white border border-[var(--atelier-rule)] text-[11px] font-black text-slate-800 tabular-nums shrink-0">
                   {slotReport.activeMoves.length} điệu
                 </span>
               </div>
@@ -153,11 +153,11 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
                 {slotReport.activeMoves.map((move) => (
                   <div
                     key={move.id}
-                    className="rounded-lg bg-white border border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-lg bg-white border border-[var(--atelier-rule)] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-slate-900">
+                        <span className="text-xs font-extrabold text-[var(--atelier-ink)]">
                           {move.name}
                         </span>
                         <span className="text-[10.5px] font-mono text-slate-400">
@@ -189,10 +189,10 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
       {/* Section 2: 6-Arc Song Choreography Guide */}
       <section
         data-audition-arc-guide="true"
-        className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs"
+        className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs"
       >
         <div>
-          <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+          <h4 className="text-sm font-extrabold text-[var(--atelier-ink)] flex items-center gap-2">
             <Repeat className="w-4 h-4 text-pink-600" />
             <span>Cách các bài hát tự động phối hợp &amp; xoay vòng điệu nhảy (6 giai đoạn)</span>
           </h4>
@@ -205,11 +205,11 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
           {arcGuide.map((arc) => (
             <div
               key={arc.phase}
-              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5"
+              className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 p-3 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-slate-900">{arc.title}</span>
-                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold tabular-nums whitespace-nowrap">
+                <span className="text-xs font-extrabold text-[var(--atelier-ink)]">{arc.title}</span>
+                <span className="px-1.5 py-0.5 rounded bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-[10px] font-bold tabular-nums whitespace-nowrap">
                   {arc.windowLabel}
                 </span>
               </div>
@@ -218,7 +218,7 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
                 {arc.featuredMoves.map((moveName) => (
                   <span
                     key={moveName}
-                    className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700"
+                    className="px-1.5 py-0.5 rounded bg-white border border-[var(--atelier-rule)] text-[10px] font-bold text-slate-700"
                   >
                     {moveName}
                   </span>
@@ -228,7 +228,7 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
           ))}
         </div>
 
-        <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3.5 py-2.5 text-xs text-indigo-900 leading-relaxed">
+        <div className="rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] px-3.5 py-2.5 text-xs text-[var(--atelier-ink)] leading-relaxed">
           <b>Chống lặp động tác &amp; chuyển mượt:</b> Mỗi lượt gõ liên tiếp (dù học sinh liên tục đạt{' '}
           <b>PERFECT</b> hoặc <b>FEVER</b>) hệ thống vẫn tự xoay vòng sang biến thể khác thay vì lặp lại 1 điệu. Khi đấu đối kháng, hai nhân vật tự <b>đồng bộ Unison</b> trong Điệp khúc (Combo ≥ 3 / Fever) và Kết màn, chuyển điệu bằng <b>crossFade 0.32–0.56s</b> không bị giật khung hình.
         </div>
@@ -237,10 +237,10 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
       {/* Section 3: Per-Song Dance Usage Table */}
       <section
         data-audition-song-dance-table="true"
-        className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs"
+        className="bg-white border border-[var(--atelier-rule)] rounded-2xl overflow-hidden shadow-xs"
       >
-        <div className="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-sm font-extrabold text-slate-900">
+        <div className="px-4 sm:px-5 py-3 bg-[var(--fc-study-workspace)] border-b border-[var(--atelier-rule)] flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-extrabold text-[var(--atelier-ink)]">
             Mức độ áp dụng điệu nhảy theo từng bài hát ({songUsages.length} bài)
           </h4>
           <span className="text-[11px] text-slate-500">
@@ -250,7 +250,7 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50/70 text-slate-500 border-b border-slate-200">
+            <thead className="bg-[var(--fc-study-workspace)]/70 text-slate-500 border-b border-[var(--atelier-rule)]">
               <tr>
                 <th className="px-4 py-2.5 font-semibold">Bài hát &amp; Nguồn</th>
                 <th className="px-3 py-2.5 font-semibold">BPM &amp; Tốc độ nhảy</th>
@@ -260,21 +260,21 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
             </thead>
             <tbody className="divide-y divide-slate-100">
               {songUsages.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50/70">
+                <tr key={row.id} className="hover:bg-[var(--fc-study-workspace)]/70">
                   <td className="px-4 py-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-extrabold text-slate-900">{row.title}</span>
+                      <span className="font-extrabold text-[var(--atelier-ink)]">{row.title}</span>
                       <span
                         className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
                           row.sourceType === 'teacher'
                             ? 'bg-pink-50 text-pink-700 border-pink-200'
-                            : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
                         }`}
                       >
                         {row.sourceType === 'teacher' ? 'Nhạc lớp' : 'Có sẵn'}
                       </span>
                       {!row.isActive ? (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-[var(--atelier-rule)]">
                           Đang ẩn
                         </span>
                       ) : null}
@@ -287,7 +287,7 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
                     <div className="text-[10.5px] text-slate-500">{row.tempoBandLabel}</div>
                   </td>
                   <td className="px-3 py-2.5">
-                    <div className="font-extrabold text-indigo-800 tabular-nums">
+                    <div className="font-extrabold text-[var(--fc-study-primary)] tabular-nums">
                       {row.activeMoveCount} điệu
                     </div>
                     <div className="text-[10.5px] text-slate-500">{row.rotationSummary}</div>
@@ -297,7 +297,7 @@ export const TeacherAuditionDanceReport: React.FC<TeacherAuditionDanceReportProp
                       {row.featuredMoves.map((name) => (
                         <span
                           key={name}
-                          className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700"
+                          className="px-1.5 py-0.5 rounded bg-slate-100 border border-[var(--atelier-rule)] text-[10px] font-bold text-slate-700"
                         >
                           {name}
                         </span>

@@ -261,7 +261,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs text-slate-600">
             {changedEntries.length > 0 ? (
-              <b className="text-indigo-700">
+              <b className="text-[var(--fc-study-primary)]">
                 Đang có {changedEntries.length} câu thay đổi đáp án chuẩn
               </b>
             ) : (
@@ -273,7 +273,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-xl hover:bg-[var(--fc-study-workspace)]"
             >
               Đóng
             </button>
@@ -281,7 +281,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
               type="button"
               disabled={saving || changedEntries.length === 0}
               onClick={() => void handleSubmit()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-45 shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] rounded-xl disabled:opacity-45 shadow-2xs"
             >
               <Check className="w-3.5 h-3.5" />
               <span>
@@ -296,13 +296,13 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
     >
       <div className="space-y-3.5">
         {isSuspiciousDefaultA || rowConflicts.size > 0 ? (
-          <div className="rounded-xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-xl border-2 border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] px-3.5 py-2.5 text-xs text-[var(--fc-study-pending)] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-start gap-2 min-w-0 flex-1">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 {isSuspiciousDefaultA ? (
                   <div>
-                    <b className="text-amber-950">
+                    <b className="text-[var(--fc-study-pending)]">
                       ⚠ Nghi vấn kẹt đáp án mặc định A:
                     </b>{' '}
                     Đề hiện có <b>{aRatioStats.count}/{aRatioStats.total}</b> câu (
@@ -311,7 +311,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
                   </div>
                 ) : null}
                 {rowConflicts.size > 0 ? (
-                  <div className="text-rose-800 font-semibold">
+                  <div className="text-[var(--fc-study-error)] font-semibold">
                     Phát hiện <b>{rowConflicts.size}</b> câu có xung đột trực tiếp với Audio Script!
                   </div>
                 ) : null}
@@ -322,7 +322,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
               <button
                 type="button"
                 onClick={handleAutoFixAllConflicts}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-[var(--fc-study-error)] hover:opacity-90 shrink-0"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Chuyển nhanh {rowConflicts.size} câu xung đột sang gợi ý</span>
@@ -332,9 +332,9 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
         ) : null}
 
         {/* Dán nhanh chuỗi đáp án chuẩn */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3 space-y-2">
+        <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/90 p-3 space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-            <ClipboardPaste className="w-3.5 h-3.5 text-indigo-600" />
+            <ClipboardPaste className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
             <span>Dán nhanh chuỗi đáp án chuẩn (khớp tự động Q7, Q8... hoặc B C A B...)</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -346,7 +346,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
                 if (pasteMsg) setPasteMsg(null);
               }}
               placeholder="VD: 7.B 8.C 22.A | 2022-T1-Q7: B | 1B 2C 3A | hoặc B C A B..."
-              className="flex-1 min-w-[240px] px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              className="flex-1 min-w-[240px] px-3 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
             />
             <button
               type="button"
@@ -359,12 +359,12 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
             </button>
           </div>
           {pasteMsg ? (
-            <div className="text-[11px] font-semibold text-indigo-800">{pasteMsg}</div>
+            <div className="text-[11px] font-semibold text-[var(--fc-study-primary)]">{pasteMsg}</div>
           ) : null}
         </div>
 
         {/* Danh sách toàn bộ các câu trong đề */}
-        <div className="max-h-[380px] overflow-y-auto clean-scroll border border-slate-200 rounded-xl divide-y divide-slate-100">
+        <div className="max-h-[380px] overflow-y-auto clean-scroll border border-[var(--atelier-rule)] rounded-xl divide-y divide-slate-100">
           {sortedQuestions.map((q, idx) => {
             const origKey = String(q.correct_option ?? '').trim().toUpperCase();
             const curKey = String(draftKeys[q.id] ?? origKey).trim().toUpperCase();
@@ -383,36 +383,36 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
                 key={q.id}
                 className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
                   conflictInfo
-                    ? 'bg-rose-50/70'
+                    ? 'bg-[var(--fc-study-error-bg)]/70'
                     : isChanged
-                      ? 'bg-indigo-50/60'
+                      ? 'bg-[var(--fc-study-selected)]/60'
                       : 'bg-white'
                 }`}
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-extrabold text-slate-900">
+                    <span className="font-extrabold text-[var(--atelier-ink)]">
                       Câu {idx + 1}
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
                       P{q.part}
                     </span>
-                    <span className="font-semibold text-indigo-800">
+                    <span className="font-semibold text-[var(--fc-study-primary)]">
                       {q.source_label}
                     </span>
                     {studentPick ? (
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           studentPick === curKey
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
+                            ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
+                            : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
                         }`}
                       >
                         HS chọn ({studentPick})
                       </span>
                     ) : null}
                     {isChanged ? (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-[var(--fc-study-primary)]">
                         {origKey || '?'} → {curKey}
                       </span>
                     ) : null}
@@ -423,7 +423,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
                     </div>
                   ) : null}
                   {conflictInfo ? (
-                    <div className="text-[11px] font-bold text-rose-700">
+                    <div className="text-[11px] font-bold text-[var(--fc-study-error)]">
                       ⚠ {conflictInfo.reason}
                     </div>
                   ) : null}
@@ -442,10 +442,10 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
                         }
                         className={`w-8 h-8 rounded-lg text-xs font-extrabold border transition-all ${
                           active
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                            ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)] shadow-2xs'
                             : isSuggested
-                              ? 'bg-rose-100 text-rose-800 border-rose-400 hover:bg-rose-600 hover:text-white'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-400 hover:text-indigo-700'
+                              ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-rose-400 hover:bg-[var(--fc-study-error)] hover:text-white'
+                              : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:border-indigo-400 hover:text-[var(--fc-study-primary)]'
                         }`}
                         title={
                           isSuggested
@@ -464,7 +464,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
         </div>
 
         {errorMsg ? (
-          <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 font-semibold">
+          <div className="rounded-xl border border-[#AF3047]/35 bg-[var(--fc-study-error-bg)] px-3 py-2 text-xs text-[var(--fc-study-error)] font-semibold">
             {errorMsg}
           </div>
         ) : null}

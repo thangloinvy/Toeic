@@ -2761,11 +2761,81 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             />
             </Suspense>
           ) : loadingWeakness && !weaknessProfile ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+            <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-[var(--atelier-muted)]">
               Đang phân tích dữ liệu điểm yếu &amp; đề xuất lộ trình riêng cho em...
             </div>
           ) : (
             <div className="space-y-5">
+              {/* BP10: 3-question synthesis strip (flat surface divided by 1px rules) */}
+              <section
+                data-testid="student-insights-three-questions"
+                aria-label="Tổng hợp tiến bộ theo 3 câu hỏi"
+                className="rounded-2xl border border-[var(--atelier-rule)] bg-white overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--atelier-rule)]"
+              >
+                <div className="p-4 sm:p-5 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-success-ink)]">
+                    1. Em đã tiến bộ ở đâu?
+                  </p>
+                  <p
+                    className="text-xl font-semibold text-[var(--atelier-ink)] tabular-nums"
+                    style={{ fontFamily: 'var(--atelier-font-display)' }}
+                  >
+                    {submittedCount}/{assignedCount} bài đã nộp
+                  </p>
+                  <p className="text-xs sm:text-sm text-[var(--atelier-muted)] leading-relaxed">
+                    {cumulativeAccuracyPct !== null
+                      ? `Độ chính xác tích lũy ${cumulativeAccuracyPct}% qua các bài đã công bố.`
+                      : 'Hoàn thành thêm bài tập để xem xu hướng chính xác.'}
+                  </p>
+                </div>
+                <div className="p-4 sm:p-5 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-error)]">
+                    2. Em đang gặp khó khăn gì?
+                  </p>
+                  <p
+                    className="text-base sm:text-lg font-semibold text-[var(--atelier-ink)] leading-snug line-clamp-2"
+                    style={{ fontFamily: 'var(--atelier-font-display)' }}
+                  >
+                    {topWeakness?.prescription.weaknessTitle || 'Chưa ghi nhận lỗ hổng lớn'}
+                  </p>
+                  <p className="text-xs sm:text-sm text-[var(--atelier-muted)] tabular-nums">
+                    {filteredOwnErrorItems.length > 0
+                      ? `${filteredOwnErrorItems.length} câu đang cần ôn lại trong Kho lỗi.`
+                      : 'Các câu đã nộp hiện đều đang ở trạng thái tốt.'}
+                  </p>
+                </div>
+                <div className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-primary)]">
+                      3. Hôm nay nên luyện gì tiếp?
+                    </p>
+                    <p
+                      className="text-base sm:text-lg font-semibold text-[var(--atelier-ink)] leading-snug line-clamp-2"
+                      style={{ fontFamily: 'var(--atelier-font-display)' }}
+                    >
+                      {recommendation.task?.title || fallbackPractice?.title || 'Ôn nhẹ từ vựng đến hạn'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (recommendation.task) handleOpenUnifiedTask(recommendation.task);
+                      else if (fallbackPractice) fallbackPractice.onOpen();
+                      else setActiveTab('srs');
+                    }}
+                    className="fc-press-btn self-start inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white"
+                  >
+                    <span>
+                      {recommendation.task
+                        ? 'Mở bài ngay'
+                        : fallbackPractice
+                          ? fallbackPractice.label
+                          : 'Ôn từ vựng'}
+                    </span>
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </section>
               {(hubData.student.active_tracks ?? ['toeic']).length > 1 ? (
                 <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-xs">
                   <span className="text-xs font-bold text-[var(--atelier-muted)] px-1">

@@ -37,19 +37,19 @@ const TONE_BAR_STYLE: Record<
   { bar: string; badge: string; ring: string }
 > = {
   rose: {
-    bar: 'bg-rose-500',
-    badge: 'bg-rose-50 text-rose-700 border-rose-200',
-    ring: 'border-rose-300 bg-rose-50/70',
+    bar: 'bg-[var(--fc-study-error)]',
+    badge: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25',
+    ring: 'border-[#AF3047]/35 bg-[var(--fc-study-error-bg)]/70',
   },
   amber: {
-    bar: 'bg-amber-500',
-    badge: 'bg-amber-50 text-amber-800 border-amber-200',
-    ring: 'border-amber-300 bg-amber-50/70',
+    bar: 'bg-[var(--fc-study-pending)]',
+    badge: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
+    ring: 'border-[#85520A]/30 bg-[var(--fc-study-pending-bg)]/70',
   },
   indigo: {
-    bar: 'bg-indigo-500',
-    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    ring: 'border-indigo-300 bg-indigo-50/70',
+    bar: 'bg-[var(--fc-study-primary)]',
+    badge: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]',
+    ring: 'border-[var(--fc-study-primary)]/45 bg-[var(--fc-study-selected)]/70',
   },
   violet: {
     bar: 'bg-violet-500',
@@ -80,17 +80,17 @@ export const AdaptiveSubmissionAnalytics: React.FC<
     : 'Mục tiêu co giãn theo số câu thực tế (P5: 25s · P6: 30s · P7: 55s/câu)';
 
   return (
-    <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-4">
+    <div className="lg:col-span-7 bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-4">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             {showListeningView ? (
-              <Headphones className="w-4 h-4 text-indigo-600 shrink-0" />
+              <Headphones className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
             ) : (
-              <Clock className="w-4 h-4 text-indigo-600 shrink-0" />
+              <Clock className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
             )}
-            <h3 className="text-sm font-bold text-slate-900">
+            <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
               {showListeningView
                 ? 'Bản đồ Chẩn đoán Lỗ hổng & Bẫy Nghe'
                 : 'Nhịp độ Đọc (Reading Time-Log) vs Mục tiêu thực tế'}
@@ -117,7 +117,7 @@ export const AdaptiveSubmissionAnalytics: React.FC<
           <button
             type="button"
             onClick={() => onSelectTrap(null)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] text-[11px] font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Bỏ lọc bẫy</span>
@@ -137,20 +137,20 @@ export const AdaptiveSubmissionAnalytics: React.FC<
               {listeningPartBars.map((p) => {
                 const barTone =
                   p.percent >= 75
-                    ? 'bg-emerald-500'
+                    ? 'bg-[var(--fc-study-success)]'
                     : p.percent >= 50
-                    ? 'bg-amber-500'
-                    : 'bg-rose-500';
+                    ? 'bg-[var(--fc-study-pending)]'
+                    : 'bg-[var(--fc-study-error)]';
                 const textTone =
                   p.percent >= 75
-                    ? 'text-emerald-700'
+                    ? 'text-[var(--fc-study-success-ink)]'
                     : p.percent >= 50
-                    ? 'text-amber-700'
-                    : 'text-rose-700';
+                    ? 'text-[var(--fc-study-pending)]'
+                    : 'text-[var(--fc-study-error)]';
                 return (
                   <div
                     key={p.part}
-                    className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5"
+                    className="rounded-xl border border-[var(--atelier-rule)]/80 bg-[var(--fc-study-workspace)]/70 px-3.5 py-2.5"
                   >
                     <div className="flex items-center justify-between text-xs mb-1.5">
                       <span className="font-bold text-slate-800">{p.label}</span>
@@ -185,8 +185,8 @@ export const AdaptiveSubmissionAnalytics: React.FC<
             </div>
 
             {diagnostics.listeningTrapBreakdown.length === 0 ? (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex items-center gap-2.5 text-xs font-medium text-emerald-800">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div className="rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/70 px-4 py-3 flex items-center gap-2.5 text-xs font-medium text-[var(--fc-study-success-ink)]">
+                <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" />
                 <span>
                   Xuất sắc — không ghi nhận bẫy nghe hay dao động đáp án nào trong bài làm này.
                 </span>
@@ -205,7 +205,7 @@ export const AdaptiveSubmissionAnalytics: React.FC<
                       className={`w-full text-left rounded-xl border px-3 py-2 transition-all ${
                         isActive
                           ? `${style.ring} ring-2 ring-indigo-500/80 shadow-2xs`
-                          : 'border-slate-200/80 bg-white hover:bg-slate-50 hover:border-slate-300'
+                          : 'border-[var(--atelier-rule)]/80 bg-white hover:bg-[var(--fc-study-workspace)] hover:border-slate-300'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -214,7 +214,7 @@ export const AdaptiveSubmissionAnalytics: React.FC<
                             {trap.label}
                           </span>
                           {isActive ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold shrink-0">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--fc-study-primary)] text-white text-[10px] font-bold shrink-0">
                               <Filter className="w-2.5 h-2.5" />
                               Đang lọc
                             </span>
@@ -243,7 +243,7 @@ export const AdaptiveSubmissionAnalytics: React.FC<
         /* Reading Time-Log: Only present Reading Parts with auto-scaled second/minute targets */
         <div className="space-y-3">
           {diagnostics.timeLogComparison.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-4 py-8 text-center text-xs text-slate-500">
               Chưa ghi nhận dữ liệu nhịp độ thời gian cho các câu Reading trong bài này.
             </div>
           ) : (
@@ -310,13 +310,13 @@ export const AdaptiveSubmissionAnalytics: React.FC<
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
                 <span>
                   Tổng Reading thực tế:{' '}
-                  <strong className="text-slate-900 tabular-nums">
+                  <strong className="text-[var(--atelier-ink)] tabular-nums">
                     {formatSmartDuration(diagnostics.readingTotalActualSeconds)}
                   </strong>
                 </span>
                 <span>
                   Chuẩn co giãn theo đề:{' '}
-                  <strong className="text-indigo-700 tabular-nums">
+                  <strong className="text-[var(--fc-study-primary)] tabular-nums">
                     {formatSmartDuration(diagnostics.readingTotalTargetSeconds)}
                   </strong>
                 </span>

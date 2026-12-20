@@ -179,13 +179,13 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
     >
       {createdTask ? (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-start gap-3">
-            <Check className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-            <div className="space-y-1 text-xs sm:text-sm text-emerald-950">
+          <div className="rounded-2xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)] p-4 flex items-start gap-3">
+            <Check className="w-5 h-5 text-[var(--fc-study-success)] shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs sm:text-sm text-[var(--fc-study-success-ink)]">
               <p className="font-extrabold">
                 Đã giao thành công &ldquo;{createdTask.title}&rdquo; cho {student.name}!
               </p>
-              <p className="text-emerald-800">
+              <p className="text-[var(--fc-study-success-ink)]">
                 Phiếu làm lại chỉ định đích danh học sinh <strong>{student.name}</strong> (PIN:{' '}
                 <code>{student.pin_code}</code>) và đã cập nhật huy hiệu{' '}
                 <strong>⏳ Đang giao HS làm lại</strong> trong Kho câu yếu.
@@ -201,7 +201,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
               rows={5}
               readOnly
               value={zaloMessage}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800"
+              className="w-full rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-3 text-xs text-slate-800"
             />
           </div>
 
@@ -213,7 +213,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                   onNotify?.('Đã sao chép tin nhắn gửi Zalo!');
                 });
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] hover:bg-emerald-200 transition-colors"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Copy tin nhắn báo Zalo</span>
@@ -221,7 +221,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-indigo-600 hover:bg-indigo-700"
+              className="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)]"
             >
               Hoàn tất &amp; Đóng
             </button>
@@ -230,16 +230,16 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
       ) : (
         <form onSubmit={handleAssign} className="space-y-4">
           {errorMsg ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+            <div className="rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--fc-study-error)]">
               {errorMsg}
             </div>
           ) : null}
 
           {/* Bản Xem Trước Cấu Trúc Đề Làm Lại */}
-          <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-4 space-y-2.5">
+          <div className="rounded-2xl border border-[var(--atelier-border-indigo-soft)]/80 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-indigo-900">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[var(--atelier-ink)]">
+                <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)]" />
                 <span>
                   Bản Xem Trước Cấu Trúc Đề Làm Lại ({resolvedItems.length} câu đã chọn)
                 </span>
@@ -260,13 +260,13 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                 return (
                   <div
                     key={g.groupKey}
-                    className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5"
+                    className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3 space-y-1.5"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex items-start gap-2 min-w-0">
                         {isContextual ? (
                           g.part <= 4 ? (
-                            <Headphones className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                            <Headphones className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0 mt-0.5" />
                           ) : (
                             <BookOpen className="w-4 h-4 text-violet-600 shrink-0 mt-0.5" />
                           )
@@ -281,7 +281,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                                 {g.groupRangeLabel ? ` (Gốc ${g.groupRangeLabel})` : ''}:
                               </strong>{' '}
                               Hiển thị đầy đủ {g.part <= 4 ? 'audio & ngữ cảnh' : 'đoạn văn'} +{' '}
-                              <span className="font-bold text-indigo-700">
+                              <span className="font-bold text-[var(--fc-study-primary)]">
                                 CHỈ hiện {g.items.length} câu làm lại ({selectedNumLabels.join(', ')})
                               </span>
                               {hiddenCount > 0 ? (
@@ -291,7 +291,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                                 </span>
                               ) : null}
                               {g.part === 6 && g.nonTargetBlanks.length > 0 ? (
-                                <span className="block text-[11px] text-emerald-700 font-semibold mt-0.5">
+                                <span className="block text-[11px] text-[var(--fc-study-success-ink)] font-semibold mt-0.5">
                                   ✓ Tự động điền từ đúng màu xám dịu vào {g.nonTargetBlanks.length} ô trống còn lại để liền mạch nghĩa.
                                 </span>
                               ) : null}
@@ -315,8 +315,8 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                             title={it.shuffle_lock_reason ?? undefined}
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold border ${
                               willShuffle
-                                ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                                ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
+                                : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
                             }`}
                           >
                             {willShuffle ? (
@@ -340,15 +340,15 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
 
           {/* Tùy chọn xáo trộn & trích bằng chứng */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="rounded-xl border border-slate-200 bg-white p-3 flex items-start gap-2.5 cursor-pointer hover:bg-slate-50/70">
+            <label className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3 flex items-start gap-2.5 cursor-pointer hover:bg-[var(--fc-study-workspace)]/70">
               <input
                 type="checkbox"
                 checked={shuffleOptions}
                 onChange={(e) => setShuffleOptions(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--fc-study-primary)]"
               />
               <div>
-                <div className="text-xs font-bold text-slate-900">
+                <div className="text-xs font-bold text-[var(--atelier-ink)]">
                   🔀 Xáo trộn vị trí các phương án A, B, C, D
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
@@ -357,15 +357,15 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
               </div>
             </label>
 
-            <label className="rounded-xl border border-slate-200 bg-white p-3 flex items-start gap-2.5 cursor-pointer hover:bg-slate-50/70">
+            <label className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3 flex items-start gap-2.5 cursor-pointer hover:bg-[var(--fc-study-workspace)]/70">
               <input
                 type="checkbox"
                 checked={requireEvidence}
                 onChange={(e) => setRequireEvidence(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[var(--fc-study-primary)]"
               />
               <div>
-                <div className="text-xs font-bold text-slate-900">
+                <div className="text-xs font-bold text-[var(--atelier-ink)]">
                   🔍 Yêu cầu HS trích/chọn bằng chứng trước khi chốt
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
@@ -376,10 +376,10 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
           </div>
 
           {resolvedItems.some((it) => it.part <= 4) ? (
-            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-2">
+            <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)]/80 bg-[var(--fc-study-selected)]/40 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
-                  <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-ink)]">
+                  <Eye className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                   <span>👁 Chế độ hiển thị Đề &amp; Phương án bài Nghe</span>
                 </label>
                 <select
@@ -387,7 +387,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                   onChange={(e) =>
                     setListeningMaskMode(e.target.value as ListeningMaskMode)
                   }
-                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-indigo-200 rounded-lg"
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-border-indigo-soft)] rounded-lg"
                 >
                   {(['off', 'exam_standard', 'stem_only'] as ListeningMaskMode[]).map(
                     (k) => (
@@ -403,7 +403,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                   type="checkbox"
                   checked={allowStudentToggleMask}
                   onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-[var(--fc-study-primary)]"
                 />
                 <span>
                   Cho phép học sinh tự bấm Bật/Tắt xem chữ câu hỏi khi đang luyện (nút A–D luôn hiển thị)
@@ -423,7 +423,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900"
+                className="w-full rounded-xl border border-[var(--atelier-rule)] px-3 py-2 text-sm font-semibold text-[var(--atelier-ink)]"
               />
             </div>
             <div>
@@ -434,7 +434,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
                 type="datetime-local"
                 value={dueAtLocal}
                 onChange={(e) => setDueAtLocal(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                className="w-full rounded-xl border border-[var(--atelier-rule)] px-3 py-2 text-xs text-slate-800"
               />
             </div>
           </div>
@@ -448,7 +448,7 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
               value={teacherNote}
               onChange={(e) => setTeacherNote(e.target.value)}
               placeholder="VD: Đọc kỹ đoạn văn đối chiếu từ đồng nghĩa trước khi chọn nhé!"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"
+              className="w-full rounded-xl border border-[var(--atelier-rule)] px-3 py-2 text-sm text-slate-800"
             />
           </div>
 
@@ -456,14 +456,14 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={submitting || resolvedItems.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-50 shadow-xs"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>

@@ -63,7 +63,7 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
       {projectionHotspot ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25">
               <Flame className="w-3.5 h-3.5" />
               <span>
                 Câu hỏi cần thảo luận ({projectionHotspot.uniqueStudents.length} bạn mắc bẫy
@@ -79,8 +79,8 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
               onClick={onToggleShowAnswer}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                 showAnswer
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
+                  : 'bg-white text-slate-800 border-slate-300 hover:bg-[var(--fc-study-workspace)]'
               }`}
             >
               {showAnswer ? (
@@ -182,7 +182,7 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
                     }
                   />
                 ) : null}
-                <div className="text-lg sm:text-xl font-bold text-slate-900 leading-relaxed">
+                <div className="text-lg sm:text-xl font-bold text-[var(--atelier-ink)] leading-relaxed">
                   {stemText}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -198,7 +198,7 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
                         className={`rounded-xl border px-4 py-3 text-base sm:text-lg leading-relaxed ${
                           isCor
                             ? 'bg-[#F2FBF7] border-2 border-[#119C72] text-[#0D6E50] font-bold'
-                            : 'bg-white border-slate-200 text-slate-800'
+                            : 'bg-white border-[var(--atelier-rule)] text-slate-800'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -217,7 +217,7 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
           })()}
 
           {showAnswer && projectionHotspot.explanation ? (
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-4 text-sm sm:text-base leading-relaxed text-emerald-950 whitespace-pre-line">
+            <div className="rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[#168260]/25 p-4 text-sm sm:text-base leading-relaxed text-[var(--fc-study-success-ink)] whitespace-pre-line">
               <b>Giải thích chuẩn:</b> {projectionHotspot.explanation}
             </div>
           ) : null}

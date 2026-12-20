@@ -40,16 +40,16 @@ function statusBadgeMeta(status: string): { label: string; className: string } {
     case 'completed':
     case 'reviewed':
     case 'graded':
-      return { label: 'Đã hoàn thành', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      return { label: 'Đã hoàn thành', className: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25' };
     case 'needs_redo':
-      return { label: 'Cần sửa lại', className: 'bg-rose-50 text-rose-800 border-rose-200' };
+      return { label: 'Cần sửa lại', className: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25' };
     case 'submitted_pending':
     case 'submitted':
-      return { label: 'Đã nộp', className: 'bg-indigo-50 text-indigo-800 border-indigo-200' };
+      return { label: 'Đã nộp', className: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]' };
     case 'in_progress':
-      return { label: 'Đang làm dở', className: 'bg-amber-50 text-amber-900 border-amber-200' };
+      return { label: 'Đang làm dở', className: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25' };
     default:
-      return { label: status, className: 'bg-slate-100 text-slate-700 border-slate-200' };
+      return { label: status, className: 'bg-slate-100 text-slate-700 border-[var(--atelier-rule)]' };
   }
 }
 
@@ -134,16 +134,16 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
   return (
     <div
       data-testid="student-activity-detail-card"
-      className="rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4 space-y-4"
+      className="rounded-2xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/30 p-4 space-y-4"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[var(--fc-study-primary)] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
             {studentName.trim().slice(0, 1).toUpperCase() || 'H'}
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-extrabold text-slate-900 truncate">
+            <h3 className="text-sm font-extrabold text-[var(--atelier-ink)] truncate">
               Chi tiết hoạt động: {studentName}
             </h3>
             <p className="text-[11px] text-slate-500">
@@ -153,7 +153,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+          <div className="inline-flex rounded-lg border border-[var(--atelier-rule)] bg-white p-0.5">
             {DAYS_OPTIONS.map((opt) => (
               <button
                 key={opt}
@@ -161,8 +161,8 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                 onClick={() => setDays(opt)}
                 className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
                   days === opt
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    ? 'bg-[var(--fc-study-primary)] text-white'
+                    : 'text-slate-600 hover:bg-[var(--fc-study-workspace)]'
                 }`}
               >
                 {opt}N
@@ -174,7 +174,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
             type="button"
             onClick={() => void loadDetail()}
             disabled={loading}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Tải lại</span>
@@ -184,7 +184,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
             type="button"
             data-testid="close-student-activity-detail"
             onClick={onClose}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700"
           >
             <X className="w-3.5 h-3.5" />
             <span>Đóng</span>
@@ -195,7 +195,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
       {error ? (
         <div
           role="alert"
-          className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-900"
+          className="rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 p-3 text-xs text-[var(--fc-study-error)]"
         >
           {error}{' '}
           <button type="button" onClick={() => void loadDetail()} className="font-bold underline">
@@ -206,23 +206,23 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3">
           <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
-            <BookOpenCheck className="w-3.5 h-3.5 text-indigo-600" />
+            <BookOpenCheck className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
             <span>Bài tập đã làm / đang làm</span>
           </div>
-          <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-1 text-xl font-extrabold text-[var(--atelier-ink)] tabular-nums">
             {loading && !detail ? '…' : detail?.assignments.length ?? 0}
             <span className="ml-1 text-xs font-semibold text-slate-500">bài</span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3">
           <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-emerald-600" />
+            <Layers className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
             <span>Từ vựng SRS đã ôn</span>
           </div>
-          <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-1 text-xl font-extrabold text-[var(--atelier-ink)] tabular-nums">
             {loading && !detail ? '…' : detail?.vocab.unique_words_count ?? 0}
             <span className="ml-1 text-xs font-semibold text-slate-500">
               từ ({detail?.vocab.review_count ?? 0} lượt
@@ -231,12 +231,12 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3">
           <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
-            <Gamepad2 className="w-3.5 h-3.5 text-rose-600" />
+            <Gamepad2 className="w-3.5 h-3.5 text-[var(--fc-study-error)]" />
             <span>Trò chơi Từ vựng</span>
           </div>
-          <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-1 text-xl font-extrabold text-[var(--atelier-ink)] tabular-nums">
             {loading && !detail ? '…' : detail?.vocab.game_count ?? 0}
             <span className="ml-1 text-xs font-semibold text-slate-500">ván đã chơi</span>
           </div>
@@ -257,8 +257,8 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
           onClick={() => setSubTab('timeline')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
             subTab === 'timeline'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+              : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
           }`}
         >
           <Activity className="w-3.5 h-3.5" />
@@ -273,8 +273,8 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
           onClick={() => setSubTab('assignments')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
             subTab === 'assignments'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+              : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
@@ -289,8 +289,8 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
           onClick={() => setSubTab('vocab')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
             subTab === 'vocab'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+              : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
@@ -303,11 +303,11 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
 
       {/* Body */}
       {loading && !detail ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+        <div className="rounded-xl border border-[var(--atelier-rule)] bg-white p-6 text-center text-xs text-slate-500">
           Đang tổng hợp bài tập, từ vựng và nhật ký truy cập của {studentName}...
         </div>
       ) : subTab === 'timeline' ? (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-xl border border-[var(--atelier-rule)] bg-white overflow-hidden">
           {!detail || detail.timeline.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">
               Chưa ghi nhận hoạt động học tập hay lượt truy cập nào trong {days} ngày gần đây.
@@ -326,15 +326,15 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                         : 'Ôn Từ vựng SRS';
                 const kindTone =
                   ev.kind === 'assignment'
-                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                    ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
                     : ev.kind === 'vocab_srs'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
                       : ev.kind === 'vocab_game'
-                        ? 'bg-rose-50 text-rose-800 border-rose-200'
-                        : 'bg-slate-100 text-slate-700 border-slate-200';
+                        ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
+                        : 'bg-slate-100 text-slate-700 border-[var(--atelier-rule)]';
 
                 return (
-                  <li key={ev.id} className="p-3 hover:bg-slate-50/70 space-y-1.5">
+                  <li key={ev.id} className="p-3 hover:bg-[var(--fc-study-workspace)]/70 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span
@@ -342,7 +342,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                         >
                           {kindLabel}
                         </span>
-                        <span className="text-xs font-bold text-slate-900">{ev.title}</span>
+                        <span className="text-xs font-bold text-[var(--atelier-ink)]">{ev.title}</span>
                         {badge ? (
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.className}`}
@@ -378,8 +378,8 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                             key={`${w}-${i}`}
                             className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border ${
                               ev.kind === 'vocab_game'
-                                ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
+                                : 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
                             }`}
                           >
                             {w}
@@ -412,7 +412,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                   assignmentFilter === k
                     ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
                 }`}
               >
                 {lbl}
@@ -420,7 +420,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
             ))}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="rounded-xl border border-[var(--atelier-rule)] bg-white overflow-hidden">
             {filteredAssignments.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">
                 Không có bài tập nào thuộc nhóm này trong {days} ngày qua.
@@ -433,11 +433,11 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                   return (
                     <li
                       key={a.id}
-                      className="p-3 hover:bg-slate-50/70 flex flex-wrap items-center justify-between gap-2"
+                      className="p-3 hover:bg-[var(--fc-study-workspace)]/70 flex flex-wrap items-center justify-between gap-2"
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-md bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-[10px] font-bold">
                             {labelAssignmentKind(a.kind)}
                           </span>
                           <span
@@ -451,7 +451,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-xs font-bold text-slate-900">
+                        <div className="text-xs font-bold text-[var(--atelier-ink)]">
                           {a.title}
                           {a.subtitle ? (
                             <span className="font-normal text-slate-600"> · {a.subtitle}</span>
@@ -461,7 +461,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
 
                       <div className="text-right shrink-0 space-y-0.5">
                         {a.score_label ? (
-                          <div className="text-xs font-extrabold text-indigo-700 tabular-nums">
+                          <div className="text-xs font-extrabold text-[var(--fc-study-primary)] tabular-nums">
                             {a.score_label}
                           </div>
                         ) : null}
@@ -480,9 +480,9 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
       ) : (
         <div className="space-y-3">
           {/* Searched SRS Words */}
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="rounded-xl border border-[var(--atelier-rule)] bg-white overflow-hidden">
             <div className="p-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-slate-900">
+              <div className="text-xs font-bold text-[var(--atelier-ink)]">
                 Từ vựng đã ôn Flashcard SRS ({filteredWords.length})
               </div>
               <div className="relative w-full sm:w-60">
@@ -492,7 +492,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                   value={vocabSearch}
                   onChange={(e) => setVocabSearch(e.target.value)}
                   placeholder="Tìm từ hoặc nghĩa..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-lg focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -506,7 +506,7 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
             ) : (
               <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
                 <table className="w-full text-xs border-collapse min-w-[520px]">
-                  <thead className="sticky top-0 bg-slate-50 text-slate-500 text-left border-b border-slate-200">
+                  <thead className="sticky top-0 bg-[var(--fc-study-workspace)] text-slate-500 text-left border-b border-[var(--atelier-rule)]">
                     <tr>
                       <th className="py-2 px-3 font-semibold">Từ tiếng Anh</th>
                       <th className="py-2 px-3 font-semibold">Nghĩa</th>
@@ -517,9 +517,9 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredWords.map((w) => (
-                      <tr key={w.card_id} className="hover:bg-slate-50/60">
+                      <tr key={w.card_id} className="hover:bg-[var(--fc-study-workspace)]/60">
                         <td className="py-2 px-3">
-                          <div className="font-bold text-indigo-900">
+                          <div className="font-bold text-[var(--atelier-ink)]">
                             {w.word}
                             {w.part_of_speech ? (
                               <span className="ml-1 font-normal text-slate-500">
@@ -535,11 +535,11 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                         <td className="py-2 px-3 text-center tabular-nums whitespace-nowrap">
                           <span className="font-bold text-slate-800">{w.review_count} lượt</span>
                           <span className="ml-1.5 text-[11px]">
-                            (<span className="text-emerald-700 font-semibold">{w.correct_count} đúng</span>
+                            (<span className="text-[var(--fc-study-success-ink)] font-semibold">{w.correct_count} đúng</span>
                             {w.wrong_count > 0 ? (
                               <>
                                 {' / '}
-                                <span className="text-rose-700 font-semibold">{w.wrong_count} sai</span>
+                                <span className="text-[var(--fc-study-error)] font-semibold">{w.wrong_count} sai</span>
                               </>
                             ) : null}
                             )
@@ -562,8 +562,8 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
           </div>
 
           {/* Vocab Game Sessions */}
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="p-3 border-b border-slate-100 text-xs font-bold text-slate-900">
+          <div className="rounded-xl border border-[var(--atelier-rule)] bg-white overflow-hidden">
+            <div className="p-3 border-b border-slate-100 text-xs font-bold text-[var(--atelier-ink)]">
               Trò chơi Từ vựng đã chơi ({detail?.vocab.games.length ?? 0})
             </div>
             {!detail || detail.vocab.games.length === 0 ? (
@@ -578,15 +578,15 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
                     <li key={g.id} className="p-3 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-md bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 text-[10px] font-bold">
                             {labelVocabGameType(g.game_type)}
                           </span>
                           {g.song_title ? (
-                            <span className="text-xs font-bold text-slate-900">
+                            <span className="text-xs font-bold text-[var(--atelier-ink)]">
                               {g.song_title}
                             </span>
                           ) : null}
-                          <span className="text-xs font-extrabold text-indigo-700 tabular-nums">
+                          <span className="text-xs font-extrabold text-[var(--fc-study-primary)] tabular-nums">
                             {g.score.toLocaleString('vi-VN')} điểm
                           </span>
                           {g.accuracy !== null ? (
@@ -603,13 +603,13 @@ export const StudentActivityDetailCard: React.FC<StudentActivityDetailCardProps>
 
                       {g.missed_words.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-[10px] font-semibold text-rose-700">
+                          <span className="text-[10px] font-semibold text-[var(--fc-study-error)]">
                             Từ làm sai:
                           </span>
                           {g.missed_words.map((mw, idx) => (
                             <span
                               key={`${mw}-${idx}`}
-                              className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-mono font-semibold"
+                              className="px-2 py-0.5 rounded-md bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 text-[11px] font-mono font-semibold"
                             >
                               {mw}
                             </span>

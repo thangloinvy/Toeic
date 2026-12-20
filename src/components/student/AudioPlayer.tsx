@@ -5,6 +5,8 @@ interface AudioEvidenceMarker {
   label: string;
   startSec: number;
   endSec?: number;
+  startRatio?: number;
+  endRatio?: number;
   isWrong?: boolean;
 }
 
@@ -20,6 +22,8 @@ interface AudioPlayerProps {
   /** Mốc thời gian bằng chứng cho chế độ chữa bài */
   evidenceStartSec?: number | null;
   evidenceEndSec?: number | null;
+  evidenceStartRatio?: number | null;
+  evidenceEndRatio?: number | null;
   evidenceLabel?: string | null;
   markers?: AudioEvidenceMarker[];
 }
@@ -42,6 +46,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   reviewMode = false,
   evidenceStartSec = null,
   evidenceEndSec = null,
+  evidenceStartRatio = null,
+  evidenceEndRatio = null,
   evidenceLabel = null,
   markers = [],
 }) => {
@@ -212,22 +218,43 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   };
 
   if (reviewMode) {
-    const hasEvidence = typeof evidenceStartSec === 'number' && Number.isFinite(evidenceStartSec);
-    const hasTimeline = !isTts && (markers.length > 0 || hasEvidence);
-    const maxTimelineSec =
+    const resolvedBaseDur =
       durationSec > 0
         ? durationSec
         : Math.max(
             evidenceEndSec ?? 0,
             evidenceStartSec ? evidenceStartSec + 8 : 0,
             ...markers.map((m) => m.endSec ?? m.startSec + 4),
-            1,
+            18,
           );
+    const resolvedMarkers = markers.map((m) => {
+      const startSec =
+        typeof m.startRatio === 'number' && Number.isFinite(m.startRatio)
+          ? Math.max(0, Math.round(m.startRatio * resolvedBaseDur))
+          : m.startSec;
+      const endSec =
+        typeof m.endRatio === 'number' && Number.isFinite(m.endRatio)
+          ? Math.max(startSec + 2, Math.round(m.endRatio * resolvedBaseDur))
+          : m.endSec;
+      return { ...m, startSec, endSec };
+    });
+    const effEvidenceStart =
+      typeof evidenceStartRatio === 'number' && Number.isFinite(evidenceStartRatio)
+        ? Math.max(0, Math.round(evidenceStartRatio * resolvedBaseDur))
+        : evidenceStartSec;
+    const effEvidenceEnd =
+      typeof evidenceEndRatio === 'number' && Number.isFinite(evidenceEndRatio)
+        ? Math.max((effEvidenceStart ?? 0) + 2, Math.round(evidenceEndRatio * resolvedBaseDur))
+        : evidenceEndSec;
+
+    const hasEvidence = typeof effEvidenceStart === 'number' && Number.isFinite(effEvidenceStart);
+    const hasTimeline = !isTts && (resolvedMarkers.length > 0 || hasEvidence);
+    const maxTimelineSec = Math.max(resolvedBaseDur, 1);
     const evidenceRangeText =
       hasEvidence
-        ? `${formatAudioClock(evidenceStartSec)}${
-            typeof evidenceEndSec === 'number' && evidenceEndSec > evidenceStartSec
-              ? `–${formatAudioClock(evidenceEndSec)}`
+        ? `${formatAudioClock(effEvidenceStart)}${
+            typeof effEvidenceEnd === 'number' && effEvidenceEnd > effEvidenceStart
+              ? `–${formatAudioClock(effEvidenceEnd)}`
               : ''
           }`
         : '';
@@ -294,9 +321,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </div>
 
         {hasTimeline ? (
-          <div className="space-y-2 rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--atelier-action-soft)]/50 px-3 py-2.5">
+          <div className="space-y-2 rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/60 px-3 py-2.5">
             <div className="relative h-2.5 w-full rounded-full bg-[var(--atelier-rule)]/70">
-              {markers.map((m) => {
+              {resolvedMarkers.map((m) => {
                 const leftPct = Math.min(96, Math.max(0, (m.startSec / maxTimelineSec) * 100));
                 const end = m.endSec ?? m.startSec + 4;
                 const widthPct = Math.max(4, Math.min(100 - leftPct, ((end - m.startSec) / maxTimelineSec) * 100));
@@ -305,11 +332,11 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                     key={`${m.label}-${m.startSec}`}
                     type="button"
                     onClick={() => seekAndPlay(m.startSec)}
-                    title={`${m.label} (${formatAudioClock(m.startSec)})`}
-                    aria-label={`Nghe mốc ${m.label} tại ${formatAudioClock(m.startSec)}`}
+                    title={`${m.isWrong ? `Nghe lại ${m.label}` : m.label} (${formatAudioClock(m.startSec)})`}
+                    aria-label={`${m.isWrong ? `Nghe lại ${m.label}` : `Nghe mốc ${m.label}`} tại ${formatAudioClock(m.startSec)}`}
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                     className={`absolute top-0 h-2.5 rounded-full transition-opacity hover:opacity-90 ${
-                      m.isWrong ? 'bg-[var(--atelier-danger)]' : 'bg-[var(--atelier-success)]'
+                      m.isWrong ? 'bg-[var(--fc-study-error)]' : 'bg-[var(--fc-study-success)]'
                     }`}
                   />
                 );
@@ -317,19 +344,19 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               {hasEvidence ? (
                 <button
                   type="button"
-                  onClick={() => seekAndPlay(evidenceStartSec)}
+                  onClick={() => seekAndPlay(effEvidenceStart)}
                   style={{
-                    left: `${Math.min(96, Math.max(0, (evidenceStartSec / maxTimelineSec) * 100))}%`,
+                    left: `${Math.min(96, Math.max(0, (effEvidenceStart / maxTimelineSec) * 100))}%`,
                     width: `${Math.max(
                       6,
                       Math.min(
-                        100 - Math.min(96, Math.max(0, (evidenceStartSec / maxTimelineSec) * 100)),
-                        (((evidenceEndSec ?? evidenceStartSec + 6) - evidenceStartSec) / maxTimelineSec) * 100,
+                        100 - Math.min(96, Math.max(0, (effEvidenceStart / maxTimelineSec) * 100)),
+                        (((effEvidenceEnd ?? effEvidenceStart + 6) - effEvidenceStart) / maxTimelineSec) * 100,
                       ),
                     )}%`,
                   }}
                   aria-label={`Phát đoạn bằng chứng ${evidenceRangeText}`}
-                  className="absolute top-0 h-2.5 rounded-full bg-[var(--atelier-accent)] ring-2 ring-white"
+                  className="absolute top-0 h-2.5 rounded-full bg-[var(--fc-study-primary)] ring-2 ring-white"
                 />
               ) : null}
             </div>
@@ -337,21 +364,25 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               {hasEvidence ? (
                 <button
                   type="button"
-                  onClick={() => seekAndPlay(evidenceStartSec)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--atelier-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--ux-accent-hover)]"
+                  onClick={() => seekAndPlay(effEvidenceStart)}
+                  className="fc-press-btn inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--fc-study-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--fc-study-hover)]"
                 >
                   <Play className="size-3.5" aria-hidden="true" />
                   <span>{evidenceLabel || `Nghe lại đoạn bằng chứng (${evidenceRangeText})`}</span>
                 </button>
               ) : null}
-              {markers.map((m) => (
+              {resolvedMarkers.map((m) => (
                 <button
                   key={`chip-${m.label}-${m.startSec}`}
                   type="button"
                   onClick={() => seekAndPlay(m.startSec)}
-                  className="rounded-md border border-[var(--atelier-rule)] bg-white px-2 py-1 text-[11px] font-semibold text-[var(--atelier-ink)] hover:border-[var(--atelier-accent)]"
+                  className={`fc-press-btn rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    m.isWrong
+                      ? 'border-[#AF3047]/30 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] hover:border-[var(--fc-study-error)]'
+                      : 'border-[var(--atelier-rule)] bg-white text-[var(--atelier-ink)] hover:border-[var(--fc-study-primary)]'
+                  }`}
                 >
-                  {m.label} · {formatAudioClock(m.startSec)}
+                  {m.isWrong ? `Nghe lại ${m.label}` : m.label} · {formatAudioClock(m.startSec)}
                 </button>
               ))}
             </div>
