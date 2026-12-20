@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { StudentSubmissionResult } from '../../types';
 import { findEvidenceRangeInText } from '../../utils/evidenceHighlight';
+import { shouldReduceMotion } from '../../utils/studentDisplayPrefs';
 import {
   QuestionDisplayUnit,
   extractQuestionNumber,
@@ -95,7 +96,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
     if (!activeEvidenceQId) return;
     const timer = window.setTimeout(() => {
       activeMarkRef.current?.scrollIntoView({
-        behavior: 'smooth',
+        behavior: shouldReduceMotion() ? 'instant' : 'smooth',
         block: 'center',
       });
     }, 60);
@@ -182,7 +183,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                   type="button"
                   onClick={() => {
                     questionCardRefs.current[q.question_id]?.scrollIntoView({
-                      behavior: 'smooth',
+                      behavior: shouldReduceMotion() ? 'instant' : 'smooth',
                       block: 'start',
                     });
                   }}

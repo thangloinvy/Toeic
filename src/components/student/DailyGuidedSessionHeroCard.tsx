@@ -6,7 +6,9 @@ import { ReadingBookCover } from '../reading/ReadingBookCover';
 import { BookmarkRibbon } from '../ui/BookmarkRibbon';
 import { Progress } from '../ui/progress';
 import { TRACK_META } from '../../types';
+import { resolveBookExploreSceneUrl } from '../../utils/readingCoverHelpers';
 import todaySunArt from './art/sun.webp';
+import ellisExplorePopupArt from './art/ellis-explore-popup.webp';
 
 interface Props {
   studentFirstName: string;
@@ -52,24 +54,32 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
   const reviewPct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const heroReadingCover =
     task?.kind === 'reading' ? task.readingProgress : undefined;
+  const heroArtSrc = heroReadingCover
+    ? (resolveBookExploreSceneUrl(
+        task?.title ?? '',
+        null,
+        ellisExplorePopupArt,
+        todaySunArt
+      ) ?? todaySunArt)
+    : todaySunArt;
   const displayReview = !ready || canReview || Boolean(task && !plan.persisted.selection) ||
     plan.hasCompletedSessionToday || plan.stage1.totalDueCount > 0;
 
   return (
     <section data-testid="daily-guided-session-hero" className="today-focus">
-      <div className="today-masthead">
+      <div className="today-masthead fc-explore-ambient">
         <div className="today-hero-copy">
           <p className="today-hero-date">
             {dateLabel} · Chào {studentFirstName || 'em'}
           </p>
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--atelier-muted)]" role="status" aria-live="polite" aria-atomic="true">
+          <div className="today-hero-status flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs" role="status" aria-live="polite" aria-atomic="true">
             {recentSubmission && <>
-              <span className="font-semibold text-[var(--atelier-success)]">Đã nộp {recentSubmission.label}</span>
+              <span className="today-hero-submitted font-semibold">Đã nộp {recentSubmission.label}</span>
               {recentSubmission.status && <span>· {recentSubmission.status}</span>}
               {recentSubmission.onReview && <>
                 <span aria-hidden="true">·</span>
                 <button type="button" onClick={recentSubmission.onReview}
-                  className="min-h-8 font-semibold text-[var(--atelier-accent)] underline underline-offset-4"
+                  className="today-hero-link min-h-8 font-semibold underline underline-offset-4"
                   aria-label={`Xem lại ${recentSubmission.label}`}>Xem lại</button>
               </>}
               {recentSubmission.reviewTime && <span>· Ôn tiếp lúc {recentSubmission.reviewTime}</span>}
@@ -77,9 +87,10 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
             {assignedCount > 0 && <span className={recentSubmission ? 'basis-full' : ''}>Bài đã nộp: {submittedCount}/{assignedCount}</span>}
           </div>
           {(resume || heroReadingCover?.nextSectionTitle) && (
-            <div className="mt-3">
+            <div className="mt-2.5">
               <BookmarkRibbon
                 context="reading"
+                className="atelier-bookmark-ribbon--explore"
                 label={
                   heroReadingCover?.nextSectionTitle
                     ? `Đang dừng · ${heroReadingCover.nextSectionTitle}`
@@ -127,31 +138,31 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
           <div className="today-hero-actions">
             {primary && (
               <button type="button" data-testid="recommended-task" onClick={primary.onOpen}
-                className="today-main-action">
+                className="today-main-action fc-press-btn">
                 {primary.label}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </button>
             )}
-            <button className="today-text-action" type="button" onClick={onShowAssignments}>
+            <button className="today-text-action today-hero-secondary" type="button" onClick={onShowAssignments}>
               Đến Bài tập của em <ArrowUpRight className="size-4" aria-hidden="true" />
             </button>
           </div>
           {latestUnreadFeedback && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--atelier-border-indigo-soft)] border-l-4 border-l-[var(--atelier-accent)] bg-[var(--atelier-action-soft)] px-4 py-3">
+            <div className="today-hero-feedback mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5">
               <div className="flex min-w-0 items-start gap-2.5">
-                <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--atelier-accent)] border border-[var(--atelier-border-indigo-soft)]">
+                <span className="today-hero-feedback-icon mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
                   <PenTool className="size-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#3730A3] truncate">{latestUnreadFeedback.title}</p>
+                  <p className="today-hero-feedback-title text-sm font-bold truncate">{latestUnreadFeedback.title}</p>
                   {latestUnreadFeedback.preview && (
-                    <p className="text-xs sm:text-sm text-[var(--atelier-muted)] line-clamp-1">{latestUnreadFeedback.preview}</p>
+                    <p className="today-hero-feedback-preview text-xs sm:text-sm line-clamp-1">{latestUnreadFeedback.preview}</p>
                   )}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={latestUnreadFeedback.onOpen}
-                className="min-h-9 shrink-0 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-white px-3.5 text-xs sm:text-sm font-semibold text-[#3730A3] hover:bg-indigo-50 transition-colors"
+                className="today-hero-feedback-btn fc-press-btn min-h-9 shrink-0 rounded-lg px-3.5 text-xs sm:text-sm font-semibold transition-colors"
               >
                 Mở góp ý
               </button>
@@ -175,27 +186,27 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
                 canReview ? (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 basis-40 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-[var(--atelier-ink)]">
+                      <div className="today-review-label flex items-center justify-between text-xs sm:text-sm font-semibold">
                         <span>Mục ôn hôm nay · {done}/{total}</span>
-                        <span className="tabular-nums text-[var(--atelier-accent)] font-bold">{reviewPct}%</span>
+                        <span className="today-review-pct tabular-nums font-bold">{reviewPct}%</span>
                       </div>
                       <Progress
                         value={reviewPct}
                         aria-label="Mục ôn hôm nay"
-                        className="h-2 bg-[var(--atelier-inset)] [&_[data-slot=progress-indicator]]:bg-[var(--atelier-success)]"
+                        className="h-2 bg-white/15 [&_[data-slot=progress-indicator]]:bg-[var(--fc-explore-done)]"
                       />
                     </div>
                     {task && <button type="button" data-testid="start-daily-guided-session-btn" onClick={onStartSession}
-                      className="today-text-action">
+                      className="today-text-action today-hero-secondary">
                       {reviewLabel} · Khoảng {plan.estimatedTotalMinutes} phút
                     </button>}
                   </div>
                 ) : (plan.hasCompletedSessionToday || plan.stage1.totalDueCount > 0) && (
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     {plan.hasCompletedSessionToday &&
-                      <button type="button" onClick={onViewTodaySummary} className="min-h-11 font-bold text-[var(--atelier-success)]">Đã ôn {done} mục · Xem tổng kết</button>}
+                      <button type="button" onClick={onViewTodaySummary} className="today-hero-submitted min-h-11 font-bold">Đã ôn {done} mục · Xem tổng kết</button>}
                     {plan.stage1.totalDueCount > 0 && <button type="button" onClick={onExtra}
-                      className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--atelier-action)]">
+                      className="today-hero-secondary inline-flex min-h-11 items-center gap-2 font-semibold">
                       <RotateCcw className="size-4" aria-hidden="true" /> Học thêm · {plan.stage1.totalDueCount} từ
                     </button>}
                   </div>
@@ -204,8 +215,10 @@ export function DailyGuidedSessionHeroCard({ studentFirstName, dateLabel, onShow
             </details>
           )}
         </div>
-        <img src={todaySunArt} className="today-hero-art" alt="" width={720} height={501}
-          decoding="async" fetchPriority="high" />
+        <div className="today-hero-art-wrap">
+          <img src={heroArtSrc} className="today-hero-art" alt="" width={960} height={540}
+            decoding="async" fetchPriority="high" />
+        </div>
       </div>
     </section>
   );

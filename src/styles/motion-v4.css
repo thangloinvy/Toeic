@@ -1,0 +1,170 @@
+/* Fluency Coach — Motion Spec v4.3
+ * Restrained, physical micro-interactions that keep reading lines steady.
+ * Always disabled under both prefers-reduced-motion: reduce and html.fc-reduce-motion.
+ */
+:root {
+  --fc-motion-press: 70ms;
+  --fc-motion-tint: 120ms;
+  --fc-motion-release: 180ms;
+  --fc-motion-select: 200ms;
+  --fc-motion-switch: 220ms;
+  --fc-motion-reveal: 180ms;
+  --fc-motion-enter: 200ms;
+  --fc-motion-exit: 130ms;
+  --fc-motion-evidence: 220ms;
+  --fc-ease-out: cubic-bezier(.16, 1, .30, 1);
+  --fc-ease-reveal: cubic-bezier(.22, 1, .36, 1);
+  --fc-ease-press: cubic-bezier(.20, 0, .40, 1);
+}
+
+/* Tactile button press/release (never scales disabled buttons or hitboxes awkwardly) */
+.fc-press-btn {
+  transition:
+    transform var(--fc-motion-release) var(--fc-ease-out),
+    background-color var(--fc-motion-tint) var(--fc-ease-out),
+    border-color var(--fc-motion-tint) var(--fc-ease-out),
+    color var(--fc-motion-tint) var(--fc-ease-out),
+    box-shadow var(--fc-motion-tint) var(--fc-ease-out);
+}
+.fc-press-btn:not(:disabled):active {
+  transform: scale(0.985);
+  transition-duration: var(--fc-motion-press);
+  transition-timing-function: var(--fc-ease-press);
+}
+
+/* Explore bookshelf cover lift — pointer-fine hover only */
+.fc-book-lift {
+  transform-origin: center bottom;
+  transition:
+    transform var(--fc-motion-select) var(--fc-ease-reveal),
+    box-shadow var(--fc-motion-select) var(--fc-ease-reveal);
+}
+@media (hover: hover) and (pointer: fine) {
+  .fc-book-lift:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 18px 28px -12px rgb(7 29 38 / 0.34);
+  }
+}
+
+/* Accessible 40×22 switch track + 16px thumb (Prototype v4.2 / Motion v4.3) */
+.fc-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--atelier-control);
+  border: 1px solid transparent;
+  flex-shrink: 0;
+  transition: background-color var(--fc-motion-switch) var(--fc-ease-out);
+}
+.fc-switch[aria-checked="true"] {
+  background: var(--fc-study-primary);
+}
+.fc-switch--explore[aria-checked="true"] {
+  background: var(--fc-explore-gold);
+}
+.fc-switch:focus-visible {
+  outline: 2px solid var(--fc-study-primary);
+  outline-offset: 3px;
+}
+.fc-switch--explore:focus-visible {
+  outline-color: var(--fc-explore-gold);
+}
+.fc-switch-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  transform: translateX(3px);
+  box-shadow: 0 1px 2px rgb(16 37 50 / 0.25);
+  transition: transform var(--fc-motion-switch) var(--fc-ease-reveal);
+  pointer-events: none;
+}
+.fc-switch[aria-checked="true"] .fc-switch-thumb {
+  transform: translateX(21px);
+}
+.fc-switch--explore[aria-checked="true"] .fc-switch-thumb {
+  background: var(--fc-explore-on-gold);
+}
+
+/* Reflect evidence rail (3px emerald-jade accent, grows softly from top) */
+@keyframes fc-evidence-grow {
+  from {
+    transform: scaleY(0.84);
+    opacity: 0.72;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.fc-evidence-bar {
+  position: relative;
+  border-inline-start: 3px solid var(--fc-study-success);
+  transform-origin: top;
+  animation: fc-evidence-grow 160ms var(--fc-ease-reveal) both;
+}
+
+/* Explore ambient lunar glow (subtle, never distracts from reading CTA) */
+@keyframes fc-ambient-glow {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+.fc-explore-ambient {
+  position: relative;
+  isolation: isolate;
+}
+.fc-explore-ambient::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(460px 260px at 78% 28%, rgba(255, 218, 121, 0.14), transparent 72%);
+  animation: fc-ambient-glow 9s ease-in-out infinite;
+}
+.fc-explore-ambient > * {
+  position: relative;
+  z-index: 1;
+}
+html.fc-explore-light .fc-explore-ambient::after {
+  background: radial-gradient(460px 260px at 78% 28%, rgba(79, 82, 200, 0.06), transparent 72%);
+  animation: none;
+}
+
+/* Strict Reduced Motion: OS preference OR student Account Menu toggle */
+html.fc-reduce-motion,
+html.fc-reduce-motion * {
+  scroll-behavior: auto !important;
+}
+html.fc-reduce-motion *,
+html.fc-reduce-motion *::before,
+html.fc-reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+html.fc-reduce-motion .fc-book-lift:hover {
+  transform: none !important;
+}
+html.fc-reduce-motion .fc-explore-ambient::after {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-press-btn,
+  .fc-book-lift,
+  .fc-switch,
+  .fc-switch-thumb,
+  .fc-evidence-bar,
+  .fc-explore-ambient::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .fc-book-lift:hover {
+    transform: none !important;
+  }
+}

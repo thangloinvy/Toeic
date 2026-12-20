@@ -124,3 +124,21 @@ export function extractBookCoverCandidatesFromSections(
 
   return results;
 }
+
+/**
+ * Resolve dynamic Explore pop-up artwork for the student's current book:
+ * teacher-supplied `storySceneUrl` -> Ellis Island pop-up -> provided fallback art.
+ */
+export function resolveBookExploreSceneUrl(
+  bookTitle: string,
+  storySceneUrl?: string | null,
+  ellisPopupUrl?: string | null,
+  fallbackArt?: string | null
+): string | null {
+  const customScene = normalizeCoverUrl(storySceneUrl);
+  if (customScene) return customScene;
+  if (/ellis island|red sketchbook/i.test(String(bookTitle ?? '').trim()) && ellisPopupUrl) {
+    return ellisPopupUrl;
+  }
+  return fallbackArt ?? null;
+}

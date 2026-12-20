@@ -17,8 +17,10 @@ import {
   BarChart3,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Circle,
   Clock,
   CloudCheck,
@@ -91,6 +93,7 @@ import {
   stripMarkdownForEvidenceMatching,
 } from '../../utils/readingWpmHelper';
 import { countWordsInText } from '../../utils/readingEngine';
+import { shouldReduceMotion } from '../../utils/studentDisplayPrefs';
 import { resolveEffectiveSectionAudio } from '../../utils/readingAudioSegmenter';
 import { speakEnglishWord } from '../../utils/vocabStudy';
 import { resolveReadingSectionState } from '../../machines';
@@ -243,6 +246,101 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   });
   const [splitLayoutChoice, setSplitLayoutChoice] =
     useState<SplitLayoutChoice>('balanced');
+  const [splitRatioPct, setSplitRatioPct] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('fc_reading_split_ratio_v1'));
+      if (Number.isFinite(saved) && saved >= 36 && saved <= 68) return Math.round(saved);
+    } catch {
+      // ignore storage errors
+    }
+    return 54;
+  });
+  const [hideIllustrations, setHideIllustrations] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('fc_reading_hide_images_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [teacherFeedbackOpen, setTeacherFeedbackOpen] = useState<boolean>(true);
+  const spreadGridRef = useRef<HTMLDivElement | null>(null);
+  const draggingSplitRef = useRef(false);
+
+  const updateSplitRatioPct = useCallback((nextRaw: number) => {
+    const clamped = Math.max(36, Math.min(68, Math.round(nextRaw)));
+    setSplitRatioPct(clamped);
+    try {
+      window.localStorage.setItem('fc_reading_split_ratio_v1', String(clamped));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleHideIllustrations = useCallback(() => {
+    setHideIllustrations((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('fc_reading_hide_images_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleChangeSplitLayoutChoice = useCallback(
+    (next: SplitLayoutChoice) => {
+      setSplitLayoutChoice(next);
+      if (next === 'balanced') updateSplitRatioPct(54);
+      else if (next === 'story_wide') updateSplitRatioPct(65);
+    },
+    [updateSplitRatioPct]
+  );
+
+  const handleSplitPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      draggingSplitRef.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'col-resize';
+    },
+    []
+  );
+
+  const handleSplitPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!draggingSplitRef.current || !spreadGridRef.current) return;
+      const rect = spreadGridRef.current.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      updateSplitRatioPct(pct);
+    },
+    [updateSplitRatioPct]
+  );
+
+  const handleSplitPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingSplitRef.current) return;
+    draggingSplitRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    document.body.style.userSelect = '';
+    document.body.style.cursor = '';
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+    };
+  }, []);
+
+  useEffect(() => {
+    setTeacherFeedbackOpen(true);
+  }, [activeBookId, activeSectionId]);
   const [timedReadingBySec, setTimedReadingBySec] = useState<
     Record<string, { durationSeconds: number; wpm: number }>
   >({});
@@ -276,7 +374,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     setMobilePane('story');
     setHighlightedEvidence({ query: clean, nonce: Date.now() });
     window.requestAnimationFrame(() => storyContainerRef.current?.scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: shouldReduceMotion() ? 'instant' : 'smooth',
       block: 'nearest',
     }));
   }, []);
@@ -303,7 +401,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     if (!activeSectionId) return;
     const raf = window.requestAnimationFrame(() => {
       activeSectionPillRef.current?.scrollIntoView({
-        behavior: 'smooth',
+        behavior: shouldReduceMotion() ? 'instant' : 'smooth',
         inline: 'center',
         block: 'nearest',
       });
@@ -1116,9 +1214,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       return (
         <div
           key={item.book.id}
-          className={`group bg-white border border-[var(--atelier-rule)] hover:border-slate-300 rounded-2xl p-4 sm:p-6 ${
-            featured ? 'md:p-7 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center' : 'flex flex-col justify-between gap-4 sm:gap-5'
-          } shadow-xs transition-all flex flex-col gap-4`}
+          className={`group rounded-2xl p-4 sm:p-6 ${
+            featured
+              ? 'reading-featured-explore fc-explore-ambient md:p-7 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center'
+              : 'bg-white border border-[var(--atelier-rule)] hover:border-slate-300 flex flex-col justify-between gap-4 sm:gap-5 shadow-xs'
+          } transition-all flex flex-col gap-4`}
         >
           <div className={featured ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
             <ReadingBookCover
@@ -1193,6 +1293,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <BookmarkRibbon
                     context="reading"
+                    className="atelier-bookmark-ribbon--explore"
                     label={
                       isReadingInProgress
                         ? `Đang đọc · ${item.completed_sections}/${item.total_sections} mục`
@@ -1200,55 +1301,55 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     }
                   />
                   {item.book.level ? (
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-indigo-800">
+                    <span className="reading-featured-level inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
                       {item.book.level}
                     </span>
                   ) : null}
                   {hasNewFeedback ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--atelier-action)] text-white text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[11px] font-semibold">
                       Nhận xét mới từ thầy/cô
                     </span>
                   ) : null}
                 </div>
                 <h3
-                  className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight"
+                  className="reading-featured-title text-2xl sm:text-3xl font-semibold tracking-tight"
                   style={{ fontFamily: 'var(--atelier-font-display)' }}
                 >
                   {item.book.title}
                 </h3>
                 {item.book.description ? (
-                  <p className="text-sm sm:text-base text-[var(--atelier-muted)] leading-relaxed max-w-2xl">
+                  <p className="reading-featured-desc text-sm sm:text-base leading-relaxed max-w-2xl">
                     {item.book.description}
                   </p>
                 ) : null}
               </div>
             ) : null}
 
-            <div className="space-y-3 pt-3 border-t border-[var(--atelier-rule)]">
+            <div className={`space-y-3 pt-3 border-t ${featured ? 'reading-featured-divider' : 'border-[var(--atelier-rule)]'}`}>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-slate-800">
+                  <span className={`font-semibold ${featured ? 'reading-featured-title' : 'text-slate-800'}`}>
                     Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
                   </span>
-                  <span className="font-bold text-indigo-700 tabular-nums">
+                  <span className={`font-bold tabular-nums ${featured ? 'reading-featured-pct' : 'text-indigo-700'}`}>
                     {pct}%
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[var(--atelier-inset)] overflow-hidden">
+                <div className={`h-2 rounded-full overflow-hidden ${featured ? 'reading-featured-track' : 'bg-[var(--atelier-inset)]'}`}>
                   <div
                     style={{ width: `${pct}%` }}
-                    className="h-full rounded-full bg-[var(--atelier-accent)] transition-all"
+                    className={`h-full rounded-full transition-all ${featured ? 'reading-featured-fill' : 'bg-[var(--atelier-accent)]'}`}
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-3 pt-0.5">
                   {item.reviewed_sections > 0 ? (
-                    <span className="text-xs font-semibold text-emerald-700">
+                    <span className={`text-xs font-semibold ${featured ? 'reading-featured-pct' : 'text-emerald-700'}`}>
                       Giáo viên đã nhận xét {item.reviewed_sections} mục
                     </span>
                   ) : null}
                   {avgWpm > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 tabular-nums">
-                      <Gauge className="w-3.5 h-3.5 text-indigo-600" />
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums ${featured ? 'reading-featured-level' : 'bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-slate-700'}`}>
+                      <Gauge className={`w-3.5 h-3.5 ${featured ? '' : 'text-indigo-600'}`} />
                       <span>Tốc độ đọc TB: {avgWpm} WPM</span>
                     </span>
                   ) : null}
@@ -1258,9 +1359,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveBookId(item.book.id)}
-                className={`min-h-[46px] ${
-                  featured ? 'w-full sm:w-auto px-6' : 'w-full px-4'
-                } py-2.5 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors`}
+                className={`fc-press-btn min-h-[46px] ${
+                  featured ? 'reading-featured-cta w-full sm:w-auto px-6' : 'w-full px-4 bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white'
+                } py-2.5 rounded-xl text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors`}
               >
                 <BookOpen className="w-4 h-4" />
                 <span>
@@ -1311,12 +1412,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <h3 className="text-base font-bold text-[var(--atelier-ink)]">
                   Các cuốn khác trên kệ ({shelfBooks.length})
                 </h3>
-                <span className="text-xs text-[var(--atelier-muted)]">
-                  Bìa nguyên tỷ lệ 2:3 · Sách chưa có ảnh hiển thị bìa chữ
-                </span>
               </div>
             ) : null}
-            <div className={isSingleBook ? 'grid grid-cols-1 gap-4 sm:gap-5' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'}>
+            <div className={isSingleBook ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'}>
               {shelfBooks.map((item) => renderBookCard(item, isSingleBook))}
             </div>
           </div>
@@ -1836,29 +1934,45 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <div
                   ref={feedbackBoxRef}
                   data-testid="reading-teacher-feedback-box"
-                  className={`p-5 sm:p-6 rounded-2xl bg-[#F4FBF8] border-2 transition-all duration-500 shadow-2xs ${
+                  className={`fc-evidence-bar rounded-2xl bg-[var(--fc-study-success-bg)] border transition-all duration-300 shadow-2xs overflow-hidden ${
                     highlightFeedbackRing
-                      ? 'border-violet-500 ring-4 ring-violet-400/35'
-                      : 'border-[#119C72]/30'
+                      ? 'border-[var(--fc-study-primary)] ring-4 ring-indigo-400/30'
+                      : 'border-[#168260]/30'
                   }`}
                 >
-                  <div className="flex items-start gap-3.5">
-                    <MessageSquareQuote className="w-5 h-5 text-[#119C72] shrink-0 mt-1" />
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0E7F5D]">
-                          {activeSub?.teacher_feedback?.trim()
-                            ? 'Nhận xét tổng kết của Thầy/Cô'
-                            : 'Nhận xét từ Thầy/Cô cho bài làm này'}
+                  <button
+                    type="button"
+                    data-testid="reading-teacher-feedback-toggle"
+                    aria-expanded={teacherFeedbackOpen}
+                    onClick={() => setTeacherFeedbackOpen((prev) => !prev)}
+                    className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#168260]/[0.04] transition-colors"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <MessageSquareQuote className="w-5 h-5 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
+                      <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[var(--fc-study-success-ink)] truncate">
+                        {activeSub?.teacher_feedback?.trim()
+                          ? 'Nhận xét tổng kết của Thầy/Cô'
+                          : 'Nhận xét từ Thầy/Cô cho bài làm này'}
+                      </span>
+                      {activeNotif && !activeNotif.seen_at ? (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-primary)] text-white text-[10px] font-extrabold shrink-0">
+                          Mới
                         </span>
-                        {activeNotif && !activeNotif.seen_at ? (
-                          <span className="px-2 py-0.5 rounded-full bg-violet-600 text-white text-[10px] font-extrabold">
-                            💬 Mới
-                          </span>
-                        ) : null}
-                      </div>
+                      ) : null}
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--fc-study-success-ink)] shrink-0">
+                      <span>{teacherFeedbackOpen ? 'Thu gọn' : 'Mở rộng'}</span>
+                      {teacherFeedbackOpen ? (
+                        <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </span>
+                  </button>
+                  {teacherFeedbackOpen ? (
+                    <div className="px-5 pb-5 space-y-2 border-t border-[#168260]/15 pt-3">
                       {feedbackDisplayText ? (
-                        <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
+                        <p className="text-[16px] sm:text-[17px] leading-[1.7] text-[var(--atelier-ink)] whitespace-pre-line font-medium">
                           {feedbackDisplayText}
                         </p>
                       ) : null}
@@ -1874,7 +1988,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         />
                       ) : null}
                     </div>
-                  </div>
+                  ) : null}
                 </div>
               ) : null;
 
@@ -2554,6 +2668,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 plainPassage={worksheetPassage}
                 paper={!isWorksheet}
                 illustration={hasStoryPanel ? artwork : undefined}
+                hideIllustrations={hideIllustrations}
+                onToggleHideIllustrations={!isWorksheet ? toggleHideIllustrations : undefined}
                 toolOutlet={paperTools}
                 settingsContent={!isWorksheet ? sectionControlsNode : undefined}
                 onRevealStory={!isWorksheet ? () => setMobilePane('story') : undefined}
@@ -2579,7 +2695,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 }
                 splitLayoutChoice={isSplitLayout ? splitLayoutChoice : undefined}
                 onChangeSplitLayoutChoice={
-                  isSplitLayout ? setSplitLayoutChoice : undefined
+                  isSplitLayout ? handleChangeSplitLayoutChoice : undefined
                 }
                 onQuickSaveGlossaryWord={(draft) => {
                   setStudentProposeDraft({
@@ -2817,11 +2933,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 >
                   {isSplitLayout ? (
                     <div
+                      ref={spreadGridRef}
                       key={activeSection.id}
                       data-reader-panes={(!isWorksheet && !storyOnly) || undefined}
                       data-mobile-pane={!isWorksheet && !storyOnly ? mobilePane : undefined}
                       data-wide={!isWorksheet && splitLayoutChoice === 'story_wide' || undefined}
                       data-testid={storyOnly ? undefined : 'reading-split-workspace'}
+                      style={
+                        !isWorksheet && !storyOnly
+                          ? ({ '--reading-split-left': `${splitRatioPct}%` } as React.CSSProperties)
+                          : undefined
+                      }
                       className={!isWorksheet ? (storyOnly ? 'edition-single space-y-4' : 'edition-spread') : storyOnly ? 'max-w-5xl mx-auto space-y-4' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'}
                     >
                       <div
@@ -2845,13 +2967,46 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       >
                         {storyPanelNode}
                         {reference && <ReadingReference section={activeSection}
-                          title={model?.title.replace(/^Model Profile:\s*/i, '') || bookDetail.book.title} text={reference} art={artwork} model={!!model} />}
+                          title={model?.title.replace(/^Model Profile:\s*/i, '') || bookDetail.book.title} text={reference} art={artwork} hideArt={hideIllustrations} model={!!model} />}
                         {!isWorksheet && !storyOnly && <button type="button" className="book-to-questions"
                           onClick={() => {
                             setMobilePane('exercises');
                             requestAnimationFrame(() => navWorkspace.current?.closest<HTMLElement>('[data-reader-pane]')?.focus());
                           }}>Làm bài tập <ArrowRight size={18} aria-hidden /></button>}
                       </div>
+                      {!isWorksheet && !storyOnly && (
+                        <div
+                          role="separator"
+                          aria-orientation="vertical"
+                          aria-label="Kéo để thay đổi tỷ lệ cột bài đọc và bài tập"
+                          aria-valuemin={36}
+                          aria-valuemax={68}
+                          aria-valuenow={splitRatioPct}
+                          tabIndex={0}
+                          data-testid="reading-split-resizer"
+                          title="Kéo để đổi tỷ lệ hai cột (nhấp đúp đặt lại 54/46)"
+                          onPointerDown={handleSplitPointerDown}
+                          onPointerMove={handleSplitPointerMove}
+                          onPointerUp={handleSplitPointerUp}
+                          onPointerCancel={handleSplitPointerUp}
+                          onDoubleClick={() => updateSplitRatioPct(54)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowLeft') {
+                              e.preventDefault();
+                              updateSplitRatioPct(splitRatioPct - 4);
+                            } else if (e.key === 'ArrowRight') {
+                              e.preventDefault();
+                              updateSplitRatioPct(splitRatioPct + 4);
+                            } else if (e.key === 'Home') {
+                              e.preventDefault();
+                              updateSplitRatioPct(54);
+                            }
+                          }}
+                          className="reading-split-resizer hidden lg:flex"
+                        >
+                          <span aria-hidden="true" />
+                        </div>
+                      )}
                       {storyOnly && (
                         <>
                           {teacherFeedbackNode}

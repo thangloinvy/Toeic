@@ -47,23 +47,31 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   console.log('✓ Test 1 passed: examReviewBreakdown isolates pending manual grading items');
 }
 
-// 2. Design System v3.2 CSS tokens and utility classes
+// 2. Design System v4.x CSS tokens and utility classes (superset of v3.2 roles)
 {
   const atelierCss = read('src/styles/atelier.css');
   for (const token of [
-    '--atelier-border-input: #87909D',
+    '--atelier-border-input: #788398',
     '--atelier-border-indigo-soft: #C7D2FE',
-    '--atelier-bookmark-ribbon: #BE123C',
-    '--atelier-discovery-night: #0B1D2C',
-    '--atelier-discovery-gold: #FCD36A',
+    '--atelier-bookmark-ribbon: #B52745',
+    '--atelier-discovery-night: #071D26',
+    '--atelier-discovery-gold: #FFDA79',
+    '--fc-explore-canvas: #071D26',
+    '--fc-explore-gold: #FFDA79',
+    '--fc-study-primary: #4F52C8',
+    '--fc-study-selected: #EEEDFF',
+    '--fc-study-success: #168260',
+    '--fc-study-error: #AF3047',
+    '--fc-study-pending: #85520A',
     '.atelier-reading-prose',
     '.atelier-reading-quote',
     '.atelier-bookmark-ribbon',
+    '.atelier-bookmark-ribbon--explore',
     '.atelier-kbd',
   ]) {
-    assert.ok(atelierCss.includes(token), `Missing v3.2 token/utility: ${token}`);
+    assert.ok(atelierCss.includes(token), `Missing v4.x token/utility: ${token}`);
   }
-  console.log('✓ Test 2 passed: atelier.css includes all v3.2 tokens and utilities');
+  console.log('✓ Test 2 passed: atelier.css includes all v4.x tokens and utilities');
 }
 
 // 3. Button sizes aligned to Figma v3.2 (36 / 44 / 48) + accent/caution variants

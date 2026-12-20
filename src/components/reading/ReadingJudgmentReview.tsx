@@ -29,7 +29,15 @@ export function ReadingJudgmentReview({ items, answers, answerKey, explanations,
         data-status={row.status} aria-pressed={row === current}
         aria-label={`Câu ${row.number}, ${!row.hasKey ? 'chưa có đáp án' : row.isCorrect ? 'đúng' :
           row.status === 'unanswered' ? 'bỏ trống' : 'sai'}`}
-        onClick={() => setSelected(row.id)}>{row.number}</button>)}
+        onClick={() => {
+          setSelected(row.id);
+          // Auto-scroll left reading pane to evidence when student picks a wrong answer (BP07 Reflect)
+          if (onFind && row.hasKey && !row.isCorrect) {
+            const rowMarks = evidence.filter(mark => mark.questionLabel === `Câu ${row.number}`);
+            const targetQuote = rowMarks[0]?.quote ?? explanations?.[row.id];
+            if (targetQuote?.trim()) onFind(targetQuote);
+          }
+        }}>{row.number}</button>)}
     </nav>
     <section aria-live="polite">
       <p className="book-verdict" data-status={current.status}>Câu {current.number}
@@ -44,12 +52,12 @@ export function ReadingJudgmentReview({ items, answers, answerKey, explanations,
           <Check size={19} />Đáp án {current.correctAnswer ? 'True' : 'False'}
         </span>}
       </div>
-      {marks.map(mark => <blockquote key={mark.id}>
+      {marks.map(mark => <blockquote key={mark.id} className="fc-evidence-bar">
         <strong>Dẫn chứng em đã tô sáng</strong>
         <p>“{mark.quote}”</p>
         {onFind && <button type="button" onClick={() => onFind(mark.quote)}>Tìm trong truyện</button>}
       </blockquote>)}
-      {explanation && <div className="book-explanation">
+      {explanation && <div className="book-explanation fc-evidence-bar">
         <strong>Giải thích</strong>
         <p>{explanation}</p>
         {onFind && <button type="button" onClick={() => onFind(explanation)}>Tìm trong truyện</button>}

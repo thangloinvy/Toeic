@@ -26,13 +26,13 @@ export function chapterIllustration(book: ReadingBookRecord, section: ReadingSec
   return chapter === '1' ? harbor : chapter === '2' ? sicily : undefined;
 }
 
-export function ReadingReference({ section, title, text, art, model }: {
-  section: ReadingSectionRecord; title: string; text: string; art?: string; model: boolean;
+export function ReadingReference({ section, title, text, art, model, hideArt = false }: {
+  section: ReadingSectionRecord; title: string; text: string; art?: string; model: boolean; hideArt?: boolean;
 }) {
   return <article className="book-reference">
     {model ? <header className="edition-chapter"><p>Sau khi đọc · Bài mẫu</p><h2>{title}</h2></header>
       : <ReadingPaperHeading section={{ ...section, title }} />}
-    {art && <img className="book-illustration" src={art} alt="" width={1200} height={400} />}
+    {art && !hideArt && <img className="book-illustration" src={art} alt="" width={1200} height={400} />}
     {renderRichTextWithInlineImages(text, 'book-reference-text')}
   </article>;
 }

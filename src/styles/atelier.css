@@ -1,55 +1,56 @@
 /* Warm Editorial Studio + Deep Indigo-Ink: semantic roles and unified tokens.
  * Loaded after legacy utilities. Apply classes at an explicit component boundary. */
 :root {
+  /* Design System v4.1–v4.4 — Harmonized Studio/Focus/Reflect tokens */
   --atelier-paper: #FAF9F6;
   --atelier-sheet: #FFFFFF;
-  --atelier-inset: #F3F1EC;
-  --atelier-ink: #0F172A;
-  --atelier-muted: #57534E;
-  --atelier-rule: #E6E2D8;
-  --atelier-control: #D6D3CB;
-  --atelier-border-input: #87909D;
+  --atelier-inset: #F5F6FA;
+  --atelier-ink: #182236;
+  --atelier-muted: #536178;
+  --atelier-rule: #DCE1EB;
+  --atelier-control: #788398;
+  --atelier-border-input: #788398;
   --atelier-border-indigo-soft: #C7D2FE;
-  --atelier-bookmark-ribbon: #BE123C;
-  --atelier-discovery-night: #0B1D2C;
-  --atelier-discovery-gold: #FCD36A;
-  --atelier-dark: #1E293B;
-  --atelier-dark-hover: #0F172A;
+  --atelier-bookmark-ribbon: #B52745;
+  --atelier-discovery-night: #071D26;
+  --atelier-discovery-gold: #FFDA79;
+  --atelier-dark: #172B3A;
+  --atelier-dark-hover: #0F1F2B;
   --atelier-on-dark: #FFFFFF;
-  --atelier-on-dark-muted: #CBD5E1;
-  --atelier-action: #1E293B;
-  --atelier-action-hover: #0F172A;
-  --atelier-action-press: #020617;
-  --atelier-action-soft: #EEF2FF;
-  --atelier-accent: #4F46E5;
+  --atelier-on-dark-muted: #B9CDD2;
+  --atelier-action: #172B3A;
+  --atelier-action-hover: #0F1F2B;
+  --atelier-action-press: #071D26;
+  --atelier-action-soft: #EEEDFF;
+  --atelier-accent: #4F52C8;
   --atelier-citrus: #FFFFFF;
-  --atelier-citrus-hover: #EEF2FF;
+  --atelier-citrus-hover: #EEEDFF;
   --atelier-citrus-press: #E0E7FF;
-  --atelier-success: #15803D;
-  --atelier-success-soft: #ECFDF5;
-  --atelier-caution: #B45309;
-  --atelier-caution-soft: #FEF3C7;
-  --atelier-danger: #BE123C;
-  --atelier-danger-soft: #FFF1F2;
-  --atelier-focus: #4F46E5;
-  --atelier-sky: #4F46E5;
-  --atelier-sky-soft: #F7F5F0;
-  --atelier-sky-rule: #E6E2D8;
-  --atelier-sky-edge: #4F46E5;
-  --atelier-art-field: #1E293B;
-  --atelier-art-night: #0F172A;
-  --atelier-art-acid: #4F46E5;
+  --atelier-success: #168260;
+  --atelier-success-soft: #E8F7F0;
+  --atelier-caution: #85520A;
+  --atelier-caution-soft: #FFF5D8;
+  --atelier-danger: #AF3047;
+  --atelier-danger-soft: #FFF1F3;
+  --atelier-focus: #4F52C8;
+  --atelier-sky: #4F52C8;
+  --atelier-sky-soft: #F5F6FA;
+  --atelier-sky-rule: #DCE1EB;
+  --atelier-sky-edge: #4F52C8;
+  --atelier-art-field: #172B3A;
+  --atelier-art-night: #071D26;
+  --atelier-art-acid: #4F52C8;
   --atelier-art-chalk: #FAF9F6;
-  --atelier-art-grid: #334155;
-  --atelier-scrim: rgb(15 23 42 / .55);
+  --atelier-art-grid: #2B4859;
+  --atelier-scrim: rgb(16 37 50 / .48);
   --atelier-font-ui: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --atelier-font-display: "Lora Variable", Georgia, serif;
   --atelier-radius-control: .625rem;
   --atelier-radius-panel: 1rem;
   --atelier-radius-feature: 1.25rem;
   --atelier-gutter: clamp(.875rem, 2vw, 1.5rem);
-  --atelier-shadow-panel: 0 1px 2px rgb(15 23 42 / .04), 0 12px 28px -18px rgb(15 23 42 / .14);
-  --atelier-shadow-menu: 0 6px 16px rgb(15 23 42 / .06), 0 22px 44px -18px rgb(15 23 42 / .2);
+  --atelier-shadow-panel: 0 1px 2px rgb(24 34 54 / .04), 0 12px 28px -18px rgb(24 34 54 / .12);
+  --atelier-shadow-menu: 0 6px 16px rgb(24 34 54 / .06), 0 22px 44px -18px rgb(24 34 54 / .2);
   --atelier-tap: 44px;
   --atelier-fast: 120ms;
   --atelier-base: 160ms;
@@ -57,7 +58,39 @@
   --atelier-ease: cubic-bezier(.2,.7,.25,1);
   --atelier-reveal: cubic-bezier(.16,1,.3,1);
 
-  /* Lucian tokens unified to Warm Editorial Studio + Deep Indigo-Ink */
+  /* Fluency Coach v4.1 Semantic Explore tokens */
+  --fc-explore-canvas: #071D26;
+  --fc-explore-surface: #102E3A;
+  --fc-explore-hover: #193E4B;
+  --fc-explore-divider: #2B4854;
+  --fc-explore-text: #FFF8E9;
+  --fc-explore-muted: #B9CDD2;
+  --fc-explore-gold: #FFDA79;
+  --fc-explore-gold-hover: #FFE6A3;
+  --fc-explore-gold-pressed: #F2BF51;
+  --fc-explore-on-gold: #102532;
+  --fc-explore-ribbon: #B52745;
+  --fc-explore-done: #89DDB7;
+
+  /* Fluency Coach v4.1 Semantic Study & Reflect tokens */
+  --fc-study-paper: #FAF9F6;
+  --fc-study-workspace: #F5F6FA;
+  --fc-study-rail: #172B3A;
+  --fc-study-rail-active: #2B4859;
+  --fc-study-primary: #4F52C8;
+  --fc-study-hover: #4043B4;
+  --fc-study-pressed: #343793;
+  --fc-study-selected: #EEEDFF;
+  --fc-study-mark: #FFE9A8;
+  --fc-study-success: #168260;
+  --fc-study-success-ink: #116246;
+  --fc-study-success-bg: #E8F7F0;
+  --fc-study-error: #AF3047;
+  --fc-study-error-bg: #FFF1F3;
+  --fc-study-pending: #85520A;
+  --fc-study-pending-bg: #FFF5D8;
+
+  /* Lucian tokens unified to Fluency Coach v4.x */
   --ux-page: var(--atelier-paper);
   --ux-surface: var(--atelier-sheet);
   --ux-surface-2: var(--atelier-sky-soft);
@@ -67,15 +100,15 @@
   --ux-ink-3: #64748B;
   --ux-line: var(--atelier-rule);
   --ux-line-2: var(--atelier-control);
-  --ux-accent: #4F46E5;
-  --ux-accent-hover: #4338CA;
-  --ux-accent-soft: #EEF2FF;
+  --ux-accent: #4F52C8;
+  --ux-accent-hover: #4043B4;
+  --ux-accent-soft: #EEEDFF;
   --ux-mint: var(--atelier-success);
   --ux-warn: var(--atelier-caution);
   --ux-danger: var(--atelier-danger);
-  --ux-shadow: rgb(15 23 42 / .1);
-  --ux-shadow-strong: rgb(15 23 42 / .22);
-  --ux-grad: #4F46E5;
+  --ux-shadow: rgb(24 34 54 / .1);
+  --ux-shadow-strong: rgb(24 34 54 / .22);
+  --ux-grad: #4F52C8;
 }
 
 .atelier-kicker {
@@ -649,7 +682,17 @@
   font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.35;
-  background: #FFF1F2;
+  background: var(--fc-study-error-bg);
+  color: #9F1239;
+  border: 1px solid #FECDD3;
+}
+.atelier-bookmark-ribbon--explore {
+  background: rgba(181, 39, 69, 0.24);
+  color: var(--fc-explore-text);
+  border: 1px solid rgba(181, 39, 69, 0.55);
+}
+html.fc-explore-light .atelier-bookmark-ribbon--explore {
+  background: var(--fc-study-error-bg);
   color: #9F1239;
   border: 1px solid #FECDD3;
 }

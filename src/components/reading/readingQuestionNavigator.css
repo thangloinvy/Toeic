@@ -1,5 +1,5 @@
 .reading-nav { color: var(--folio-ink); font-size: .85rem; min-width: 0; }
-.reading-nav button:focus-visible { outline: 2px solid var(--folio-blue); outline-offset: 2px; }
+.reading-nav button:focus-visible { outline: 2px solid var(--folio-blue); outline-offset: 3px; }
 .reading-nav button:disabled { opacity: .62; cursor: default; }
 
 /* One section bar above the reading and exercise panes, independent of book and item count. */

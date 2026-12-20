@@ -46,6 +46,123 @@ main:has(.reading-edition) { padding: 0; }
 .book-status { display: flex; align-items: center; gap: .5rem; color: var(--folio-muted); font-size: .87rem; margin-left: auto; }
 .book-status:has(svg) { border-right: 1px solid var(--folio-rule); padding-right: 1.4rem; }
 .reading-edition .edition-spread:not([data-wide]) { grid-template-columns: minmax(0, 680fr) minmax(0, 600fr); }
+@media (min-width: 64rem) {
+  .reading-edition .edition-spread:has(> .reading-split-resizer) {
+    grid-template-columns: minmax(20rem, var(--reading-split-left, 54%)) 12px minmax(18rem, 1fr);
+  }
+  .reading-edition .edition-spread:has(> .reading-split-resizer) [data-reader-pane="story"] {
+    padding-inline-end: clamp(1rem, 2vw, 2rem);
+    background: var(--fc-study-paper);
+  }
+  .reading-edition .edition-spread:has(> .reading-split-resizer) [data-reader-pane="exercises"] {
+    border-inline-start: 0;
+    padding-inline-start: clamp(1rem, 2vw, 2rem);
+    padding-inline-end: clamp(0.5rem, 1vw, 1rem);
+    background: var(--fc-study-workspace);
+    border-radius: 0.75rem;
+  }
+}
+.reading-split-resizer {
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  position: relative;
+}
+.reading-split-resizer::before {
+  content: '';
+  width: 1px;
+  height: 100%;
+  background: var(--folio-rule);
+  transition: background-color 120ms ease;
+}
+.reading-split-resizer > span {
+  position: absolute;
+  width: 4px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--atelier-control);
+  opacity: 0.45;
+  transition: opacity 120ms ease, background-color 120ms ease, transform 120ms ease;
+}
+.reading-split-resizer:hover::before,
+.reading-split-resizer:focus-visible::before {
+  background: var(--fc-study-primary);
+}
+.reading-split-resizer:hover > span,
+.reading-split-resizer:focus-visible > span {
+  opacity: 1;
+  background: var(--fc-study-primary);
+  transform: scaleX(1.25);
+}
+.reading-split-resizer:focus-visible {
+  outline: 2px solid var(--fc-study-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.reading-edition .edition-reader-tools .edition-img-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.5rem;
+  color: var(--folio-muted);
+  font: 600 0.875rem/1.4 var(--atelier-font-ui);
+}
+.reading-edition .edition-reader-tools .edition-img-toggle[aria-pressed="true"] {
+  color: var(--fc-study-primary);
+  background: var(--fc-study-selected);
+}
+
+/* Explore Bookshelf (BP02) — Featured Midnight Navy Spotlight */
+.reading-featured-explore {
+  background: var(--fc-explore-canvas);
+  border: 1px solid var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+  box-shadow: 0 18px 36px -22px rgb(7 29 38 / 0.45);
+}
+.reading-featured-title { color: var(--fc-explore-text); }
+.reading-featured-desc { color: var(--fc-explore-muted); }
+.reading-featured-divider { border-color: var(--fc-explore-divider); }
+.reading-featured-level {
+  background: var(--fc-explore-surface);
+  border: 1px solid var(--fc-explore-divider);
+  color: var(--fc-explore-muted);
+}
+.reading-featured-pct { color: var(--fc-explore-done); }
+.reading-featured-track { background: rgba(255, 255, 255, 0.14); }
+.reading-featured-fill { background: var(--fc-explore-gold); }
+.reading-featured-cta {
+  background: var(--fc-explore-gold);
+  color: var(--fc-explore-on-gold);
+}
+.reading-featured-cta:hover { background: var(--fc-explore-gold-hover); }
+.reading-featured-cta:active { background: var(--fc-explore-gold-pressed); }
+.reading-featured-cta:focus-visible { outline: 2px solid var(--fc-explore-gold); outline-offset: 3px; }
+html.fc-explore-light .reading-featured-explore {
+  background: #FFFFFF;
+  border-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+  box-shadow: var(--atelier-shadow-panel);
+}
+html.fc-explore-light .reading-featured-title { color: var(--atelier-ink); }
+html.fc-explore-light .reading-featured-desc { color: var(--atelier-muted); }
+html.fc-explore-light .reading-featured-divider { border-color: var(--atelier-rule); }
+html.fc-explore-light .reading-featured-level {
+  background: var(--fc-study-selected);
+  border-color: var(--atelier-border-indigo-soft);
+  color: var(--fc-study-primary);
+}
+html.fc-explore-light .reading-featured-pct { color: var(--fc-study-success-ink); }
+html.fc-explore-light .reading-featured-track { background: var(--atelier-inset); }
+html.fc-explore-light .reading-featured-fill { background: var(--fc-study-primary); }
+html.fc-explore-light .reading-featured-cta {
+  background: var(--fc-study-primary);
+  color: #FFFFFF;
+}
+html.fc-explore-light .reading-featured-cta:hover { background: var(--fc-study-hover); }
+html.fc-explore-light .reading-featured-cta:active { background: var(--fc-study-pressed); }
+html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(--fc-study-primary); }
 .reading-edition .edition-spread { padding-block: 2.25rem; }
 .reading-edition .edition-spread [data-reader-pane="story"] { padding-inline-end: var(--book-gutter); position: static; }
 .reading-edition .edition-spread [data-reader-pane="exercises"] { padding-inline-start: var(--book-gutter); }
@@ -397,6 +514,23 @@ main:has(.reading-edition) { padding: 0; }
 .book-verdict, .book-review blockquote strong { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 650; }
 .book-review h4 { font-size: 1.125rem; line-height: 1.55; font-weight: 600; }
 .book-answers span { display: inline-flex; gap: .4rem; align-items: center; font-size: .94rem; font-weight: 600; }
-.book-review blockquote { padding: 1rem; border-radius: .625rem; background: var(--atelier-action-soft); font: 1.125rem/1.65 var(--folio-font); }
-.book-review blockquote strong, .book-review section button { color: var(--folio-blue); font-family: var(--atelier-font-ui); }
-.book-review section button { min-height: 44px; font-size: .9rem; }
+.book-review blockquote {
+  padding: 1rem 1.15rem;
+  border-radius: .625rem;
+  background: var(--fc-study-success-bg);
+  font: 1.125rem/1.65 var(--folio-font);
+}
+.book-review .book-explanation {
+  padding: 1rem 1.15rem;
+  border-radius: .625rem;
+  background: var(--fc-study-success-bg);
+}
+.book-review .book-explanation strong {
+  color: var(--fc-study-success-ink);
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-weight: 700;
+}
+.book-review blockquote strong { color: var(--fc-study-success-ink); font-family: var(--atelier-font-ui); }
+.book-review section button { color: var(--folio-blue); font-family: var(--atelier-font-ui); min-height: 44px; font-size: .9rem; }

@@ -75,6 +75,7 @@ export interface ReadingBookRecord {
   level: string | null;
   description: string | null;
   cover_url: string | null;
+  story_scene_url?: string | null;
   audio_url?: string | null;
   status: ReadingBookStatus;
   show_answers_after_submit?: boolean;

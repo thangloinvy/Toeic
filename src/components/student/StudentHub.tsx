@@ -102,6 +102,13 @@ import {
   toStudentActionableTip,
 } from '../../utils/studentCopyFormatter';
 import {
+  applyStudentDisplayPrefsToDocument,
+  loadStudentDisplayPrefs,
+  saveStudentDisplayPrefs,
+  subscribeStudentDisplayPrefs,
+  type StudentDisplayPrefs,
+} from '../../utils/studentDisplayPrefs';
+import {
   buildUnifiedStudentTasks,
   UnifiedStudentTask,
 } from '../../utils/studentUnifiedTasks';
@@ -284,6 +291,21 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     () => initialDeepLink.tab ?? (bookId ? 'reading' : 'assignments')
   );
   const [isAuditionPlaying, setIsAuditionPlaying] = useState(false);
+  const [displayPrefs, setDisplayPrefs] = useState<StudentDisplayPrefs>(() =>
+    loadStudentDisplayPrefs()
+  );
+
+  useEffect(() => {
+    applyStudentDisplayPrefsToDocument(displayPrefs);
+    return subscribeStudentDisplayPrefs((next) => {
+      setDisplayPrefs(next);
+    });
+  }, [displayPrefs]);
+
+  const updateDisplayPref = (patch: Partial<StudentDisplayPrefs>) => {
+    const next = saveStudentDisplayPrefs(patch);
+    setDisplayPrefs(next);
+  };
 
   useEffect(() => {
     if (activeTab !== 'arcade') {
@@ -2368,6 +2390,50 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       </div>
       <div className="pt-1 border-t border-[var(--ux-border)]">
         <StudentFontScaleControl compact />
+      </div>
+      <div className="pt-2 border-t border-[var(--ux-border)] space-y-2" role="group" aria-label="Tùy chỉnh hiển thị học sinh">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[var(--ux-ink)]">Không gian khám phá sáng</p>
+            <p className="text-[11px] text-[var(--ux-ink-2)]">Đổi nền trang Hôm nay &amp; kệ sách nổi bật</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            data-testid="student-toggle-explore-light"
+            aria-checked={displayPrefs.exploreSurface === 'light'}
+            aria-label="Không gian khám phá sáng"
+            onClick={() =>
+              updateDisplayPref({
+                exploreSurface: displayPrefs.exploreSurface === 'light' ? 'night' : 'light',
+              })
+            }
+            className="fc-switch"
+          >
+            <span className="fc-switch-thumb" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[var(--ux-ink)]">Giảm chuyển động</p>
+            <p className="text-[11px] text-[var(--ux-ink-2)]">Chuyển trạng thái tức thì, giữ tĩnh trang đọc</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            data-testid="student-toggle-reduce-motion"
+            aria-checked={displayPrefs.reduceMotion}
+            aria-label="Giảm chuyển động"
+            onClick={() =>
+              updateDisplayPref({
+                reduceMotion: !displayPrefs.reduceMotion,
+              })
+            }
+            className="fc-switch"
+          >
+            <span className="fc-switch-thumb" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   );

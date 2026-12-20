@@ -199,7 +199,7 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
         type="button"
         onClick={onClick}
         aria-label={`Mở sách ${cleanTitle}`}
-        className={`${containerClass} group/cover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 text-left block`}
+        className={`${containerClass} fc-book-lift group/cover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-study-primary)] focus-visible:ring-offset-2 text-left block`}
       >
         {innerContent}
       </button>

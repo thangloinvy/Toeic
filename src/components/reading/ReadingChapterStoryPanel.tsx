@@ -16,6 +16,8 @@ import {
   FileText,
   Gauge,
   Highlighter,
+  Image as ImageIcon,
+  ImageOff,
   MapPin,
   Maximize2,
   Moon,
@@ -74,6 +76,8 @@ interface ReadingChapterStoryPanelProps {
   plainPassage?: string;
   paper?: boolean;
   illustration?: string;
+  hideIllustrations?: boolean;
+  onToggleHideIllustrations?: () => void;
   toolOutlet?: HTMLDivElement | null;
   settingsContent?: React.ReactNode;
   onRevealStory?: () => void;
@@ -134,6 +138,8 @@ export const ReadingChapterStoryPanel: React.FC<
   plainPassage,
   paper = false,
   illustration,
+  hideIllustrations = false,
+  onToggleHideIllustrations,
   toolOutlet,
   settingsContent,
   onRevealStory,
@@ -853,6 +859,7 @@ export const ReadingChapterStoryPanel: React.FC<
     });
   };
 
+  const hasSectionImages = Boolean(illustration) || blocks.some((blk) => blk.kind === 'image');
   const paperControls = isBook ? (
     <>
       {resolvedAudioUrl && (
@@ -865,6 +872,19 @@ export const ReadingChapterStoryPanel: React.FC<
           }}>
           <span>{audioPlaying ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}</span>
           {audioPlaying ? 'Tạm dừng' : 'Nghe chương'}
+        </button>
+      )}
+      {hasSectionImages && onToggleHideIllustrations && (
+        <button
+          type="button"
+          data-testid="reading-toggle-images-btn"
+          aria-pressed={hideIllustrations}
+          onClick={onToggleHideIllustrations}
+          className="edition-img-toggle"
+          title={hideIllustrations ? 'Hiện lại hình minh họa' : 'Ẩn hình minh họa để tập trung đọc chữ'}
+        >
+          {hideIllustrations ? <ImageIcon className="size-4 shrink-0" aria-hidden /> : <ImageOff className="size-4 shrink-0" aria-hidden />}
+          <span className="hidden lg:inline">{hideIllustrations ? 'Hiện hình' : 'Ẩn hình'}</span>
         </button>
       )}
       <button type="button" className="edition-tools-toggle" aria-label="Tùy chỉnh bài đọc"
@@ -1403,7 +1423,7 @@ export const ReadingChapterStoryPanel: React.FC<
           }`}
         >
           {isBook && <ReadingPaperHeading section={section} />}
-          {isBook && illustration && <img className="book-illustration" src={illustration} alt="" width={1920} height={640} />}
+          {isBook && illustration && !hideIllustrations && <img className="book-illustration" src={illustration} alt="" width={1920} height={640} />}
           {blocks.map((blk, idx) => {
             const footnoteMap = blockFootnoteMaps[idx] ?? new Map();
 
@@ -1430,6 +1450,7 @@ export const ReadingChapterStoryPanel: React.FC<
             }
 
             if (blk.kind === 'image') {
+              if (hideIllustrations) return null;
               return (
                 <figure key={idx} className="edition-plate">
                   <button

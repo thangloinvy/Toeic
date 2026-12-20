@@ -12,6 +12,7 @@
 @import "./styles/lucian-tokens.css";
 @import "./styles/atelier.css";
 @import "./styles/exercise.css";
+@import "./styles/motion-v4.css";
 @import "./styles/audition-stage.css";
 
 @theme inline {
