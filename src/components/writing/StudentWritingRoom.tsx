@@ -250,16 +250,16 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     <div className="student-portal-root exercise-sheet space-y-5">
       {/* Top Bar */}
       <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onExit}
-            className="min-h-[48px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300"
+            className="min-h-[48px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Thoát</span>
           </button>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
               {task.title}
             </h2>

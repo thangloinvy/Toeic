@@ -54,7 +54,7 @@
   height: 3px;
   background: var(--ux-surface-3);
   border-radius: 999px;
-  position: relative;
+  position: absolute;
   overflow: hidden;
 }
 

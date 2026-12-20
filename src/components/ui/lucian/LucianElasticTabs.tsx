@@ -12,6 +12,7 @@ interface LucianElasticTabsProps<T extends string = string> {
   value: T;
   onChange: (id: T) => void;
   size?: 'sm' | 'md';
+  mobileGrid?: boolean;
   className?: string;
 }
 
@@ -20,6 +21,7 @@ export function LucianElasticTabs<T extends string = string>({
   value,
   onChange,
   size = 'md',
+  mobileGrid = false,
   className = '',
 }: LucianElasticTabsProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -92,11 +94,11 @@ export function LucianElasticTabs<T extends string = string>({
   const btnHeightClass =
     size === 'sm' ? 'min-h-[34px] px-2.5 py-1 text-xs' : 'min-h-[44px] px-3.5 py-2 text-sm sm:text-base';
 
-  return (
+  const desktopTrack = (
     <div
       ref={trackRef}
       role="tablist"
-      className={`lucian-elastic-track flex-nowrap overflow-x-auto clean-scroll max-w-full ${className}`}
+      className={`lucian-elastic-track flex-nowrap overflow-x-auto no-scrollbar max-w-full ${className}`}
     >
       <span
         aria-hidden="true"
@@ -155,5 +157,63 @@ export function LucianElasticTabs<T extends string = string>({
         );
       })}
     </div>
+  );
+
+  if (!mobileGrid) {
+    return desktopTrack;
+  }
+
+  return (
+    <>
+      <div
+        role="tablist"
+        className={`grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[var(--ux-surface-2)] border border-[var(--ux-line)] w-full md:hidden ${className}`}
+      >
+        {items.map((item) => {
+          const active = item.id === value;
+          const Icon = item.icon;
+          const hasBadge =
+            item.badge !== undefined &&
+            item.badge !== null &&
+            item.badge !== 0 &&
+            item.badge !== '';
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(item.id)}
+              className={`min-h-[44px] px-2.5 py-2 rounded-[11px] inline-flex items-center justify-start gap-2 text-[13px] font-bold transition-all min-w-0 ${
+                active
+                  ? 'bg-[var(--ux-surface)] text-[var(--ux-ink)] shadow-[0_3px_10px_-4px_var(--ux-shadow),0_0_0_1px_var(--ux-line)]'
+                  : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+              }`}
+            >
+              {Icon ? (
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--ux-accent)]' : ''}`}
+                />
+              ) : null}
+              <span className="truncate">{item.label}</span>
+              {hasBadge ? (
+                <span
+                  className={`ml-auto shrink-0 min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[11px] font-extrabold tabular-nums ${
+                    active
+                      ? 'bg-[var(--ux-accent)] text-white'
+                      : 'bg-[var(--ux-surface-3)] text-[var(--ux-ink-2)]'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="hidden md:block max-w-full">{desktopTrack}</div>
+    </>
   );
 }

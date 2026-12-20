@@ -664,7 +664,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     '';
 
   return (
-    <div className="exercise-sheet student-portal-root max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-20 relative">
+    <div className="exercise-sheet student-portal-root max-w-[1380px] mx-auto px-0 sm:px-6 lg:px-10 pt-1 sm:pt-7 pb-20 relative">
       <div className="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start space-y-6 lg:space-y-0">
         {/* ===================== LEFT MAIN STUDIO COLUMN (8 COLS) ===================== */}
         <div className="lg:col-span-8 space-y-6 min-w-0">
@@ -675,9 +675,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 <button
                   type="button"
                   onClick={onBack}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--ux-page)] hover:bg-slate-200/70 text-[var(--ux-ink)] text-sm sm:text-base font-bold border border-[var(--ux-line)] transition-colors"
+                  className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--ux-page)] hover:bg-slate-200/70 text-[var(--ux-ink)] text-sm sm:text-base font-bold border border-[var(--ux-line)] transition-colors"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
                   <span>Quay lại</span>
                 </button>
                 <div className="min-w-0">

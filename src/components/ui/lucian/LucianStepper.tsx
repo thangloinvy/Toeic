@@ -31,11 +31,15 @@ export const LucianStepper: React.FC<LucianStepperProps> = ({
 
   return (
     <div className={`w-full h-auto space-y-5 ${className}`}>
-      <div className="relative px-2 sm:px-4 pt-1 pb-2">
+      <div className="relative px-1 sm:px-4 pt-1 pb-2 overflow-x-clip">
         {/* Horizontal progress track aligned through circle centers */}
         {total > 1 ? (
           <div
-            className="lucian-stepper-line absolute left-8 right-8 top-[22px] z-0"
+            className="lucian-stepper-line absolute top-[22px] z-0"
+            style={{
+              left: `calc(100% / ${total * 2})`,
+              right: `calc(100% / ${total * 2})`,
+            }}
             aria-hidden="true"
           >
             <div

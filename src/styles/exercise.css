@@ -206,3 +206,8 @@
   .exercise-spread .exercise-response { border-left: 1px solid var(--atelier-rule); padding-left: clamp(1.5rem, 3vw, 3.25rem); }
   .video-worksheet--with-media [data-testid=video-worksheet-work] { border-left: 1px solid var(--atelier-rule); padding-inline-start: 1.5rem; }
 }
+@media (max-width: 767px) {
+  main:has(.exercise-sheet) [data-testid="student-workspace-nav"] {
+    display: none;
+  }
+}

@@ -93,6 +93,14 @@
   }
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Clean enlarged typography in Reading review mode (avoids invalid CSS pseudo-class warnings) */
 .reading-review-enlarged .text-sm {
   font-size: 1rem !important;

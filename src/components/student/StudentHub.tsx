@@ -3344,13 +3344,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           </div>
           </StudentErrorBoundary>
         ) : (
-          <StudentErrorBoundary key={`skills-${activeTab}`} scope="Kỹ năng" compact>
           <div className="space-y-4">
             {!inWorksheet && (
               <StudentWorkspaceNavBar
                 onBackHome={() => handlePrimaryTabChange('assignments')}
                 centerSlot={
                   <LucianElasticTabs
+                    mobileGrid
                     items={skillSubTabItems}
                     value={
                       activeTab === 'speaking' ||
@@ -3387,6 +3387,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               />
             )}
 
+            <StudentErrorBoundary key={`skills-${activeTab}`} scope="Kỹ năng" compact>
             {activeTab === 'reading' ? (
               <Suspense fallback={<WorkspacePanelSkeleton title={inWorksheet ? 'Đang mở phiếu bài tập...' : 'Đang mở Đọc mở rộng...'} />}>
                 <StudentReadingTab
@@ -3507,8 +3508,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 />
               </Suspense>
             )}
+            </StudentErrorBoundary>
           </div>
-          </StudentErrorBoundary>
         )}
       </main>
 

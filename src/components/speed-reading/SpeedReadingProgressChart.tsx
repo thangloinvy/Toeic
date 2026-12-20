@@ -126,11 +126,11 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
   }, [attempts, readingWpmPoints]);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Zap className="w-4 h-4 text-indigo-600" />
+          <h3 className="text-sm font-bold text-slate-900 flex items-start gap-2">
+            <Zap className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
             <span>{title}</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>

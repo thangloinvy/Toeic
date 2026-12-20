@@ -503,54 +503,55 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   return (
     <div className="exercise-sheet student-portal-root">
       {/* Player Header & Sequence Stepper */}
-      <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="exercise-mast space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={onExit}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-100"
+            className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-100"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Quay lại</span>
           </button>
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-              {task.title}
-            </h2>
-            <div className="text-sm text-slate-700">
-              {task.word_count} từ • Mục tiêu {task.pacer_config?.target_wpm ?? 220} WPM •{' '}
-              {task.cefr_level}
-            </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <LucianQuestionFeedbackButton
+              compact
+              moduleType="speed_reading"
+              containerId={task.id}
+              containerTitle={task.title}
+              itemId={currentMode ?? 'overview'}
+              itemLabel={
+                completedAll
+                  ? `${task.title} (Tổng kết)`
+                  : currentMode === 'guided_pacer'
+                    ? `Chặng Pacer`
+                    : currentMode === 'timed_wpm'
+                      ? `Chặng Đo WPM (${timedPhase})`
+                      : `Chặng Skim & Scan (${scanItemIdx + 1}/${task.scan_items.length})`
+              }
+              studentId={studentId}
+              studentName={studentName}
+              contextSnapshot={{
+                currentMode,
+                timedPhase,
+                scanItemIdx,
+                cefrLevel: task.cefr_level,
+                passageExcerpt: task.passage_text.slice(0, 400),
+              }}
+            />
+            <StudentFontScaleControl compact />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <LucianQuestionFeedbackButton
-            compact
-            moduleType="speed_reading"
-            containerId={task.id}
-            containerTitle={task.title}
-            itemId={currentMode ?? 'overview'}
-            itemLabel={
-              completedAll
-                ? `${task.title} (Tổng kết)`
-                : currentMode === 'guided_pacer'
-                  ? `Chặng Pacer`
-                  : currentMode === 'timed_wpm'
-                    ? `Chặng Đo WPM (${timedPhase})`
-                    : `Chặng Skim & Scan (${scanItemIdx + 1}/${task.scan_items.length})`
-            }
-            studentId={studentId}
-            studentName={studentName}
-            contextSnapshot={{
-              currentMode,
-              timedPhase,
-              scanItemIdx,
-              cefrLevel: task.cefr_level,
-              passageExcerpt: task.passage_text.slice(0, 400),
-            }}
-          />
-          <StudentFontScaleControl compact />
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
+            {task.title}
+          </h2>
+          <div className="text-xs sm:text-sm text-slate-600 mt-1">
+            {task.word_count} từ • Mục tiêu {task.pacer_config?.target_wpm ?? 220} WPM •{' '}
+            {task.cefr_level}
+          </div>
         </div>
 
         <div className="w-full pt-2 border-t border-[var(--ux-border)]">
@@ -572,7 +573,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
       </div>
 
       {/* Stage Body */}
-      <div className="p-5 sm:p-6">
+      <div className="px-0 py-4 sm:p-6">
         {completedAll ? (
           (() => {
             const finalCompCorrect = savedAttempt?.comprehension_correct ?? comprehensionCorrect;
@@ -799,7 +800,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 {autoWpmNote} · Em có thể tăng/giảm tự do bất cứ lúc nào.
               </div>
             ) : null}
-            <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3 sm:p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -944,7 +945,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               </div>
             ) : (
               /* Dimmed passage with glowing active chunk */
-              <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-5 text-lg sm:text-xl leading-loose select-none">
+              <div className="p-4 sm:p-6 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-5 text-base sm:text-xl leading-loose select-none">
               {pacerParagraphs.map(([pIdx, pChunks]) => (
                 <p key={pIdx}>
                   {pChunks.map((ch) => {
@@ -1017,15 +1018,15 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
             {timedPhase === 'reading' && (
               <div className="space-y-5">
-                <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
                   <span className="font-semibold text-emerald-900 inline-flex items-center gap-1.5">
-                    <Timer className="w-4 h-4 text-emerald-600" />
+                    <Timer className="w-4 h-4 text-emerald-600 shrink-0" />
                     Đang bấm giờ ngầm... Hãy đọc trôi chảy và nắm ý chính ({elapsedSecondsDisplay}s)
                   </span>
                   <button
                     type="button"
                     onClick={handleFinishTimedReading}
-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    className="shrink-0 whitespace-nowrap min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                   >
                     Hoàn thành đọc
                   </button>
@@ -1087,7 +1088,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
             {timedPhase === 'quiz' && (
               <div className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-slate-900 text-white flex items-center justify-between text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-2 font-semibold">
                     <Lock className="w-4 h-4 text-amber-400" />
                     Văn bản đã được ẩn hoàn toàn để đo độ hiểu thực tế!
@@ -1356,7 +1357,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     </div>
 
                     {/* Clickable Sentences */}
-                    <div className="p-5 rounded-2xl border border-slate-200 bg-white leading-loose text-sm sm:text-base space-y-1">
+                    <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-white leading-loose text-sm sm:text-base space-y-1">
                       {sentences.map((s) => {
                         const isTarget =
                           hasClientScanKeys && s.index === item.target_sentence_index;

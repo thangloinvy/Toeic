@@ -307,18 +307,18 @@ export const WritingRewriteAndDiffView: React.FC<
     <div className="space-y-5">
       {/* Header */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
+              className="min-h-[40px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span>Quay lại</span>
             </button>
           )}
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
               {task.title}
             </h2>

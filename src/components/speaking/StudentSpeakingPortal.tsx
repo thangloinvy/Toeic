@@ -251,9 +251,9 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTask(null)}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900"
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-white inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 shrink-0 whitespace-nowrap"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Quay lại danh sách Speaking</span>
           </button>
 
@@ -365,13 +365,13 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     <Volume2 className="w-4 h-4 text-indigo-600" />
                     Audio mẫu để nghe & Shadowing
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     {[0.75, 0.8, 1, 1.25].map((sp) => (
                       <button
                         key={sp}
                         type="button"
                         onClick={() => setModelSpeed(sp)}
-                        className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                        className={`min-h-[34px] px-2.5 py-1 rounded text-[11px] font-bold border ${
                           modelSpeed === sp
                             ? 'bg-indigo-600 text-white border-indigo-600'
                             : 'bg-white text-slate-600 border-slate-200'
@@ -383,7 +383,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => setLoopModel((v) => !v)}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${
+                      className={`min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold border ${
                         loopModel
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-white text-slate-600 border-slate-200'
@@ -544,13 +544,13 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   <Sparkles className="w-4 h-4 text-amber-600" />
                   <span>Luyện phản xạ nói nhanh 3 vòng liên hoàn: 4 phút → 3 phút → 2 phút</span>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap gap-2">
                   {FLUENCY_432_ROUNDS.map((sec, idx) => (
                     <button
                       key={sec}
                       type="button"
                       onClick={() => sendF432({ type: 'SELECT_ROUND', roundIdx: idx })}
-                      className={`flex-1 py-1.5 rounded-xl text-xs font-bold border ${
+                      className={`flex-1 min-h-[44px] px-2 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap ${
                         f432RoundIdx === idx
                           ? 'bg-indigo-600 text-white border-indigo-600'
                           : 'bg-slate-50 text-slate-700 border-slate-200'
@@ -560,7 +560,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-900 text-white">
                   <div className="text-2xl font-mono font-extrabold tabular-nums">
                     {formatSecondsToMmSs(f432SecondsLeft)}
                   </div>
@@ -599,7 +599,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 redoNeeded ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">
                   {attempts.length === 0
                     ? 'Nộp bản thu hoặc kết quả Shadowing'
@@ -805,16 +805,19 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center">
+      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
             <Mic className="w-5 h-5" />
           </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Trung tâm Luyện Nói & Shadowing (Speaking Hub)
+          <div className="min-w-0">
+            <h2
+              className="text-base sm:text-xl font-semibold text-slate-900 leading-snug"
+              style={{ fontFamily: 'var(--atelier-font-display)' }}
+            >
+              Trung tâm Luyện Nói &amp; Shadowing (Speaking Hub)
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs sm:text-sm text-[var(--atelier-muted)] mt-1 leading-relaxed">
               Luyện IELTS Part 1–3 (đồng hồ 1p + 2p), phản xạ 4/3/2, nghe audio mẫu và bấm trực tiếp mốc giây giáo viên sửa lỗi.
             </p>
           </div>
@@ -896,7 +899,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   <button
                     type="button"
                     onClick={() => openTaskWorkspace(task)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold ${
+                    className={`w-full sm:w-auto justify-center min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold ${
                       redoNeeded
                         ? 'bg-amber-600 text-white hover:bg-amber-700'
                         : 'bg-indigo-600 text-white hover:bg-indigo-700'
