@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import { Mascot } from './Mascot';
 import art from './mascot-guide-tip.webp';
-import timeline from './mascot-guide-tip.json';
+import { buildMascotChoreography } from './mascotChoreography';
 
 // The callers mount this only after the learner opens an existing hint.
 export function MascotGuideTip({ animated = true }: { animated?: boolean } = {}) {
@@ -30,8 +30,7 @@ export function MascotGuideTip({ animated = true }: { animated?: boolean } = {})
     void Promise.all([import('lottie-web/build/player/lottie_light'), image.decode()])
       .then(([{ default: player }]) => {
         if (disposed || motion.matches) return;
-        const animationData = structuredClone(timeline);
-        animationData.assets[0].p = art;
+        const animationData = buildMascotChoreography('guide-tip', art);
         animation = player.loadAnimation({
           container: element, renderer: 'svg', animationData, autoplay: false, loop: false,
         });

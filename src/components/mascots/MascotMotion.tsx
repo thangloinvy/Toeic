@@ -2,6 +2,7 @@ import { repeatMascotClip, useMascotVisibility } from './mascotVisibility';
 import { useEffect, useRef } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import { loginPerformance } from './loginPerformance';
+import { buildMascotChoreography, type MascotChoreographyKind } from './mascotChoreography';
 
 type Gesture = 'welcome' | 'guide' | 'relax' | 'cheer';
 type Art = { url: string; width: number; height: number; cells?: number; cell?: number };
@@ -50,11 +51,12 @@ function timeline(art: Art, gesture: Gesture) {
 }
 
 // The still remains visible without motion or if the network/player fails.
-export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture, signal, extraClass, articulated = false }: Art & {
+export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture, signal, extraClass, articulated = false, choreography }: Art & {
   gesture: Gesture;
   signal?: string | number;
   extraClass?: string;
   articulated?: boolean;
+  choreography?: MascotChoreographyKind;
 }) {
   const [observe, inView, element] = useMascotVisibility();
   const active = useRef<AnimationItem | null>(null);
@@ -83,11 +85,16 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
         if (id !== revision || !element.isConnected) return;
         const clip = module.default.loadAnimation({
           container: element, renderer: 'svg', loop: false, autoplay: false,
-          animationData: articulated ? loginPerformance(url, width, height, cell, cells) : timeline({ url, width, height, cells, cell }, gesture),
+          animationData: choreography
+            ? buildMascotChoreography(choreography, url)
+            : articulated ? loginPerformance(url, width, height, cell, cells) : timeline({ url, width, height, cells, cell }, gesture),
           rendererSettings: { progressiveLoad: false },
         });
         active.current = clip;
-        const play = () => clip.playSegments(articulated ? [0, 47] : [0, 46], true);
+        const play = () => {
+          if (choreography) clip.goToAndPlay(0, true);
+          else clip.playSegments(articulated ? [0, 47] : [0, 46], true);
+        };
         cancelRepeat = repeatMascotClip(clip, play);
         clip.addEventListener('DOMLoaded', () => {
           if (id !== revision) return;
@@ -96,7 +103,7 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
         clip.addEventListener('drawnFrame', () => {
           if (id === revision) element.dataset.lottieReady = 'true';
         });
-        if (articulated) {
+        if (articulated || choreography) {
           clip.addEventListener('data_failed', () => { if (id === revision) stop(); });
         }
       }).catch(() => { if (id === revision) stop(); });
@@ -104,12 +111,15 @@ export function MascotMotion({ url, width, height, cells = 1, cell = 0, gesture,
     setup();
     motion.addEventListener('change', setup);
     return () => { motion.removeEventListener('change', setup); stop(); };
-  }, [url, width, height, cells, cell, gesture, articulated, inView, element]);
+  }, [url, width, height, cells, cell, gesture, articulated, choreography, inView, element]);
 
   useEffect(() => {
-    if (!articulated && signal !== lastSignal.current && signal) active.current?.playSegments([48, 94], true);
+    if (signal !== lastSignal.current && signal) {
+      if (choreography) active.current?.goToAndPlay(0, true);
+      else if (!articulated) active.current?.playSegments([48, 94], true);
+    }
     lastSignal.current = signal;
-  }, [signal, articulated]);
+  }, [signal, articulated, choreography]);
 
   return <span className={extraClass ? `mascot-motion ${extraClass}` : 'mascot-motion'} aria-hidden="true" ref={observe} />;
 }

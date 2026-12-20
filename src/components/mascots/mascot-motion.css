@@ -10,11 +10,11 @@
 }
 [data-mascot-entry]:not([data-mascot-in-view]) .mascot-motion-enabled { animation-play-state: paused; }
 @keyframes mascot-sway { 0%, 40.30%, 100% { transform: none; } 20.15% { transform: rotate(2.2deg); } }
-@keyframes mascot-wait { 0%, 41.18%, 100% { transform: none; } 20.59% { transform: scale(.98,1.025); } }
+@keyframes mascot-wait { 0%, 41.18%, 100% { transform: none; filter: none; } 20.59% { transform: translateY(-2px); filter: drop-shadow(0 2px 6px #94a3b838); } }
 @keyframes mascot-firefly { 0%, 39.39%, 100% { transform: none; filter: none; } 19.70% { transform: translateY(-3px); filter: drop-shadow(0 0 7px #fbbf2460); } }
 @keyframes mascot-glow { 0%, 40.30%, 100% { filter: none; } 20.15% { filter: drop-shadow(0 -1px 7px #fbbf2460); } }
 @keyframes mascot-radiate { 0%, 42.86%, 100% { filter: none; } 21.43% { filter: drop-shadow(0 0 9px #fbbf2470); } }
-@keyframes mascot-cheer { 0%, 42.86%, 100% { transform: none; } 12% { transform: translateY(-4px) scale(1.04); } }
+@keyframes mascot-cheer { 0%, 42.86%, 100% { transform: none; filter: none; } 18% { transform: translateY(-3px); filter: drop-shadow(0 0 10px #fbbf2470); } }
 @keyframes mascot-ambient { 0%, 41.18%, 100% { filter: none; } 20.59% { filter: drop-shadow(0 4px 9px #fbbf2440); } }
 @media (prefers-reduced-motion: reduce) {
   .mascot-motion-enabled { animation: none !important; transition: none !important; }

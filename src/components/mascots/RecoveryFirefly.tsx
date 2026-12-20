@@ -4,15 +4,17 @@ import type { AnimationItem } from 'lottie-web';
 import missing from './firefly-not-found.webp';
 import offline from './firefly-offline.webp?inline';
 import timeout from './firefly-timeout.webp';
-import timeline from './firefly-recovery.json';
+import { buildMascotChoreography } from './mascotChoreography';
 import './fireflyRecovery.css';
 
 export type FireflyRecoveryKind = 'not-found' | 'offline' | 'timeout';
 const art = { 'not-found': missing, offline, timeout };
+const artSize: Record<FireflyRecoveryKind, number> = { 'not-found': 480, offline: 160, timeout: 480 };
 
 function RecoveryPose({ kind }: { kind: FireflyRecoveryKind }) {
   const [targetRef, inView, element] = useMascotVisibility(true);
   const url = art[kind];
+  const size = artSize[kind];
 
   useEffect(() => {
     if (!inView) return;
@@ -35,8 +37,7 @@ function RecoveryPose({ kind }: { kind: FireflyRecoveryKind }) {
     void Promise.all([import('lottie-web/build/player/lottie_light'), image.decode()])
       .then(([{ default: player }]) => {
         if (cancelled || motion.matches) return;
-        const animationData = structuredClone(timeline);
-        animationData.assets[0].p = url;
+        const animationData = buildMascotChoreography(kind, url);
         clip = player.loadAnimation({
           container: element, renderer: 'svg', animationData, loop: false, autoplay: false,
         });
@@ -52,10 +53,10 @@ function RecoveryPose({ kind }: { kind: FireflyRecoveryKind }) {
         clip.addEventListener('data_failed', stop);
       }).catch(stop);
     return () => { stop(); motion.removeEventListener('change', onMotion); };
-  }, [url, inView, element]);
+  }, [kind, url, inView, element]);
 
   return <span className="recovery-firefly" data-firefly={kind} aria-hidden="true">
-    <img src={url} width={480} height={480} alt="" decoding="async" draggable={false} />
+    <img src={url} width={size} height={size} alt="" decoding="async" draggable={false} />
     <span className="recovery-firefly__player" ref={targetRef} />
   </span>;
 }

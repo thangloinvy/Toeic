@@ -29,12 +29,11 @@ export function MascotSuccessCheer() {
     image.src = art;
     void Promise.all([
       import('lottie-web/build/player/lottie_light'),
-      import('./mascot-success-cheer.json'),
+      import('./mascotChoreography'),
       image.decode(),
-    ]).then(([{ default: player }, { default: template }]) => {
+    ]).then(([{ default: player }, { buildMascotChoreography }]) => {
       if (disposed || motion.matches) return;
-      const animationData = structuredClone(template);
-      animationData.assets[0].p = art;
+      const animationData = buildMascotChoreography('success-cheer', art);
       clip = player.loadAnimation({
         container: element, renderer: 'svg', autoplay: false, loop: false, animationData,
       });
