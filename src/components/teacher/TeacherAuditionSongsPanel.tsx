@@ -1202,9 +1202,12 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     setAvStoragePath(null);
                     setAvFileName('');
                   }}
-                  placeholder="Hoặc dán URL .vrm/.glb (/models/audition/vita.vrm hoặc https://...)"
+                  placeholder="Hoặc dán URL .vrm/.glb (hỗ trợ GitHub Release https://github.com/thangloinvy/.../releases/download/...)"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-cyan-500"
                 />
+                <p className="text-[11px] text-slate-500">
+                  Mẹo nhẹ máy: có thể upload .vrm / .glb / .vrma / .mp3 lên GitHub Release rồi dán link vào đây — web tự động đi qua proxy chống lỗi CORS và cache CDN 1 năm.
+                </p>
               </div>
 
               {/* Phân loại Cơ bản vs Đồ đẹp / Bán Shop */}

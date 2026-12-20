@@ -77,7 +77,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/(?:diagnostics|video-stream)$|assets/|icons/|models/|sw\\.js$|manifest\\.webmanifest$).*)",
+      "source": "/((?!api/(?:diagnostics|video-stream|audition-asset)$|assets/|icons/|models/|sw\\.js$|manifest\\.webmanifest$).*)",
       "destination": "/index.html"
     }
   ]

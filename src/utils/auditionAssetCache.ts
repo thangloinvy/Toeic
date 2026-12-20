@@ -57,8 +57,69 @@ function emitProgress(entry: CacheEntry): void {
   });
 }
 
+const APPROVED_AUDITION_RELEASE_EXTS = new Set([
+  '.vrm',
+  '.glb',
+  '.vrma',
+  '.fbx',
+  '.mp3',
+  '.m4a',
+  '.wav',
+  '.ogg',
+  '.webp',
+  '.png',
+  '.json',
+]);
+
+/**
+ * Automatically routes approved `thangloinvy` GitHub Release URLs through the
+ * CORS-enabled Vercel proxy (`/api/audition-asset`) so `fetch()` / `<audio>`
+ * downloads never fail with CORS errors from `objects.githubusercontent.com`.
+ * Local `/models/...`, Supabase Storage, and blob URLs pass through unchanged.
+ */
+export function resolveAuditionAssetFetchUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl ?? '').trim();
+  const match = trimmed.match(
+    /^https:\/\/github\.com\/thangloinvy\/([a-z0-9._-]+)\/releases\/download\/([^/?#]+)\/([^/?#]+)$/i
+  );
+  if (!match) return rawUrl;
+
+  const repo = match[1];
+  if (!repo || repo === '.' || repo === '..' || !/^[a-z0-9._-]+$/i.test(repo)) {
+    return rawUrl;
+  }
+
+  let tag: string;
+  let file: string;
+  try {
+    tag = decodeURIComponent(match[2]);
+    file = decodeURIComponent(match[3]);
+  } catch {
+    return rawUrl;
+  }
+
+  if (
+    !tag ||
+    !file ||
+    /[\p{Cc}\s\\%?#]/u.test(tag) ||
+    /[\p{Cc}/\\%?#]/u.test(file) ||
+    tag.split('/').some((part) => !part || part === '.' || part === '..')
+  ) {
+    return rawUrl;
+  }
+
+  const dotIdx = file.lastIndexOf('.');
+  const ext = dotIdx > 0 ? file.slice(dotIdx).toLowerCase() : '';
+  if (!APPROVED_AUDITION_RELEASE_EXTS.has(ext)) {
+    return rawUrl;
+  }
+
+  const canonical = `https://github.com/thangloinvy/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(file)}`;
+  return `/api/audition-asset?url=${encodeURIComponent(canonical)}`;
+}
+
 async function downloadWithProgress(url: string, entry: CacheEntry): Promise<ArrayBuffer> {
-  const res = await fetch(url);
+  const res = await fetch(resolveAuditionAssetFetchUrl(url));
   if (!res.ok) {
     throw new Error(`Audition asset HTTP ${res.status}: ${url}`);
   }

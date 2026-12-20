@@ -1,6 +1,9 @@
 import type { AuditionSongRecord } from '../types';
 import { recoverPlayableAudioSrc } from './audioPlaybackHelper';
-import { fetchAssetBuffer } from './auditionAssetCache';
+import {
+  fetchAssetBuffer,
+  resolveAuditionAssetFetchUrl,
+} from './auditionAssetCache';
 import {
   chunkSelectionToIndices,
   describeChunkSelection,
@@ -1451,7 +1454,7 @@ export class AuditionBeatAudioEngine {
       decodedDurationSec: null,
       playEndSec: track.playEndSec ?? null,
     });
-    const audio = new Audio(url);
+    const audio = new Audio(resolveAuditionAssetFetchUrl(url));
     audio.loop = true;
     audio.preload = 'auto';
     audio.volume = this.getElementVolume();
@@ -1595,7 +1598,7 @@ export class AuditionBeatAudioEngine {
   public previewUrl(url: string, _paceMode: AuditionPaceMode = 'normal', startSec = 0): void {
     this.stopPreview();
     if (!url.trim() || typeof Audio === 'undefined') return;
-    const audio = new Audio(url);
+    const audio = new Audio(resolveAuditionAssetFetchUrl(url));
     const jumpTo = Math.max(0, startSec);
     audio.loop = true;
     audio.volume = 0;
