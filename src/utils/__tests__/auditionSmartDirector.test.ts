@@ -12,6 +12,7 @@ import {
   createAuditionDirectorState,
   formatAuditionDurationClock,
   formatTimingOffsetLabel,
+  isQualifyingAuditionPersonalBest,
   pickNextAuditionTurn,
   recordAuditionTurnOutcome,
 } from '../auditionSmartDirector';
@@ -469,5 +470,225 @@ assert.ok(engineSrc.includes('beginOutro'));
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// 7. Personal Best Qualification Guard & English vs Rhythm Separation
+// ---------------------------------------------------------------------------
+assert.equal(
+  isQualifyingAuditionPersonalBest({
+    isCompleted: true,
+    score: 0,
+    totalTurns: 11,
+    cleanHits: 0,
+    accuracy: 0,
+    previousBestScore: null,
+  }),
+  false,
+  'First completed match with 0 points / 11 MISS must NEVER count as Personal Best'
+);
+assert.equal(
+  isQualifyingAuditionPersonalBest({
+    isCompleted: true,
+    score: 500,
+    totalTurns: 5,
+    cleanHits: 0,
+    accuracy: 20,
+    previousBestScore: null,
+  }),
+  false,
+  'Match with zero clean on-beat hits must not count as PB'
+);
+assert.equal(
+  isQualifyingAuditionPersonalBest({
+    isCompleted: true,
+    score: 3200,
+    totalTurns: 6,
+    cleanHits: 4,
+    accuracy: 67,
+    previousBestScore: null,
+  }),
+  true,
+  'First completed match with positive score and >= 50% accuracy counts as PB'
+);
+assert.equal(
+  isQualifyingAuditionPersonalBest({
+    isCompleted: true,
+    score: 3500,
+    totalTurns: 6,
+    cleanHits: 5,
+    accuracy: 83,
+    previousBestScore: 3200,
+  }),
+  true,
+  'Beating previous best counts as PB'
+);
+assert.equal(
+  isQualifyingAuditionPersonalBest({
+    isCompleted: true,
+    score: 3200,
+    totalTurns: 6,
+    cleanHits: 5,
+    accuracy: 83,
+    previousBestScore: 3200,
+  }),
+  false,
+  'Tying previous best must not count as new PB'
+);
+assert.equal(
+  isQualifyingAuditionPersonalBest({
+    isCompleted: false,
+    score: 9999,
+    totalTurns: 6,
+    cleanHits: 6,
+    accuracy: 100,
+    previousBestScore: 1000,
+  }),
+  false,
+  'Incomplete match must never count as PB'
+);
+
+const splitReport = buildAuditionPostDanceReport({
+  attempts: [
+    {
+      turnIndex: 0,
+      word: 'inventory',
+      meaning: 'hàng tồn kho',
+      partOfSpeech: 'n.',
+      grade: 'MISS',
+      points: 0,
+      timingOffsetMs: -950,
+      wrongKeys: [],
+      chunkKinds: ['syllable'],
+      chunkSummary: 'Âm tiết',
+      isFullWord: true,
+      isFinishMove: false,
+      spellingCorrect: true,
+      failureCategory: 'timing',
+      failureCode: 'too_early',
+    },
+    {
+      turnIndex: 1,
+      word: 'deadline',
+      meaning: 'hạn chót',
+      partOfSpeech: 'n.',
+      grade: 'MISS',
+      points: 0,
+      timingOffsetMs: 1050,
+      wrongKeys: ['Z'],
+      chunkKinds: ['root'],
+      chunkSummary: 'Gốc từ',
+      isFullWord: true,
+      isFinishMove: false,
+      spellingCorrect: false,
+      failureCategory: 'spelling',
+      failureCode: 'wrong_key_typing',
+    },
+    {
+      turnIndex: 2,
+      word: 'budget',
+      meaning: 'ngân sách',
+      partOfSpeech: 'n.',
+      grade: 'PERFECT',
+      points: 1200,
+      timingOffsetMs: 0,
+      wrongKeys: [],
+      chunkKinds: ['syllable'],
+      chunkSummary: 'Âm tiết',
+      isFullWord: true,
+      isFinishMove: false,
+      spellingCorrect: true,
+      failureCategory: null,
+      failureCode: null,
+    },
+  ],
+  score: 1200,
+  durationSeconds: 90,
+  maxCombo: 1,
+  maxPerfectChain: 1,
+  trackId: 'seoul_pop',
+  trackTitle: 'Seoul Starlight Pop',
+  bpm: 92,
+  paceMode: 'normal',
+  promptMode: 'full_visible',
+  battleMode: 'solo',
+  songDurationSec: 90,
+  previousSessions: [],
+  isCompleted: true,
+});
+
+assert.equal(splitReport.englishSkill.spellingAccuracyPct, 67);
+assert.deepEqual(splitReport.englishSkill.timingOnlyMissWords, ['inventory']);
+assert.deepEqual(
+  splitReport.buckets.mastered.map((w) => w.word).sort(),
+  ['budget', 'inventory']
+);
+assert.deepEqual(
+  splitReport.buckets.urgent.map((w) => w.word),
+  ['deadline']
+);
+assert.equal(splitReport.gameSkill.rhythmAccuracyPct, 33);
+assert.equal(splitReport.gameSkill.timingOnlyMissCount, 1);
+assert.equal(splitReport.gameSkill.spellingMissCount, 1);
+assert.equal(splitReport.gameSkill.timingTendency, 'early');
+
+// Zero-score 11-MISS full report
+const zeroReport = buildAuditionPostDanceReport({
+  attempts: Array.from({ length: 11 }, (_, idx) => ({
+    turnIndex: idx,
+    word: `word${idx}`,
+    meaning: `nghĩa ${idx}`,
+    grade: 'MISS' as const,
+    points: 0,
+    timingOffsetMs: 1050,
+    wrongKeys: [],
+    chunkKinds: ['word' as const],
+    chunkSummary: 'Full từ',
+    isFullWord: true,
+    isFinishMove: false,
+    spellingCorrect: false,
+    failureCategory: 'spelling' as const,
+    failureCode: 'incomplete_typing' as const,
+  })),
+  score: 0,
+  durationSeconds: 110,
+  maxCombo: 0,
+  maxPerfectChain: 0,
+  trackId: 'seoul_pop',
+  trackTitle: 'Seoul Starlight Pop',
+  bpm: 92,
+  paceMode: 'normal',
+  promptMode: 'full_visible',
+  battleMode: 'solo',
+  songDurationSec: 110,
+  previousSessions: [],
+  isCompleted: true,
+});
+assert.equal(zeroReport.personalProgress.isNewPersonalBest, false);
+assert.ok(zeroReport.personalProgress.nextGoalTitle.length > 0);
+assert.ok(zeroReport.personalProgress.nextGoalHint.length > 0);
+
+// Source guards on AuditionPostDanceReport.tsx & VocabAuditionGame.tsx
+const reportSrc = fs.readFileSync(
+  path.join(process.cwd(), 'src/components/vocab/arcade/AuditionPostDanceReport.tsx'),
+  'utf8'
+);
+assert.ok(reportSrc.includes('data-audition-report-group="english"'));
+assert.ok(reportSrc.includes('data-audition-report-group="game"'));
+assert.ok(reportSrc.includes('data-audition-report-group="progress"'));
+assert.ok(reportSrc.includes('Kỹ năng tiếng Anh'));
+assert.ok(reportSrc.includes('Kỹ năng chơi game'));
+assert.ok(reportSrc.includes('Tiến bộ cá nhân'));
+assert.ok(reportSrc.includes('Flashcard'));
+assert.ok(reportSrc.includes('onReviewMissedInFlashcard'));
+assert.ok(reportSrc.includes('score > 0'));
+assert.ok(
+  gameSrc.includes('report.personalProgress.isNewPersonalBest'),
+  'VocabAuditionGame must delegate PB qualification to report.personalProgress.isNewPersonalBest'
+);
+assert.equal(
+  gameSrc.includes('bestScore == null || finalScore > bestScore'),
+  false,
+  'Legacy 0-score PB bug must be removed from VocabAuditionGame'
+);
 
 console.log('✓ auditionSmartDirector.test.ts: full-song director, outro, analytics & safety guards verified.');

@@ -44,6 +44,8 @@ import {
   AUDITION_SWEET_SPOT,
   computeProgressiveTurnBeatBudget,
   pickAuditionRandomIndices,
+  type AuditionFailureCategory,
+  type AuditionFailureCode,
   type AuditionGrade,
   type AuditionPaceMode,
   type AuditionPromptMode,
@@ -471,11 +473,17 @@ export function recordAuditionTurnOutcome(
     requiredLetters: number;
     isFullWord: boolean;
     isFinishMove: boolean;
+    spellingCorrect?: boolean;
   }
 ): AuditionDirectorState {
   const cleanHit =
     params.grade === 'PERFECT' || params.grade === 'GREAT' || params.grade === 'COOL';
-  const missedOrBad = params.grade === 'MISS' || params.grade === 'BAD';
+  const isTimingOnlyMiss =
+    params.grade === 'MISS' &&
+    params.spellingCorrect === true &&
+    params.wrongKeyCount === 0;
+  const missedOrBad =
+    (params.grade === 'MISS' && !isTimingOnlyMiss) || params.grade === 'BAD';
 
   const nextCards = state.cards.map((c) => {
     if (c.wordKey !== params.wordKey) return c;
@@ -535,6 +543,9 @@ export interface AuditionTurnAttemptLog {
   chunkSummary: string;
   isFullWord: boolean;
   isFinishMove: boolean;
+  spellingCorrect?: boolean;
+  failureCategory?: AuditionFailureCategory | null;
+  failureCode?: AuditionFailureCode | null;
 }
 
 export interface AuditionWordReportRow {
@@ -549,6 +560,9 @@ export interface AuditionWordReportRow {
   coolCount: number;
   badCount: number;
   missCount: number;
+  spellingCorrectCount: number;
+  spellingMissCount: number;
+  timingMissCount: number;
   wrongKeyCount: number;
   wrongKeys: string[];
   avgTimingOffsetMs: number | null;
@@ -583,6 +597,31 @@ export interface AuditionSessionComparison {
   }>;
 }
 
+export interface AuditionEnglishSkillSummary {
+  spellingAccuracyPct: number;
+  spellingCorrectTurns: number;
+  cleanSpellingTurns: number;
+  spellingMissTurns: number;
+  rememberedWordsCount: number;
+  reviewWordsCount: number;
+  timingOnlyMissWords: string[];
+}
+
+export interface AuditionGameSkillSummary {
+  rhythmAccuracyPct: number;
+  onBeatHits: number;
+  timingOnlyMissCount: number;
+  spellingMissCount: number;
+  avgTimingOffsetMs: number | null;
+  timingTendency: 'on_beat' | 'early' | 'late' | 'none';
+}
+
+export interface AuditionPersonalProgressSummary {
+  isNewPersonalBest: boolean;
+  nextGoalTitle: string;
+  nextGoalHint: string;
+}
+
 export interface AuditionPostDanceReportData {
   totalTurns: number;
   accuracy: number;
@@ -595,8 +634,28 @@ export interface AuditionPostDanceReportData {
   };
   chunkBreakdown: AuditionChunkBreakdownRow[];
   comparison: AuditionSessionComparison;
+  englishSkill: AuditionEnglishSkillSummary;
+  gameSkill: AuditionGameSkillSummary;
+  personalProgress: AuditionPersonalProgressSummary;
   wordResultsPayload: AuditionWordAttemptPayload[];
   summaryPayload: AuditionSessionSummary;
+}
+
+export function isQualifyingAuditionPersonalBest(params: {
+  isCompleted: boolean;
+  score: number;
+  totalTurns: number;
+  cleanHits: number;
+  accuracy: number;
+  previousBestScore: number | null;
+}): boolean {
+  if (!params.isCompleted) return false;
+  if (!Number.isFinite(params.score) || params.score <= 0) return false;
+  if (params.totalTurns <= 0 || params.cleanHits <= 0) return false;
+  if (params.previousBestScore === null || params.previousBestScore === 0) {
+    return params.accuracy >= 50;
+  }
+  return params.score > params.previousBestScore;
 }
 
 export function classifyAuditionWordBucket(stats: {
@@ -606,7 +665,34 @@ export function classifyAuditionWordBucket(stats: {
   badCount: number;
   missCount: number;
   wrongKeyCount: number;
+  spellingCorrectCount?: number;
+  spellingMissCount?: number;
+  timingMissCount?: number;
 }): AuditionMasteryBucket {
+  if (
+    typeof stats.spellingCorrectCount === 'number' &&
+    typeof stats.spellingMissCount === 'number'
+  ) {
+    const spellingTotal = stats.spellingCorrectCount + stats.spellingMissCount;
+    if (
+      stats.spellingMissCount >= 1 &&
+      (stats.spellingCorrectCount === 0 ||
+        stats.spellingMissCount >= stats.spellingCorrectCount)
+    ) {
+      return 'urgent';
+    }
+    if (spellingTotal > 0 && stats.spellingMissCount / spellingTotal >= 0.5) {
+      return 'urgent';
+    }
+    if (stats.spellingMissCount > 0 || stats.wrongKeyCount >= 2) {
+      return 'weak';
+    }
+    if (stats.spellingCorrectCount > 0 && stats.wrongKeyCount <= 1) {
+      return 'mastered';
+    }
+    return 'weak';
+  }
+
   const cleanHits = stats.perfectCount + stats.greatCount + stats.coolCount;
   const total = cleanHits + stats.badCount + stats.missCount;
   if (stats.missCount >= 1 && (cleanHits === 0 || stats.missCount >= cleanHits)) {
@@ -640,6 +726,7 @@ export function buildAuditionPostDanceReport(params: {
   rivalName?: string | null;
   rivalScore?: number | null;
   previousSessions?: readonly VocabGameSessionRecord[];
+  externalBestScore?: number | null;
   isCompleted: boolean;
 }): AuditionPostDanceReportData {
   const gradeCounts: Record<AuditionGrade, number> = {
@@ -661,6 +748,9 @@ export function buildAuditionPostDanceReport(params: {
     coolCount: number;
     badCount: number;
     missCount: number;
+    spellingCorrectCount: number;
+    spellingMissCount: number;
+    timingMissCount: number;
     wrongKeyCount: number;
     wrongKeys: string[];
     timingSum: number;
@@ -673,8 +763,27 @@ export function buildAuditionPostDanceReport(params: {
   const wordMap = new Map<string, WordAccum>();
   const chunkTotals = new Map<AuditionChunkStatKind, { attempts: number; errors: number }>();
 
+  let spellingCorrectTurns = 0;
+  let cleanSpellingTurns = 0;
+  let spellingMissTurns = 0;
+  let timingOnlyMissCount = 0;
+  let globalTimingSum = 0;
+  let globalTimingCount = 0;
+
   for (const log of params.attempts) {
     gradeCounts[log.grade] += 1;
+    const spellingCorrect = log.spellingCorrect ?? log.grade !== 'MISS';
+    const isTimingOnlyMiss = log.grade === 'MISS' && spellingCorrect;
+    const isSpellingMiss = log.grade === 'MISS' && !spellingCorrect;
+
+    if (spellingCorrect) {
+      spellingCorrectTurns += 1;
+      if (log.wrongKeys.length === 0) cleanSpellingTurns += 1;
+    } else {
+      spellingMissTurns += 1;
+    }
+    if (isTimingOnlyMiss) timingOnlyMissCount += 1;
+
     const wordKey = log.word.trim().toLowerCase();
     let acc = wordMap.get(wordKey);
     if (!acc) {
@@ -689,6 +798,9 @@ export function buildAuditionPostDanceReport(params: {
         coolCount: 0,
         badCount: 0,
         missCount: 0,
+        spellingCorrectCount: 0,
+        spellingMissCount: 0,
+        timingMissCount: 0,
         wrongKeyCount: 0,
         wrongKeys: [],
         timingSum: 0,
@@ -707,14 +819,20 @@ export function buildAuditionPostDanceReport(params: {
     else if (log.grade === 'BAD') acc.badCount += 1;
     else acc.missCount += 1;
 
+    if (spellingCorrect) acc.spellingCorrectCount += 1;
+    else acc.spellingMissCount += 1;
+    if (isTimingOnlyMiss) acc.timingMissCount += 1;
+
     acc.wrongKeyCount += log.wrongKeys.length;
     for (const wk of log.wrongKeys) {
       if (wk && !acc.wrongKeys.includes(wk)) acc.wrongKeys.push(wk);
     }
 
-    if (log.grade !== 'MISS' && Number.isFinite(log.timingOffsetMs)) {
+    if (!isSpellingMiss && Number.isFinite(log.timingOffsetMs)) {
       acc.timingSum += log.timingOffsetMs;
       acc.timingCount += 1;
+      globalTimingSum += log.timingOffsetMs;
+      globalTimingCount += 1;
     }
 
     if (log.chunkSummary) {
@@ -723,18 +841,21 @@ export function buildAuditionPostDanceReport(params: {
 
     const effectiveKinds: AuditionChunkStatKind[] =
       log.chunkKinds.length > 0 ? Array.from(new Set(log.chunkKinds)) : ['word'];
-    const hadError = log.grade === 'MISS' || log.grade === 'BAD' || log.wrongKeys.length > 0;
+    const hadChunkError =
+      log.spellingCorrect !== undefined
+        ? !spellingCorrect || log.wrongKeys.length > 0
+        : log.grade === 'MISS' || log.grade === 'BAD' || log.wrongKeys.length > 0;
 
     for (const kind of effectiveKinds) {
       acc.chunkKinds.add(kind);
       const wordChunk = acc.chunkErrors[kind] ?? { attempts: 0, errors: 0 };
       wordChunk.attempts += 1;
-      if (hadError) wordChunk.errors += 1;
+      if (hadChunkError) wordChunk.errors += 1;
       acc.chunkErrors[kind] = wordChunk;
 
       const globalChunk = chunkTotals.get(kind) ?? { attempts: 0, errors: 0 };
       globalChunk.attempts += 1;
-      if (hadError) globalChunk.errors += 1;
+      if (hadChunkError) globalChunk.errors += 1;
       chunkTotals.set(kind, globalChunk);
     }
   }
@@ -760,6 +881,9 @@ export function buildAuditionPostDanceReport(params: {
         coolCount: acc.coolCount,
         badCount: acc.badCount,
         missCount: acc.missCount,
+        spellingCorrectCount: acc.spellingCorrectCount,
+        spellingMissCount: acc.spellingMissCount,
+        timingMissCount: acc.timingMissCount,
         wrongKeyCount: acc.wrongKeyCount,
         wrongKeys: acc.wrongKeys,
         avgTimingOffsetMs:
@@ -773,6 +897,7 @@ export function buildAuditionPostDanceReport(params: {
     .sort(
       (a, b) =>
         bucketRank[a.masteryBucket] - bucketRank[b.masteryBucket] ||
+        b.spellingMissCount - a.spellingMissCount ||
         b.missCount + b.badCount - (a.missCount + a.badCount) ||
         b.wrongKeyCount - a.wrongKeyCount ||
         a.word.localeCompare(b.word)
@@ -798,9 +923,26 @@ export function buildAuditionPostDanceReport(params: {
     .sort((a, b) => a.accuracyPct - b.accuracyPct || b.attempts - a.attempts);
 
   const totalTurns = params.attempts.length;
-  const totalHits =
-    gradeCounts.PERFECT + gradeCounts.GREAT + gradeCounts.COOL + gradeCounts.BAD;
+  const onBeatHits = gradeCounts.PERFECT + gradeCounts.GREAT + gradeCounts.COOL;
+  const totalHits = onBeatHits + gradeCounts.BAD;
   const accuracy = totalTurns > 0 ? Math.round((totalHits / totalTurns) * 100) : 0;
+  const spellingAccuracyPct =
+    totalTurns > 0 ? Math.round((spellingCorrectTurns / totalTurns) * 100) : 0;
+  const rhythmAccuracyPct =
+    totalTurns > 0 ? Math.round((onBeatHits / totalTurns) * 100) : 0;
+  const avgTimingOffsetMs =
+    globalTimingCount > 0 ? Math.round(globalTimingSum / globalTimingCount) : null;
+  const timingTendency: AuditionGameSkillSummary['timingTendency'] =
+    avgTimingOffsetMs === null
+      ? 'none'
+      : Math.abs(avgTimingOffsetMs) <= 55
+        ? 'on_beat'
+        : avgTimingOffsetMs < 0
+          ? 'early'
+          : 'late';
+  const timingOnlyMissWords = wordRows
+    .filter((w) => w.timingMissCount > 0 && w.spellingMissCount === 0)
+    .map((w) => w.word);
 
   // Session comparison uses previous completed Audition sessions
   const prevCompleted = (params.previousSessions ?? []).filter(
@@ -809,6 +951,15 @@ export function buildAuditionPostDanceReport(params: {
   const previousCount = prevCompleted.length;
   const previousBestScore =
     prevCompleted.length > 0 ? Math.max(...prevCompleted.map((s) => s.score)) : null;
+  const effectiveBestBeforeMatch =
+    previousBestScore !== null &&
+    params.externalBestScore != null &&
+    Number.isFinite(params.externalBestScore)
+      ? Math.max(previousBestScore, params.externalBestScore)
+      : previousBestScore ??
+        (params.externalBestScore != null && Number.isFinite(params.externalBestScore)
+          ? params.externalBestScore
+          : null);
   const previousAvgScore =
     prevCompleted.length > 0
       ? Math.round(prevCompleted.reduce((sum, s) => sum + s.score, 0) / prevCompleted.length)
@@ -821,6 +972,55 @@ export function buildAuditionPostDanceReport(params: {
             prevWithAcc.length
         )
       : null;
+
+  const isNewPersonalBest = isQualifyingAuditionPersonalBest({
+    isCompleted: params.isCompleted,
+    score: params.score,
+    totalTurns,
+    cleanHits: onBeatHits,
+    accuracy,
+    previousBestScore: effectiveBestBeforeMatch,
+  });
+
+  const reviewWordsCount = buckets.urgent.length + buckets.weak.length;
+  let nextGoalTitle: string;
+  let nextGoalHint: string;
+  if (!params.isCompleted) {
+    nextGoalTitle = 'Hoàn thành trọn 1 bài nhạc';
+    nextGoalHint =
+      'Chơi đến hết bài hát để hệ thống ghi nhận điểm tiến bộ, kỷ lục cá nhân và mở khóa Sao Từ Vựng.';
+  } else if (params.score <= 0 || onBeatHits === 0) {
+    nextGoalTitle = 'Chinh phục 3 lượt đầu tiên ≥ 50% chính xác';
+    nextGoalHint =
+      spellingMissTurns > timingOnlyMissCount
+        ? 'Hãy gõ chậm hơn ở chế độ Chậm (Slow) hoặc ôn trước các từ bị trượt bằng Flashcard nhé.'
+        : 'Em nhớ từ khá tốt! Lần tới hãy chờ thanh sáng chạm vạch vàng rồi bấm SPACE.';
+  } else if (buckets.urgent.length > 0) {
+    nextGoalTitle = `Ôn lại ${buckets.urgent.length} từ cần gấp trước trận sau`;
+    nextGoalHint =
+      'Bấm nút ôn bằng Flashcard để củng cố nghĩa và chính tả, giúp lần nhảy tới không còn vấp phím.';
+  } else if (timingOnlyMissCount >= 2 || (timingTendency !== 'on_beat' && timingTendency !== 'none')) {
+    nextGoalTitle =
+      timingTendency === 'early'
+        ? 'Canh SPACE chậm hơn một nhịp'
+        : timingTendency === 'late'
+          ? 'Canh SPACE sớm hơn một nhịp'
+          : 'Nâng khả năng bắt nhịp lên ≥ 80%';
+    nextGoalHint =
+      'Gõ xong từ rồi thả lỏng tay chờ bi sáng chạm đúng vạch vàng ở 2/3 cuối thanh nhịp.';
+  } else if (accuracy < 80) {
+    nextGoalTitle = 'Chạm mốc 80% chính xác trọn bài';
+    nextGoalHint =
+      'Duy trì độ chính xác chính tả và hạn chế gõ nhầm phím để chuỗi Combo tăng điểm nhanh hơn.';
+  } else if (!isNewPersonalBest && effectiveBestBeforeMatch !== null && effectiveBestBeforeMatch > 0) {
+    nextGoalTitle = `Vượt kỷ lục ${effectiveBestBeforeMatch.toLocaleString('vi-VN')} đ`;
+    nextGoalHint =
+      'Thử giữ chuỗi Perfect ở phần Finish Move cuối bài để bứt phá điểm số mới!';
+  } else {
+    nextGoalTitle = 'Thử sức bài BPM nhanh hơn hoặc chế độ Đối kháng';
+    nextGoalHint =
+      'Em đang làm rất tốt cả từ vựng lẫn nhịp! Tăng nhẹ tốc độ nhạc để rèn phản xạ gõ từ nhanh hơn.';
+  }
 
   const recentPoints = [
     ...prevCompleted
@@ -913,6 +1113,28 @@ export function buildAuditionPostDanceReport(params: {
           ? accuracy - previousAvgAccuracy
           : null,
       recentPoints,
+    },
+    englishSkill: {
+      spellingAccuracyPct,
+      spellingCorrectTurns,
+      cleanSpellingTurns,
+      spellingMissTurns,
+      rememberedWordsCount: buckets.mastered.length,
+      reviewWordsCount,
+      timingOnlyMissWords,
+    },
+    gameSkill: {
+      rhythmAccuracyPct,
+      onBeatHits,
+      timingOnlyMissCount,
+      spellingMissCount: spellingMissTurns,
+      avgTimingOffsetMs,
+      timingTendency,
+    },
+    personalProgress: {
+      isNewPersonalBest,
+      nextGoalTitle,
+      nextGoalHint,
     },
     wordResultsPayload,
     summaryPayload,

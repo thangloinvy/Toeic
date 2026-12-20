@@ -1103,11 +1103,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         rivalName: rivalProfile?.name ?? null,
         rivalScore: rivalProfile ? stateRef.current.rivalScore : null,
         previousSessions: auditionHistory.sessions,
+        externalBestScore: bestScore ?? null,
         isCompleted,
       });
 
-      const isNewPb =
-        isCompleted && (bestScore == null || finalScore > bestScore);
+      const isNewPb = report.personalProgress.isNewPersonalBest;
 
       setSummaryDurationSec(durationSeconds);
       setSummaryCompleted(isCompleted);
@@ -1345,9 +1345,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       const plan = snap.activeTurnPlan;
       const budget = snap.activeBudget;
       const progress = reason === 'timeout' ? 1.15 : beatProgressRef.current;
-      const typedOk =
-        reason === 'space' &&
-        checkAuditionTurnInput(typedInput, plan.activeTargetSlice, card.word);
+      const spellingCorrect = checkAuditionTurnInput(
+        typedInput,
+        plan.activeTargetSlice,
+        card.word
+      );
+      const typedOk = reason === 'space' && spellingCorrect;
 
       const timing = gradeAuditionTiming({
         beatProgress: progress,
@@ -1362,7 +1365,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       const timingOffsetMs = computeAuditionTimingOffsetMs(
         progress,
         budget.durationSec,
-        reason === 'timeout' || timing.grade === 'MISS'
+        reason === 'timeout'
       );
 
       audioEngineRef.current?.playHitSfx(timing.grade, {
@@ -1388,8 +1391,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         ...snap.gradeCounts,
         [timing.grade]: snap.gradeCounts[timing.grade] + 1,
       };
-      const nextMissed =
-        timing.grade === 'MISS' ? [...snap.missedWords, card.word] : snap.missedWords;
+      const nextMissed = !spellingCorrect
+        ? [...snap.missedWords, card.word]
+        : snap.missedWords;
 
       const selectedChunkKinds: AuditionChunkKind[] =
         plan.chunks && plan.targetChunkIndices && plan.targetChunkIndices.length > 0
@@ -1399,6 +1403,18 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           : ['word'];
 
       const wrongKeysSnapshot = [...turnWrongKeysRef.current];
+      const failure =
+        timing.grade === 'MISS'
+          ? classifyAuditionFailureReason({
+              reason,
+              typedCorrect: spellingCorrect,
+              typedLength: typedInput.replace(/\s+/g, '').length,
+              requiredLength: plan.activeTargetSlice.replace(/\s+/g, '').length,
+              wrongKeyCount: wrongKeysSnapshot.length,
+              beatProgress: progress,
+            })
+          : undefined;
+
       attemptLogsRef.current.push({
         turnIndex: snap.turnNumber - 1,
         word: card.word,
@@ -1412,6 +1428,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         chunkSummary: plan.chunkSummary || '',
         isFullWord: plan.isFullWord,
         isFinishMove: plan.isFinishMove,
+        spellingCorrect,
+        failureCategory: failure?.category ?? null,
+        failureCode: failure?.code ?? null,
       });
 
       if (directorRef.current) {
@@ -1422,6 +1441,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           requiredLetters: plan.requiredLetters,
           isFullWord: plan.isFullWord,
           isFinishMove: plan.isFinishMove,
+          spellingCorrect,
         });
       }
 
@@ -1454,17 +1474,6 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       }
       setWrongKeyFeedback(null);
 
-      const failure =
-        timing.grade === 'MISS'
-          ? classifyAuditionFailureReason({
-              reason,
-              typedCorrect: typedOk,
-              typedLength: typedInput.replace(/\s+/g, '').length,
-              requiredLength: plan.activeTargetSlice.replace(/\s+/g, '').length,
-              wrongKeyCount: wrongKeysSnapshot.length,
-              beatProgress: progress,
-            })
-          : undefined;
       const timingHint: 'Hơi sớm' | 'Hơi muộn' | undefined =
         timing.grade === 'BAD'
           ? progress < AUDITION_SWEET_SPOT
@@ -2209,6 +2218,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               coinsAwarded={lastMatchCoinsAwarded}
               streakBonus={lastMatchStreakBonus}
               starRewardReason={lastMatchStarReason}
+              coinsBalance={shopState.coinsBalance}
               isFullscreen={isFullscreen}
               onExitFullscreen={exitFullscreen}
               onPlayAgain={() => setPhase('setup')}
@@ -3235,7 +3245,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 <Coins className="w-3.5 h-3.5 text-amber-300" />
                 <span>{shopState.coinsBalance.toLocaleString('vi-VN')} ★</span>
               </div>
-              {!shopOpen && bestScore != null ? (
+              {!shopOpen && bestScore != null && bestScore > 0 ? (
                 <div className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-slate-950/70 backdrop-blur-md border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
                   <Award className="w-3.5 h-3.5 text-amber-300" />
                   <span>{bestScore.toLocaleString('vi-VN')} đ</span>
