@@ -18,9 +18,9 @@
   --atelier-dark-hover: #0F1F2B;
   --atelier-on-dark: #FFFFFF;
   --atelier-on-dark-muted: #B9CDD2;
-  --atelier-action: #172B3A;
-  --atelier-action-hover: #0F1F2B;
-  --atelier-action-press: #071D26;
+  --atelier-action: #4F52C8;
+  --atelier-action-hover: #4043B4;
+  --atelier-action-press: #343793;
   --atelier-action-soft: #EEEDFF;
   --atelier-accent: #4F52C8;
   --atelier-citrus: #FFFFFF;
@@ -1000,4 +1000,163 @@ html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .atelier-doc
   background-color: var(--atelier-action-soft);
   border-color: var(--atelier-accent);
   color: var(--atelier-accent);
+}
+
+/* =========================================================================
+ * Explore Vocab Arcade Lobby (BP01/Explore dark surface + Light fallback)
+ * ========================================================================= */
+.arcade-explore-bar,
+.arcade-explore-card,
+.arcade-explore-history,
+.arcade-explore-empty {
+  background-color: var(--fc-explore-surface);
+  border: 1px solid var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+  box-shadow: 0 14px 30px -18px rgb(4 16 22 / 0.55);
+}
+.arcade-explore-bar {
+  border-radius: 1rem;
+}
+.arcade-explore-card {
+  border-radius: 1rem;
+  transition: transform var(--fc-motion-select, 200ms) var(--fc-ease-reveal, ease-out),
+    border-color var(--fc-motion-tint, 120ms) ease-out,
+    background-color var(--fc-motion-tint, 120ms) ease-out;
+}
+.arcade-explore-card:hover {
+  border-color: rgba(255, 218, 121, 0.55);
+  background-color: #133543;
+}
+.arcade-explore-banner {
+  background-color: rgba(255, 218, 121, 0.12);
+  border: 1px solid rgba(255, 218, 121, 0.35);
+  color: var(--fc-explore-text);
+}
+.arcade-explore-segment {
+  background-color: rgba(7, 29, 38, 0.65);
+  border: 1px solid var(--fc-explore-divider);
+}
+.arcade-explore-segment-btn {
+  color: var(--fc-explore-muted);
+}
+.arcade-explore-segment-btn:hover {
+  color: var(--fc-explore-text);
+}
+.arcade-explore-segment-btn[aria-pressed="true"] {
+  background-color: var(--fc-explore-gold);
+  color: var(--fc-explore-on-gold);
+}
+.arcade-explore-pill {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--fc-explore-divider);
+  color: var(--fc-explore-muted);
+}
+.arcade-explore-record {
+  background-color: rgba(7, 29, 38, 0.6);
+  border: 1px solid var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+}
+.arcade-explore-cta {
+  background-color: var(--fc-explore-gold);
+  color: var(--fc-explore-on-gold);
+  border: 1px solid transparent;
+  min-height: 44px;
+  border-radius: 0.625rem;
+}
+.arcade-explore-cta:hover {
+  background-color: var(--fc-explore-gold-hover);
+}
+.arcade-explore-cta:active {
+  background-color: var(--fc-explore-gold-pressed);
+}
+.arcade-explore-cta:focus-visible {
+  outline: 2px solid var(--fc-explore-gold);
+  outline-offset: 3px;
+}
+.arcade-explore-title {
+  color: var(--fc-explore-text);
+}
+.arcade-explore-muted {
+  color: var(--fc-explore-muted);
+}
+.arcade-explore-accent {
+  color: var(--fc-explore-gold);
+}
+.arcade-explore-done {
+  color: var(--fc-explore-done);
+}
+.arcade-explore-divider {
+  border-color: var(--fc-explore-divider);
+}
+
+html.fc-explore-light .arcade-explore-bar,
+html.fc-explore-light .arcade-explore-card,
+html.fc-explore-light .arcade-explore-history,
+html.fc-explore-light .arcade-explore-empty {
+  background-color: #FFFFFF;
+  border-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+  box-shadow: var(--atelier-shadow-panel);
+}
+html.fc-explore-light .arcade-explore-card:hover {
+  border-color: var(--atelier-border-indigo-soft);
+  background-color: #FFFFFF;
+}
+html.fc-explore-light .arcade-explore-banner {
+  background-color: var(--fc-study-selected);
+  border-color: var(--atelier-border-indigo-soft);
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .arcade-explore-segment {
+  background-color: var(--atelier-paper);
+  border-color: var(--atelier-rule);
+}
+html.fc-explore-light .arcade-explore-segment-btn {
+  color: var(--atelier-muted);
+}
+html.fc-explore-light .arcade-explore-segment-btn:hover {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .arcade-explore-segment-btn[aria-pressed="true"] {
+  background-color: #FFFFFF;
+  color: var(--fc-study-primary);
+  box-shadow: 0 1px 2px rgb(24 34 54 / 0.08);
+}
+html.fc-explore-light .arcade-explore-pill {
+  background-color: var(--atelier-paper);
+  border-color: var(--atelier-rule);
+  color: var(--atelier-muted);
+}
+html.fc-explore-light .arcade-explore-record {
+  background-color: var(--atelier-paper);
+  border-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .arcade-explore-cta {
+  background-color: var(--fc-study-primary);
+  color: #FFFFFF;
+}
+html.fc-explore-light .arcade-explore-cta:hover {
+  background-color: var(--fc-study-hover);
+}
+html.fc-explore-light .arcade-explore-cta:active {
+  background-color: var(--fc-study-pressed);
+}
+html.fc-explore-light .arcade-explore-cta:focus-visible {
+  outline-color: var(--fc-study-primary);
+}
+html.fc-explore-light .arcade-explore-title {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .arcade-explore-muted {
+  color: var(--atelier-muted);
+}
+html.fc-explore-light .arcade-explore-accent {
+  color: var(--fc-study-primary);
+}
+html.fc-explore-light .arcade-explore-done {
+  color: var(--fc-study-success-ink);
+}
+html.fc-explore-light .arcade-explore-divider {
+  border-color: var(--atelier-rule);
 }

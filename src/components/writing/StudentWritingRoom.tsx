@@ -261,13 +261,13 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           <button
             type="button"
             onClick={onExit}
-            className="min-h-[48px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300"
+            className="min-h-[48px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 border border-[var(--atelier-control)]"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Thoát</span>
           </button>
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+            <h2 className="text-base sm:text-lg font-extrabold text-[var(--atelier-ink)]">
               {task.title}
             </h2>
             <div className="text-sm text-slate-700 font-medium">
@@ -282,8 +282,8 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           <span
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm sm:text-base font-extrabold border tabular-nums ${
               remainingSec !== null && remainingSec <= 180
-                ? 'bg-rose-50 border-rose-300 text-rose-900'
-                : 'bg-slate-100 border-slate-300 text-slate-900'
+                ? 'bg-[var(--fc-study-error-bg)] border-rose-300 text-rose-900'
+                : 'bg-slate-100 border-[var(--atelier-control)] text-[var(--atelier-ink)]'
             }`}
           >
             <Clock className="w-4 h-4" />
@@ -311,7 +311,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           <div className="exercise-prompt space-y-4 lg:max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
+                <div className="text-sm font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
                   {promptCollapsed ? 'Đề bài (Thu gọn)' : 'Đề bài (Prompt)'}
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -350,11 +350,11 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                   ) : null}
                 </div>
               </div>
-              <div className={`${promptCollapsed ? 'text-sm line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-slate-900 leading-relaxed font-medium`}>
+              <div className={`${promptCollapsed ? 'text-sm line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--atelier-ink)] leading-relaxed font-medium`}>
                 {task.prompt_text}
               </div>
               {!promptCollapsed && task.rubric_notes && (
-                <div className="p-3.5 rounded-xl bg-[var(--atelier-caution-soft)] border border-amber-300 text-sm sm:text-base text-amber-950 leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-[var(--atelier-caution-soft)] border border-[#85520A]/30 text-sm sm:text-base text-[var(--fc-study-pending)] leading-relaxed">
                   <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
                 </div>
               )}
@@ -367,14 +367,14 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                   <button
                     type="button"
                     onClick={() => setZoomChartOpen(true)}
-                    className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--fc-study-primary)] hover:underline"
                   >
                     <ZoomIn className="w-3.5 h-3.5" /> Phóng to
                   </button>
                 </div>
                 <div
                   onClick={() => setZoomChartOpen(true)}
-                  className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50 cursor-zoom-in relative group"
+                  className="border border-[var(--atelier-rule)] rounded-xl overflow-hidden bg-[var(--fc-study-workspace)] cursor-zoom-in relative group"
                 >
                   <img
                     src={task.chart_image_url}
@@ -393,7 +393,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span>Checklist Từ vựng / Cấu trúc mục tiêu</span>
-                  <span className="text-emerald-700 tabular-nums">
+                  <span className="text-[var(--fc-study-success-ink)] tabular-nums">
                     {usedRequiredIds.length}/{task.required_items.length}
                   </span>
                 </div>
@@ -405,13 +405,13 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                         key={item.id}
                         className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
                           used
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-emerald-950'
+                            : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-700'
                         }`}
                       >
                         <CheckCircle2
                           className={`w-4 h-4 shrink-0 mt-0.5 ${
-                            used ? 'text-emerald-600' : 'text-slate-300'
+                            used ? 'text-[var(--fc-study-success)]' : 'text-slate-300'
                           }`}
                         />
                         <div>
@@ -449,8 +449,8 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             <span
               className={`px-3 py-1 rounded-full text-xs font-extrabold border tabular-nums ${
                 wordTargetReached
-                  ? 'bg-[var(--atelier-success-soft)] text-[var(--atelier-success)] border-emerald-300'
-                  : 'bg-[var(--atelier-caution-soft)] text-[var(--atelier-caution)] border-amber-200'
+                  ? 'bg-[var(--atelier-success-soft)] text-[var(--atelier-success)] border-[#168260]/35'
+                  : 'bg-[var(--atelier-caution-soft)] text-[var(--atelier-caution)] border-[#85520A]/25'
               }`}
             >
               {wordCount} / {task.min_words} từ {wordTargetReached ? '· Đạt mục tiêu' : ''}
@@ -508,7 +508,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               setEssayText(nextVal);
             }}
             placeholder="Bắt đầu viết bài của em tại đây..."
-            className="exercise-field w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
+            className="exercise-field w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border border-[var(--atelier-control)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)] text-[var(--atelier-ink)]"
           />
         </div>
       </div>

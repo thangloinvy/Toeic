@@ -109,10 +109,10 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
 
   return (
     <div
-      className={`bg-white border-2 rounded-2xl p-5 sm:p-7 min-h-[310px] flex flex-col justify-between shadow-xs transition-all ${
+      className={`bg-white border rounded-2xl p-5 sm:p-7 min-h-[310px] flex flex-col justify-between shadow-xs transition-all ${
         !isComplete
-          ? 'border-slate-200 hover:border-indigo-300'
-          : 'border-indigo-200'
+          ? 'border-[var(--atelier-rule)] hover:border-[var(--fc-study-primary)]/45'
+          : 'border-[var(--atelier-border-indigo-soft)]'
       }`}
     >
       <div className="space-y-4">
@@ -121,7 +121,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
               isComplete
-                ? 'bg-[var(--atelier-success-soft)] text-[var(--atelier-success)] border-emerald-300'
+                ? 'bg-[var(--atelier-success-soft)] text-[var(--atelier-success)] border-[#168260]/35'
                 : 'bg-[var(--atelier-action-soft)] text-[#3730A3] border-[var(--atelier-border-indigo-soft)]'
             }`}
           >
@@ -143,8 +143,8 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold border transition-all ${
                     item.active
-                      ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
-                      : 'bg-white text-slate-500 border-slate-200'
+                      ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-primary)]/45'
+                      : 'bg-white text-slate-500 border-[var(--atelier-rule)]'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -211,7 +211,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                 <button
                   type="button"
                   onClick={() => speakEnglishWord(displayWord, 0.95)}
-                  className="inline-flex min-h-9 items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#3730A3] bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] rounded-full hover:bg-indigo-100"
+                  className="inline-flex min-h-9 items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#3730A3] bg-[var(--atelier-action-soft)] border border-[var(--atelier-border-indigo-soft)] rounded-full hover:bg-[var(--fc-study-selected)]"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>Nghe phát âm (A)</span>
@@ -228,7 +228,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
           </div>
         ) : (
           <div className="text-center space-y-2.5 py-2">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-600">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--fc-study-primary)]">
               Nhớ từ tiếng Anh tương ứng
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -236,7 +236,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                 {card.toeic_meaning}
               </span>
               {posLabel ? (
-                <span className="px-2.5 py-0.5 text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md">
+                <span className="px-2.5 py-0.5 text-xs font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] rounded-md">
                   ({posLabel})
                 </span>
               ) : null}
@@ -248,11 +248,11 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
         {revealStep >= 1 && hasImage ? (
           <div
             data-testid="progressive-image-hint"
-            className="rounded-2xl bg-slate-50/90 border border-slate-200 p-3 flex flex-col items-center gap-2 transition-all"
+            className="rounded-2xl bg-[var(--fc-study-workspace)]/90 border border-[var(--atelier-rule)] p-3 flex flex-col items-center gap-2 transition-all"
           >
             <div className="w-full flex items-center justify-between text-[11px] font-bold text-slate-500">
               <span className="inline-flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
+                <ImageIcon className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>Gợi ý 1 · Hình ảnh minh họa</span>
               </span>
             </div>
@@ -266,7 +266,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                   ? `Minh họa ${displayWord}`
                   : 'Hình ảnh gợi ý từ vựng'
               }
-              className="h-44 w-full max-w-sm rounded-xl border border-slate-200 object-contain bg-white"
+              className="h-44 w-full max-w-sm rounded-xl border border-[var(--atelier-rule)] object-contain bg-white"
             />
           </div>
         ) : null}
@@ -278,12 +278,12 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
             className={`rounded-2xl border p-4 space-y-2.5 text-left transition-all ${
               direction === 'vi_media_to_en'
                 ? 'bg-sky-50/70 border-sky-200'
-                : 'bg-indigo-50/50 border-indigo-200'
+                : 'bg-[var(--fc-study-selected)]/50 border-[var(--atelier-border-indigo-soft)]'
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wide text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+                <BookOpen className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>
                   Gợi ý 2 · Câu ví dụ{' '}
                   {card.source_label ? `(${card.source_label})` : ''}
@@ -297,7 +297,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                   seg.isTarget ? (
                     <strong
                       key={idx}
-                      className="font-bold text-indigo-950 bg-indigo-100/90 px-1.5 py-0.5 rounded-md border border-indigo-200"
+                      className="font-bold text-indigo-950 bg-indigo-100/90 px-1.5 py-0.5 rounded-md border border-[var(--atelier-border-indigo-soft)]"
                     >
                       {seg.text}
                     </strong>
@@ -310,7 +310,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
               <div className="space-y-3">
                 <p
                   data-testid="progressive-cloze-sentence"
-                  className="text-sm sm:text-base text-slate-900 leading-relaxed font-medium"
+                  className="text-sm sm:text-base text-[var(--atelier-ink)] leading-relaxed font-medium"
                 >
                   {clozeResult.segments.map((seg, idx) =>
                     seg.isTarget ? (
@@ -318,7 +318,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                         <span
                           key={idx}
                           data-testid="progressive-cloze-filled"
-                          className="inline-block mx-0.5 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-400 font-bold text-emerald-950 shadow-2xs transition-all"
+                          className="inline-block mx-0.5 px-2 py-0.5 rounded-md bg-[var(--fc-study-success-bg)] border border-emerald-400 font-bold text-emerald-950 shadow-2xs transition-all"
                         >
                           {seg.text}
                         </span>
@@ -326,7 +326,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                         <span
                           key={idx}
                           data-testid="progressive-cloze-blank"
-                          className="inline-block mx-0.5 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 font-mono font-bold text-amber-900 tracking-wider"
+                          className="inline-block mx-0.5 px-2 py-0.5 rounded-md bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 font-mono font-bold text-[var(--fc-study-pending)] tracking-wider"
                         >
                           {CLOZE_PLACEHOLDER}
                         </span>
@@ -365,12 +365,12 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                         autoComplete="off"
                         autoCorrect="off"
                         spellCheck={false}
-                        className="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm font-medium bg-white border border-sky-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm font-medium bg-white border border-sky-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                       />
                     </div>
                     <button
                       type="submit"
-                      className="px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shrink-0"
+                      className="px-3 py-1.5 text-xs font-bold text-white bg-[var(--fc-study-primary)] rounded-xl hover:bg-[var(--fc-study-hover)] shrink-0"
                     >
                       {typedAnswer.trim() ? 'Kiểm tra & Xem đáp án' : 'Xem đáp án'}
                     </button>
@@ -390,8 +390,8 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
           >
             {direction === 'en_to_vi' ? (
               <>
-                <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-300 space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald-700">
+                <div className="p-4 rounded-2xl bg-[var(--fc-study-success-bg)] border-2 border-[#168260]/35 space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--fc-study-success-ink)]">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Nghĩa tiếng Việt chuẩn (TOEIC)</span>
                   </div>
@@ -399,7 +399,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                     {card.toeic_meaning}
                   </div>
                   {vietnameseTranslation ? (
-                    <div className="pt-2 mt-2 border-t border-emerald-200/80 text-xs sm:text-sm text-emerald-900">
+                    <div className="pt-2 mt-2 border-t border-[#168260]/25/80 text-xs sm:text-sm text-emerald-900">
                       <span className="font-bold">Dịch câu ví dụ: </span>
                       <span>{vietnameseTranslation}</span>
                     </div>
@@ -407,10 +407,10 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                 </div>
 
                 {card.common_trap_meaning?.trim() ? (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2">
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <div className="text-xs sm:text-sm text-rose-900">
-                      <span className="font-bold text-rose-700">
+                      <span className="font-bold text-[var(--fc-study-error)]">
                         Nghĩa phổ thông hay nhầm:{' '}
                       </span>
                       <span className="font-medium">{card.common_trap_meaning}</span>
@@ -440,8 +440,8 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
               </>
             ) : (
               <>
-                <div className="p-4 rounded-2xl bg-emerald-50/90 border-2 border-emerald-300 text-center space-y-3">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald-700">
+                <div className="p-4 rounded-2xl bg-[var(--fc-study-success-bg)]/90 border-2 border-[#168260]/35 text-center space-y-3">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--fc-study-success-ink)]">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Đáp án tiếng Anh chuẩn</span>
                   </div>
@@ -451,14 +451,14 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                       {displayWord}
                     </span>
                     {posLabel ? (
-                      <span className="px-2.5 py-0.5 text-xs font-bold bg-white text-slate-700 border border-slate-200 rounded-md">
+                      <span className="px-2.5 py-0.5 text-xs font-bold bg-white text-slate-700 border border-[var(--atelier-rule)] rounded-md">
                         {posLabel}
                       </span>
                     ) : null}
                   </div>
 
                   {ipa ? (
-                    <div className="text-sm font-mono font-semibold text-emerald-800">
+                    <div className="text-sm font-mono font-semibold text-[var(--fc-study-success-ink)]">
                       {ipa}
                     </div>
                   ) : null}
@@ -466,8 +466,8 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                   {typingResult ? (
                     <div className="flex justify-center">
                       {typingResult.status === 'correct' ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-bold text-emerald-900">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/35 text-xs font-bold text-emerald-900">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
                           <span>Chính xác! Em gõ: &ldquo;{typingResult.typed}&rdquo;</span>
                         </span>
                       ) : (
@@ -475,7 +475,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                           <XCircle className="w-3.5 h-3.5 text-rose-600" />
                           <span>
                             Chưa đúng — Em gõ:{' '}
-                            <span className="line-through text-rose-700">
+                            <span className="line-through text-[var(--fc-study-error)]">
                               {typingResult.typed}
                             </span>
                           </span>
@@ -488,7 +488,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                     <button
                       type="button"
                       onClick={() => speakEnglishWord(displayWord, 0.95)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-white border border-indigo-200 rounded-full hover:bg-indigo-100"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-primary)] bg-white border border-[var(--atelier-border-indigo-soft)] rounded-full hover:bg-[var(--fc-study-selected)]"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                       <span>Phát âm chuẩn</span>
@@ -496,23 +496,23 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                     <button
                       type="button"
                       onClick={() => speakEnglishWord(displayWord, 0.75)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-full hover:bg-slate-100"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-full hover:bg-slate-100"
                     >
                       <span>Nghe chậm 0.75x</span>
                     </button>
-                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 bg-white/90 border border-slate-200 rounded-full cursor-pointer hover:bg-white">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 bg-white/90 border border-[var(--atelier-rule)] rounded-full cursor-pointer hover:bg-white">
                       <input
                         type="checkbox"
                         checked={autoSpeakOnReveal}
                         onChange={onToggleAutoSpeakOnReveal}
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="rounded border-[var(--atelier-control)] text-[var(--fc-study-primary)] focus:ring-[var(--fc-study-primary)]"
                       />
                       <span>Tự động đọc khi hiện đáp án</span>
                     </label>
                   </div>
 
                   {vietnameseTranslation ? (
-                    <div className="pt-2 border-t border-emerald-200 text-xs sm:text-sm text-emerald-950 text-left">
+                    <div className="pt-2 border-t border-[#168260]/25 text-xs sm:text-sm text-emerald-950 text-left">
                       <span className="font-bold">Dịch câu ví dụ: </span>
                       <span>{vietnameseTranslation}</span>
                     </div>
@@ -520,10 +520,10 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
                 </div>
 
                 {card.common_trap_meaning?.trim() ? (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2">
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <div className="text-xs sm:text-sm text-rose-900">
-                      <span className="font-bold text-rose-700">
+                      <span className="font-bold text-[var(--fc-study-error)]">
                         Tránh nhầm với nghĩa phổ thông:{' '}
                       </span>
                       <span className="font-medium">{card.common_trap_meaning}</span>

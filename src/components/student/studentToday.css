@@ -770,10 +770,62 @@
 .today-performance {
   border-top: 1px solid var(--fc-explore-divider);
 }
-/* Keep nested legacy cards inside expanded disclosures crisp and readable */
+.today-book-status {
+  color: #FDA4AF;
+}
+.today-book-meta {
+  color: var(--fc-explore-muted);
+}
+.today-vocab-count {
+  color: var(--fc-explore-text);
+}
+.today-sub-link {
+  color: var(--fc-explore-muted);
+  transition: color var(--fc-motion-tint, 120ms) ease-out;
+}
+.today-sub-link:hover {
+  color: var(--fc-explore-text);
+}
+.today-feedback-badge {
+  background-color: var(--fc-explore-ribbon);
+  color: #FFF8E9;
+  border: 1px solid transparent;
+}
+/* Harmonize nested cards inside expanded disclosures with Midnight Navy Explore */
 .today-performance > div,
 .today-secondary-practice > div {
-  color: var(--atelier-ink);
+  --ux-surface: var(--fc-explore-surface);
+  --ux-surface-2: rgb(7 29 38 / 0.6);
+  --ux-ink: var(--fc-explore-text);
+  --ux-ink-2: var(--fc-explore-muted);
+  --ux-line: var(--fc-explore-divider);
+  --atelier-sheet: var(--fc-explore-surface);
+  --atelier-paper: rgb(7 29 38 / 0.55);
+  --atelier-inset: rgb(7 29 38 / 0.65);
+  --atelier-rule: var(--fc-explore-divider);
+  --atelier-ink: var(--fc-explore-text);
+  --atelier-muted: var(--fc-explore-muted);
+  color: var(--fc-explore-text);
+}
+.today-performance :is(.bg-white, .atelier-card, .atelier-panel),
+.today-secondary-practice :is(.bg-white, .atelier-card, .atelier-panel) {
+  background-color: var(--fc-explore-surface) !important;
+  border-color: var(--fc-explore-divider) !important;
+  --tw-ring-color: var(--fc-explore-divider) !important;
+  color: var(--fc-explore-text);
+}
+.today-performance :is(.text-slate-900, .text-slate-800, .text-slate-700),
+.today-secondary-practice :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+  color: var(--fc-explore-text);
+}
+.today-performance :is(.text-slate-600, .text-slate-500, .text-slate-400),
+.today-secondary-practice :is(.text-slate-600, .text-slate-500, .text-slate-400) {
+  color: var(--fc-explore-muted);
+}
+.today-performance :is(.bg-slate-50, .bg-slate-100),
+.today-secondary-practice :is(.bg-slate-50, .bg-slate-100) {
+  background-color: rgba(7, 29, 38, 0.55);
+  border-color: var(--fc-explore-divider);
 }
 .today-side {
   display: grid;
@@ -967,6 +1019,59 @@ html.fc-explore-light .today-study-budget[aria-pressed='true'] {
   color: var(--fc-study-primary);
 }
 html.fc-explore-light .today-feedback-quote,
+html.fc-explore-light .today-book-status {
+  color: var(--fc-study-error);
+}
+html.fc-explore-light .today-book-meta,
+html.fc-explore-light .today-sub-link {
+  color: var(--atelier-muted);
+}
+html.fc-explore-light .today-sub-link:hover {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .today-vocab-count {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .today-feedback-badge {
+  background-color: var(--fc-study-error-bg);
+  color: var(--fc-study-error);
+  border-color: rgba(175, 48, 71, 0.25);
+}
+html.fc-explore-light .today-performance > div,
+html.fc-explore-light .today-secondary-practice > div {
+  --ux-surface: #FFFFFF;
+  --ux-surface-2: #F5F6FA;
+  --ux-ink: #182236;
+  --ux-ink-2: #536178;
+  --ux-line: #DCE1EB;
+  --atelier-sheet: #FFFFFF;
+  --atelier-paper: #FAF9F6;
+  --atelier-inset: #F5F6FA;
+  --atelier-rule: #DCE1EB;
+  --atelier-ink: #182236;
+  --atelier-muted: #536178;
+  color: #182236;
+}
+html.fc-explore-light .today-performance :is(.bg-white, .atelier-card, .atelier-panel),
+html.fc-explore-light .today-secondary-practice :is(.bg-white, .atelier-card, .atelier-panel) {
+  background-color: #FFFFFF !important;
+  border-color: var(--atelier-rule) !important;
+  --tw-ring-color: var(--atelier-rule) !important;
+  color: #182236;
+}
+html.fc-explore-light .today-performance :is(.text-slate-900, .text-slate-800, .text-slate-700),
+html.fc-explore-light .today-secondary-practice :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+  color: #182236;
+}
+html.fc-explore-light .today-performance :is(.text-slate-600, .text-slate-500, .text-slate-400),
+html.fc-explore-light .today-secondary-practice :is(.text-slate-600, .text-slate-500, .text-slate-400) {
+  color: #536178;
+}
+html.fc-explore-light .today-performance :is(.bg-slate-50, .bg-slate-100),
+html.fc-explore-light .today-secondary-practice :is(.bg-slate-50, .bg-slate-100) {
+  background-color: #F5F6FA;
+  border-color: var(--atelier-rule);
+}
 html.fc-explore-light .today-task-body .today-task-note {
   border-inline-start-color: var(--atelier-accent);
 }

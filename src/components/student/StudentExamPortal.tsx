@@ -2262,13 +2262,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   ) : null}
 
                   {item.explanation ? (
-                    <p className="text-[15px] sm:text-base leading-relaxed text-slate-800 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                    <p className="text-[15px] sm:text-base leading-relaxed text-[var(--atelier-ink)] bg-[var(--fc-study-workspace)] p-3.5 rounded-xl border border-[var(--atelier-rule)]">
                       <b>Giải thích:</b> {item.explanation}
                     </p>
                   ) : null}
 
                   {item.evidence_sentence ? (
-                    <p className="text-[15px] sm:text-base leading-relaxed text-slate-700 italic bg-yellow-50/60 px-3.5 py-2.5 rounded border border-yellow-200/70">
+                    <p className="fc-evidence-bar text-[15px] sm:text-base leading-relaxed text-[var(--fc-study-success-ink)] italic bg-[var(--fc-study-success-bg)] px-3.5 py-2.5 rounded-r-xl border border-[#168260]/25">
                       <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
                     </p>
                   ) : null}
@@ -2729,7 +2729,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-500 ${
-                preReadExpired ? 'bg-rose-500' : 'bg-indigo-600'
+                preReadExpired ? 'bg-[var(--fc-study-error)]' : 'bg-[var(--fc-study-primary)]'
               }`}
               style={{ width: `${pct}%` }}
             />
@@ -3046,7 +3046,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                                 }
                                 className={`px-2.5 py-1 rounded-full border font-semibold transition-colors ${
                                   activeSig
-                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
                                     : 'bg-white text-slate-700 border-indigo-200 hover:bg-indigo-100'
                                 }`}
                               >
@@ -3085,7 +3085,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                                 },
                               }))
                             }
-                            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 text-white font-bold shrink-0"
+                            className="fc-press-btn px-3.5 py-2 rounded-[10px] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-45 text-white font-bold shrink-0"
                           >
                             ✓ Xác nhận manh mối &amp; Mở khóa đáp án
                           </button>

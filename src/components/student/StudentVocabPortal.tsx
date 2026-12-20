@@ -642,7 +642,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
 
   if (!student && loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-sm text-slate-600">
+      <div className="min-h-screen bg-[var(--fc-study-workspace)] flex items-center justify-center p-6 text-sm text-slate-600">
         Đang mở Kho Từ vựng SRS...
       </div>
     );
@@ -650,15 +650,15 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
 
   if (!student) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+      <div className="min-h-screen bg-[var(--fc-study-workspace)] flex flex-col justify-between p-4 sm:p-6">
         <div className="max-w-md w-full mx-auto mt-10 space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-[var(--fc-study-primary)] text-white flex items-center justify-center">
                 <Layers className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-sm font-bold text-slate-900">Học Từ Vựng (SRS)</div>
+                <div className="text-sm font-bold text-[var(--atelier-ink)]">Học Từ Vựng (SRS)</div>
                 <div className="text-xs text-slate-500">Fluency Coach</div>
               </div>
             </div>
@@ -673,19 +673,19 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
 
           <form
             onSubmit={(e) => void handleLoadDeck(e)}
-            className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4"
+            className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-6 shadow-xs space-y-4"
           >
             {savedSession?.pin && restoreError ? (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5 text-xs">
-                <div className="font-bold text-amber-950">
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 space-y-2.5 text-xs">
+                <div className="font-bold text-[var(--fc-study-pending)]">
                   Không thể tải Kho Từ vựng ({savedSession.name || 'Học sinh'})
                 </div>
-                <p className="text-amber-900 leading-relaxed">{restoreError}</p>
+                <p className="text-[var(--fc-study-pending)] leading-relaxed">{restoreError}</p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setReloadNonce((n) => n + 1)}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                    className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white font-bold"
                   >
                     Thử tải lại
                   </button>
@@ -693,7 +693,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     <button
                       type="button"
                       onClick={onGoToStudentHub}
-                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 font-semibold"
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[#85520A]/30 text-[var(--fc-study-pending)] font-semibold"
                     >
                       Về Cổng Học sinh
                     </button>
@@ -703,14 +703,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             ) : null}
 
             <div>
-              <h1 className="text-lg font-bold text-slate-900">Mở bộ Flashcard của em</h1>
+              <h1 className="text-lg font-bold text-[var(--atelier-ink)]">Mở bộ Flashcard của em</h1>
               <p className="text-xs text-slate-500 mt-1">
                 Nhập mã PIN 4 số học sinh do giáo viên cung cấp để ôn từ vựng tại nhà.
               </p>
             </div>
 
             {error ? (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs font-medium text-[var(--fc-study-error)]">
                 {error}
               </div>
             ) : null}
@@ -737,7 +737,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   placeholder="••••"
                   autoFocus
                   required
-                  className="w-full pl-10 pr-4 py-2.5 text-base tracking-[0.3em] font-bold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full pl-10 pr-4 py-2.5 text-base tracking-[0.3em] font-bold border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
               </div>
               {!dataService.isLiveSupabase() ? (
@@ -748,7 +748,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   <button
                     type="button"
                     onClick={() => setPin('4601')}
-                    className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                    className="text-[11px] font-semibold text-[var(--fc-study-primary)] hover:underline"
                   >
                     Điền PIN mẫu
                   </button>
@@ -759,7 +759,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             <button
               type="submit"
               disabled={loading || !pin.trim()}
-              className="w-full py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 disabled:opacity-50"
+              className="w-full py-2.5 text-sm font-semibold text-white bg-[var(--fc-study-primary)] rounded-xl hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
             >
               {loading ? 'Đang tải bộ thẻ...' : 'Vào học từ vựng'}
             </button>
@@ -779,18 +779,18 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       className={
         embedded
           ? 'student-portal-root space-y-5'
-          : 'student-portal-root min-h-screen bg-slate-50 flex flex-col'
+          : 'student-portal-root min-h-screen bg-[var(--fc-study-workspace)] flex flex-col'
       }
     >
       {!embedded ? (
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
+        <header className="bg-white border-b border-[var(--atelier-rule)] px-4 sm:px-6 py-3">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-[var(--fc-study-primary)] text-white flex items-center justify-center">
                 <Layers className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-base font-extrabold text-slate-900">
+                <div className="text-base font-extrabold text-[var(--atelier-ink)]">
                   Học Từ Vựng SRS • {student.name}
                 </div>
                 <div className="text-sm text-slate-700">
@@ -804,7 +804,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               <button
                 type="button"
                 onClick={onGoToExamPortal}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-[var(--atelier-ink)] hover:bg-slate-100 border border-[var(--atelier-rule)]"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Cổng Làm Bài</span>
@@ -844,7 +844,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                       </button>
                     ) : allCards.length > 0 ? (
                       <button type="button" onClick={() => startSession(allCards)}
-                        className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50">
+                        className="min-h-11 rounded-xl border border-[var(--atelier-control)] px-4 text-sm font-semibold text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]">
                         Ôn tự do
                       </button>
                     ) : null}
@@ -878,30 +878,30 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--atelier-ink)]">Quản lý kho từ vựng</summary>
               <div className="flex flex-wrap items-center gap-2 pb-3">
                 <button type="button" onClick={() => setAddSharedOpen(true)}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-800">
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--atelier-rule)] px-3 text-sm font-semibold text-slate-800">
                   <Plus className="size-4" aria-hidden="true" /> Thêm từ vào Kho chung
                 </button>
                 <button type="button" data-testid="student-bulk-vocab-btn" onClick={() => setBulkImportOpen(true)}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-800">
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--atelier-rule)] px-3 text-sm font-semibold text-slate-800">
                   <ClipboardPaste className="size-4" aria-hidden="true" /> Nhập hàng loạt
                 </button>
               </div>
             </details>
 
             {pendingCards.length > 0 ? (
-              <div className="bg-white border border-amber-200 rounded-2xl overflow-hidden">
+              <div className="bg-white border border-[#85520A]/25 rounded-2xl overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setShowPendingSection((v) => !v)}
-                  className="w-full px-4 py-3.5 bg-amber-50/70 hover:bg-amber-50 flex items-center justify-between gap-3 text-left transition-colors"
+                  className="w-full px-4 py-3.5 bg-[var(--fc-study-pending-bg)]/70 hover:bg-[var(--fc-study-pending-bg)] flex items-center justify-between gap-3 text-left transition-colors"
                 >
                   <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span className="text-xs sm:text-sm font-bold text-amber-950">
+                    <Clock className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0" />
+                    <span className="text-xs sm:text-sm font-bold text-[var(--fc-study-pending)]">
                       Từ đã đề xuất · Chờ giáo viên duyệt ({pendingCards.length})
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--fc-study-pending)]">
                     <span>{showPendingSection ? 'Thu gọn' : 'Xem danh sách'}</span>
                     {showPendingSection ? (
                       <ChevronUp className="w-4 h-4" />
@@ -920,7 +920,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                       >
                         <div className="space-y-0.5 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-bold text-slate-900">
+                            <span className="text-sm font-bold text-[var(--atelier-ink)]">
                               {pc.word}
                             </span>
                             {pc.source_label ? (
@@ -935,12 +935,12 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                             </p>
                           ) : null}
                           {pc.student_note ? (
-                            <p className="text-[11px] text-indigo-700">
+                            <p className="text-[11px] text-[var(--fc-study-primary)]">
                               Ghi chú: {pc.student_note}
                             </p>
                           ) : null}
                         </div>
-                        <span className="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold">
+                        <span className="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 text-[11px] font-semibold">
                           Chờ giáo viên duyệt
                         </span>
                       </div>
@@ -951,18 +951,18 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             ) : null}
           </div>
         ) : studyMode === 'done' ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success)] flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" />
             </div>
-            <h2 className="text-xl font-bold text-slate-900">
+            <h2 className="text-xl font-bold text-[var(--atelier-ink)]">
               Hoàn thành phiên ôn tập hôm nay!
             </h2>
             <p className="text-sm text-slate-600">
               Em vừa hoàn thành <b>{reviewedCount}</b> lượt thẻ
               {sessionStarsEarned > 0 ? (
                 <>
-                  {' '}và nhận <b className="text-amber-700">+{sessionStarsEarned} ★ Sao Từ Vựng</b>
+                  {' '}và nhận <b className="text-[var(--fc-study-pending)]">+{sessionStarsEarned} ★ Sao Từ Vựng</b>
                 </>
               ) : null}
               . Tiến độ ghi nhớ đã được đồng bộ tự động về giáo viên.
@@ -971,7 +971,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setStudyMode('idle')}
-                className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[var(--fc-study-primary)] rounded-lg hover:bg-[var(--fc-study-hover)]"
               >
                 Quay lại tổng quan
               </button>
@@ -1072,7 +1072,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                 <div
                   className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex flex-wrap items-center justify-between gap-2 ${
                     hintsUsed >= 1
-                      ? 'bg-amber-50/90 border-amber-200 text-amber-900'
+                      ? 'bg-[var(--fc-study-pending-bg)]/90 border-[#85520A]/25 text-[var(--fc-study-pending)]'
                       : 'bg-blue-50/90 border-blue-200 text-blue-900'
                   }`}
                 >
@@ -1094,15 +1094,15 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     type="button"
                     disabled={grading}
                     onClick={() => void handleGrade('forgot')}
-                    className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100 text-xs font-bold text-left sm:text-center transition-all"
+                    className="p-3 rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] text-rose-900 hover:bg-rose-100 text-xs font-bold text-left sm:text-center transition-all"
                   >
                     <span className="inline-flex items-center gap-1.5">
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-rose-200 rounded">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-[#AF3047]/25 rounded">
                         1
                       </kbd>
                       <span>Quên</span>
                     </span>
-                    <div className="text-[11px] font-normal text-rose-700 mt-0.5">
+                    <div className="text-[11px] font-normal text-[var(--fc-study-error)] mt-0.5">
                       Ôn lại sau 10 phút
                     </div>
                   </button>
@@ -1113,24 +1113,24 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     onClick={() => void handleGrade('hard')}
                     className={`relative p-3 rounded-xl border text-xs font-bold text-left sm:text-center transition-all ${
                       hintsUsed >= 1
-                        ? 'border-amber-400 bg-amber-100/90 text-amber-950 ring-2 ring-amber-400/80 shadow-sm'
-                        : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                        ? 'border-amber-400 bg-[var(--fc-study-pending-bg)]/90 text-[var(--fc-study-pending)] ring-2 ring-amber-400/80 shadow-sm'
+                        : 'border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]'
                     }`}
                   >
                     {hintsUsed >= 1 ? (
-                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-extrabold uppercase tracking-wide">
+                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending)] text-white text-[10px] font-extrabold uppercase tracking-wide">
                         Đề xuất ({hintsUsed} gợi ý)
                       </span>
                     ) : null}
                     <div className="inline-flex items-center gap-1.5">
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-amber-200 rounded">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-[#85520A]/25 rounded">
                         2
                       </kbd>
                       <span>
                         {hintsUsed >= 1 ? 'Nhớ nhờ gợi ý / Hơi khó' : 'Hơi khó'}
                       </span>
                     </div>
-                    <div className="text-[11px] font-normal text-amber-800 mt-0.5">
+                    <div className="text-[11px] font-normal text-[var(--fc-study-pending)] mt-0.5">
                       1 ngày sau
                     </div>
                   </button>
@@ -1165,15 +1165,15 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     type="button"
                     disabled={grading}
                     onClick={() => void handleGrade('easy')}
-                    className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 text-xs font-bold text-left sm:text-center transition-all"
+                    className="p-3 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)] text-emerald-900 hover:bg-[var(--fc-study-success-bg)] text-xs font-bold text-left sm:text-center transition-all"
                   >
                     <span className="inline-flex items-center gap-1.5">
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-emerald-200 rounded">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-[#168260]/25 rounded">
                         4
                       </kbd>
                       <span>Rất dễ</span>
                     </span>
-                    <div className="text-[11px] font-normal text-emerald-700 mt-0.5">
+                    <div className="text-[11px] font-normal text-[var(--fc-study-success-ink)] mt-0.5">
                       {currentCard.mastery_level >= 3 ? '14 ngày sau' : '7 ngày sau'}
                     </div>
                   </button>

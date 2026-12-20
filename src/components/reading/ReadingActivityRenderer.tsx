@@ -184,7 +184,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
           <button
             type="button"
             onClick={() => setManualTyping(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 hover:underline"
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--fc-study-primary)] hover:underline"
           >
             <Shuffle className="w-3 h-3" />
             <span>Chuyển sang chạm ghép thẻ từ</span>
@@ -196,16 +196,16 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Gõ lại câu hoàn chỉnh..."
-          className="w-full px-3.5 py-2.5 text-sm leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full px-3.5 py-2.5 text-sm leading-relaxed bg-white border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
         />
       </div>
     );
   }
 
   return (
-    <div className="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200/80 space-y-2.5">
+    <div className="p-3 rounded-xl bg-[var(--fc-study-selected)]/60 border border-[var(--atelier-border-indigo-soft)] space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide text-indigo-800">
+        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
           <Shuffle className="w-3.5 h-3.5" />
           <span>Chạm từng thẻ từ để sắp xếp câu</span>
         </span>
@@ -214,7 +214,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="text-[11px] font-bold text-rose-700 hover:underline"
+              className="text-[11px] font-bold text-[var(--fc-study-error)] hover:underline"
             >
               Xóa ghép
             </button>
@@ -223,7 +223,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
             <button
               type="button"
               onClick={() => setManualTyping(true)}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-indigo-700"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-[var(--fc-study-primary)]"
             >
               <Keyboard className="w-3 h-3" />
               <span>Gõ tay</span>
@@ -233,7 +233,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
       </div>
 
       {/* Selected answer area */}
-      <div className="min-h-[42px] p-2 rounded-lg bg-white border border-indigo-200 flex flex-wrap items-center gap-1.5">
+      <div className="min-h-[42px] p-2 rounded-lg bg-white border border-[var(--atelier-border-indigo-soft)] flex flex-wrap items-center gap-1.5">
         {pickedIndices.length === 0 ? (
           <span className="text-xs text-slate-400 italic px-1">
             Chạm các thẻ từ bên dưới theo đúng thứ tự...
@@ -245,7 +245,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => handleRemovePosition(pos)}
-              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-rose-600 text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors disabled:opacity-70"
+              className="px-2.5 py-1 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-error)] text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors disabled:opacity-70"
               title="Bấm để bỏ từ này"
             >
               {tokens[tokIdx]}
@@ -266,8 +266,8 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
               onClick={() => handlePickIndex(idx)}
               className={`px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold border transition-all ${
                 used
-                  ? 'bg-slate-100 text-slate-400 border-slate-200 line-through cursor-default'
-                  : 'bg-white text-slate-800 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50 shadow-2xs'
+                  ? 'bg-slate-100 text-slate-400 border-[var(--atelier-rule)] line-through cursor-default'
+                  : 'bg-white text-slate-800 border-slate-300 hover:border-[var(--fc-study-primary)]/60 hover:bg-[var(--fc-study-selected)] shadow-2xs'
               }`}
             >
               {tok}
@@ -278,7 +278,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
 
       {value ? (
         <div className="text-xs text-slate-600">
-          Câu đang ghép: <b className="text-slate-900">{value}</b>
+          Câu đang ghép: <b className="text-[var(--atelier-ink)]">{value}</b>
         </div>
       ) : null}
     </div>
@@ -304,7 +304,7 @@ export function renderRichTextWithInlineImages(
                 alt={imgMatch[1].trim() || 'Minh họa'}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="max-h-72 w-auto max-w-full rounded-xl border border-indigo-200/80 shadow-xs bg-white object-contain"
+                className="max-h-72 w-auto max-w-full rounded-xl border border-[var(--atelier-border-indigo-soft)] shadow-xs bg-white object-contain"
               />
             </figure>
           );
@@ -388,10 +388,10 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
   return (
     <div
       data-testid="reading-activity-audio-bar"
-      className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2.5 space-y-2"
+      className="rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]/60 px-3 py-2.5 space-y-2"
     >
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950 shrink-0">
+        <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--fc-study-pending)] shrink-0">
           <Headphones className="w-4 h-4 text-amber-600" />
           <span>{label}</span>
         </div>
@@ -411,7 +411,7 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
           }}
           className="flex-1 min-w-[200px] h-8"
         />
-        <div className="inline-flex items-center gap-1 bg-white rounded-lg border border-amber-200 p-0.5 shrink-0">
+        <div className="inline-flex items-center gap-1 bg-white rounded-lg border border-[#85520A]/25 p-0.5 shrink-0">
           {[0.8, 1, 1.2].map((r) => (
             <button
               key={r}
@@ -419,8 +419,8 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
               onClick={() => handleRateChange(r)}
               className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
                 rate === r
-                  ? 'bg-amber-600 text-white'
-                  : 'text-amber-900 hover:bg-amber-50'
+                  ? 'bg-[var(--fc-study-pending)] text-white'
+                  : 'text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]'
               }`}
             >
               {r}x
@@ -429,11 +429,11 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
         </div>
       </div>
       {recovering ? (
-        <div className="text-[11px] font-semibold text-amber-900">
+        <div className="text-[11px] font-semibold text-[var(--fc-study-pending)]">
           Đang tối ưu luồng phát bài nghe...
         </div>
       ) : loadError ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-rose-700">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--fc-study-error)]">
           <span>{loadError}</span>
           <button
             type="button"
@@ -442,7 +442,7 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
               setLoadError('');
               void tryRecoverActivityAudio();
             }}
-            className="px-2 py-0.5 rounded bg-amber-600 text-white hover:bg-amber-700 font-bold"
+            className="px-2 py-0.5 rounded bg-[var(--fc-study-pending)] text-white hover:opacity-90 font-bold"
           >
             Thử lại
           </button>
@@ -457,7 +457,7 @@ function renderFormattedExampleText(raw: string) {
   return parts.map((part, i) => {
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
       return (
-        <strong key={i} className="font-extrabold text-indigo-700 underline underline-offset-4">
+        <strong key={i} className="font-extrabold text-[var(--fc-study-primary)] underline underline-offset-4">
           {part.slice(1, -1)}
         </strong>
       );
@@ -474,7 +474,7 @@ function renderUnderlinedSentence(raw: string) {
       return (
         <u
           key={i}
-          className="decoration-2 decoration-indigo-600 underline-offset-4 font-bold text-indigo-950 bg-indigo-50 px-1 rounded"
+          className="decoration-2 decoration-[var(--fc-study-primary)] underline-offset-4 font-bold text-[var(--atelier-ink)] bg-[var(--fc-study-selected)] px-1 rounded"
         >
           {m[1]}
         </u>
@@ -551,7 +551,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   const renderModeBadge = () => {
     if (mode === 'key_editor') {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 border border-indigo-300 text-[11px] font-bold text-indigo-800">
+        <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 border border-[var(--fc-study-primary)]/45 text-[11px] font-bold text-[var(--fc-study-primary)]">
           Đang chọn đáp án chuẩn
         </span>
       );
@@ -588,8 +588,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             <span
               className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
                 manualEvaluation?.verdict === 'needs_revision'
-                  ? 'bg-rose-50 border-rose-200 text-rose-800'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  ? 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25 text-[var(--fc-study-error)]'
+                  : 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
               }`}
             >
               {verdictLabel}
@@ -598,14 +598,14 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           );
         }
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[11px] font-bold text-[var(--fc-study-pending)]">
             <Clock className="w-3 h-3" />
             <span>Chờ giáo viên chấm</span>
           </span>
         );
       }
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+        <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-[11px] font-semibold text-[var(--fc-study-pending)]">
           Bài tự luận • GV chấm
         </span>
       );
@@ -615,17 +615,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       if (evaluation.hasKey) {
         return (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-emerald-900 tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/35 text-[11px] font-bold text-[var(--fc-study-success-ink)] tabular-nums">
               Điểm tự động: {evaluation.score}/{evaluation.total}
             </span>
             {activity.activity_type === 'multi_select' &&
             multiSelectRemediation.needsRemediation ? (
               remediationProgress.allPassed ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold">
+                <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success)] text-white text-[11px] font-extrabold">
                   Đã hoàn thành sửa lỗi ✓
                 </span>
               ) : (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold tabular-nums">
+                <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[var(--fc-study-pending)] text-[11px] font-bold tabular-nums">
                   Sửa lỗi: {remediationProgress.passedCount}/{remediationProgress.totalCount}
                 </span>
               )
@@ -634,7 +634,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         );
       }
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 border border-[var(--atelier-rule)] text-[11px] font-semibold text-slate-600">
           <Clock className="w-3 h-3" />
           <span>Đã lưu • Chờ giáo viên xác nhận đáp án</span>
         </span>
@@ -674,7 +674,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     return (
       <div className="space-y-2.5">
         {p.max_select ? (
-          <div className="text-xs font-semibold text-indigo-700">
+          <div className="text-xs font-semibold text-[var(--fc-study-primary)]">
             Chọn đúng <b>{p.max_select}</b> câu ({selectedSet.size}/{p.max_select} đã chọn)
           </div>
         ) : null}
@@ -684,17 +684,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             const checked = selectedSet.has(item.id);
             const isTrueKey = keySet.has(item.id);
 
-            let rowStyle = 'bg-white border-slate-200 hover:border-indigo-300';
+            let rowStyle = 'bg-white border-[var(--atelier-rule)] hover:border-[var(--fc-study-primary)]/45';
             if (checked) {
-              rowStyle = 'bg-indigo-50/70 border-indigo-400';
+              rowStyle = 'bg-[var(--fc-study-selected)]/70 border-[var(--fc-study-primary)]/60';
             }
             if (isReview && evaluation.hasKey) {
               if (checked && isTrueKey) {
-                rowStyle = 'bg-emerald-50 border-emerald-400';
+                rowStyle = 'bg-[var(--fc-study-success-bg)] border-[#168260]/60';
               } else if (checked && !isTrueKey) {
-                rowStyle = 'bg-rose-50 border-rose-400';
+                rowStyle = 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/60';
               } else if (!checked && isTrueKey) {
-                rowStyle = 'bg-amber-50/70 border-amber-300 border-dashed';
+                rowStyle = 'bg-[var(--fc-study-pending-bg)] border-[#85520A]/30 border-dashed';
               }
             }
 
@@ -719,7 +719,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   <div
                     className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                       checked
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        ? 'bg-[var(--fc-study-primary)] border-[var(--fc-study-primary)] text-white'
                         : 'bg-white border-slate-300'
                     }`}
                   >
@@ -739,7 +739,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                           e.stopPropagation();
                           onJumpToEvidence(item.evidence!);
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-700"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-bold text-[var(--fc-study-primary)]"
                       >
                         <MapPin className="w-3 h-3" />
                         <span>Xem bằng chứng trong truyện</span>
@@ -751,15 +751,15 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 {isReview && evaluation.hasKey ? (
                   <div className="shrink-0 text-xs font-bold">
                     {checked && isTrueKey ? (
-                      <span className="text-emerald-700 inline-flex items-center gap-1">
+                      <span className="text-[var(--fc-study-success-ink)] inline-flex items-center gap-1">
                         <CheckCircle2 className="w-4 h-4" /> Đúng
                       </span>
                     ) : checked && !isTrueKey ? (
-                      <span className="text-rose-700 inline-flex items-center gap-1">
+                      <span className="text-[var(--fc-study-error)] inline-flex items-center gap-1">
                         <XCircle className="w-4 h-4" /> Thừa
                       </span>
                     ) : !checked && isTrueKey ? (
-                      <span className="text-amber-800">Đáp án đúng ✓</span>
+                      <span className="text-[var(--fc-study-pending)]">Đáp án đúng ✓</span>
                     ) : null}
                   </div>
                 ) : null}
@@ -780,7 +780,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             pickedLabels.every((lbl, i) => lbl === correctLabels[i]);
 
           return (
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <div className="inline-flex items-center gap-1.5">
                 <span className="font-semibold text-slate-600">
                   {showTeacherSamples ? 'Câu trả lời của HS:' : 'Em chọn:'}
@@ -788,10 +788,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 <span
                   className={`px-2 py-0.5 rounded-md font-bold border ${
                     pickedLabels.length === 0
-                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
                       : isExact
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                        ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
+                        : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
                   }`}
                 >
                   {pickedLabels.length > 0 ? pickedLabels.join(', ') : 'Chưa chọn'}
@@ -800,7 +800,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
               <div className="inline-flex items-center gap-1.5">
                 <span className="font-semibold text-slate-600">Đáp án đúng:</span>
-                <span className="px-2 py-0.5 rounded-md font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                <span className="px-2 py-0.5 rounded-md font-bold bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/35">
                   ✓ {correctLabels.length > 0 ? correctLabels.join(', ') : '—'}
                 </span>
               </div>
@@ -857,7 +857,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     return (
       <div className="space-y-3.5" data-testid="reading-multiple-choice">
         {!passageInWorksheetPane && p.passage?.trim() ? (
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 leading-relaxed whitespace-pre-line">
+          <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-sm text-slate-800 leading-relaxed whitespace-pre-line">
             {p.passage}
           </div>
         ) : null}
@@ -877,8 +877,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               className="exercise-question space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="text-[15px] sm:text-base font-bold text-slate-900 leading-relaxed">
-                  <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 mr-2 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-extrabold text-indigo-800">
+                <div className="text-[15px] sm:text-base font-bold text-[var(--atelier-ink)] leading-relaxed">
+                  <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 mr-2 rounded-lg bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-xs font-extrabold text-[var(--fc-study-primary)]">
                     {itemNavigation?.labels.get(item.id) ?? (item.id || qIdx + 1)}
                   </span>
                   <span>{item.prompt}</span>
@@ -886,11 +886,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
                 {isReview && hasQuestionKey ? (
                   isQuestionCorrect ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/35 text-[var(--fc-study-success-ink)] text-xs font-extrabold shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Đúng
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-900 text-xs font-extrabold shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[#AF3047]/35 text-[var(--fc-study-error)] text-xs font-extrabold shrink-0">
                       <XCircle className="w-3.5 h-3.5" /> Sai
                     </span>
                   )
@@ -917,27 +917,27 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               </div>
 
               {isReview && (hasQuestionKey || explanationText) ? (
-                <div className="pt-2 border-t border-slate-200/70 space-y-1.5 text-xs">
+                <div className="pt-2 border-t border-[var(--atelier-rule)]/70 space-y-1.5 text-xs">
                   {hasQuestionKey ? (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                       <span>
                         <span className="font-semibold text-slate-600">
                           {showTeacherSamples ? 'HS chọn:' : 'Em chọn:'}{' '}
                         </span>
-                        <b className={isQuestionCorrect ? 'text-emerald-700' : 'text-rose-700'}>
+                        <b className={isQuestionCorrect ? 'text-[var(--fc-study-success-ink)]' : 'text-[var(--fc-study-error)]'}>
                           {rawStudentPick ? rawStudentPick.toUpperCase() : 'Chưa chọn'}
                         </b>
                       </span>
                       <span>
                         <span className="font-semibold text-slate-600">Đáp án đúng: </span>
-                        <b className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300">
+                        <b className="px-2 py-0.5 rounded bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/35">
                           ✓ {rawKeyPick.toUpperCase()}
                         </b>
                       </span>
                     </div>
                   ) : null}
                   {explanationText && isExplainVisible ? (
-                    <div className="text-slate-700 bg-white/80 border border-slate-200 rounded-lg px-3 py-2 leading-relaxed">
+                    <div className="text-slate-700 bg-white/80 border border-[var(--atelier-rule)] rounded-lg px-3 py-2 leading-relaxed">
                       <b>Giải thích:</b> {explanationText}
                     </div>
                   ) : null}
@@ -985,9 +985,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           const cardTone =
             isReview && review.hasKey
               ? review.isCorrect
-                ? 'bg-emerald-50/50 border-emerald-300'
-                : 'bg-rose-50/50 border-rose-300'
-              : 'bg-white border-slate-200';
+                ? 'bg-[var(--fc-study-success-bg)]/50 border-[#168260]/35'
+                : 'bg-[var(--fc-study-error-bg)]/50 border-[#AF3047]/35'
+              : 'bg-white border-[var(--atelier-rule)]';
           const explanationText = activity.item_explanations?.[item.id];
 
           return (
@@ -1015,27 +1015,27 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     const isCorrectBtn = review.hasKey && review.correctAnswer === boolVal;
 
                     let btnClass =
-                      'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+                      'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)] hover:bg-slate-100';
                     let btnPrefix = '';
 
                     if (isReview && review.hasKey) {
                       if (isPickedBtn && review.isCorrect) {
                         btnClass =
-                          'bg-emerald-600 text-white border-emerald-600 shadow-2xs';
+                          'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)] shadow-2xs';
                         btnPrefix = '✓ ';
                       } else if (isPickedBtn && !review.isCorrect) {
                         btnClass =
-                          'bg-rose-600 text-white border-rose-600 line-through shadow-2xs';
+                          'bg-[var(--fc-study-error)] text-white border-[var(--fc-study-error)] line-through shadow-2xs';
                         btnPrefix = '✗ ';
                       } else if (isCorrectBtn && !review.isCorrect) {
                         btnClass =
-                          'bg-emerald-100 text-emerald-900 border-emerald-500 ring-2 ring-emerald-400/50';
+                          'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)] ring-2 ring-emerald-400/50';
                         btnPrefix = '✓ ';
                       } else {
-                        btnClass = 'bg-white/70 text-slate-400 border-slate-200';
+                        btnClass = 'bg-white/70 text-slate-400 border-[var(--atelier-rule)]';
                       }
                     } else if (isPickedBtn) {
-                      btnClass = 'bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] border-indigo-200';
+                      btnClass = 'bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] border-[var(--atelier-border-indigo-soft)]';
                       btnPrefix = '✓ ';
                     }
 
@@ -1057,7 +1057,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               </div>
 
               {isReview ? (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-slate-200/70 text-xs">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-[var(--atelier-rule)]/70 text-xs">
                   <div className="inline-flex items-center gap-1.5">
                     <span className="font-semibold text-slate-600">
                       {showTeacherSamples ? 'Câu trả lời của HS:' : 'Em trả lời:'}
@@ -1065,11 +1065,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     <span
                       className={`px-2 py-0.5 rounded-md font-bold border ${
                         review.status === 'correct'
-                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/35'
                           : review.status === 'wrong'
-                            ? 'bg-rose-100 text-rose-900 border-rose-300'
+                            ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
                             : review.status === 'unanswered'
-                              ? 'bg-amber-50 text-amber-900 border-amber-300'
+                              ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30'
                               : 'bg-slate-100 text-slate-800 border-slate-300'
                       }`}
                     >
@@ -1086,12 +1086,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   {review.hasKey && review.correctLabel ? (
                     <div className="inline-flex items-center gap-1.5">
                       <span className="font-semibold text-slate-600">Đáp án đúng:</span>
-                      <span className="px-2 py-0.5 rounded-md font-bold bg-emerald-600 text-white border border-emerald-600">
+                      <span className="px-2 py-0.5 rounded-md font-bold bg-[var(--fc-study-success)] text-white border border-[var(--fc-study-success)]">
                         ✓ {review.correctLabel}
                       </span>
                     </div>
                   ) : activity.grading_mode === 'auto' ? (
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 font-semibold">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-[var(--atelier-rule)] font-semibold">
                       Chưa cài đáp án chuẩn
                     </span>
                   ) : null}
@@ -1099,13 +1099,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               ) : null}
 
               {isReview && (isExplainVisible || showTeacherSamples) && explanationText ? (
-                <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium flex flex-wrap items-center justify-between gap-2">
+                <div className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-xs text-[var(--fc-study-pending)] font-medium flex flex-wrap items-center justify-between gap-2">
                   <span>💡 Giải thích: {explanationText}</span>
                   {onJumpToEvidence ? (
                     <button
                       type="button"
                       onClick={() => onJumpToEvidence(explanationText)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 shrink-0"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[11px] font-bold text-[var(--fc-study-pending)] shrink-0"
                     >
                       <MapPin className="w-3 h-3" />
                       <span>Tìm trong truyện</span>
@@ -1187,16 +1187,16 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       const gapDetail = evaluateGapAnswerDetail(currentVal, expected);
       const isCorrect = gapDetail.isCorrect;
 
-      let selectBorder = 'border-indigo-300 bg-indigo-50/60 text-indigo-950';
+      let selectBorder = 'border-[var(--fc-study-primary)]/45 bg-[var(--fc-study-selected)]/60 text-[var(--atelier-ink)]';
       if (activeBlankId === blankId && interactive) {
-        selectBorder = 'border-indigo-600 bg-white ring-2 ring-indigo-200 text-indigo-950';
+        selectBorder = 'border-[var(--fc-study-primary)] bg-white ring-2 ring-indigo-200 text-[var(--atelier-ink)]';
       }
       if (isReview && evaluation.hasKey) {
         selectBorder = isCorrect
-          ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
+          ? 'border-[var(--fc-study-success)] bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
           : gapDetail.isNearMiss
-            ? 'border-amber-500 bg-amber-50 text-amber-950'
-            : 'border-rose-500 bg-rose-50 text-rose-950';
+            ? 'border-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
+            : 'border-rose-500 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]';
       }
 
       return (
@@ -1241,13 +1241,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           {isReview && evaluation.hasKey && expected && !isCorrect ? (
             <>
               {gapDetail.isNearMiss ? (
-                <span className="text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
+                <span className="text-[11px] font-bold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 px-1.5 py-0.5 rounded">
                   {gapDetail.hintReason === 'apostrophe_hyphen'
                     ? 'Gần đúng · dấu nháy/gạch nối'
                     : 'Gần đúng · lệch 1 ký tự'}
                 </span>
               ) : null}
-              <span className="text-xs font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+              <span className="text-xs font-extrabold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] px-1.5 py-0.5 rounded">
                 ✓ {gapDetail.primaryExpected}
               </span>
             </>
@@ -1260,11 +1260,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <div className="space-y-4">
         {/* Word Bank Box (only show chips when word_bank is configured; otherwise guide typing) */}
         {safeWordBank.length > 0 ? (
-          <div className="book-word-bank p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div className="book-word-bank p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-2">
             <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
               <span>Word Bank (Bấm từ để điền nhanh hoặc chọn trong ô trống)</span>
               {p.reusable ? (
-                <span className="text-indigo-600 normal-case">
+                <span className="text-[var(--fc-study-primary)] normal-case">
                   • Các từ có thể dùng nhiều lần
                 </span>
               ) : null}
@@ -1280,8 +1280,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     onClick={() => handleWordChipClick(word)}
                     className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition-all ${
                       isUsed
-                        ? 'bg-slate-100 text-slate-400 border-slate-200 line-through cursor-default'
-                        : 'bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400 shadow-2xs'
+                        ? 'bg-slate-100 text-slate-400 border-[var(--atelier-rule)] line-through cursor-default'
+                        : 'bg-white text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)] hover:border-[var(--fc-study-primary)]/60 shadow-2xs'
                     }`}
                   >
                     {word}
@@ -1291,15 +1291,15 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             </div>
           </div>
         ) : (
-          <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs font-semibold text-amber-900">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-xs font-semibold text-[var(--fc-study-pending)]">
             Điền trực tiếp từ/cụm từ còn thiếu vào các ô trống bên dưới.
           </div>
         )}
 
         {/* Example sentence if provided (e.g. Câu 0 / Focus on Language Ex 1) */}
         {p.example_text?.trim() ? (
-          <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs sm:text-sm italic text-slate-700">
-            <span className="not-italic font-bold text-indigo-700 mr-1.5">Example (Câu 0):</span>
+          <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-selected)]/60 border border-[var(--atelier-border-indigo-soft)] text-xs sm:text-sm italic text-slate-700">
+            <span className="not-italic font-bold text-[var(--fc-study-primary)] mr-1.5">Example (Câu 0):</span>
             {renderFormattedExampleText(
               p.example_text.trim().replace(/^(?:example\s*[:\-]\s*|\(?0\)?[.):\-]\s+)/i, '')
             )}
@@ -1422,7 +1422,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     return (
       <div className="space-y-2.5">
         {p.top_label ? (
-          <div className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-800 inline-block">
+          <div className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs font-extrabold text-[var(--fc-study-error)] inline-block">
             ↑ {p.top_label}
           </div>
         ) : null}
@@ -1436,11 +1436,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               isReview && activity.grading_mode === 'auto' && Boolean(expectedOrder);
             const isPosCorrect = isAutoReview && expectedOrder?.[idx] === id;
 
-            let rowStyle = 'bg-white border-slate-200 hover:border-indigo-300';
+            let rowStyle = 'bg-white border-[var(--atelier-rule)] hover:border-[var(--fc-study-primary)]/45';
             if (isAutoReview) {
               rowStyle = isPosCorrect
-                ? 'bg-emerald-50 border-emerald-400'
-                : 'bg-rose-50 border-rose-400';
+                ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/60'
+                : 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/60';
             } else if (activity.grading_mode === 'opinion_only') {
               rowStyle = 'bg-sky-50/40 border-sky-200';
             }
@@ -1487,7 +1487,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveItem(idx, idx - 1)}
-                        className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-35"
+                        className="p-1.5 rounded-lg border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] hover:bg-slate-100 disabled:opacity-35"
                         title="Đẩy lên"
                       >
                         <ArrowUp className="w-3.5 h-3.5 text-slate-700" />
@@ -1496,7 +1496,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                         type="button"
                         disabled={idx === currentOrder.length - 1}
                         onClick={() => moveItem(idx, idx + 1)}
-                        className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-35"
+                        className="p-1.5 rounded-lg border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] hover:bg-slate-100 disabled:opacity-35"
                         title="Đẩy xuống"
                       >
                         <ArrowDown className="w-3.5 h-3.5 text-slate-700" />
@@ -1506,9 +1506,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
                   {isAutoReview && expectedOrder ? (
                     isPosCorrect ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 ml-1" />
+                      <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] ml-1" />
                     ) : (
-                      <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded ml-1">
+                      <span className="text-xs font-bold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] px-2 py-0.5 rounded ml-1">
                         Đúng: ({expectedOrder[idx]})
                       </span>
                     )
@@ -1520,7 +1520,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         </div>
 
         {p.bottom_label ? (
-          <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800 inline-block">
+          <div className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs font-extrabold text-[var(--fc-study-success-ink)] inline-block">
             ↓ {p.bottom_label}
           </div>
         ) : null}
@@ -1608,24 +1608,24 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             >
               <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
               <span>{before}</span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded-xl bg-slate-100 border border-slate-200 align-baseline">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded-xl bg-slate-100 border border-[var(--atelier-rule)] align-baseline">
                 {item.options.map((opt, oIdx) => {
                   const isPicked = picked.toLowerCase() === opt.toLowerCase();
                   const isExpected =
                     Boolean(expected) && expected.toLowerCase() === opt.toLowerCase();
 
                   let pillClass =
-                    'text-slate-700 hover:bg-white hover:text-indigo-700';
+                    'text-slate-700 hover:bg-white hover:text-[var(--fc-study-primary)]';
                   if (isPicked) {
-                    pillClass = 'bg-indigo-600 text-white shadow-2xs';
+                    pillClass = 'bg-[var(--fc-study-primary)] text-white shadow-2xs';
                   }
                   if (isReview && evaluation.hasKey) {
                     if (isPicked && isExpected) {
-                      pillClass = 'bg-emerald-600 text-white';
+                      pillClass = 'bg-[var(--fc-study-success)] text-white';
                     } else if (isPicked && !isExpected) {
-                      pillClass = 'bg-rose-600 text-white line-through';
+                      pillClass = 'bg-[var(--fc-study-error)] text-white line-through';
                     } else if (!isPicked && isExpected) {
-                      pillClass = 'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-500';
+                      pillClass = 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] ring-1 ring-emerald-500';
                     }
                   }
 
@@ -1716,32 +1716,32 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             Nhấp trực tiếp vào từ trong đoạn văn để gạch chân ({selectedSet.size} từ đã chọn)
           </span>
           {p.target_hint ? (
-            <span className="font-semibold text-indigo-700">
+            <span className="font-semibold text-[var(--fc-study-primary)]">
               Từ mục tiêu: <i>{p.target_hint}</i>
             </span>
           ) : null}
         </div>
 
-        <div className="exercise-row text-base text-slate-900 leading-loose select-none">
+        <div className="exercise-row text-base text-[var(--atelier-ink)] leading-loose select-none">
           {tokens.map((tok) => {
             const k = String(tok.index);
             const picked = selectedSet.has(k);
             const isTarget = keySet.has(k);
 
             let wordClass =
-              'hover:bg-amber-100/70 rounded px-0.5 transition-colors';
+              'hover:bg-[var(--fc-study-mark)]/40 rounded px-0.5 transition-colors';
             if (picked) {
               wordClass =
-                'bg-amber-200 text-slate-950 font-extrabold underline decoration-2 decoration-indigo-600 underline-offset-4 rounded px-1';
+                'bg-[var(--fc-study-mark)] text-[var(--atelier-ink)] font-semibold underline decoration-2 decoration-[var(--fc-study-primary)] underline-offset-4 rounded px-1';
             }
 
             if (isReview && evaluation.hasKey) {
               if (picked && isTarget) {
                 wordClass =
-                  'bg-emerald-200 text-emerald-950 font-extrabold underline decoration-2 decoration-emerald-700 underline-offset-4 rounded px-1';
+                  'bg-emerald-200 text-[var(--fc-study-success-ink)] font-extrabold underline decoration-2 decoration-emerald-700 underline-offset-4 rounded px-1';
               } else if (picked && !isTarget) {
                 wordClass =
-                  'bg-rose-200 text-rose-950 font-bold line-through rounded px-1';
+                  'bg-rose-200 text-[var(--fc-study-error)] font-bold line-through rounded px-1';
               } else if (!picked && isTarget) {
                 wordClass =
                   'bg-sky-100 text-sky-900 font-extrabold underline decoration-dashed decoration-2 decoration-sky-600 underline-offset-4 rounded px-1';
@@ -1797,7 +1797,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       redoDrafts?.[compositeKey] ?? params.existingRewrite ?? '';
 
     return (
-      <div className="mt-2.5 rounded-2xl bg-[#F4FBF8] border-2 border-[#119C72]/30 p-4 sm:p-5 space-y-3 shadow-2xs">
+      <div className="mt-2.5 rounded-2xl bg-[var(--fc-study-success-bg)] border border-[#168260]/30 p-4 sm:p-5 space-y-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0E7F5D]">
             <MessageSquareQuote className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1810,8 +1810,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   key={chip}
                   className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
                     chip.includes('Ý tưởng')
-                      ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                      : 'bg-white text-rose-700 border-rose-200'
+                      ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/35'
+                      : 'bg-white text-[var(--fc-study-error)] border-[#AF3047]/25'
                   }`}
                 >
                   {chip}
@@ -1830,15 +1830,15 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ) : null}
 
         {qFb.comment?.trim() ? (
-          <div className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
+          <div className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[var(--atelier-ink)] whitespace-pre-line font-medium">
             {qFb.comment}
           </div>
         ) : null}
 
         {needsRedoInput ? (
-          <div className="rounded-xl bg-amber-50/80 border-2 border-amber-300 p-3.5 sm:p-4 space-y-2">
+          <div className="rounded-xl bg-[var(--fc-study-pending-bg)] border-2 border-[#85520A]/30 p-3.5 sm:p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-amber-950">
+              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[var(--fc-study-pending)]">
                 <RotateCcw className="w-4 h-4 text-[#D6731E]" aria-hidden="true" />
                 <span>Viết lại câu đúng để ghi nhớ</span>
               </span>
@@ -1856,15 +1856,15 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 onBlockedPaste?.();
               }}
               placeholder="Gõ lại câu diễn đạt chuẩn của thầy/cô bằng tay vào đây..."
-              className="w-full px-3.5 py-2.5 text-[16px] sm:text-[17px] leading-[1.6] bg-white border border-amber-300 rounded-xl text-[#16151B] focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+              className="w-full px-3.5 py-2.5 text-[16px] sm:text-[17px] leading-[1.6] bg-white border border-[#85520A]/30 rounded-xl text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
             />
           </div>
         ) : params.existingRewrite?.trim() ? (
-          <div className="rounded-xl bg-indigo-50/80 border border-indigo-200 px-3.5 py-2.5 space-y-1">
-            <div className="text-xs font-extrabold uppercase text-indigo-800">
+          <div className="rounded-xl bg-[var(--fc-study-selected)]/80 border border-[var(--atelier-border-indigo-soft)] px-3.5 py-2.5 space-y-1">
+            <div className="text-xs font-extrabold uppercase text-[var(--fc-study-primary)]">
               ✓ Câu em đã viết lại để ghi nhớ:
             </div>
-            <div className="text-[16px] leading-relaxed font-semibold text-indigo-950">
+            <div className="text-[16px] leading-relaxed font-semibold text-[var(--atelier-ink)]">
               {params.existingRewrite}
             </div>
           </div>
@@ -1894,9 +1894,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <div className="space-y-4">
         {/* Reading Box (e.g. Charlie Chaplin profile) */}
         {!passageInWorksheetPane && p.reading_box ? (
-          <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-1.5">
+          <div className="p-4 rounded-2xl bg-[var(--fc-study-selected)]/60 border border-[var(--atelier-border-indigo-soft)] space-y-1.5">
             {p.reading_box.title ? (
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-indigo-800">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>{p.reading_box.title}</span>
               </div>
@@ -1910,14 +1910,14 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Dialogue Block (Discussion Ex 1) */}
         {p.dialogue_lines && p.dialogue_lines.length > 0 ? (
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+          <div className="p-4 rounded-2xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-2.5">
             {p.dialogue_lines.map((line, idx) => (
               <div key={idx} className="flex items-start gap-2.5 text-sm">
                 <span
                   className={`w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 ${
                     line.speaker === 'A'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-emerald-600 text-white'
+                      ? 'bg-[var(--fc-study-primary)] text-white'
+                      : 'bg-[var(--fc-study-success)] text-white'
                   }`}
                 >
                   {line.speaker}
@@ -1947,8 +1947,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     onClick={() => updateAnswer({ choice: opt })}
                     className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
                       active
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)] shadow-xs'
+                        : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     {opt}
@@ -1961,7 +1961,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Teacher Reference Note (shown in Teacher Review / Sample mode or when Explanation toggled open) */}
         {(showTeacherSamples || (isReview && isExplainVisible)) && p.reference_note ? (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 whitespace-pre-line break-words">
+          <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs text-[var(--fc-study-success-ink)] whitespace-pre-line break-words">
             <b>Gợi ý / Giải thích:</b> {p.reference_note}
           </div>
         ) : null}
@@ -1979,7 +1979,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 <div key={q.id} {...navAnchor(q.id)} className="space-y-2" data-paper-question={presentation === "paper" || undefined}>
                   <label data-numbered={presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) || undefined}
                     htmlFor={interactive && !chipTokens ? `${openQuestionId}-${qIdx}` : undefined}
-                    className="block text-sm sm:text-base font-bold text-[#16151B] whitespace-pre-line break-words">
+                    className="block text-sm sm:text-base font-bold text-[var(--atelier-ink)] whitespace-pre-line break-words">
                     {presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) && <b className="edition-question-number">{itemNavigation?.labels.get(q.id) ?? qIdx + 1}.</b>}
                     {q.prompt}
                   </label>
@@ -1998,7 +1998,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     ) : (
                       <textarea
                         id={`${openQuestionId}-${qIdx}`}
-                        className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                         rows={2}
                         value={studentAnsText}
                         onChange={(e) =>
@@ -2010,7 +2010,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       />
                     )
                   ) : (
-                    <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 ring-1 ring-[var(--ux-line)] text-[17px] leading-relaxed font-medium text-[#16151B] whitespace-pre-wrap break-words">
+                    <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 ring-1 ring-[var(--ux-line)] text-[17px] leading-relaxed font-medium text-[var(--atelier-ink)] whitespace-pre-wrap break-words">
                       {studentAnsText.trim() ? (
                         studentAnsText
                       ) : (
@@ -2021,7 +2021,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     </div>
                   )}
                   {(showTeacherSamples || (isReview && isExplainVisible)) && q.sample_answer ? (
-                    <div className="text-sm text-emerald-800 font-medium whitespace-pre-line break-words">
+                    <div className="text-sm text-[var(--fc-study-success-ink)] font-medium whitespace-pre-line break-words">
                       ✓ Đáp án tham khảo: <b>{q.sample_answer}</b>
                     </div>
                   ) : null}
@@ -2041,13 +2041,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Discussion Completion Checkbox */}
         {p.checklist_label ? (
-          <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs sm:text-sm font-semibold text-emerald-950 cursor-pointer">
+          <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--fc-study-success-bg)]/60 border border-[#168260]/25 text-xs sm:text-sm font-semibold text-[var(--fc-study-success-ink)] cursor-pointer">
             <input
               type="checkbox"
               disabled={!interactive}
               checked={Boolean(ans.checked)}
               onChange={(e) => updateAnswer({ checked: e.target.checked })}
-              className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+              className="rounded border-[#168260]/60 text-[var(--fc-study-success)] focus:ring-emerald-500"
             />
             <span>{p.checklist_label}</span>
           </label>
@@ -2074,24 +2074,24 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     return (
       <div className="space-y-4">
         {p.model_profile && !separateModel ? (
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
+          <div className="rounded-2xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/50 overflow-hidden">
             <button
               type="button"
               onClick={() => setModelExpanded((v) => !v)}
-              className="w-full px-4 py-2.5 flex items-center justify-between text-left bg-indigo-50/80 hover:bg-indigo-100/60 transition-colors"
+              className="w-full px-4 py-2.5 flex items-center justify-between text-left bg-[var(--fc-study-selected)]/80 hover:bg-indigo-100/60 transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-900">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                <Sparkles className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>{p.model_profile.title}</span>
               </span>
               {modelExpanded ? (
-                <ChevronUp className="w-4 h-4 text-indigo-700" />
+                <ChevronUp className="w-4 h-4 text-[var(--fc-study-primary)]" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-indigo-700" />
+                <ChevronDown className="w-4 h-4 text-[var(--fc-study-primary)]" />
               )}
             </button>
             {modelExpanded ? (
-              <div className="p-4 text-sm text-slate-800 leading-relaxed border-t border-indigo-100">
+              <div className="p-4 text-sm text-slate-800 leading-relaxed border-t border-[var(--atelier-border-indigo-soft)]">
                 <LucianSentenceFocus
                   text={p.model_profile.text}
                   compactHeader
@@ -2118,18 +2118,18 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   onChange({ ...ans, text: e.target.value });
                 }}
                 placeholder={p.placeholder ?? 'Write your profile paragraph here...'}
-                className="w-full px-4 py-3 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-3 text-[16px] leading-relaxed bg-white border border-[var(--atelier-rule)] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               />
               <div className="flex items-center justify-between text-xs text-slate-500 px-1">
                 <span>Viết đoạn văn hoàn chỉnh theo mẫu</span>
-                <span className="font-bold text-indigo-700 tabular-nums">
+                <span className="font-bold text-[var(--fc-study-primary)] tabular-nums">
                   Số từ (Word Count): {wordCount} từ
                 </span>
               </div>
             </>
           ) : (
             <div className="space-y-2">
-              <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 sm:p-5 ring-1 ring-[var(--ux-line)] text-[17px] leading-relaxed font-medium text-[#16151B] whitespace-pre-wrap break-words">
+              <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 sm:p-5 ring-1 ring-[var(--ux-line)] text-[17px] leading-relaxed font-medium text-[var(--atelier-ink)] whitespace-pre-wrap break-words">
                 {ans.text?.trim() ? (
                   ans.text
                 ) : (
@@ -2138,7 +2138,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   </span>
                 )}
               </div>
-              <div className="text-right text-xs font-bold text-indigo-700 tabular-nums px-1">
+              <div className="text-right text-xs font-bold text-[var(--fc-study-primary)] tabular-nums px-1">
                 Số từ: {wordCount} từ
               </div>
               {isReview
@@ -2190,7 +2190,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         <div className="space-y-1">
           {activity.title ? (
             <div className={presentation === 'paper' && /^(?:reading comprehension|chapter \d+ check)$/iu.test(activity.title.trim())
-              ? 'sr-only' : 'text-[11px] font-extrabold uppercase tracking-wider text-indigo-600'}>
+              ? 'sr-only' : 'text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]'}>
               {activity.title}
             </div>
           ) : null}
@@ -2202,7 +2202,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               />
             </div>
           ) : (
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug whitespace-pre-line break-words">
+            <h3 className="text-sm sm:text-base font-bold text-[var(--atelier-ink)] leading-snug whitespace-pre-line break-words">
               {activity.instruction}
             </h3>
           )}
@@ -2226,8 +2226,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       })() : null}
 
       {activity.activity_type !== 'fill_word_bank' && activity.payload?.example_text?.trim() ? (
-        <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs sm:text-sm italic text-slate-700">
-          <span className="not-italic font-bold text-indigo-700 mr-1.5">Example (Câu 0):</span>
+        <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-selected)]/60 border border-[var(--atelier-border-indigo-soft)] text-xs sm:text-sm italic text-slate-700">
+          <span className="not-italic font-bold text-[var(--fc-study-primary)] mr-1.5">Example (Câu 0):</span>
           {renderFormattedExampleText(
             activity.payload.example_text
               .trim()
@@ -2285,8 +2285,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           <>
             {(showTeacherSamples || (isReview && isExplainVisible)) &&
             hasPossibleAnswers ? (
-              <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-3.5 space-y-1.5 text-xs sm:text-sm text-emerald-950">
-                <div className="font-extrabold text-emerald-800 flex items-center gap-1.5">
+              <div className="rounded-xl bg-[var(--fc-study-success-bg)]/80 border border-[#168260]/25 p-3.5 space-y-1.5 text-xs sm:text-sm text-[var(--fc-study-success-ink)]">
+                <div className="font-extrabold text-[var(--fc-study-success-ink)] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4" />
                   <span>Gợi ý / Đáp án tham khảo (Possible answers)</span>
                 </div>
@@ -2305,7 +2305,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   <p className="whitespace-pre-line">{activity.teacher_reference}</p>
                 ) : null}
                 {activity.possible_answers?.note ? (
-                  <p className="text-xs text-emerald-800/90 italic">
+                  <p className="text-xs text-[var(--fc-study-success-ink)]/90 italic">
                     {activity.possible_answers.note}
                   </p>
                 ) : null}
@@ -2326,7 +2326,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
                     isExplainVisible
                       ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
-                      : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                      : 'bg-white text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
                   }`}
                 >
                   {isExplainVisible ? (
@@ -2347,13 +2347,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             ) : null}
 
             {hasNote ? (
-              <div className="rounded-2xl bg-[#FFFDF9] border-2 border-amber-300/80 p-4 sm:p-5 flex items-start gap-3 shadow-2xs">
+              <div className="rounded-2xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 p-4 sm:p-5 flex items-start gap-3 shadow-2xs">
                 <MessageSquareQuote className="w-5 h-5 text-[var(--ux-accent)] shrink-0 mt-1" aria-hidden="true" />
                 <div className="space-y-1 min-w-0">
                   <div className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
                     Nhận xét của Thầy/Cô cho {activity.title || 'bài tập này'}
                   </div>
-                  <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
+                  <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[var(--atelier-ink)] whitespace-pre-line font-medium">
                     {resolvedGeneralNote}
                   </p>
                 </div>

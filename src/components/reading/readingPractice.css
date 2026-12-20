@@ -122,6 +122,40 @@ main:has(.reading-edition) { padding: 0; }
   letter-spacing: 0.1em;
   color: var(--fc-explore-gold);
 }
+.reading-shelf-empty {
+  background: var(--fc-explore-surface);
+  border: 1px solid var(--fc-explore-divider);
+  color: var(--fc-explore-text);
+  box-shadow: 0 10px 24px -16px rgb(7 29 38 / 0.55);
+}
+.reading-shelf-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  text-align: left;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--fc-explore-text);
+}
+.reading-shelf-tile:focus-visible {
+  outline: 2px solid var(--fc-explore-gold);
+  outline-offset: 6px;
+  border-radius: 0.75rem;
+}
+html.fc-explore-light .reading-shelf-empty {
+  background: #FFFFFF;
+  border-color: var(--atelier-rule);
+  color: var(--atelier-ink);
+  box-shadow: var(--atelier-shadow-panel);
+}
+html.fc-explore-light .reading-shelf-tile {
+  color: var(--atelier-ink);
+}
+html.fc-explore-light .reading-shelf-tile:focus-visible {
+  outline-color: var(--fc-study-primary);
+}
 .reading-shelf-heading { color: var(--fc-explore-text); }
 .reading-shelf-meta { color: var(--fc-explore-muted); }
 .reading-shelf-count {

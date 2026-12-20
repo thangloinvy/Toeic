@@ -27,16 +27,16 @@ export const StudentReadingShelfCard: React.FC<StudentReadingShelfCardProps> = (
             size="card" onClick={() => onOpenBook(book.bookId)} />
           <div className="min-w-0">
             {(book.hasRedo || book.hasUnreadFeedback) && (
-              <p className="mb-1 text-xs font-semibold text-[var(--atelier-danger)]">{book.statusBadgeLabel}</p>
+              <p className="today-book-status mb-1 text-xs font-semibold">{book.statusBadgeLabel}</p>
             )}
             <h4 id={`reading-shelf-title-${book.bookId}`}>{book.title}</h4>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--atelier-muted)]">{book.subtitle}</p>
+            <p className="today-book-meta mt-1 text-xs leading-relaxed">{book.subtitle}</p>
             {!/(?:hoàn thành|đã xong)\s+\d+\s*\//i.test(book.subtitle) && (
-            <p className="mt-1 text-xs text-[var(--atelier-muted)]">
+            <p className="today-book-meta mt-1 text-xs">
               Đã xong {book.completedSections}/{book.totalSections} mục
               {book.avgWpm > 0 ? ` · ${book.avgWpm} WPM` : ''}
             </p>)}
-            {book.teacherNote && <p className="mt-1 text-xs text-[var(--atelier-muted)]">Thầy/cô: {book.teacherNote}</p>}
+            {book.teacherNote && <p className="today-book-meta mt-1 text-xs">Thầy/cô: {book.teacherNote}</p>}
             <button type="button" data-testid={`reading-shelf-open-${book.bookId}`}
               aria-describedby={`reading-shelf-title-${book.bookId}`} className="today-text-action"
               onClick={() => onOpenBook(book.bookId)}>

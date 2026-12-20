@@ -2252,7 +2252,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       !activeSelfPractice &&
       !activeListeningRedo &&
       !isAuditionPlaying &&
-      (activeTab === 'assignments' || (activeTab === 'reading' && !readingFocusBookId))
+      (activeTab === 'assignments' ||
+        activeTab === 'arcade' ||
+        (activeTab === 'reading' && !readingFocusBookId))
   );
   const studentInitials = (() => {
     const parts = (hubData?.student?.name ?? '').trim().split(/\s+/).filter(Boolean);
@@ -3220,7 +3222,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         {unreadWrittenCount > 0 ? (
                           <Badge
                             variant="destructive"
-                            className="h-5 px-2 text-[10px] font-bold bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200 tabular-nums"
+                            className="today-feedback-badge h-5 px-2 text-[10px] font-bold tabular-nums"
                           >
                             {unreadWrittenCount} mới
                           </Badge>
@@ -3295,7 +3297,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         ) : <span />}
                         <button
                           type="button"
-                          className="text-xs font-semibold text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)] underline underline-offset-4"
+                          className="today-sub-link text-xs font-semibold underline underline-offset-4"
                           onClick={() => {
                             const details = document.getElementById('student-today-performance') as HTMLDetailsElement | null;
                             if (details) {
@@ -3311,7 +3313,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   ) : null}
                   {dueVocabCount > 0 ? (
                     <div className="today-vocab-compact">
-                      <span className="text-sm font-semibold text-[var(--atelier-ink)] tabular-nums">
+                      <span className="today-vocab-count text-sm font-semibold tabular-nums">
                         {dueVocabCount} từ vựng đến hạn hôm nay
                       </span>
                       <button className="today-text-action" type="button" onClick={() => setActiveTab('srs')}>

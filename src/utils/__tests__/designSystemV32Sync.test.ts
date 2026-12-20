@@ -231,6 +231,30 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
 
   const examPortalSrc = read('src/components/student/StudentExamPortal.tsx');
   assert.ok(examPortalSrc.includes('className="exam-siderail"'));
+
+  // Wave 1 & Wave 2 full Student Portal v4.1–v4.3 token consistency checks
+  assert.ok(atelierCss.includes('--atelier-action: #4F52C8;'), 'Focus primary action token must be #4F52C8');
+  assert.ok(atelierCss.includes('.arcade-explore-card'), 'Vocab Arcade must support Explore surface styling');
+  assert.ok(hubSrc.includes("activeTab === 'arcade'"), 'Vocab Arcade lobby must render inside Explore mode');
+  assert.ok(hubSrc.includes('today-vocab-count'), 'Today vocab reminder must use Explore-safe contrast class');
+
+  const shelfCardSrc = read('src/components/student/StudentReadingShelfCard.tsx');
+  assert.ok(shelfCardSrc.includes('today-book-status') && shelfCardSrc.includes('today-book-meta'));
+
+  const readingTabSrc = read('src/components/reading/StudentReadingTab.tsx');
+  assert.ok(readingTabSrc.includes('reading-shelf-empty') && readingTabSrc.includes('reading-shelf-tile'));
+
+  const speakingSrc = read('src/components/speaking/StudentSpeakingPortal.tsx');
+  assert.ok(!speakingSrc.includes('bg-violet-'), 'Speaking must not introduce forbidden 3rd violet palette');
+
+  const speedTabSrc = read('src/components/speed-reading/StudentSpeedReadingTab.tsx');
+  assert.ok(!speedTabSrc.includes('bg-indigo-600'), 'SpeedReadingTab must use v4.1 tokens');
+
+  const writingTabSrc = read('src/components/writing/StudentWritingTab.tsx');
+  assert.ok(!writingTabSrc.includes('bg-indigo-600'), 'WritingTab must use v4.1 tokens');
+
+  const vocabPortalSrc = read('src/components/student/StudentVocabPortal.tsx');
+  assert.ok(!vocabPortalSrc.includes('bg-indigo-600'), 'VocabPortal must use v4.1 tokens');
   assert.ok(migrationSql.includes('add column if not exists author text'));
   assert.ok(migrationSql.includes("notify pgrst, 'reload schema';"));
 

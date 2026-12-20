@@ -306,8 +306,8 @@
 .exercise-choice[data-outcome] svg { color: inherit; }
 .exercise-choice[data-outcome=correct] .exercise-letter { background: var(--atelier-success); color: white; border-color: transparent; }
 .exercise-choice[data-outcome=wrong] .exercise-letter { background: var(--atelier-danger); color: white; border-color: transparent; }
-.exercise-player { padding: 1.25rem; background: var(--atelier-action); color: white; border-radius: 1rem; }
-.exercise-player .exercise-play { background: white; color: var(--atelier-action); }
+.exercise-player { padding: 1.25rem; background: var(--atelier-dark); color: white; border-radius: 1rem; }
+.exercise-player .exercise-play { background: white; color: var(--atelier-dark); }
 .exercise-player .exercise-play:disabled, .exercise-player .exercise-replay:disabled { opacity: .7; }
 .exercise-player .exercise-replay { min-height: 44px; background: transparent; color: white; border-color: #94a3b8; }
 .exercise-player :is(span,b,svg), .exercise-player > div:last-child { color: inherit; }

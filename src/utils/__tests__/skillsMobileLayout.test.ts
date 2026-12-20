@@ -59,7 +59,7 @@ const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'ut
 {
   const tsx = read('src/components/speaking/StudentSpeakingPortal.tsx');
   assert.ok(
-    tsx.includes('w-11 h-11 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0'),
+    tsx.includes('w-11 h-11 rounded-xl bg-[var(--fc-study-error)] text-white flex items-center justify-center shrink-0'),
     'Speaking header microphone badge must include shrink-0 so it never squishes on mobile'
   );
 }

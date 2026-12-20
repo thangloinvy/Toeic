@@ -1170,20 +1170,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   if (!activeBookId) {
     if (loadingBooks) {
       return (
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-[var(--atelier-muted)]">
-          Đang tải tủ sách Đọc mở rộng...
+        <div className="reading-shelf-empty rounded-2xl p-10 text-center text-sm">
+          <span className="reading-shelf-meta">Đang tải tủ sách Đọc mở rộng...</span>
         </div>
       );
     }
 
     if (books.length === 0) {
       return (
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center space-y-2 shadow-xs">
-          <BookOpen className="w-8 h-8 text-indigo-500 mx-auto" />
-          <div className="text-sm font-bold text-slate-900">
+        <div className="reading-shelf-empty rounded-2xl p-10 text-center space-y-2">
+          <BookOpen className="w-8 h-8 mx-auto text-[var(--fc-explore-gold)]" aria-hidden="true" />
+          <div className="reading-shelf-title text-sm font-bold">
             Chưa có sách Đọc mở rộng nào được mở
           </div>
-          <p className="text-xs text-[var(--atelier-muted)]">
+          <p className="reading-shelf-meta text-xs">
             Giáo viên sẽ sớm mở sách đọc hiểu cho em trong mục này.
           </p>
         </div>
@@ -1212,14 +1212,63 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       );
       const isReadingInProgress = item.completed_sections > 0 && item.completed_sections < item.total_sections;
 
+      if (!featured) {
+        return (
+          <button
+            key={item.book.id}
+            type="button"
+            onClick={() => setActiveBookId(item.book.id)}
+            className="reading-shelf-tile group"
+          >
+            <div className="relative w-full">
+              <ReadingBookCover
+                title={item.book.title}
+                author={item.book.author}
+                coverUrl={item.book.cover_url}
+                level={item.book.level}
+                size="shelf"
+                className="w-full"
+                hasRibbon={isReadingInProgress}
+                completedBadge={pct >= 100}
+              />
+              {hasNewFeedback ? (
+                <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[10px] font-semibold shadow-sm">
+                  Nhận xét mới
+                </span>
+              ) : null}
+            </div>
+            <div className="space-y-1 min-w-0 w-full">
+              <h3
+                className="reading-shelf-title text-base sm:text-lg font-semibold leading-snug line-clamp-2"
+                style={{ fontFamily: 'var(--atelier-font-display)' }}
+              >
+                {item.book.title}
+              </h3>
+              {(item.book.author || item.book.level) ? (
+                <p className="reading-shelf-meta text-xs truncate">
+                  {item.book.author || item.book.level}
+                </p>
+              ) : null}
+              <div className="pt-1 space-y-1">
+                <div className="h-1 rounded-full overflow-hidden reading-shelf-track">
+                  <div
+                    style={{ width: `${pct}%` }}
+                    className="h-full rounded-full reading-shelf-fill transition-all"
+                  />
+                </div>
+                <p className="reading-shelf-meta text-[11px] font-medium tabular-nums">
+                  {item.completed_sections}/{item.total_sections} mục · {pct}%
+                </p>
+              </div>
+            </div>
+          </button>
+        );
+      }
+
       return (
         <div
           key={item.book.id}
-          className={`group rounded-2xl p-4 sm:p-6 ${
-            featured
-              ? 'reading-featured-explore fc-explore-ambient md:p-7 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center'
-              : 'reading-shelf-card fc-book-lift flex flex-col justify-between gap-4 sm:gap-5'
-          } transition-all flex flex-col gap-4`}
+          className="group rounded-2xl p-4 sm:p-6 reading-featured-explore fc-explore-ambient md:p-7 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center transition-all flex flex-col gap-4"
         >
           <div className={featured ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
             <ReadingBookCover
@@ -1419,7 +1468,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </h3>
               </div>
             ) : null}
-            <div className={isSingleBook ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'}>
+            <div className={isSingleBook ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6'}>
               {shelfBooks.map((item) => renderBookCard(item, isSingleBook))}
             </div>
           </div>
@@ -1600,24 +1649,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         const bookContents = (
       <div
         data-testid="reading-horizontal-progress-strip"
-        className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5 shadow-2xs"
+        className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-3.5 space-y-2.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           {bookActivityProgress ? <div className="min-w-0 flex-1">
             <p className="book-activity-contents-title">Tiến độ theo từng phần</p>
             <p className="book-activity-contents-note">Bản nháp và mục chỉ đọc không tính là đã nộp.</p>
           </div> : <div className="flex items-center gap-3 min-w-0 flex-1">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 shrink-0">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--atelier-muted)] shrink-0">
               {isWorksheet ? 'Tiến độ phiếu' : 'Tiến trình đọc sách'}
             </span>
             <div className="flex items-center gap-2 min-w-[140px] max-w-xs flex-1">
-              <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-2 flex-1 rounded-full bg-[var(--atelier-inset)] overflow-hidden">
                 <div
                   style={{ width: `${progressPercent}%` }}
-                  className="h-full rounded-full bg-indigo-600 transition-all"
+                  className="h-full rounded-full bg-[var(--fc-study-primary)] transition-all"
                 />
               </div>
-              <span className="text-xs font-extrabold text-indigo-700 tabular-nums shrink-0">
+              <span className="text-xs font-extrabold text-[var(--fc-study-primary)] tabular-nums shrink-0">
                 {completedCount}/{totalSectionsCount} ({progressPercent}%)
               </span>
             </div>
