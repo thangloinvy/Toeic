@@ -11,6 +11,7 @@ export interface LucianReadingSectionItem {
 interface LucianReadingProgressCardProps {
   title: string;
   presentation?: "paper";
+  paperHeading?: React.ReactNode;
   subtitle?: string;
   badge?: string;
   sections: readonly LucianReadingSectionItem[];
@@ -31,6 +32,7 @@ interface LucianReadingProgressCardProps {
 export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps> = ({
   title,
   presentation,
+  paperHeading,
   subtitle,
   badge,
   sections,
@@ -160,9 +162,9 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
                 {badge}
               </span>
             ) : null}
-            <h3 className="text-[17px] sm:text-[19px] font-extrabold text-[var(--ux-ink)] leading-snug">
+            {paperHeading ?? <h3 className="text-[17px] sm:text-[19px] font-extrabold text-[var(--ux-ink)] leading-snug">
               {title}
-            </h3>
+            </h3>}
             {subtitle ? (
               <p className="text-[13.5px] text-[var(--ux-ink-2)] leading-relaxed">
                 {subtitle}

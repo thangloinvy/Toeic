@@ -1,13 +1,13 @@
 import type { ReactNode, Ref } from 'react';
-import { BookOpen, List } from 'lucide-react';
+import { BookOpen, List, ListChecks } from 'lucide-react';
 import { READING_CATEGORY_LABELS, type ReadingSectionRecord } from '../../types';
 
 export function ReadingPaperHeading({ section }: { section: ReadingSectionRecord }) {
   // Display a chapter number as a kicker only when the source title explicitly has one.
-  const numbered = section.title.match(/^((?:chapter|chương)\s+\d+)\s*[:–—-]\s*(.+)$/iu);
+  const numbered = section.title.match(/^(?:chapter|chương)\s+(\d+)\s*[:–—-]\s*(.+)$/iu);
   return (
     <header className="edition-chapter">
-      <p>{numbered?.[1] ?? (section.category === 'chapter_check' ? 'Đọc truyện' : READING_CATEGORY_LABELS[section.category])}</p>
+      <p>{numbered ? `Chương ${numbered[1].padStart(2, '0')}` : (section.category === 'chapter_check' ? 'Đọc truyện' : READING_CATEGORY_LABELS[section.category].split(' / ')[0])}</p>
       <h2>{numbered?.[2] ?? section.title}</h2>
     </header>
   );
@@ -64,8 +64,8 @@ export function ReadingPaperSwitch({ pane, onChange, labels = ['Bài đọc', 'B
 }) {
   return (
     <div className="edition-mobile-switch" role="group" aria-label="Khung đọc">
-      <button type="button" aria-pressed={pane === 'story'} onClick={() => onChange('story')}>{labels[0]}</button>
-      <button type="button" aria-pressed={pane === 'exercises'} onClick={() => onChange('exercises')}>{labels[1]}</button>
+      <button type="button" aria-pressed={pane === 'story'} onClick={() => onChange('story')}><BookOpen size={18} aria-hidden />{labels[0]}</button>
+      <button type="button" aria-pressed={pane === 'exercises'} onClick={() => onChange('exercises')}><ListChecks size={18} aria-hidden />{labels[1]}</button>
     </div>
   );
 }

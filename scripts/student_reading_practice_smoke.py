@@ -1,0 +1,134 @@
+"""Exercise the reading desk against local Vite on port 4726, in an isolated demo account."""
+import sys
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+
+ORIGIN = 'http://127.0.0.1:4726'
+STORY = """Rosalia opened the last box in her new apartment. Under a pile of old letters, she found a little red sketchbook. She hadn’t seen it for years.
+
+“Look at this,” she called to her children. “My friend Nicoletta gave me this book before I left Sicily. I wonder where she is now.”
+
+They turned the pages together. In the first drawing, a great ship waited in the harbor. Rosalia could almost hear the gulls again.
+
+“That was fifteen years ago,” she said. “We sailed all the way from Italy to America.”"""
+
+
+def check(page, images):
+    page.set_default_timeout(10000)
+    page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN + '/') else r.abort())
+    page.goto(ORIGIN + '/student')
+    page.get_by_label('Mã PIN học sinh', exact=True).wait_for()
+    pin = page.evaluate("""async story => {
+        const store = await import('/src/services/demoStore.ts')
+        const student = store.demoCreateQuickTestStudent()
+        if (!student.is_test_student) throw Error('Only test students')
+        const book = store.demoSeedEllisIslandBook()
+        const snap = store.loadDemoSnapshot()
+        const chapter = snap.readingSections.find(s => s.book_id === book.id && s.sort_order === 2)
+        chapter.title = 'Chapter 1 – The Red Sketchbook'
+        chapter.content_markdown = story
+        const a = snap.readingActivities.find(a => a.section_id === chapter.id)
+        a.answer_key = {1:true,2:false,3:true,4:false,5:true,6:true}
+        const extra = snap.readingSections.find(s => s.book_id === book.id && s.sort_order === 5)
+        const mcq = snap.readingActivities.find(a => a.section_id === extra.id)
+        Object.assign(mcq, {activity_type:'multiple_choice', instruction:'Choose one answer.',
+            payload:{items:[{id:'1',prompt:'What did Rosalia find?',options:[
+                {id:'A',text:'A sketchbook'}, {id:'B',text:'A map'}]}]}, answer_key:{1:'A'}})
+        store.saveDemoSnapshot(snap)
+        return student.pin_code
+    }""", STORY)
+
+    def open_section(section):
+        page.goto(f'{ORIGIN}/student?tab=reading&bookId=rb-ellis-island&sectionId=rs-ellis-{section:02}')
+        login = page.get_by_label('Mã PIN học sinh', exact=True)
+        page.locator('.reading-edition').or_(login).first.wait_for()
+        if login.is_visible():
+            login.fill(pin)
+            page.get_by_role('button', name='Vào Cổng Học sinh', exact=True).click()
+        page.locator('.reading-edition').wait_for()
+        page.evaluate('document.fonts.ready')
+
+    def photo(name):
+        if images:
+            page.screenshot(path=images / (name + '.png'), animations='disabled')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
+
+    open_section(2)
+    rows = page.locator('.book-judgment')
+    expect(rows).to_have_count(6)
+    expect(page.locator('.book-illustration')).to_be_visible()
+    for i, answer in enumerate([0, 0, 0, 1, 0]):
+        rows.nth(i).locator('button[aria-pressed]').nth(answer).click()
+    expect(page.locator('.book-practice-heading progress')).to_have_attribute('value', '5')
+    expect(page.locator('.book-status')).to_contain_text('Đã lưu nháp')
+    photo('desktop')
+    for width in [820, 390, 320]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        page.get_by_role('button', name='Bài đọc', exact=True).click()
+        photo(f'read-{width}')
+        page.get_by_role('button', name='Bài tập', exact=True).click()
+        photo(f'answer-{width}')
+    page.locator('.book-submit').first.click()
+    dialog = page.get_by_role('dialog', name='Kiểm tra trước khi nộp')
+    expect(dialog).to_be_visible()
+    dialog.get_by_text('Quay lại làm tiếp').click()
+    expect(rows.last).to_be_focused()
+    rows.last.locator('button[aria-pressed]').first.press('Space')
+    page.get_by_role('button', name='Bài đọc', exact=True).click()
+    page.get_by_role('button', name='Bài tập', exact=True).click()
+    expect(rows.last.locator('button[aria-pressed]').first).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('.book-practice-heading progress')).to_have_attribute('value', '6')
+    page.locator('.book-submit').first.click()
+    expect(page.locator('.book-practice-heading')).to_contain_text('Đã nộp')
+    review = page.locator('.book-review')
+    expect(review.get_by_role('button', name='Câu 2, sai')).to_have_attribute('aria-pressed', 'true')
+    expect(review).to_contain_text('Đáp án False')
+    review.get_by_role('button', name='Câu 6, đúng').click()
+    expect(review).to_contain_text('Fifteen years ago')
+    review.get_by_role('button', name='Câu 2, sai').click()
+    page.evaluate('window.scrollTo(0,0)')
+    photo('review')
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    photo('review-desktop')
+    print('PASS responsive spread, false answers, drafts, skipped question, keyboard, return and submit')
+
+    for section, kind in [(1, 'multi_select'), (3, 'fill_word_bank'), (4, 'ordering'), (5, 'multiple_choice'), (6, 'matching'),
+                          (8, 'inline_choice'), (12, 'text_highlight'), (14, 'writing_project')]:
+        open_section(section)
+        expect(page.locator(f'[data-activity-format="{kind}"]').first).to_be_attached()
+        if section in (1, 3, 14):
+            expect(page.locator('.book-illustration').first).to_be_visible()
+        if section == 1:
+            expect(page.locator('[data-activity-format="short_answer"]').first).to_be_attached()
+        if section == 5:
+            page.locator('.exercise-choice').first.click()
+            expect(page.locator('.exercise-choice').first).to_have_attribute('aria-pressed', 'true')
+        if section == 14:
+            expect(page.locator('.book-reference')).to_contain_text('Charlie Chaplin')
+            expect(page.locator('[data-paper-exercises]')).not_to_contain_text('One of the people who traveled')
+        photo(f'section-{section}')
+        page.set_viewport_size({'width': 375, 'height': 812})
+        if page.locator('.edition-mobile-switch').is_visible():
+            page.locator('.edition-mobile-switch button').last.click()
+        photo(f'section-{section}-mobile')
+        page.set_viewport_size({'width': 1440, 'height': 960})
+        print('PASS', kind)
+
+
+if __name__ == '__main__':
+    dest = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    if dest:
+        dest.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='chrome', headless=True)
+        page = browser.new_page(viewport={'width': 1440, 'height': 960}, service_workers='block',
+                                locale='vi-VN', reduced_motion='reduce')
+        try:
+            check(page, dest)
+        except Exception:
+            if dest:
+                page.screenshot(path=dest / 'error.png')
+            print(page.locator('body').inner_text()[:420])
+            raise
+        finally:
+            browser.close()

@@ -73,6 +73,7 @@ interface ReadingChapterStoryPanelProps {
   section: ReadingSectionRecord;
   plainPassage?: string;
   paper?: boolean;
+  illustration?: string;
   toolOutlet?: HTMLDivElement | null;
   settingsContent?: React.ReactNode;
   onRevealStory?: () => void;
@@ -132,6 +133,7 @@ export const ReadingChapterStoryPanel: React.FC<
   section,
   plainPassage,
   paper = false,
+  illustration,
   toolOutlet,
   settingsContent,
   onRevealStory,
@@ -867,7 +869,7 @@ export const ReadingChapterStoryPanel: React.FC<
       )}
       <button type="button" className="edition-tools-toggle" aria-label="Tùy chỉnh bài đọc"
         aria-expanded={toolsOpen} aria-controls={toolsId}
-        onClick={() => { onRevealStory?.(); setToolsOpen(open => !open); }}>Aa</button>
+        onClick={() => { onRevealStory?.(); setToolsOpen(open => !open); }}><span aria-hidden="true">Aa</span><span className="hidden lg:inline">Cỡ chữ</span></button>
       {onChangeSplitLayoutChoice && (
         <button type="button" className="edition-wide-toggle" aria-pressed={splitLayoutChoice === 'story_full'}
           onClick={() => {
@@ -1401,6 +1403,7 @@ export const ReadingChapterStoryPanel: React.FC<
           }`}
         >
           {isBook && <ReadingPaperHeading section={section} />}
+          {isBook && illustration && <img className="book-illustration" src={illustration} alt="" width={1920} height={640} />}
           {blocks.map((blk, idx) => {
             const footnoteMap = blockFootnoteMaps[idx] ?? new Map();
 

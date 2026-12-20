@@ -1,3 +1,5 @@
+import { ReadingJudgmentReview } from './ReadingJudgmentReview';
+import type { LabeledEvidenceMark } from '../../utils/evidenceHighlightHelper';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { MascotGuideTip } from '../mascots/MascotGuideTip';
 import React, { useId, useEffect, useMemo, useRef, useState } from 'react';
@@ -83,7 +85,14 @@ interface ReadingActivityRendererProps {
   showAnswerPreview?: boolean;
   showTeacherSamples?: boolean;
   presentation?: "paper";
-  itemNavigation?: { activeItemId: string | null; standalone: boolean; labels: ReadonlyMap<string, string> };
+  separateModel?: boolean;
+  reviewEvidence?: readonly LabeledEvidenceMark[];
+  itemNavigation?: {
+    page?: number;
+    activeItemId: string | null;
+    standalone: boolean;
+    labels: ReadonlyMap<string, string>;
+  };
   teacherItemNote?: string;
   teacherItemNotes?: ReadingTeacherItemNotesMap;
   isRedoRequired?: boolean;
@@ -483,6 +492,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   showAnswerPreview = false,
   showTeacherSamples = false,
   presentation,
+  separateModel,
+  reviewEvidence,
   teacherItemNote,
   teacherItemNotes,
   isRedoRequired = false,
@@ -955,6 +966,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (activity.answer_key as Record<string, boolean>)
         : {};
 
+    if (mode === 'review' && reviewEvidence && !showTeacherSamples) {
+      return <ReadingJudgmentReview items={p.items} answers={ansMap} answerKey={keyMap}
+        explanations={isExplainVisible ? activity.item_explanations : undefined}
+        evidence={reviewEvidence} onFind={onJumpToEvidence} />;
+    }
+
     const setChoice = (id: string, boolVal: boolean) => {
       if (!interactive || !onChange) return;
       onChange({ ...ansMap, [id]: boolVal });
@@ -977,11 +994,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             <div
               key={item.id}
               {...navAnchor(item.id)}
-              className={`exercise-row flex flex-col gap-2.5 ${cardTone}`}
+              data-page-hidden={itemNavigation?.page !== undefined && Math.floor(idx / 3) !== itemNavigation.page || undefined}
+              data-answered={typeof picked === 'boolean'}
+              className={`exercise-row book-judgment flex flex-col gap-2.5 ${cardTone}`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-sm text-slate-800 leading-relaxed">
-                  <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
+                <div className="book-statement text-sm text-slate-800 leading-relaxed">
+                  <span className="font-bold text-slate-500 mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}{presentation !== 'paper' && '.'}</span>
                   {item.text}
                 </div>
 
@@ -1241,7 +1260,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <div className="space-y-4">
         {/* Word Bank Box (only show chips when word_bank is configured; otherwise guide typing) */}
         {safeWordBank.length > 0 ? (
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div className="book-word-bank p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
             <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
               <span>Word Bank (Bấm từ để điền nhanh hoặc chọn trong ô trống)</span>
               {p.reusable ? (
@@ -2054,7 +2073,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
     return (
       <div className="space-y-4">
-        {p.model_profile ? (
+        {p.model_profile && !separateModel ? (
           <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
             <button
               type="button"
@@ -2159,6 +2178,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
   return (
     <div
+      data-activity-format={activity.activity_type}
       data-paper-activity={presentation === "paper" || undefined}
       className={`exercise-activity space-y-4 ${
         mode === 'review' || isReview
@@ -2169,7 +2189,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <div data-activity-instruction className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
         <div className="space-y-1">
           {activity.title ? (
-            <div className={presentation === 'paper' && /^reading comprehension$/iu.test(activity.title.trim())
+            <div className={presentation === 'paper' && /^(?:reading comprehension|chapter \d+ check)$/iu.test(activity.title.trim())
               ? 'sr-only' : 'text-[11px] font-extrabold uppercase tracking-wider text-indigo-600'}>
               {activity.title}
             </div>
