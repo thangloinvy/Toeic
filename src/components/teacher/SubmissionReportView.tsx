@@ -13,6 +13,7 @@ import {
   KeyRound,
   MessageSquareShare,
   Printer,
+  RotateCcw,
   Target,
   Volume2,
   X,
@@ -21,6 +22,7 @@ import {
   AnswerOption,
   AssignmentRecord,
   ErrorBankRecord,
+  ErrorRedoTaskRecord,
   ErrorTag,
   QUESTION_FORMAT_META,
   QuestionRecord,
@@ -33,6 +35,13 @@ import {
 } from '../../types';
 import { formatScaledScoreLabel } from '../../utils/examScoringEngine';
 import { dataService } from '../../services/dataService';
+import { errorRedoService } from '../../services/modules/errorRedoService';
+import { recordErrorInterventions } from '../../utils/errorInterventionStore';
+import { buildStudentHubLink } from '../../utils/routing';
+import {
+  buildQuickRedoZaloMessage,
+  buildTargetedRedoItemsFromErrors,
+} from '../../utils/targetedRedoQuickBuilder';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import {
   AnalyzedAnswerRow,
@@ -75,14 +84,21 @@ import {
 } from '../../utils/questionAudioResolver';
 
 interface SubmissionReportViewProps {
+  teacherId?: string;
   submission: SubmissionRecord;
   assignment: AssignmentRecord;
+  allAssignments?: AssignmentRecord[];
+  existingErrorRedos?: ErrorRedoTaskRecord[];
   student: StudentRecord;
   studentClassNames?: string[];
   studentAllSubmissions?: SubmissionRecord[];
   isReviewed?: boolean;
   allowReviewNext?: boolean;
   onMarkReviewed?: (advance?: boolean) => Promise<void> | void;
+  onQuickAssignRedoAndAdvance?: (params: {
+    created: ErrorRedoTaskRecord;
+    advance: boolean;
+  }) => Promise<void> | void;
   students?: StudentRecord[];
   questions: QuestionRecord[];
   workspaceQuestions?: QuestionRecord[];
@@ -103,14 +119,18 @@ interface SubmissionReportViewProps {
 }
 
 export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
+  teacherId,
   submission,
   assignment,
+  allAssignments,
+  existingErrorRedos = [],
   student,
   studentClassNames = [],
   studentAllSubmissions = [],
   isReviewed,
   allowReviewNext,
   onMarkReviewed,
+  onQuickAssignRedoAndAdvance,
   students = [],
   questions,
   workspaceQuestions,
@@ -131,6 +151,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [selectedTrapKey, setSelectedTrapKey] = useState<string | null>(null);
   const [highlightedQuestionId, setHighlightedQuestionId] = useState<string | null>(null);
   const [markingReviewed, setMarkingReviewed] = useState(false);
+  const [assigningQuickRedo, setAssigningQuickRedo] = useState(false);
+  const [localCreatedRedoTasks, setLocalCreatedRedoTasks] = useState<ErrorRedoTaskRecord[]>([]);
   const highlightTimerRef = useRef<number | null>(null);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
@@ -494,6 +516,187 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     [diagnostics.rows]
   );
 
+  const effectiveErrorRedos = useMemo(() => {
+    const byId = new Map<string, ErrorRedoTaskRecord>();
+    existingErrorRedos.forEach((t) => byId.set(t.id, t));
+    localCreatedRedoTasks.forEach((t) => byId.set(t.id, t));
+    return Array.from(byId.values());
+  }, [existingErrorRedos, localCreatedRedoTasks]);
+
+  const submissionErrorItems = useMemo<ErrorBankRecord[]>(() => {
+    return diagnostics.rows
+      .filter((r) => !r.answer?.is_correct || Boolean(r.answer?.is_lucky_guess))
+      .map((r) => {
+        if (r.errorItem && !removedFalseErrorIds[r.errorItem.id]) {
+          return r.errorItem;
+        }
+        const q = r.question;
+        return {
+          id: q.id,
+          student_id: student.id,
+          question_id: q.id,
+          assignment_id: assignment.id,
+          track: assignment.track,
+          source_label: q.source_label || `${assignment.title} · Câu ${q.order_index}`,
+          part: q.part,
+          question_text: q.question_text,
+          passage_text: q.passage_text ?? null,
+          audio_script: q.audio_script ?? null,
+          audio_url: q.audio_url ?? null,
+          group_id: q.group_id ?? null,
+          options: q.options,
+          correct_option: q.correct_option,
+          selected_option: r.answer?.selected_option ?? null,
+          last_selected_option: r.answer?.selected_option ?? null,
+          explanation: q.explanation ?? '',
+          evidence_sentence: q.evidence_sentence ?? null,
+          error_tags: [],
+          teacher_note: '',
+          status: 'new',
+          consecutive_correct_count: 0,
+          visual_chunks: [],
+          created_at: submission.submitted_at,
+        } satisfies ErrorBankRecord;
+      });
+  }, [diagnostics.rows, removedFalseErrorIds, student.id, assignment.id, assignment.track, assignment.title, submission.submitted_at]);
+
+  const { pendingRedoTaskForSubmission, unassignedWrongErrors, alreadyPendingCount } = useMemo(() => {
+    const pendingTasks = effectiveErrorRedos.filter(
+      (t) => t.student_id === student.id && t.workflow_status !== 'completed'
+    );
+    const pendingEbIds = new Set<string>();
+    const pendingQIds = new Set<string>();
+    let matchedTask: ErrorRedoTaskRecord | null = null;
+    for (const t of pendingTasks) {
+      let overlaps = false;
+      for (const it of t.items) {
+        if (it.error_bank_id) pendingEbIds.add(it.error_bank_id);
+        if (it.question_id) pendingQIds.add(it.question_id);
+        if (
+          submissionErrorItems.some(
+            (eb) =>
+              eb.id === it.error_bank_id ||
+              (Boolean(eb.question_id) && eb.question_id === it.question_id)
+          )
+        ) {
+          overlaps = true;
+        }
+      }
+      if (overlaps && !matchedTask) matchedTask = t;
+    }
+    const unassigned = submissionErrorItems.filter(
+      (eb) =>
+        !pendingEbIds.has(eb.id) &&
+        !(eb.question_id && pendingQIds.has(eb.question_id))
+    );
+    return {
+      pendingRedoTaskForSubmission: matchedTask,
+      unassignedWrongErrors: unassigned,
+      alreadyPendingCount: Math.max(0, submissionErrorItems.length - unassigned.length),
+    };
+  }, [effectiveErrorRedos, student.id, submissionErrorItems]);
+
+  const handleCopyPendingRedoZalo = async () => {
+    const targetTask = pendingRedoTaskForSubmission;
+    if (!targetTask) return;
+    const msg = buildQuickRedoZaloMessage({
+      studentName: student.name,
+      studentPin: student.pin_code,
+      assignmentTitle: assignment.title,
+      redoTaskTitle: targetTask.title,
+      itemCount: targetTask.items.length,
+      scoreCorrect: effectiveSubmission.score_correct,
+      scoreTotal: effectiveSubmission.score_total,
+      dueAt: targetTask.due_at ?? null,
+      hubUrl: buildStudentHubLink(),
+      shuffleOptions: targetTask.shuffle_options,
+    });
+    try {
+      await navigator.clipboard?.writeText(msg);
+      onNotify(`Đã copy tin nhắn Zalo nhắc ${student.name} làm lại "${targetTask.title}"!`);
+    } catch {
+      setZaloModalOpen(true);
+    }
+  };
+
+  const handleQuickAssignRedo = async (options?: {
+    markReviewed?: boolean;
+    advance?: boolean;
+  }) => {
+    if (assigningQuickRedo || unassignedWrongErrors.length === 0) return;
+    const shouldReview = Boolean(options?.markReviewed && onMarkReviewed && !isReviewed);
+    const shouldAdvance = Boolean(options?.advance);
+    setAssigningQuickRedo(true);
+    try {
+      const items = buildTargetedRedoItemsFromErrors({
+        selectedErrors: unassignedWrongErrors,
+        allAssignments: allAssignments && allAssignments.length > 0 ? allAssignments : [assignment],
+        allQuestions: workspaceQuestions && workspaceQuestions.length > 0 ? workspaceQuestions : questions,
+      });
+      const redoTitle = `Làm lại câu sai · ${assignment.title} — ${student.name}`;
+      const created = await errorRedoService.createTask({
+        teacherId,
+        studentId: student.id,
+        title: redoTitle,
+        track: assignment.track,
+        shuffleOptions: true,
+        requireEvidence: false,
+        items,
+      });
+      recordErrorInterventions(
+        student.id,
+        items.map((it) => it.error_bank_id),
+        items.map((it) => it.question_id).filter((x): x is string => Boolean(x)),
+        {
+          kind: 'targeted_redo',
+          title: created.title,
+          assignedAt: created.created_at,
+        }
+      );
+      setLocalCreatedRedoTasks((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
+
+      const msg = buildQuickRedoZaloMessage({
+        studentName: student.name,
+        studentPin: student.pin_code,
+        assignmentTitle: assignment.title,
+        redoTaskTitle: created.title,
+        itemCount: items.length,
+        scoreCorrect: effectiveSubmission.score_correct,
+        scoreTotal: effectiveSubmission.score_total,
+        hubUrl: buildStudentHubLink(),
+        shuffleOptions: true,
+      });
+      let copied = false;
+      try {
+        await navigator.clipboard?.writeText(msg);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+
+      if (shouldReview && onMarkReviewed) {
+        await onMarkReviewed(shouldAdvance);
+        if (onQuickAssignRedoAndAdvance) {
+          await onQuickAssignRedoAndAdvance({ created, advance: false });
+        }
+      } else if (onQuickAssignRedoAndAdvance) {
+        await onQuickAssignRedoAndAdvance({ created, advance: shouldAdvance });
+      }
+
+      onNotify(
+        `✓ Đã giao "${created.title}" (${items.length} câu)` +
+          (copied ? ' & copy tin nhắn Zalo' : '') +
+          (shouldAdvance && allowReviewNext ? ' · Đã mở bài tiếp theo.' : '!')
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể giao phiếu làm lại câu sai.'
+      );
+    } finally {
+      setAssigningQuickRedo(false);
+    }
+  };
+
   const zaloText = useMemo(
     () =>
       buildZaloReportText({
@@ -634,6 +837,37 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             <span>Rà soát Đáp án đề &amp; Chấm lại</span>
           </button>
 
+          {wrongCount > 0 && unassignedWrongErrors.length > 0 ? (
+            <button
+              type="button"
+              disabled={assigningQuickRedo || markingReviewed}
+              onClick={() =>
+                void handleQuickAssignRedo({
+                  markReviewed: !isReviewed && Boolean(onMarkReviewed),
+                  advance: Boolean(allowReviewNext),
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
+              title="Tạo phiếu làm lại toàn bộ câu sai chưa giao, copy tin nhắn Zalo và chuyển bài tiếp"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>
+                {assigningQuickRedo
+                  ? 'Đang giao...'
+                  : `${!isReviewed && onMarkReviewed ? 'Duyệt, ' : ''}Giao lại ${unassignedWrongErrors.length} câu sai + Copy Zalo${allowReviewNext ? ' → Bài tiếp' : ''}`}
+              </span>
+            </button>
+          ) : wrongCount > 0 && alreadyPendingCount > 0 && pendingRedoTaskForSubmission ? (
+            <button
+              type="button"
+              onClick={() => void handleCopyPendingRedoZalo()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Đã giao {alreadyPendingCount} câu · Copy Zalo nhắc HS</span>
+            </button>
+          ) : null}
+
           {onMarkReviewed ? (
             isReviewed ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
@@ -642,15 +876,15 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               </span>
             ) : (
               <>
-              {allowReviewNext && <button type="button" disabled={markingReviewed}
-                className="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs disabled:opacity-60"
+              {allowReviewNext && <button type="button" disabled={markingReviewed || assigningQuickRedo}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs disabled:opacity-60"
                 onClick={async () => {
                   setMarkingReviewed(true);
                   try { await onMarkReviewed(true); } finally { setMarkingReviewed(false); }
-                }}>Duyệt & mở bài tiếp theo</button>}
+                }}>Duyệt → Bài tiếp</button>}
               <button
                 type="button"
-                disabled={markingReviewed}
+                disabled={markingReviewed || assigningQuickRedo}
                 onClick={async () => {
                   setMarkingReviewed(true);
                   try {
@@ -1140,16 +1374,42 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               </p>
             </div>
           </div>
-          {onOpenErrorBankForStudent ? (
-            <button
-              type="button"
-              onClick={() => onOpenErrorBankForStudent(student.id, wrongQuestionIds)}
-              className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#6A57F2] hover:bg-[#5845E0] text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors"
-            >
-              <span>Mở Kho Câu yếu của {student.name} để giao Làm lại / Bài bổ sung</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {unassignedWrongErrors.length > 0 ? (
+              <button
+                type="button"
+                disabled={assigningQuickRedo}
+                onClick={() => void handleQuickAssignRedo({ markReviewed: false, advance: false })}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-300 text-indigo-800 text-xs font-bold transition-colors disabled:opacity-60"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {assigningQuickRedo
+                    ? 'Đang giao...'
+                    : `Chỉ giao lại ${unassignedWrongErrors.length} câu sai + Copy Zalo`}
+                </span>
+              </button>
+            ) : pendingRedoTaskForSubmission ? (
+              <button
+                type="button"
+                onClick={() => void handleCopyPendingRedoZalo()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-300 text-indigo-800 text-xs font-bold transition-colors"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>✓ Đã giao lại {alreadyPendingCount} câu sai · Copy Zalo</span>
+              </button>
+            ) : null}
+            {onOpenErrorBankForStudent ? (
+              <button
+                type="button"
+                onClick={() => onOpenErrorBankForStudent(student.id, wrongQuestionIds)}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#6A57F2] hover:bg-[#5845E0] text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+              >
+                <span>Mở Kho Câu yếu ({wrongQuestionIds.length} câu)</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

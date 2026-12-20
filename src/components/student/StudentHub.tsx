@@ -3097,6 +3097,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                   <details className="today-secondary-practice">
                     <summary>Luyện thêm từ vựng và câu hay sai</summary>
+                    {dueVocabCount === 0 ? (
+                      <div className="today-vocab-reminder mb-2">
+                        <img src={studyCardsArt} width={360} height={257} alt="" loading="lazy" />
+                        <div>
+                          <p>Từ vựng của em</p>
+                          <button className="today-text-action" type="button" onClick={() => setActiveTab('srs')}>
+                            Ôn từ vựng <ArrowRight className="size-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
                     <StudentDailyReflexCards
                       dueVocabCount={dueVocabCount}
                       dueParaphraseCount={dueParaphraseCount}
@@ -3113,17 +3124,72 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </details>
                 </section>
 
-                <aside className="today-study-shelf" aria-labelledby="today-study-heading">
-                  <h2 id="today-study-heading">Ôn thêm</h2>
-                  <div className="today-vocab-reminder">
-                    <img src={studyCardsArt} width={360} height={257} alt="" loading="lazy" />
-                    <div>
-                      <p>{dueVocabCount > 0 ? `${dueVocabCount} từ đến hạn` : 'Từ vựng của em'}</p>
+                <aside className="today-study-shelf" aria-label="Nhận xét mới và đọc mở rộng">
+                  {writtenFeedbackItems.length > 0 ? (
+                    <section className="today-feedback-strip" aria-labelledby="today-feedback-heading">
+                      <div className="today-feedback-head">
+                        <h2 id="today-feedback-heading">Nhận xét từ thầy/cô</h2>
+                        {unreadWrittenCount > 0 ? (
+                          <Badge
+                            variant="destructive"
+                            className="h-5 px-2 text-[10px] font-bold bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200 tabular-nums"
+                          >
+                            {unreadWrittenCount} mới
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <ul className="today-feedback-list">
+                        {writtenFeedbackItems.slice(0, 2).map((item) => (
+                          <li key={item.id} className="today-feedback-item">
+                            <div className="min-w-0">
+                              <p className="today-feedback-title">{item.title}</p>
+                              <p className="today-feedback-meta">
+                                {item.subtitle} · {item.timestamp}
+                              </p>
+                              {item.note ? (
+                                <p className="today-feedback-quote">“{item.note}”</p>
+                              ) : null}
+                            </div>
+                            {item.actionLabel && item.onAction ? (
+                              <button
+                                type="button"
+                                className="today-text-action"
+                                onClick={item.onAction}
+                              >
+                                <span>{item.actionLabel}</span>
+                                <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                      {writtenFeedbackItems.length > 2 ? (
+                        <button
+                          type="button"
+                          className="today-text-action"
+                          onClick={() => {
+                            const details = document.getElementById('student-today-performance') as HTMLDetailsElement | null;
+                            if (details) {
+                              details.open = true;
+                              details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }
+                          }}
+                        >
+                          Xem tất cả {writtenFeedbackItems.length} nhận xét <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </section>
+                  ) : null}
+                  {dueVocabCount > 0 ? (
+                    <div className="today-vocab-compact">
+                      <span className="text-sm font-semibold text-[var(--atelier-ink)] tabular-nums">
+                        {dueVocabCount} từ vựng đến hạn hôm nay
+                      </span>
                       <button className="today-text-action" type="button" onClick={() => setActiveTab('srs')}>
-                        Ôn từ vựng <ArrowRight className="size-4" aria-hidden="true" />
+                        Ôn ngay <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
                       </button>
                     </div>
-                  </div>
+                  ) : null}
                   <StudentReadingShelfCard
                     shelf={readingShelf}
                     onOpenBook={handleOpenReadingBook}
@@ -3132,70 +3198,72 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </aside>
               </div>
 
-              <details className="today-secondary-practice today-performance">
-                <summary>Tiến độ và nhận xét của em</summary>
-                {/* Teacher notes and recent performance, not part of the task queue. */}
-                <StudentCockpitSidebar
-                  studentId={hubData.student.id}
-                  progressCohort={progressCohort}
-                  today={today}
-                  activeTracks={activeTracks}
-                  speedBars={speedWpmBars}
-                  feedbackItems={writtenFeedbackItems}
-                  collapsedAutoGradedItems={collapsedAutoGradedItems}
-                  unreadFeedbackCount={unreadWrittenCount}
-                  completedToday={dailySessionPlan.completedTodayTotal}
-                  totalToday={
-                    dailySessionPlan.completedTodayTotal +
-                    dailySessionPlan.remainingTodayTotal
-                  }
-                  completedTasksCount={unifiedSummary.completedCount}
-                  totalTasksCount={unifiedSummary.totalCount}
-                  onStartDailyPractice={() => {
-                    startDailySession(dailySessionPlan);
-                    setDailySessionNonce((n) => n + 1);
-                    setDailyGuidedMode('run');
-                    setDailyGuidedOpen(true);
-                  }}
-                />
-              </details>
-
-              <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
-                mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}
-                focus={topWeakness?.tagLabel} current={currentTotalScore}
-                target={hubData.student.active_tracks?.includes('toeic') ? hubData.student.target_score : undefined} />
-
-              {/* Thanh Lộ trình Thu gọn Thông minh (CompactJourneyBar) */}
-              <CompactJourneyBar
-                progressResult={progressResult}
-                goalTargetLabel={primaryGoalTargetLabel}
-                student={hubData.student}
-                enrolledClasses={enrolledClasses}
-                trackGoals={studentTrackGoals}
-                completedTasksCount={unifiedSummary.completedCount}
-                totalTasksCount={unifiedSummary.totalCount}
-                cumulativeAccuracyPct={cumulativeAccuracyPct}
-                writingCompletedCount={writingCompletedCount}
-                speakingCompletedCount={speakingCompletedCount}
-                clinicCompletedCount={clinicCompletedCount}
-                onNavigateAction={(target) => {
-                  if (target === 'reading') {
-                    if (readingShelf.allBooks.length === 1) {
-                      handleOpenReadingBook(readingShelf.allBooks[0].bookId);
-                    } else {
-                      handleOpenReadingBookshelf();
+              <details id="student-today-performance" className="today-secondary-practice today-performance">
+                <summary>Tiến độ, lộ trình và nhận xét cũ</summary>
+                <div className="space-y-4 pt-2">
+                  {/* Teacher notes and recent performance, not part of the task queue. */}
+                  <StudentCockpitSidebar
+                    studentId={hubData.student.id}
+                    progressCohort={progressCohort}
+                    today={today}
+                    activeTracks={activeTracks}
+                    speedBars={speedWpmBars}
+                    feedbackItems={writtenFeedbackItems}
+                    collapsedAutoGradedItems={collapsedAutoGradedItems}
+                    unreadFeedbackCount={unreadWrittenCount}
+                    completedToday={dailySessionPlan.completedTodayTotal}
+                    totalToday={
+                      dailySessionPlan.completedTodayTotal +
+                      dailySessionPlan.remainingTodayTotal
                     }
-                    return;
-                  }
-                  if (
-                    target === 'srs' ||
-                    target === 'arcade' ||
-                    target === 'insights'
-                  ) {
-                    setActiveTab(target);
-                  }
-                }}
-              />
+                    completedTasksCount={unifiedSummary.completedCount}
+                    totalTasksCount={unifiedSummary.totalCount}
+                    onStartDailyPractice={() => {
+                      startDailySession(dailySessionPlan);
+                      setDailySessionNonce((n) => n + 1);
+                      setDailyGuidedMode('run');
+                      setDailyGuidedOpen(true);
+                    }}
+                  />
+
+                  <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
+                    mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}
+                    focus={topWeakness?.tagLabel} current={currentTotalScore}
+                    target={hubData.student.active_tracks?.includes('toeic') ? hubData.student.target_score : undefined} />
+
+                  {/* Thanh Lộ trình Thu gọn Thông minh (CompactJourneyBar) */}
+                  <CompactJourneyBar
+                    progressResult={progressResult}
+                    goalTargetLabel={primaryGoalTargetLabel}
+                    student={hubData.student}
+                    enrolledClasses={enrolledClasses}
+                    trackGoals={studentTrackGoals}
+                    completedTasksCount={unifiedSummary.completedCount}
+                    totalTasksCount={unifiedSummary.totalCount}
+                    cumulativeAccuracyPct={cumulativeAccuracyPct}
+                    writingCompletedCount={writingCompletedCount}
+                    speakingCompletedCount={speakingCompletedCount}
+                    clinicCompletedCount={clinicCompletedCount}
+                    onNavigateAction={(target) => {
+                      if (target === 'reading') {
+                        if (readingShelf.allBooks.length === 1) {
+                          handleOpenReadingBook(readingShelf.allBooks[0].bookId);
+                        } else {
+                          handleOpenReadingBookshelf();
+                        }
+                        return;
+                      }
+                      if (
+                        target === 'srs' ||
+                        target === 'arcade' ||
+                        target === 'insights'
+                      ) {
+                        setActiveTab(target);
+                      }
+                    }}
+                  />
+                </div>
+              </details>
 
             </div>
           </StudentErrorBoundary>

@@ -119,6 +119,7 @@ interface TeacherReadingGradingModalProps {
   onSaveReview: (options?: {
     advance?: boolean;
     redoRequired?: boolean;
+    copyZalo?: boolean;
     markAllRemainingGraded?: boolean;
     keepPendingPartial?: boolean;
     overrideItemNotes?: ReadingTeacherItemNotesMap;
@@ -1701,6 +1702,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 </summary>
                 <div className="atelier-popover absolute bottom-full left-0 z-20 mb-2 w-64 max-w-[calc(100vw-1.5rem)] space-y-1 p-2">
                   <button type="button" className="atelier-button w-full px-2 text-left text-xs" onClick={handleCopyStructuredZalo}>Copy phiếu nhận xét gửi Zalo</button>
+                  <button type="button" className="atelier-button w-full px-2 text-left text-xs" disabled={savingReview}
+                    onClick={() => void onSaveReview({ redoRequired: true, copyZalo: true, advance: Boolean(allowSaveNext), manualEvaluations: effectiveManualEvals })}>
+                    {allowSaveNext ? 'Yêu cầu sửa lại + Copy Zalo → Bài tiếp' : 'Yêu cầu sửa lại + Copy Zalo'}
+                  </button>
                   <button type="button" className="atelier-button w-full px-2 text-left text-xs" disabled={savingReview}
                     onClick={() => void onSaveReview({ redoRequired: true, manualEvaluations: effectiveManualEvals })}>Yêu cầu HS sửa lại câu sai</button>
                   {allowSaveNext ? <button type="button" className="atelier-button w-full px-2 text-left text-xs sm:hidden"

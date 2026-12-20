@@ -55,7 +55,17 @@
 .today-task-body .today-task-result { color:var(--atelier-ink); }
 .today-row-action { grid-column:2; justify-self:start; justify-content:start; text-align:start; }
 .today-feed-empty { color:var(--atelier-muted); padding-block:.85rem; font-size:.875rem; }
-.today-study-shelf { display:grid; gap:.65rem; }
+.today-study-shelf { display:grid; gap:.75rem; }
+.today-study-shelf:empty { display:none; }
+.today-feedback-strip { border:1px solid var(--atelier-rule); border-radius:1rem; background:var(--atelier-sheet); padding:.95rem 1rem; display:grid; gap:.55rem; }
+.today-feedback-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.today-feedback-head h2 { font-family:var(--atelier-font-display); font-size:1.1rem; line-height:1.25; font-weight:650; color:var(--atelier-ink); min-height:0; }
+.today-feedback-list { display:grid; gap:.65rem; }
+.today-feedback-item { border-top:1px solid var(--atelier-rule); padding-top:.55rem; display:grid; gap:.25rem; }
+.today-feedback-title { font-size:.82rem; font-weight:750; color:var(--atelier-ink); overflow-wrap:anywhere; }
+.today-feedback-meta { font-size:.7rem; font-weight:500; color:var(--atelier-muted); }
+.today-feedback-quote { margin-top:.2rem; font-size:.78rem; line-height:1.45; color:var(--atelier-ink); border-inline-start:2px solid var(--atelier-accent); padding-inline-start:.5rem; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.today-vocab-compact { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.25rem .75rem; border-bottom:1px solid var(--atelier-rule); padding-bottom:.5rem; }
 .today-vocab-reminder,.today-book-row { display:flex; gap:.85rem; min-width:0; align-items:center; padding-block:.55rem; }
 .today-vocab-reminder > img { width:clamp(4.25rem,10vw,8.2rem); height:auto; flex:none; }
 .today-vocab-reminder p,.today-book-row h4 { font-family:var(--atelier-font-display); font-size:clamp(1.05rem,1.7vw,1.55rem); font-weight:650; line-height:1.2; color:var(--atelier-ink); overflow-wrap:anywhere; }
@@ -80,6 +90,7 @@
   .today-masthead { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); }
   .today-hero-art { display:block; }
   .today-workbench { grid-template-columns:minmax(0,1.65fr) minmax(14rem,1fr); }
+  .today-workbench:has(.today-study-shelf:empty) { grid-template-columns:minmax(0,1fr); }
   .today-study-shelf { padding-inline-start:clamp(1rem,2.4vw,2rem); border-inline-start:1px solid var(--atelier-rule); }
 }
 @media (min-width:1024px) {

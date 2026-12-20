@@ -23,12 +23,10 @@ import type {
 } from '../../types';
 import { errorRedoService } from '../../services/modules/errorRedoService';
 import { LISTENING_MASK_MODE_META } from '../../utils/listeningMaskPolicy';
-import { canShuffleQuestion } from '../../utils/optionShuffler';
 import {
-  extractQuestionNumber,
   groupTargetedRedoItems,
-  resolveQuestionSharedContext,
 } from '../../utils/passageContextResolver';
+import { buildTargetedRedoItemsFromErrors } from '../../utils/targetedRedoQuickBuilder';
 import { recordErrorInterventions } from '../../utils/errorInterventionStore';
 import { Modal } from '../ui/Modal';
 
@@ -92,91 +90,16 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
     setCreatedTask(null);
   }, [open, student.id, student.name, nextSeqNum]);
 
-  const questionsById = useMemo(
-    () => new Map(allQuestions.map((q) => [q.id, q])),
-    [allQuestions]
-  );
-
   // Dựng danh sách item đã kế thừa trọn vẹn Đoạn văn/Ngữ cảnh + Trạng thái xáo trộn
-  const resolvedItems: TargetedRedoItemPayload[] = useMemo(() => {
-    const selectedQuestionIdSet = new Set<string>(
-      selectedErrors.map((eb) => eb.question_id || eb.id)
-    );
-
-    return selectedErrors.map((eb, idx) => {
-      const linkedQ = eb.question_id ? questionsById.get(eb.question_id) : undefined;
-      const mergedTarget = {
-        ...eb,
-        id: eb.question_id || eb.id,
-        assignment_id: eb.assignment_id ?? linkedQ?.assignment_id ?? undefined,
-        group_id: eb.group_id ?? linkedQ?.group_id ?? null,
-        passage_text: eb.passage_text?.trim()
-          ? eb.passage_text
-          : linkedQ?.passage_text ?? null,
-        audio_url: eb.audio_url?.trim() ? eb.audio_url : linkedQ?.audio_url ?? null,
-        audio_script: eb.audio_script?.trim()
-          ? eb.audio_script
-          : linkedQ?.audio_script ?? null,
-        question_text: eb.question_text || linkedQ?.question_text || '',
-        options: (eb.options &&
-        Object.values(eb.options).some((v) => String(v ?? '').trim())
-          ? eb.options
-          : linkedQ?.options ?? {}) as Record<string, string>,
-        correct_option: eb.correct_option || linkedQ?.correct_option || 'A',
-        question_format: linkedQ?.question_format,
-        accepted_answers: linkedQ?.accepted_answers,
-        order_index: linkedQ?.order_index ?? idx + 1,
-      };
-
-      const ctx = resolveQuestionSharedContext(
-        mergedTarget,
+  const resolvedItems: TargetedRedoItemPayload[] = useMemo(
+    () =>
+      buildTargetedRedoItemsFromErrors({
+        selectedErrors,
         allAssignments,
         allQuestions,
-        selectedQuestionIdSet
-      );
-
-      const shuffleCheck = canShuffleQuestion({
-        part: eb.part,
-        questionFormat: linkedQ?.question_format,
-        questionText: mergedTarget.question_text,
-        options: mergedTarget.options,
-      });
-
-      const qNum =
-        ctx.question_number ??
-        extractQuestionNumber(eb.source_label, mergedTarget.question_text, idx + 1);
-
-      return {
-        error_bank_id: eb.id,
-        question_id: eb.question_id ?? linkedQ?.id ?? null,
-        assignment_id: ctx.source_assignment_id,
-        part: eb.part,
-        question_format: linkedQ?.question_format,
-        source_label: eb.source_label,
-        question_number: qNum,
-        passage_group_key: ctx.passage_group_key,
-        group_range_label: ctx.group_range_label,
-        sibling_total_count: ctx.sibling_total_count,
-        has_shared_context: ctx.has_shared_context,
-        passage_text: ctx.passage_text,
-        passage_html: ctx.passage_html,
-        image_url: ctx.image_url,
-        audio_url: ctx.audio_url,
-        audio_script: ctx.audio_script,
-        non_target_blanks: ctx.non_target_blanks,
-        question_text: mergedTarget.question_text,
-        options: mergedTarget.options,
-        correct_option: mergedTarget.correct_option,
-        accepted_answers: linkedQ?.accepted_answers,
-        original_wrong_option:
-          eb.last_selected_option ?? eb.selected_option ?? null,
-        explanation: eb.explanation || linkedQ?.explanation || '',
-        evidence_sentence: eb.evidence_sentence ?? linkedQ?.evidence_sentence ?? null,
-        can_shuffle: shuffleCheck.canShuffle,
-        shuffle_lock_reason: shuffleCheck.reason,
-      };
-    });
-  }, [selectedErrors, allAssignments, allQuestions, questionsById]);
+      }),
+    [selectedErrors, allAssignments, allQuestions]
+  );
 
   const previewGroups = useMemo(
     () => groupTargetedRedoItems(resolvedItems),

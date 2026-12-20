@@ -75,6 +75,7 @@ import {
   setActivityExplicitlyGraded,
 } from '../../../utils/pendingGradingAuditor';
 import { buildStudentHubLink } from '../../../utils/routing';
+import { buildReadingRedoZaloMessage } from '../../../utils/targetedRedoQuickBuilder';
 import { AnalyzedAnswerRow } from '../../../utils/reporting';
 import { formatDateVi } from '../../../utils/srs';
 import { ConfirmModal } from '../../ui/ConfirmModal';
@@ -206,7 +207,7 @@ const SKILL_FILTER_ORDER: InboxSkillFilter[] = [
 ];
 
 export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
-  teacherId: _teacherId,
+  teacherId,
   workspace,
   moduleData,
   inboxItems,
@@ -785,6 +786,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const handleSaveInlineReadingReview = async (options?: {
     advance?: boolean;
     redoRequired?: boolean;
+    copyZalo?: boolean;
     markAllRemainingGraded?: boolean;
     keepPendingPartial?: boolean;
     overrideItemNotes?: Record<string, unknown>;
@@ -888,17 +890,36 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         const seconds = Math.round((performance.now() - openedAt.current) / 1000);
         setReviewTimes(prev => [...prev.slice(-49), seconds]);
       }
+      if (options?.copyZalo) {
+        const targetStudent = studentMap.get(sub.student_id);
+        const zaloMsg = buildReadingRedoZaloMessage({
+          studentName: targetStudent?.name ?? activeReadingGradeItem?.studentName ?? 'em',
+          studentPin: targetStudent?.pin_code,
+          bookTitle: bookTitle ?? 'Đọc mở rộng',
+          sectionTitle: secTitle ?? activeReadingGradeItem?.title ?? 'Bài đọc',
+          feedback: sent.feedbackDraft,
+          hubUrl: buildStudentHubLink(),
+        });
+        try {
+          await navigator.clipboard?.writeText(zaloMsg);
+        } catch {
+          // non-blocking clipboard fallback
+        }
+      }
       if (options?.advance && nextReading?.readingSubmission) {
         handleOpenReadingGrading(nextReading);
         // Confirmation is in the next desk footer, not a toast covering its actions.
         setReadingAdvanceNotice({ to: nextReading.readingSubmission.id,
-          text: target === 'server' ? 'Đã lưu bài chấm trước trên máy chủ' : 'Đã xử lý bài chấm trước trong Demo' });
+          text: target === 'server'
+            ? (options?.copyZalo ? 'Đã lưu yêu cầu sửa lại & copy Zalo' : 'Đã lưu bài chấm trước trên máy chủ')
+            : 'Đã xử lý bài chấm trước trong Demo' });
       } else {
         openReadingId.current = null;
         setActiveReadingGradeItem(null);
         onNotify(
           target === 'demo' ? 'Đã xử lý bài chấm trong Demo.'
-            : redoRequired ? 'Đã lưu yêu cầu học sinh sửa lại.'
+            : redoRequired
+              ? (options?.copyZalo ? 'Đã yêu cầu HS sửa lại & copy tin nhắn Zalo!' : 'Đã lưu yêu cầu học sinh sửa lại.')
               : options?.keepPendingPartial ? 'Đã lưu nhận xét tạm, bài vẫn cần chấm.'
                 : 'Đã lưu nhận xét Đọc mở rộng.',
           'success'
@@ -1735,13 +1756,22 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           </div>
           <SubmissionReportView
             key={selectedExamSub.id}
+            teacherId={teacherId}
             submission={selectedExamSub}
             assignment={assignment}
+            allAssignments={workspace.assignments}
+            existingErrorRedos={errorRedos}
             student={student}
             studentClassNames={studentClassNames}
             studentAllSubmissions={studentAllSubmissions}
             isReviewed={isAlreadyReviewed}
             allowReviewNext={Boolean(nextExam)}
+            onQuickAssignRedoAndAdvance={async ({ advance }) => {
+              onRefresh();
+              if (advance && nextExam?.examSubmissionId) {
+                setSelectedExamSubmissionId(nextExam.examSubmissionId);
+              }
+            }}
             onMarkReviewed={async advance => {
               setSavingExamReview(true);
               try {

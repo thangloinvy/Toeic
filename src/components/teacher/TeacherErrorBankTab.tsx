@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Trash2,
@@ -522,6 +523,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [listeningRedos, deletedListeningRedoIds]
   );
   const [redoFilter, setRedoFilter] = useState<'all' | ErrorInterventionFilterBucket>('all');
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const [activeRedoTaskFilterId, setActiveRedoTaskFilterId] = useState<string | null>(null);
   const [redoStripOpen, setRedoStripOpen] = useState(false);
   const [justAssignedIds, setJustAssignedIds] = useState<Record<string, boolean>>({});
@@ -742,7 +744,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     });
   }, [scopedStudents, studentCountsMap]);
 
-  // Sync initialStudentId jump from SubmissionReportView / Inbox
+  // Sync initialStudentId & initialFocusQuestionIds jump from SubmissionReportView / Inbox
   useEffect(() => {
     if (!initialStudentId) return;
     const stu = students.find((s) => s.id === initialStudentId);
@@ -751,7 +753,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     }
     setViewMode('individual');
     setSelectedStudentId(initialStudentId);
-  }, [initialStudentId, students]);
+    if (initialFocusQuestionIds && initialFocusQuestionIds.length > 0) {
+      setIndividualSubView('questions');
+      setRedoFilter('all');
+      setTaughtFilter('all');
+      setVerifyFilter('all');
+      setPartFilter('all');
+      setTagFilter('all');
+      setStatusFilter('all');
+      setSearch('');
+      setActiveRedoTaskFilterId(null);
+    }
+  }, [initialStudentId, initialFocusQuestionIds, students]);
 
   // Ensure selectedStudentId always stays inside scopedStudents (default to first student with active errors)
   useEffect(() => {
@@ -3028,357 +3041,399 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               );
             })() : null}
 
-            {/* Individual Filters */}
-            {individualSubView === 'questions' ? (
-            <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
-            {/* Quick Redo Status Filter Pills */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 mr-1">
-                  Trạng thái giao làm lại:
-                </span>
-                {(
-                  [
-                    ['all', `Tất cả (${studentRedoStats.total})`],
-                    ['unassigned', `Chưa giao (${studentRedoStats.unassigned})`],
-                    ['pending', `Đang chờ HS làm (${studentRedoStats.pending})`],
-                    ['completed', `Đã xong (${studentRedoStats.completed})`],
-                  ] as const
-                ).map(([k, lbl]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setRedoFilter(k)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                      redoFilter === k
-                        ? k === 'unassigned'
-                          ? 'bg-rose-600 text-white border-rose-600'
-                          : k === 'pending'
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : k === 'completed'
-                              ? 'bg-[#119C72] text-white border-[#119C72]'
-                              : 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-slate-50'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-              {activeRedoTaskFilter ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveRedoTaskFilterId(null)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-[11px] font-bold hover:bg-indigo-200"
-                >
-                  <span>Đang lọc: {activeRedoTaskFilter.title}</span>
-                  <X className="w-3 h-3" />
-                </button>
-              ) : null}
-            </div>
-
-            {/* Quick Teaching Status Filter Pills */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 mr-1">
-                  Tiến độ giảng trên lớp:
-                </span>
-                {(
-                  [
-                    ['all', `Tất cả (${studentTeachingStats.total})`],
-                    ['untaught', `Chưa giảng cho HS (${studentTeachingStats.untaught})`],
-                    ['taught', `Đã giảng cho HS (${studentTeachingStats.taught})`],
-                  ] as const
-                ).map(([k, lbl]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setTaughtFilter(k)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                      taughtFilter === k
-                        ? k === 'untaught'
-                          ? 'bg-amber-500 text-slate-950 border-amber-500'
-                          : k === 'taught'
-                            ? 'bg-[#119C72] text-white border-[#119C72]'
-                            : 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-slate-50'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    ['all', `Tất cả (${activeStudentErrors.length})`],
-                    ['pending_review', `Chờ GV kiểm tra (${pendingReviewCount})`],
-                    ['low_confidence', `Tin cậy thấp (${lowConfidenceCount})`],
-                    ['verified', `Đã chốt nhãn (${activeStudentErrors.length - pendingReviewCount})`],
-                  ] as const
-                ).map(([k, lbl]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setVerifyFilter(k)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                      verifyFilter === k
-                        ? k === 'low_confidence'
-                          ? 'bg-amber-500 text-slate-950 border-amber-500'
-                          : k === 'pending_review'
-                            ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                            : 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {highConfidenceUnverifiedIds.length > 0 ? (
-                  <button
-                    type="button"
-                    disabled={bulkBusy}
-                    onClick={() => void handleBulkVerifyHighConfidence()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5" />
-                    <span>
-                      Duyệt nhanh tin cậy cao (≥85%) · {highConfidenceUnverifiedIds.length}
-                    </span>
-                  </button>
-                ) : null}
-
-                <button
-                  type="button"
-                  disabled={bulkBusy}
-                  onClick={() => void handleReanalyzeListeningScript()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? 'animate-spin' : ''}`} />
-                  <span>Chẩn đoán lại toàn bộ bằng Engine mới</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={bulkBusy}
-                  onClick={() => setBulkScriptModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-violet-800 bg-violet-50 border border-violet-200 hover:bg-violet-100 disabled:opacity-50"
-                >
-                  <ClipboardPaste className="w-3.5 h-3.5" />
-                  <span>Dán Script hàng loạt theo mã đề</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={bulkBusy}
-                  onClick={() => void handleBackfillAutoTags()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
-                >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  <span>Tự động gắn nhãn câu cũ</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm nguồn đề, câu hỏi, ghi chú..."
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
-                />
-              </div>
-
-              <select
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as ErrorStatus | 'untagged' | 'all')
-                }
-                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-              >
-                <option value="all">Câu yếu đang hoạt động ({studentStatusStats.active})</option>
-                <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
-                <option value="new">Mới sai ({studentStatusStats.newest})</option>
-                <option value="reviewing">Đang ôn tập ({studentStatusStats.reviewing})</option>
-                <option value="resolved">Đã xử lý câu cũ ({studentStatusStats.resolved})</option>
-                <option value="relapsed">Tái phát cần vá ({studentStatusStats.relapsed})</option>
-                <option value="mastered">Lưu trữ đã làm chủ ({studentStatusStats.mastered})</option>
-              </select>
-
-              <select
-                value={masteryThreshold}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  const safe: ErrorMasteryThreshold = val === 1 || val === 3 ? val : 2;
-                  setErrorMasteryThreshold(safe);
-                  setMasteryThresholdState(safe);
-                  void dataService
-                    .saveTeacherPedagogySettings(safe)
-                    .catch((err) =>
-                      console.warn('[TeacherErrorBankTab] Save mastery threshold warning:', err)
-                    );
-                  onNotify?.(`Đã đặt ngưỡng xoá lỗi: Đúng ${safe} lần liên tiếp (đã đồng bộ Cloud).`);
-                }}
-                title="Số lần học sinh làm đúng liên tiếp để tự động xoá khỏi Kho Câu yếu"
-                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-              >
-                <option value={1}>Ngưỡng xoá lỗi: 1 lần đúng</option>
-                <option value={2}>Ngưỡng xoá lỗi: 2 lần đúng (Mặc định)</option>
-                <option value={3}>Ngưỡng xoá lỗi: 3 lần đúng</option>
-              </select>
-
-              <select
-                value={tagFilter}
-                onChange={(e) => setTagFilter(e.target.value as ErrorTag | 'all')}
-                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-              >
-                <option value="all">Tất cả nhãn lỗi</option>
-                {ALL_ERROR_TAG_IDS.map((t) => (
-                  <option key={t} value={t}>
-                    {ERROR_TAXONOMY[t].label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Dedicated wrapped Part Filter Bar (fixes P6/P7 clipping on narrower grids) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-500 mr-1">Lọc Part:</span>
-                <button
-                  type="button"
-                  onClick={() => setPartFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                    partFilter === 'all'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  All
-                </button>
-                {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPartFilter(p)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                      partFilter === p
-                        ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-[var(--ux-accent)]/50'
-                    }`}
-                  >
-                    P{p}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {studentStatusStats.mastered > 0 || statusFilter === 'mastered' ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setStatusFilter((prev) => (prev === 'mastered' ? 'all' : 'mastered'))
-                    }
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                      statusFilter === 'mastered'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-                    }`}
-                    title="Xem hoặc thoát danh sách câu đã được học sinh làm đúng đủ ngưỡng và tự động xoá lỗi"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>
-                      {statusFilter === 'mastered'
-                        ? `Đang xem Lưu trữ đã xoá lỗi (${studentStatusStats.mastered})`
-                        : `Lưu trữ đã xoá lỗi (${studentStatusStats.mastered})`}
-                    </span>
-                  </button>
-                ) : null}
-
-                {filtered.length > 0 ? (
-                  <>
+            {/* Individual Filters — Streamlined primary bar + collapsible advanced drawer */}
+            {individualSubView === 'questions' ? (() => {
+              const advancedFilterCount =
+                (taughtFilter !== 'all' ? 1 : 0) +
+                (verifyFilter !== 'all' ? 1 : 0) +
+                (statusFilter !== 'all' ? 1 : 0) +
+                (tagFilter !== 'all' ? 1 : 0);
+              const unassignedVisibleCount = filtered.filter(
+                (e) =>
+                  (interventionByErrorId.get(e.id)?.filterBucket ?? 'unassigned') ===
+                  'unassigned'
+              ).length;
+              const hasAnyActiveFilter = Boolean(
+                search ||
+                  partFilter !== 'all' ||
+                  statusFilter !== 'all' ||
+                  tagFilter !== 'all' ||
+                  redoFilter !== 'all' ||
+                  taughtFilter !== 'all' ||
+                  verifyFilter !== 'all' ||
+                  activeRedoTaskFilterId
+              );
+              return (
+            <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-3.5 sm:p-4 space-y-3">
+              {/* Row 1: Primary Redo Status Pills + Compact Search + Advanced Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['all', `Tất cả (${studentRedoStats.total})`],
+                      ['unassigned', `Chưa giao (${studentRedoStats.unassigned})`],
+                      ['pending', `Đang chờ HS làm (${studentRedoStats.pending})`],
+                      ['completed', `Đã xong (${studentRedoStats.completed})`],
+                    ] as const
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setRedoFilter(k)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                        redoFilter === k
+                          ? k === 'unassigned'
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : k === 'pending'
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : k === 'completed'
+                                ? 'bg-[#119C72] text-white border-[#119C72]'
+                                : 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-slate-50'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                  {activeRedoTaskFilter ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        const next: Record<string, boolean> = {};
-                        filtered.forEach((e) => {
-                          if ((interventionByErrorId.get(e.id)?.filterBucket ?? 'unassigned') === 'unassigned') {
-                            next[e.id] = true;
-                          }
-                        });
-                        setSelectedIds(next);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold transition-colors"
+                      onClick={() => setActiveRedoTaskFilterId(null)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-[11px] font-bold hover:bg-indigo-200"
                     >
-                      <CheckCheck className="w-3.5 h-3.5" />
-                      <span>
-                        Chọn câu chưa giao (
-                        {filtered.filter(
-                          (e) =>
-                            (interventionByErrorId.get(e.id)?.filterBucket ?? 'unassigned') ===
-                            'unassigned'
-                        ).length}
-                        )
+                      <span>Phiếu: {activeRedoTaskFilter.title}</span>
+                      <X className="w-3 h-3" />
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end">
+                  <div className="relative flex-1 sm:w-52 sm:flex-none">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Tìm đề, câu hỏi..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAdvancedFiltersOpen((v) => !v)}
+                    aria-expanded={advancedFiltersOpen}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                      advancedFiltersOpen || advancedFilterCount > 0
+                        ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Bộ lọc &amp; Công cụ</span>
+                    {advancedFilterCount > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] leading-none tabular-nums">
+                        {advancedFilterCount}
                       </span>
-                    </button>
+                    ) : highConfidenceUnverifiedIds.length > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] leading-none tabular-nums">
+                        {highConfidenceUnverifiedIds.length}
+                      </span>
+                    ) : null}
+                    {advancedFiltersOpen ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 2: Part Chips + Quick Selection Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-slate-500 mr-0.5">Part:</span>
+                  <button
+                    type="button"
+                    onClick={() => setPartFilter('all')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                      partFilter === 'all'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    All
+                  </button>
+                  {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
                     <button
+                      key={p}
                       type="button"
-                      onClick={() => {
-                        const next: Record<string, boolean> = {};
-                        filtered.forEach((e) => {
-                          next[e.id] = true;
-                        });
-                        setSelectedIds(next);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition-colors"
+                      onClick={() => setPartFilter(p)}
+                      className={`px-2 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        partFilter === p
+                          ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-[var(--ux-accent)]/50'
+                      }`}
                     >
-                      <CheckCheck className="w-3.5 h-3.5" />
-                      <span>Chọn tất cả ({filtered.length})</span>
+                      P{p}
                     </button>
-                    {selectedIdList.length > 0 ? (
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {filtered.length > 0 ? (
+                    <>
                       <button
                         type="button"
-                        onClick={() => setSelectedIds({})}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                        onClick={() => {
+                          const next: Record<string, boolean> = {};
+                          filtered.forEach((e) => {
+                            if (
+                              (interventionByErrorId.get(e.id)?.filterBucket ?? 'unassigned') ===
+                              'unassigned'
+                            ) {
+                              next[e.id] = true;
+                            }
+                          });
+                          setSelectedIds(next);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold transition-colors"
                       >
-                        Bỏ chọn ({selectedIdList.length})
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>Chọn câu chưa giao ({unassignedVisibleCount})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next: Record<string, boolean> = {};
+                          filtered.forEach((e) => {
+                            next[e.id] = true;
+                          });
+                          setSelectedIds(next);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition-colors"
+                      >
+                        <span>Chọn tất cả ({filtered.length})</span>
+                      </button>
+                      {selectedIdList.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIds({})}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                        >
+                          Bỏ chọn ({selectedIdList.length})
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {hasAnyActiveFilter ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('');
+                        setPartFilter('all');
+                        setStatusFilter('all');
+                        setTagFilter('all');
+                        setRedoFilter('all');
+                        setTaughtFilter('all');
+                        setVerifyFilter('all');
+                        setActiveRedoTaskFilterId(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+                    >
+                      <FilterX className="w-3.5 h-3.5" />
+                      <span>Xóa lọc</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Collapsible Advanced Filters & Bulk Maintenance Drawer */}
+              {advancedFiltersOpen ? (
+                <div className="pt-3 border-t border-slate-200 space-y-3 bg-slate-50/60 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 -mb-3.5 sm:-mb-4 pb-3.5 sm:pb-4 rounded-b-2xl">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 mr-1">
+                      Tiến độ giảng:
+                    </span>
+                    {(
+                      [
+                        ['all', `Tất cả (${studentTeachingStats.total})`],
+                        ['untaught', `Chưa giảng (${studentTeachingStats.untaught})`],
+                        ['taught', `Đã giảng (${studentTeachingStats.taught})`],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setTaughtFilter(k)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                          taughtFilter === k
+                            ? k === 'untaught'
+                              ? 'bg-amber-500 text-slate-950 border-amber-500'
+                              : k === 'taught'
+                                ? 'bg-[#119C72] text-white border-[#119C72]'
+                                : 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-slate-50'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 ml-2 mr-1">
+                      Kiểm duyệt nhãn:
+                    </span>
+                    {(
+                      [
+                        ['all', `Tất cả (${activeStudentErrors.length})`],
+                        ['pending_review', `Chờ duyệt (${pendingReviewCount})`],
+                        ['low_confidence', `Tin cậy thấp (${lowConfidenceCount})`],
+                        ['verified', `Đã chốt (${activeStudentErrors.length - pendingReviewCount})`],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setVerifyFilter(k)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                          verifyFilter === k
+                            ? k === 'low_confidence'
+                              ? 'bg-amber-500 text-slate-950 border-amber-500'
+                              : k === 'pending_review'
+                                ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                                : 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <select
+                      value={statusFilter}
+                      onChange={(e) =>
+                        setStatusFilter(e.target.value as ErrorStatus | 'untagged' | 'all')
+                      }
+                      className="px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg"
+                    >
+                      <option value="all">Câu yếu đang hoạt động ({studentStatusStats.active})</option>
+                      <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
+                      <option value="new">Mới sai ({studentStatusStats.newest})</option>
+                      <option value="reviewing">Đang ôn tập ({studentStatusStats.reviewing})</option>
+                      <option value="resolved">Đã xử lý câu cũ ({studentStatusStats.resolved})</option>
+                      <option value="relapsed">Tái phát cần vá ({studentStatusStats.relapsed})</option>
+                      <option value="mastered">Lưu trữ đã làm chủ ({studentStatusStats.mastered})</option>
+                    </select>
+
+                    <select
+                      value={masteryThreshold}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        const safe: ErrorMasteryThreshold = val === 1 || val === 3 ? val : 2;
+                        setErrorMasteryThreshold(safe);
+                        setMasteryThresholdState(safe);
+                        void dataService
+                          .saveTeacherPedagogySettings(safe)
+                          .catch((err) =>
+                            console.warn('[TeacherErrorBankTab] Save mastery threshold warning:', err)
+                          );
+                        onNotify?.(`Đã đặt ngưỡng xoá lỗi: Đúng ${safe} lần liên tiếp (đã đồng bộ Cloud).`);
+                      }}
+                      title="Số lần học sinh làm đúng liên tiếp để tự động xoá khỏi Kho Câu yếu"
+                      className="px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg"
+                    >
+                      <option value={1}>Ngưỡng xoá lỗi: 1 lần đúng</option>
+                      <option value={2}>Ngưỡng xoá lỗi: 2 lần đúng (Mặc định)</option>
+                      <option value={3}>Ngưỡng xoá lỗi: 3 lần đúng</option>
+                    </select>
+
+                    <select
+                      value={tagFilter}
+                      onChange={(e) => setTagFilter(e.target.value as ErrorTag | 'all')}
+                      className="px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg"
+                    >
+                      <option value="all">Tất cả nhãn lỗi</option>
+                      {ALL_ERROR_TAG_IDS.map((t) => (
+                        <option key={t} value={t}>
+                          {ERROR_TAXONOMY[t].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {highConfidenceUnverifiedIds.length > 0 ? (
+                      <button
+                        type="button"
+                        disabled={bulkBusy}
+                        onClick={() => void handleBulkVerifyHighConfidence()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>
+                          Duyệt nhanh tin cậy cao (≥85%) · {highConfidenceUnverifiedIds.length}
+                        </span>
                       </button>
                     ) : null}
-                  </>
-                ) : null}
-              </div>
-            </div>
 
-            {search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all' || redoFilter !== 'all' || activeRedoTaskFilterId ? (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch('');
-                    setPartFilter('all');
-                    setStatusFilter('all');
-                    setTagFilter('all');
-                    setRedoFilter('all');
-                    setActiveRedoTaskFilterId(null);
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
-                >
-                  <FilterX className="w-3.5 h-3.5" />
-                  <span>Xóa bộ lọc</span>
-                </button>
-              </div>
-            ) : null}
-          </div>
-          ) : null}
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleReanalyzeListeningScript()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? 'animate-spin' : ''}`} />
+                      <span>Chẩn đoán lại toàn bộ bằng Engine mới</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => setBulkScriptModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-violet-800 bg-violet-50 border border-violet-200 hover:bg-violet-100 disabled:opacity-50"
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5" />
+                      <span>Dán Script hàng loạt theo mã đề</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBackfillAutoTags()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>Tự động gắn nhãn câu cũ</span>
+                    </button>
+
+                    {studentStatusStats.mastered > 0 || statusFilter === 'mastered' ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setStatusFilter((prev) => (prev === 'mastered' ? 'all' : 'mastered'))
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          statusFilter === 'mastered'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                        title="Xem hoặc thoát danh sách câu đã được học sinh làm đúng đủ ngưỡng và tự động xoá lỗi"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>
+                          {statusFilter === 'mastered'
+                            ? `Đang xem Lưu trữ (${studentStatusStats.mastered})`
+                            : `Lưu trữ đã xoá lỗi (${studentStatusStats.mastered})`}
+                        </span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+              );
+            })() : null}
 
           {/* Focus question filter banner (when jumping from SubmissionReportView) */}
           {activeFocusQuestionIdSet ? (
