@@ -18,6 +18,7 @@ function collectStorySceneUrlsFromFields(
   push(storySceneUrl);
   if (layers && typeof layers === 'object') {
     push(layers.base_url);
+    push(layers.midground_url);
     push(layers.clouds_url);
     push(layers.foreground_url);
     push(layers.light_url);

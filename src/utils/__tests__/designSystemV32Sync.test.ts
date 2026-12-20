@@ -127,6 +127,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(sceneSrc.includes('data-story-scene-mode="fallback-cover"'));
   assert.ok(sceneSrc.includes('data-story-scene-mode="fallback-title"'));
   assert.ok(sceneSrc.includes('fc-scene-layer--clouds'));
+  assert.ok(sceneSrc.includes('fc-scene-layer--midground'));
   assert.ok(sceneSrc.includes('fc-scene-layer--front'));
   assert.ok(sceneSrc.includes('fc-scene-layer--light'));
 
@@ -134,6 +135,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(motionCss.includes('fc-scene-clouds-drift'));
   assert.ok(motionCss.includes('fc-scene-front-rock'));
   assert.ok(motionCss.includes('fc-scene-light-pulse'));
+  assert.ok(motionCss.includes('.fc-scene-layer--midground'));
   assert.ok(motionCss.includes('fc-radio-dot-pop'));
   assert.ok(motionCss.includes('html.fc-reduce-motion .fc-scene-layer--clouds'));
 
@@ -146,12 +148,14 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
 
   const sanitized = normalizeStorySceneLayers({
     base_url: 'https://example.com/base.webp',
+    midground_url: 'https://example.com/mid.webp',
     clouds_url: 'javascript:alert(1)',
     foreground_url: '',
     light_url: '/local/light.webp',
   });
   assert.deepEqual(sanitized, {
     base_url: 'https://example.com/base.webp',
+    midground_url: 'https://example.com/mid.webp',
     clouds_url: null,
     foreground_url: null,
     light_url: '/local/light.webp',
@@ -165,18 +169,20 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
     `${prefix}t1/scene.webp`,
     {
       base_url: `${prefix}t1/base.webp`,
+      midground_url: `${prefix}t1/mid.webp`,
       clouds_url: `${prefix}t1/clouds.webp`,
       foreground_url: `${prefix}t1/front.webp`,
       light_url: `${prefix}t1/light.webp`,
     }
   );
-  assert.equal(protectedUrls.length, 6);
+  assert.equal(protectedUrls.length, 7);
 
   const orphans = computeUnreferencedStoragePaths(
     [
       't1/cover.webp',
       't1/scene.webp',
       't1/base.webp',
+      't1/mid.webp',
       't1/clouds.webp',
       't1/front.webp',
       't1/light.webp',
@@ -188,6 +194,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
         story_scene_url: `${prefix}t1/scene.webp`,
         story_scene_layers: {
           base_url: `${prefix}t1/base.webp`,
+          midground_url: `${prefix}t1/mid.webp`,
           clouds_url: `${prefix}t1/clouds.webp`,
           foreground_url: `${prefix}t1/front.webp`,
           light_url: `${prefix}t1/light.webp`,

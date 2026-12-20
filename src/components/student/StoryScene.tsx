@@ -70,6 +70,10 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const layers = normalizeStorySceneLayers(storySceneLayers);
   const validLayerBase =
     layers?.base_url && !failedUrls[layers.base_url] ? layers.base_url : null;
+  const validLayerMidground =
+    layers?.midground_url && !failedUrls[layers.midground_url]
+      ? layers.midground_url
+      : null;
   const validLayerClouds =
     layers?.clouds_url && !failedUrls[layers.clouds_url] ? layers.clouds_url : null;
   const validLayerFront =
@@ -132,6 +136,16 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           onError={() => markFailed(validLayerBase)}
           className="fc-scene-layer fc-scene-layer--base today-hero-art"
         />
+        {validLayerMidground ? (
+          <img
+            src={validLayerMidground}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => markFailed(validLayerMidground)}
+            className="fc-scene-layer fc-scene-layer--midground"
+          />
+        ) : null}
         {validLayerFront ? (
           <img
             src={validLayerFront}

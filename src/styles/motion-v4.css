@@ -229,8 +229,11 @@ html.fc-explore-light .fc-story-scene--scene .fc-scene-layer--base {
   mask-image: none;
   border-radius: 0.75rem;
 }
-.fc-scene-layer--front {
+.fc-scene-layer--midground {
   z-index: 5;
+}
+.fc-scene-layer--front {
+  z-index: 6;
   transform-origin: center bottom;
   animation: fc-scene-front-rock 8s ease-in-out infinite;
 }

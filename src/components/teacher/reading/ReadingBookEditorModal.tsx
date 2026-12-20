@@ -830,20 +830,61 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
 
                   <details className="rounded-lg border border-slate-200 bg-white px-3 py-2">
                     <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none">
-                      Lớp tách chuyển động (Motion v4.3 · Banana 3 — tùy chọn)
+                      Lớp tách chuyển động (Motion v4.3 · Banana 3 — tối đa 5 lớp, tùy chọn)
                     </summary>
+                    <p className="mt-1.5 text-[11px] text-slate-500">
+                      Thứ tự chồng lớp từ sau ra trước (Lớp 1 xa nhất → Lớp 5 gần nhất). Lớp 3 là nền bắt buộc để bật chế độ ghép lớp.
+                    </p>
+                    {!(storySceneLayers.base_url ?? '').trim() &&
+                    Boolean(
+                      (storySceneLayers.light_url ?? '').trim() ||
+                        (storySceneLayers.clouds_url ?? '').trim() ||
+                        (storySceneLayers.midground_url ?? '').trim() ||
+                        (storySceneLayers.foreground_url ?? '').trim()
+                    ) ? (
+                      <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Cần điền thêm Lớp 3 (Sách mở &amp; nền cảnh chính) để bật hiển thị ghép lớp.
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {(
                         [
-                          { key: 'base_url', label: '1. Sách & cảnh chính (đứng yên)' },
-                          { key: 'clouds_url', label: '2. Mây / sương (trôi ±8px/20s)' },
-                          { key: 'foreground_url', label: '3. Sóng / tiền cảnh (nhún ±2px/8s)' },
-                          { key: 'light_url', label: '4. Nguồn sáng vàng (thở ≤8%/6s)' },
+                          {
+                            key: 'light_url',
+                            label: 'Lớp 1 (xa nhất) · Nguồn sáng vàng / mặt trăng (thở ≤8%/6s)',
+                            fullWidth: false,
+                          },
+                          {
+                            key: 'clouds_url',
+                            label: 'Lớp 2 · Mây / sương hậu cảnh (trôi ±8px/20s)',
+                            fullWidth: false,
+                          },
+                          {
+                            key: 'base_url',
+                            label: 'Lớp 3 (bắt buộc) · Sách mở & nền cảnh chính (đứng yên)',
+                            fullWidth: true,
+                          },
+                          {
+                            key: 'midground_url',
+                            label: 'Lớp 4 · Trung cảnh / công trình / chủ thể nổi (đứng yên)',
+                            fullWidth: false,
+                          },
+                          {
+                            key: 'foreground_url',
+                            label: 'Lớp 5 (gần nhất) · Sóng / tán lá tiền cảnh (nhún ±2px/8s)',
+                            fullWidth: false,
+                          },
                         ] as const
-                      ).map(({ key, label }) => {
+                      ).map(({ key, label, fullWidth }) => {
                         const val = storySceneLayers[key] ?? '';
                         return (
-                          <div key={key} className="space-y-1">
+                          <div
+                            key={key}
+                            className={`space-y-1 ${fullWidth ? 'sm:col-span-2' : ''}`}
+                          >
                             <label className="block text-[11px] font-semibold text-slate-600">
                               {label}
                             </label>
