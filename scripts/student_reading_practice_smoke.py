@@ -34,6 +34,12 @@ def check(page, images):
         Object.assign(mcq, {activity_type:'multiple_choice', instruction:'Choose one answer.',
             payload:{items:[{id:'1',prompt:'What did Rosalia find?',options:[
                 {id:'A',text:'A sketchbook'}, {id:'B',text:'A map'}]}]}, answer_key:{1:'A'}})
+        // Four activities in Think Ahead, with counts 1 + 3 + 3 + 4.
+        const intro = snap.readingSections.find(s => s.book_id === book.id && s.sort_order === 1)
+        const research = snap.readingActivities.find(a => a.section_id === intro.id && a.sort_order === 3)
+        snap.readingActivities.push({...research, id:'intro-reflection', title:'Think Ahead', sort_order:4,
+            instruction:'Reflect on the story.', payload:{questions:[...research.payload.questions,
+                {id:'4',prompt:'What would you like to know about Rosalia?'}]}})
         store.saveDemoSnapshot(snap)
         return student.pin_code
     }""", STORY)
@@ -52,6 +58,52 @@ def check(page, images):
         if images:
             page.screenshot(path=images / (name + '.png'), animations='disabled')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
+
+    open_section(1)
+    page.set_viewport_size({'width': 1320, 'height': 900})
+    header = page.locator('[data-paper-exercise-header]')
+    expect(header.locator('progress')).to_have_attribute('max', '11')
+    toolbar = header.locator('.reading-nav-toolbar')
+    chooser = toolbar.get_by_role('button', name='Danh sách câu', exact=False)
+    chooser.click()
+    questions = page.get_by_role('dialog', name='Danh sách câu')
+    expect(questions.locator('section')).to_have_count(4)
+    expect(questions.locator('[data-reading-nav-tile]')).to_have_count(11)
+    questions.get_by_role('button', name='Exercise 2, 2, chưa trả lời').click()
+    expect(questions).not_to_be_visible()
+    expect(toolbar.locator('[aria-current]')).to_have_text('2')
+    expect(page.locator('[data-reading-nav-anchor="2"]:focus')).to_have_count(1)
+    expect(toolbar.locator('[data-reading-nav-tile]')).to_have_count(3)
+    size = header.bounding_box()
+    print('Think Ahead header', size)
+    assert size['height'] < 120
+    if images:
+        header.screenshot(path=images / 'compact.png')
+    photo('compact-desktop')
+    page.locator('[data-reading-nav-anchor="2"]:focus textarea').first.fill('Some family photos.')
+    expect(header.locator('progress')).to_have_attribute('value', '1')
+    toolbar.get_by_role('button', name='Đến câu chưa làm').click()
+    expect(toolbar.locator('[aria-current]')).to_have_text('3')
+    chooser.click()
+    questions.get_by_label('Chỉ câu chưa làm').check()
+    expect(questions.locator('[data-reading-nav-tile]')).to_have_count(10)
+    page.keyboard.press('Escape')
+    expect(chooser).to_be_focused()
+    for width in (1024, 390, 320):
+        page.set_viewport_size({'width': width, 'height': 844})
+        if width < 1024:
+            page.locator('.edition-mobile-switch button').last.click()
+        assert toolbar.evaluate('el => el.scrollWidth <= el.clientWidth')
+        assert header.bounding_box()['height'] < 130
+        photo(f'compact-{width}')
+        chooser.click()
+        expect(questions.locator('[data-reading-nav-tile]')).to_have_count(11)
+        if images and width == 390:
+            photo('all-questions')
+        questions.get_by_role('button', name='Exercise 3 (RESEARCH), 1, chưa trả lời').click()
+        expect(chooser).to_contain_text('Exercise 3 (RESEARCH)')
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    print('PASS compact navigation, keyboard return, filtering, group switch and long titles')
 
     open_section(2)
     rows = page.locator('.book-judgment')
