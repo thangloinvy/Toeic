@@ -21,7 +21,9 @@ import {
   wrapSongTimeToLoop,
   type AuditionLoopRegion,
   type AuditionSongDurationPlan,
+  type AutoBeatGridResult,
 } from './auditionMusicMath';
+import { analyzeAuditionAudioBuffer } from './auditionAutoBeat';
 import { checkTypedVocabAnswer } from './vocabStudy';
 
 export type AuditionTrackId =
@@ -1124,12 +1126,18 @@ export class AuditionBeatAudioEngine {
   private customRecoveryStage = 0;
 
   // Decoded-buffer playback (single clock)
-  private decoded: { url: string; buffer: AudioBuffer; gain: number } | null = null;
+  private decoded: {
+    url: string;
+    buffer: AudioBuffer;
+    gain: number;
+    autoGrid?: AutoBeatGridResult | null;
+  } | null = null;
   private preparing = new Map<string, Promise<boolean>>();
   private source: AudioBufferSourceNode | null = null;
   private trackGain: GainNode | null = null;
   private loopRegion: AuditionLoopRegion | null = null;
   private firstBeatSec = 0;
+  private activeBpm = 110;
   private songPlan: AuditionSongDurationPlan = computeEffectiveSongDurationSec({
     isTeacherTrack: false,
     bpm: 92,
@@ -1150,8 +1158,8 @@ export class AuditionBeatAudioEngine {
   private nextNoteBeat = 0;
 
   private getBeatDurationSec(): number {
-    // Locked to the song's original 1.0x BPM so bar duration matches durationSec 1:1
-    return 60 / Math.max(58, this.track.bpm);
+    // Locked to the song's effective 1.0x BPM (auto-detected for legacy unsynced uploads)
+    return 60 / Math.max(58, this.activeBpm);
   }
 
   private getOutputLatencySec(): number {
@@ -1398,10 +1406,17 @@ export class AuditionBeatAudioEngine {
       const audioBuffer = await ctx.decodeAudioData(bytes.slice(0));
       const channels: Float32Array[] = [audioBuffer.getChannelData(0)];
       if (audioBuffer.numberOfChannels > 1) channels.push(audioBuffer.getChannelData(1));
+      let autoGrid: AutoBeatGridResult | null = null;
+      try {
+        autoGrid = analyzeAuditionAudioBuffer(audioBuffer);
+      } catch {
+        autoGrid = null;
+      }
       this.decoded = {
         url,
         buffer: audioBuffer,
         gain: computeNormalizeGain(measureRms(channels)),
+        autoGrid,
       };
       return true;
     } catch {
@@ -1412,6 +1427,18 @@ export class AuditionBeatAudioEngine {
   /** Duration (s) of the currently decoded song, if any. */
   public getDecodedDurationSec(): number | null {
     return this.decoded?.buffer.duration ?? null;
+  }
+
+  /** Effective BPM for the active track (uses runtime auto-detection for legacy unsynced songs). */
+  public getActiveBpm(): number {
+    return this.activeBpm;
+  }
+
+  /** Auto-detected preview start (chorus) for the decoded song, if available. */
+  public getDecodedPreviewStartSec(url?: string | null): number | null {
+    if (!this.decoded?.autoGrid || this.decoded.autoGrid.method !== 'auto') return null;
+    if (url && this.decoded.url !== url.trim()) return null;
+    return this.decoded.autoGrid.previewStartSec > 0 ? this.decoded.autoGrid.previewStartSec : null;
   }
 
   // ----------------------------------------------------------------------------------------------
@@ -1505,6 +1532,7 @@ export class AuditionBeatAudioEngine {
     this.songFinished = false;
     this.customRecoveryStage = 0;
     this.firstBeatSec = 0;
+    this.activeBpm = Math.max(58, Number(track.bpm) || 110);
     this.loopRegion = null;
     this.pausedBeatFloat = 0;
     this.pausedSongTime = 0;
@@ -1517,20 +1545,39 @@ export class AuditionBeatAudioEngine {
     if (url && ctx && this.decoded?.url === url) {
       this.mode = 'buffer';
       const buffer = this.decoded.buffer;
+      const isUnsyncedLegacy = Boolean(
+        track.isTeacherTrack &&
+          !(track.firstBeatOffsetMs && track.firstBeatOffsetMs > 0) &&
+          !(track.previewStartSec && track.previewStartSec > 0)
+      );
+      const autoGrid = this.decoded.autoGrid;
+      const useAutoGrid = Boolean(
+        isUnsyncedLegacy &&
+          autoGrid &&
+          autoGrid.method === 'auto' &&
+          autoGrid.confidence >= 0.25
+      );
+      this.activeBpm = useAutoGrid
+        ? Math.max(58, autoGrid!.bpm)
+        : Math.max(58, Number(track.bpm) || 110);
       const firstBeat = Math.min(
-        Math.max(0, (track.firstBeatOffsetMs ?? 0) / 1000),
+        Math.max(
+          0,
+          useAutoGrid ? autoGrid!.firstBeatSec : (track.firstBeatOffsetMs ?? 0) / 1000
+        ),
         Math.max(0, buffer.duration - 0.5)
       );
       this.firstBeatSec = firstBeat;
       this.songPlan = computeEffectiveSongDurationSec({
         isTeacherTrack: true,
-        bpm: track.bpm,
+        bpm: this.activeBpm,
         firstBeatSec: firstBeat,
         decodedDurationSec: buffer.duration,
         playEndSec: track.playEndSec ?? null,
       });
       this.loopRegion =
-        this.songPlan.loopRegion ?? computeAuditionLoopRegion(buffer.duration, firstBeat, track.bpm);
+        this.songPlan.loopRegion ??
+        computeAuditionLoopRegion(buffer.duration, firstBeat, this.activeBpm);
       // Start slightly before beat 1 so skipped silence never delays the intro
       const lead = Math.min(firstBeat, 0.6);
       this.launchBufferSource(ctx, firstBeat - lead, ctx.currentTime + 0.08);
@@ -1550,9 +1597,10 @@ export class AuditionBeatAudioEngine {
     this.mode = 'synth';
     this.disposeCustomAudioElement();
     this.firstBeatSec = 0;
+    this.activeBpm = Math.max(58, Number(this.track.bpm) || 110);
     this.songPlan = computeEffectiveSongDurationSec({
       isTeacherTrack: false,
-      bpm: this.track.bpm,
+      bpm: this.activeBpm,
     });
     if (!ctx) return;
     this.sessionStartPos = 0;
@@ -1718,7 +1766,9 @@ export class AuditionBeatAudioEngine {
     this.stopPreview();
     if (!url.trim() || typeof Audio === 'undefined') return;
     const audio = new Audio(resolveAuditionAssetFetchUrl(url));
-    const jumpTo = Math.max(0, startSec);
+    const resolvedStart =
+      startSec > 0 ? startSec : (this.getDecodedPreviewStartSec(url) ?? 0);
+    const jumpTo = Math.max(0, resolvedStart);
     audio.loop = true;
     audio.volume = 0;
     audio.playbackRate = 1;
@@ -1972,7 +2022,7 @@ export class AuditionBeatAudioEngine {
           firstBeatSec: this.firstBeatSec,
           userOffsetSec: this.offsetMs / 1000,
           latencySec: this.getOutputLatencySec(),
-          bpm: this.track.bpm,
+          bpm: this.activeBpm,
         });
       }
       // Not audible yet: hold at beat 0 so the intro never counts down before the music starts
@@ -1986,7 +2036,7 @@ export class AuditionBeatAudioEngine {
       firstBeatSec: this.firstBeatSec,
       userOffsetSec: this.offsetMs / 1000,
       latencySec: this.getOutputLatencySec(),
-      bpm: this.track.bpm,
+      bpm: this.activeBpm,
     });
   }
 
@@ -2468,7 +2518,7 @@ export class AuditionBeatAudioEngine {
 
     const subInBar = ((stepIdx % 8) + 8) % 8; // 8 eighth-notes per 4/4 measure
     const barIdx = Math.floor(stepIdx / 8);
-    const trackBpm = Math.max(58, this.track.bpm);
+    const trackBpm = Math.max(58, this.activeBpm);
     const energetic = trackBpm >= 120 || this.paceMode === 'fast' || this.paceMode === 'crazy';
 
     // Kick on beats 1 & 3 (plus upbeat kick on high speed/BPM)

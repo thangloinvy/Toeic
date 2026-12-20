@@ -7,6 +7,7 @@ import {
   computeBeatFloat,
   computeNormalizeGain,
   computeWaveformPeaks,
+  detectAuditionBeatGridFromPcm,
   estimateBeatGridFromTaps,
   measureRms,
   wrapSongTimeToLoop,
@@ -205,14 +206,114 @@ console.log('Running auditionMusic.test.ts...');
   const panel = read('src/components/teacher/TeacherAuditionSongsPanel.tsx');
   assert.ok(panel.includes('AuditionBeatSyncStudio'));
   assert.ok(panel.includes('first_beat_offset_ms'));
+  assert.ok(panel.includes('analyzeAuditionAudioFile'));
+  assert.ok(panel.includes('analyzeAuditionAudioUrl'));
+  assert.ok(panel.includes('data-audition-auto-sync-status'));
+  assert.ok(panel.includes('showAdvancedSync'));
+  assert.equal(
+    panel.includes('Chưa căn nhịp'),
+    false,
+    'Teacher UI must not nag with "Chưa căn nhịp" warning badge'
+  );
   const studio = read('src/components/teacher/AuditionBeatSyncStudio.tsx');
   assert.ok(studio.includes('estimateBeatGridFromTaps'));
   assert.ok(studio.includes('computeWaveformPeaks'));
+  assert.ok(engine.includes('analyzeAuditionAudioBuffer'));
+  assert.ok(engine.includes('getActiveBpm'));
 
   const vocabStudy = read('src/utils/vocabStudy.ts');
   assert.ok(vocabStudy.includes('pickBestEnglishVoice'));
 }
 
+// 8. Automatic PCM beat, Beat-1 phase & chorus preview detection
+{
+  const sr = 22050;
+  const synthesizeDrumTrack = (opts: {
+    bpm: number;
+    durationSec: number;
+    leadingSilenceSec: number;
+    withSnare?: boolean;
+    chorusRange?: [number, number];
+  }): Float32Array => {
+    const total = Math.floor(opts.durationSec * sr);
+    const buf = new Float32Array(total);
+    const beatDur = 60 / opts.bpm;
+    const hitLen = Math.floor(0.11 * sr);
+    for (let t = opts.leadingSilenceSec, beatIdx = 0; t < opts.durationSec - 0.1; t += beatDur, beatIdx++) {
+      const start = Math.floor(t * sr);
+      const inChorus =
+        opts.chorusRange !== undefined && t >= opts.chorusRange[0] && t <= opts.chorusRange[1];
+      const amp = inChorus ? 0.92 : 0.42;
+      const isSnare = Boolean(opts.withSnare && beatIdx % 2 === 1);
+      for (let i = 0; i < hitLen && start + i < total; i++) {
+        const dt = i / sr;
+        const env = Math.exp(-dt * 28);
+        if (isSnare) {
+          const body = Math.sin(2 * Math.PI * 160 * dt) * 0.65;
+          const snap = Math.sin(2 * Math.PI * 1200 * dt) * 0.35;
+          buf[start + i] += amp * env * (body + snap);
+        } else {
+          const freq = 58 + 90 * Math.exp(-dt * 32);
+          buf[start + i] += amp * env * Math.sin(2 * Math.PI * freq * dt);
+        }
+      }
+    }
+    return buf;
+  };
+
+  // 120 BPM with 0.35s leading silence
+  const track120 = synthesizeDrumTrack({ bpm: 120, durationSec: 28, leadingSilenceSec: 0.35 });
+  const r120 = detectAuditionBeatGridFromPcm(track120, sr);
+  assert.equal(r120.method, 'auto');
+  assert.ok(Math.abs(r120.bpm - 120) < 1.0, `Expected ~120 BPM, got ${r120.bpm}`);
+  assert.ok(Math.abs(r120.firstBeatSec - 0.35) < 0.05, `Expected beat 1 ~0.35s, got ${r120.firstBeatSec}`);
+  assert.ok(r120.confidence >= 0.4, `Expected high confidence, got ${r120.confidence}`);
+
+  // 96 BPM kick+snare with 1.20s leading silence
+  const track96 = synthesizeDrumTrack({
+    bpm: 96,
+    durationSec: 32,
+    leadingSilenceSec: 1.2,
+    withSnare: true,
+  });
+  const r96 = detectAuditionBeatGridFromPcm(track96, sr);
+  assert.equal(r96.method, 'auto');
+  assert.ok(Math.abs(r96.bpm - 96) < 1.0, `Expected ~96 BPM, got ${r96.bpm}`);
+  assert.ok(Math.abs(r96.firstBeatSec - 1.2) < 0.05, `Expected beat 1 ~1.20s, got ${r96.firstBeatSec}`);
+
+  // 140 BPM 60s track with louder chorus between 24s-40s
+  const track140 = synthesizeDrumTrack({
+    bpm: 140,
+    durationSec: 60,
+    leadingSilenceSec: 0.5,
+    chorusRange: [24, 40],
+  });
+  const r140 = detectAuditionBeatGridFromPcm(track140, sr);
+  assert.equal(r140.method, 'auto');
+  assert.ok(Math.abs(r140.bpm - 140) < 1.0, `Expected ~140 BPM, got ${r140.bpm}`);
+  assert.ok(
+    r140.previewStartSec >= 20 && r140.previewStartSec <= 40,
+    `Expected chorus preview in [20, 40], got ${r140.previewStartSec}`
+  );
+  const barDur140 = (60 / r140.bpm) * 4;
+  const barsFromFirst = (r140.previewStartSec - r140.firstBeatSec) / barDur140;
+  assert.ok(
+    Math.abs(barsFromFirst - Math.round(barsFromFirst)) < 0.08,
+    `Expected chorus preview snapped to 4/4 bar, got ${barsFromFirst}`
+  );
+
+  // Silent & too-short buffers fall back safely
+  const silent = detectAuditionBeatGridFromPcm(new Float32Array(sr * 10), sr);
+  assert.equal(silent.method, 'fallback');
+  assert.equal(silent.bpm, 112);
+  assert.equal(silent.confidence, 0);
+
+  const tooShort = detectAuditionBeatGridFromPcm(new Float32Array(sr * 1), sr);
+  assert.equal(tooShort.method, 'fallback');
+  assert.equal(tooShort.bpm, 112);
+  assert.equal(tooShort.confidence, 0);
+}
+
 console.log(
-  '✓ auditionMusic tests passed: tap tempo, bar-locked loop, beat clock, loudness, pronunciation & wiring verified'
+  '✓ auditionMusic tests passed: tap tempo, auto beat/chorus PCM detection, bar-locked loop, beat clock, loudness, pronunciation & wiring verified'
 );

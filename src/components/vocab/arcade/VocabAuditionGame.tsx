@@ -209,6 +209,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     [onPlayingStateChange]
   );
   const [trackId, setTrackId] = useState<AuditionTrackId>('seoul_pop');
+  const [liveTrackBpm, setLiveTrackBpm] = useState<number | null>(null);
+  useEffect(() => {
+    setLiveTrackBpm(null);
+  }, [trackId]);
   const [teacherSongs, setTeacherSongs] = useState<AuditionSongRecord[]>([]);
   const [auditionHistory, setAuditionHistory] = useState<StudentAuditionHistoryPayload>({
     sessions: [],
@@ -469,7 +473,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   );
 
   const speedProfile = AUDITION_SPEED_PROFILES[paceMode] ?? AUDITION_SPEED_PROFILES.normal;
-  const stageBpm = track.bpm;
+  const stageBpm = liveTrackBpm ?? track.bpm;
 
   const rivalProfile =
     battleMode === 'solo' ? null : AUDITION_RIVAL_PROFILES[battleMode];
@@ -1091,6 +1095,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       );
       const songDurationSec =
         audioEngineRef.current?.getSongPlan().activeDurationSec ?? 120;
+      const activeBpm = audioEngineRef.current?.getActiveBpm() ?? track.bpm;
       const report = buildAuditionPostDanceReport({
         attempts: attemptLogsRef.current,
         score: finalScore,
@@ -1099,7 +1104,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         maxPerfectChain: finalMaxPerfectChain,
         trackId: track.id,
         trackTitle: track.title,
-        bpm: track.bpm,
+        bpm: activeBpm,
         paceMode: stateRef.current.paceMode,
         promptMode: stateRef.current.promptMode,
         battleMode: stateRef.current.battleMode,
@@ -1279,8 +1284,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       }
 
       const timeline = engine.getSongTimelineInfo();
+      const activeBpm = engine.getActiveBpm();
       const next = pickNextAuditionTurn(director, {
-        bpm: track.bpm,
+        bpm: activeBpm,
         paceMode: stateRef.current.paceMode,
         promptMode: stateRef.current.promptMode,
         progressiveEnabled: stateRef.current.progressiveEnabled,
@@ -1835,9 +1841,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
     engine.start(track, offsetMs, { paceMode });
     engine.setMuted(musicMuted);
+    const activeBpm = engine.getActiveBpm();
+    setLiveTrackBpm(activeBpm);
     const planInfo = engine.getSongPlan();
     const firstTurn = pickNextAuditionTurn(initialDirector, {
-      bpm: track.bpm,
+      bpm: activeBpm,
       paceMode,
       promptMode,
       progressiveEnabled,
@@ -2209,7 +2217,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             <AuditionPostDanceReport
               report={postDanceReport}
               trackTitle={track.title}
-              bpm={track.bpm}
+              bpm={stageBpm}
               score={score}
               studentName={studentName}
               rivalName={rivalProfile?.name ?? null}
@@ -2909,7 +2917,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       </div>
 
                       <span className="shrink-0 font-bold text-slate-300 audition-num whitespace-nowrap">
-                        {track.audioUrl ? `${track.bpm} BPM` : `${stageBpm} BPM`} ·{' '}
+                        {Math.round(stageBpm)} BPM ·{' '}
                         {introState.isIntro ? (
                           <span>Còn {Math.max(1, Math.ceil(introState.remainingBeats))} phách</span>
                         ) : (

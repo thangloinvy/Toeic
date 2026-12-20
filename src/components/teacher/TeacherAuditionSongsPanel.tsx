@@ -3,16 +3,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Check,
+  CheckCircle2,
   Coins,
-  Crosshair,
   Disc3,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   Music2,
   Pause,
   Play,
   Plus,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Unlock,
@@ -29,6 +31,11 @@ import type {
   AuditionSongRecord,
   StudentRecord,
 } from '../../types';
+import {
+  analyzeAuditionAudioFile,
+  analyzeAuditionAudioUrl,
+} from '../../utils/auditionAutoBeat';
+import type { AutoBeatGridResult } from '../../utils/auditionMusicMath';
 import { inferAuditionDanceSlotFromFilename } from '../../utils/mixamoVrmRetarget';
 import { AUDITION_MODELS_RELEASE_BASE } from '../../utils/vrmDanceChoreography';
 import { AuditionBeatSyncStudio } from './AuditionBeatSyncStudio';
@@ -42,28 +49,28 @@ interface TeacherAuditionSongsPanelProps {
 
 const STAGE_THEME_PRESETS = [
   {
-    id: 'neon_pop',
-    label: 'Hồng · Cyan Pop',
-    accent: '#ec4899',
-    secondary: '#22d3ee',
+    id: 'midnight_stage',
+    label: 'Tím Điện · Cyan (Mặc định)',
+    accent: '#7357FF',
+    secondary: '#30E6FF',
   },
   {
-    id: 'cyber_violet',
-    label: 'Tím · Điện tử',
-    accent: '#d946ef',
-    secondary: '#06b6d4',
+    id: 'neon_pop',
+    label: 'Hồng · Cyan Pop',
+    accent: '#FF6B9D',
+    secondary: '#30E6FF',
   },
   {
     id: 'club_gold',
-    label: 'Vàng · Fever Club',
-    accent: '#f59e0b',
-    secondary: '#f43f5e',
+    label: 'Vàng · Tím Điện',
+    accent: '#FFD166',
+    secondary: '#7357FF',
   },
   {
     id: 'emerald_stage',
     label: 'Ngọc · Fresh Idol',
     accent: '#10b981',
-    secondary: '#6366f1',
+    secondary: '#7357FF',
   },
 ] as const;
 
@@ -106,11 +113,16 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
   const [audioUrl, setAudioUrl] = useState('');
   const [storagePath, setStoragePath] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState('');
-  const [bpm, setBpm] = useState<number>(115);
+  const [bpm, setBpm] = useState<number>(112);
   const [firstBeatMs, setFirstBeatMs] = useState<number>(0);
   const [previewStartSec, setPreviewStartSec] = useState<number>(0);
   const [playEndSec, setPlayEndSec] = useState<number | null>(null);
-  // Căn nhịp lại cho bài đã đăng
+  const [autoSyncStatus, setAutoSyncStatus] = useState<'idle' | 'analyzing' | 'ready' | 'fallback'>('idle');
+  const [autoSyncConfidence, setAutoSyncConfidence] = useState<number>(0);
+  const [showAdvancedSync, setShowAdvancedSync] = useState(false);
+  const autoSyncPromiseRef = useRef<Promise<AutoBeatGridResult | null> | null>(null);
+  const autoSyncNonceRef = useRef(0);
+  // Tinh chỉnh nhịp nâng cao cho bài đã đăng (tùy chọn, không bắt buộc)
   const [syncSongId, setSyncSongId] = useState<string | null>(null);
   const [syncBpm, setSyncBpm] = useState<number>(110);
   const [syncFirstBeatMs, setSyncFirstBeatMs] = useState<number>(0);
@@ -208,22 +220,99 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
     });
   };
 
+  const applyAutoBeatResult = (res: AutoBeatGridResult) => {
+    if (res.method === 'auto') {
+      setBpm(res.bpm);
+      // Floor at 1ms so DB rows cleanly mark themselves as auto-synced with zero schema changes
+      setFirstBeatMs(Math.max(1, Math.round(res.firstBeatSec * 1000)));
+      setPreviewStartSec(Math.round(res.previewStartSec * 100) / 100);
+      setAutoSyncConfidence(res.confidence);
+      setAutoSyncStatus('ready');
+    } else {
+      setAutoSyncConfidence(0);
+      setAutoSyncStatus('fallback');
+    }
+  };
+
+  // Auto-analyze pasted remote URLs in the background without requiring manual interaction
+  useEffect(() => {
+    const trimmed = audioUrl.trim();
+    if (!trimmed || uploadedFileName || !/^https?:\/\//i.test(trimmed)) return;
+    const nonce = ++autoSyncNonceRef.current;
+    const timer = window.setTimeout(() => {
+      setAutoSyncStatus('analyzing');
+      const promise = analyzeAuditionAudioUrl(trimmed)
+        .then((res) => {
+          if (autoSyncNonceRef.current === nonce) {
+            applyAutoBeatResult(res);
+          }
+          return res;
+        })
+        .catch(() => {
+          if (autoSyncNonceRef.current === nonce) {
+            setAutoSyncStatus('fallback');
+          }
+          return null;
+        });
+      autoSyncPromiseRef.current = promise;
+    }, 500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioUrl, uploadedFileName]);
+
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
+    const nonce = ++autoSyncNonceRef.current;
     setUploading(true);
+    setAutoSyncStatus('analyzing');
+    setAutoSyncConfidence(0);
+    setShowAdvancedSync(false);
+
+    // Run audio upload and automatic beat/chorus analysis in parallel
+    const analysisPromise = analyzeAuditionAudioFile(file)
+      .then((res) => {
+        if (autoSyncNonceRef.current === nonce) {
+          applyAutoBeatResult(res);
+        }
+        return res;
+      })
+      .catch(() => {
+        if (autoSyncNonceRef.current === nonce) {
+          setAutoSyncStatus('fallback');
+        }
+        return null;
+      });
+    autoSyncPromiseRef.current = analysisPromise;
+
     try {
-      const res = await dataService.uploadAuditionSongAudio(teacherId, file);
-      setAudioUrl(res.audioUrl);
-      setStoragePath(res.storagePath);
+      const [uploadRes, autoRes] = await Promise.all([
+        dataService.uploadAuditionSongAudio(teacherId, file),
+        analysisPromise,
+      ]);
+      setAudioUrl(uploadRes.audioUrl);
+      setStoragePath(uploadRes.storagePath);
       setUploadedFileName(file.name);
       if (!title.trim()) {
         setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim());
       }
-      onNotify?.(`Đã nạp file "${file.name}" sẵn sàng gửi học sinh.`, 'success');
+      if (autoRes && autoRes.method === 'auto') {
+        onNotify?.(
+          `Đã nạp "${file.name}" & tự động căn nhịp (${autoRes.bpm} BPM).`,
+          'success'
+        );
+      } else {
+        onNotify?.(
+          `Đã nạp "${file.name}" sẵn sàng gửi học sinh (hệ thống tự đồng bộ khi phát).`,
+          'success'
+        );
+      }
     } catch (err) {
+      if (autoSyncNonceRef.current === nonce) {
+        setAutoSyncStatus('idle');
+      }
       onNotify?.(
         err instanceof Error ? err.message : 'Tải file nhạc lên thất bại.',
         'error'
@@ -259,30 +348,52 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
 
     setSaving(true);
     try {
+      let effectiveBpm = bpm;
+      let effectiveFirstBeatMs = firstBeatMs;
+      let effectivePreviewSec = previewStartSec;
+
+      if (autoSyncPromiseRef.current) {
+        const pendingRes = await Promise.race([
+          autoSyncPromiseRef.current,
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4000)),
+        ]);
+        if (pendingRes && pendingRes.method === 'auto') {
+          effectiveBpm = pendingRes.bpm;
+          effectiveFirstBeatMs = Math.max(1, Math.round(pendingRes.firstBeatSec * 1000));
+          effectivePreviewSec = Math.round(pendingRes.previewStartSec * 100) / 100;
+        }
+      }
+
       const saved = await dataService.upsertAuditionSong(teacherId, {
         title: title.trim(),
         artist: artist.trim(),
         vibe: vibe.trim() || 'Nhạc giáo viên gửi',
         audio_url: audioUrl.trim(),
         storage_path: storagePath,
-        bpm,
-        first_beat_offset_ms: firstBeatMs,
-        preview_start_sec: previewStartSec,
+        bpm: effectiveBpm,
+        first_beat_offset_ms: effectiveFirstBeatMs,
+        preview_start_sec: effectivePreviewSec,
         play_end_sec: playEndSec,
         accent_hex: theme.accent,
         secondary_hex: theme.secondary,
         target_student_ids: targetAll ? [] : selectedStudentIds,
         is_active: true,
       });
+      autoSyncNonceRef.current += 1;
+      autoSyncPromiseRef.current = null;
       setSongs((prev) => [saved, ...prev.filter((s) => s.id !== saved.id)]);
       setTitle('');
       setArtist('');
       setAudioUrl('');
       setStoragePath(null);
       setUploadedFileName('');
+      setBpm(112);
       setFirstBeatMs(0);
       setPreviewStartSec(0);
       setPlayEndSec(null);
+      setAutoSyncStatus('idle');
+      setAutoSyncConfidence(0);
+      setShowAdvancedSync(false);
       onNotify?.(`Đã gửi bài "${saved.title}" lên sàn Audition cho học sinh!`, 'success');
     } catch (err) {
       onNotify?.(
@@ -797,19 +908,94 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
 
             </div>
 
-            {/* Căn nhịp chính xác với nhạc thật: Tap theo vị trí bài hát, waveform, điểm nghe thử */}
-            <AuditionBeatSyncStudio
-              audioUrl={audioUrl}
-              bpm={bpm}
-              onBpmChange={setBpm}
-              firstBeatMs={firstBeatMs}
-              onFirstBeatMsChange={setFirstBeatMs}
-              previewStartSec={previewStartSec}
-              onPreviewStartSecChange={setPreviewStartSec}
-              playEndSec={playEndSec}
-              onPlayEndSecChange={setPlayEndSec}
-              quickBpmValues={QUICK_BPM_VALUES}
-            />
+            {/* Tự động nhận diện nhịp & điệp khúc (không yêu cầu căn nhịp thủ công) */}
+            <div className="space-y-2">
+              <div
+                data-audition-auto-sync-status={autoSyncStatus}
+                className={`rounded-xl border px-3 py-2.5 text-xs flex items-start gap-2 transition-colors ${
+                  autoSyncStatus === 'ready'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : autoSyncStatus === 'analyzing'
+                      ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                {autoSyncStatus === 'analyzing' ? (
+                  <Loader2 className="w-4 h-4 text-indigo-600 animate-spin shrink-0 mt-0.5" />
+                ) : autoSyncStatus === 'ready' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                ) : (
+                  <Sparkles className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0 leading-snug">
+                  {autoSyncStatus === 'analyzing' ? (
+                    <span className="font-bold">Đang tự động phân tích nhịp nhạc...</span>
+                  ) : autoSyncStatus === 'ready' ? (
+                    <span>
+                      <b className="text-emerald-800">Đã tự động căn nhịp:</b>{' '}
+                      <span className="tabular-nums font-bold">{bpm} BPM</span> · Nhịp đầu{' '}
+                      <span className="tabular-nums font-bold">
+                        {(firstBeatMs / 1000).toFixed(2)}s
+                      </span>
+                      {previewStartSec > 0 ? (
+                        <>
+                          {' '}· Nghe thử{' '}
+                          <span className="tabular-nums font-bold">
+                            {Math.round(previewStartSec)}s
+                          </span>
+                        </>
+                      ) : null}
+                      {autoSyncConfidence > 0 ? (
+                        <span className="text-[10.5px] text-emerald-700/80 ml-1">
+                          ({Math.round(autoSyncConfidence * 100)}% ổn định)
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : autoSyncStatus === 'fallback' ? (
+                    <span>
+                      Bài nhạc đã sẵn sàng — hệ thống sẽ <b>tự đồng bộ nhịp khi phát</b>.
+                    </span>
+                  ) : (
+                    <span>
+                      Hệ thống tự động nhận diện nhịp &amp; điệp khúc ngay khi tải bài hát — giáo viên không cần căn nhịp thủ công.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {audioUrl.trim() ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    data-audition-advanced-sync-toggle="true"
+                    onClick={() => setShowAdvancedSync((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-indigo-700 transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>
+                      {showAdvancedSync
+                        ? 'Ẩn tinh chỉnh nhịp nâng cao'
+                        : 'Tinh chỉnh nhịp nâng cao (không bắt buộc)'}
+                    </span>
+                  </button>
+
+                  {showAdvancedSync ? (
+                    <AuditionBeatSyncStudio
+                      audioUrl={audioUrl}
+                      bpm={bpm}
+                      onBpmChange={setBpm}
+                      firstBeatMs={firstBeatMs}
+                      onFirstBeatMsChange={setFirstBeatMs}
+                      previewStartSec={previewStartSec}
+                      onPreviewStartSecChange={setPreviewStartSec}
+                      playEndSec={playEndSec}
+                      onPlayEndSecChange={setPlayEndSec}
+                      quickBpmValues={QUICK_BPM_VALUES}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
 
             {/* Stage Theme Colors */}
             <div>
@@ -973,16 +1159,10 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                           <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10.5px] font-extrabold tabular-nums">
                             {Number(song.bpm)} BPM
                           </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${
-                              (song.first_beat_offset_ms ?? 0) > 0 || (song.preview_start_sec ?? 0) > 0
-                                ? 'bg-pink-50 text-pink-700 border-pink-200'
-                                : 'bg-amber-50 text-amber-700 border-amber-200'
-                            }`}
-                          >
-                            {(song.first_beat_offset_ms ?? 0) > 0 || (song.preview_start_sec ?? 0) > 0
-                              ? `Beat 1 @ ${((song.first_beat_offset_ms ?? 0) / 1000).toFixed(2)}s`
-                              : 'Chưa căn nhịp'}
+                          <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200 tabular-nums">
+                            {(song.first_beat_offset_ms ?? 0) > 0
+                              ? `Nhịp tự động · ${(Number(song.first_beat_offset_ms ?? 0) / 1000).toFixed(2)}s`
+                              : 'Tự động nhịp'}
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10.5px] font-semibold">
                             {targetCount === 0
@@ -1006,15 +1186,15 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                       <button
                         type="button"
                         onClick={() => (syncSongId === song.id ? setSyncSongId(null) : openSongSync(song))}
-                        title="Căn nhịp lại bằng Tap + sóng âm"
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                        title="Tinh chỉnh nhịp nâng cao (không bắt buộc)"
+                        aria-label="Tinh chỉnh nhịp nâng cao"
+                        className={`p-2 rounded-lg border transition-colors ${
                           syncSongId === song.id
-                            ? 'bg-pink-600 text-white border-pink-600'
-                            : 'bg-pink-50 text-pink-700 border-pink-200 hover:bg-pink-100'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:text-indigo-700 hover:bg-indigo-50'
                         }`}
                       >
-                        <Crosshair className="w-3.5 h-3.5" />
-                        <span>Căn nhịp</span>
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Clock, Crosshair, Flag, Radio, RotateCcw } from 'lucide-react';
+import { Clock, Crosshair, Flag, Loader2, Radio, RotateCcw, Sparkles } from 'lucide-react';
 import { fetchAssetBuffer } from '../../utils/auditionAssetCache';
+import { analyzeAuditionAudioUrl } from '../../utils/auditionAutoBeat';
 import {
   computeWaveformPeaks,
   estimateBeatGridFromTaps,
@@ -56,6 +57,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
   const [tapCount, setTapCount] = useState(0);
   const [tapResult, setTapResult] = useState<TapTempoResult | null>(null);
   const [clickCheck, setClickCheck] = useState(false);
+  const [autoRunning, setAutoRunning] = useState(false);
 
   const tapSongTimesRef = useRef<number[]>([]);
   const lastTapWallRef = useRef(0);
@@ -208,6 +210,26 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
     []
   );
 
+  const handleReanalyzeAuto = async () => {
+    if (!audioUrl.trim() || autoRunning) return;
+    setAutoRunning(true);
+    try {
+      const res = await analyzeAuditionAudioUrl(audioUrl.trim());
+      if (res.method === 'auto') {
+        onBpmChange(res.bpm);
+        onFirstBeatMsChange(Math.max(1, Math.round(res.firstBeatSec * 1000)));
+        onPreviewStartSecChange(Math.round(res.previewStartSec * 100) / 100);
+        setWaveNote(
+          `Đã tự động phân tích lại: ${res.bpm} BPM · Beat 1 tại ${formatSec(res.firstBeatSec)}.`
+        );
+      } else {
+        setWaveNote('Chưa nhận diện chắc chắn — hệ thống vẫn sẽ tự đồng bộ nhịp khi phát.');
+      }
+    } finally {
+      setAutoRunning(false);
+    }
+  };
+
   const resetTaps = useCallback(() => {
     tapSongTimesRef.current = [];
     setTapCount(0);
@@ -272,14 +294,29 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
           Căn nhịp với nhạc thật · <span className="text-indigo-700">{Number(bpm.toFixed(2))} BPM</span> · Beat 1 tại{' '}
           <span className="text-pink-700">{formatSec(firstBeatMs / 1000)}</span>
         </div>
-        <button
-          type="button"
-          onClick={handleTap}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 active:scale-95 text-white text-[11px] font-extrabold transition-all"
-        >
-          <Radio className="w-3.5 h-3.5" />
-          <span>Tap theo nhịp (khi nhạc đang phát)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={autoRunning}
+            onClick={() => void handleReanalyzeAuto()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-bold transition-colors"
+          >
+            {autoRunning ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            <span>{autoRunning ? 'Đang phân tích...' : 'Tự động phân tích lại'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleTap}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 active:scale-95 text-white text-[11px] font-extrabold transition-all"
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>Tap theo nhịp (tùy chọn)</span>
+          </button>
+        </div>
       </div>
 
       <p className="text-[11px] font-medium text-slate-500 leading-snug">
