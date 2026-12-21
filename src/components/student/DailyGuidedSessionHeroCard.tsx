@@ -56,6 +56,27 @@ interface Props {
   onRefresh: () => void;
 }
 
+const GENERIC_TASK_TITLE_RE =
+  /^(core|main|task|assignment|homework|lesson|unit|part|section|chapter|chương|bài|bài tập|reading|writing|listening|speaking|vocab|vocabulary)\s*[-:#]?\s*\d*$/i;
+
+function resolveFriendlyTaskTitle(
+  rawTitle?: string | null,
+  ...fallbacks: Array<string | null | undefined>
+): string {
+  const title = (rawTitle ?? '').trim();
+  const isGeneric = !title || title.length <= 5 || GENERIC_TASK_TITLE_RE.test(title);
+  if (!isGeneric) return title;
+  for (const fb of fallbacks) {
+    const clean = (fb ?? '').split(/\n/)[0]?.trim() ?? '';
+    if (!clean) continue;
+    const candidate = clean.split(' · ')[0]?.trim() || clean;
+    if (candidate.length > 5 && !GENERIC_TASK_TITLE_RE.test(candidate)) {
+      return clean.length <= 46 ? clean : candidate;
+    }
+  }
+  return title || 'Hoạt động tiếp theo';
+}
+
 export function DailyGuidedSessionHeroCard({
   studentFirstName,
   dateLabel,
@@ -85,9 +106,21 @@ export function DailyGuidedSessionHeroCard({
   const { task, reason, resume } = recommendation;
   const canReview = ready && !plan.isAllClearToday;
   const reviewLabel = plan.completedTodayTotal ? 'Tiếp tục ôn' : 'Bắt đầu ôn';
+  const heroReadingCover = task?.kind === 'reading' ? task.readingProgress : undefined;
+  const friendlyHeroTitle = task
+    ? resolveFriendlyTaskTitle(
+        task.title,
+        heroReadingCover?.nextSectionTitle,
+        task.subtitle,
+        task.teacherNote
+      )
+    : '';
+  const friendlySecondaryTitle = secondaryTask
+    ? resolveFriendlyTaskTitle(secondaryTask.title, secondaryTask.subtitle)
+    : '';
   const primary = task
     ? {
-        title: task.title,
+        title: friendlyHeroTitle,
         detail: task.teacherNote || (resume ? reason : task.subtitle),
         label: resume
           ? 'Tiếp tục làm bài'
@@ -108,7 +141,6 @@ export function DailyGuidedSessionHeroCard({
   const done = plan.completedTodayTotal;
   const total = done + plan.remainingTodayTotal;
   const reviewPct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const heroReadingCover = task?.kind === 'reading' ? task.readingProgress : undefined;
   const sceneBook = heroReadingCover
     ? {
         title: task?.title ?? activeShelfBook?.title ?? null,
@@ -140,7 +172,7 @@ export function DailyGuidedSessionHeroCard({
   const secondaryStepTitle = latestUnreadFeedback
     ? 'Góp ý từ thầy/cô'
     : secondaryTask
-      ? secondaryTask.title
+      ? friendlySecondaryTitle
       : activeShelfBook && !heroReadingCover
         ? activeShelfBook.title
         : 'Bài tập của em';
@@ -298,7 +330,7 @@ export function DailyGuidedSessionHeroCard({
               onClick={primary?.onOpen ?? onShowAssignments}
               className="is-active"
             >
-              {heroReadingCover ? task?.title : activeShelfBook?.title || 'Nhiệm vụ chính'}
+              {heroReadingCover ? friendlyHeroTitle : activeShelfBook?.title || 'Nhiệm vụ chính'}
             </button>
             <button type="button" onClick={onSecondaryStep}>
               {latestUnreadFeedback ? 'Góp ý mới' : secondaryTask ? 'Tiếp theo' : 'Bài tập'}
@@ -351,9 +383,10 @@ export function DailyGuidedSessionHeroCard({
 
                 {secondaryTask && (
                   <div className="today-attention-block">
-                    <p className="today-rail-kicker">Nhiệm vụ kế tiếp</p>
-                    <p className="today-attention-title">{secondaryTask.title}</p>
-                    <p className="today-attention-desc">{secondaryTask.subtitle}</p>
+                    <p className="today-attention-title">{friendlySecondaryTitle}</p>
+                    {secondaryTask.subtitle && secondaryTask.subtitle !== friendlySecondaryTitle && (
+                      <p className="today-attention-desc">{secondaryTask.subtitle}</p>
+                    )}
                     <button
                       type="button"
                       onClick={secondaryTask.onOpen}
@@ -367,7 +400,7 @@ export function DailyGuidedSessionHeroCard({
                 {displayReview && (
                   <details
                     className="today-secondary-practice today-review-details"
-                    open={!task && !latestUnreadFeedback ? true : undefined}
+                    open={!task && !latestUnreadFeedback && !secondaryTask ? true : undefined}
                   >
                     <summary>
                       {canReview ? `Mục ôn hôm nay · ${done}/${total}` : 'Mục ôn hôm nay'}
@@ -499,7 +532,7 @@ export function DailyGuidedSessionHeroCard({
                 <span className="min-w-0 text-left">
                   <span className="today-rail-title">
                     {heroReadingCover
-                      ? task?.title
+                      ? friendlyHeroTitle
                       : primary
                         ? primary.title
                         : 'Hôm nay'}
