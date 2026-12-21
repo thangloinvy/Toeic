@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Clock,
   Maximize2,
+  MessageSquareText,
   Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  RotateCcw,
   Send,
-  ShieldCheck,
+  X,
   ZoomIn,
 } from 'lucide-react';
 import {
@@ -28,11 +31,11 @@ import {
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { FcQuestionFeedbackButton } from '../ui/patterns';
-import { BookmarkRibbon } from '../ui/BookmarkRibbon';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
 
 interface StudentWritingRoomProps {
   task: WritingTaskRecord;
+  submission?: WritingSubmissionRecord | null;
   studentId: string;
   studentName?: string;
   pinCode: string;
@@ -41,12 +44,26 @@ interface StudentWritingRoomProps {
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
+function getParagraphRanges(text: string): Array<{ start: number; end: number; content: string }> {
+  const ranges: Array<{ start: number; end: number; content: string }> = [];
+  let cursor = 0;
+  const lines = text.split('\n');
+  for (const line of lines) {
+    const start = cursor;
+    const end = start + line.length;
+    ranges.push({ start, end, content: line });
+    cursor = end + 1;
+  }
+  return ranges;
+}
+
 function getWritingDraftKey(taskId: string, studentId: string): string {
   return `toeic_writing_draft_${taskId}_${studentId}`;
 }
 
 export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   task,
+  submission = null,
   studentId,
   studentName,
   pinCode,
@@ -71,13 +88,52 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     () => typeof window !== 'undefined' && window.matchMedia('(width < 40rem)').matches
   );
   const [focusMode, setFocusMode] = useState(false);
-  const [marginOpen, setMarginOpen] = useState(
-    Boolean(task.rubric_notes || (task.required_items && task.required_items.length > 0))
+  const paragraphComments = useMemo(
+    () =>
+      [...(submission?.annotations ?? [])].sort(
+        (a, b) => a.paragraph_idx - b.paragraph_idx || a.start_offset - b.start_offset
+      ),
+    [submission?.annotations]
+  );
+  const hasRightMarginContent = Boolean(
+    paragraphComments.length > 0 ||
+      submission?.teacher_overall_feedback?.trim() ||
+      task.rubric_notes ||
+      (task.required_items && task.required_items.length > 0)
+  );
+  const [marginOpen, setMarginOpen] = useState(hasRightMarginContent);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [readCommentIds, setReadCommentIds] = useState<Record<string, true>>({});
+  const [activeCommentHighlight, setActiveCommentHighlight] = useState<{
+    id: string;
+    paragraphIdx: number;
+    label: string;
+    comment: string;
+  } | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const unreadCommentCount = useMemo(
+    () => paragraphComments.filter((c) => !readCommentIds[c.id]).length,
+    [paragraphComments, readCommentIds]
   );
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
   const [draftSaveError, setDraftSaveError] = useState(false);
   const essayTextRef = useRef(essayText);
   essayTextRef.current = essayText;
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileSheetOpen]);
 
   // Timer state
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -156,25 +212,39 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     return () => el.removeEventListener('beforeinput', handleNativeBeforeInput);
   }, [task.strict_no_paste, onNotify]);
 
+  const persistDraftLocal = (text: string): boolean => {
+    try {
+      const now = new Date();
+      window.localStorage.setItem(
+        getWritingDraftKey(task.id, studentId),
+        JSON.stringify({ text, savedAt: now.toISOString() })
+      );
+      setDraftSaveError(false);
+      setLastSavedTime(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+      return true;
+    } catch {
+      setDraftSaveError(true);
+      return false;
+    }
+  };
+
+  const handleRetrySaveDraft = () => {
+    const ok = persistDraftLocal(essayTextRef.current);
+    if (ok) {
+      onNotify?.('Đã lưu nháp cục bộ thành công.', 'success');
+    } else {
+      onNotify?.('Chưa thể lưu cục bộ — nội dung vẫn được giữ trên màn hình.', 'error');
+    }
+  };
+
   // Auto-save to localStorage (600ms debounce) + flush immediately on pagehide/beforeunload
   useEffect(() => {
-    const saveLocal = (text: string) => {
-      try {
-        const now = new Date();
-        window.localStorage.setItem(
-          getWritingDraftKey(task.id, studentId),
-          JSON.stringify({ text, savedAt: now.toISOString() })
-        );
-        setDraftSaveError(false);
-        setLastSavedTime(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
-      } catch {
-        setDraftSaveError(true);
-      }
-    };
-    const t = window.setTimeout(() => saveLocal(essayText), 600);
+    const t = window.setTimeout(() => {
+      persistDraftLocal(essayText);
+    }, 600);
     const flushNow = () => {
       window.clearTimeout(t);
-      saveLocal(essayTextRef.current);
+      persistDraftLocal(essayTextRef.current);
     };
     window.addEventListener('pagehide', flushNow);
     window.addEventListener('beforeunload', flushNow);
@@ -184,6 +254,50 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
       window.removeEventListener('beforeunload', flushNow);
     };
   }, [essayText, task.id, studentId]);
+
+  const jumpToParagraphComment = (
+    comment: (typeof paragraphComments)[number]
+  ) => {
+    setReadCommentIds((prev) => (prev[comment.id] ? prev : { ...prev, [comment.id]: true }));
+    setMobileSheetOpen(false);
+    const el = textareaRef.current;
+    const text = essayTextRef.current;
+    const ranges = getParagraphRanges(text);
+    let selStart = 0;
+    let selEnd = 0;
+    const needle = comment.selected_text?.trim();
+    if (needle) {
+      const idx = text.indexOf(needle);
+      if (idx !== -1) {
+        selStart = idx;
+        selEnd = idx + needle.length;
+      }
+    }
+    if (selEnd === selStart && ranges.length > 0) {
+      const clampedIdx = Math.max(0, Math.min(comment.paragraph_idx, ranges.length - 1));
+      const range = ranges[clampedIdx];
+      selStart = range.start;
+      selEnd = range.end;
+    }
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(selStart, selEnd);
+      const ratio = text.length > 0 ? selStart / text.length : 0;
+      const targetScroll = Math.max(0, el.scrollHeight * ratio - el.clientHeight * 0.35);
+      el.scrollTop = targetScroll;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    setActiveCommentHighlight({
+      id: comment.id,
+      paragraphIdx: comment.paragraph_idx,
+      label: `Đoạn ${comment.paragraph_idx + 1}`,
+      comment: comment.comment,
+    });
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setActiveCommentHighlight(null);
+    }, 2600);
+  };
 
   const wordCount = useMemo(() => countWritingWords(essayText), [essayText]);
   const usedRequiredIds = useMemo(
@@ -279,44 +393,57 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
 
   return (
     <div className="student-portal-root exercise-sheet writing-room space-y-4">
-      {/* Compact Sticky Top Bar (44–56px on mobile, stays pinned with word count, save status & Submit) */}
+      {/* Compact Sticky Top Bar: 52px mobile (Back, word count, save status, Submit), 56px fixed on desktop */}
       <div
         data-testid="writing-sticky-header"
-        className="exercise-mast sticky top-0 z-30 flex items-center justify-between gap-2 bg-[var(--fc-study-paper)]/95 backdrop-blur-xs border-b border-[var(--fc-ui-divider)] py-1.5 sm:py-2 -mx-2 px-2 sm:mx-0 sm:px-0 min-h-[48px] sm:min-h-[56px]"
+        className="exercise-mast sticky top-0 z-30 flex items-center justify-between gap-2 bg-[var(--fc-study-paper)]/96 backdrop-blur-xs border-b border-[var(--fc-ui-divider)] py-1 px-2 sm:px-3 lg:px-0 min-h-[52px] lg:h-[56px] lg:min-h-[56px]"
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onExit}
-            aria-label="Thoát"
+            aria-label="Quay lại"
             className="min-h-[44px] min-w-[44px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-[var(--fc-radius-button)] text-sm font-bold bg-fc-workspace text-fc-text hover:bg-fc-divider border border-[var(--fc-study-control)]"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Thoát</span>
+            <span className="hidden sm:inline">Quay lại</span>
           </button>
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-extrabold text-[var(--fc-ui-text)] truncate leading-tight">
+          <div className="min-w-0 flex items-center gap-2 sm:gap-3">
+            <h2 className="hidden sm:block text-sm lg:text-base font-extrabold text-[var(--fc-ui-text)] truncate leading-tight max-w-[18rem] lg:max-w-[24rem]">
               {task.title}
             </h2>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs text-[var(--fc-ui-muted)] font-medium leading-tight tabular-nums">
-              <span className={wordTargetReached ? 'text-[var(--fc-study-success-ink)] font-bold' : ''}>
-                {wordCount}/{task.min_words} từ
-              </span>
-              <span aria-hidden="true">·</span>
+            <span
+              data-testid="writing-word-count"
+              className={`shrink-0 text-xs font-bold tabular-nums px-2 py-1 rounded-full border ${
+                wordTargetReached
+                  ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/35'
+                  : 'bg-[var(--fc-study-workspace)] text-[var(--fc-ui-text)] border-[var(--fc-ui-divider)]'
+              }`}
+            >
+              {wordCount}/{task.min_words} từ
+            </span>
+            {draftSaveError ? (
+              <button
+                type="button"
+                data-testid="writing-save-retry"
+                onClick={handleRetrySaveDraft}
+                className="shrink-0 inline-flex min-h-[36px] items-center gap-1 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-error)]/40 bg-[var(--fc-study-error-bg)] px-2 text-[11px] font-semibold text-[var(--fc-study-error)]"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Chưa lưu · Thử lại</span>
+              </button>
+            ) : (
               <span
-                className={draftSaveError ? 'text-[var(--fc-study-error)] font-semibold' : 'truncate'}
+                data-testid="writing-save-status"
+                className="truncate text-[11px] sm:text-xs text-[var(--fc-ui-muted)] font-medium leading-tight tabular-nums"
                 role="status"
               >
-                {draftSaveError
-                  ? 'Chưa lưu cục bộ'
-                  : lastSavedTime
-                    ? `Đã lưu ${lastSavedTime}`
-                    : 'Tự động lưu'}
+                {lastSavedTime ? `Đã lưu ${lastSavedTime}` : 'Tự động lưu'}
               </span>
-              <span className="hidden md:inline truncate">
-                · {WRITING_TASK_TYPE_LABELS[task.task_type]}
-              </span>
-            </div>
+            )}
+            <span className="hidden xl:inline truncate text-xs text-[var(--fc-ui-muted)]">
+              · {WRITING_TASK_TYPE_LABELS[task.task_type]}
+            </span>
           </div>
         </div>
 
@@ -352,7 +479,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             )}
           </button>
 
-          {!focusMode && (task.rubric_notes || (task.required_items && task.required_items.length > 0)) ? (
+          {!focusMode && hasRightMarginContent ? (
             <button
               type="button"
               data-testid="writing-margin-toggle"
@@ -368,7 +495,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               ) : (
                 <>
                   <PanelRightOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Mở lề góp ý</span>
+                  <span>Góp ý{unreadCommentCount > 0 ? ` (${unreadCommentCount})` : ''}</span>
                 </>
               )}
             </button>
@@ -535,33 +662,39 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           </div>
         )}
 
-        {/* Center: Anti-Cheat Writing Area */}
-        <div className="exercise-response space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--fc-ui-divider)]">
-            <div className="flex flex-wrap items-center gap-2">
-              <BookmarkRibbon
-                context="writing"
-                label={`Đang viết · ${wordCount}/${task.min_words} từ`}
-              />
-              <div className="flex items-center gap-1.5 text-xs text-[var(--fc-ui-muted)]">
-                <ShieldCheck className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
-                <span>
-                  {lastSavedTime
-                    ? `Đã lưu nháp cục bộ lúc ${lastSavedTime}`
-                    : 'Tự động lưu nháp cục bộ mỗi 3 giây'}
-                </span>
-              </div>
-            </div>
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-extrabold border tabular-nums ${
-                wordTargetReached
-                  ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success)] border-[var(--fc-study-success)]/35'
-                  : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/25'
-              }`}
+        {/* Center: Anti-Cheat Writing Area (single word count & save status live in sticky topbar) */}
+        <div className="exercise-response space-y-2.5">
+          {draftSaveError && (
+            <div
+              role="alert"
+              data-testid="writing-save-error-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--fc-study-error)]/35 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--fc-study-error)]"
             >
-              {wordCount} / {task.min_words} từ {wordTargetReached ? '· Đạt mục tiêu' : ''}
-            </span>
-          </div>
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Không thể lưu nháp cục bộ — toàn bộ nội dung vẫn được giữ trên màn hình.</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleRetrySaveDraft}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-error)]/40 bg-white px-3 text-xs font-semibold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            </div>
+          )}
+
+          {activeCommentHighlight && (
+            <div
+              role="status"
+              data-testid="writing-active-highlight"
+              className="rounded-xl border border-[var(--fc-explore-gold)] bg-[var(--fc-study-mark)]/45 px-3 py-2 text-xs text-[var(--fc-ui-text)] transition-opacity"
+            >
+              <strong>{activeCommentHighlight.label}:</strong> {activeCommentHighlight.comment}
+            </div>
+          )}
+
           <div className="h-1.5 w-full rounded-full bg-[var(--fc-ui-workspace)] overflow-hidden" aria-hidden="true">
             <div
               className={`h-full rounded-full transition-all ${
@@ -614,20 +747,82 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               setEssayText(nextVal);
             }}
             placeholder="Bắt đầu viết bài của em tại đây..."
-            className="exercise-field w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border border-[var(--fc-study-control)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)] text-[var(--fc-ui-text)]"
+            className={`exercise-field w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)] text-[var(--fc-ui-text)] transition-shadow ${
+              activeCommentHighlight
+                ? 'border-[var(--fc-explore-gold)] ring-2 ring-[var(--fc-explore-gold)]/70'
+                : 'border-[var(--fc-study-control)]'
+            }`}
           />
         </div>
 
-        {/* Right Margin (BP05): Parallel teacher guidance & live checklist on xl desktop */}
-        {!focusMode && marginOpen && (task.rubric_notes || (task.required_items && task.required_items.length > 0)) ? (
+        {/* Right Margin (BP05): Paragraph-linked teacher comments, guidance & live checklist */}
+        {!focusMode && marginOpen && hasRightMarginContent ? (
           <aside
             data-testid="writing-right-margin"
             aria-label="Lề góp ý và checklist bài viết"
             className="hidden xl:block min-w-0 max-h-[calc(100dvh-100px)] overflow-y-auto space-y-4 border-l border-[var(--fc-ui-divider)] pl-5 lg:sticky lg:top-[80px]"
           >
-            <div className="text-xs font-extrabold uppercase tracking-[0.08em] text-[var(--fc-study-primary)]">
-              Lề hướng dẫn &amp; Checklist
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-[0.08em] text-[var(--fc-study-primary)]">
+                Góp ý theo đoạn &amp; Checklist
+              </span>
+              {unreadCommentCount > 0 && (
+                <span className="rounded-full bg-[var(--fc-explore-ribbon)] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  {unreadCommentCount} mới
+                </span>
+              )}
             </div>
+
+            {paragraphComments.length > 0 && (
+              <div className="space-y-2" data-testid="writing-paragraph-comments">
+                {paragraphComments.map((comment) => {
+                  const isActive = activeCommentHighlight?.id === comment.id;
+                  const isRead = Boolean(readCommentIds[comment.id]);
+                  return (
+                    <button
+                      key={comment.id}
+                      type="button"
+                      onClick={() => jumpToParagraphComment(comment)}
+                      className={`w-full text-left p-3 rounded-xl border transition-colors ${
+                        isActive
+                          ? 'bg-[var(--fc-study-mark)]/40 border-[var(--fc-explore-gold)]'
+                          : isRead
+                            ? 'bg-[var(--fc-study-surface)] border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-primary)]'
+                            : 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] hover:border-[var(--fc-study-primary)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--fc-study-primary)]">
+                        <span>Đoạn {comment.paragraph_idx + 1}</span>
+                        {!isRead && (
+                          <span className="text-[10px] text-[var(--fc-explore-ribbon)]">Chưa đọc</span>
+                        )}
+                      </div>
+                      {comment.selected_text ? (
+                        <p className="mt-1 text-[11px] italic text-[var(--fc-ui-muted)] line-clamp-1">
+                          “{comment.selected_text}”
+                        </p>
+                      ) : null}
+                      <p className="mt-1 text-xs text-[var(--fc-ui-text)] leading-relaxed">
+                        {comment.comment}
+                      </p>
+                      {comment.better_suggestion ? (
+                        <p className="mt-1 text-[11px] font-semibold text-[var(--fc-study-success-ink)]">
+                          Gợi ý: {comment.better_suggestion}
+                        </p>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {submission?.teacher_overall_feedback?.trim() ? (
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs sm:text-sm text-[var(--fc-study-success-ink)] leading-relaxed">
+                <b className="block mb-1">Nhận xét chung của Giáo viên</b>
+                {submission.teacher_overall_feedback}
+              </div>
+            ) : null}
+
             {task.rubric_notes ? (
               <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-sm text-[var(--fc-study-pending)] leading-relaxed">
                 <b className="block mb-1">Lưu ý từ Giáo viên</b>
@@ -674,6 +869,114 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           </aside>
         ) : null}
       </div>
+
+      {/* Mobile / Tablet Bottom-Sheet Feedback Trigger + Sheet */}
+      {!focusMode && hasRightMarginContent && (
+        <div className="xl:hidden">
+          <button
+            type="button"
+            data-testid="writing-mobile-feedback-btn"
+            onClick={() => setMobileSheetOpen(true)}
+            className="fixed bottom-4 right-4 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--fc-study-primary)] px-4 text-sm font-semibold text-[var(--fc-study-on-primary)] shadow-lg"
+          >
+            <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Góp ý</span>
+            {unreadCommentCount > 0 && (
+              <span
+                data-testid="writing-mobile-unread-badge"
+                className="inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-[var(--fc-explore-ribbon)] px-1.5 text-[11px] font-bold text-white tabular-nums"
+              >
+                {unreadCommentCount}
+              </span>
+            )}
+          </button>
+
+          {mobileSheetOpen && (
+            <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Góp ý bài viết">
+              <div
+                className="absolute inset-0 bg-black/40"
+                onClick={() => setMobileSheetOpen(false)}
+                aria-hidden="true"
+              />
+              <div
+                data-testid="writing-mobile-feedback-sheet"
+                className="relative z-10 max-h-[75dvh] overflow-y-auto rounded-t-2xl border-t border-[var(--fc-ui-divider)] bg-[var(--fc-study-surface)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl space-y-3"
+              >
+                <div className="mx-auto h-1 w-10 rounded-full bg-[var(--fc-ui-divider)]" aria-hidden="true" />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-[var(--fc-ui-text)]">
+                      Góp ý theo đoạn
+                    </h3>
+                    {unreadCommentCount > 0 && (
+                      <span className="rounded-full bg-[var(--fc-explore-ribbon)] px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                        {unreadCommentCount} chưa đọc
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Đóng góp ý"
+                    onClick={() => setMobileSheetOpen(false)}
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--fc-ui-muted)] hover:bg-[var(--fc-study-workspace)]"
+                  >
+                    <X className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {paragraphComments.length > 0 ? (
+                  <div className="space-y-2">
+                    {paragraphComments.map((comment) => {
+                      const isRead = Boolean(readCommentIds[comment.id]);
+                      return (
+                        <button
+                          key={comment.id}
+                          type="button"
+                          onClick={() => jumpToParagraphComment(comment)}
+                          className={`w-full text-left p-3 rounded-xl border transition-colors ${
+                            isRead
+                              ? 'bg-[var(--fc-study-surface)] border-[var(--fc-ui-divider)]'
+                              : 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--fc-study-primary)]">
+                            <span>Đoạn {comment.paragraph_idx + 1}</span>
+                            {!isRead && (
+                              <span className="text-[11px] text-[var(--fc-explore-ribbon)]">Chưa đọc</span>
+                            )}
+                          </div>
+                          {comment.selected_text ? (
+                            <p className="mt-1 text-xs italic text-[var(--fc-ui-muted)]">
+                              “{comment.selected_text}”
+                            </p>
+                          ) : null}
+                          <p className="mt-1 text-sm text-[var(--fc-ui-text)] leading-relaxed">
+                            {comment.comment}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                {submission?.teacher_overall_feedback?.trim() ? (
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-sm text-[var(--fc-study-success-ink)]">
+                    <b className="block mb-1">Nhận xét chung</b>
+                    {submission.teacher_overall_feedback}
+                  </div>
+                ) : null}
+
+                {task.rubric_notes ? (
+                  <div className="p-3 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-sm text-[var(--fc-study-pending)]">
+                    <b className="block mb-1">Lưu ý từ Giáo viên</b>
+                    {task.rubric_notes}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Chart Zoom Modal */}
       <Modal

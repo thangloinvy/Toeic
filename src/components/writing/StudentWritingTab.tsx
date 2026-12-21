@@ -190,6 +190,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
       <div className="max-w-[1380px] mx-auto px-0 sm:px-4 lg:px-10 pt-1 sm:pt-6 pb-10">
         <StudentWritingRoom
           task={activeWriteTask}
+          submission={activeWriteTask.submission ?? null}
           studentId={student.id}
           studentName={student.name}
           pinCode={pin}
