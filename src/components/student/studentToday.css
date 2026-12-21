@@ -214,6 +214,9 @@
 }
 .today-hero-link {
   color: var(--fc-explore-gold);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
 }
 .today-masthead-kicker {
   display: flex;
@@ -312,7 +315,7 @@
   font-weight: 650;
 }
 .today-hero-secondary {
-  min-height: 36px;
+  min-height: 44px;
   font-size: 0.84rem;
   color: var(--fc-explore-gold);
 }

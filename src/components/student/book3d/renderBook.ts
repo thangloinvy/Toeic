@@ -49,10 +49,10 @@ function coverArt(title: string, image: HTMLImageElement | null) {
 }
 
 function binding(scene: T.Scene, image: T.Texture) {
-  const leather = new T.MeshLambertMaterial({ color: '#173950' });
-  const gold = new T.MeshLambertMaterial({ color: '#ce9b4c' });
-  const red = new T.MeshLambertMaterial({ color: '#bf2741' });
-  const cream = new T.MeshLambertMaterial({ color: '#fff0cb' });
+  const leather = new T.MeshLambertMaterial({ color: '#102e3a' });
+  const gold = new T.MeshLambertMaterial({ color: '#ffda79' });
+  const red = new T.MeshLambertMaterial({ color: '#b52745' });
+  const cream = new T.MeshLambertMaterial({ color: '#fff8e9' });
   const box = (parent: T.Object3D, material: T.Material, w: number, h: number, d: number,
     x: number, y: number, z = 0, segments = 1) => {
     const obj = new T.Mesh(new T.BoxGeometry(w, h, d, segments), material);
@@ -80,7 +80,7 @@ function binding(scene: T.Scene, image: T.Texture) {
   box(scene, cream, 3.48, .326, 4.61, 1.755, -.201);
   for (let i = 0; i < 5; i++) box(scene, gold, 3.48, .008, 4.616, 1.755, -.344 + i * .059);
   const pages = Array.from({ length: 9 }, (_, i) => {
-    const page = box(scene, i % 2 ? cream : new T.MeshLambertMaterial({ color: '#f8e1b8' }),
+    const page = box(scene, i % 2 ? cream : new T.MeshLambertMaterial({ color: '#f3e7c9' }),
       3.48, .038, 4.61, 0, 0, 0, 20);
     page.geometry.translate(1.755, 0, 0);
     const attr = page.geometry.getAttribute('position');
@@ -164,9 +164,9 @@ export async function openBook(host: HTMLElement, title: string, cover: string |
     const width = Math.min(1024, Math.round(host.clientWidth * Math.min(devicePixelRatio, 1.6)));
     renderer.setSize(width, Math.round(width * 9 / 16), false);
     const cam = new T.PerspectiveCamera(32, 16 / 9, .1, 50);
-    const key = new T.DirectionalLight(0xffefd4, 2);
+    const key = new T.DirectionalLight(0xffda79, 2.2);
     key.position.set(-4, 8, 4);
-    scene.add(new T.HemisphereLight(0xfff9eb, 0xb9d5ec, 1.6), key);
+    scene.add(new T.HemisphereLight(0xfff4d6, 0x193e4b, 1.35), key);
     const texture = coverArt(title, image);
     const turn = binding(scene, texture);
     // Painted paper uses Blender vertex colors directly, without a metallic PBR response.
@@ -177,8 +177,8 @@ export async function openBook(host: HTMLElement, title: string, cover: string |
         child.material = paper;
       }
     });
-    const ground = new T.Mesh(new T.PlaneGeometry(5.57, 3.08),
-      new T.MeshBasicMaterial({ color: sceneForTitle(title) === 'forest' ? '#688343' : '#246677' }));
+    const ground = new T.Mesh(new T.PlaneGeometry(6.0, 3.35),
+      new T.MeshBasicMaterial({ color: sceneForTitle(title) === 'forest' ? '#4e6c38' : '#103744' }));
     ground.rotation.x = -PI / 2;
     ground.position.set(0, .094, .1);
     scene.add(ground);
@@ -187,8 +187,8 @@ export async function openBook(host: HTMLElement, title: string, cover: string |
     halo.width = halo.height = 160;
     const ctx = halo.getContext('2d')!;
     const glow = ctx.createRadialGradient(80, 80, 0, 80, 80, 80);
-    glow.addColorStop(0, 'rgba(255,193,86,.64)');
-    glow.addColorStop(.78, 'rgba(255,193,86,0)');
+    glow.addColorStop(0, 'rgba(255,218,121,.58)');
+    glow.addColorStop(.78, 'rgba(255,218,121,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, 160, 160);
     const moon = cutouts.getObjectByName('Moon');
@@ -222,8 +222,8 @@ export async function openBook(host: HTMLElement, title: string, cover: string |
       // Dolly in only after the cover has cleared the frame. Keep the hybrid
       // hand-off aligned with the independently authored paper layers.
       const settle = hybrid ? 0 : ease(t, .78, 1);
-      const distance = 12.3 + 2.65 * sin(t * PI) + .45 * up - 1.05 * settle;
-      const y = .02 + .78 * ease(t, .53, .97) + 1.11 * sin(ease(t, .04, .76) * PI) - .24 * settle;
+      const distance = 11.6 + 2.2 * sin(t * PI) + .35 * up - .95 * settle;
+      const y = .02 + .78 * ease(t, .53, .97) + 1.04 * sin(ease(t, .04, .76) * PI) - .24 * settle;
       const x = 1.8 * (1 - ease(t, .03, .53)) - .15 * settle;
       const yaw = -.16 + .28 * ease(t, 0, 1);
       cam.position.set(x + distance * cos(angle) * sin(yaw), y + distance * sin(angle),

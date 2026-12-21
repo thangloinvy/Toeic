@@ -334,10 +334,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   function setAssignFilter(filter: AssignmentFilter) {
     if (!filterStudentId) return;
     setAssignmentFilterChoice({ studentId: filterStudentId, filter });
+    setShowAllTodayTasks(false);
     try { sessionStorage.setItem(`fluencycoach:today-filter:${filterStudentId}`, filter); }
     catch { /* The current view still works when storage is disabled. */ }
   }
   const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
+  const [showAllTodayTasks, setShowAllTodayTasks] = useState(false);
   const [writingInitialSection, setWritingInitialSection] = useState<
     'essays' | 'clinic' | undefined
   >(() =>
@@ -3108,6 +3110,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   })()}
                   dueVocabCount={dueVocabCount}
                   onOpenVocab={() => setActiveTab('srs')}
+                  onOpenReading={() => setActiveTab('reading')}
                   secondaryTask={(() => {
                     const nextTask = todayTaskGroups.todo.find(
                       (t) => t.id !== recommendation.task?.id
@@ -3154,7 +3157,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </div>
                   {activeTracks.length > 1 && (
                     <div className="today-track-filters">
-                      <FcElasticTabs size="sm" items={trackFilterTabs} value={trackFilter} onChange={setTrackFilter} />
+                      <FcElasticTabs
+                        size="sm"
+                        items={trackFilterTabs}
+                        value={trackFilter}
+                        onChange={(next) => {
+                          setTrackFilter(next);
+                          setShowAllTodayTasks(false);
+                        }}
+                      />
                     </div>
                   )}
                   <div id="student-today-task-list">
@@ -3168,8 +3179,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 : 'Không có bài cần làm trong danh sách này.'}
                       </p>
                     ) : (
-                      <ul className="today-ledger">
-                        {visibleTasks.map((task, idx) => {
+                      <>
+                        <ul className="today-ledger">
+                          {(showAllTodayTasks ? visibleTasks : visibleTasks.slice(0, 4)).map((task, idx) => {
                           const exam = task.kind === 'exam' && task.targetId ? examById.get(task.targetId) : undefined;
                           const examType = exam ? STUDENT_ASSIGNMENT_TYPE_META[exam.type] : null;
                           const kind = COCKPIT_KIND_META[task.kind];
@@ -3277,7 +3289,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             </li>
                           );
                         })}
-                      </ul>
+                        </ul>
+                        {visibleTasks.length > 4 && (
+                          <div className="mt-3 flex justify-center">
+                            <button
+                              type="button"
+                              data-testid="today-tasks-toggle"
+                              onClick={() => setShowAllTodayTasks((v) => !v)}
+                              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-[var(--fc-study-divider)] bg-[var(--fc-study-surface)] px-5 text-sm font-semibold text-[var(--fc-study-primary)] transition-colors hover:bg-[var(--fc-study-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fc-study-primary)]"
+                            >
+                              {showAllTodayTasks ? 'Thu gọn' : `Xem tất cả (${visibleTasks.length})`}
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
 

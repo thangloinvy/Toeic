@@ -34,8 +34,8 @@ export interface StorySceneProps {
 }
 
 const SIZE_MAX_WIDTH: Record<StorySceneSize, string> = {
-  desktop: 'max-w-[736px]',
-  laptop: 'max-w-[586px]',
+  desktop: 'max-w-[760px]',
+  laptop: 'max-w-[640px]',
   mobile: 'max-w-full',
   preview: 'max-w-[440px]',
 };

@@ -14,7 +14,6 @@ import type { UnifiedStudentTask } from '../../utils/studentUnifiedTasks';
 import type { StorySceneLayers } from '../../types/reading';
 import { BookmarkRibbon } from '../ui/BookmarkRibbon';
 import { Progress } from '../ui/progress';
-import { TRACK_META } from '../../types';
 import { StoryScene } from './StoryScene';
 import todaySunArt from './art/sun.webp';
 
@@ -35,6 +34,7 @@ interface Props {
   studentFirstName: string;
   dateLabel: string;
   onShowAssignments: () => void;
+  onOpenReading?: () => void;
   plan: DailyGuidedSessionPlan;
   recommendation: ReturnType<typeof recommendTask>;
   fallbackPractice: { title: string; label: string; onOpen: () => void } | null;
@@ -79,8 +79,8 @@ function resolveFriendlyTaskTitle(
 
 export function DailyGuidedSessionHeroCard({
   studentFirstName,
-  dateLabel,
   onShowAssignments,
+  onOpenReading,
   plan,
   recommendation,
   fallbackPractice,
@@ -189,6 +189,24 @@ export function DailyGuidedSessionHeroCard({
       ? secondaryTask.onOpen
       : onShowAssignments;
 
+  const readingProgressLabel = heroReadingCover?.nextSectionTitle
+    ? (() => {
+        const title = heroReadingCover.nextSectionTitle.trim();
+        const prefix =
+          heroReadingCover.nextSectionIndex &&
+          !/^(chương|chapter|mục|phần)\b/i.test(title)
+            ? `Mục ${heroReadingCover.nextSectionIndex} · `
+            : '';
+        return `${prefix}${title} · ${heroReadingCover.completed}/${heroReadingCover.total} mục`;
+      })()
+    : null;
+
+  const secondaryHeroCta = latestUnreadFeedback
+    ? { label: 'Xem góp ý mới', onClick: latestUnreadFeedback.onOpen }
+    : resume && heroReadingCover && onOpenReading
+      ? { label: 'Mở Tủ sách đọc', onClick: onOpenReading }
+      : { label: 'Đến Bài tập của em', onClick: onShowAssignments };
+
   const showAttentionCard =
     Boolean(latestUnreadFeedback) || Boolean(secondaryTask) || displayReview;
 
@@ -199,43 +217,37 @@ export function DailyGuidedSessionHeroCard({
         <div className="today-center-cluster">
           <div className="today-hero-meta-row">
             <p className="today-hero-date">
-              {dateLabel} · Chào {studentFirstName || 'em'}
+              Chào {studentFirstName || 'em'}
             </p>
-            {(recentSubmission || assignedCount > 0) && (
+            {recentSubmission && (
               <div
                 className="today-hero-status flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs"
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
               >
-                {recentSubmission && (
+                <span className="today-hero-submitted font-semibold">
+                  Đã nộp {recentSubmission.label}
+                </span>
+                {recentSubmission.status && <span>· {recentSubmission.status}</span>}
+                {recentSubmission.onReview && (
                   <>
-                    <span className="today-hero-submitted font-semibold">
-                      Đã nộp {recentSubmission.label}
-                    </span>
-                    {recentSubmission.status && <span>· {recentSubmission.status}</span>}
-                    {recentSubmission.onReview && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <button
-                          type="button"
-                          onClick={recentSubmission.onReview}
-                          className="today-hero-link min-h-7 font-semibold underline underline-offset-4"
-                          aria-label={`Xem lại ${recentSubmission.label}`}
-                        >
-                          Xem lại
-                        </button>
-                      </>
-                    )}
-                    {recentSubmission.reviewTime && (
-                      <span>· Ôn tiếp lúc {recentSubmission.reviewTime}</span>
-                    )}
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={recentSubmission.onReview}
+                      className="today-hero-link inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4"
+                      aria-label={`Xem lại ${recentSubmission.label}`}
+                    >
+                      Xem lại
+                    </button>
                   </>
                 )}
+                {recentSubmission.reviewTime && (
+                  <span>· Ôn tiếp lúc {recentSubmission.reviewTime}</span>
+                )}
                 {assignedCount > 0 && (
-                  <span>
-                    {recentSubmission ? '· ' : ''}Bài đã nộp: {submittedCount}/{assignedCount}
-                  </span>
+                  <span>· Bài đã nộp: {submittedCount}/{assignedCount}</span>
                 )}
               </div>
             )}
@@ -263,21 +275,19 @@ export function DailyGuidedSessionHeroCard({
             </div>
           )}
 
-          <div className="today-masthead-kicker">
-            <span>Việc tiếp theo</span>
-            {task && <span>{TRACK_META[task.track]?.shortLabel}</span>}
-            {resume && <span>Đang làm dở</span>}
-            {task?.status === 'needs_redo' && <span>Cần sửa lại</span>}
-          </div>
+          {(resume || task?.status === 'needs_redo') && (
+            <div className="today-masthead-kicker">
+              {resume && <span>Đang làm dở</span>}
+              {task?.status === 'needs_redo' && <span>Cần sửa lại</span>}
+            </div>
+          )}
 
           {primary ? (
             <>
               <h1 className="today-masthead-title">{primary.title}</h1>
-              {('detail' in primary && (primary.detail || heroReadingCover?.nextSectionTitle)) && (
+              {('detail' in primary && (primary.detail || readingProgressLabel)) && (
                 <p className="today-masthead-detail">
-                  {heroReadingCover?.nextSectionTitle
-                    ? `${heroReadingCover.nextSectionTitle} · ${heroReadingCover.completed}/${heroReadingCover.total} mục`
-                    : primary.detail}
+                  {readingProgressLabel ?? primary.detail}
                 </p>
               )}
             </>
@@ -306,9 +316,9 @@ export function DailyGuidedSessionHeroCard({
             <button
               className="today-text-action today-hero-secondary"
               type="button"
-              onClick={onShowAssignments}
+              onClick={secondaryHeroCta.onClick}
             >
-              Đến Bài tập của em <ArrowUpRight className="size-4" aria-hidden="true" />
+              {secondaryHeroCta.label} <ArrowUpRight className="size-4" aria-hidden="true" />
             </button>
           </div>
 
