@@ -150,6 +150,7 @@ interface StudentReadingTabProps {
   onExitBook?: () => void;
   onNavigateTab?: (tab: 'assignments' | 'reading' | 'writing' | 'srs') => void;
   onOpenSpeedReading?: () => void;
+  onOpenProgress?: () => void;
   studentInitials?: string;
   onOpenSettings?: () => void;
   student: { id: string; name: string };
@@ -208,6 +209,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   onExitBook,
   onNavigateTab,
   onOpenSpeedReading,
+  onOpenProgress,
   studentInitials,
   onOpenSettings,
   initialBookId = null,
@@ -2037,6 +2039,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--fc-study-divider)]">
+              {onOpenProgress && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShelfAnalyticsOpen(false);
+                    onOpenProgress();
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl border border-[var(--fc-study-primary)] bg-[var(--fc-study-surface)] text-[var(--fc-study-primary)] text-sm font-semibold hover:bg-[var(--fc-study-selected)] transition-colors"
+                >
+                  Mở trang Tiến độ đầy đủ
+                </button>
+              )}
               {onOpenSpeedReading && (
                 <button
                   type="button"

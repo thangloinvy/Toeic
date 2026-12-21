@@ -8,7 +8,7 @@
 .student-period-switch-track {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 3px;
   border-radius: 0.92rem;
   border: 1px solid var(--fc-ui-divider);
@@ -18,16 +18,58 @@
 .student-period-switch-knob {
   position: absolute;
   z-index: -1;
-  inset: 3px calc(50% + 1px) 3px 3px;
+  inset: 3px calc(66.666% + 1px) 3px 3px;
   border-radius: 0.72rem;
   background: var(--fc-ui-text);
-  transition: left 300ms ease, right 425ms cubic-bezier(.23,.86,.36,1.12) 50ms;
+  transition: left 260ms ease, right 300ms cubic-bezier(.23,.86,.36,1.12);
 }
 .student-period-switch-track[data-range="30"] .student-period-switch-knob {
-  left: calc(50% + 1px);
-  right: 3px;
-  transition: right 300ms ease, left 425ms cubic-bezier(.23,.86,.36,1.12) 50ms;
+  left: calc(33.333% + 1px);
+  right: calc(33.333% + 1px);
 }
+.student-period-switch-track[data-range="custom"] .student-period-switch-knob {
+  left: calc(66.666% + 1px);
+  right: 3px;
+}
+.student-period-custom-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.student-period-custom-dates label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--fc-ui-muted);
+}
+.student-period-custom-dates input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.45rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--fc-ui-divider);
+  background: var(--fc-study-surface);
+  color: var(--fc-ui-text);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.student-period-open-full {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid var(--fc-study-divider);
+  background: var(--fc-study-surface);
+  color: var(--fc-study-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.student-period-open-full:hover { background: var(--fc-study-selected); }
 .student-period-switch-track label { position: relative; display: grid; min-height: 44px; cursor: pointer; }
 .student-period-switch-track label input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .student-period-switch-track label span {
@@ -91,7 +133,8 @@
 .student-period-speed { border-top: 1px solid var(--fc-ui-divider); }
 @media (prefers-reduced-motion: reduce) {
   .student-period-switch-track .student-period-switch-knob,
-  .student-period-switch-track[data-range="30"] .student-period-switch-knob { transition: none; }
+  .student-period-switch-track[data-range="30"] .student-period-switch-knob,
+  .student-period-switch-track[data-range="custom"] .student-period-switch-knob { transition: none; }
 }
 @media (forced-colors: active) {
   .student-period-switch-track label input:checked + span { outline: 1px solid SelectedItem; color: SelectedItem; }

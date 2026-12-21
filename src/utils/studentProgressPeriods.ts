@@ -25,6 +25,7 @@ export interface StudentProgressCohort {
   type: AssignmentType;
   total: number;
   attempts: StudentProgressAttempt[];
+  allAttempts?: StudentProgressAttempt[];
 }
 
 export function hasReleasedExamScore(assignment: StudentHubAssignmentItem | undefined): boolean {
@@ -50,7 +51,7 @@ export function buildStudentProgressCohort(
   const allowedTracks =
     activeTracks && activeTracks.length > 0 ? new Set<string>(activeTracks) : null;
   const first = firstDateKey(today, 30);
-  const candidates: (StudentProgressAttempt & { type: AssignmentType })[] = [];
+  const allHistory: (StudentProgressAttempt & { type: AssignmentType })[] = [];
   for (const assignment of assignments) {
     const sub = assignment.latest_submission;
     const matchesTrack = allowedTracks
@@ -69,8 +70,8 @@ export function buildStudentProgressCohort(
     const timestamp = Date.parse(sub.submitted_at);
     if (!Number.isFinite(timestamp) || timestamp > now) continue;
     const dateKey = getAttemptDateKey(sub.submitted_at);
-    if (dateKey < first || dateKey > today) continue;
-    candidates.push({
+    if (dateKey > today) continue;
+    allHistory.push({
       id: sub.id,
       title: assignment.title,
       type: assignment.type,
@@ -82,16 +83,23 @@ export function buildStudentProgressCohort(
     });
   }
 
-  candidates.sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
-  const newest = candidates.at(-1);
+  allHistory.sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+  const recentCandidates = allHistory.filter((point) => point.dateKey >= first);
+  const newest = recentCandidates.at(-1);
   if (!newest) return null;
   const seen = new Set<string>();
-  const attempts = candidates.filter((point) => {
+  const attempts = recentCandidates.filter((point) => {
     if (point.type !== newest.type || point.total !== newest.total || seen.has(point.id)) return false;
     seen.add(point.id);
     return true;
   });
-  return { type: newest.type, total: newest.total, attempts };
+  const seenAll = new Set<string>();
+  const allAttempts = allHistory.filter((point) => {
+    if (point.type !== newest.type || point.total !== newest.total || seenAll.has(point.id)) return false;
+    seenAll.add(point.id);
+    return true;
+  });
+  return { type: newest.type, total: newest.total, attempts, allAttempts };
 }
 
 export function selectStudentProgressPeriod(
@@ -101,4 +109,16 @@ export function selectStudentProgressPeriod(
 ): StudentProgressAttempt[] {
   const first = firstDateKey(today, period);
   return cohort?.attempts.filter(point => point.dateKey >= first && point.dateKey <= today) ?? [];
+}
+
+export function selectStudentProgressCustomRange(
+  cohort: StudentProgressCohort | null,
+  startDate: string,
+  endDate: string,
+): StudentProgressAttempt[] {
+  if (!cohort) return [];
+  const start = startDate && endDate && startDate > endDate ? endDate : startDate;
+  const end = startDate && endDate && startDate > endDate ? startDate : endDate;
+  const source = cohort.allAttempts ?? cohort.attempts;
+  return source.filter((point) => (!start || point.dateKey >= start) && (!end || point.dateKey <= end));
 }

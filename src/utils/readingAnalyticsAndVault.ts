@@ -8,6 +8,54 @@ import {
   splitFootnoteHeadwordAndGloss,
 } from './readingStoryParser';
 
+import { getAttemptDateKey } from './transferMasteryEngine';
+
+export const MIN_SESSIONS_FOR_WPM_TREND = 3;
+export const MAX_PLAUSIBLE_READING_WPM = 600;
+
+export type WpmTrendStatus =
+  | 'insufficient_data'
+  | 'improving'
+  | 'stable'
+  | 'declining';
+
+export interface WpmTrendEvaluation {
+  eligibleCount: number;
+  ready: boolean;
+  avgWpm: number;
+  latestWpm: number;
+  delta: number | null;
+  status: WpmTrendStatus;
+}
+
+/**
+ * Only concludes a WPM trend when at least MIN_SESSIONS_FOR_WPM_TREND (3)
+ * eligible non-suspicious sessions are present.
+ */
+export function evaluateWpmTrend(wpmValues: readonly number[]): WpmTrendEvaluation {
+  const eligible = wpmValues
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v > 0 && v <= MAX_PLAUSIBLE_READING_WPM);
+
+  const eligibleCount = eligible.length;
+  const avgWpm =
+    eligibleCount > 0
+      ? Math.round(eligible.reduce((sum, v) => sum + v, 0) / eligibleCount)
+      : 0;
+  const latestWpm = eligibleCount > 0 ? Math.round(eligible[eligibleCount - 1]) : 0;
+  const ready = eligibleCount >= MIN_SESSIONS_FOR_WPM_TREND;
+  const delta = ready ? Math.round(eligible[eligibleCount - 1] - eligible[0]) : null;
+
+  let status: WpmTrendStatus = 'insufficient_data';
+  if (ready && delta !== null) {
+    if (delta >= 8) status = 'improving';
+    else if (delta <= -8) status = 'declining';
+    else status = 'stable';
+  }
+
+  return { eligibleCount, ready, avgWpm, latestWpm, delta, status };
+}
+
 export interface BookWpmAccuracyPoint {
   sectionId: string;
   shortLabel: string;
@@ -19,13 +67,17 @@ export interface BookWpmAccuracyPoint {
   wordCount: number;
   readingDurationSeconds: number;
   isCompleted: boolean;
+  dateKey?: string | null;
 }
 
 export interface BookWpmAccuracySummary {
   points: BookWpmAccuracyPoint[];
   avgWpm: number;
   latestWpm: number;
-  wpmDelta: number;
+  wpmDelta: number | null;
+  wpmTrendReady: boolean;
+  wpmTrendStatus: WpmTrendStatus;
+  eligibleWpmCount: number;
   avgAccuracyPct: number | null;
   totalWordsRead: number;
   timedChaptersCount: number;
@@ -46,7 +98,8 @@ function makeShortChapterLabel(title: string, idx: number): string {
 
 export function buildBookWpmAccuracySeries(
   sections: ReadingSectionRecord[],
-  submissions: ReadingSubmissionRecord[]
+  submissions: ReadingSubmissionRecord[],
+  dateRange?: { startDate: string; endDate: string } | null
 ): BookWpmAccuracySummary {
   const sortedSections = [...sections].sort((a, b) => a.sort_order - b.sort_order);
   const subBySecId = new Map(submissions.map((s) => [s.section_id, s]));
@@ -59,6 +112,14 @@ export function buildBookWpmAccuracySeries(
 
   sortedSections.forEach((sec, idx) => {
     const sub = subBySecId.get(sec.id);
+    const rawTs = sub?.submitted_at ?? sub?.reviewed_at ?? sub?.updated_at ?? null;
+    const dateKey = rawTs ? getAttemptDateKey(rawTs) : null;
+    if (dateRange && dateKey) {
+      if (dateKey < dateRange.startDate || dateKey > dateRange.endDate) return;
+    } else if (dateRange && !dateKey) {
+      return;
+    }
+
     const isCompleted =
       sub?.status === 'submitted' || sub?.status === 'reviewed';
     if (isCompleted) completedCount += 1;
@@ -95,18 +156,12 @@ export function buildBookWpmAccuracySeries(
         wordCount,
         readingDurationSeconds,
         isCompleted,
+        dateKey,
       });
     }
   });
 
-  const avgWpm =
-    wpmValues.length > 0
-      ? Math.round(wpmValues.reduce((s, v) => s + v, 0) / wpmValues.length)
-      : 0;
-  const latestWpm =
-    wpmValues.length > 0 ? wpmValues[wpmValues.length - 1] : 0;
-  const wpmDelta =
-    wpmValues.length >= 2 ? latestWpm - wpmValues[0] : 0;
+  const trend = evaluateWpmTrend(wpmValues);
   const avgAccuracyPct =
     accValues.length > 0
       ? Math.round(accValues.reduce((s, v) => s + v, 0) / accValues.length)
@@ -114,9 +169,12 @@ export function buildBookWpmAccuracySeries(
 
   return {
     points,
-    avgWpm,
-    latestWpm,
-    wpmDelta,
+    avgWpm: trend.avgWpm,
+    latestWpm: trend.latestWpm,
+    wpmDelta: trend.delta,
+    wpmTrendReady: trend.ready,
+    wpmTrendStatus: trend.status,
+    eligibleWpmCount: trend.eligibleCount,
     avgAccuracyPct,
     totalWordsRead,
     timedChaptersCount: wpmValues.length,

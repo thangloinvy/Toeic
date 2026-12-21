@@ -1,9 +1,10 @@
 // Lucian UX/UI Prompt #047 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#047
 import { useId, useState } from 'react';
-import { BarChart3 } from 'lucide-react';
+import { ArrowRight, BarChart3 } from 'lucide-react';
 import type { FcBentoMiniBar } from '../ui/patterns';
 import {
   PROGRESS_ASSIGNMENT_LABELS,
+  selectStudentProgressCustomRange,
   selectStudentProgressPeriod,
   type StudentProgressCohort,
   type StudentProgressPeriod,
@@ -17,20 +18,40 @@ interface Props {
   today: string;
   speedBars: readonly FcBentoMiniBar[];
   activeTracks?: readonly StudentTrackId[];
+  onOpenUnifiedProgress?: () => void;
 }
 
-const RANGES = [7, 30] as const;
+type PeriodSelection = StudentProgressPeriod | 'custom';
+const RANGES: Array<{ value: PeriodSelection; label: string }> = [
+  { value: 7, label: '7 ngày' },
+  { value: 30, label: '30 ngày' },
+  { value: 'custom', label: 'Tùy chọn' },
+];
 const MAX_POINTS = 6;
 const FORMAT_DATE = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit',
 });
 const FORMAT_PCT = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 
-export function StudentProgressPeriods({ cohort, today, speedBars, activeTracks }: Props) {
-  const [period, setPeriod] = useState<StudentProgressPeriod>(7);
+export function StudentProgressPeriods({
+  cohort,
+  today,
+  speedBars,
+  activeTracks,
+  onOpenUnifiedProgress,
+}: Props) {
+  const [period, setPeriod] = useState<PeriodSelection>(7);
+  const [customStart, setCustomStart] = useState(() => {
+    const ms = Date.parse(`${today}T00:00:00Z`);
+    return new Date(ms - 29 * 86_400_000).toISOString().slice(0, 10);
+  });
+  const [customEnd, setCustomEnd] = useState(today);
   const name = useId();
   const copy = getProgressPeriodCopy(activeTracks);
-  const attempts = selectStudentProgressPeriod(cohort, today, period);
+  const attempts =
+    period === 'custom'
+      ? selectStudentProgressCustomRange(cohort, customStart, customEnd)
+      : selectStudentProgressPeriod(cohort, today, period);
   const visible = attempts.slice(-MAX_POINTS);
   const latest = visible.at(-1);
   const points = visible.map((point, index) => ({
@@ -39,6 +60,7 @@ export function StudentProgressPeriods({ cohort, today, speedBars, activeTracks 
     x: 31 + index * (230 / Math.max(1, visible.length - 1)),
     y: 10 + (100 - point.accuracy) * 0.76,
   }));
+  const periodLabel = period === 'custom' ? 'khoảng tùy chọn' : `${period} ngày`;
 
   return (
     <section data-testid="student-performance-chart" className="today-side-block student-period-progress" aria-labelledby={`${name}-title`}>
@@ -51,20 +73,50 @@ export function StudentProgressPeriods({ cohort, today, speedBars, activeTracks 
         <legend className="sr-only">Khoảng thời gian xem tiến độ</legend>
         <div className="student-period-switch-track" data-range={period}>
           <span aria-hidden="true" className="student-period-switch-knob" />
-          {RANGES.map(range => (
-            <label key={range}>
-              <input type="radio" name={name} checked={period === range} onChange={() => setPeriod(range)}
-                aria-controls={`${name}-result`} />
-              <span>{range} ngày</span>
+          {RANGES.map((range) => (
+            <label key={range.value}>
+              <input
+                type="radio"
+                name={name}
+                checked={period === range.value}
+                onChange={() => setPeriod(range.value)}
+                aria-controls={`${name}-result`}
+              />
+              <span>{range.label}</span>
             </label>
           ))}
         </div>
       </fieldset>
 
+      {period === 'custom' && (
+        <div className="student-period-custom-dates">
+          <label>
+            <span>Từ ngày</span>
+            <input
+              type="date"
+              aria-label="Từ ngày"
+              value={customStart}
+              max={customEnd}
+              onChange={(e) => setCustomStart(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>Đến ngày</span>
+            <input
+              type="date"
+              aria-label="Đến ngày"
+              value={customEnd}
+              min={customStart}
+              onChange={(e) => setCustomEnd(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+
       {cohort && <p className="student-period-cohort">{PROGRESS_ASSIGNMENT_LABELS[cohort.type]} · {cohort.total} câu/bài</p>}
       <div id={`${name}-result`}>
         <p className="student-period-count" role="status">
-          {attempts.length} bài hợp lệ trong {period} ngày
+          {attempts.length} bài hợp lệ trong {periodLabel}
         </p>
 
         {!latest ? (
@@ -123,6 +175,17 @@ export function StudentProgressPeriods({ cohort, today, speedBars, activeTracks 
             ))}
           </ul>
         </details>
+      )}
+
+      {onOpenUnifiedProgress && (
+        <button
+          type="button"
+          onClick={onOpenUnifiedProgress}
+          className="student-period-open-full"
+        >
+          <span>Mở trang Tiến độ đầy đủ</span>
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </button>
       )}
     </section>
   );

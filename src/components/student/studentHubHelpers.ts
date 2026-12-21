@@ -32,7 +32,7 @@ export type StudentHubTabId =
   | 'speaking'
   | 'paraphrase';
 
-export type PrimaryNavTab = 'assignments' | 'reading' | 'writing' | 'vocab';
+export type PrimaryNavTab = 'assignments' | 'reading' | 'writing' | 'vocab' | 'insights';
 export type AssignmentFilter = 'todo' | 'redo' | 'completed';
 
 export function getTodayAssignmentFilter(studentId: string | undefined): AssignmentFilter {

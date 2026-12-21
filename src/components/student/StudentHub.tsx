@@ -34,6 +34,13 @@ import { formatExamReviewTime, type RecentExamReceipt } from './examResultReview
 import { getAttemptDateKey, getSpacingLockState } from '../../utils/transferMasteryEngine';
 import { buildStudentProgressCohort, hasReleasedExamScore } from '../../utils/studentProgressPeriods';
 import {
+  buildUnifiedStudentProgress,
+  resolveProgressTimeRange,
+  type ProgressTimePreset,
+  type UnifiedProgressActionKind,
+} from '../../utils/unifiedStudentProgress';
+import { StudentUnifiedProgressPanel } from './StudentUnifiedProgressPanel';
+import {
   buildStudentTrackGoals,
   formatStudentGoalsHeadline,
   resolveStudentActiveTracks,
@@ -406,6 +413,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [speakingTasks, setSpeakingTasks] = useState<StudentSpeakingHubTaskItem[]>([]);
   const [speedTasks, setSpeedTasks] = useState<SpeedReadingTaskRecord[]>([]);
   const [speedAttempts, setSpeedAttempts] = useState<SpeedReadingAttemptRecord[]>([]);
+  const [progressTimePreset, setProgressTimePreset] = useState<ProgressTimePreset>('30d');
+  const [progressCustomStart, setProgressCustomStart] = useState<string>('');
+  const [progressCustomEnd, setProgressCustomEnd] = useState<string>('');
   const [readingBooks, setReadingBooks] = useState<StudentReadingBookSummary[]>([]);
   const worksheetIds = useMemo(() => new Set(readingBooks
     .filter(r => r.book.worksheet_class_id).map(r => r.book.id)), [readingBooks]);
@@ -1707,6 +1717,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     ]
   );
 
+  const readingTotalSections = useMemo(
+    () => readingShelf.allBooks.reduce((sum, b) => sum + b.totalSections, 0),
+    [readingShelf.allBooks]
+  );
+
+  const progressTimeRange = useMemo(
+    () => resolveProgressTimeRange(today, progressTimePreset, progressCustomStart, progressCustomEnd),
+    [today, progressTimePreset, progressCustomStart, progressCustomEnd]
+  );
+
   const progressCohort = useMemo(
     () => buildStudentProgressCohort(publishedAssignments, today, Date.now(), activeTracks),
     [publishedAssignments, today, activeTracks],
@@ -2151,6 +2171,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         icon: Layers,
         badge: dueVocabCount > 0 ? dueVocabCount : null,
       },
+      {
+        id: 'insights',
+        label: 'Tiến độ',
+        icon: BarChart3,
+      },
     ],
     [dueVocabCount, readingShelf.activeCount, writingPendingCount, speakingPendingCount]
   );
@@ -2179,6 +2204,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         label: 'Từ vựng',
         icon: Layers,
         badge: dueVocabCount,
+      },
+      {
+        id: 'insights',
+        label: 'Tiến độ',
+        icon: BarChart3,
       },
     ],
     [dueVocabCount, readingShelf.activeCount, writingPendingCount, speakingPendingCount]
@@ -2260,15 +2290,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }
 
   const primaryNavTab: PrimaryNavTab =
-    inWorksheet ? 'assignments' : activeTab === 'srs' || activeTab === 'arcade' || activeTab === 'paraphrase'
-      ? 'vocab'
-      : activeTab === 'reading'
-        ? 'reading'
-        : activeTab === 'writing' ||
-            activeTab === 'speaking' ||
-            activeTab === 'speed-reading'
-          ? 'writing'
-          : 'assignments';
+    inWorksheet ? 'assignments'
+      : activeTab === 'insights'
+        ? 'insights'
+        : activeTab === 'srs' || activeTab === 'arcade' || activeTab === 'paraphrase'
+          ? 'vocab'
+          : activeTab === 'reading'
+            ? 'reading'
+            : activeTab === 'writing' ||
+                activeTab === 'speaking' ||
+                activeTab === 'speed-reading'
+              ? 'writing'
+              : 'assignments';
 
   const isFocusedRoom = Boolean(activeSelfPractice || videoAssignmentId);
   const isExplorePage = Boolean(
@@ -2303,6 +2336,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       setReadingFocusBookId(null);
       setReadingFocusSectionId(null);
       setActiveTab('reading');
+      return;
+    }
+    if (next === 'insights') {
+      setActiveSelfPractice(null);
+      setReadingFocusBookId(null);
+      setReadingFocusSectionId(null);
+      setActiveTab('insights');
       return;
     }
     if (next === 'vocab') {
@@ -2369,6 +2409,73 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     : hubData.vocab_cards.length > 0
       ? { title: 'Ôn từ vựng đã học', label: 'Mở luyện từ vựng', onOpen: () => setActiveTab('arcade') }
       : null;
+
+  const readyErrorCountForProgress = filteredOwnErrorItems.filter((item) => {
+    const assignment = publishedAssignments.find((a) => a.id === item.assignment_id);
+    return assignment?.show_result_immediately !== false && !getSpacingLockState(item, insightsClock).locked;
+  }).length;
+
+  const unifiedProgress = buildUnifiedStudentProgress({
+    today,
+    range: progressTimeRange,
+    assignments: publishedAssignments,
+    readingBooks: scopedReadingBooks,
+    speedAttempts: speedAttempts.filter((a) => a.student_id === hubData.student.id),
+    trackFilter: insightsTrackFilter,
+    activeTracks,
+    topWeaknessTitle: topWeakness?.prescription.weaknessTitle ?? null,
+    readyErrorCount: readyErrorCountForProgress,
+    recommendedTaskTitle: recommendation.task?.title ?? fallbackPractice?.title ?? null,
+    dueVocabCount,
+    readingCompletedSections: readingCompletedCount,
+    readingTotalSections,
+    assignedCount,
+    submittedCount,
+  });
+
+  const handleUnifiedProgressAction = (kind: UnifiedProgressActionKind) => {
+    if (kind === 'error_drill' && topWeakness) {
+      const ready = filteredOwnErrorItems.filter((item) => {
+        const assignment = publishedAssignments.find((a) => a.id === item.assignment_id);
+        return (
+          topWeakness.errorBankIds.includes(item.id) &&
+          assignment?.show_result_immediately !== false &&
+          !getSpacingLockState(item, insightsClock).locked
+        );
+      });
+      if (ready.length > 0) {
+        setActiveSelfPractice({
+          title: topWeakness.prescription.weaknessTitle,
+          subtitle: topWeakness.prescription.studentQuickTip,
+          items: ready,
+        });
+        return;
+      }
+    }
+    if (kind === 'speed_reading') {
+      setActiveTab('speed-reading');
+      return;
+    }
+    if (kind === 'reading_book') {
+      handleOpenReadingBookshelf();
+      return;
+    }
+    if (kind === 'recommended_task') {
+      if (recommendation.task) {
+        handleOpenUnifiedTask(recommendation.task);
+        return;
+      }
+      if (fallbackPractice) {
+        fallbackPractice.onOpen();
+        return;
+      }
+    }
+    if (kind === 'vocab_srs') {
+      setActiveTab('srs');
+      return;
+    }
+    setActiveTab('assignments');
+  };
 
   const isDarkExploreUi = isExplorePage && displayPrefs.exploreSurface !== 'light';
 
@@ -2792,6 +2899,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           ) : (
             <div className="space-y-5">
+              <StudentUnifiedProgressPanel
+                result={unifiedProgress}
+                range={progressTimeRange}
+                onPresetChange={(preset) => setProgressTimePreset(preset)}
+                onCustomChange={(start, end) => {
+                  setProgressCustomStart(start);
+                  setProgressCustomEnd(end);
+                  setProgressTimePreset('custom');
+                }}
+                onAction={handleUnifiedProgressAction}
+              />
               {/* BP09: 3-question synthesis strip (flat surface divided by 1px rules) */}
               <section
                 data-testid="student-insights-three-questions"
@@ -3476,6 +3594,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       setDailyGuidedMode('run');
                       setDailyGuidedOpen(true);
                     }}
+                    onOpenUnifiedProgress={() => {
+                      setActiveSelfPractice(null);
+                      setActiveTab('insights');
+                    }}
                   />
 
                   <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
@@ -3695,6 +3817,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     setReadingFocusBookId(null);
                     setReadingFocusSectionId(null);
                     setActiveTab('speed-reading');
+                  }}
+                  onOpenProgress={() => {
+                    setReadingFocusBookId(null);
+                    setReadingFocusSectionId(null);
+                    setActiveSelfPractice(null);
+                    setActiveTab('insights');
                   }}
                   studentInitials={studentInitials}
                   onOpenSettings={() => setSettingsModalOpen(true)}

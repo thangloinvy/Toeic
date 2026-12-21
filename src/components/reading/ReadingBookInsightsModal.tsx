@@ -21,6 +21,8 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Table2,
+  TrendingDown,
   TrendingUp,
   Volume2,
   Zap,
@@ -36,9 +38,17 @@ import { formatReadingDuration } from '../../utils/readingWpmHelper';
 import {
   buildBookWpmAccuracySeries,
   extractBookGlossaryEntries,
+  MIN_SESSIONS_FOR_WPM_TREND,
   pickQuickWarmupWords,
   type BookVaultWordEntry,
 } from '../../utils/readingAnalyticsAndVault';
+import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
+import {
+  resolveProgressTimeRange,
+  type ProgressTimePreset,
+  type ProgressTimeRange,
+} from '../../utils/unifiedStudentProgress';
+import { ProgressTimeRangeFilter } from '../student/ProgressTimeRangeFilter';
 
 export type ReadingInsightsTabMode = 'analytics' | 'vault';
 
@@ -90,6 +100,16 @@ export const ReadingBookInsightsModal: React.FC<
   const [sectionFilter, setSectionFilter] = useState<string>('all');
   const [unsavedOnly, setUnsavedOnly] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [analyticsRange, setAnalyticsRange] = useState<ProgressTimeRange>(() =>
+    resolveProgressTimeRange(getAttemptDateKey(new Date().toISOString()), '30d')
+  );
+  const [analyticsViewMode, setAnalyticsViewMode] = useState<'table' | 'chart'>(() =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(max-width: 767px)').matches
+      ? 'table'
+      : 'chart'
+  );
 
   // Quick 60s Warmup state
   const [warmupActive, setWarmupActive] = useState(false);
@@ -106,7 +126,22 @@ export const ReadingBookInsightsModal: React.FC<
     setSectionFilter('all');
     setUnsavedOnly(false);
     setWarmupActive(false);
-  }, [open, initialTab, readOnlyAnalyticsOnly]);
+    const todayKey = getAttemptDateKey(new Date().toISOString());
+    const dateKeys = submissions
+      .map((s) => s.submitted_at ?? s.reviewed_at ?? s.updated_at ?? null)
+      .filter((ts): ts is string => Boolean(ts))
+      .map((ts) => getAttemptDateKey(ts))
+      .sort();
+    const recent30 = resolveProgressTimeRange(todayKey, '30d');
+    const hasIn30 = dateKeys.some((dk) => dk >= recent30.startDate && dk <= recent30.endDate);
+    if (!hasIn30 && dateKeys.length > 0) {
+      setAnalyticsRange(
+        resolveProgressTimeRange(todayKey, 'custom', dateKeys[0], dateKeys[dateKeys.length - 1])
+      );
+    } else {
+      setAnalyticsRange(recent30);
+    }
+  }, [open, initialTab, readOnlyAnalyticsOnly, submissions]);
 
   useEffect(() => {
     if (!open || !warmupActive || warmupSecondsLeft <= 0) return;
@@ -117,8 +152,12 @@ export const ReadingBookInsightsModal: React.FC<
   }, [open, warmupActive, warmupSecondsLeft]);
 
   const analytics = useMemo(
-    () => buildBookWpmAccuracySeries(sections, submissions),
-    [sections, submissions]
+    () =>
+      buildBookWpmAccuracySeries(sections, submissions, {
+        startDate: analyticsRange.startDate,
+        endDate: analyticsRange.endDate,
+      }),
+    [sections, submissions, analyticsRange.startDate, analyticsRange.endDate]
   );
 
   const vaultEntries = useMemo(
@@ -250,135 +289,218 @@ export const ReadingBookInsightsModal: React.FC<
 
         {tab === 'analytics' ? (
           <div className="space-y-4">
-            {/* 4 KPI summary cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-2xl border border-fc-selected-border bg-fc-selected/70">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-fc-hover">
-                  WPM trung bình
+            <ProgressTimeRangeFilter
+              range={analyticsRange}
+              onPresetChange={(preset: ProgressTimePreset) =>
+                setAnalyticsRange(
+                  resolveProgressTimeRange(
+                    getAttemptDateKey(new Date().toISOString()),
+                    preset,
+                    analyticsRange.startDate,
+                    analyticsRange.endDate
+                  )
+                )
+              }
+              onCustomChange={(start, end) =>
+                setAnalyticsRange(
+                  resolveProgressTimeRange(
+                    getAttemptDateKey(new Date().toISOString()),
+                    'custom',
+                    start,
+                    end
+                  )
+                )
+              }
+              testId="book-analytics-time-filter"
+            />
+
+            {/* Synthesis note enforcing >= 3 eligible sessions rule */}
+            <p
+              data-testid="book-analytics-synthesis"
+              className="rounded-xl border border-[var(--fc-study-divider)] bg-[var(--fc-study-paper)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--fc-study-text)]"
+            >
+              {analytics.wpmTrendReady && analytics.wpmDelta !== null
+                ? analytics.wpmTrendStatus === 'improving'
+                  ? `Tốc độ đọc tăng +${analytics.wpmDelta} WPM qua ${analytics.eligibleWpmCount} buổi bấm giờ phù hợp.`
+                  : analytics.wpmTrendStatus === 'declining'
+                    ? `Tốc độ đọc giảm ${Math.abs(analytics.wpmDelta)} WPM qua ${analytics.eligibleWpmCount} buổi bấm giờ phù hợp — nên đọc chậm lại để giữ độ hiểu.`
+                    : `Tốc độ đọc ổn định quanh ${analytics.avgWpm} WPM qua ${analytics.eligibleWpmCount} buổi phù hợp.`
+                : `Cần tối thiểu ${MIN_SESSIONS_FOR_WPM_TREND} buổi đọc bấm giờ phù hợp để kết luận xu hướng WPM (hiện có ${analytics.eligibleWpmCount}/${MIN_SESSIONS_FOR_WPM_TREND}).`}
+            </p>
+
+            {/* 3 standardized KPI cards (BP09 Figma 63:1122) */}
+            <div
+              data-testid="reading-analytics-kpis"
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+            >
+              <div className="p-3.5 rounded-2xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/70">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--fc-study-hover)]">
+                  Tốc độ đọc (WPM)
                 </div>
-                <div className="mt-1 text-xl font-black text-fc-pressed tabular-nums flex items-center gap-1.5">
-                  <Gauge className="w-5 h-5 text-fc-primary" />
+                <div className="mt-1 text-xl font-black text-[var(--fc-study-pressed)] tabular-nums flex items-center gap-1.5">
+                  <Gauge className="w-5 h-5 text-[var(--fc-study-primary)]" aria-hidden="true" />
                   <span>{analytics.avgWpm > 0 ? analytics.avgWpm : '—'}</span>
                 </div>
-                <div className="text-[11px] text-fc-pressed/80 mt-0.5">
-                  {analytics.timedChaptersCount} mục đã bấm giờ
+                <div className="text-[11px] text-[var(--fc-study-muted)] mt-0.5 flex items-center gap-1 tabular-nums">
+                  {analytics.wpmTrendReady && analytics.wpmDelta !== null ? (
+                    <>
+                      {analytics.wpmDelta >= 0 ? (
+                        <TrendingUp className="w-3.5 h-3.5 text-[var(--fc-study-success)]" aria-hidden="true" />
+                      ) : (
+                        <TrendingDown className="w-3.5 h-3.5 text-[var(--fc-study-error)]" aria-hidden="true" />
+                      )}
+                      <span>
+                        {analytics.wpmDelta >= 0 ? '+' : ''}
+                        {analytics.wpmDelta} WPM ({analytics.eligibleWpmCount} buổi)
+                      </span>
+                    </>
+                  ) : (
+                    <span>Chưa đủ {MIN_SESSIONS_FOR_WPM_TREND} buổi ({analytics.eligibleWpmCount}/{MIN_SESSIONS_FOR_WPM_TREND})</span>
+                  )}
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl border border-fc-success/30 bg-fc-success-bg/70">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-fc-success-ink">
-                  Xu hướng WPM
+              <div className="p-3.5 rounded-2xl border border-[var(--fc-study-success)]/30 bg-[var(--fc-study-success-bg)]/70">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--fc-study-success-ink)]">
+                  Tỷ lệ hiểu bài
                 </div>
-                <div className="mt-1 text-xl font-black text-fc-success-ink tabular-nums flex items-center gap-1.5">
-                  <TrendingUp className="w-5 h-5 text-fc-success" />
-                  <span>
-                    {analytics.timedChaptersCount >= 2
-                      ? `${analytics.wpmDelta >= 0 ? '+' : ''}${analytics.wpmDelta}`
-                      : '—'}
-                  </span>
-                </div>
-                <div className="text-[11px] text-fc-success-ink/80 mt-0.5">
-                  So với chương bấm giờ đầu
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl border border-fc-pending/30 bg-fc-pending-bg/70">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-fc-pending">
-                  Độ chính xác TB
-                </div>
-                <div className="mt-1 text-xl font-black text-fc-pending tabular-nums">
+                <div className="mt-1 text-xl font-black text-[var(--fc-study-success-ink)] tabular-nums">
                   {analytics.avgAccuracyPct !== null
                     ? `${analytics.avgAccuracyPct}%`
                     : '—'}
                 </div>
-                <div className="text-[11px] text-fc-pending/80 mt-0.5">
+                <div className="text-[11px] text-[var(--fc-study-success-ink)]/80 mt-0.5">
                   Trên các mục chấm tự động
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl border border-fc-divider bg-fc-workspace">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-fc-muted">
-                  Tổng từ đã đọc
+              <div className="p-3.5 rounded-2xl border border-[var(--fc-study-divider)] bg-[var(--fc-study-workspace)]">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--fc-study-muted)]">
+                  Mức hoàn thành
                 </div>
-                <div className="mt-1 text-xl font-black text-fc-text tabular-nums">
-                  {analytics.totalWordsRead.toLocaleString('vi-VN')}
+                <div className="mt-1 text-xl font-black text-[var(--fc-study-text)] tabular-nums">
+                  {analytics.completedCount}/{sections.length} mục
                 </div>
-                <div className="text-[11px] text-fc-muted mt-0.5">
-                  Hoàn thành {analytics.completedCount}/{sections.length} mục
+                <div className="text-[11px] text-[var(--fc-study-muted)] mt-0.5 tabular-nums">
+                  {analytics.totalWordsRead.toLocaleString('vi-VN')} từ đã đọc
                 </div>
               </div>
             </div>
 
             {analytics.points.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-fc-control bg-fc-workspace p-6 text-center text-sm text-fc-muted">
-                Chưa có dữ liệu bấm giờ WPM hoặc bài nộp tự động nào cho cuốn sách này. Hãy dùng nút <strong>Bắt đầu đọc</strong> trên khung truyện hoặc nộp bài để vẽ biểu đồ tiến bộ!
+              <div className="rounded-2xl border border-dashed border-[var(--fc-study-divider)] bg-[var(--fc-study-workspace)] p-6 text-center text-sm text-[var(--fc-study-muted)]">
+                Chưa có dữ liệu bấm giờ WPM hoặc bài nộp tự động trong khoảng thời gian đã chọn.
               </div>
             ) : (
               <>
-                <div className="rounded-2xl border border-fc-divider bg-white p-4">
-                  <div className="text-xs font-extrabold text-fc-text mb-3">
-                    Biểu đồ Tốc độ đọc (WPM) × Tỷ lệ làm đúng (%) qua từng chương
-                  </div>
-                  <div className="w-full h-64">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart
-                        data={analytics.points}
-                        margin={{ top: 10, right: 16, left: 0, bottom: 5 }}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--fc-study-divider)" />
-                        <XAxis
-                          dataKey="shortLabel"
-                          tick={{ fontSize: 11, fill: 'var(--fc-study-muted)' }}
-                        />
-                        <YAxis
-                          yAxisId="wpm"
-                          orientation="left"
-                          tick={{ fontSize: 11, fill: 'var(--fc-study-hover)' }}
-                          unit=" wpm"
-                        />
-                        <YAxis
-                          yAxisId="acc"
-                          orientation="right"
-                          domain={[0, 100]}
-                          tick={{ fontSize: 11, fill: 'var(--fc-study-success)' }}
-                          unit="%"
-                        />
-                        <Tooltip
-                          formatter={(val, name) =>
-                            name === 'Tốc độ đọc (WPM)'
-                              ? [`${val ?? 0} WPM`, String(name)]
-                              : [`${val ?? 0}%`, String(name)]
-                          }
-                        />
-                        <Legend wrapperStyle={{ fontSize: 12 }} />
-                        <Bar
-                          yAxisId="wpm"
-                          dataKey="wpm"
-                          name="Tốc độ đọc (WPM)"
-                          fill="var(--fc-study-primary)"
-                          radius={[6, 6, 0, 0]}
-                          barSize={28}
-                        />
-                        <Line
-                          yAxisId="acc"
-                          type="monotone"
-                          dataKey="accuracyPct"
-                          name="Độ chính xác (%)"
-                          stroke="var(--fc-study-success)"
-                          strokeWidth={2.5}
-                          dot={{ r: 4 }}
-                          connectNulls
-                        />
-                      </ComposedChart>
-                    </ResponsiveContainer>
+                <div className="flex items-center justify-end">
+                  <div
+                    data-testid="book-analytics-view-toggle"
+                    role="group"
+                    aria-label="Chế độ xem phân tích sách"
+                    className="inline-flex items-center rounded-xl border border-[var(--fc-study-divider)] bg-[var(--fc-study-workspace)] p-0.5 gap-0.5"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={analyticsViewMode === 'table'}
+                      onClick={() => setAnalyticsViewMode('table')}
+                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold ${
+                        analyticsViewMode === 'table'
+                          ? 'bg-[var(--fc-study-surface)] text-[var(--fc-study-text)] border border-[var(--fc-study-divider)]'
+                          : 'text-[var(--fc-study-muted)]'
+                      }`}
+                    >
+                      <Table2 className="w-4 h-4" aria-hidden="true" />
+                      <span>Bảng dữ liệu</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={analyticsViewMode === 'chart'}
+                      onClick={() => setAnalyticsViewMode('chart')}
+                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold ${
+                        analyticsViewMode === 'chart'
+                          ? 'bg-[var(--fc-study-surface)] text-[var(--fc-study-text)] border border-[var(--fc-study-divider)]'
+                          : 'text-[var(--fc-study-muted)]'
+                      }`}
+                    >
+                      <BarChart3 className="w-4 h-4" aria-hidden="true" />
+                      <span>Biểu đồ</span>
+                    </button>
                   </div>
                 </div>
 
+                {analyticsViewMode === 'chart' && (
+                  <div
+                    data-testid="book-analytics-chart"
+                    className="rounded-2xl border border-[var(--fc-study-divider)] bg-[var(--fc-study-surface)] p-4"
+                  >
+                    <div className="text-xs font-extrabold text-[var(--fc-study-text)] mb-3">
+                      Biểu đồ Tốc độ đọc (WPM) × Tỷ lệ làm đúng (%) qua từng chương
+                    </div>
+                    <div className="w-full h-64">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart
+                          data={analytics.points}
+                          margin={{ top: 10, right: 16, left: 0, bottom: 5 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--fc-study-divider)" />
+                          <XAxis
+                            dataKey="shortLabel"
+                            tick={{ fontSize: 11, fill: 'var(--fc-study-muted)' }}
+                          />
+                          <YAxis
+                            yAxisId="wpm"
+                            orientation="left"
+                            tick={{ fontSize: 11, fill: 'var(--fc-study-hover)' }}
+                            unit=" wpm"
+                          />
+                          <YAxis
+                            yAxisId="acc"
+                            orientation="right"
+                            domain={[0, 100]}
+                            tick={{ fontSize: 11, fill: 'var(--fc-study-success)' }}
+                            unit="%"
+                          />
+                          <Tooltip
+                            formatter={(val, name) =>
+                              name === 'Tốc độ đọc (WPM)'
+                                ? [`${val ?? 0} WPM`, String(name)]
+                                : [`${val ?? 0}%`, String(name)]
+                            }
+                          />
+                          <Legend wrapperStyle={{ fontSize: 12 }} />
+                          <Bar
+                            yAxisId="wpm"
+                            dataKey="wpm"
+                            name="Tốc độ đọc (WPM)"
+                            fill="var(--fc-study-primary)"
+                            radius={[6, 6, 0, 0]}
+                            barSize={28}
+                          />
+                          <Line
+                            yAxisId="acc"
+                            type="monotone"
+                            dataKey="accuracyPct"
+                            name="Độ chính xác (%)"
+                            stroke="var(--fc-study-success)"
+                            strokeWidth={2.5}
+                            dot={{ r: 4 }}
+                            connectNulls
+                          />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+
                 {/* Compact per-chapter breakdown */}
-                <div className="overflow-x-auto rounded-2xl border border-fc-divider">
+                <div
+                  data-testid="book-analytics-table"
+                  className="overflow-x-auto rounded-2xl border border-[var(--fc-study-divider)]"
+                >
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-fc-workspace border-b border-fc-divider text-fc-muted">
+                      <tr className="bg-[var(--fc-study-workspace)] border-b border-[var(--fc-study-divider)] text-[var(--fc-study-muted)]">
                         <th className="px-3 py-2 font-bold">Mục / Chương</th>
                         <th className="px-3 py-2 font-bold text-right">Số từ</th>
                         <th className="px-3 py-2 font-bold text-right">Thời gian đọc</th>
@@ -386,24 +508,24 @@ export const ReadingBookInsightsModal: React.FC<
                         <th className="px-3 py-2 font-bold text-right">Độ chính xác</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-fc-divider bg-white">
+                    <tbody className="divide-y divide-[var(--fc-study-divider)] bg-[var(--fc-study-surface)]">
                       {analytics.points.map((pt) => (
                         <tr key={pt.sectionId}>
-                          <td className="px-3 py-2 font-semibold text-fc-text">
+                          <td className="px-3 py-2 font-semibold text-[var(--fc-study-text)]">
                             {pt.title}
                           </td>
-                          <td className="px-3 py-2 text-right tabular-nums text-fc-muted">
+                          <td className="px-3 py-2 text-right tabular-nums text-[var(--fc-study-muted)]">
                             {pt.wordCount || '—'}
                           </td>
-                          <td className="px-3 py-2 text-right tabular-nums text-fc-muted">
+                          <td className="px-3 py-2 text-right tabular-nums text-[var(--fc-study-muted)]">
                             {pt.readingDurationSeconds > 0
                               ? formatReadingDuration(pt.readingDurationSeconds)
                               : '—'}
                           </td>
-                          <td className="px-3 py-2 text-right tabular-nums font-bold text-fc-hover">
+                          <td className="px-3 py-2 text-right tabular-nums font-bold text-[var(--fc-study-hover)]">
                             {pt.wpm > 0 ? `${pt.wpm} WPM` : '—'}
                           </td>
-                          <td className="px-3 py-2 text-right tabular-nums font-bold text-fc-success-ink">
+                          <td className="px-3 py-2 text-right tabular-nums font-bold text-[var(--fc-study-success-ink)]">
                             {pt.accuracyPct !== null
                               ? `${pt.accuracyPct}% (${pt.autoScore}/${pt.autoTotal})`
                               : '—'}

@@ -171,6 +171,57 @@ def check(build, capture):
                 print('PASS #047 no eligible attempts: zero count, no chart or leaked score')
             assert not errors, errors
             ctx.close()
+        check_unified_progress(browser, serve)
+
+
+def check_unified_progress(browser, serve):
+    """BP09 unified Progress page: 3 KPIs, 7d/30d/custom filter, >=3 WPM trend gate, mobile table-first."""
+    for width, height, expect_table_first in [(1440, 900, False), (390, 844, True), (320, 844, True)]:
+        ctx = browser.new_context(
+            viewport={'width': width, 'height': height},
+            service_workers='block',
+            reduced_motion='reduce',
+            timezone_id='Asia/Ho_Chi_Minh',
+        )
+        ctx.route('**/*', serve)
+        page = ctx.new_page()
+        page.clock.set_fixed_time(NOW)
+        errors = []
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.goto(ORIGIN + '/student')
+        page.evaluate(
+            "(data) => localStorage.setItem('toeic_cbt_platform_demo_v1', JSON.stringify(data))",
+            fixtures('main'),
+        )
+        page.get_by_label('Mã PIN học sinh', exact=True).fill('4701')
+        page.get_by_role('button', name='Vào Cổng Học sinh', exact=True).click()
+        # Navigate to unified Tiến độ tab (button inside FcSlidingPillTabs or FcNotchedTabBar)
+        page.get_by_role('tab', name='Tiến độ').or_(page.get_by_role('button', name='Tiến độ')).first.click()
+        expect(page.get_by_test_id('progress-synthesis-banner')).to_be_visible()
+        expect(page.get_by_test_id('progress-synthesis-action')).to_be_visible()
+        kpis = page.get_by_test_id('unified-progress-kpis')
+        expect(kpis).to_be_visible()
+        assert kpis.locator('> div').count() == 3, f'Expected strictly 3 KPI cards, got {kpis.locator("> div").count()}'
+        tf = page.get_by_test_id('progress-time-filter')
+        expect(tf.locator('[data-range-preset="7d"]')).to_be_visible()
+        expect(tf.locator('[data-range-preset="30d"]')).to_be_visible()
+        tf.locator('[data-range-preset="custom"]').click()
+        expect(tf.get_by_label('Từ ngày')).to_be_visible()
+        expect(tf.get_by_label('Đến ngày')).to_be_visible()
+        tf.locator('[data-range-preset="30d"]').click()
+        # With 0 timed reading sessions in fixtures('main'), WPM card must NOT invent a trend
+        expect(kpis).to_contain_text('Cần ≥ 3 buổi')
+        expect(page.get_by_test_id('progress-compact-table')).to_be_visible()
+        if expect_table_first:
+            expect(page.get_by_test_id('progress-chart-panel')).to_have_count(0)
+            page.get_by_test_id('progress-view-chart').click()
+            expect(page.get_by_test_id('progress-chart-panel')).to_be_visible()
+        else:
+            expect(page.get_by_test_id('progress-chart-panel')).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), f'Overflow at {width}px'
+        assert not errors, errors
+        ctx.close()
+    print('PASS BP09 unified progress: synthesis+action, 3 KPIs, 7d/30d/custom, >=3 WPM gate, mobile table-first & no overflow')
 
 
 if __name__ == '__main__':

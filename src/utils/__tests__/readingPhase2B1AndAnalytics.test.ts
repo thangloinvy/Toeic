@@ -197,9 +197,28 @@ assert.equal(summary.points[0].accuracyPct, 80);
 assert.equal(summary.points[1].shortLabel, 'Ch.2');
 assert.equal(summary.points[1].accuracyPct, 100);
 assert.equal(summary.avgWpm, 135);
-assert.equal(summary.wpmDelta, 30);
+assert.equal(summary.wpmTrendReady, false, 'Must not conclude WPM trend from only 2 chapters');
+assert.equal(summary.wpmDelta, null);
+assert.equal(summary.wpmTrendStatus, 'insufficient_data');
+assert.equal(summary.eligibleWpmCount, 2);
 assert.equal(summary.avgAccuracyPct, 90);
 assert.equal(summary.totalWordsRead, 540);
+
+const sec3 = makeSec(
+  's3',
+  'Chapter 3',
+  3,
+  `Robin returned to Sherwood Forest.`,
+  280
+);
+const summary3 = buildBookWpmAccuracySeries(
+  [sec1, sec2, sec3],
+  [makeSub('s1', 120, 4, 5), makeSub('s2', 135, 4, 5), makeSub('s3', 150, 5, 5)]
+);
+assert.equal(summary3.wpmTrendReady, true, '3 eligible chapters unlock WPM trend');
+assert.equal(summary3.wpmDelta, 30);
+assert.equal(summary3.wpmTrendStatus, 'improving');
+assert.equal(summary3.eligibleWpmCount, 3);
 
 const savedCard: VocabCardRecord = {
   id: 'vc-1',

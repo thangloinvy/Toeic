@@ -31,6 +31,7 @@ interface StudentCockpitSidebarProps {
   completedTasksCount?: number;
   totalTasksCount?: number;
   onStartDailyPractice?: () => void;
+  onOpenUnifiedProgress?: () => void;
 }
 
 const VI_WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
@@ -50,6 +51,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
   completedTasksCount = 0,
   totalTasksCount = 0,
   onStartDailyPractice,
+  onOpenUnifiedProgress,
 }) => {
   const [showAllFeedback, setShowAllFeedback] = useState(false);
   const [showCollapsedAuto, setShowCollapsedAuto] = useState(false);
@@ -267,7 +269,13 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
         )}
       </SpotlightCard>
 
-      <StudentProgressPeriods cohort={progressCohort} today={today} speedBars={speedBars} activeTracks={activeTracks} />
+      <StudentProgressPeriods
+        cohort={progressCohort}
+        today={today}
+        speedBars={speedBars}
+        activeTracks={activeTracks}
+        onOpenUnifiedProgress={onOpenUnifiedProgress}
+      />
     </aside>
   );
 };
