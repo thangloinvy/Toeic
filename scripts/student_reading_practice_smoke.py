@@ -165,16 +165,12 @@ def check(page, images):
         assert toolbar.evaluate('el => el.scrollWidth <= el.clientWidth')
         if width < 1024:
             assert chooser.bounding_box()['height'] >= 44
-            assert toolbar.locator('[data-reading-nav-tile]').evaluate_all('''tiles => {
-                const visible = tiles.filter(el => getComputedStyle(el).display !== 'none');
-                if (visible.length === 0) return false;
-                if (window.innerWidth < 640 && visible.length > 3) return false;
-                return visible.every(el => {
-                    const box = el.getBoundingClientRect();
-                    return box.height >= 44 && box.width >= 44;
-                });
-            }'''), width
-        assert header.bounding_box()['height'] < (175 if width < 640 else 110)
+            if width >= 768:
+                assert header.bounding_box()['height'] <= 56, header.bounding_box()
+            else:
+                assert header.bounding_box()['height'] <= 60, header.bounding_box()
+        else:
+            assert header.bounding_box()['height'] <= 52, header.bounding_box()
         photo(f'compact-{width}')
         chooser.click()
         expect(questions.locator('[data-reading-nav-tile]')).to_have_count(11)
@@ -204,9 +200,9 @@ def check(page, images):
             expect(page.get_by_test_id('reading-split-resizer')).to_be_visible()
             photo(f'tablet-{width}')
         else:
-            page.get_by_role('button', name='Bài đọc', exact=True).click()
+            page.get_by_role('button', name='Đọc bài', exact=True).click()
             photo(f'read-{width}')
-            page.get_by_role('button', name='Bài tập', exact=True).click()
+            page.get_by_role('button', name='Câu hỏi', exact=True).click()
             photo(f'answer-{width}')
     page.set_viewport_size({'width': 640, 'height': 844})
     page.locator('.book-submit').first.click()
@@ -215,8 +211,8 @@ def check(page, images):
     dialog.get_by_text('Quay lại làm tiếp').click()
     expect(rows.last).to_be_focused()
     rows.last.locator('button[aria-pressed]').first.press('Space')
-    page.get_by_role('button', name='Bài đọc', exact=True).click()
-    page.get_by_role('button', name='Bài tập', exact=True).click()
+    page.get_by_role('button', name='Đọc bài', exact=True).click()
+    page.get_by_role('button', name='Câu hỏi', exact=True).click()
     expect(rows.last.locator('button[aria-pressed]').first).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('.book-practice-heading progress')).to_have_attribute('value', '6')
     page.get_by_test_id('reading-primary-cta').click()

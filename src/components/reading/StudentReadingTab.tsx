@@ -30,6 +30,7 @@ import {
   EyeOff,
   Gauge,
   Headphones,
+  HelpCircle,
   Highlighter,
   Home,
   Layers,
@@ -43,7 +44,6 @@ import {
   RotateCcw,
   Save,
   Send,
-  Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
@@ -556,6 +556,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [insightsModalTab, setInsightsModalTab] = useState<
     'analytics' | 'vault' | null
   >(null);
+  const [vocabHintOpen, setVocabHintOpen] = useState(false);
+  const dismissVocabHint = () => {
+    setVocabHintOpen(false);
+    try {
+      window.localStorage.setItem('fc:reading-vocab-hint-seen:v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem('fc:reading-vocab-hint-seen:v1')) {
+        setVocabHintOpen(false);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const handleJumpToEvidence = useCallback((query: string) => {
     const clean = query.trim();
@@ -2418,6 +2436,39 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       </div>
 
         );
+        const activeSaveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
+        const showSaveInMapBar = Boolean(canJump && splitLayoutChoice !== 'story_full');
+        const renderSaveStatusNode = () => {
+          if (!isSubmittedView && activeSaveState === 'error') {
+            return (
+              <button
+                type="button"
+                data-testid="reading-save-retry"
+                data-save-state="error"
+                onClick={() => void handleSaveDraftManual()}
+                className="book-status book-status--error"
+                aria-live="assertive"
+              >
+                <AlertCircle size={15} aria-hidden="true" />
+                <span>Chưa lưu · Thử lại</span>
+              </button>
+            );
+          }
+          return (
+            <div className="book-status" role="status" data-save-state={activeSaveState}>
+              {(lastAutoSavedAt || isSubmittedView) && activeSaveState !== 'saving' && <CloudCheck size={16} aria-hidden />}
+              <span>
+                {isSubmittedView
+                  ? 'Đã nộp'
+                  : activeSaveState === 'saving'
+                    ? 'Đang lưu...'
+                    : lastAutoSavedAt
+                      ? `Đã lưu · ${lastAutoSavedAt}`
+                      : ''}
+              </span>
+            </div>
+          );
+        };
         return isWorksheet ? bookContents : (
           <div className="edition-spine">
             <button
@@ -2431,38 +2482,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <span>Tủ sách</span>
             </button>
             <ReadingPaperTitle title={bookDetail.book.title} onBack={goBack} />
-            {(() => {
-              const saveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
-              if (!isSubmittedView && saveState === 'error') {
-                return (
-                  <button
-                    type="button"
-                    data-testid="reading-save-retry"
-                    data-save-state="error"
-                    onClick={() => void handleSaveDraftManual()}
-                    className="book-status book-status--error"
-                    aria-live="assertive"
-                  >
-                    <AlertCircle size={15} aria-hidden="true" />
-                    <span>Chưa lưu · Thử lại</span>
-                  </button>
-                );
-              }
-              return (
-                <div className="book-status" role="status" data-save-state={saveState}>
-                  {(lastAutoSavedAt || isSubmittedView) && saveState !== 'saving' && <CloudCheck size={16} aria-hidden />}
-                  <span>
-                    {isSubmittedView
-                      ? 'Đã nộp'
-                      : saveState === 'saving'
-                        ? 'Đang lưu...'
-                        : lastAutoSavedAt
-                          ? `Đã lưu · ${lastAutoSavedAt}`
-                          : ''}
-                  </span>
-                </div>
-              );
-            })()}
+            {!showSaveInMapBar && renderSaveStatusNode()}
             <button
               type="button"
               className="edition-mobile-tools-btn"
@@ -2850,10 +2870,40 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   score={activeSub && activeSub.auto_total > 0 && bookDetail.book.show_answers_after_submit !== false
                     ? `Đúng ${activeSub.auto_score}/${activeSub.auto_total} câu` : undefined}
                   manual={isSubmittedView && activeSub?.grading_status === 'pending_review'} /> : undefined;
+            const mapSaveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
+            const mapSaveNode = !isWorksheet ? (
+              !isSubmittedView && mapSaveState === 'error' ? (
+                <button
+                  type="button"
+                  data-testid="reading-save-retry"
+                  data-save-state="error"
+                  onClick={() => void handleSaveDraftManual()}
+                  className="book-status book-status--error"
+                  aria-live="assertive"
+                >
+                  <AlertCircle size={15} aria-hidden="true" />
+                  <span>Chưa lưu · Thử lại</span>
+                </button>
+              ) : (
+                <div className="book-status" role="status" data-save-state={mapSaveState}>
+                  {(lastAutoSavedAt || isSubmittedView) && mapSaveState !== 'saving' && <CloudCheck size={16} aria-hidden />}
+                  <span>
+                    {isSubmittedView
+                      ? 'Đã nộp'
+                      : mapSaveState === 'saving'
+                        ? 'Đang lưu...'
+                        : lastAutoSavedAt
+                          ? `Đã lưu · ${lastAutoSavedAt}`
+                          : ''}
+                  </span>
+                </div>
+              )
+            ) : null;
             const exerciseBar = canJump && !storyOnly && (
               <header key={activeSection.id} className="reading-exercise-bar" data-testid="reading-exercise-bar">
                 {practiceHeading}
                 <ReadingQuestionNavigator groups={navigationGroups} current={selectedRow} onSelect={selectNavigationRow} />
+                {mapSaveNode}
                 {hasStoryPanel && !beforeReadingEnabled && <span className="reading-nav-position">
                   Vị trí đọc {readingPosition?.section === activeSection.id ? readingPosition.value : 0}%
                 </span>}
@@ -3450,12 +3500,37 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <Plus className="w-3.5 h-3.5" />
                         <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
                       </button>
-                      <span className={`${isWorksheet ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 text-xs text-fc-muted`}>
-                        <Sparkles className="w-3.5 h-3.5 text-fc-primary" />
-                        <span>
-                          {isWorksheet ? 'Tô đen từ bất kỳ hoặc bấm nút để lưu ngay vào Kho chung & SRS' : 'Bôi đen một từ để lưu vào Kho chung.'}
-                        </span>
-                      </span>
+                      <div className="relative inline-flex items-center">
+                        <button
+                          type="button"
+                          data-testid="reading-vocab-hint-btn"
+                          aria-expanded={vocabHintOpen}
+                          aria-label="Hướng dẫn lưu từ vựng"
+                          onClick={() => setVocabHintOpen((v) => !v)}
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-fc-divider bg-white text-fc-muted hover:bg-fc-workspace hover:text-fc-primary transition-colors"
+                        >
+                          <HelpCircle className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        {vocabHintOpen && (
+                          <div
+                            role="tooltip"
+                            className="absolute right-0 top-full z-20 mt-1.5 w-64 rounded-xl border border-fc-divider bg-white p-3 text-xs leading-relaxed text-fc-text shadow-lg"
+                          >
+                            <p>
+                              {isWorksheet
+                                ? 'Bôi đen từ bất kỳ hoặc bấm nút Lưu từ mới để thêm ngay vào Kho chung & SRS.'
+                                : 'Bôi đen một từ tiếng Anh trong bài đọc để lưu nhanh vào Kho từ vựng.'}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={dismissVocabHint}
+                              className="mt-2 inline-flex min-h-[36px] items-center font-semibold text-fc-primary underline underline-offset-2"
+                            >
+                              Đã hiểu
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

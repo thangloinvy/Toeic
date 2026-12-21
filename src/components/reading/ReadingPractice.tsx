@@ -48,7 +48,8 @@ export function PracticeHeading({ section, title, rows, review, score, manual }:
       <p>{review ? 'Đã nộp' : categories[section.category]}{manual && ' · Chờ giáo viên chấm'}</p>
       <h3>{review ? score || 'Xem lại bài làm' : title}</h3>
     </div>
-    {!review && rows.length > 0 && <label>Đã làm {completed}/{rows.length} {unit}
+    {!review && rows.length > 0 && <label aria-label={`Đã làm ${completed}/${rows.length} ${unit}`}>
+      <span className="book-practice-count">{completed}/{rows.length}</span>
       <progress aria-label="Tiến độ bài tập" max={rows.length} value={completed} />
     </label>}
   </div>;

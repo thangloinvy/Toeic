@@ -86,7 +86,7 @@ export function ReadingPaperTitle({ title, onBack }: { title: string; onBack?: (
     : <span className="edition-book-title">{label}</span>;
 }
 
-export function ReadingPaperSwitch({ pane, onChange, labels = ['Bài đọc', 'Bài tập'] }: {
+export function ReadingPaperSwitch({ pane, onChange, labels = ['Đọc bài', 'Câu hỏi'] }: {
   pane: 'story' | 'exercises';
   onChange: (pane: 'story' | 'exercises') => void;
   labels?: [string, string];
