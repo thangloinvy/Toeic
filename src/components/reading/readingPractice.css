@@ -693,6 +693,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
     box-shadow: 0 -6px 20px -12px color-mix(in srgb, var(--fc-study-text) 14%, transparent);
     gap: .45rem .5rem;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
   }
   .reading-edition [data-paper-footer]:has(.book-missing) {

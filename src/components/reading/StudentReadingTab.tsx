@@ -6,7 +6,7 @@ import { ReadingJourney } from './ReadingJourney';
 import { getReadingJourney } from './readingJourneyModel';
 import './bookActivityProgress.css';
 import { buildBookActivityProgress, describeSectionActivityProgress, hasActivityResponse } from './bookActivityProgress';
-import { ReadingQuestionNavigator, ReadingQuestionSteps } from './ReadingQuestionNavigator';
+import { ReadingQuestionNavigator } from './ReadingQuestionNavigator';
 import { buildReadingNavigation, readingNavKey, type ReadingNavRow } from './readingQuestionNavModel';
 import { ReadingPaperDisclosure, ReadingPaperMenu, ReadingPaperSwitch, ReadingPaperTitle } from './ReadingPaper';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
@@ -2417,8 +2417,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 }
                 navigationRoot={canJump ? navWorkspace : undefined}
                 hideSectionTabs={canJump}
-                footerExtra={stepByQuestion ? <ReadingQuestionSteps rows={navigationRows}
-                  current={selectedRow} onSelect={selectNavigationRow} /> : pageQuestions ? (
+                footerExtra={!hasActivities && pageQuestions ? (
                   <div className="book-page-controls">
                     {pageStart > 0 ? <button type="button" onClick={() => selectNavigationRow(navigationRows[pageStart - 3])}>
                       <ChevronLeft aria-hidden size={18} /> Câu {pageStart - 2}–{pageStart}
@@ -2656,36 +2655,41 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   )
                 ) : !isSubmittedView ? (
                   <>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       {canJump && (
                         <button
                           type="button"
                           disabled={!prevNavRow}
+                          aria-label="Câu trước"
                           onClick={() => prevNavRow && selectNavigationRow(prevNavRow)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 rounded-[var(--fc-radius-button)] border border-fc-divider bg-white hover:bg-fc-workspace text-sm font-semibold text-fc-text disabled:opacity-45"
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 px-2.5 sm:px-3.5 rounded-[var(--fc-radius-button)] border border-fc-divider bg-white hover:bg-fc-workspace text-sm font-semibold text-fc-text disabled:opacity-45 shrink-0"
                         >
-                          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                          <span>Câu trước</span>
+                          <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span className="hidden sm:inline">Câu trước</span>
                         </button>
                       )}
                       <button
                         type="button"
                         disabled={savingDraft || submitting}
+                        aria-label={savingDraft ? 'Đang lưu nháp' : 'Lưu nháp'}
                         onClick={() => void handleSaveDraftManual()}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 rounded-[var(--fc-radius-button)] bg-fc-workspace hover:bg-fc-divider text-sm font-semibold text-fc-text disabled:opacity-50"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 min-[360px]:px-3 sm:px-3.5 rounded-[var(--fc-radius-button)] bg-fc-workspace hover:bg-fc-divider text-sm font-semibold text-fc-text disabled:opacity-50 shrink-0"
                       >
-                        <Save className="w-4 h-4" aria-hidden="true" />
-                        <span>{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
+                        <Save className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="hidden sm:inline">{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
+                        <span className="hidden min-[360px]:inline sm:hidden">{savingDraft ? 'Lưu...' : 'Lưu'}</span>
                       </button>
                       {canJump && blanks.length > 0 && (
-                        <CheckBeforeSubmit
-                          missing={blanks.length}
-                          disabled={submitting}
-                          subtle
-                          label={`Còn ${blanks.length} chưa làm`}
-                          onReturn={() => selectNavigationRow(blanks[0])}
-                          onSubmit={() => void handleSubmitSection()}
-                        />
+                        <span className="hidden sm:inline-flex">
+                          <CheckBeforeSubmit
+                            missing={blanks.length}
+                            disabled={submitting}
+                            subtle
+                            label={`Còn ${blanks.length} chưa làm`}
+                            onReturn={() => selectNavigationRow(blanks[0])}
+                            onSubmit={() => void handleSubmitSection()}
+                          />
+                        </span>
                       )}
                     </div>
 

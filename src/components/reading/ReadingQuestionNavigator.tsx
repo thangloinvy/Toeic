@@ -56,9 +56,15 @@ export function ReadingQuestionNavigator({ groups, current, onSelect }: {
     if (dialogRef.current?.open) dialogRef.current.close('jump');
     onSelect(row);
   };
-  const tile = (g: ReadingNavGroup, row: ReadingNavRow) => {
+  const currentGroupIdx = Math.max(0, group.rows.findIndex(row => readingNavKey(row) === currentKey));
+  const groupLen = group.rows.length;
+  const mobileWindowStart = Math.max(0, Math.min(currentGroupIdx - 1, groupLen - 3));
+  const mobileWindowEnd = Math.min(groupLen - 1, mobileWindowStart + 2);
+  const tile = (g: ReadingNavGroup, row: ReadingNavRow, idx?: number) => {
     const active = readingNavKey(row) === currentKey;
+    const inMobileWindow = idx === undefined ? true : idx >= mobileWindowStart && idx <= mobileWindowEnd;
     return <button key={readingNavKey(row)} type="button" data-reading-nav-tile
+      data-mobile-window={inMobileWindow || undefined}
       data-answered={row.answered || undefined} aria-current={active ? 'true' : undefined}
       aria-label={`${g.label}, ${row.label}, ${row.answered ? 'đã trả lời' : 'chưa trả lời'}`}
       onClick={() => select(row)}>{row.label}</button>;
@@ -85,7 +91,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect }: {
         {(overflow.left || overflow.right) && <button type="button" disabled={!overflow.left} className="reading-nav-pan" aria-label="Xem các câu trước"
           onClick={() => page(-1)}><ChevronLeft size={16} aria-hidden /></button>}
         <div ref={rail} className="reading-nav-nearby">
-          {group.rows.map(row => tile(group, row))}
+          {group.rows.map((row, idx) => tile(group, row, idx))}
         </div>
         {(overflow.left || overflow.right) && <button type="button" disabled={!overflow.right} className="reading-nav-pan" aria-label="Xem các câu sau"
           onClick={() => page(1)}><ChevronRight size={16} aria-hidden /></button>}

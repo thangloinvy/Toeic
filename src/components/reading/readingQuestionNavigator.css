@@ -123,7 +123,8 @@
   .reading-nav-strip { order: 3; flex: 1 0 100%; }
   .reading-nav-strip:has(.reading-nav-nearby > :only-child) { display: none; }
   .reading-nav-nearby { padding-block: .1rem; }
-  .reading-nav-nearby button { min-width: var(--fc-tap-min); }
+  .reading-nav-nearby button { min-width: var(--fc-tap-min); min-height: var(--fc-tap-min); }
+  .reading-nav-nearby button:not([data-mobile-window="true"]) { display: none; }
 }
 @media (width < 23rem) {
   .reading-nav-open small { display: none; }
