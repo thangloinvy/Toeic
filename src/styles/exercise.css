@@ -243,7 +243,19 @@
 .exercise-reading-text { font: 400 1.2rem/1.75 var(--fc-font-display); }
 .exercise-paragraph + .exercise-paragraph { padding-top: 1rem; border-top: 1px solid var(--fc-ui-divider); }
 .exercise-audio { background: var(--fc-ui-paper); padding-block: .5rem; }
-.exercise-sheet .fc-exam-nav { border-top: 1px solid var(--fc-ui-divider); padding-block: 1rem; }
+.exercise-sheet .fc-exam-nav { border-top: 1px solid var(--fc-ui-divider); padding-block: 0.75rem; }
+@media (min-width: 1024px) and (max-height: 780px) {
+  .exercise-workspace[data-split=false] .exercise-title { padding-block: 0.45rem 0.6rem; }
+  .exercise-workspace[data-split=false] .exercise-title h1 { font-size: 1.5rem; margin-block: 0.15rem; }
+  .exercise-workspace[data-split=false] .exercise-title img { width: 64px; }
+  .exercise-workspace[data-split=false] .exercise-index { padding-block: 0.35rem 0.5rem; }
+  .exercise-workspace[data-split=false] .exercise-map { max-height: 5.5rem; gap: 0.4rem; margin-block: 0.35rem 0.2rem; }
+  .exercise-workspace[data-split=false] .exercise-map button { min-width: 44px; min-height: 40px; font-size: 0.85rem; }
+  .exercise-workspace[data-split=false] .exercise-question { padding-block: 0.65rem; }
+  .exercise-workspace[data-split=false] .exercise-choice { min-height: 48px; padding: 0.55rem 0.875rem; font-size: 1rem; }
+  .exercise-workspace[data-split=false] .exercise-options { gap: 0.45rem 0.75rem; }
+  .exercise-workspace .fc-exam-nav { padding-block: 0.5rem; min-height: 56px; }
+}
 .exercise-review .exercise-choice { flex-wrap: wrap; border: 0; font-size: 1em; }
 .exercise-review .exercise-choice > span:nth-child(2) { flex-basis: min(9em,55%); }
 .exercise-review [data-review-question] { border-top: 1px solid var(--fc-ui-divider); }
@@ -277,6 +289,24 @@
 .exercise-mast :is(h1,h2), .exercise-prompt h2 {
   color: var(--fc-ui-text); text-wrap: balance; white-space: normal;
   font: 600 clamp(1.5rem, 2.6vw, 2.125rem)/1.3 var(--fc-font-display); letter-spacing: -.025em;
+}
+.writing-room .exercise-mast {
+  padding-block: 0.375rem;
+  min-height: 52px;
+}
+.writing-room .exercise-mast h2 {
+  font: 700 0.9375rem/1.25 var(--fc-font-ui);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .writing-room .exercise-mast {
+    padding-block: 0.5rem;
+    min-height: 56px;
+  }
+  .writing-room .exercise-mast h2 {
+    font-size: 1.0625rem;
+  }
 }
 .exercise-section, .exercise-prompt, .exercise-response, .exercise-activity { min-width: 0; padding-block: .75rem; }
 .exercise-section + .exercise-section, .exercise-activity + .exercise-activity { border-top: 1px solid var(--fc-ui-divider); padding-top: 1.5rem; }

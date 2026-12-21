@@ -447,6 +447,12 @@
 @media (min-width: 640px) {
   .fc-exam-nav { background: transparent; }
 }
+@media (min-width: 1024px) {
+  .fc-exam-nav {
+    background: color-mix(in srgb, var(--fc-ui-paper) 96%, transparent);
+    backdrop-filter: blur(8px);
+  }
+}
 @media (min-width: 720px) {
   .fc-masthead--today { grid-template-columns: minmax(0, 1.65fr) minmax(12rem, 1fr); }
   .fc-signal--compact { border-top: 0; border-inline-start: 1px solid var(--fc-study-primary); }

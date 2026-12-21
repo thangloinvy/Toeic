@@ -2644,7 +2644,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const renderExamNavigation = () => (
     <nav
       aria-label="Điều hướng bài thi"
-      className="fc-exam-nav fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:static sm:border-0 sm:px-0 sm:pt-1 sm:pb-0"
+      className="fc-exam-nav fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:sticky lg:bottom-0 lg:z-20 lg:border-t lg:px-4 lg:py-2.5 lg:bg-[var(--fc-ui-paper)]/96 lg:backdrop-blur-xs"
     >
       <button
         type="button"

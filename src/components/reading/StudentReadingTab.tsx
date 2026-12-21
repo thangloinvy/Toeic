@@ -12,6 +12,7 @@ import { ReadingPaperDisclosure, ReadingPaperMenu, ReadingPaperSwitch, ReadingPa
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   BarChart3,
@@ -197,12 +198,79 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [retryingSections, setRetryingSections] = useState<Record<string, boolean>>({});
 
   const [savingDraft, setSavingDraft] = useState(false);
+  const [draftSaveStateBySec, setDraftSaveStateBySec] = useState<
+    Record<string, 'idle' | 'saving' | 'saved' | 'error'>
+  >({});
+  const saveSeqRef = useRef<Record<string, number>>({});
+  const pendingDraftRef = useRef<{
+    bookId: string;
+    sectionId: string;
+    answers: Record<string, ReadingStudentActivityAnswer>;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittingRedo, setSubmittingRedo] = useState(false);
   const [redoDrafts, setRedoDrafts] = useState<Record<string, string>>({});
   const [draftReceipt, setDraftReceipt] = useState<{ section: string; time: string; answers: Record<string, ReadingStudentActivityAnswer> }>();
   const acknowledgeDraft = (section: string, answers: Record<string, ReadingStudentActivityAnswer>) =>
     setDraftReceipt({ section, answers, time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) });
+
+  const readingDraftBackupKey = (bookId: string, sectionId: string) =>
+    `fc:reading-draft:v1:${student.id}:${bookId}:${sectionId}`;
+  const writeReadingDraftBackup = (
+    bookId: string,
+    sectionId: string,
+    answers: Record<string, ReadingStudentActivityAnswer>
+  ) => {
+    try {
+      window.localStorage.setItem(
+        readingDraftBackupKey(bookId, sectionId),
+        JSON.stringify({ answers, updatedAt: Date.now() })
+      );
+    } catch {
+      // Ignore quota / privacy mode failures; UI save state tracks server sync.
+    }
+  };
+  const clearReadingDraftBackup = (bookId: string, sectionId: string) => {
+    try {
+      window.localStorage.removeItem(readingDraftBackupKey(bookId, sectionId));
+    } catch {
+      // ignore
+    }
+  };
+  const readReadingDraftBackup = (bookId: string, sectionId: string): {
+    answers: Record<string, ReadingStudentActivityAnswer>;
+    updatedAt: number;
+  } | null => {
+    try {
+      const raw = window.localStorage.getItem(readingDraftBackupKey(bookId, sectionId));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        answers?: Record<string, ReadingStudentActivityAnswer>;
+        updatedAt?: number;
+      } | null;
+      if (!parsed || typeof parsed !== 'object' || !parsed.answers) return null;
+      return {
+        answers: parsed.answers,
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  // Flush any pending draft to localStorage immediately if tab closes/hides.
+  useEffect(() => {
+    const flushPending = () => {
+      const p = pendingDraftRef.current;
+      if (p) writeReadingDraftBackup(p.bookId, p.sectionId, p.answers);
+    };
+    window.addEventListener('pagehide', flushPending);
+    window.addEventListener('beforeunload', flushPending);
+    return () => {
+      window.removeEventListener('pagehide', flushPending);
+      window.removeEventListener('beforeunload', flushPending);
+    };
+  }, [student.id]);
 
   // Highlight-to-Add Vocab & Labeled Evidence Snippets (#220)
   const [studentProposeDraft, setStudentProposeDraft] =
@@ -364,13 +432,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     [updateSplitRatioPct]
   );
 
+  const [tabletSplitTopPct, setTabletSplitTopPct] = useState<number>(46);
+  const isTabletSplit = () =>
+    typeof window !== 'undefined' && window.innerWidth >= 768 && window.innerWidth < 1024;
+
   const handleSplitPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return;
       draggingSplitRef.current = true;
       e.currentTarget.setPointerCapture(e.pointerId);
       document.body.style.userSelect = 'none';
-      document.body.style.cursor = 'col-resize';
+      document.body.style.cursor = isTabletSplit() ? 'row-resize' : 'col-resize';
     },
     []
   );
@@ -379,6 +451,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!draggingSplitRef.current || !spreadGridRef.current) return;
       const rect = spreadGridRef.current.getBoundingClientRect();
+      if (isTabletSplit()) {
+        if (rect.height <= 0) return;
+        const pct = Math.min(74, Math.max(26, ((e.clientY - rect.top) / rect.height) * 100));
+        setTabletSplitTopPct(Math.round(pct));
+        return;
+      }
       if (rect.width <= 0) return;
       const pct = ((e.clientX - rect.left) / rect.width) * 100;
       updateSplitRatioPct(pct);
@@ -518,6 +596,25 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               durationSeconds: sub.reading_duration_seconds ?? 0,
               wpm: sub.reading_wpm ?? 0,
             };
+          }
+          // Restore local backup if it is newer than server draft (e.g., offline / tab closed).
+          if (sub.status !== 'submitted' && sub.status !== 'reviewed') {
+            const localBackup = readReadingDraftBackup(bookId, sub.section_id);
+            const serverTs = sub.updated_at ? Date.parse(sub.updated_at) : 0;
+            if (localBackup && localBackup.updatedAt > serverTs) {
+              initialDrafts[sub.section_id] = {
+                ...initialDrafts[sub.section_id],
+                ...localBackup.answers,
+              };
+            }
+          }
+        }
+        // Also restore local backup for sections that have no server submission yet.
+        for (const sec of detail.sections) {
+          if (initialDrafts[sec.id]) continue;
+          const localBackup = readReadingDraftBackup(bookId, sec.id);
+          if (localBackup && Object.keys(localBackup.answers).length > 0) {
+            initialDrafts[sec.id] = localBackup.answers;
           }
         }
         setDraftAnswersBySec((prev) => ({ ...prev, ...initialDrafts }));
@@ -1025,6 +1122,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       [activeSectionId]: nextSecAnswers,
     }));
 
+    // Persist locally immediately so reload/tab close never loses work.
+    writeReadingDraftBackup(activeBookId, activeSectionId, nextSecAnswers);
+    pendingDraftRef.current = {
+      bookId: activeBookId,
+      sectionId: activeSectionId,
+      answers: nextSecAnswers,
+    };
+    setDraftSaveStateBySec((prev) => ({ ...prev, [activeSectionId]: 'saving' }));
+
     // Auto-save nháp ngầm sau 900ms
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
@@ -1032,6 +1138,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     const capturedSecId = activeSectionId;
     const capturedBookId = activeBookId;
     const capturedSec = activeSection;
+    const seq = (saveSeqRef.current[capturedSecId] ?? 0) + 1;
+    saveSeqRef.current[capturedSecId] = seq;
     autoSaveTimerRef.current = window.setTimeout(() => {
       void dataService
         .saveStudentReadingSection({
@@ -1044,6 +1152,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           ...resolveTimedReadingPayload(capturedSecId, capturedSec),
         })
         .then((saved) => {
+          if (saveSeqRef.current[capturedSecId] !== seq) return;
           setBookDetail((prev) => {
             if (!prev) return prev;
             const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
@@ -1056,25 +1165,40 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 : [...prev.submissions, saved],
             };
           });
+          pendingDraftRef.current = null;
           acknowledgeDraft(capturedSecId, nextSecAnswers);
+          setDraftSaveStateBySec((prev) => ({ ...prev, [capturedSecId]: 'saved' }));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (saveSeqRef.current[capturedSecId] !== seq) return;
+          setDraftSaveStateBySec((prev) => ({ ...prev, [capturedSecId]: 'error' }));
+        });
     }, 900);
   };
 
   const handleSaveDraftManual = async () => {
     if (!activeBookId || !activeSectionId) return;
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+    }
+    const capturedSecId = activeSectionId;
+    const capturedAnswers = currentSectionAnswers;
+    const seq = (saveSeqRef.current[capturedSecId] ?? 0) + 1;
+    saveSeqRef.current[capturedSecId] = seq;
+    writeReadingDraftBackup(activeBookId, capturedSecId, capturedAnswers);
     setSavingDraft(true);
+    setDraftSaveStateBySec((prev) => ({ ...prev, [capturedSecId]: 'saving' }));
     try {
       const saved = await dataService.saveStudentReadingSection({
         pin,
         bookId: activeBookId,
-        sectionId: activeSectionId,
-        answers: currentSectionAnswers,
+        sectionId: capturedSecId,
+        answers: capturedAnswers,
         status: 'in_progress',
-        timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
-        ...resolveTimedReadingPayload(activeSectionId, activeSection),
+        timeSpentSeconds: sectionElapsedRef.current[capturedSecId] ?? 0,
+        ...resolveTimedReadingPayload(capturedSecId, activeSection),
       });
+      if (saveSeqRef.current[capturedSecId] !== seq) return;
       setBookDetail((prev) => {
         if (!prev) return prev;
         const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
@@ -1087,11 +1211,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             : [...prev.submissions, saved],
         };
       });
-      acknowledgeDraft(activeSectionId, currentSectionAnswers);
+      pendingDraftRef.current = null;
+      acknowledgeDraft(capturedSecId, capturedAnswers);
+      setDraftSaveStateBySec((prev) => ({ ...prev, [capturedSecId]: 'saved' }));
       onNotify?.('Đã lưu nháp mục hiện tại!');
     } catch (err) {
+      if (saveSeqRef.current[capturedSecId] === seq) {
+        setDraftSaveStateBySec((prev) => ({ ...prev, [capturedSecId]: 'error' }));
+      }
       onNotify?.(
-        err instanceof Error ? err.message : 'Không thể lưu nháp.',
+        err instanceof Error ? err.message : 'Không thể lưu nháp. Đáp án vẫn được giữ trên máy.',
         'error'
       );
     } finally {
@@ -1128,6 +1257,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         ...wpmPayload,
       });
       setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
+      clearReadingDraftBackup(activeBookId, activeSectionId);
+      pendingDraftRef.current = null;
+      setDraftSaveStateBySec((prev) => ({ ...prev, [activeSectionId]: 'saved' }));
       setShowAllExplanations(false);
       setExpandedActivityExplanations({});
       // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
@@ -2042,10 +2174,38 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <span>Tủ sách</span>
             </button>
             <ReadingPaperTitle title={bookDetail.book.title} onBack={goBack} />
-            <div className="book-status" role="status">
-              {(lastAutoSavedAt || isSubmittedView) && <CloudCheck size={16} aria-hidden />}
-              <span>{isSubmittedView ? 'Đã nộp' : lastAutoSavedAt ? `Đã lưu · ${lastAutoSavedAt}` : ''}</span>
-            </div>
+            {(() => {
+              const saveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
+              if (!isSubmittedView && saveState === 'error') {
+                return (
+                  <button
+                    type="button"
+                    data-testid="reading-save-retry"
+                    data-save-state="error"
+                    onClick={() => void handleSaveDraftManual()}
+                    className="book-status book-status--error"
+                    aria-live="assertive"
+                  >
+                    <AlertCircle size={15} aria-hidden="true" />
+                    <span>Chưa lưu · Thử lại</span>
+                  </button>
+                );
+              }
+              return (
+                <div className="book-status" role="status" data-save-state={saveState}>
+                  {(lastAutoSavedAt || isSubmittedView) && saveState !== 'saving' && <CloudCheck size={16} aria-hidden />}
+                  <span>
+                    {isSubmittedView
+                      ? 'Đã nộp'
+                      : saveState === 'saving'
+                        ? 'Đang lưu...'
+                        : lastAutoSavedAt
+                          ? `Đã lưu · ${lastAutoSavedAt}`
+                          : ''}
+                  </span>
+                </div>
+              );
+            })()}
             <button
               type="button"
               className="edition-mobile-tools-btn"
@@ -3331,7 +3491,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       data-testid={storyOnly ? undefined : 'reading-split-workspace'}
                       style={
                         !isWorksheet && !storyOnly
-                          ? ({ '--reading-split-left': `${splitRatioPct}%` } as React.CSSProperties)
+                          ? ({
+                              '--reading-split-left': `${splitRatioPct}%`,
+                              '--reading-split-top': `${tabletSplitTopPct}%`,
+                            } as React.CSSProperties)
                           : undefined
                       }
                       className={!isWorksheet ? (storyOnly ? 'edition-single space-y-4' : 'edition-spread') : storyOnly ? 'max-w-5xl mx-auto space-y-4' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'}
@@ -3392,7 +3555,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                               updateSplitRatioPct(54);
                             }
                           }}
-                          className="reading-split-resizer hidden lg:flex"
+                          className="reading-split-resizer hidden md:flex"
                         >
                           <span aria-hidden="true" />
                         </div>

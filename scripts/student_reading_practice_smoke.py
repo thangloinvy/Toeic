@@ -197,10 +197,17 @@ def check(page, images):
     photo('desktop')
     for width in [820, 390, 320]:
         page.set_viewport_size({'width': width, 'height': 844})
-        page.get_by_role('button', name='Bài đọc', exact=True).click()
-        photo(f'read-{width}')
-        page.get_by_role('button', name='Bài tập', exact=True).click()
-        photo(f'answer-{width}')
+        if width >= 768:
+            # Tablet portrait (768–1023px): vertical split shows both panes + draggable separator
+            expect(page.locator('[data-reader-pane="story"]')).to_be_visible()
+            expect(page.locator('[data-reader-pane="exercises"]')).to_be_visible()
+            expect(page.get_by_test_id('reading-split-resizer')).to_be_visible()
+            photo(f'tablet-{width}')
+        else:
+            page.get_by_role('button', name='Bài đọc', exact=True).click()
+            photo(f'read-{width}')
+            page.get_by_role('button', name='Bài tập', exact=True).click()
+            photo(f'answer-{width}')
     page.set_viewport_size({'width': 640, 'height': 844})
     page.locator('.book-submit').first.click()
     dialog = page.get_by_role('dialog', name='Kiểm tra trước khi nộp')

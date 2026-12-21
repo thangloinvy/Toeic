@@ -75,6 +75,9 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     Boolean(task.rubric_notes || (task.required_items && task.required_items.length > 0))
   );
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+  const [draftSaveError, setDraftSaveError] = useState(false);
+  const essayTextRef = useRef(essayText);
+  essayTextRef.current = essayText;
 
   // Timer state
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -153,21 +156,33 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     return () => el.removeEventListener('beforeinput', handleNativeBeforeInput);
   }, [task.strict_no_paste, onNotify]);
 
-  // Auto-save to localStorage every 3 seconds
+  // Auto-save to localStorage (600ms debounce) + flush immediately on pagehide/beforeunload
   useEffect(() => {
-    const t = window.setTimeout(() => {
+    const saveLocal = (text: string) => {
       try {
         const now = new Date();
         window.localStorage.setItem(
           getWritingDraftKey(task.id, studentId),
-          JSON.stringify({ text: essayText, savedAt: now.toISOString() })
+          JSON.stringify({ text, savedAt: now.toISOString() })
         );
+        setDraftSaveError(false);
         setLastSavedTime(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
       } catch {
-        // ignore quota errors
+        setDraftSaveError(true);
       }
-    }, 3000);
-    return () => window.clearTimeout(t);
+    };
+    const t = window.setTimeout(() => saveLocal(essayText), 600);
+    const flushNow = () => {
+      window.clearTimeout(t);
+      saveLocal(essayTextRef.current);
+    };
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('beforeunload', flushNow);
+    };
   }, [essayText, task.id, studentId]);
 
   const wordCount = useMemo(() => countWritingWords(essayText), [essayText]);
@@ -264,36 +279,61 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
 
   return (
     <div className="student-portal-root exercise-sheet writing-room space-y-4">
-      {/* Top Bar */}
-      <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* Compact Sticky Top Bar (44–56px on mobile, stays pinned with word count, save status & Submit) */}
+      <div
+        data-testid="writing-sticky-header"
+        className="exercise-mast sticky top-0 z-30 flex items-center justify-between gap-2 bg-[var(--fc-study-paper)]/95 backdrop-blur-xs border-b border-[var(--fc-ui-divider)] py-1.5 sm:py-2 -mx-2 px-2 sm:mx-0 sm:px-0 min-h-[48px] sm:min-h-[56px]"
+      >
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onExit}
-            className="min-h-[48px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-fc-workspace text-fc-text hover:bg-fc-divider border border-[var(--fc-study-control)]"
+            aria-label="Thoát"
+            className="min-h-[44px] min-w-[44px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-[var(--fc-radius-button)] text-sm font-bold bg-fc-workspace text-fc-text hover:bg-fc-divider border border-[var(--fc-study-control)]"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Thoát</span>
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Thoát</span>
           </button>
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-[var(--fc-ui-text)]">
+            <h2 className="text-sm sm:text-base font-extrabold text-[var(--fc-ui-text)] truncate leading-tight">
               {task.title}
             </h2>
-            <div className="text-sm text-fc-text font-medium">
-              {WRITING_TASK_TYPE_LABELS[task.task_type]} • Yêu cầu tối thiểu {task.min_words} từ
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs text-[var(--fc-ui-muted)] font-medium leading-tight tabular-nums">
+              <span className={wordTargetReached ? 'text-[var(--fc-study-success-ink)] font-bold' : ''}>
+                {wordCount}/{task.min_words} từ
+              </span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={draftSaveError ? 'text-[var(--fc-study-error)] font-semibold' : 'truncate'}
+                role="status"
+              >
+                {draftSaveError
+                  ? 'Chưa lưu cục bộ'
+                  : lastSavedTime
+                    ? `Đã lưu ${lastSavedTime}`
+                    : 'Tự động lưu'}
+              </span>
+              <span className="hidden md:inline truncate">
+                · {WRITING_TASK_TYPE_LABELS[task.task_type]}
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!focusMode && <StudentFontScaleControl stepperOnly />}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {!focusMode && (
+            <div className="hidden lg:flex">
+              <StudentFontScaleControl stepperOnly />
+            </div>
+          )}
 
           <button
             type="button"
             data-testid="writing-focus-mode-toggle"
             aria-pressed={focusMode}
+            aria-label={focusMode ? 'Thoát tập trung' : 'Tập trung'}
             onClick={() => setFocusMode((prev) => !prev)}
-            className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+            className={`hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border px-2.5 text-xs font-semibold transition-colors ${
               focusMode
                 ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
                 : 'border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)]'
@@ -302,12 +342,12 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             {focusMode ? (
               <>
                 <Minimize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Thoát tập trung</span>
+                <span className="hidden md:inline">Thoát tập trung</span>
               </>
             ) : (
               <>
                 <Maximize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Tập trung</span>
+                <span className="hidden md:inline">Tập trung</span>
               </>
             )}
           </button>
@@ -318,7 +358,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               data-testid="writing-margin-toggle"
               aria-pressed={marginOpen}
               onClick={() => setMarginOpen((prev) => !prev)}
-              className="hidden xl:inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)] transition-colors"
+              className="hidden xl:inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-2.5 text-xs font-semibold text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)] transition-colors"
             >
               {marginOpen ? (
                 <>
@@ -335,15 +375,15 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           ) : null}
 
           <span
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm sm:text-base font-extrabold border tabular-nums ${
+            className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-extrabold border tabular-nums ${
               remainingSec !== null && remainingSec <= 180
                 ? 'bg-[var(--fc-study-error-bg)] border-fc-error/30 text-fc-error'
                 : 'bg-fc-workspace border-[var(--fc-study-control)] text-[var(--fc-ui-text)]'
             }`}
           >
-            <Clock className="w-4 h-4" />
+            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
             {remainingSec !== null
-              ? `Còn ${formatClock(remainingSec)}`
+              ? formatClock(remainingSec)
               : formatClock(elapsedSec)}
           </span>
 
@@ -351,10 +391,11 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             type="button"
             disabled={submitting || wordCount === 0}
             onClick={() => setConfirmSubmitOpen(true)}
-            className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 exercise-action disabled:opacity-50"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 sm:px-4 rounded-[var(--fc-radius-button)] text-xs sm:text-sm font-semibold exercise-action disabled:opacity-50 whitespace-nowrap"
           >
-            <Send className="w-4 h-4" />
-            <span>Nộp bài viết</span>
+            <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">Nộp</span>
+            <span className="hidden sm:inline">Nộp bài viết</span>
           </button>
         </div>
       </div>
@@ -414,7 +455,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                     ) : null}
                   </div>
                 </div>
-                <div className={`${promptCollapsed ? 'text-sm line-clamp-2 lg:line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--fc-ui-text)] leading-relaxed font-medium`}>
+                <div className={`${promptCollapsed ? 'hidden lg:block text-sm lg:line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--fc-ui-text)] leading-relaxed font-medium`}>
                   {task.prompt_text}
                 </div>
                 {!promptCollapsed && task.rubric_notes && (

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
+import { AlertCircle, Lock, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
 
 interface AudioEvidenceMarker {
   label: string;
@@ -61,6 +61,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [progress, setProgress] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<0.75 | 1 | 1.25>(1);
   const [durationSec, setDurationSec] = useState(0);
+  const [playError, setPlayError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const timerRef = useRef<number | null>(null);
 
   const notifyReadyOnce = (url: string) => {
@@ -87,6 +89,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setPlayStatus('idle');
     setProgress(0);
     setHasStartedOnce(false);
+    setPlayError(null);
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -122,12 +125,33 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setPlayStatus(nextStatus);
   };
 
-  const playTts = (isReplay: boolean) => {
-    if (isReplay) {
-      if (isReplayDisabled) return;
-      onIncrementReplay();
+  const handleRetryAudio = () => {
+    setPlayError(null);
+    setPlayStatus('idle');
+    setProgress(0);
+    setReloadNonce((n) => n + 1);
+    const el = audioRef.current;
+    if (el && !isTts) {
+      el.load();
     }
+  };
+
+  const handleAudioMediaError = () => {
+    setPlayError('Audio lỗi hoặc chưa tải được. Kiểm tra mạng rồi thử tải lại.');
+    setPlayStatus('idle');
+    notifyReadyOnce(audioUrl);
+  };
+
+  const playTts = (isReplay: boolean) => {
+    if (isReplay && isReplayDisabled) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setPlayError('Trình duyệt không hỗ trợ đọc tự động TTS.');
+      setPlayStatus('idle');
+      return;
+    }
+    setPlayError(null);
     stopTtsTimer('playing');
+    if (isReplay) onIncrementReplay();
     setHasStartedOnce(true);
 
     const text = audioUrl.replace(/^tts:\/\//, '');
@@ -145,26 +169,26 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       }
     }, 200);
 
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = 'en-US';
-        utter.rate = reviewMode ? playbackRate : 0.95;
-        utter.onend = () => {
-          setProgress(100);
-          stopTtsTimer('ended');
-        };
-        utter.onerror = () => {
-          // Visual fallback timer will cleanly complete and trigger 'ended'
-        };
-        window.speechSynthesis.speak(utter);
-      } catch {
-        // Fallback visual progress continues
-      }
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = reviewMode ? playbackRate : 0.95;
+      utter.onend = () => {
+        setProgress(100);
+        stopTtsTimer('ended');
+      };
+      utter.onerror = () => {
+        setPlayError('Không thể phát audio TTS. Vui lòng thử lại.');
+        stopTtsTimer('idle');
+      };
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setPlayError('Không thể phát audio TTS. Vui lòng thử lại.');
+      stopTtsTimer('idle');
     }
   };
 
-  // Chỉ cho phép bấm Play đúng lần đầu tiên (khi status === 'idle' & !hasStartedOnce)
+  // Chỉ khóa Play và đánh dấu đã nghe khi audio thực sự phát thành công.
   const handleInitialPlay = () => {
     if (isPlayDisabled) return;
     if (isTts) {
@@ -173,15 +197,21 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
     const el = audioRef.current;
     if (!el) return;
+    setPlayError(null);
     el.currentTime = 0;
-    setHasStartedOnce(true);
     setPlayStatus('playing');
-    void el.play().catch(() => {
-      setPlayStatus('ended');
-    });
+    void el.play().then(
+      () => {
+        setHasStartedOnce(true);
+      },
+      () => {
+        setPlayStatus('idle');
+        setPlayError('Không phát được audio. Kiểm tra mạng rồi bấm Thử tải lại (chưa mất lượt nghe).');
+      }
+    );
   };
 
-  // Chỉ nút "Nghe lại" mới được phép tua về 00:00 và tăng replayCount
+  // Chỉ tăng replayCount khi el.play() thực sự thành công để không trừ lượt oan.
   const handleReplay = () => {
     if (isReplayDisabled) return;
     if (isTts) {
@@ -190,15 +220,21 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
     const el = audioRef.current;
     if (!el) return;
+    setPlayError(null);
     el.pause();
     el.currentTime = 0;
     setProgress(0);
-    onIncrementReplay();
-    setHasStartedOnce(true);
     setPlayStatus('playing');
-    void el.play().catch(() => {
-      setPlayStatus('ended');
-    });
+    void el.play().then(
+      () => {
+        onIncrementReplay();
+        setHasStartedOnce(true);
+      },
+      () => {
+        setPlayStatus('idle');
+        setPlayError('Không phát được audio. Lượt nghe lại chưa bị trừ — vui lòng thử tải lại.');
+      }
+    );
   };
 
   const applyPlaybackRate = (rate: 0.75 | 1 | 1.25) => {
@@ -211,10 +247,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const seekAndPlay = (sec: number) => {
     const el = audioRef.current;
     if (!el || isTts) return;
+    setPlayError(null);
     el.currentTime = Math.max(0, Number.isFinite(el.duration) ? Math.min(el.duration, sec) : sec);
     el.playbackRate = playbackRate;
     setPlayStatus('playing');
-    void el.play().catch(() => undefined);
+    void el.play().catch(() => {
+      setPlayStatus('idle');
+      setPlayError('Không phát được audio. Vui lòng thử tải lại.');
+    });
   };
 
   if (reviewMode) {
@@ -391,10 +431,13 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
         {!isTts ? (
           <audio
+            key={`${audioUrl}:${reloadNonce}`}
             ref={audioRef}
             controls
             src={audioUrl}
+            onError={handleAudioMediaError}
             onLoadedMetadata={() => {
+              setPlayError(null);
               if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
                 setDurationSec(audioRef.current.duration);
                 audioRef.current.playbackRate = playbackRate;
@@ -431,6 +474,26 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </div>
           </div>
         )}
+        {playError && (
+          <div
+            role="alert"
+            data-testid="audio-error-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--fc-study-error)]/30 bg-[var(--fc-study-error-bg)] px-3 py-2 text-xs text-[var(--fc-study-error)]"
+          >
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+              <span>Audio lỗi · {playError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleRetryAudio}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-error)]/40 bg-white px-3 text-xs font-semibold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              <span>Thử tải lại</span>
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -440,13 +503,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       <div className="flex items-center gap-3">
         {!isTts ? (
           <audio
+            key={`${audioUrl}:${reloadNonce}`}
             ref={audioRef}
             preload="auto"
             src={audioUrl}
-            onLoadedData={() => notifyReadyOnce(audioUrl)}
-            onCanPlay={() => notifyReadyOnce(audioUrl)}
-            onCanPlayThrough={() => notifyReadyOnce(audioUrl)}
-            onError={() => notifyReadyOnce(audioUrl)}
+            onLoadedData={() => { setPlayError(null); notifyReadyOnce(audioUrl); }}
+            onCanPlay={() => { setPlayError(null); notifyReadyOnce(audioUrl); }}
+            onCanPlayThrough={() => { setPlayError(null); notifyReadyOnce(audioUrl); }}
+            onError={handleAudioMediaError}
             onTimeUpdate={() => {
               const el = audioRef.current;
               if (!el || !el.duration) return;
@@ -541,7 +605,26 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </button>
       </div>
 
-      {playStatus === 'ended' ? (
+      {playError ? (
+        <div
+          role="alert"
+          data-testid="audio-error-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--fc-study-error)]/30 bg-[var(--fc-study-error-bg)] px-3 py-2 text-xs text-[var(--fc-study-error)]"
+        >
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            <span>Audio lỗi · {playError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={handleRetryAudio}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-error)]/40 bg-white px-3 text-xs font-semibold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            <span>Thử tải lại</span>
+          </button>
+        </div>
+      ) : playStatus === 'ended' ? (
         <div
           className={`text-[11px] font-medium pl-12 ${
             isReplayExhausted ? 'text-fc-error' : 'text-fc-hover'
