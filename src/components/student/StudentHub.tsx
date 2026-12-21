@@ -3691,6 +3691,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     else if (tab === 'writing') setActiveTab('writing');
                     else if (tab === 'srs') setActiveTab('srs');
                   }}
+                  onOpenSpeedReading={() => {
+                    setReadingFocusBookId(null);
+                    setReadingFocusSectionId(null);
+                    setActiveTab('speed-reading');
+                  }}
                   studentInitials={studentInitials}
                   onOpenSettings={() => setSettingsModalOpen(true)}
                   student={{
