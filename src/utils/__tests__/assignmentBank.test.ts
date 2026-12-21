@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import type { AssignmentRecord } from '../../types';
-import { audienceLabel, filterBank, matchesClass } from '../../components/teacher/assignments/assignmentBank';
+import {
+  DEFAULT_BANK_VIEW_STATE,
+  audienceLabel,
+  filterBank,
+  loadBankViewState,
+  matchesClass,
+  saveBankViewState,
+} from '../../components/teacher/assignments/assignmentBank';
 
 const exam: AssignmentRecord = {
   id: '1', title: 'Đề thi thử', code: 'HW-460', type: 'mini_test', folder_id: 'child',
@@ -31,3 +38,35 @@ assert.equal(audienceLabel(exam, [], []), 'Tất cả học sinh');
 assert.equal(audienceLabel({ ...exam, target_class_ids: ['c'], assigned_student_ids: ['a'] },
   [{ id: 'c', name: 'Lớp 1', primary_track: 'toeic', supported_tracks: [], color: '', is_archived: false, created_at: '' }],
   [], [{ id: 'm', class_id: 'c', student_id: 'a', joined_at: '' }]), 'Lớp 1');
+
+// View-state persistence (filters, selection & scroll positions).
+const mem = new Map<string, string>();
+const mockStorage = {
+  getItem: (k: string) => mem.get(k) ?? null,
+  setItem: (k: string, v: string) => { mem.set(k, v); },
+};
+assert.deepEqual(loadBankViewState('t1', mockStorage), DEFAULT_BANK_VIEW_STATE);
+saveBankViewState('t1', {
+  ...DEFAULT_BANK_VIEW_STATE,
+  searchQuery: 'Ellis Island',
+  statusFilter: 'published',
+  selectedFolderKey: 'f-1',
+  partFilter: 5,
+  page: 2,
+  selectedAssignmentId: 'a-9',
+  listScrollTop: 184,
+  previewScrollTop: 420,
+}, mockStorage);
+assert.deepEqual(loadBankViewState('t1', mockStorage), {
+  ...DEFAULT_BANK_VIEW_STATE,
+  searchQuery: 'Ellis Island',
+  statusFilter: 'published',
+  selectedFolderKey: 'f-1',
+  partFilter: 5,
+  page: 2,
+  selectedAssignmentId: 'a-9',
+  listScrollTop: 184,
+  previewScrollTop: 420,
+});
+mem.set('fc:teacher-bank-state:t1', '{bad-json');
+assert.deepEqual(loadBankViewState('t1', mockStorage), DEFAULT_BANK_VIEW_STATE);

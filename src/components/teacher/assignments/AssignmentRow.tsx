@@ -23,6 +23,9 @@ interface Props {
   folders: FlattenedFolderNode[];
   copied: boolean;
   pin?: string;
+  selected?: boolean;
+  split?: boolean;
+  onSelect?: () => void;
   onDrag: (id: string | null) => void;
   move?: (id: string, folderId: string | null) => Promise<void>;
   preview: (progress: { submitted: number; total: number }) => void;
@@ -40,6 +43,7 @@ interface Props {
 
 export function AssignmentRow({
   assignment: a, questionCount, parts, audience, targets, submissions, tests, folders, copied, pin,
+  selected = false, split = false, onSelect,
   onDrag, move, preview, edit, audit, track, copy, invite, open, publish, change, reset, remove,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
@@ -54,6 +58,48 @@ export function AssignmentRow({
   const type = ASSIGNMENT_TYPE_LABELS[a.type];
   const showPreview = () => preview({ submitted, total: targets.length });
   const showCount = status !== 'draft' && targets.length > 0;
+  if (split) {
+    return (
+      <li
+        className="bank-row bank-row--split"
+        data-selected={selected || undefined}
+        draggable={Boolean(move)}
+        onDragStart={() => onDrag(a.id)}
+        onDragEnd={() => onDrag(null)}
+      >
+        <button
+          type="button"
+          className="bank-split-row-btn"
+          aria-current={selected ? 'true' : undefined}
+          onClick={() => onSelect?.()}
+          onDoubleClick={showPreview}
+        >
+          <BookCover mini track={trackId} parts={parts} />
+          <div className="bank-split-row-main">
+            <h3 title={a.title}>{a.title}</h3>
+            <div className="bank-caption">
+              <span>{trackId === 'toeic' && parts.length === 1 ? `Part ${parts[0]}` : TRACK_META[trackId].shortLabel}</span>
+              <span>{questionCount} câu</span>
+              <span>{a.time_limit_minutes} phút</span>
+              <span>{a.code}</span>
+            </div>
+            {overdue > 0 && (
+              <p className="bank-deadline" data-late="true">
+                {overdue} học sinh quá hạn
+              </p>
+            )}
+          </div>
+          <div className="bank-split-row-side">
+            <span className="bank-state" data-state={status}>{statusLabels[status]}</span>
+            <span className="bank-split-row-meta">
+              {showCount ? `${submitted}/${targets.length}` : `${targets.length} HS`}
+              {redo > 0 ? ` · ${redo} sửa` : ''}
+            </span>
+          </div>
+        </button>
+      </li>
+    );
+  }
   return (
     <li className="bank-row" draggable={Boolean(move) && !expanded}
       onDragStart={() => onDrag(a.id)} onDragEnd={() => onDrag(null)}>

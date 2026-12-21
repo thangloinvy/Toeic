@@ -1,4 +1,4 @@
-import { type AssignmentRecord, type AssignmentStatus, type ClassMemberRecord, type ClassRecord, type StudentRecord } from '../../../types';
+import { type AssignmentRecord, type AssignmentStatus, type ClassMemberRecord, type ClassRecord, type StudentRecord, type ToeicPart } from '../../../types';
 import { normalizeVietnameseText } from '../../../services/audioUrlService';
 
 export const statusLabels = {
@@ -9,6 +9,103 @@ export const statusLabels = {
 } as const;
 
 export type StatusFilter = 'all' | AssignmentStatus;
+
+export interface BankViewState {
+  section: 'bank' | 'worksheets' | 'video';
+  searchQuery: string;
+  statusFilter: StatusFilter;
+  selectedFolderKey: string;
+  partFilter: ToeicPart | null;
+  sortByName: boolean;
+  layoutMode: 'list' | 'kanban';
+  foldersOpen: boolean;
+  page: number;
+  selectedAssignmentId: string | null;
+  listScrollTop: number;
+  previewScrollTop: number;
+  windowScrollY: number;
+}
+
+export const DEFAULT_BANK_VIEW_STATE: BankViewState = {
+  section: 'bank',
+  searchQuery: '',
+  statusFilter: 'all',
+  selectedFolderKey: 'all',
+  partFilter: null,
+  sortByName: false,
+  layoutMode: 'list',
+  foldersOpen: false,
+  page: 0,
+  selectedAssignmentId: null,
+  listScrollTop: 0,
+  previewScrollTop: 0,
+  windowScrollY: 0,
+};
+
+const BANK_STATE_PREFIX = 'fc:teacher-bank-state:';
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+function getDefaultStorage(): StorageLike | undefined {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function loadBankViewState(
+  teacherId: string,
+  storage: StorageLike | undefined = getDefaultStorage(),
+): BankViewState {
+  if (!storage || !teacherId) return { ...DEFAULT_BANK_VIEW_STATE };
+  try {
+    const raw = storage.getItem(`${BANK_STATE_PREFIX}${teacherId}`);
+    if (!raw) return { ...DEFAULT_BANK_VIEW_STATE };
+    const parsed = JSON.parse(raw) as Partial<BankViewState> | null;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_BANK_VIEW_STATE };
+    const section = parsed.section === 'worksheets' || parsed.section === 'video' ? parsed.section : 'bank';
+    const statusFilter: StatusFilter =
+      parsed.statusFilter === 'published' || parsed.statusFilter === 'draft' || parsed.statusFilter === 'archived'
+        ? parsed.statusFilter
+        : 'all';
+    const layoutMode = parsed.layoutMode === 'kanban' ? 'kanban' : 'list';
+    const partFilter =
+      typeof parsed.partFilter === 'number' && parsed.partFilter >= 1 && parsed.partFilter <= 7
+        ? (parsed.partFilter as ToeicPart)
+        : null;
+    return {
+      section,
+      searchQuery: typeof parsed.searchQuery === 'string' ? parsed.searchQuery : '',
+      statusFilter,
+      selectedFolderKey: typeof parsed.selectedFolderKey === 'string' && parsed.selectedFolderKey ? parsed.selectedFolderKey : 'all',
+      partFilter,
+      sortByName: Boolean(parsed.sortByName),
+      layoutMode,
+      foldersOpen: Boolean(parsed.foldersOpen),
+      page: typeof parsed.page === 'number' && parsed.page >= 0 && Number.isFinite(parsed.page) ? Math.floor(parsed.page) : 0,
+      selectedAssignmentId: typeof parsed.selectedAssignmentId === 'string' && parsed.selectedAssignmentId ? parsed.selectedAssignmentId : null,
+      listScrollTop: typeof parsed.listScrollTop === 'number' && parsed.listScrollTop >= 0 ? parsed.listScrollTop : 0,
+      previewScrollTop: typeof parsed.previewScrollTop === 'number' && parsed.previewScrollTop >= 0 ? parsed.previewScrollTop : 0,
+      windowScrollY: typeof parsed.windowScrollY === 'number' && parsed.windowScrollY >= 0 ? parsed.windowScrollY : 0,
+    };
+  } catch {
+    return { ...DEFAULT_BANK_VIEW_STATE };
+  }
+}
+
+export function saveBankViewState(
+  teacherId: string,
+  state: BankViewState,
+  storage: StorageLike | undefined = getDefaultStorage(),
+): void {
+  if (!storage || !teacherId) return;
+  try {
+    storage.setItem(`${BANK_STATE_PREFIX}${teacherId}`, JSON.stringify(state));
+  } catch {
+    // Ignore quota or privacy-mode storage errors.
+  }
+}
 
 export function audienceLabel(
   assignment: Pick<AssignmentRecord, 'target_class_ids' | 'student_id' | 'assigned_student_ids'>,

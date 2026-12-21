@@ -57,7 +57,7 @@
 .book-mini::after { height: 2px; bottom: 2px; left: 5px; }
 
 .bank-art { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.book-stack { position: absolute; top: 60%; left: 74%; transform: scale(.7); pointer-events: none; width: 0; height: 0; }
+.book-stack { position: absolute; top: 56%; left: 62%; transform: scale(.38); pointer-events: none; width: 0; height: 0; }
 .book-stack > i {
   position: absolute; top: 23px; width: 500px; aspect-ratio: 1;
   transform: translate(-50%, -50%); border: 1px solid #ffffffb0; border-radius: 50%;

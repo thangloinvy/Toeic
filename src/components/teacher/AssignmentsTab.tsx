@@ -66,8 +66,17 @@ import {
 } from '../../utils/studentAssignmentLinks';
 import { BookStack } from './assignments/BookCover';
 import { AssignmentRow } from './assignments/AssignmentRow';
+import { AssignmentQuickPreview } from './assignments/AssignmentQuickPreview';
 import { EmptySearch } from './assignments/EmptySearch';
-import { audienceLabel, filterBank, matchesClass, statusLabels, type StatusFilter } from './assignments/assignmentBank';
+import {
+  audienceLabel,
+  filterBank,
+  loadBankViewState,
+  matchesClass,
+  saveBankViewState,
+  statusLabels,
+  type StatusFilter,
+} from './assignments/assignmentBank';
 import './assignments/assignmentBank.css';
 import { Suspense } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
@@ -99,7 +108,7 @@ import {
   FcKanbanColumn,
 } from '../ui/patterns';
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 12;
 
 interface AssignmentsTabProps {
   teacherId: string;
@@ -168,15 +177,40 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onOpenStudentLink,
   onNotify,
 }) => {
+  const initialView = useMemo(() => loadBankViewState(teacherId), [teacherId]);
   const [section, setSection] = useState<'bank' | 'worksheets' | 'video'>(
-    startOnWorksheets ? 'worksheets' : 'bank'
+    startOnWorksheets ? 'worksheets' : initialView.section
   );
-  const [foldersOpen, setFoldersOpen] = useState(false);
+  const [foldersOpen, setFoldersOpen] = useState(initialView.foldersOpen);
   const searchField = React.useRef<HTMLInputElement>(null);
-  const [selectedFolderKey, setSelectedFolderKey] = useState<'all' | 'unassigned' | string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [layoutMode, setLayoutMode] = useState<'list' | 'kanban'>('list');
+  const listPaneRef = React.useRef<HTMLDivElement>(null);
+  const savedScrollRef = React.useRef({
+    listScrollTop: initialView.listScrollTop,
+    previewScrollTop: initialView.previewScrollTop,
+    windowScrollY: initialView.windowScrollY,
+  });
+  const didMountRef = React.useRef(false);
+  const restoredListScrollRef = React.useRef(false);
+  const [isSplitViewport, setIsSplitViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setIsSplitViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  const [selectedFolderKey, setSelectedFolderKey] = useState<'all' | 'unassigned' | string>(
+    initialView.selectedFolderKey
+  );
+  const [searchQuery, setSearchQuery] = useState(initialView.searchQuery);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialView.statusFilter);
+  const [layoutMode, setLayoutMode] = useState<'list' | 'kanban'>(initialView.layoutMode);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(
+    initialView.selectedAssignmentId
+  );
   const [draggingAssignId, setDraggingAssignId] = useState<string | null>(null);
   const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
   const [dragOverFolderKey, setDragOverFolderKey] = useState<string | null>(null);
@@ -278,7 +312,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     }
     return result;
   }, [workspace.questions]);
-  const [partFilter, setPartFilter] = useState<ToeicPart | null>(null);
+  const [partFilter, setPartFilter] = useState<ToeicPart | null>(initialView.partFilter);
   const showParts = selectedTrack === 'all' || selectedTrack === 'toeic';
   const partRows = useMemo(() => !showParts || !partFilter ? scoped : scoped.filter(a =>
     (a.track ?? 'toeic') === 'toeic' && questionInfo.get(a.id)?.parts.includes(partFilter)
@@ -289,8 +323,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     layoutMode === 'list' ? statusFilter : 'all', searchable
   ), [partRows, selectedFolderKey, folderMatchingIds, searchQuery, layoutMode, statusFilter, searchable]);
 
-  const [sortByName, setSortByName] = useState(false);
-  const [page, setPage] = useState(0);
+  const [sortByName, setSortByName] = useState(initialView.sortByName);
+  const [page, setPage] = useState(initialView.page);
   const toolbarRef = React.useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => sortByName
     ? filteredAssignments.toSorted((a, b) => a.title.localeCompare(b.title, 'vi', { numeric: true }))
@@ -299,11 +333,103 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   const pageIndex = Math.min(page, Math.max(0, pageCount - 1));
   const start = pageIndex * PAGE_SIZE;
   const visible = ordered.slice(start, start + PAGE_SIZE);
-  React.useEffect(() => setPage(0),
-    [selectedClassId, selectedTrack, selectedFolderKey, statusFilter, searchQuery, sortByName, partFilter]);
+  const splitActive = section === 'bank' && layoutMode === 'list' && isSplitViewport;
+
+  const activeAssignment = useMemo(() => {
+    if (!ordered.length) return null;
+    if (selectedAssignmentId) {
+      const match = ordered.find((a) => a.id === selectedAssignmentId);
+      if (match) return match;
+    }
+    return visible[0] ?? ordered[0] ?? null;
+  }, [ordered, visible, selectedAssignmentId]);
+
+  const persistBankState = React.useCallback(() => {
+    saveBankViewState(teacherId, {
+      section,
+      searchQuery,
+      statusFilter,
+      selectedFolderKey,
+      partFilter,
+      sortByName,
+      layoutMode,
+      foldersOpen,
+      page: pageIndex,
+      selectedAssignmentId: activeAssignment?.id ?? selectedAssignmentId,
+      listScrollTop: savedScrollRef.current.listScrollTop,
+      previewScrollTop: savedScrollRef.current.previewScrollTop,
+      windowScrollY: savedScrollRef.current.windowScrollY,
+    });
+  }, [
+    teacherId,
+    section,
+    searchQuery,
+    statusFilter,
+    selectedFolderKey,
+    partFilter,
+    sortByName,
+    layoutMode,
+    foldersOpen,
+    pageIndex,
+    activeAssignment?.id,
+    selectedAssignmentId,
+  ]);
+
+  React.useEffect(() => {
+    persistBankState();
+  }, [persistBankState]);
+
+  React.useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    setPage(0);
+    savedScrollRef.current.listScrollTop = 0;
+    if (listPaneRef.current) listPaneRef.current.scrollTop = 0;
+  }, [selectedClassId, selectedTrack, selectedFolderKey, statusFilter, searchQuery, sortByName, partFilter]);
+
+  // Restore scroll positions once on mount (list pane for split mode, window for compact mode).
+  React.useEffect(() => {
+    if (restoredListScrollRef.current || section !== 'bank') return;
+    if (!ordered.length) return;
+    restoredListScrollRef.current = true;
+    const { listScrollTop, windowScrollY } = savedScrollRef.current;
+    requestAnimationFrame(() => {
+      if (splitActive && listPaneRef.current && listScrollTop > 0) {
+        listPaneRef.current.scrollTop = listScrollTop;
+      } else if (!splitActive && windowScrollY > 0) {
+        window.scrollTo({ top: windowScrollY, behavior: 'instant' });
+      }
+    });
+  }, [ordered.length, section, splitActive]);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || section !== 'bank' || splitActive) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        savedScrollRef.current.windowScrollY = window.scrollY;
+        persistBankState();
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [section, splitActive, persistBankState]);
+
   const goToPage = (next: number) => {
     setPage(next);
-    toolbarRef.current?.scrollIntoView({ block: 'start' });
+    savedScrollRef.current.listScrollTop = 0;
+    if (splitActive && listPaneRef.current) {
+      listPaneRef.current.scrollTop = 0;
+    } else {
+      toolbarRef.current?.scrollIntoView({ block: 'start' });
+    }
   };
 
   const submissionsById = useMemo(() => {
@@ -516,25 +642,39 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     performCopyZaloInvite(a, workspace.students.find(s => s.id === a.student_id));
 
   return (
-    <div className="assignment-shelf" data-library={section === 'bank'}>
+    <div className="assignment-shelf" data-library={section === 'bank'} data-split={splitActive}>
       <header className="bank-heading">
         {section === 'bank' && <BookStack />}
-        <nav aria-label="Loại bài tập">
-          {sections.map(({ id, label, icon: Icon }) =>
-            (id === 'worksheets' && !onReloadWorkspace) || (id === 'bank' && section === 'bank') ? null : (
-              <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}>
-                <Icon size={16} />{label}
-              </button>
-            )
-          )}
-        </nav>
-        {section === 'bank' && <>
-          <h1>Kho đề</h1>
-          <div className="bank-create">
-            <button type="button" className="bank-main-action" onClick={create}><Plus size={18} />Tạo đề</button>
-            <button type="button" title="Nhập đề" onClick={() => setLocalBuilderOpen('import')}><FileUp size={17} />Nhập đề</button>
+        {section === 'bank' ? (
+          <div className="bank-heading-row">
+            <div className="bank-heading-left">
+              <h1>Kho đề</h1>
+              <nav aria-label="Loại bài tập">
+                {sections.map(({ id, label, icon: Icon }) =>
+                  (id === 'worksheets' && !onReloadWorkspace) || id === 'bank' ? null : (
+                    <button type="button" key={id} aria-pressed={false} onClick={() => setSection(id)}>
+                      <Icon size={15} />{label}
+                    </button>
+                  )
+                )}
+              </nav>
+            </div>
+            <div className="bank-create">
+              <button type="button" className="bank-main-action" onClick={create}><Plus size={17} />Tạo đề</button>
+              <button type="button" title="Nhập đề" onClick={() => setLocalBuilderOpen('import')}><FileUp size={16} />Nhập đề</button>
+            </div>
           </div>
-        </>}
+        ) : (
+          <nav aria-label="Loại bài tập">
+            {sections.map(({ id, label, icon: Icon }) =>
+              id === 'worksheets' && !onReloadWorkspace ? null : (
+                <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}>
+                  <Icon size={16} />{label}
+                </button>
+              )
+            )}
+          </nav>
+        )}
       </header>
 
       {onReloadWorkspace && <div hidden={section !== 'worksheets'}>
@@ -1059,6 +1199,157 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     />
                   );
                 })()
+              ) : splitActive ? (
+                <div className="bank-split">
+                  <div
+                    ref={listPaneRef}
+                    className="bank-list-pane"
+                    onScroll={(e) => {
+                      savedScrollRef.current.listScrollTop = e.currentTarget.scrollTop;
+                      persistBankState();
+                    }}
+                  >
+                    <div className="bank-split-head">
+                      <button
+                        type="button"
+                        onClick={() => setSortByName(!sortByName)}
+                        aria-pressed={sortByName}
+                        title="Sắp xếp theo tên"
+                      >
+                        Tên đề <ArrowUpDown size={13} />
+                      </button>
+                      <span>{ordered.length} đề</span>
+                    </div>
+                    <ul aria-label="Danh sách đề">
+                      {visible.map((a) => {
+                        const info = questionInfo.get(a.id);
+                        const subs = submissionsById.get(a.id) ?? [];
+                        const targets = (recipients.get(a.id) ?? []).filter(
+                          (s) => !selectedClassMemberIds || selectedClassMemberIds.has(s.id)
+                        );
+                        const isSelected = activeAssignment?.id === a.id;
+                        return (
+                          <AssignmentRow
+                            key={a.id}
+                            split
+                            selected={isSelected}
+                            onSelect={() => {
+                              setSelectedAssignmentId(a.id);
+                              savedScrollRef.current.previewScrollTop = 0;
+                            }}
+                            assignment={a}
+                            audience={audiences.get(a.id) ?? ''}
+                            questionCount={info?.count ?? 0}
+                            parts={info?.parts ?? []}
+                            targets={targets}
+                            submissions={subs}
+                            tests={subs.filter((s) => testStudentIdSet.has(s.student_id)).length}
+                            folders={allFolderNodes}
+                            copied={copiedExamCode === a.code}
+                            pin={
+                              a.student_id
+                                ? workspace.students.find((s) => s.id === a.student_id)?.pin_code
+                                : undefined
+                            }
+                            onDrag={(id) => {
+                              setDraggingAssignId(id);
+                              if (!id) setDragOverFolderKey(null);
+                            }}
+                            move={onMoveAssignmentToFolder}
+                            preview={(progress) =>
+                              setEditingTarget({ assignment: a, viewMode: 'preview', progress })
+                            }
+                            edit={() => setEditingTarget({ assignment: a, viewMode: 'edit' })}
+                            audit={() => setKeyAuditAssignment(a)}
+                            track={() => openProgress(a.id)}
+                            copy={() => handleCopyCleanExamLink(a)}
+                            invite={() => copyInvitation(a)}
+                            open={() => onOpenStudentLink(a.code)}
+                            publish={() => openPublishConfirm(a)}
+                            change={(status) => void changeStatus(a, status)}
+                            reset={() => setResetTarget(a)}
+                            remove={() => setDeleteTarget(a)}
+                          />
+                        );
+                      })}
+                    </ul>
+                    {pageCount > 1 && (
+                      <nav className="bank-pages bank-pages--split" aria-label="Phân trang kho đề">
+                        <span aria-live="polite">
+                          {start + 1}–{start + visible.length} / {ordered.length}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!pageIndex}
+                          aria-label="Trang trước"
+                          onClick={() => goToPage(pageIndex - 1)}
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        <span>
+                          {pageIndex + 1}/{pageCount}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={pageIndex + 1 === pageCount}
+                          aria-label="Trang sau"
+                          onClick={() => goToPage(pageIndex + 1)}
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </nav>
+                    )}
+                  </div>
+
+                  {activeAssignment && (() => {
+                    const info = questionInfo.get(activeAssignment.id);
+                    const subs = submissionsById.get(activeAssignment.id) ?? [];
+                    const targets = (recipients.get(activeAssignment.id) ?? []).filter(
+                      (s) => !selectedClassMemberIds || selectedClassMemberIds.has(s.id)
+                    );
+                    const qs = workspace.questions
+                      .filter((q) => q.assignment_id === activeAssignment.id)
+                      .sort((a, b) => a.order_index - b.order_index);
+                    return (
+                      <AssignmentQuickPreview
+                        assignment={activeAssignment}
+                        questions={qs}
+                        parts={info?.parts ?? []}
+                        audience={audiences.get(activeAssignment.id) ?? ''}
+                        targets={targets}
+                        submissions={subs}
+                        tests={subs.filter((s) => testStudentIdSet.has(s.student_id)).length}
+                        folders={allFolderNodes}
+                        copied={copiedExamCode === activeAssignment.code}
+                        pin={
+                          activeAssignment.student_id
+                            ? workspace.students.find((s) => s.id === activeAssignment.student_id)?.pin_code
+                            : undefined
+                        }
+                        initialScrollTop={savedScrollRef.current.previewScrollTop}
+                        onScrollChange={(scrollTop) => {
+                          savedScrollRef.current.previewScrollTop = scrollTop;
+                          persistBankState();
+                        }}
+                        onMoveFolder={onMoveAssignmentToFolder}
+                        onOpenFullscreen={(progress) =>
+                          setEditingTarget({ assignment: activeAssignment, viewMode: 'preview', progress })
+                        }
+                        onEdit={() => setEditingTarget({ assignment: activeAssignment, viewMode: 'edit' })}
+                        onEditQuestion={() => setEditingTarget({ assignment: activeAssignment, viewMode: 'edit' })}
+                        onPublish={() => openPublishConfirm(activeAssignment)}
+                        onCopyLink={() => handleCopyCleanExamLink(activeAssignment)}
+                        onCopyInvite={() => copyInvitation(activeAssignment)}
+                        onTrack={() => openProgress(activeAssignment.id)}
+                        onAudit={() => setKeyAuditAssignment(activeAssignment)}
+                        onOpenStudent={() => onOpenStudentLink(activeAssignment.code)}
+                        onChangeStatus={(status) => void changeStatus(activeAssignment, status)}
+                        onReset={() => setResetTarget(activeAssignment)}
+                        onRemove={() => setDeleteTarget(activeAssignment)}
+                      />
+                    );
+                  })()}
+                </div>
               ) : (
                 <>
                 <div className="bank-columns">

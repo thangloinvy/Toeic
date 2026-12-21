@@ -3,16 +3,58 @@
   max-width: none;
   background: var(--fc-study-surface);
 }
-.assignment-shelf { container: shelf / inline-size; }
-.bank-heading, .bank { --gutter: max(4cqi, (100cqi - 1280px) / 2); }
-.bank-heading { position: relative; }
-[data-library=true] .bank-heading { background: var(--fc-bank-wash); padding: 12px var(--gutter) 20px; }
-.bank-heading h1 {
-  margin: 0 0 12px;
-  font: 700 clamp(32px, 4cqi, 40px)/1.2 var(--fc-font-display);
-  letter-spacing: -.035em;
+@media (min-width: 1024px) {
+  .fc-shell main:has(.assignment-shelf[data-library=true][data-split=true]) {
+    flex: 0 0 calc(100dvh - 56px);
+    height: calc(100dvh - 56px);
+    max-height: calc(100dvh - 56px);
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
 }
-.bank-heading nav, .bank-create { display: flex; gap: 12px; position: relative; width: fit-content; }
+.assignment-shelf { container: shelf / inline-size; }
+.assignment-shelf[data-split=true] {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bank-heading, .bank { --gutter: max(3cqi, (100cqi - 1360px) / 2); }
+.bank-heading { position: relative; flex: 0 0 auto; }
+[data-library=true] .bank-heading {
+  background: var(--fc-bank-wash);
+  height: 100px;
+  min-height: 96px;
+  max-height: 112px;
+  padding: 0 var(--gutter);
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid color-mix(in srgb, var(--fc-study-primary) 12%, transparent);
+}
+.bank-heading-row {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.bank-heading-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  min-width: 0;
+}
+.bank-heading h1 {
+  margin: 0;
+  font: 700 clamp(26px, 3cqi, 32px)/1.15 var(--fc-font-display);
+  letter-spacing: -.03em;
+}
+.bank-heading nav, .bank-create { display: flex; gap: 10px; position: relative; width: fit-content; }
 .bank-heading button, .bank-recent button, .bank-folder-header button,
 .bank-folder-tools button, .bank-actions button, .bank-extra button, .bank-tools button, .bank-pages button {
   display: inline-flex;
@@ -25,30 +67,48 @@
   min-height: 38px;
   min-width: 38px;
 }
-.bank-heading nav { gap: 24px; }
-.bank-heading nav button { color: var(--fc-study-hover); }
+.bank-heading nav { gap: 18px; }
+.bank-heading nav button { color: var(--fc-study-hover); min-height: 34px; font-size: 13px; }
 [data-library=false] .bank-heading nav { width: 100%; margin-bottom: 20px; border-bottom: 1px solid var(--fc-study-divider); }
 .bank-heading nav button[aria-pressed=true] { border-bottom: 3px solid currentColor; border-radius: 0; }
 .bank-create button {
-  min-height: 44px;
-  padding-inline: 20px;
+  min-height: var(--fc-tap-min);
+  padding-inline: 16px;
   border: 1px solid color-mix(in srgb, var(--fc-study-text) 15%, transparent);
   background: var(--fc-study-surface);
-  font-size: 14px;
+  font-size: 13px;
 }
 .bank-create .bank-main-action {
   background: var(--fc-study-primary);
   color: var(--fc-study-surface);
+  border-color: transparent;
   box-shadow: 0 2px 4px color-mix(in srgb, var(--fc-study-text) 8%, transparent);
 }
 .bank { padding: 0 var(--gutter) 32px; }
+.assignment-shelf[data-split=true] .bank {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
 .bank-toolbar {
-  scroll-margin-top: 84px;
+  position: sticky;
+  top: 56px;
+  z-index: 20;
+  background: var(--fc-study-surface);
+  scroll-margin-top: 56px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  min-height: 52px;
   border-bottom: 1px solid var(--fc-study-divider);
+}
+.assignment-shelf[data-split=true] .bank-toolbar {
+  position: relative;
+  top: 0;
+  flex: 0 0 auto;
 }
 .bank-filter, .bank-tools, .bank-tools [role=group] { display: flex; }
 .bank-filter { gap: clamp(12px, 1.8cqi, 26px); }
@@ -57,7 +117,7 @@
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-  min-height: 60px;
+  min-height: 52px;
   margin-bottom: -1px;
   border-bottom: 3px solid transparent;
   color: var(--fc-study-muted);
@@ -70,7 +130,7 @@
   color: var(--fc-study-primary);
   background: var(--fc-study-selected);
 }
-.bank-tools { align-items: center; gap: 9px; color: var(--fc-study-muted); width: min(49%, 540px); padding-block: 14px; }
+.bank-tools { align-items: center; gap: 8px; color: var(--fc-study-muted); width: min(49%, 540px); padding-block: 5px; }
 .bank-tools:only-child { flex: 1; }
 .bank-tools input {
   width: 100%;
@@ -103,6 +163,135 @@
 .bank-layout { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 20px; }
 .bank-layout[data-folders=true] { grid-template-columns: 226px minmax(0,1fr); }
 .bank-library { container: library / inline-size; }
+.assignment-shelf[data-split=true] .bank-layout {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  gap: 0;
+  margin-inline: calc(var(--gutter) * -1);
+}
+.assignment-shelf[data-split=true] .bank-layout[data-folders=true] {
+  grid-template-columns: 212px minmax(0, 1fr);
+}
+.assignment-shelf[data-split=true] .bank-folders {
+  position: static;
+  height: 100%;
+  max-height: none;
+  padding: 12px 12px 16px 16px;
+}
+.assignment-shelf[data-split=true] .bank-library {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bank-split {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(340px, 40%) minmax(0, 1fr);
+}
+.bank-list-pane {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--fc-study-divider);
+  background: var(--fc-study-surface);
+}
+.bank-split-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  min-height: 36px;
+  background: var(--fc-study-surface);
+  border-bottom: 1px solid var(--fc-study-divider);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fc-study-muted);
+}
+.bank-split-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  color: var(--fc-study-muted);
+}
+.bank-split-head button[aria-pressed=true] {
+  color: var(--fc-study-primary);
+}
+.bank-row--split {
+  border-top: 0;
+  border-bottom: 1px solid var(--fc-study-divider);
+}
+.bank-split-row-btn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 70px;
+  padding: 10px 16px;
+  text-align: left;
+  position: relative;
+  transition: background-color 120ms ease;
+}
+.bank-split-row-btn:focus-visible {
+  outline: 2px solid var(--fc-focus);
+  outline-offset: -2px;
+}
+.bank-row--split[data-selected=true] .bank-split-row-btn {
+  background: var(--fc-study-selected);
+}
+.bank-row--split[data-selected=true] .bank-split-row-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--fc-study-primary);
+}
+.bank-split-row-main {
+  min-width: 0;
+}
+.bank-split-row-main h3 {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--fc-study-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bank-split-row-main .bank-caption {
+  margin-top: 3px;
+  font-size: 11.5px;
+  gap: 2px 6px;
+}
+.bank-split-row-main .bank-caption span + span::before {
+  margin-right: 6px;
+}
+.bank-split-row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.bank-split-row-meta {
+  font-size: 11px;
+  color: var(--fc-study-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bank-pages--split {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--fc-study-divider);
+}
 .bank-folders {
   position: sticky;
   top: 76px;
@@ -211,7 +400,7 @@
   .bank-tools [aria-pressed=true] { display: none; }
 }
 @container shelf (max-width: 940px) {
-  .book-stack { transform: scale(.63); }
+  .book-stack { transform: scale(.34); left: 66%; }
   .bank-filter { gap: 13px; }
   .bank-filter button { font-size: 12px; gap: 4px; }
   .bank-layout[data-folders=true] { grid-template-columns: minmax(0,1fr); gap: 0; }
@@ -221,12 +410,13 @@
   .bank-toolbar { display: block; }
   .bank-tools { width: 100%; }
   .bank-filter { gap: 20px; border-bottom: 1px solid var(--fc-study-divider); }
-  .bank-filter button { min-height: 56px; font-size: 13px; }
-  [data-library=true] .bank-heading { padding-block: 12px 18px; }
+  .bank-filter button { min-height: 48px; font-size: 13px; }
+  [data-library=true] .bank-heading { height: auto; min-height: 92px; max-height: none; padding-block: 12px; }
+  .bank-heading-left { flex-direction: column; gap: 4px; }
 }
 @container shelf (max-width: 700px) {
-  .book-stack { transform: scale(.56); }
-  .bank-heading h1 { margin: 2px 0 12px; font-size: 32px; }
+  .book-stack { transform: scale(.30); left: 70%; }
+  .bank-heading h1 { margin: 0; font-size: 26px; }
   .bank-create { gap: 7px; }
   .bank-create button { min-height: var(--fc-tap-min); font-size: 13px; padding-inline: 12px; }
   .bank-heading nav { gap: 14px; }
@@ -234,18 +424,18 @@
 }
 @container shelf (max-width: 500px) {
   .bank, .bank-heading { --gutter: 5cqi; }
-  .book-stack { transform: scale(.46); left: 76%; top: 67%; }
-  [data-library=true] .bank-heading { padding-block: 9px 18px; }
-  .bank-heading h1 { font-size: 28px; }
+  .book-stack { transform: scale(.26); left: 76%; top: 62%; }
+  [data-library=true] .bank-heading { padding-block: 10px; }
+  .bank-heading h1 { font-size: 24px; }
   .bank-create button:nth-child(2) { font-size: 0; gap: 0; padding: 0; min-width: var(--fc-tap-min); }
   .bank-filter { gap: 2px; justify-content: space-between; }
   .bank-filter button { font-size: 12px; }
   .bank-filter button:not([aria-pressed=true]) span { display: none; }
-  .bank-tools { gap: 4px; padding-block: 9px; }
+  .bank-tools { gap: 4px; padding-block: 8px; }
   .bank-tools input { font-size: 12px; }
 }
 @container shelf (max-width: 374px) {
-  .book-stack { transform: scale(.38); left: 79%; }
+  .book-stack { transform: scale(.22); left: 79%; }
   .bank-filter button { font-size: 11px; }
   .bank-filter span { padding: 1px 4px; }
   .bank-heading nav button { font-size: 11px; }
