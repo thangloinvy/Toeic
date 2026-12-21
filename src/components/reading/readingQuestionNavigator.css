@@ -5,12 +5,11 @@
 /* One section bar above the reading and exercise panes, independent of book and item count. */
 .reading-exercise-bar {
   display: grid;
-  grid-template-columns: minmax(0, 19%) minmax(0, 1fr) auto;
-  column-gap: clamp(1rem, 2vw, 2rem);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: clamp(0.75rem, 1.5vw, 1.25rem);
   align-items: center;
-  align-content: center;
-  padding: .2rem var(--fc-reader-padding);
-  min-height: 3.25rem;
+  padding: 0 clamp(1rem, 2.2vw, 1.5rem);
+  min-height: 52px;
   background: var(--fc-study-paper);
   border-bottom: 1px solid var(--fc-study-divider);
   /* Desktop panes scroll internally. Keep the bar in normal flow so that
@@ -18,30 +17,45 @@
   position: relative;
   z-index: 3;
 }
+@media (min-width: 64rem) {
+  .reading-exercise-bar {
+    height: 52px;
+    min-height: 52px;
+  }
+}
 .reading-edition .reading-exercise-bar .book-practice-heading { display: contents; }
-.reading-exercise-bar .book-practice-heading > div { grid-area: 1 / 1 / 3 / 2; min-width: 0; }
+.reading-exercise-bar .book-practice-heading > div { grid-column: 1; grid-row: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; }
 .reading-edition .reading-exercise-bar .book-practice-heading p {
-  margin: 0 0 .1rem;
-  font-size: .66rem;
-  letter-spacing: .08em;
+  display: none;
 }
 .reading-edition .reading-exercise-bar .book-practice-heading h3 {
-  font-size: clamp(1.05rem, 1.5vw, 1.35rem);
+  font-size: 0.9375rem;
+  font-weight: 600;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 12rem;
 }
 .reading-exercise-bar .book-practice-heading label {
-  grid-area: 1 / 3 / 3 / 4;
-  font-size: .8rem;
+  grid-column: 3;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .8125rem;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .reading-exercise-bar:has(.reading-nav-position) label:has(progress) { grid-row: 1; }
 .reading-exercise-bar .book-practice-heading progress {
-  min-width: 6.75rem;
+  width: 4.5rem;
+  min-width: 3.5rem;
   height: 4px;
-  margin-top: .3rem;
+  margin-top: 0;
 }
-.reading-nav-position { grid-area: 2 / 3; font-size: .74rem; color: var(--fc-study-muted); margin-top: .15rem; }
-.reading-question-map { grid-area: 1 / 2 / 3 / 3; font-variant-numeric: tabular-nums; }
+.reading-nav-position { display: none; }
+.reading-question-map { grid-column: 2; grid-row: 1; font-variant-numeric: tabular-nums; }
 .reading-nav-toolbar { display: flex; align-items: center; gap: .65rem; }
 .reading-nav-toolbar button {
   display: inline-flex;
@@ -91,6 +105,7 @@
 @media (width < 64rem) {
   .reading-exercise-bar {
     position: static;
+    height: auto;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: .3rem .75rem;
     padding: .5rem var(--fc-reader-padding);
@@ -152,7 +167,7 @@
    padding-top: 0;
    border-top: 0;
  }
- .reading-nav-steps { display:flex; justify-content:space-between; gap:.625rem; padding-block:.75rem; margin-top:.75rem; margin-bottom:.5rem; }
+ .reading-nav-steps { display:flex; align-items:center; justify-content:space-between; gap:.625rem; min-height:60px; height:64px; padding-block:0; margin-top:.75rem; margin-bottom:0; }
  .reading-nav-steps button { min-height:44px; padding:.45rem 1rem; border-radius:.625rem; font-weight:650; border:1px solid var(--fc-study-divider); background:var(--fc-ui-surface); color:var(--fc-study-text); }
  .reading-nav-steps button:last-child { background:var(--fc-study-primary); border-color:transparent; color:var(--fc-study-on-primary); }
  [data-reading-nav-active="false"], [data-reading-item-active="false"] { display:none!important; }

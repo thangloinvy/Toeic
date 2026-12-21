@@ -1,8 +1,8 @@
-/* The summary is intentionally subordinate to the book title and opens the existing TOC. */
-.edition-spine .book-activity-overview {
-  display:flex; min-height:2.55rem; gap:.6rem; flex:1 0 100%; padding:.25rem .15rem .35rem 0;
+/* Compact activity summary inside the Mục lục dropdown so the 56px header stays single-row. */
+.edition-book-menu .book-activity-overview {
+  display:flex; align-items:center; min-height:2.75rem; gap:.6rem; width:100%; padding:.65rem .9rem;
   text-align:left; color:var(--fc-study-text); font-size:.82rem; font-weight:720;
-  max-width:100%; font-variant-numeric:tabular-nums;
+  border-bottom:1px solid var(--fc-study-divider); font-variant-numeric:tabular-nums;
 }
 .book-activity-overview-track {
   width:clamp(3.25rem,17vw,10rem); height:.35rem; background:var(--fc-study-selected);

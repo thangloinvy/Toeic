@@ -1963,7 +1963,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         );
         return isWorksheet ? bookContents : (
           <div className="edition-spine">
-            <img className="book-brand" src="/icons/fluency-wordmark.webp" width="72" height="52" alt="Fluency Coach" />
             <button
               type="button"
               data-testid="reading-back-to-shelf-btn"
@@ -1976,23 +1975,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             </button>
             <ReadingPaperTitle title={bookDetail.book.title} onBack={goBack} />
             <div className="book-status" role="status">
-              {(lastAutoSavedAt || isSubmittedView) && <CloudCheck size={18} aria-hidden />}
-              <span>{isSubmittedView ? 'Đã nộp' : lastAutoSavedAt ? `Đã lưu nháp lúc ${lastAutoSavedAt}` : ''}</span>
+              {(lastAutoSavedAt || isSubmittedView) && <CloudCheck size={16} aria-hidden />}
+              <span>{isSubmittedView ? 'Đã nộp' : lastAutoSavedAt ? `Đã lưu · ${lastAutoSavedAt}` : ''}</span>
             </div>
-            <ReadingPaperMenu detailsRef={bookMenuRef} onOpenChange={setBookTocOpen}>
-              <div className="edition-menu-actions">
-                <button type="button" onClick={() => { if (bookMenuRef.current) bookMenuRef.current.open = false; setInsightsModalTab('analytics'); }}>
-                  <BarChart3 aria-hidden className="size-4" />Tiến độ WPM
-                  {bookAvgWpm > 0 ? ` · ${bookAvgWpm}` : ''}
-                </button>
-                <button type="button" onClick={() => { if (bookMenuRef.current) bookMenuRef.current.open = false; setInsightsModalTab('vault'); }}>
-                  <BookOpen aria-hidden className="size-4" />Kho từ sách ({bookVaultCount})
-                </button>
-              </div>
-              <div id={bookTocId} className="edition-toc-body">
-                {bookContents}
-              </div>
-            </ReadingPaperMenu>
             <button
               type="button"
               className="edition-mobile-tools-btn"
@@ -2002,6 +1987,47 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             >
               <span aria-hidden="true">Aa</span>
             </button>
+            <div className="edition-reader-tools" ref={setPaperTools} />
+            <ReadingPaperMenu detailsRef={bookMenuRef} onOpenChange={setBookTocOpen}>
+              <div className="edition-menu-actions">
+                <button type="button" onClick={() => { if (bookMenuRef.current) bookMenuRef.current.open = false; setInsightsModalTab('analytics'); }}>
+                  <BarChart3 aria-hidden className="size-4" />Tiến độ WPM
+                  {bookAvgWpm > 0 ? ` · ${bookAvgWpm}` : ''}
+                </button>
+                <button type="button" onClick={() => { if (bookMenuRef.current) bookMenuRef.current.open = false; setInsightsModalTab('vault'); }}>
+                  <BookOpen aria-hidden className="size-4" />Kho từ sách ({bookVaultCount})
+                </button>
+                {activeSection ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (bookMenuRef.current) bookMenuRef.current.open = false;
+                      setStudentProposeDraft({
+                        word: '',
+                        example_sentence: '',
+                        source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                      });
+                    }}
+                  >
+                    <Plus aria-hidden className="size-4" />Lưu từ mới
+                  </button>
+                ) : null}
+              </div>
+              {bookActivityProgress && bookActivityProgress.total > 0 && (
+                <button type="button" className="book-activity-overview" data-testid="book-activity-progress"
+                  aria-expanded={bookTocOpen} aria-controls={bookTocId} onClick={openBookProgress}>
+                  <span className="book-activity-open-label">
+                    Đã nộp {bookActivityProgress.submitted}/{bookActivityProgress.total} hoạt động
+                  </span>
+                  <span aria-hidden="true" className="book-activity-overview-track"
+                    style={{ '--activity-progress': `${bookActivityProgress.submitted / bookActivityProgress.total * 100}%` } as React.CSSProperties} />
+                  <span className="book-activity-overview-detail">Xem từng phần <ChevronRight aria-hidden="true" /></span>
+                </button>
+              )}
+              <div id={bookTocId} className="edition-toc-body">
+                {bookContents}
+              </div>
+            </ReadingPaperMenu>
             <button
               type="button"
               className="edition-fullscreen-btn"
@@ -2018,18 +2044,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               )}
               <span className="hidden md:inline">{isReadingFullscreen ? 'Thu gọn' : 'Toàn màn hình'}</span>
             </button>
-            <div className="edition-reader-tools" ref={setPaperTools} />
-            {bookActivityProgress && bookActivityProgress.total > 0 && (
-              <button type="button" className="book-activity-overview" data-testid="book-activity-progress"
-                aria-expanded={bookTocOpen} aria-controls={bookTocId} onClick={openBookProgress}>
-                <span className="book-activity-open-label">
-                  Đã nộp {bookActivityProgress.submitted}/{bookActivityProgress.total} hoạt động
-                </span>
-                <span aria-hidden="true" className="book-activity-overview-track"
-                  style={{ '--activity-progress': `${bookActivityProgress.submitted / bookActivityProgress.total * 100}%` } as React.CSSProperties} />
-                <span className="book-activity-overview-detail">Xem từng phần <ChevronRight aria-hidden="true" /></span>
-              </button>
-            )}
           </div>
         );
       })()}
@@ -2700,7 +2714,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <div
                   data-book-section
                   className={`bg-white border border-fc-divider rounded-2xl p-4 sm:p-5 flex-wrap items-center justify-between gap-3 ${
-                    !isWorksheet && !isSubmittedView ? 'hidden lg:flex' : 'flex'
+                    !isWorksheet && !isSubmittedView ? 'hidden' : 'flex'
                   }`}
                 >
                   {isWorksheet && (

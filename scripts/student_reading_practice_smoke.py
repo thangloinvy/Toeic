@@ -176,7 +176,7 @@ def check(page, images):
     for i, answer in enumerate([0, 0, 0, 1, 0]):
         rows.nth(i).locator('button[aria-pressed]').nth(answer).click()
     expect(page.locator('.book-practice-heading progress')).to_have_attribute('value', '5')
-    expect(page.locator('.book-status')).to_contain_text('Đã lưu nháp')
+    expect(page.locator('.book-status')).to_contain_text('Đã lưu ·')
     photo('desktop')
     for width in [820, 390, 320]:
         page.set_viewport_size({'width': width, 'height': 844})
