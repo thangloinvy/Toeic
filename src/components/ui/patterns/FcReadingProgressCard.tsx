@@ -153,7 +153,11 @@ export const FcReadingProgressCard: React.FC<FcReadingProgressCardProps> = ({
         />
       </div>}
 
-      {/* Header + SVG Ring + Sliding Pill TOC */}
+      {/* Header + SVG Ring + Sliding Pill TOC (skip empty paper header when bar owns heading) */}
+      {(presentation !== 'paper' ||
+        paperHeading !== false ||
+        Boolean(headerExtra) ||
+        (!hideSectionTabs && tocItems.length > 1)) && (
       <div data-paper-exercise-header={presentation === "paper" || undefined} className="px-5 sm:px-7 py-4 sm:py-5 border-b border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
@@ -229,6 +233,7 @@ export const FcReadingProgressCard: React.FC<FcReadingProgressCardProps> = ({
           </div>
         ) : null}
       </div>
+      )}
 
       {/* Scrollable Reading Body */}
       <div

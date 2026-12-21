@@ -50,7 +50,11 @@ export function BeforeReadingWorkspace({ title, steps, position, onSelect, pane,
       {footer}
     </> : <>
       {passage ? <>
-        <ReadingPaperSwitch pane={pane} onChange={onPaneChange} labels={['Đoạn đọc', 'Câu hỏi']} />
+        <ReadingPaperSwitch
+          pane={pane}
+          onChange={onPaneChange}
+          labels={review ? ['Bằng chứng', 'Lời giải'] : ['Đọc bài', 'Câu hỏi']}
+        />
         <div className="edition-spread before-reading-spread" data-mobile-pane={pane} data-testid="before-reading-split">
           <div data-reader-pane="story" className="before-reading-passage" tabIndex={0} aria-label="Đoạn đọc">{passage}</div>
           <div data-reader-pane="exercises" className="before-reading-questions" tabIndex={0} aria-label="Câu hỏi">{question}</div>

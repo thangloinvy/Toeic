@@ -1,9 +1,36 @@
-import type { ReadingActivityRecord, ReadingStudentActivityAnswer } from '../../types/reading';
-import { normalizeClozePassageTokens } from '../../utils/readingEngine';
+import {
+  isManualReadingGradingMode,
+  type ReadingActivityRecord,
+  type ReadingManualEvaluationEntry,
+  type ReadingStudentActivityAnswer,
+  type ReadingSubmissionGradingStatus,
+  type ReadingSubmissionStatus,
+} from '../../types/reading';
+import {
+  evaluateReadingActivity,
+  normalizeClozePassageTokens,
+} from '../../utils/readingEngine';
 
-type Row = { activityId: string; itemId: string | null; label: string; answered: boolean; standalone?: boolean };
+export type ReadingReviewStatus = 'correct' | 'needs_fix' | 'pending' | 'neutral';
+
+type Row = {
+  activityId: string;
+  itemId: string | null;
+  label: string;
+  answered: boolean;
+  standalone?: boolean;
+  reviewStatus?: ReadingReviewStatus;
+};
 export type ReadingNavRow = Row;
 export type ReadingNavGroup = { id: string; label: string; rows: Row[] };
+
+export interface ReadingReviewBreakdown {
+  correct: number;
+  needsFix: number;
+  pending: number;
+  autoTotal: number;
+  total: number;
+}
 
 const isText = (x: unknown) => typeof x === 'string' && x.trim().length > 0;
 const record = (x: unknown): Record<string, unknown> =>
@@ -82,4 +109,91 @@ export function nextUnanswered(rows: readonly Row[], current: Row | undefined): 
   const index = current ? rows.findIndex(row => readingNavKey(row) === readingNavKey(current)) : -1;
   return rows.slice(index + 1).find(row => !row.answered) ??
     rows.slice(0, index + 1).find(row => !row.answered);
+}
+
+export function attachReadingReviewStatuses(
+  groups: readonly ReadingNavGroup[],
+  activities: readonly ReadingActivityRecord[],
+  answers: Record<string, ReadingStudentActivityAnswer>,
+  options: {
+    showAnswers: boolean;
+    submissionStatus?: ReadingSubmissionStatus;
+    submissionGradingStatus?: ReadingSubmissionGradingStatus;
+    manualEvaluations?: Record<string, ReadingManualEvaluationEntry>;
+  }
+): ReadingNavGroup[] {
+  const activityById = new Map(activities.map((a) => [a.id, a]));
+  const isTeacherGraded =
+    options.submissionStatus === 'reviewed' ||
+    options.submissionGradingStatus === 'teacher_graded';
+
+  return groups.map((group) => {
+    const activity = activityById.get(group.id);
+    if (!activity) return group;
+
+    if (isManualReadingGradingMode(activity.grading_mode)) {
+      const verdict = options.manualEvaluations?.[activity.id]?.verdict;
+      const status: ReadingReviewStatus = isTeacherGraded
+        ? verdict === 'needs_revision' || verdict === 'partial'
+          ? 'needs_fix'
+          : 'correct'
+        : 'pending';
+      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: status })) };
+    }
+
+    if (activity.grading_mode === 'opinion_only') {
+      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: 'neutral' })) };
+    }
+
+    if (!options.showAnswers) {
+      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: 'neutral' })) };
+    }
+
+    const ev = evaluateReadingActivity(activity, answers[activity.id]);
+    if (!ev.hasKey) {
+      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: 'pending' })) };
+    }
+
+    return {
+      ...group,
+      rows: group.rows.map((row) => {
+        if (row.itemId !== null) {
+          return {
+            ...row,
+            reviewStatus: ev.itemCorrectMap[row.itemId] ? 'correct' : 'needs_fix',
+          };
+        }
+        return {
+          ...row,
+          reviewStatus: ev.total > 0 && ev.score >= ev.total ? 'correct' : 'needs_fix',
+        };
+      }),
+    };
+  });
+}
+
+export function computeReadingReviewBreakdown(
+  rows: readonly ReadingNavRow[]
+): ReadingReviewBreakdown {
+  let correct = 0;
+  let needsFix = 0;
+  let pending = 0;
+  for (const row of rows) {
+    if (row.reviewStatus === 'correct') correct += 1;
+    else if (row.reviewStatus === 'needs_fix') needsFix += 1;
+    else if (row.reviewStatus === 'pending') pending += 1;
+  }
+  return {
+    correct,
+    needsFix,
+    pending,
+    autoTotal: correct + needsFix,
+    total: rows.length,
+  };
+}
+
+export function nextNeedsFix(rows: readonly Row[], current: Row | undefined): Row | undefined {
+  const index = current ? rows.findIndex(row => readingNavKey(row) === readingNavKey(current)) : -1;
+  return rows.slice(index + 1).find(row => row.reviewStatus === 'needs_fix') ??
+    rows.slice(0, index + 1).find(row => row.reviewStatus === 'needs_fix');
 }

@@ -7,7 +7,14 @@ import { getReadingJourney } from './readingJourneyModel';
 import './bookActivityProgress.css';
 import { buildBookActivityProgress, describeSectionActivityProgress, hasActivityResponse } from './bookActivityProgress';
 import { ReadingQuestionNavigator } from './ReadingQuestionNavigator';
-import { buildReadingNavigation, readingNavKey, type ReadingNavRow } from './readingQuestionNavModel';
+import {
+  attachReadingReviewStatuses,
+  buildReadingNavigation,
+  computeReadingReviewBreakdown,
+  nextNeedsFix,
+  readingNavKey,
+  type ReadingNavRow,
+} from './readingQuestionNavModel';
 import { ReadingPaperDisclosure, ReadingPaperMenu, ReadingPaperSwitch, ReadingPaperTitle } from './ReadingPaper';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -229,6 +236,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [cheerSection, setCheerSection] = useState<{ book: string; section: string } | null>(null);
   useEffect(() => {
     setCheerSection(value => value?.book === activeBookId && value?.section === activeSectionId ? value : null);
+    setRetryRequest(null);
+    setActiveEvidenceTarget(null);
   }, [activeBookId, activeSectionId]);
   const feedbackBoxRef = useRef<HTMLDivElement | null>(null);
   const [highlightFeedbackRing, setHighlightFeedbackRing] = useState(false);
@@ -343,8 +352,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     };
   }, []);
 
-  // Show / Hide Explanations in Submitted Reading View (Default: Hidden)
-  const [showAllExplanations, setShowAllExplanations] = useState(false);
+  // Show / Hide Explanations in Submitted Reading View (Default: Shown so answers & explanations lead BP07)
+  const [showAllExplanations, setShowAllExplanations] = useState(true);
+  const [retryRequest, setRetryRequest] = useState<{
+    activityId: string;
+    itemId: string | null;
+    nonce: number;
+  } | null>(null);
   const [expandedActivityExplanations, setExpandedActivityExplanations] = useState<
     Record<string, boolean>
   >({});
@@ -1170,20 +1184,43 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [readingPosition, setReadingPosition] = useState<{ section: string; value: number }>();
   const navWorkspace = useRef<HTMLDivElement>(null);
   const jumpRequest = useRef(0);
-  const navigationGroups = useMemo(
-    () => !isWorksheet && !isSubmittedView ? buildReadingNavigation(activeActivities, currentSectionAnswers) : [],
-    [isWorksheet, isSubmittedView, activeActivities, currentSectionAnswers]
-  );
+  const showAnswers = bookDetail?.book.show_answers_after_submit !== false;
+  const navigationGroups = useMemo(() => {
+    if (isWorksheet || activeActivities.length === 0) return [];
+    const base = buildReadingNavigation(activeActivities, currentSectionAnswers);
+    if (!isSubmittedView) return base;
+    return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
+      showAnswers,
+      submissionStatus: activeSub?.status,
+      submissionGradingStatus: activeSub?.grading_status,
+      manualEvaluations: activeSub?.manual_evaluations,
+    });
+  }, [
+    isWorksheet,
+    isSubmittedView,
+    activeActivities,
+    currentSectionAnswers,
+    showAnswers,
+    activeSub?.status,
+    activeSub?.grading_status,
+    activeSub?.manual_evaluations,
+  ]);
   const navigationRows = useMemo(() => navigationGroups.flatMap(group => group.rows), [navigationGroups]);
+  const reviewBreakdown = useMemo(
+    () => (isSubmittedView ? computeReadingReviewBreakdown(navigationRows) : undefined),
+    [isSubmittedView, navigationRows]
+  );
   const canJump = navigationRows.length > 0;
   const blanks = navigationRows.filter(row => !row.answered);
   const beforeActivityId = beforeReadingEnabled ? activeActivities[beforeIndex]?.id : undefined;
   const selectedRow = navigationRows.find(row =>
     navSelection?.section === activeSectionId && readingNavKey(row) === navSelection.key
       && (!beforeActivityId || beforeActivityId === row.activityId)
-  ) ?? navigationRows.find(row => row.activityId === beforeActivityId) ?? navigationRows[0];
+  ) ?? navigationRows.find(row => row.activityId === beforeActivityId)
+    ?? (isSubmittedView ? navigationRows.find(row => row.reviewStatus === 'needs_fix') : undefined)
+    ?? navigationRows[0];
   // Pagination changes the mobile content only. All books use the same map.
-  const pageQuestions = canJump && !beforeReadingEnabled && activeActivities.length === 1
+  const pageQuestions = canJump && !beforeReadingEnabled && !isSubmittedView && activeActivities.length === 1
     && activeActivities[0].activity_type === 'true_false' && navigationRows.length <= 7;
   const stepByQuestion = canJump && !beforeReadingEnabled && !pageQuestions && navigationRows.length > 1;
   const pageStart = pageQuestions ? Math.floor(navigationRows.indexOf(selectedRow) / 3) * 3 : 0;
@@ -1192,6 +1229,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     setMobilePane('exercises');
     if (beforeReadingEnabled) setBeforeStep({ section: activeSectionId, stepId: row.activityId });
     setNavSelection({ section: activeSectionId, key: readingNavKey(row), request: ++jumpRequest.current });
+    if (isSubmittedView && row.reviewStatus === 'needs_fix') {
+      const act = activeActivities.find(item => item.id === row.activityId);
+      const secMarks = evidenceMarksBySec[activeSectionId] ?? [];
+      const matchingMark = secMarks.find(m => m.questionLabel === `Câu ${row.label}`);
+      const quote = (matchingMark?.quote ?? (row.itemId ? act?.item_explanations?.[row.itemId] : undefined) ?? '').trim();
+      if (quote) {
+        setHighlightedEvidence({ query: quote, nonce: Date.now() });
+      }
+    }
   };
   useEffect(() => {
     if (!canJump || !navSelection?.request || navSelection.section !== activeSectionId) return;
@@ -1361,8 +1407,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       clearReadingDraftBackup(activeBookId, activeSectionId);
       pendingDraftRef.current = null;
       setDraftSaveStateBySec((prev) => ({ ...prev, [activeSectionId]: 'saved' }));
-      setShowAllExplanations(false);
+      setShowAllExplanations(true);
       setExpandedActivityExplanations({});
+      setNavSelection(undefined);
+      setRetryRequest(null);
+      setActiveEvidenceTarget(null);
       // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
       await loadBookDetail(activeBookId, true);
       void loadBooks();
@@ -2807,6 +2856,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                     itemId ? { activityId: act.id, itemId } : null
                                   )
                                 }
+                                activeEvidenceItemId={
+                                  activeEvidenceTarget?.activityId === act.id
+                                    ? activeEvidenceTarget.itemId
+                                    : null
+                                }
+                                retryRequestItemId={
+                                  retryRequest?.activityId === act.id
+                                    ? retryRequest.itemId
+                                    : null
+                                }
+                                onRetryConsumed={() => setRetryRequest(null)}
                                 onJumpToEvidence={
                                   hasStoryPanel ? handleJumpToEvidence : undefined
                                 }
@@ -2867,7 +2927,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             const practiceHeading = !isWorksheet ? <PracticeHeading section={activeSection}
                   title={activeSection.category === 'chapter_check' && isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
                   review={isSubmittedView} rows={navigationRows}
-                  score={activeSub && activeSub.auto_total > 0 && bookDetail.book.show_answers_after_submit !== false
+                  breakdown={reviewBreakdown}
+                  showAnswers={showAnswers}
+                  score={activeSub && activeSub.auto_total > 0 && showAnswers
                     ? `Đúng ${activeSub.auto_score}/${activeSub.auto_total} câu` : undefined}
                   manual={isSubmittedView && activeSub?.grading_status === 'pending_review'} /> : undefined;
             const mapSaveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
@@ -2902,7 +2964,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             const exerciseBar = canJump && !storyOnly && (
               <header key={activeSection.id} className="reading-exercise-bar" data-testid="reading-exercise-bar">
                 {practiceHeading}
-                <ReadingQuestionNavigator groups={navigationGroups} current={selectedRow} onSelect={selectNavigationRow} />
+                <ReadingQuestionNavigator
+                  groups={navigationGroups}
+                  current={selectedRow}
+                  onSelect={selectNavigationRow}
+                  reviewMode={isSubmittedView}
+                />
                 {mapSaveNode}
                 {hasStoryPanel && !beforeReadingEnabled && <span className="reading-nav-position">
                   Vị trí đọc {readingPosition?.section === activeSection.id ? readingPosition.value : 0}%
@@ -2948,6 +3015,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </div>
                 ) : null}
                 headerExtra={(() => {
+                  if (isSubmittedView && !isWorksheet) {
+                    return null;
+                  }
                   const secKey = activeSection.id;
                   const qLabels = evidenceQuestionLabels;
                   const activeQLabel = evidenceQuestionLabel;
@@ -3271,20 +3341,88 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </>
                 ) : (
                   <>
-                    {!isActiveRedoPending && (
-                      <button
-                        type="button"
-                        data-testid="reading-primary-cta"
-                        onClick={() => {
-                          const reviewEl = document.querySelector('.book-review') ?? navWorkspace.current;
-                          reviewEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap order-last ml-auto"
-                      >
-                        <span>Xem kết quả</span>
-                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    )}
+                    {!isActiveRedoPending && (() => {
+                      const selectedAct = selectedRow
+                        ? activeActivities.find(item => item.id === selectedRow.activityId)
+                        : undefined;
+                      const canRetrySelected = Boolean(
+                        showAnswers &&
+                          selectedRow?.reviewStatus === 'needs_fix' &&
+                          selectedRow.itemId &&
+                          selectedAct &&
+                          (selectedAct.activity_type === 'true_false' ||
+                            selectedAct.activity_type === 'multiple_choice' ||
+                            selectedAct.activity_type === 'inline_choice')
+                      );
+                      const nextFixRow = showAnswers
+                        ? nextNeedsFix(navigationRows, selectedRow)
+                        : undefined;
+
+                      if (canRetrySelected && selectedRow?.itemId) {
+                        return (
+                          <button
+                            type="button"
+                            data-testid="reading-primary-cta"
+                            onClick={() => {
+                              setMobilePane('exercises');
+                              setRetryRequest({
+                                activityId: selectedRow.activityId,
+                                itemId: selectedRow.itemId,
+                                nonce: Date.now(),
+                              });
+                              window.requestAnimationFrame(() => {
+                                const anchor = navWorkspace.current?.querySelector<HTMLElement>(
+                                  `[data-reading-nav-anchor="${selectedRow.itemId}"]`
+                                );
+                                (anchor ?? document.querySelector('.book-review') ?? navWorkspace.current)
+                                  ?.scrollIntoView({ behavior: shouldReduceMotion() ? 'instant' : 'smooth', block: 'nearest' });
+                              });
+                            }}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap order-last ml-auto"
+                          >
+                            <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                            <span>Thử lại câu này</span>
+                          </button>
+                        );
+                      }
+                      if (nextFixRow) {
+                        return (
+                          <button
+                            type="button"
+                            data-testid="reading-primary-cta"
+                            onClick={() => selectNavigationRow(nextFixRow)}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap order-last ml-auto"
+                          >
+                            <span>Câu cần sửa tiếp theo</span>
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        );
+                      }
+                      if (!journey && nextUnlockedSection) {
+                        return (
+                          <button
+                            type="button"
+                            data-testid="reading-primary-cta"
+                            onClick={() => setActiveSectionId(nextUnlockedSection.id)}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap order-last ml-auto"
+                          >
+                            <span>Mục tiếp theo: {nextUnlockedSection.title}</span>
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        );
+                      }
+                      return (
+                        <button
+                          type="button"
+                          data-testid="reading-primary-cta"
+                          onClick={onExitBook}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap order-last ml-auto"
+                        >
+                          <span>Về Tủ sách</span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      );
+                    })()}
                     {multiSelectRemediationInfo.hasAnyRemediation ? (
                       multiSelectRemediationInfo.allRemediationCompleted ? (
                         <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-success-bg border border-fc-success/30 text-xs font-extrabold text-fc-success-ink">
@@ -3339,15 +3477,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             ? 'Đang gửi bản sửa...'
                             : 'Gửi lại bản sửa cho Thầy/Cô'}
                         </span>
-                      </button>
-                    ) : !journey && nextUnlockedSection ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveSectionId(nextUnlockedSection.id)}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white"
-                      >
-                        <span>Mục tiếp theo: {nextUnlockedSection.title}</span>
-                        <ArrowRight className="w-4 h-4" />
                       </button>
                     ) : null}
                   </>
@@ -3688,11 +3817,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   cheer={cheerForCurrentSection} onNext={openJourneyNext} onContents={openBookProgress} /></div>}
                 {!journey && cheerForCurrentSection && (isWorksheet || !hasActivities) && <MascotSuccessCheer />}
                 {exerciseBar}
-                {(isWorksheet || !hasStoryPanel) && sectionControlsNode}
+                {isWorksheet && sectionControlsNode}
 
                 {!hasStoryPanel && !isSplitLayout && artwork && <img className="book-illustration book-illustration-single" src={artwork} alt="" width={1920} height={640} />}
                 {!isWorksheet && isSplitLayout && !storyOnly && (
-                  <ReadingPaperSwitch pane={mobilePane} onChange={setMobilePane} />
+                  <ReadingPaperSwitch
+                    pane={mobilePane}
+                    onChange={setMobilePane}
+                    labels={isSubmittedView ? ['Bằng chứng', 'Lời giải'] : ['Đọc bài', 'Câu hỏi']}
+                  />
                 )}
                 {/* #058 Reading Progress Card + MinerU Story Reader + #220 Selection Highlighter Tooltip */}
                 <FcSelectionTooltip

@@ -6,6 +6,10 @@ import type {
   ReadingActivityRecord,
   ReadingStudentActivityAnswer,
 } from '../types/reading';
+import {
+  resolveReflectionMatrix,
+  type ReflectionMatrixOutcome,
+} from './readingReflectionMatrix';
 
 export const REMEDIATION_MIN_CHARS = 15;
 export const REMEDIATION_MAX_EVIDENCE_CHARS = 250;
@@ -83,6 +87,7 @@ export interface RemediationItemEvaluationResult {
   feedback: string;
   correctionResult?: CorrectionCheckResult;
   evidenceResult: EvidenceCheckResult;
+  matrix: ReflectionMatrixOutcome;
 }
 
 export function isMultiSelectRemediationState(
@@ -445,27 +450,34 @@ export function evaluateMultiSelectRemediationItem(
       keywords: task.keywords,
     });
 
+    const matrix = resolveReflectionMatrix(
+      correctionResult.passed,
+      evidenceResult.passed
+    );
     const passed = correctionResult.passed && evidenceResult.passed;
     const feedback = passed
-      ? 'Đã khắc phục xong câu này!'
+      ? `${matrix.headline} — Đã khắc phục xong câu này!`
       : !correctionResult.passed
-        ? correctionResult.feedback
-        : evidenceResult.feedback;
+        ? `${matrix.headline} — ${correctionResult.feedback}`
+        : `${matrix.headline} — ${evidenceResult.feedback}`;
 
     return {
       passed,
       feedback,
       correctionResult,
       evidenceResult,
+      matrix,
     };
   }
 
+  const matrix = resolveReflectionMatrix(true, evidenceResult.passed);
   return {
     passed: evidenceResult.passed,
     feedback: evidenceResult.passed
-      ? 'Đã tìm đúng bằng chứng chứng minh nhận định!'
-      : evidenceResult.feedback,
+      ? `${matrix.headline} — Đã tìm đúng bằng chứng chứng minh nhận định!`
+      : `${matrix.headline} — ${evidenceResult.feedback}`,
     evidenceResult,
+    matrix,
   };
 }
 

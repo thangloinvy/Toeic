@@ -1,4 +1,5 @@
 import { ReadingJudgmentReview } from './ReadingJudgmentReview';
+import { ReadingItemReflectionPanel } from './ReadingReflectionMatrixCard';
 import type { LabeledEvidenceMark } from '../../utils/evidenceHighlightHelper';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { MascotGuideTip } from '../mascots/MascotGuideTip';
@@ -114,6 +115,9 @@ interface ReadingActivityRendererProps {
   savingRemediation?: boolean;
   externalSelectedEvidence?: { itemId: string; text: string; nonce: number } | null;
   onActiveEvidenceTargetChange?: (itemId: string | null) => void;
+  activeEvidenceItemId?: string | null;
+  retryRequestItemId?: string | null;
+  onRetryConsumed?: () => void;
   onJumpToEvidence?: (evidenceText: string) => void;
   sectionPassage?: string;
   passageInWorksheetPane?: boolean;
@@ -515,6 +519,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   savingRemediation = false,
   externalSelectedEvidence = null,
   onActiveEvidenceTargetChange,
+  activeEvidenceItemId = null,
+  retryRequestItemId = null,
+  onRetryConsumed,
   onJumpToEvidence,
   sectionPassage,
   passageInWorksheetPane = false,
@@ -547,6 +554,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   const [activeBlankId, setActiveBlankId] = useState<string | null>(null);
   const [dragOrderIdx, setDragOrderIdx] = useState<number | null>(null);
   const [modelExpanded, setModelExpanded] = useState(true);
+  const [openRetryItemId, setOpenRetryItemId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!retryRequestItemId) return;
+    setOpenRetryItemId(retryRequestItemId);
+    onRetryConsumed?.();
+  }, [retryRequestItemId, onRetryConsumed]);
 
   const renderModeBadge = () => {
     if (mode === 'key_editor') {
@@ -613,6 +626,23 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     // auto
     if (isReview) {
       if (evaluation.hasKey) {
+        if (presentation === 'paper' && mode === 'review') {
+          if (
+            activity.activity_type === 'multi_select' &&
+            multiSelectRemediation.needsRemediation
+          ) {
+            return remediationProgress.allPassed ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success)] text-white text-[11px] font-extrabold">
+                Đã hoàn thành sửa lỗi ✓
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-[11px] font-bold tabular-nums">
+                Sửa lỗi: {remediationProgress.passedCount}/{remediationProgress.totalCount}
+              </span>
+            );
+          }
+          return null;
+        }
         return (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 text-[11px] font-bold text-[var(--fc-study-success-ink)] tabular-nums">
@@ -941,6 +971,59 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       <b>Giải thích:</b> {explanationText}
                     </div>
                   ) : null}
+                  {hasQuestionKey && !isQuestionCorrect && !showTeacherSamples ? (
+                    openRetryItemId === item.id ? (
+                      <ReadingItemReflectionPanel
+                        itemLabel={`Câu ${itemNavigation?.labels.get(item.id) ?? (item.id || qIdx + 1)}`}
+                        mode="choice"
+                        options={item.options.map((o, oIdx) => ({
+                          id: o.id.trim().toLowerCase(),
+                          label: `${o.id.trim().toUpperCase() || String.fromCharCode(65 + oIdx)}. ${o.text}`,
+                        }))}
+                        originalAnswerLabel={
+                          rawStudentPick ? rawStudentPick.toUpperCase() : 'Chưa chọn'
+                        }
+                        isAnswerCorrectFn={(draft) =>
+                          draft.trim().toLowerCase() === rawKeyPick
+                        }
+                        passage={p.passage ?? sectionPassage}
+                        sampleEvidence={explanationText ?? undefined}
+                        externalPickedEvidence={
+                          externalSelectedEvidence &&
+                          externalSelectedEvidence.itemId === item.id
+                            ? {
+                                text: externalSelectedEvidence.text,
+                                nonce: externalSelectedEvidence.nonce,
+                              }
+                            : null
+                        }
+                        pickingEvidence={activeEvidenceItemId === item.id}
+                        onStartPickEvidence={
+                          onActiveEvidenceTargetChange
+                            ? () =>
+                                onActiveEvidenceTargetChange(
+                                  activeEvidenceItemId === item.id ? null : item.id
+                                )
+                            : undefined
+                        }
+                        onFindEvidence={onJumpToEvidence}
+                        onClose={() => {
+                          setOpenRetryItemId(null);
+                          onActiveEvidenceTargetChange?.(null);
+                        }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="review-retry-item-btn"
+                        onClick={() => setOpenRetryItemId(item.id)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] px-3.5 text-xs font-semibold text-[var(--fc-study-primary)] hover:border-[var(--fc-study-primary)]"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Thử lại câu này</span>
+                      </button>
+                    )
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -967,9 +1050,24 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         : {};
 
     if (mode === 'review' && reviewEvidence && !showTeacherSamples) {
-      return <ReadingJudgmentReview items={p.items} answers={ansMap} answerKey={keyMap}
-        explanations={isExplainVisible ? activity.item_explanations : undefined}
-        evidence={reviewEvidence} onFind={onJumpToEvidence} />;
+      return (
+        <ReadingJudgmentReview
+          items={p.items}
+          answers={ansMap}
+          answerKey={keyMap}
+          explanations={isExplainVisible ? activity.item_explanations : undefined}
+          evidence={reviewEvidence}
+          passage={sectionPassage}
+          selectedItemId={itemNavigation?.activeItemId}
+          hideInternalNav={Boolean(itemNavigation)}
+          retryOpenItemId={openRetryItemId}
+          onToggleRetryItem={setOpenRetryItemId}
+          externalPickedEvidence={externalSelectedEvidence}
+          onActiveEvidenceTargetChange={onActiveEvidenceTargetChange}
+          activeEvidenceItemId={activeEvidenceItemId}
+          onFind={onJumpToEvidence}
+        />
+      );
     }
 
     const setChoice = (id: string, boolVal: boolean) => {
@@ -1648,6 +1746,63 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 })}
               </span>
               <span>{after}</span>
+              {isReview &&
+              evaluation.hasKey &&
+              expected &&
+              picked.toLowerCase() !== expected.toLowerCase() &&
+              !showTeacherSamples ? (
+                <div className="mt-2">
+                  {openRetryItemId === item.id ? (
+                    <ReadingItemReflectionPanel
+                      itemLabel={`Câu ${itemNavigation?.labels.get(item.id) ?? idx + 1}`}
+                      mode="choice"
+                      options={item.options.map((opt) => ({
+                        id: opt.toLowerCase(),
+                        label: opt,
+                      }))}
+                      originalAnswerLabel={picked || 'Chưa chọn'}
+                      isAnswerCorrectFn={(draft) =>
+                        draft.trim().toLowerCase() === expected.trim().toLowerCase()
+                      }
+                      passage={sectionPassage}
+                      sampleEvidence={activity.item_explanations?.[item.id] ?? undefined}
+                      externalPickedEvidence={
+                        externalSelectedEvidence &&
+                        externalSelectedEvidence.itemId === item.id
+                          ? {
+                              text: externalSelectedEvidence.text,
+                              nonce: externalSelectedEvidence.nonce,
+                            }
+                          : null
+                      }
+                      pickingEvidence={activeEvidenceItemId === item.id}
+                      onStartPickEvidence={
+                        onActiveEvidenceTargetChange
+                          ? () =>
+                              onActiveEvidenceTargetChange(
+                                activeEvidenceItemId === item.id ? null : item.id
+                              )
+                          : undefined
+                      }
+                      onFindEvidence={onJumpToEvidence}
+                      onClose={() => {
+                        setOpenRetryItemId(null);
+                        onActiveEvidenceTargetChange?.(null);
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="review-retry-item-btn"
+                      onClick={() => setOpenRetryItemId(item.id)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] px-3.5 text-xs font-semibold text-[var(--fc-study-primary)] hover:border-[var(--fc-study-primary)]"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Thử lại câu này</span>
+                    </button>
+                  )}
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -2176,6 +2331,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     </div>
   );
 
+  const isCompactPaperReview =
+    mode === 'review' && presentation === 'paper' && !showTeacherSamples;
+  const hideCompactReviewHeader =
+    isCompactPaperReview &&
+    activity.activity_type === 'true_false' &&
+    Boolean(reviewEvidence);
+
   return (
     <div
       data-activity-format={activity.activity_type}
@@ -2186,9 +2348,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : ''
       }`}
     >
-      <div data-activity-instruction className="flex flex-col items-start gap-2 pb-3 border-b border-fc-divider">
-        <div className="w-full space-y-1">
-          {activity.title ? (
+      {!hideCompactReviewHeader && (
+      <div
+        data-activity-instruction
+        className={
+          isCompactPaperReview
+            ? 'flex items-center justify-between gap-2 pb-2 border-b border-fc-divider'
+            : 'flex flex-col items-start gap-2 pb-3 border-b border-fc-divider'
+        }
+      >
+        <div className="w-full space-y-1 min-w-0">
+          {activity.title && !isCompactPaperReview ? (
             <div className={presentation === 'paper' && /^(?:reading comprehension|chapter \d+ check)$/iu.test(activity.title.trim())
               ? 'sr-only' : 'text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]'}>
               {activity.title}
@@ -2202,17 +2372,20 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               />
             </div>
           ) : (
-            <h3 className="text-sm sm:text-base font-bold text-[var(--fc-ui-text)] leading-snug whitespace-pre-line break-words">
+            <h3 className={isCompactPaperReview
+              ? 'text-xs sm:text-sm font-semibold text-[var(--fc-ui-muted)] leading-snug truncate'
+              : 'text-sm sm:text-base font-bold text-[var(--fc-ui-text)] leading-snug whitespace-pre-line break-words'}>
               {activity.instruction}
             </h3>
           )}
         </div>
-        {presentation === 'paper' ? (
+        {isCompactPaperReview ? null : presentation === 'paper' ? (
           <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
             {activityMeta}
           </ReadingPaperDisclosure>
         ) : activityMeta}
       </div>
+      )}
 
       {activity.payload?.audio_url?.trim() ? (() => {
         const resolvedUrl = resolveAudioUrl(activity.payload.audio_url.trim());

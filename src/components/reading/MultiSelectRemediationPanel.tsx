@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
   BookOpen,
   CheckCircle2,
   Highlighter,
@@ -23,6 +22,11 @@ import {
   evaluateMultiSelectRemediationItem,
   validateRemediationInput,
 } from '../../utils/multiSelectRemediationEngine';
+import {
+  resolveReflectionMatrix,
+  type ReflectionMatrixOutcome,
+} from '../../utils/readingReflectionMatrix';
+import { ReadingReflectionMatrixBadge } from './ReadingReflectionMatrixCard';
 
 interface MultiSelectRemediationPanelProps {
   activity: ReadingActivityRecord;
@@ -60,7 +64,7 @@ export const MultiSelectRemediationPanel: React.FC<
 
   const [drafts, setDrafts] = useState<Record<string, CardDraft>>({});
   const [localFeedback, setLocalFeedback] = useState<
-    Record<string, { passed: boolean; message: string }>
+    Record<string, { passed: boolean; message: string; matrix: ReflectionMatrixOutcome }>
   >({});
   const [pickingForItemId, setPickingForItemId] = useState<string | null>(null);
   const [passageOpen, setPassageOpen] = useState<boolean>(Boolean(passage));
@@ -188,6 +192,7 @@ export const MultiSelectRemediationPanel: React.FC<
       [task.itemId]: {
         passed: evalRes.passed,
         message: evalRes.feedback,
+        matrix: evalRes.matrix,
       },
     }));
 
@@ -346,7 +351,14 @@ export const MultiSelectRemediationPanel: React.FC<
           const fb =
             localFeedback[task.itemId] ??
             (savedItem?.feedback
-              ? { passed: savedItem.passed, message: savedItem.feedback }
+              ? {
+                  passed: savedItem.passed,
+                  message: savedItem.feedback,
+                  matrix: resolveReflectionMatrix(
+                    savedItem.passed,
+                    Boolean(savedItem.evidence_text?.trim()) && savedItem.passed
+                  ),
+                }
               : null);
 
           const isWrongExtra = task.kind === 'wrong_extra';
@@ -584,51 +596,47 @@ export const MultiSelectRemediationPanel: React.FC<
                   </div>
 
                   {/* Validation / Feedback Row + Check Button */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="text-xs min-w-0 flex-1">
-                      {!canSubmitItem ? (
-                        <span
-                          className={
-                            evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
-                              ? 'text-fc-error font-semibold'
-                              : 'text-fc-muted'
-                          }
-                        >
-                          {evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
-                            ? `Hãy rút gọn bằng chứng xuống ≤ ${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự để tránh chép cả đoạn dài.`
-                            : `Hãy nhập đủ ${REMEDIATION_MIN_CHARS}–${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự và ít nhất ${REMEDIATION_MIN_WORDS} từ ở mỗi ô để kiểm tra.`}
+                  <div className="space-y-2 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs min-w-0 flex-1">
+                        {!canSubmitItem ? (
+                          <span
+                            className={
+                              evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
+                                ? 'text-fc-error font-semibold'
+                                : 'text-fc-muted'
+                            }
+                          >
+                            {evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
+                              ? `Hãy rút gọn bằng chứng xuống ≤ ${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự để tránh chép cả đoạn dài.`
+                              : `Hãy nhập đủ ${REMEDIATION_MIN_CHARS}–${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự và ít nhất ${REMEDIATION_MIN_WORDS} từ ở mỗi ô để kiểm tra.`}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canSubmitItem || saving}
+                        onClick={() => void handleCheckItem(task)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-xs font-extrabold shadow-xs disabled:opacity-45 transition-all shrink-0"
+                      >
+                        {saving ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isPassed ? 'Cập nhật lại bài sửa' : 'Kiểm tra bài sửa'}
                         </span>
-                      ) : fb ? (
-                        <span
-                          className={`inline-flex items-center gap-1 font-bold ${
-                            fb.passed ? 'text-fc-success-ink' : 'text-fc-error'
-                          }`}
-                        >
-                          {fb.passed ? (
-                            <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 shrink-0" />
-                          )}
-                          <span>{fb.message}</span>
-                        </span>
-                      ) : null}
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={!canSubmitItem || saving}
-                      onClick={() => void handleCheckItem(task)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-xs font-extrabold shadow-xs disabled:opacity-45 transition-all shrink-0"
-                    >
-                      {saving ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {isPassed ? 'Cập nhật lại bài sửa' : 'Kiểm tra bài sửa'}
-                      </span>
-                    </button>
+                    {fb ? (
+                      <ReadingReflectionMatrixBadge
+                        matrix={fb.matrix}
+                        detail={fb.message}
+                      />
+                    ) : null}
                   </div>
 
                   {/* Side-by-side Comparison Box after student passes */}

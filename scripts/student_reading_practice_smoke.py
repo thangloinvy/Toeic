@@ -218,17 +218,49 @@ def check(page, images):
     page.get_by_test_id('reading-primary-cta').click()
     page.locator('.book-submit').first.click()
     expect(page.locator('.book-practice-heading')).to_contain_text('Đã nộp')
+    expect(page.get_by_test_id('reading-review-breakdown')).to_contain_text('5 đúng')
+    expect(page.get_by_test_id('reading-review-breakdown')).to_contain_text('1 cần sửa')
+    # Mobile (< 768px) switch labels become Bằng chứng / Lời giải in review mode
+    expect(page.get_by_role('button', name='Bằng chứng', exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name='Lời giải', exact=True)).to_be_visible()
+    # Result map lives in shared top bar, NOT inside .book-review
     review = page.locator('.book-review')
-    expect(review.get_by_role('button', name='Câu 2, sai')).to_have_attribute('aria-pressed', 'true')
+    expect(review.locator('nav')).to_have_count(0)
     expect(review).to_contain_text('Đáp án False')
-    review.get_by_role('button', name='Câu 6, đúng').click()
-    expect(review).to_contain_text('Fifteen years ago')
-    review.get_by_role('button', name='Câu 2, sai').click()
+    # Primary CTA replaces "Xem kết quả" with "Thử lại câu này"
+    expect(page.get_by_role('button', name='Xem kết quả')).to_have_count(0)
+    primary_cta = page.get_by_test_id('reading-primary-cta')
+    expect(primary_cta).to_contain_text('Thử lại câu này')
+    primary_cta.click()
+    reflect = page.get_by_test_id('reading-reflection-panel')
+    expect(reflect).to_be_visible()
+    reflect.get_by_role('button', name='False', exact=True).click()
+    reflect.get_by_test_id('reflection-check-btn').click()
+    expect(reflect.get_by_test_id('reflection-matrix-result')).to_have_attribute('data-matrix-code', 'find_evidence')
+    expect(reflect.get_by_test_id('reflection-matrix-headline')).to_contain_text('Tìm lại bằng chứng')
+    reflect.get_by_role('button', name='True', exact=True).click()
+    reflect.get_by_test_id('reflection-check-btn').click()
+    expect(reflect.get_by_test_id('reflection-matrix-result')).to_have_attribute('data-matrix-code', 'retry_both')
+    expect(reflect.get_by_test_id('reflection-matrix-headline')).to_contain_text('Thử lại cả hai bước')
+    reflect.get_by_role('button', name='Đóng khung thử lại').click()
+    for w in [820, 390, 320]:
+        page.set_viewport_size({'width': w, 'height': 844})
+        overflow = page.evaluate('() => document.documentElement.scrollWidth > window.innerWidth')
+        assert not overflow, f'Horizontal overflow in review mode at {w}px'
     page.evaluate('window.scrollTo(0,0)')
     photo('review')
     page.set_viewport_size({'width': 1440, 'height': 960})
+    review_bar = page.get_by_test_id('reading-exercise-bar')
+    expect(review_bar.get_by_role('button', name='Câu 2, cần sửa')).to_have_attribute('aria-current', 'true')
+    review_bar.get_by_role('button', name='Câu 6, đúng').click()
+    expect(review).to_contain_text('Fifteen years ago')
+    review_bar.get_by_role('button', name='Câu 2, cần sửa').click()
+    desktop_overflow = page.evaluate('() => document.documentElement.scrollWidth > window.innerWidth')
+    assert not desktop_overflow, 'Horizontal overflow in review mode at 1440px'
+    bar_h = review_bar.bounding_box()['height']
+    assert bar_h <= 52, f'Expected desktop review bar height <= 52px, got {bar_h}px'
     photo('review-desktop')
-    print('PASS responsive spread, false answers, drafts, skipped question, keyboard, return and submit')
+    print(f'PASS BP07 review bar ({bar_h:.0f}px), breakdown, Bằng chứng/Lời giải, 2x2 matrix & responsive widths')
 
     for section, kind in [(1, 'multi_select'), (3, 'fill_word_bank'), (4, 'ordering'), (5, 'multiple_choice'), (6, 'matching'),
                           (8, 'inline_choice'), (12, 'text_highlight'), (14, 'writing_project')]:

@@ -959,7 +959,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
 .book-review :is([data-status=wrong], [data-status=unanswered]) { color: var(--fc-study-error); }
 .book-review nav [data-status=correct] { background: var(--fc-study-success-bg); }
 .book-review nav :is([data-status=wrong], [data-status=unanswered]) { background: var(--fc-study-error-bg); }
-.book-review section { display: grid; gap: 1rem; padding-top: 1.25rem; color: var(--fc-study-text); }
+.book-review section { display: grid; gap: 0.875rem; padding-top: 0.25rem; color: var(--fc-study-text); }
 .book-verdict, .book-review blockquote strong { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 650; }
 .book-review h4 { font-size: 1.125rem; line-height: 1.55; font-weight: 600; }
 .book-answers span { display: inline-flex; gap: .4rem; align-items: center; font-size: .94rem; font-weight: 600; }
