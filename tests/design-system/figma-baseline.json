@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "1.0.0",
+  "source": {
+    "figmaFileKey": "3p9HuoatyEjQ1GN3MGvqXs",
+    "collections": ["Student Web v4.1", "FC / Motion v4.3"],
+    "blueprintPageId": "55:2",
+    "syncedAt": "2026-12-21"
+  },
+  "tokens": {
+    "--fc-explore-canvas": "#071D26",
+    "--fc-explore-surface": "#102E3A",
+    "--fc-explore-hover": "#193E4B",
+    "--fc-explore-divider": "#2B4854",
+    "--fc-explore-text": "#FFF8E9",
+    "--fc-explore-muted": "#B9CDD2",
+    "--fc-explore-gold": "#FFDA79",
+    "--fc-explore-gold-hover": "#FFE6A3",
+    "--fc-explore-gold-pressed": "#F2BF51",
+    "--fc-explore-on-gold": "#102532",
+    "--fc-explore-ribbon": "#B52745",
+    "--fc-explore-done": "#89DDB7",
+    "--fc-study-paper": "#FAF9F6",
+    "--fc-study-workspace": "#F5F6FA",
+    "--fc-study-surface": "#FFFFFF",
+    "--fc-study-text": "#182236",
+    "--fc-study-muted": "#536178",
+    "--fc-study-divider": "#DCE1EB",
+    "--fc-study-control": "#788398",
+    "--fc-study-rail": "#172B3A",
+    "--fc-study-rail-active": "#2B4859",
+    "--fc-study-primary": "#4F52C8",
+    "--fc-study-hover": "#4043B4",
+    "--fc-study-pressed": "#343793",
+    "--fc-study-on-primary": "#FFFFFF",
+    "--fc-study-selected": "#EEEDFF",
+    "--fc-study-mark": "#FFE9A8",
+    "--fc-study-success": "#168260",
+    "--fc-study-success-ink": "#116246",
+    "--fc-study-success-bg": "#E8F7F0",
+    "--fc-study-error": "#AF3047",
+    "--fc-study-error-bg": "#FFF1F3",
+    "--fc-study-pending": "#85520A",
+    "--fc-study-pending-bg": "#FFF5D8",
+    "--fc-study-disabled": "#E9ECF2"
+  },
+  "spacingScalePx": [4, 8, 12, 16, 24, 32, 48],
+  "typography": {
+    "uiFontIncludes": "Be Vietnam Pro",
+    "uiSizeRangePx": [14, 16],
+    "readingFontIncludes": "Lora",
+    "readingSizeRangePx": [20, 21]
+  },
+  "components": {
+    "buttonRadiusRangePx": [10, 12],
+    "minTapTargetPx": 44,
+    "studyPrimaryButtonBg": "#4F52C8",
+    "explorePrimaryButtonBg": "#FFDA79",
+    "readingSurfaceBg": "#FAF9F6",
+    "questionSurfaceBg": "#F5F6FA"
+  },
+  "frames": {
+    "BP01": {
+      "desktop1440ColumnsPx": [224, 248],
+      "laptop1280ColumnsPx": [196, 216]
+    },
+    "BP03": {
+      "defaultSplitPct": 54,
+      "railWidthPx": 64,
+      "headerMinHeightPx": 56,
+      "maxIllustrationHeightAt720Px": 156
+    },
+    "BP04": {
+      "singleColumnMaxWidthPx": 780
+    }
+  },
+  "forbiddenLegacyHexesInCoreCss": [
+    "#312b4b",
+    "#1d1c32",
+    "#6a57f2",
+    "#55409d",
+    "#faf7f1",
+    "#0d2143",
+    "#276798",
+    "#2837e8",
+    "#80b4e3",
+    "#fedf17",
+    "#f4f2ee"
+  ]
+}

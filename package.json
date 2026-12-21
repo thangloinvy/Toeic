@@ -5,6 +5,7 @@
   "description": "",
   "scripts": {
     "test": "node scripts/run-tests.mjs",
+    "test:figma": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/figma_conformance_smoke.py",
     "typecheck": "tsc --noEmit",
     "dev": "vite",
     "build": "tsc -b && vite build",

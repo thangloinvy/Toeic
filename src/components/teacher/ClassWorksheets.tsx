@@ -16,7 +16,7 @@ interface Props {
 }
 
 const field = 'w-full mt-1 rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-[var(--atelier-ink)]';
-const action = 'inline-flex items-center gap-1.5 rounded-lg bg-[#0D2143] px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-blue-900';
+const action = 'inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[var(--fc-study-hover)]';
 const secondary = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-sky-50';
 
 export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload, open, notify }: Props) {
@@ -86,7 +86,7 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
   };
 
   return (
-    <section className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 text-[#0D2143]" aria-label="Phiếu bài tập">
+    <section className="space-y-3 rounded-2xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-workspace)] p-4 text-[var(--fc-study-text)]" aria-label="Phiếu bài tập">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-bold"><ClipboardList className="size-5" />Phiếu bài tập</h2>

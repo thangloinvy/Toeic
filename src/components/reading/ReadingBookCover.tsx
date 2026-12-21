@@ -74,12 +74,12 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
         />
       ) : (
         <div
-          className={`flex h-full w-full flex-col bg-[#102E3A] ${isCompact ? 'p-1.5' : 'p-2.5'}`}
+          className={`flex h-full w-full flex-col bg-[var(--fc-explore-surface)] ${isCompact ? 'p-1.5' : 'p-2.5'}`}
         >
           <div
-            className={`flex h-full w-full flex-col items-center justify-between rounded-[4px] border-[0.75px] border-[#FFDA79]/75 ${isCompact ? 'px-1.5 py-2' : 'px-2.5 py-4'} text-center`}
+            className={`flex h-full w-full flex-col items-center justify-between rounded-[4px] border-[0.75px] border-[var(--fc-explore-gold)]/75 ${isCompact ? 'px-1.5 py-2' : 'px-2.5 py-4'} text-center`}
           >
-            <span aria-hidden="true" className={`${isCompact ? 'w-4' : 'w-7'} h-px shrink-0 bg-[#FFDA79]`} />
+            <span aria-hidden="true" className={`${isCompact ? 'w-4' : 'w-7'} h-px shrink-0 bg-[var(--fc-explore-gold)]`} />
 
             <span
               style={{ fontFamily: 'var(--atelier-font-display)' }}

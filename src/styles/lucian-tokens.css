@@ -7,37 +7,38 @@
 :root {
   color-scheme: light;
 
-  --ux-page: #F4F2EE;
-  --ux-surface: #FFFFFF;
-  --ux-surface-2: #F5F3EF;
-  --ux-surface-3: #EAE7E1;
+  /* Pure aliases of canonical Fluency Coach v4.x tokens (src/styles/tokens.css) */
+  --ux-page: var(--fc-study-paper);
+  --ux-surface: var(--fc-study-surface);
+  --ux-surface-2: var(--fc-study-workspace);
+  --ux-surface-3: var(--fc-study-workspace);
   --ux-card: var(--ux-surface);
   --ux-hover: var(--ux-surface-2);
 
-  --ux-ink: #16151B;
-  --ux-ink-2: #57535F;
-  --ux-ink-3: #8E8A97;
+  --ux-ink: var(--fc-study-text);
+  --ux-ink-2: var(--fc-study-muted);
+  --ux-ink-3: var(--fc-study-control);
   --ux-muted: var(--ux-ink-2);
 
-  --ux-line: rgba(22, 21, 27, 0.09);
-  --ux-line-2: rgba(22, 21, 27, 0.17);
+  --ux-line: var(--fc-study-divider);
+  --ux-line-2: var(--fc-study-control);
   --ux-border: var(--ux-line);
 
-  --ux-accent: #6A57F2;
-  --ux-accent-hover: #5844E6;
-  --ux-accent-2: #2F8FE0;
-  --ux-accent-soft: rgba(106, 87, 242, 0.12);
-  --ux-accent-ink: #FFFFFF;
+  --ux-accent: var(--fc-study-primary);
+  --ux-accent-hover: var(--fc-study-hover);
+  --ux-accent-2: var(--fc-study-primary);
+  --ux-accent-soft: var(--fc-study-selected);
+  --ux-accent-ink: var(--fc-study-on-primary);
 
-  --ux-mint: #119C72;
-  --ux-warn: #D6731E;
-  --ux-danger: #D93A55;
+  --ux-mint: var(--fc-study-success);
+  --ux-warn: var(--fc-study-pending);
+  --ux-danger: var(--fc-study-error);
 
-  --ux-shadow: rgba(40, 30, 80, 0.12);
-  --ux-shadow-strong: rgba(40, 30, 80, 0.26);
+  --ux-shadow: rgb(24 34 54 / 0.1);
+  --ux-shadow-strong: rgb(24 34 54 / 0.22);
 
-  --ux-grad: linear-gradient(120deg, #7B61FF, #3D8BFF 55%, #1FB89A);
-  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-grad: var(--fc-study-primary);
+  --ux-ease: var(--fc-ease);
   --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 

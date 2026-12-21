@@ -1,50 +1,28 @@
 .atelier-shell main:has(.assignment-shelf[data-library=true]) {
   padding: 0;
   max-width: none;
-  background: white;
-}
-.atelier-shell:has(.assignment-shelf[data-library=true]) .lucian-rail {
-  --ux-ink: #1d1c32;
-  --atelier-dark: #1d1c32;
-  --atelier-dark-hover: #34304e;
-  --atelier-on-dark-muted: #c4c2dc;
+  background: var(--fc-study-surface);
 }
 .atelier-shell:has(.assignment-shelf[data-library=true]) .lucian-rail .atelier-sidebar-head {
-  --atelier-ink: #fff;
-  --atelier-muted: #c4c2dc;
-  background: var(--atelier-dark);
-  border-color: #ffffff1a;
+  --atelier-ink: var(--fc-study-on-primary);
+  --atelier-muted: var(--fc-explore-muted);
+  background: var(--fc-study-rail);
+  border-color: rgb(255 255 255 / 0.1);
 }
 .atelier-shell:has(.assignment-shelf[data-library=true]) .lucian-rail .atelier-sidebar-mark {
-  background: #cec5ff;
-  color: #201f36;
+  background: var(--fc-study-selected);
+  color: var(--fc-study-text);
 }
 .atelier-shell:has(.assignment-shelf[data-library=true]) .lucian-rail-hl {
   top: 0;
-  background: #393652;
-  border-radius: 10px;
-  --atelier-citrus: #b8a7ff;
-}
-.atelier-shell:has(.assignment-shelf[data-library=true]) header:has(> .atelier-brandbar--teacher) {
-  --atelier-sheet: #fff;
-  --atelier-rule: #e8e7f0;
-  --atelier-action: #312b4b;
-  --atelier-ink: #201f36;
-  --ux-ink: #201f36;
-  --ux-accent: #55409d;
-  --ux-line: #ebe9f0;
-  --ux-line-2: #d7d3e4;
-  --ux-border: #ebe9f0;
-  --ux-page: #f6f6fb;
-  --ux-surface: #fff;
-  --ux-muted: #58566e;
-  --ux-hover: #f3f0ff;
+  background: var(--fc-study-rail-active);
+  border-radius: var(--fc-radius-button);
 }
 .atelier-shell:has(.assignment-shelf[data-library=true]) header:has(> .atelier-brandbar--teacher) .atelier-brandbar { box-shadow: none; }
 .atelier-shell:has(.assignment-shelf[data-library=true]) header:has(> .atelier-brandbar--teacher)
   :is(.lucian-avatar-btn, .lucian-rich-trigger, .lucian-morph-wrap[data-open=false]) {
   border-color: transparent;
-  border-radius: 10px;
+  border-radius: var(--fc-radius-button);
   box-shadow: none;
 }
 .atelier-shell:has(.assignment-shelf[data-library=true]) header:has(> .atelier-brandbar--teacher)

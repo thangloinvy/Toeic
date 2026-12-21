@@ -52,42 +52,51 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   console.log('✓ Test 1 passed: examReviewBreakdown isolates pending manual grading items');
 }
 
-// 2. Design System v4.x CSS tokens and utility classes (superset of v3.2 roles)
+// 2. Design System v4.x canonical tokens (tokens.css) + pure alias utilities (atelier.css)
 {
-  const atelierCss = read('src/styles/atelier.css');
+  const tokensCss = read('src/styles/tokens.css');
   for (const token of [
-    '--atelier-border-input: #788398',
-    '--atelier-border-indigo-soft: #C7D2FE',
-    '--atelier-bookmark-ribbon: #B52745',
-    '--atelier-discovery-night: #071D26',
-    '--atelier-discovery-gold: #FFDA79',
     '--fc-explore-canvas: #071D26',
     '--fc-explore-gold: #FFDA79',
+    '--fc-explore-ribbon: #B52745',
+    '--fc-study-paper: #FAF9F6',
+    '--fc-study-workspace: #F5F6FA',
     '--fc-study-primary: #4F52C8',
     '--fc-study-selected: #EEEDFF',
+    '--fc-study-control: #788398',
+    '--fc-study-selected-border: #C7D2FE',
     '--fc-study-success: #168260',
     '--fc-study-error: #AF3047',
     '--fc-study-pending: #85520A',
+  ]) {
+    assert.ok(tokensCss.includes(token), `Missing canonical v4.x token in tokens.css: ${token}`);
+  }
+  const atelierCss = read('src/styles/atelier.css');
+  for (const util of [
+    '--atelier-action: var(--fc-study-primary);',
+    '--atelier-discovery-gold: var(--fc-explore-gold);',
+    '--atelier-bookmark-ribbon: var(--fc-explore-ribbon);',
     '.atelier-reading-prose',
     '.atelier-reading-quote',
     '.atelier-bookmark-ribbon',
     '.atelier-bookmark-ribbon--explore',
     '.atelier-kbd',
   ]) {
-    assert.ok(atelierCss.includes(token), `Missing v4.x token/utility: ${token}`);
+    assert.ok(atelierCss.includes(util), `Missing v4.x alias/utility in atelier.css: ${util}`);
   }
-  console.log('✓ Test 2 passed: atelier.css includes all v4.x tokens and utilities');
+  console.log('✓ Test 2 passed: tokens.css holds canonical v4.x tokens and atelier.css aliases them');
 }
 
-// 3. Button sizes aligned to Figma v3.2 (36 / 44 / 48) + accent/caution variants
+// 3. Button sizes aligned to v4.4 (44px min tap target / 48px lg, 10–12px radius) + explore/accent/caution variants
 {
   const buttonSrc = read('src/components/ui/button.tsx');
-  assert.ok(buttonSrc.includes('h-9 gap-1.5'), 'Button sm must be 36px (h-9)');
-  assert.ok(buttonSrc.includes('h-11 px-4'), 'Button default must be 44px (h-11)');
-  assert.ok(buttonSrc.includes('h-12 rounded-xl'), 'Button lg must be 48px (h-12)');
+  assert.ok(buttonSrc.includes('min-h-[var(--fc-tap-min)] h-11 gap-1.5'), 'Button sm must keep 44px min tap target');
+  assert.ok(buttonSrc.includes('min-h-[var(--fc-tap-min)] h-11 px-4'), 'Button default must be 44px (h-11)');
+  assert.ok(buttonSrc.includes('min-h-12 h-12 rounded-[var(--fc-radius-option)]'), 'Button lg must be 48px with 12px radius');
+  assert.ok(buttonSrc.includes('explore:'), 'Button must define explore (#FFDA79) variant');
   assert.ok(buttonSrc.includes('accent:'), 'Button must define accent variant');
   assert.ok(buttonSrc.includes('caution:'), 'Button must define caution variant');
-  console.log('✓ Test 3 passed: Button primitive synced to Figma v3.2');
+  console.log('✓ Test 3 passed: Button primitive synced to canonical v4.4 tokens');
 }
 
 // 4. ExerciseChoice never renders checkmark icon for pre-grading Selected state
@@ -240,7 +249,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(examPortalSrc.includes('className="exam-siderail"'));
 
   // Wave 1 & Wave 2 full Student Portal v4.1–v4.3 token consistency checks
-  assert.ok(atelierCss.includes('--atelier-action: #4F52C8;'), 'Focus primary action token must be #4F52C8');
+  assert.ok(atelierCss.includes('--atelier-action: var(--fc-study-primary);'), 'Focus primary action must alias --fc-study-primary (#4F52C8)');
   assert.ok(atelierCss.includes('.arcade-explore-card'), 'Vocab Arcade must support Explore surface styling');
   assert.ok(hubSrc.includes("activeTab === 'arcade'"), 'Vocab Arcade lobby must render inside Explore mode');
   assert.ok(hubSrc.includes('today-vocab-count'), 'Today vocab reminder must use Explore-safe contrast class');
@@ -266,7 +275,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   // Wave 3 & Wave 4 checks: Listening timeline markers, Insights 3-question synthesis, StudentEntry & Teacher v4.x alignment
   assert.ok(atelierCss.includes('.atelier-exam {'));
   const examSection = atelierCss.slice(atelierCss.indexOf('.atelier-exam {'), atelierCss.indexOf('.atelier-exam .atelier-priority'));
-  assert.ok(examSection.includes('--atelier-action: #4F52C8;'), '.atelier-exam must use #4F52C8 primary token');
+  assert.ok(examSection.includes('--atelier-action: var(--fc-study-primary);'), '.atelier-exam must alias --fc-study-primary (#4F52C8)');
   assert.ok(examPortalSrc.includes('buildListeningReviewMarkers'), 'Listening review must wire timeline markers');
   assert.ok(hubSrc.includes('student-insights-three-questions'), 'Insights tab must include BP09 3-question strip');
   assert.ok(hubSrc.includes('{/* BP09: 3-question synthesis strip'), 'Insights strip comment must reference BP09 (not BP10)');

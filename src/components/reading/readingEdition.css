@@ -1,14 +1,14 @@
-/* Folio: one paper plane with a single editorial gutter. Scoped to book views. */
+/* Folio: pure aliases of canonical --fc-study-* tokens (tokens.css). Scoped to book views. */
 .reading-edition, .edition-preview {
-  --folio-paper: #faf7f1;
-  --folio-ink: #0d2143;
-  --folio-rule: #cbd0d8;
-  --folio-muted: #4d5e73;
-  --folio-sky: #80b4e3;
-  --folio-blue: #276798;
-  --folio-gold: #fedf17;
+  --folio-paper: var(--fc-study-paper);
+  --folio-ink: var(--fc-study-text);
+  --folio-rule: var(--fc-study-divider);
+  --folio-muted: var(--fc-study-muted);
+  --folio-sky: var(--fc-study-selected);
+  --folio-blue: var(--fc-study-primary);
+  --folio-gold: var(--fc-explore-gold);
   --folio-padding: clamp(1rem, 3.45vw, 3.5rem);
-  --folio-font: var(--atelier-font-display, Georgia, serif);
+  --folio-font: var(--fc-font-display);
   min-width: 0;
   background: var(--folio-paper);
   color: var(--folio-ink);
@@ -32,7 +32,7 @@
   border-radius: .25rem;
   align-items: center;
 }
-.edition-spine :is(button, summary):hover { background-color: #80b4e327; }
+.edition-spine :is(button, summary):hover { background-color: rgb(79 82 200 / 0.08); }
 .edition-spine :is(button, summary):focus-visible,
 .reading-edition button:focus-visible, .edition-preview button:focus-visible {
   outline: 2px solid var(--folio-blue);
@@ -66,7 +66,7 @@
 .edition-book-menu { padding-inline-start: .95rem; border-inline-start: 1px solid var(--folio-rule); }
 .edition-book-menu > summary { cursor: pointer; list-style: none; }
 .edition-book-menu > summary::-webkit-details-marker { display: none; }
-.edition-book-menu[open] > summary { background: #80b4e32b; }
+.edition-book-menu[open] > summary { background: rgb(79 82 200 / 0.1); }
 .edition-toc-backdrop, .edition-toc-sheet-header { display: none; }
 .edition-toc-sheet {
   position: absolute;
@@ -80,7 +80,7 @@
   background: var(--folio-paper);
   border: 1px solid var(--folio-rule);
   border-radius: .5rem;
-  box-shadow: 0 12px 28px -8px #0d214328;
+  box-shadow: 0 12px 28px -8px rgb(24 34 54 / 0.16);
   overflow: hidden;
 }
 .edition-book-menu [data-testid="reading-horizontal-progress-strip"] {
@@ -109,7 +109,7 @@
 }
 .edition-book-menu [data-testid="reading-horizontal-progress-strip"] button[aria-current="step"] {
   color: var(--folio-ink);
-  background: #80b4e341;
+  background: rgb(79 82 200 / 0.12);
   border-inline-start: 3px solid var(--folio-blue);
 }
 .edition-book-menu [data-testid="reading-horizontal-progress-strip"] [aria-current="step"] :is(svg,span) { color: inherit; }
@@ -267,7 +267,7 @@
   height: 2.44rem;
   border-radius: 50%;
   color: white;
-  background: #0d2143dd;
+  background: rgb(23 43 58 / 0.88);
   opacity: .9;
   transition: opacity 130ms;
 }
@@ -284,7 +284,7 @@
 .edition-plate figcaption::before {
   content: '';
   width: 2rem;
-  border-top: 2px solid var(--folio-gold, #fedf17);
+  border-top: 2px solid var(--fc-explore-gold);
   align-self: center;
   flex-shrink: 0;
 }
@@ -381,7 +381,7 @@
     font-weight: 600;
   }
   .edition-mobile-switch button[aria-pressed="true"] {
-    background: #80b4e326;
+    background: rgb(79 82 200 / 0.08);
     border-block-end-color: var(--folio-ink);
   }
   .edition-spread, .edition-spread[data-wide] { display: block; }
@@ -418,7 +418,7 @@
   font: 600 .72rem/1.25 var(--atelier-font-ui, system-ui);
 }
 .edition-activity-meta > summary::-webkit-details-marker, .edition-evidence > summary::-webkit-details-marker { display: none; }
-.edition-activity-meta > summary:hover, .edition-evidence > summary:hover { background: #80b4e32a; }
+.edition-activity-meta > summary:hover, .edition-evidence > summary:hover { background: rgb(79 82 200 / 0.08); }
 .edition-activity-meta[open] > div, .edition-evidence[open] > div {
   position: absolute;
   z-index: 4;
@@ -429,7 +429,7 @@
   border: 1px solid var(--folio-rule);
   border-radius: .25rem;
   background: var(--folio-paper);
-  box-shadow: 0 .75rem 1.5rem #0d214324;
+  box-shadow: 0 .75rem 1.5rem rgb(24 34 54 / 0.14);
 }
 .edition-activity-meta[open] > div { inset-inline: auto 0; position: relative; top: auto; }
 .edition-evidence[open] > div { width: min(21rem, 78vw); }

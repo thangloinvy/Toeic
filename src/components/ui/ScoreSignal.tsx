@@ -18,10 +18,10 @@ export function ScoreSignal({ compact = false }: { compact?: boolean }) {
         <path d="M29 175h57v-26h57v-26h57V97h57V71h74" stroke="var(--atelier-art-chalk)" strokeWidth="2.5" strokeLinejoin="miter" />
         <path d="M29 175h57v-26h57v-26" stroke="#818CF8" strokeWidth="11" strokeLinejoin="miter" />
         <circle cx="143" cy="123" r="16" fill="#4F46E5" />
-        <circle cx="143" cy="123" r="6" fill="#FAF9F6" />
+        <circle cx="143" cy="123" r="6" fill="var(--fc-study-paper)" />
         <path d="M273 82v82M232 123h82" stroke="var(--atelier-art-chalk)" strokeOpacity=".35" />
         <path d="M306 165h36v21h-36z" fill="#4F46E5" />
-        <path d="m312 180 8-8m0 8 8-8m0 8 8-8" stroke="#FAF9F6" strokeWidth="1.75" />
+        <path d="m312 180 8-8m0 8 8-8m0 8 8-8" stroke="var(--fc-study-paper)" strokeWidth="1.75" />
         <path d={marks} stroke="var(--atelier-art-chalk)" strokeOpacity=".42" strokeWidth="1.2" />
         <path d={marks} transform="translate(0 246) scale(1 -1)" stroke="var(--atelier-art-chalk)" strokeOpacity=".42" strokeWidth="1.2" />
       </svg>

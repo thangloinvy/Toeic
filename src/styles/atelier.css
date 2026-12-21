@@ -1,114 +1,82 @@
-/* Warm Editorial Studio + Deep Indigo-Ink: semantic roles and unified tokens.
+/* Warm Editorial Studio + Deep Indigo-Ink: pure aliases of canonical --fc-* tokens (tokens.css).
  * Loaded after legacy utilities. Apply classes at an explicit component boundary. */
 :root {
-  /* Design System v4.1–v4.4 — Harmonized Studio/Focus/Reflect tokens */
-  --atelier-paper: #FAF9F6;
-  --atelier-sheet: #FFFFFF;
-  --atelier-inset: #F5F6FA;
-  --atelier-ink: #182236;
-  --atelier-muted: #536178;
-  --atelier-rule: #DCE1EB;
-  --atelier-control: #788398;
-  --atelier-border-input: #788398;
-  --atelier-border-indigo-soft: #C7D2FE;
-  --atelier-bookmark-ribbon: #B52745;
-  --atelier-discovery-night: #071D26;
-  --atelier-discovery-gold: #FFDA79;
-  --atelier-dark: #172B3A;
-  --atelier-dark-hover: #0F1F2B;
-  --atelier-on-dark: #FFFFFF;
-  --atelier-on-dark-muted: #B9CDD2;
-  --atelier-action: #4F52C8;
-  --atelier-action-hover: #4043B4;
-  --atelier-action-press: #343793;
-  --atelier-action-soft: #EEEDFF;
-  --atelier-accent: #4F52C8;
-  --atelier-citrus: #FFFFFF;
-  --atelier-citrus-hover: #EEEDFF;
-  --atelier-citrus-press: #E0E7FF;
-  --atelier-success: #168260;
-  --atelier-success-soft: #E8F7F0;
-  --atelier-caution: #85520A;
-  --atelier-caution-soft: #FFF5D8;
-  --atelier-danger: #AF3047;
-  --atelier-danger-soft: #FFF1F3;
-  --atelier-focus: #4F52C8;
-  --atelier-sky: #4F52C8;
-  --atelier-sky-soft: #F5F6FA;
-  --atelier-sky-rule: #DCE1EB;
-  --atelier-sky-edge: #4F52C8;
-  --atelier-art-field: #172B3A;
-  --atelier-art-night: #071D26;
-  --atelier-art-acid: #4F52C8;
-  --atelier-art-chalk: #FAF9F6;
-  --atelier-art-grid: #2B4859;
+  /* Legacy --atelier-* aliases → single source of truth (--fc-* in tokens.css) */
+  --atelier-paper: var(--fc-study-paper);
+  --atelier-sheet: var(--fc-study-surface);
+  --atelier-inset: var(--fc-study-workspace);
+  --atelier-ink: var(--fc-study-text);
+  --atelier-muted: var(--fc-study-muted);
+  --atelier-rule: var(--fc-study-divider);
+  --atelier-control: var(--fc-study-control);
+  --atelier-border-input: var(--fc-study-control);
+  --atelier-border-indigo-soft: var(--fc-study-selected-border);
+  --atelier-bookmark-ribbon: var(--fc-explore-ribbon);
+  --atelier-discovery-night: var(--fc-explore-canvas);
+  --atelier-discovery-gold: var(--fc-explore-gold);
+  --atelier-dark: var(--fc-study-rail);
+  --atelier-dark-hover: var(--fc-study-rail-hover);
+  --atelier-on-dark: var(--fc-study-on-primary);
+  --atelier-on-dark-muted: var(--fc-explore-muted);
+  --atelier-action: var(--fc-study-primary);
+  --atelier-action-hover: var(--fc-study-hover);
+  --atelier-action-press: var(--fc-study-pressed);
+  --atelier-action-soft: var(--fc-study-selected);
+  --atelier-accent: var(--fc-study-primary);
+  --atelier-citrus: var(--fc-study-surface);
+  --atelier-citrus-hover: var(--fc-study-selected);
+  --atelier-citrus-press: var(--fc-study-selected-border);
+  --atelier-success: var(--fc-study-success);
+  --atelier-success-soft: var(--fc-study-success-bg);
+  --atelier-caution: var(--fc-study-pending);
+  --atelier-caution-soft: var(--fc-study-pending-bg);
+  --atelier-danger: var(--fc-study-error);
+  --atelier-danger-soft: var(--fc-study-error-bg);
+  --atelier-focus: var(--fc-study-primary);
+  --atelier-sky: var(--fc-study-primary);
+  --atelier-sky-soft: var(--fc-study-workspace);
+  --atelier-sky-rule: var(--fc-study-divider);
+  --atelier-sky-edge: var(--fc-study-primary);
+  --atelier-art-field: var(--fc-study-rail);
+  --atelier-art-night: var(--fc-explore-canvas);
+  --atelier-art-acid: var(--fc-study-primary);
+  --atelier-art-chalk: var(--fc-study-paper);
+  --atelier-art-grid: var(--fc-study-rail-active);
   --atelier-scrim: rgb(16 37 50 / .48);
-  --atelier-font-ui: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --atelier-font-display: "Lora Variable", Georgia, serif;
-  --atelier-radius-control: .625rem;
-  --atelier-radius-panel: 1rem;
-  --atelier-radius-feature: 1.25rem;
+  --atelier-font-ui: var(--fc-font-ui);
+  --atelier-font-display: var(--fc-font-display);
+  --atelier-radius-control: var(--fc-radius-button);
+  --atelier-radius-panel: var(--fc-radius-panel);
+  --atelier-radius-feature: var(--fc-radius-feature);
   --atelier-gutter: clamp(.875rem, 2vw, 1.5rem);
   --atelier-shadow-panel: 0 1px 2px rgb(24 34 54 / .04), 0 12px 28px -18px rgb(24 34 54 / .12);
   --atelier-shadow-menu: 0 6px 16px rgb(24 34 54 / .06), 0 22px 44px -18px rgb(24 34 54 / .2);
-  --atelier-tap: 44px;
+  --atelier-tap: var(--fc-tap-min);
   --atelier-fast: 120ms;
   --atelier-base: 160ms;
   --atelier-enter: 200ms;
-  --atelier-ease: cubic-bezier(.2,.7,.25,1);
-  --atelier-reveal: cubic-bezier(.16,1,.3,1);
+  --atelier-ease: var(--fc-ease);
+  --atelier-reveal: var(--fc-reveal);
 
-  /* Fluency Coach v4.1 Semantic Explore tokens */
-  --fc-explore-canvas: #071D26;
-  --fc-explore-surface: #102E3A;
-  --fc-explore-hover: #193E4B;
-  --fc-explore-divider: #2B4854;
-  --fc-explore-text: #FFF8E9;
-  --fc-explore-muted: #B9CDD2;
-  --fc-explore-gold: #FFDA79;
-  --fc-explore-gold-hover: #FFE6A3;
-  --fc-explore-gold-pressed: #F2BF51;
-  --fc-explore-on-gold: #102532;
-  --fc-explore-ribbon: #B52745;
-  --fc-explore-done: #89DDB7;
-
-  /* Fluency Coach v4.1 Semantic Study & Reflect tokens */
-  --fc-study-paper: #FAF9F6;
-  --fc-study-workspace: #F5F6FA;
-  --fc-study-rail: #172B3A;
-  --fc-study-rail-active: #2B4859;
-  --fc-study-primary: #4F52C8;
-  --fc-study-hover: #4043B4;
-  --fc-study-pressed: #343793;
-  --fc-study-selected: #EEEDFF;
-  --fc-study-mark: #FFE9A8;
-  --fc-study-success: #168260;
-  --fc-study-success-ink: #116246;
-  --fc-study-success-bg: #E8F7F0;
-  --fc-study-error: #AF3047;
-  --fc-study-error-bg: #FFF1F3;
-  --fc-study-pending: #85520A;
-  --fc-study-pending-bg: #FFF5D8;
-
-  /* Lucian tokens unified to Fluency Coach v4.x */
-  --ux-page: var(--atelier-paper);
-  --ux-surface: var(--atelier-sheet);
-  --ux-surface-2: var(--atelier-sky-soft);
-  --ux-surface-3: var(--atelier-inset);
-  --ux-ink: var(--atelier-ink);
-  --ux-ink-2: var(--atelier-muted);
-  --ux-ink-3: #64748B;
-  --ux-line: var(--atelier-rule);
-  --ux-line-2: var(--atelier-control);
-  --ux-accent: #4F52C8;
-  --ux-accent-hover: #4043B4;
-  --ux-accent-soft: #EEEDFF;
-  --ux-mint: var(--atelier-success);
-  --ux-warn: var(--atelier-caution);
-  --ux-danger: var(--atelier-danger);
+  /* Legacy --ux-* aliases → single source of truth (--fc-* in tokens.css) */
+  --ux-page: var(--fc-study-paper);
+  --ux-surface: var(--fc-study-surface);
+  --ux-surface-2: var(--fc-study-workspace);
+  --ux-surface-3: var(--fc-study-workspace);
+  --ux-ink: var(--fc-study-text);
+  --ux-ink-2: var(--fc-study-muted);
+  --ux-ink-3: var(--fc-study-control);
+  --ux-line: var(--fc-study-divider);
+  --ux-line-2: var(--fc-study-control);
+  --ux-accent: var(--fc-study-primary);
+  --ux-accent-hover: var(--fc-study-hover);
+  --ux-accent-soft: var(--fc-study-selected);
+  --ux-mint: var(--fc-study-success);
+  --ux-warn: var(--fc-study-pending);
+  --ux-danger: var(--fc-study-error);
   --ux-shadow: rgb(24 34 54 / .1);
   --ux-shadow-strong: rgb(24 34 54 / .22);
-  --ux-grad: #4F52C8;
+  --ux-grad: var(--fc-study-primary);
 }
 
 .atelier-kicker {
@@ -486,11 +454,11 @@
   padding: .5rem .625rem;
 }
 .atelier-exam {
-  /* Quiet CBT roles synced to Focus v4.1 (#FAF9F6 paper, #4F52C8 cobalt primary). */
-  --atelier-paper: #FAF9F6;
-  --atelier-action: #4F52C8;
-  --atelier-action-hover: #4043B4;
-  --atelier-action-press: #343793;
+  /* Quiet CBT roles aliased directly to canonical Focus tokens (tokens.css). */
+  --atelier-paper: var(--fc-study-paper);
+  --atelier-action: var(--fc-study-primary);
+  --atelier-action-hover: var(--fc-study-hover);
+  --atelier-action-press: var(--fc-study-pressed);
   background: var(--atelier-paper);
 }
 .atelier-exam .atelier-priority {
@@ -614,7 +582,7 @@
   position: relative;
   isolation: isolate;
   margin-block-start: 6.5rem;
-  border-top-color: #80b4e3;
+  border-top-color: var(--fc-study-selected-border);
 }
 .atelier-student-mascot-stage {
   position: absolute;

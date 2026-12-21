@@ -362,8 +362,13 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
 .reading-edition .edition-chapter > h2 { font: 600 2.125rem/1.34 var(--folio-font); letter-spacing: -.025em; }
 .reading-edition .editorial-reading-prose { padding-inline: 0; }
 .reading-edition .book-reference-text, .reading-edition [data-edition] .editorial-reading-prose > p {
-  font: 400 var(--story-size, 1.25rem)/1.7 var(--folio-font);
+  font: 400 var(--story-size, var(--fc-text-reading-laptop))/1.7 var(--folio-font);
   max-width: 68ch;
+}
+@media (min-width: 90rem) {
+  .reading-edition .book-reference-text, .reading-edition [data-edition] .editorial-reading-prose > p {
+    font-size: var(--story-size, var(--fc-text-reading-desktop));
+  }
 }
 .reading-edition .book-illustration { display: block; object-fit: contain; width: 100%; height: auto; margin: 0 0 1.375rem; }
 .reading-edition .book-illustration-single { width: min(100% - 2 * var(--folio-padding), 39.25rem); margin: 2rem auto 0; }
@@ -725,9 +730,9 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 36px;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.625rem;
+  min-height: var(--fc-tap-min);
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--fc-radius-button);
   border: 1px solid var(--folio-rule);
   background: var(--atelier-sheet);
   color: var(--folio-ink);
