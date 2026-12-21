@@ -228,15 +228,16 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
     setUploadingCover(true);
     try {
       const compressed = await compressReadingIllustrationToWebp(file, {
-        maxWidth: 1200,
-        quality: 0.85,
+        maxWidth: 480,
+        quality: 0.8,
       });
       const safeName = `cover_${Date.now()}.webp`;
       const uploadedUrl = await dataService.uploadReadingMediaImage(
         book?.id || 'book-cover',
         safeName,
         compressed.blob,
-        compressed.dataUrl
+        compressed.dataUrl,
+        { strict: true }
       );
       setCoverUrl(uploadedUrl);
       onNotify(
@@ -264,8 +265,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
     setUploadingSceneSlot(slot);
     try {
       const compressed = await compressReadingIllustrationToWebp(file, {
-        maxWidth: 1600,
-        quality: 0.88,
+        maxWidth: 1120,
+        quality: 0.8,
         preserveAlpha: true,
       });
       const safeName = `scene_${slot}_${Date.now()}.webp`;
@@ -273,7 +274,8 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
         book?.id || 'book-scene',
         safeName,
         compressed.blob,
-        compressed.dataUrl
+        compressed.dataUrl,
+        { strict: true }
       );
       if (slot === 'scene') {
         setStorySceneUrl(uploadedUrl);

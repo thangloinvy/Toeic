@@ -109,17 +109,30 @@ export async function seedEllisIslandBookHelper(teacherId: string): Promise<{
   };
 }
 
+export interface UploadReadingMediaOptions {
+  /** Throw on Live Supabase upload failure instead of falling back to Base64 data URL. */
+  strict?: boolean;
+  /** Storage Cache-Control max-age seconds (filenames carry Date.now() timestamps). */
+  cacheControl?: string;
+}
+
 export async function uploadReadingMediaImageHelper(
   bookKey: string,
   fileName: string,
   webpBlob: Blob,
-  fallbackDataUrl: string
+  fallbackDataUrl: string,
+  options?: UploadReadingMediaOptions
 ): Promise<string> {
   if (!useLiveSupabase()) {
     return fallbackDataUrl;
   }
   const sb = getSupabaseClient();
-  if (!sb) return fallbackDataUrl;
+  if (!sb) {
+    if (options?.strict) {
+      throw new Error('Không tìm thấy kết nối Supabase Storage để tải ảnh lên.');
+    }
+    return fallbackDataUrl;
+  }
 
   const safeBookKey = bookKey.replace(/[^a-zA-Z0-9_-]/g, '') || 'reading';
   const safeFileName =
@@ -137,14 +150,27 @@ export async function uploadReadingMediaImageHelper(
       .from('reading-media')
       .upload(path, webpBlob, {
         contentType: webpBlob.type || 'image/webp',
+        cacheControl: options?.cacheControl ?? '31536000',
         upsert: true,
       });
     if (error) {
+      if (options?.strict) {
+        throw new Error(`Tải ảnh lên Supabase Storage thất bại: ${error.message}`);
+      }
       return fallbackDataUrl;
     }
     const { data } = sb.storage.from('reading-media').getPublicUrl(path);
-    return data?.publicUrl || fallbackDataUrl;
-  } catch {
+    if (!data?.publicUrl) {
+      if (options?.strict) {
+        throw new Error('Không lấy được đường dẫn ảnh công khai từ Supabase Storage.');
+      }
+      return fallbackDataUrl;
+    }
+    return data.publicUrl;
+  } catch (err) {
+    if (options?.strict) {
+      throw err instanceof Error ? err : new Error('Tải ảnh lên Supabase Storage thất bại.');
+    }
     return fallbackDataUrl;
   }
 }

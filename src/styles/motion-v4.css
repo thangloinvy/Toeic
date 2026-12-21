@@ -225,6 +225,20 @@ html.fc-explore-light .fc-explore-ambient::after {
 .fc-scene-layer--base {
   z-index: 4;
 }
+.fc-story-scene img[data-scene-ready="false"] {
+  opacity: 0;
+}
+.fc-story-scene img[data-scene-ready="true"] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fc-story-scene img[data-scene-ready] {
+    transition: opacity 220ms ease-out;
+  }
+}
+html.fc-reduce-motion .fc-story-scene img[data-scene-ready] {
+  transition: none;
+}
 /* Keep all four corners of StoryScene artwork crisp and unclipped (moon, statue, book edges, ribbon) */
 .fc-story-scene--scene .fc-scene-layer--base {
   border-radius: 0.75rem;

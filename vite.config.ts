@@ -8,9 +8,47 @@ const pkg = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 ) as { version?: string };
 
+function getSupabaseOrigin(): string | null {
+  const raw =
+    process.env.VITE_SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    '';
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+  } catch {
+    // No valid Supabase URL in build env (e.g., demo build).
+  }
+  return null;
+}
+
+function supabasePreconnectPlugin() {
+  const origin = getSupabaseOrigin();
+  return {
+    name: 'fc-supabase-preconnect',
+    transformIndexHtml() {
+      if (!origin) return [];
+      return [
+        {
+          tag: 'link',
+          attrs: { rel: 'preconnect', href: origin, crossorigin: '' },
+          injectTo: 'head' as const,
+        },
+        {
+          tag: 'link',
+          attrs: { rel: 'dns-prefetch', href: origin },
+          injectTo: 'head' as const,
+        },
+      ];
+    },
+  };
+}
+
 export default defineConfig({
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), supabasePreconnectPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

@@ -223,6 +223,12 @@ const StudentSettingsModal = lazyWithRetry(
 );
 import { buildDailyGuidedSessionPlan, startDailySession } from '../../utils/dailySessionPlanner';
 import { DailyGuidedSessionHeroCard } from './DailyGuidedSessionHeroCard';
+import {
+  pickTodayScenePreloadUrls,
+  preloadTodaySceneImages,
+  readTodaySceneCache,
+  writeTodaySceneCache,
+} from '../../utils/studentTodaySceneCache';
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
 import { StudentFeedbackBell } from './StudentFeedbackBell';
@@ -1347,6 +1353,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     () => selectStudentReadingShelf(scopedReadingBooks, feedbackNotifications),
     [scopedReadingBooks, feedbackNotifications]
   );
+
+  // Preload returning student's active StoryScene URLs immediately (parallel to 9-RPC fetch).
+  const preloadStudentId = savedSession?.studentId ?? hubData?.student.id;
+  useEffect(() => {
+    if (!preloadStudentId) return;
+    preloadTodaySceneImages(pickTodayScenePreloadUrls(readTodaySceneCache(preloadStudentId)));
+  }, [preloadStudentId]);
+
+  useEffect(() => {
+    const stuId = hubData?.student.id;
+    const topBook = readingShelf.activeBooks[0] ?? readingShelf.allBooks[0];
+    if (!stuId || !topBook) return;
+    writeTodaySceneCache(stuId, {
+      storySceneUrl: topBook.storySceneUrl,
+      storySceneLayers: topBook.storySceneLayers,
+      coverUrl: topBook.coverUrl,
+    });
+  }, [hubData?.student.id, readingShelf]);
   const todayTaskGroups = useMemo(() => {
     const groups: Record<AssignmentFilter, UnifiedStudentTask[]> = { todo: [], redo: [], completed: [] };
     for (const task of unifiedSummary.tasks) {

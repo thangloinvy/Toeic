@@ -375,9 +375,10 @@ export const readingDomain = {
     bookKey: string,
     fileName: string,
     webpBlob: Blob,
-    fallbackDataUrl: string
+    fallbackDataUrl: string,
+    options?: { strict?: boolean; cacheControl?: string }
   ): Promise<string> {
-    return uploadReadingMediaImageHelper(bookKey, fileName, webpBlob, fallbackDataUrl);
+    return uploadReadingMediaImageHelper(bookKey, fileName, webpBlob, fallbackDataUrl, options);
   },
 
   async importReadingBookBulk(

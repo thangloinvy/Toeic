@@ -72,9 +72,18 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   onPreview,
 }) => {
   const [failedUrls, setFailedUrls] = useState<Record<string, true>>({});
+  const [loadedUrls, setLoadedUrls] = useState<Record<string, true>>({});
   const markFailed = (url: string) => {
     onPreview?.('image-error');
     setFailedUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
+  const markLoaded = (url: string) => {
+    setLoadedUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
+  const bindReadyRef = (url: string) => (el: HTMLImageElement | null) => {
+    if (el?.complete && el.naturalWidth > 0 && !loadedUrls[url]) {
+      markLoaded(url);
+    }
   };
 
   const cleanTitle = String(bookTitle ?? '').trim();
@@ -154,11 +163,17 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           />
         ) : null}
         <img
+          ref={bindReadyRef(validLayerBase)}
           src={validLayerBase}
           alt=""
+          width={960}
+          height={540}
+          loading="eager"
           decoding="async"
           fetchPriority="high"
           referrerPolicy="no-referrer"
+          data-scene-ready={!hybrid && !loadedUrls[validLayerBase] ? 'false' : 'true'}
+          onLoad={() => markLoaded(validLayerBase)}
           onError={() => markFailed(validLayerBase)}
           className="fc-scene-layer fc-scene-layer--base today-hero-art"
         />
@@ -205,13 +220,17 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         <div className="fc-scene-halo" />
         <div className="fc-scene-shadow" />
         <img
+          ref={bindReadyRef(singleSceneUrl)}
           src={singleSceneUrl}
           alt=""
           width={960}
           height={540}
+          loading="eager"
           decoding="async"
           fetchPriority="high"
           referrerPolicy="no-referrer"
+          data-scene-ready={loadedUrls[singleSceneUrl] ? 'true' : 'false'}
+          onLoad={() => markLoaded(singleSceneUrl)}
           onError={() => markFailed(singleSceneUrl)}
           className="fc-scene-layer fc-scene-layer--base today-hero-art"
         />
@@ -234,11 +253,15 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           className={`fc-story-cover relative z-[2] ${coverSizeClass} overflow-hidden rounded-[8px] border border-[var(--fc-explore-divider)] bg-[var(--fc-explore-surface)] shadow-[0_14px_26px_-10px_rgb(0_0_0/0.45)]`}
         >
           <img
+            ref={bindReadyRef(validCoverUrl)}
             src={validCoverUrl}
             alt=""
+            loading="eager"
             decoding="async"
             fetchPriority="high"
             referrerPolicy="no-referrer"
+            data-scene-ready={loadedUrls[validCoverUrl] ? 'true' : 'false'}
+            onLoad={() => markLoaded(validCoverUrl)}
             onError={() => markFailed(validCoverUrl)}
             className="today-hero-art h-full w-full object-contain"
           />

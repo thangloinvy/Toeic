@@ -66,9 +66,9 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
         }
         // Do not let a slow or failed base image leave an empty stage after the turn.
         loadTimer = window.setTimeout(() => fallback('unsupported'), 6000);
-        const planes = node.parentElement!.querySelectorAll<HTMLImageElement>('.fc-scene-layer');
+        const basePlane = node.parentElement!.querySelector<HTMLImageElement>('.fc-scene-layer--base');
         try {
-          await Promise.all(Array.from(planes, img => img.decode()));
+          if (basePlane) await basePlane.decode();
         } catch {
           if (!signal.aborted) fallback('image-error');
           return;
