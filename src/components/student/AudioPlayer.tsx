@@ -59,6 +59,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [playStatus, setPlayStatus] = useState<PlayStatus>('idle');
   const [hasStartedOnce, setHasStartedOnce] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<0.75 | 1 | 1.25>(1);
   const [durationSec, setDurationSec] = useState(0);
   const [playError, setPlayError] = useState<string | null>(null);
@@ -88,6 +89,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   useEffect(() => {
     setPlayStatus('idle');
     setProgress(0);
+    setCurrentTimeSec(0);
+    setDurationSec(0);
     setHasStartedOnce(false);
     setPlayError(null);
     if (timerRef.current) {
@@ -129,6 +132,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setPlayError(null);
     setPlayStatus('idle');
     setProgress(0);
+    setCurrentTimeSec(0);
     setReloadNonce((n) => n + 1);
     const el = audioRef.current;
     if (el && !isTts) {
@@ -159,12 +163,18 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setProgress(5);
 
     const estimatedMs = Math.max(3500, text.length * 60);
+    const estimatedSec = Math.round(estimatedMs / 1000);
     const startTs = Date.now();
+    setDurationSec(estimatedSec);
+    setCurrentTimeSec(0);
 
     timerRef.current = window.setInterval(() => {
-      const pct = Math.min(100, Math.round(((Date.now() - startTs) / estimatedMs) * 100));
+      const elapsedMs = Date.now() - startTs;
+      const pct = Math.min(100, Math.round((elapsedMs / estimatedMs) * 100));
       setProgress(pct);
+      setCurrentTimeSec(Math.min(estimatedSec, elapsedMs / 1000));
       if (pct >= 100) {
+        setCurrentTimeSec(estimatedSec);
         stopTtsTimer('ended');
       }
     }, 200);
@@ -175,6 +185,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       utter.rate = reviewMode ? playbackRate : 0.95;
       utter.onend = () => {
         setProgress(100);
+        setCurrentTimeSec(estimatedSec);
         stopTtsTimer('ended');
       };
       utter.onerror = () => {
@@ -224,6 +235,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     el.pause();
     el.currentTime = 0;
     setProgress(0);
+    setCurrentTimeSec(0);
     setPlayStatus('playing');
     void el.play().then(
       () => {
@@ -507,6 +519,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             ref={audioRef}
             preload="auto"
             src={audioUrl}
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration;
+              if (Number.isFinite(dur) && dur > 0) setDurationSec(dur);
+            }}
+            onDurationChange={(e) => {
+              const dur = e.currentTarget.duration;
+              if (Number.isFinite(dur) && dur > 0) setDurationSec(dur);
+            }}
             onLoadedData={() => { setPlayError(null); notifyReadyOnce(audioUrl); }}
             onCanPlay={() => { setPlayError(null); notifyReadyOnce(audioUrl); }}
             onCanPlayThrough={() => { setPlayError(null); notifyReadyOnce(audioUrl); }}
@@ -514,11 +534,19 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             onTimeUpdate={() => {
               const el = audioRef.current;
               if (!el || !el.duration) return;
+              setCurrentTimeSec(el.currentTime);
+              if (Number.isFinite(el.duration) && el.duration > 0) {
+                setDurationSec(el.duration);
+              }
               setProgress(Math.round((el.currentTime / el.duration) * 100));
             }}
             onEnded={() => {
               setPlayStatus('ended');
               setProgress(100);
+              const dur = audioRef.current?.duration;
+              if (Number.isFinite(dur) && dur && dur > 0) {
+                setCurrentTimeSec(dur);
+              }
             }}
           />
         ) : null}
@@ -553,6 +581,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             <span className="font-semibold text-fc-text inline-flex items-center gap-1.5">
               <Volume2 className="w-3.5 h-3.5 text-fc-primary" />
               <span>{isTts ? 'Bài nghe TOEIC' : 'Bài nghe'}</span>
+              <span
+                data-testid="audio-time-display"
+                className="ml-1 font-mono text-[11px] font-semibold tabular-nums text-fc-muted"
+              >
+                {formatAudioClock(currentTimeSec)} / {durationSec > 0 ? formatAudioClock(durationSec) : '--:--'}
+              </span>
             </span>
             <span
               className={`text-[11px] font-medium tabular-nums ${

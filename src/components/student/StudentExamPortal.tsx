@@ -2850,7 +2850,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <span className="exercise-kicker">Câu {displayNum}</span>
             {!showPart && <span className="exercise-hint">Part {q.part}</span>}
-            {q.source_label && !/^Q\d+$/i.test(q.source_label) && <span className="exercise-source">{q.source_label}</span>}
+            {(q.source_label && !/^Q\d+$/i.test(q.source_label)) || assignment.code ? (
+              <details className="exercise-details-menu" onClick={(e) => e.stopPropagation()}>
+                <summary>Chi tiết</summary>
+                <div className="exercise-details-popover">
+                  {assignment.code ? (
+                    <div><span>Mã đề: </span><strong>{assignment.code}</strong></div>
+                  ) : null}
+                  <div><span>Câu số: </span><strong>{displayNum}</strong></div>
+                  {q.source_label && !/^Q\d+$/i.test(q.source_label) ? (
+                    <div><span>Nguồn đề: </span><strong>{q.source_label}</strong></div>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {listeningMaskState.isListening && listeningMaskState.canStudentToggle ? (
@@ -3225,7 +3238,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         <div className="exercise-toolbar">
           <div className="exercise-brand">
             <img src="/icons/fluency-wordmark.webp" alt="Fluency Coach" width="72" height="52" />
-            <span>Bài tập của em</span>
+            <div className="exercise-topbar-title">
+              <h1>{examTitle}</h1>
+              {showPart && (
+                <span className="exercise-topbar-part">
+                  {TRACK_META[assignment.track ?? 'toeic']?.shortLabel ?? 'Tiếng Anh'} · Part {currentQuestion.part}
+                </span>
+              )}
+            </div>
           </div>
           <button type="button" aria-expanded={toolsOpen} aria-controls="exam-tools"
             className="exercise-tools-toggle" onClick={() => setToolsOpen(open => !open)}>
@@ -3299,7 +3319,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         enabled
         buttonLabel="+ Lưu từ vào Kho chung"
         onRequestQuickAdd={openQuickVocabModal}
-        className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4"
+        className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-2.5 lg:py-3 space-y-2.5"
       >
         {timeoutBannerCopy ? (
           <div
@@ -3376,7 +3396,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 {TRACK_META[assignment.track ?? 'toeic']?.shortLabel ?? 'Tiếng Anh'}
                 {showPart && `   /   Part ${currentQuestion.part}`}
               </p>
-              <h1>{examTitle}</h1>
+              <h2 className="exercise-heading">{examTitle}</h2>
               <p className="exercise-meta">{questions.length} câu   ·   {assignment.time_limit_minutes} phút</p>
             </div>
             {assignment.track === 'toeic' && showPart && currentQuestion.part >= 5 &&

@@ -37,7 +37,10 @@ export function ExamIndex({ questions, answered, current, flags, isDone, onJump,
             Danh sách câu
           </button>
           <h2>Tiến độ</h2>
-          <strong>Đã làm {answered}/{questions.length} câu</strong>
+          <strong aria-label={`Đã làm ${answered}/${questions.length} câu`}>
+            Đã làm {answered}/{questions.length}
+            <span className="exercise-progress-unit"> câu</span>
+          </strong>
           <progress value={answered} max={questions.length} aria-label="Số câu đã làm" />
         </div>
         <div ref={mapRef} id="exam-question-map" className="exercise-map">
@@ -62,8 +65,10 @@ export function ExamIndex({ questions, answered, current, flags, isDone, onJump,
         </div>
         <div className="exercise-index-tools">
           {flagged > 0 && <p><Flag size={16} aria-hidden="true" />{flagged} câu đã đánh dấu</p>}
-          <button type="button" onClick={onReview}>
-            <ListChecks size={19} aria-hidden="true" />Kiểm tra trước khi nộp
+          <button type="button" onClick={onReview} aria-label="Kiểm tra trước khi nộp">
+            <ListChecks size={19} aria-hidden="true" />
+            <span className="exercise-review-long">Kiểm tra trước khi nộp</span>
+            <span className="exercise-review-short">Kiểm tra</span>
           </button>
         </div>
       </div>
