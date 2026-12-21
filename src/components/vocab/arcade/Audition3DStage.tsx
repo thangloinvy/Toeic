@@ -53,6 +53,7 @@ import {
   AUDITION_DANCER_IDENTITY,
   AUDITION_THEME,
   computeStageLightingProfile,
+  resolveAuditionMotionProfile,
   type AuditionInputFocusState,
 } from '../../../utils/auditionThemeTokens';
 
@@ -88,6 +89,7 @@ interface Audition3DStageProps {
   hitBurstNonce: number;
   lastGrade: AuditionGrade | null;
   isFullscreen?: boolean;
+  reducedMotion?: boolean;
   customDanceClips?: Partial<Record<AuditionDanceState, string>>;
   onMixamoStatusChange?: (loadedSlots: AuditionDanceState[]) => void;
   /** Interactive 3D Dressing Room mode: centers player on turntable, enables drag-rotate/wheel-zoom & slot close-up. */
@@ -886,6 +888,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     getBeatPulse,
     hitBurstNonce,
     isFullscreen = false,
+    reducedMotion = false,
     customDanceClips,
     onMixamoStatusChange,
     shopShowcaseMode = false,
@@ -934,6 +937,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     shopCameraFocus,
     shopOrbitYaw,
     shopZoomFactor,
+    isFullscreen,
+    reducedMotion,
     active,
   });
   liveRef.current = {
@@ -961,6 +966,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     shopCameraFocus,
     shopOrbitYaw,
     shopZoomFactor,
+    isFullscreen,
+    reducedMotion,
     active,
   };
 
@@ -1278,9 +1285,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     let rafId = 0;
     let lastMs = performance.now();
     let elapsedTotal = 0;
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const motionMql =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let osReducedMotion = Boolean(motionMql?.matches);
+    const onMotionPrefChange = (ev: MediaQueryListEvent) => {
+      osReducedMotion = ev.matches;
+    };
+    motionMql?.addEventListener?.('change', onMotionPrefChange);
     const camTargetPos = new THREE.Vector3(0, 1.22, liveRef.current.hasRival ? 3.85 : 3.45);
     const camLookTarget = new THREE.Vector3(0, 0.9, 0);
     const desiredLookPos = new THREE.Vector3();
@@ -1304,6 +1317,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       elapsedTotal += dt;
 
       const snap = liveRef.current;
+      const effectiveReducedMotion = Boolean(osReducedMotion || snap.reducedMotion);
+      const motionProfile = resolveAuditionMotionProfile(effectiveReducedMotion);
       const beat = snap.getBeatFloat();
       const pulse = snap.getBeatPulse();
       const speedProfile =
@@ -1352,7 +1367,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         isPlayingHud: snap.isPlayingHud,
         hasBottomDockOverlay: false,
         viewportAspect: camera.aspect,
-        reducedMotion: prefersReducedMotion,
+        reducedMotion: effectiveReducedMotion,
       });
 
       const smoothFactor = 1 - Math.exp(-dt * 4.5);
@@ -1368,6 +1383,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         inputFocusState: snap.inputFocusState,
         lastGrade: snap.lastGrade,
         hitBurst: burstRef.current,
+        reducedMotion: effectiveReducedMotion,
       });
       eqScaleSmooth = THREE.MathUtils.lerp(eqScaleSmooth, lighting.eqScaleFactor, lightingSmooth);
       beamScaleSmooth = THREE.MathUtils.lerp(beamScaleSmooth, lighting.beamOpacityScale, lightingSmooth);
@@ -1389,9 +1405,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       rimLeft.color.lerp(rimLeftTargetColor, lightingSmooth);
       rimRight.color.lerp(rimRightTargetColor, lightingSmooth);
 
-      stageRing.scale.setScalar(1 + effPulse * 0.065 * stageEnergy);
-      stageRingMat.opacity = Math.min(0.9, ringOpacityBaseSmooth + effPulse * 0.34 * stageEnergy);
-      outerRing.scale.setScalar(1 + (1 - effPulse) * 0.032 * stageEnergy);
+      if (effectiveReducedMotion) {
+        stageRing.scale.setScalar(1);
+        stageRingMat.opacity = lighting.ringOpacityBase;
+        outerRing.scale.setScalar(1);
+      } else {
+        stageRing.scale.setScalar(1 + effPulse * 0.065 * stageEnergy);
+        stageRingMat.opacity = Math.min(0.9, ringOpacityBaseSmooth + effPulse * 0.34 * stageEnergy);
+        outerRing.scale.setScalar(1 + (1 - effPulse) * 0.032 * stageEnergy);
+      }
       rimLeft.intensity =
         (1.1 +
           effPulse * (snap.isFever ? 1.5 : 0.9) * stageEnergy +
@@ -1417,21 +1439,30 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       );
 
       if (bloomPass) {
-        bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, lighting.bloomStrength, 0.08);
+        bloomPass.strength = effectiveReducedMotion
+          ? 0
+          : THREE.MathUtils.lerp(bloomPass.strength, lighting.bloomStrength, 0.08);
       }
 
-      for (let i = 0; i < eqBars.length; i++) {
-        const wave = Math.abs(Math.sin(beat * 1.4 + i * 0.55));
-        const scaleY =
-          (0.28 +
-            wave * (snap.isFever ? 1.45 : 1.05) * Math.min(1.3, stageEnergy * 0.85) +
-            effPulse * 0.34) *
-          eqScaleSmooth;
-        eqBars[i].scale.y = scaleY;
-        eqBars[i].position.y = scaleY / 2;
+      if (!motionProfile.enableEqAnimation) {
+        for (let i = 0; i < eqBars.length; i++) {
+          eqBars[i].scale.y = 0.35;
+          eqBars[i].position.y = 0.175;
+        }
+      } else {
+        for (let i = 0; i < eqBars.length; i++) {
+          const wave = Math.abs(Math.sin(beat * 1.4 + i * 0.55));
+          const scaleY =
+            (0.28 +
+              wave * (snap.isFever ? 1.45 : 1.05) * Math.min(1.3, stageEnergy * 0.85) +
+              effPulse * 0.34) *
+            eqScaleSmooth;
+          eqBars[i].scale.y = scaleY;
+          eqBars[i].position.y = scaleY / 2;
+        }
       }
 
-      const beamSwayScale = prefersReducedMotion ? 0.25 : 1;
+      const beamSwayScale = effectiveReducedMotion ? 0 : 1;
       const beamLeftAngle = THREE.MathUtils.clamp(
         Math.atan2(formation.leftBeamTargetX - beamLeft.position.x, 3.45) * 0.55 +
           Math.sin(beat * 0.45 * stageEnergy) * 0.08 * beamSwayScale,
@@ -1456,9 +1487,14 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         formation.rightBeamOpacity * (quality === 'high' ? 1 : 0.72) * beamScaleSmooth,
         smoothFactor
       );
-      particles.rotation.y += dt * (snap.isFever ? 0.32 : 0.12) * stageEnergy * eqScaleSmooth;
+      if (motionProfile.enableParticlesSpin) {
+        particles.rotation.y += dt * (snap.isFever ? 0.32 : 0.12) * stageEnergy * eqScaleSmooth;
+      }
 
-      if (burstRef.current > 0.01) {
+      if (!motionProfile.enableBurstRing) {
+        burstRef.current = 0;
+        burstMat.opacity = 0;
+      } else if (burstRef.current > 0.01) {
         burstRef.current *= 0.88;
         const spread = 1 + (1 - burstRef.current) * 3.1;
         burstRing.scale.setScalar(spread);
@@ -1607,7 +1643,11 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 actor.activeUnisonMode = false;
               }
             }
-            actor.vrmMixer.update(dt * animTimeScale);
+            if (!motionProfile.freezeCharacterDance) {
+              actor.vrmMixer.update(dt * animTimeScale);
+            } else if (!actor.activeAction) {
+              actor.vrmMixer.update(0);
+            }
           } else {
             if (actor.activeAction) {
               actor.activeAction.fadeOut(0.2);
@@ -1621,56 +1661,72 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               actor.activeVariantKey = null;
               actor.activeUnisonMode = false;
             }
-            applyVrmAuditionDance({
-              vrm: actor.vrm,
-              initialHipsY: actor.initialHipsY,
-              state: desiredSlot,
-              beatFloat: beat * speedProfile.danceTimeScale,
-              dt: Math.min(0.08, dt * animTimeScale),
-              phaseOffset: movePlan.unisonSync ? 0 : phaseOffset,
-            });
+            if (!motionProfile.freezeCharacterDance) {
+              applyVrmAuditionDance({
+                vrm: actor.vrm,
+                initialHipsY: actor.initialHipsY,
+                state: desiredSlot,
+                beatFloat: beat * speedProfile.danceTimeScale,
+                dt: Math.min(0.08, dt * animTimeScale),
+                phaseOffset: movePlan.unisonSync ? 0 : phaseOffset,
+              });
+            }
           }
 
-          applyVrmAuditionExpressions({
-            vrm: actor.vrm,
-            state: desiredSlot,
-            timeSec: elapsedTotal + (movePlan.unisonSync ? 0 : phaseOffset),
-            beatFloat: beat,
-          });
+          if (!motionProfile.freezeCharacterDance) {
+            applyVrmAuditionExpressions({
+              vrm: actor.vrm,
+              state: desiredSlot,
+              timeSec: elapsedTotal + (movePlan.unisonSync ? 0 : phaseOffset),
+              beatFloat: beat,
+            });
+          }
           applyVrmCameraLookAt(actor.vrm, actor.lookAtTarget);
-          actor.vrm.update(dt);
+          actor.vrm.update(motionProfile.freezeCharacterDance ? 0 : dt);
 
-          // Subtle hover/spin for aura accessories
+          // Subtle hover/spin for aura accessories (paused in reduced motion)
           actor.attachedAccessoryGroups.forEach((entry) => {
             if (entry.slot === 'aura') {
-              entry.group.position.y = entry.baseY + Math.sin(elapsedTotal * 2.4) * 0.018;
-              entry.group.rotation.y += dt * 0.9;
+              if (motionProfile.freezeCharacterDance) {
+                entry.group.position.y = entry.baseY;
+              } else {
+                entry.group.position.y = entry.baseY + Math.sin(elapsedTotal * 2.4) * 0.018;
+                entry.group.rotation.y += dt * 0.9;
+              }
             }
           });
           if (actor.handTrails) {
-            actor.handTrails.update({
-              dt,
-              camera,
-              state: desiredSlot,
-              isFever: snap.isFever,
-              combo: snap.combo,
-              beatPulse: pulse,
-            });
+            actor.handTrails.group.visible = motionProfile.enableHandTrails;
+            if (motionProfile.enableHandTrails) {
+              actor.handTrails.update({
+                dt,
+                camera,
+                state: desiredSlot,
+                isFever: snap.isFever,
+                combo: snap.combo,
+                beatPulse: pulse,
+              });
+            }
           }
         } else if (actor.mixer) {
-          actor.mixer.update(dt * animTimeScale * (snap.isFever ? 1.15 : 1));
+          if (!motionProfile.freezeCharacterDance) {
+            actor.mixer.update(dt * animTimeScale * (snap.isFever ? 1.15 : 1));
+          }
           if (actor.handTrails) {
-            actor.handTrails.update({
-              dt,
-              camera,
-              state: desiredSlot,
-              isFever: snap.isFever,
-              combo: snap.combo,
-              beatPulse: pulse,
-            });
+            actor.handTrails.group.visible = motionProfile.enableHandTrails;
+            if (motionProfile.enableHandTrails) {
+              actor.handTrails.update({
+                dt,
+                camera,
+                state: desiredSlot,
+                isFever: snap.isFever,
+                combo: snap.combo,
+                beatPulse: pulse,
+              });
+            }
           }
         } else {
-          actor.root.position.y = pulse * 0.07;
+          actor.root.position.y = motionProfile.freezeCharacterDance ? 0 : pulse * 0.07;
         }
       };
 
@@ -1779,6 +1835,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     return () => {
       window.cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      motionMql?.removeEventListener?.('change', onMotionPrefChange);
       themeApplyRef.current = null;
       disposeLoadedActor(scene, stageRef.current.playerActor);
       disposeLoadedActor(scene, stageRef.current.rivalActor);

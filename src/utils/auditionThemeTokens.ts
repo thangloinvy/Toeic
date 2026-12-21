@@ -32,6 +32,32 @@ export const AUDITION_DANCER_IDENTITY = {
 
 export type AuditionInputFocusState = 'typing' | 'wait_yellow' | 'hit_space' | 'idle';
 
+export interface AuditionReducedMotionProfile {
+  freezeCharacterDance: boolean;
+  enableParticlesSpin: boolean;
+  enableHandTrails: boolean;
+  enableBurstRing: boolean;
+  enableEqAnimation: boolean;
+  preserveBeatBarSignal: boolean;
+}
+
+/**
+ * Resolves which visual subsystems stay active under reduced motion.
+ * Character dance & background effects freeze; the beat bar rhythm signal stays intact.
+ */
+export function resolveAuditionMotionProfile(
+  reducedMotion: boolean
+): AuditionReducedMotionProfile {
+  return {
+    freezeCharacterDance: reducedMotion,
+    enableParticlesSpin: !reducedMotion,
+    enableHandTrails: !reducedMotion,
+    enableBurstRing: !reducedMotion,
+    enableEqAnimation: !reducedMotion,
+    preserveBeatBarSignal: true,
+  };
+}
+
 export interface AuditionStageLightingProfile {
   /** Multiplier applied to raw beatPulse (0..1) so stage breathes gently while typing. */
   pulseScale: number;
@@ -64,10 +90,33 @@ export function computeStageLightingProfile(params: {
   inputFocusState: AuditionInputFocusState;
   lastGrade: AuditionGrade | null;
   hitBurst: number;
+  reducedMotion?: boolean;
 }): AuditionStageLightingProfile {
   const rawPulse = Number.isFinite(params.beatPulse) ? Math.max(0, params.beatPulse) : 0;
   const energy = Number.isFinite(params.stageEnergy) ? Math.max(0.5, params.stageEnergy) : 1;
   const burst = Number.isFinite(params.hitBurst) ? Math.max(0, params.hitBurst) : 0;
+
+  const burstColorHex =
+    params.lastGrade === 'PERFECT'
+      ? AUDITION_THEME.perfect
+      : params.lastGrade === 'GREAT' || params.lastGrade === 'COOL'
+        ? AUDITION_THEME.targetKey
+        : params.lastGrade === 'MISS'
+          ? AUDITION_THEME.error
+          : AUDITION_THEME.primary;
+
+  if (params.reducedMotion) {
+    return {
+      pulseScale: 0.08,
+      effectivePulse: Math.min(0.12, rawPulse * 0.08),
+      eqScaleFactor: 0.25,
+      beamOpacityScale: 0.3,
+      rimIntensityScale: 0.75,
+      ringOpacityBase: 0.22,
+      bloomStrength: 0,
+      burstColorHex,
+    };
+  }
 
   let pulseScale: number;
   let eqScaleFactor: number;
@@ -104,15 +153,6 @@ export function computeStageLightingProfile(params: {
   }
 
   const effectivePulse = Math.max(0, Math.min(1.25, rawPulse * pulseScale));
-
-  const burstColorHex =
-    params.lastGrade === 'PERFECT'
-      ? AUDITION_THEME.perfect
-      : params.lastGrade === 'GREAT' || params.lastGrade === 'COOL'
-        ? AUDITION_THEME.targetKey
-        : params.lastGrade === 'MISS'
-          ? AUDITION_THEME.error
-          : AUDITION_THEME.primary;
 
   return {
     pulseScale,

@@ -1,23 +1,25 @@
-/* Vocab Audition 3D — Futuristic Midnight Navy Music Stage Design System
- * Consistent with Fluency Coach (Be Vietnam Pro + Indigo/Electric Violet harmony).
+/* Vocab Audition 3D — Futuristic Midnight Navy Music Stage Design System (BP10)
+ * All raw palette values live in tests/design-system/figma-baseline.json -> tokens.css (--fc-audition-*).
  * Self-hosted fonts only (CSP font-src 'self' data:). */
 
 .audition-theme {
-  --audition-bg: #080B18;
-  --audition-surface: #0F1429;
-  --audition-surface-2: #151C38;
-  --audition-border: rgba(255, 255, 255, 0.08);
-  --audition-border-strong: rgba(255, 255, 255, 0.14);
-  --audition-primary: #7357FF;
-  --audition-primary-deep: #5B3DF5;
-  --audition-key: #30E6FF;
-  --audition-perfect: #FFD166;
-  --audition-error: #FF5277;
-  --audition-player: #30E6FF;
-  --audition-rival: #FF6B9D;
-  --audition-font-ui: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --audition-bg: var(--fc-audition-bg);
+  --audition-surface: var(--fc-audition-surface);
+  --audition-surface-2: var(--fc-audition-surface-2);
+  --audition-surface-hover: var(--fc-audition-surface-hover);
+  --audition-border: var(--fc-audition-border);
+  --audition-border-strong: var(--fc-audition-border-strong);
+  --audition-primary: var(--fc-audition-primary);
+  --audition-primary-deep: var(--fc-audition-primary-deep);
+  --audition-key: var(--fc-audition-key);
+  --audition-perfect: var(--fc-audition-perfect);
+  --audition-error: var(--fc-audition-error);
+  --audition-player: var(--fc-audition-player);
+  --audition-rival: var(--fc-audition-rival);
+  --audition-font-ui: var(--fc-font-ui);
   --audition-font-num: "Space Grotesk", "Be Vietnam Pro", system-ui, sans-serif;
   font-family: var(--audition-font-ui);
+  color: var(--fc-audition-text);
 }
 
 .audition-num {
@@ -27,8 +29,144 @@
 }
 
 .audition-glass {
-  background-color: rgba(8, 11, 24, 0.78);
-  border: 1px solid var(--audition-border);
+  background-color: color-mix(in srgb, var(--fc-audition-bg) 82%, transparent);
+  border: 1px solid var(--fc-audition-border);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+
+/* Unified BP10 panels, subcards, titles & 44px action buttons (Settings, Lobby, Report) */
+.audition-panel {
+  background-color: var(--fc-audition-surface);
+  border: 1px solid var(--fc-audition-border-strong);
+  border-radius: var(--fc-radius-panel);
+  padding: var(--fc-space-4);
+  color: var(--fc-audition-text);
+}
+
+.audition-panel-sub {
+  background-color: var(--fc-audition-surface-2);
+  border: 1px solid var(--fc-audition-border);
+  border-radius: var(--fc-radius-option);
+  padding: var(--fc-space-3);
+  color: var(--fc-audition-text);
+}
+
+.audition-section-title {
+  font-family: var(--fc-font-ui);
+  font-size: var(--fc-text-ui-lg);
+  font-weight: 700;
+  color: var(--fc-audition-text);
+  line-height: 1.35;
+}
+
+.audition-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fc-space-2);
+  min-height: var(--fc-tap-min);
+  padding: 0 var(--fc-space-4);
+  border-radius: var(--fc-radius-button);
+  font-family: var(--fc-font-ui);
+  font-size: var(--fc-text-ui-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.audition-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.audition-btn:focus-visible {
+  outline: 2px solid var(--fc-audition-key);
+  outline-offset: 2px;
+}
+
+.audition-btn--primary {
+  background-color: var(--fc-audition-primary);
+  color: var(--fc-audition-text);
+}
+
+.audition-btn--primary:hover:not(:disabled) {
+  background-color: var(--fc-audition-primary-deep);
+}
+
+.audition-btn--accent {
+  background-color: var(--fc-audition-perfect);
+  color: var(--fc-audition-bg);
+}
+
+.audition-btn--accent:hover:not(:disabled) {
+  background-color: var(--fc-audition-perfect-soft);
+}
+
+.audition-btn--secondary {
+  background-color: var(--fc-audition-surface-2);
+  border-color: var(--fc-audition-border-strong);
+  color: var(--fc-audition-text);
+}
+
+.audition-btn--secondary:hover:not(:disabled) {
+  background-color: var(--fc-audition-surface-hover);
+}
+
+.audition-btn--danger {
+  background-color: color-mix(in srgb, var(--fc-audition-error) 18%, transparent);
+  border-color: color-mix(in srgb, var(--fc-audition-error) 45%, transparent);
+  color: var(--fc-audition-error-soft);
+}
+
+.audition-btn--danger:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--fc-audition-error) 28%, transparent);
+}
+
+/* Visual beat signal cue preserved even without audio or under reduced motion */
+.audition-visual-beat-cue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 2px solid var(--fc-audition-key);
+  background-color: color-mix(in srgb, var(--fc-audition-key) 14%, transparent);
+  color: var(--fc-audition-key);
+  flex: none;
+}
+
+.audition-visual-beat-cue[data-beat-phase="hit_space"] {
+  border-color: var(--fc-audition-perfect);
+  background-color: var(--fc-audition-perfect);
+  color: var(--fc-audition-bg);
+}
+
+.audition-visual-beat-cue[data-beat-phase="wait_yellow"] {
+  border-color: var(--fc-audition-success);
+  background-color: color-mix(in srgb, var(--fc-audition-success) 24%, transparent);
+  color: var(--fc-audition-success-soft);
+}
+
+/* Deep reduced-motion enforcement: calm surfaces while preserving clear beat bar signal */
+.audition-theme[data-reduced-motion="true"] .animate-pulse,
+.audition-theme[data-reduced-motion="true"] .animate-bounce,
+html.fc-reduce-motion .audition-theme .animate-pulse,
+html.fc-reduce-motion .audition-theme .animate-bounce {
+  animation: none !important;
+}
+
+.audition-theme[data-reduced-motion="true"] .audition-glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audition-theme .animate-pulse,
+  .audition-theme .animate-bounce {
+    animation: none !important;
+  }
 }

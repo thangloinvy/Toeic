@@ -1094,6 +1094,12 @@ const SFX_BASE_GAIN = 0.82;
 const VOICE_BASE_GAIN = 1.3;
 const ELEMENT_BASE_VOLUME = 0.92;
 
+export type AuditionAudioHealthStatus =
+  | 'idle'
+  | 'ready'
+  | 'fallback_visual'
+  | 'retrying';
+
 export class AuditionBeatAudioEngine {
   private ctx: AudioContext | null = null;
   private masterBus: GainNode | null = null;
@@ -1145,6 +1151,25 @@ export class AuditionBeatAudioEngine {
   private outroStarted = false;
   private songFinished = false;
   private isPreviewLoop = false;
+  private audioHealthStatus: AuditionAudioHealthStatus = 'idle';
+  private audioStatusListener:
+    | ((status: AuditionAudioHealthStatus, reason?: string) => void)
+    | null = null;
+
+  public setAudioStatusListener(
+    cb: ((status: AuditionAudioHealthStatus, reason?: string) => void) | null
+  ): void {
+    this.audioStatusListener = cb;
+  }
+
+  public getAudioHealthStatus(): AuditionAudioHealthStatus {
+    return this.audioHealthStatus;
+  }
+
+  private emitAudioStatus(status: AuditionAudioHealthStatus, reason?: string): void {
+    this.audioHealthStatus = status;
+    this.audioStatusListener?.(status, reason);
+  }
 
   // Voice clips (recorded pronunciations)
   private voiceBuffers = new Map<string, AudioBuffer>();
@@ -1371,10 +1396,12 @@ export class AuditionBeatAudioEngine {
   ): Promise<AuditionAudioMode> {
     const url = track.audioUrl?.trim();
     if (!url) {
+      this.emitAudioStatus('idle');
       onProgress?.(1);
       return Promise.resolve('synth');
     }
     if (this.decoded?.url === url) {
+      this.emitAudioStatus('ready');
       onProgress?.(1);
       return Promise.resolve('buffer');
     }
@@ -1582,6 +1609,7 @@ export class AuditionBeatAudioEngine {
       const lead = Math.min(firstBeat, 0.6);
       this.launchBufferSource(ctx, firstBeat - lead, ctx.currentTime + 0.08);
       this.beginFadeIn(0.4);
+      this.emitAudioStatus('ready');
       return;
     }
 
@@ -1590,6 +1618,14 @@ export class AuditionBeatAudioEngine {
       return;
     }
 
+    if (url) {
+      this.emitAudioStatus(
+        'fallback_visual',
+        'Không tải được file nhạc — đang bật chế độ nhịp thị giác theo BPM.'
+      );
+    } else {
+      this.emitAudioStatus('idle');
+    }
     this.startSynthMode(ctx);
   }
 
@@ -1642,29 +1678,106 @@ export class AuditionBeatAudioEngine {
     });
     this.audioEl = audio;
 
+    audio.addEventListener('playing', () => {
+      if (this.isPlaying && this.audioEl === audio) {
+        this.emitAudioStatus('ready');
+      }
+    });
     audio.onerror = () => {
       if (!this.isPlaying || this.audioEl !== audio || !track.audioUrl) return;
       const stage = this.customRecoveryStage;
       this.customRecoveryStage += 1;
       if (stage >= 2) {
-        // Graceful synth fallback if the remote URL is unreachable
+        // Graceful visual-rhythm fallback if the remote URL is unreachable
+        this.emitAudioStatus(
+          'fallback_visual',
+          'Không tải được file nhạc — đang bật chế độ nhịp thị giác theo BPM.'
+        );
         this.startSynthMode(ctx);
         return;
       }
       void recoverPlayableAudioSrc(track.audioUrl, stage).then((res) => {
-        if (!this.isPlaying || this.audioEl !== audio || !res) return;
+        if (!this.isPlaying || this.audioEl !== audio || !res) {
+          if (this.isPlaying && this.audioEl === audio && !res) {
+            this.emitAudioStatus(
+              'fallback_visual',
+              'Không tải được file nhạc — đang bật chế độ nhịp thị giác theo BPM.'
+            );
+            this.startSynthMode(ctx);
+          }
+          return;
+        }
         if (res.isObjectUrl) {
           this.customBlobUrls.push(res.src);
         }
         audio.src = res.src;
         audio.playbackRate = 1;
-        void audio.play().catch(() => undefined);
+        void audio.play().catch(() => {
+          if (this.isPlaying && this.audioEl === audio) {
+            this.emitAudioStatus(
+              'fallback_visual',
+              'Trình duyệt chặn phát audio tự động — đang bật chế độ nhịp thị giác.'
+            );
+            this.startSynthMode(ctx);
+          }
+        });
       });
     };
 
     void audio.play().catch(() => {
-      if (this.isPlaying && this.audioEl === audio) this.startSynthMode(ctx);
+      if (this.isPlaying && this.audioEl === audio) {
+        this.emitAudioStatus(
+          'fallback_visual',
+          'Không phát được file nhạc — đang bật chế độ nhịp thị giác theo BPM.'
+        );
+        this.startSynthMode(ctx);
+      }
     });
+  }
+
+  public async retryTrackAudio(
+    track: AuditionTrackSpec,
+    offsetMs: number,
+    _paceMode: AuditionPaceMode
+  ): Promise<boolean> {
+    const url = track.audioUrl?.trim();
+    if (!url) {
+      this.emitAudioStatus('idle');
+      return true;
+    }
+    this.emitAudioStatus('retrying');
+    this.customRecoveryStage = 0;
+    if (this.decoded?.url === url) {
+      this.decoded = null;
+    }
+    const nextMode = await this.prepareTrack(track);
+    if (nextMode === 'buffer') {
+      if (this.isPlaying) {
+        const ctx = this.ensureContext();
+        if (ctx && this.decoded?.url === url) {
+          this.clearScheduler();
+          this.disposeCustomAudioElement();
+          this.mode = 'buffer';
+          this.offsetMs = offsetMs;
+          const lead = Math.min(this.firstBeatSec, 0.6);
+          this.launchBufferSource(ctx, this.firstBeatSec - lead, ctx.currentTime + 0.05);
+          this.beginFadeIn(0.25);
+        }
+      }
+      this.emitAudioStatus('ready');
+      return true;
+    }
+    if (typeof Audio !== 'undefined' && this.isPlaying) {
+      const ctx = this.ensureContext();
+      this.clearScheduler();
+      this.startElementMode(ctx, track, url);
+      return true;
+    }
+    this.emitAudioStatus(
+      'fallback_visual',
+      'Vẫn chưa tải được audio — tiếp tục chơi với nhịp thị giác theo BPM.'
+    );
+    return false;
   }
 
   /** Stops everything immediately (used before starting a new session). */
@@ -1785,7 +1898,27 @@ export class AuditionBeatAudioEngine {
       }
     });
     this.previewAudioEl = audio;
-    void audio.play().catch(() => undefined);
+    audio.addEventListener('playing', () => {
+      if (this.previewAudioEl === audio) {
+        this.emitAudioStatus('ready');
+      }
+    });
+    audio.onerror = () => {
+      if (this.previewAudioEl === audio) {
+        this.emitAudioStatus(
+          'fallback_visual',
+          'Không tải được bản nghe thử — có thể bấm Thử tải audio hoặc chơi bằng nhịp thị giác.'
+        );
+      }
+    };
+    void audio.play().catch(() => {
+      if (this.previewAudioEl === audio) {
+        this.emitAudioStatus(
+          'fallback_visual',
+          'Trình duyệt chưa phát được bản nghe thử — đang dùng chế độ nhịp thị giác.'
+        );
+      }
+    });
     this.rampElementVolume(audio, () => this.getElementVolume(), 420);
   }
 

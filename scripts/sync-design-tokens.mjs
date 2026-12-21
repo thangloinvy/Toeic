@@ -26,6 +26,7 @@ export function buildTokensCss(baseline) {
     ...Object.entries(baseline.tokens).filter(([k]) => k.startsWith('--fc-study-')),
     ...Object.entries(baseline.extendedStudyTokens ?? {}),
   ];
+  const auditionEntries = Object.entries(baseline.auditionTokens ?? {});
   const spacingLines = baseline.spacingScalePx.map((px) => {
     const varName = SPACE_VAR_MAP[px];
     if (!varName) {
@@ -47,6 +48,9 @@ export function buildTokensCss(baseline) {
     '',
     '  /* ── Study / Focus / Reflect palette (Paper + Workspace + Indigo) ───────── */',
     ...studyEntries.map(([k, v]) => `  ${k}: ${v};`),
+    '',
+    '  /* ── Audition Stage palette (BP10) ──────────────────────────────────────── */',
+    ...auditionEntries.map(([k, v]) => `  ${k}: ${v};`),
     '',
     '  /* ── Typography ─────────────────────────────────────────────────────────── */',
     `  --fc-font-ui: ${baseline.fontStacks.ui};`,
