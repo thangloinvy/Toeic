@@ -18,8 +18,8 @@
     "db:types": "node scripts/gen-db-types.mjs",
     "db:types:check": "node scripts/gen-db-types.mjs --check --allow-bootstrap",
     "db:push:dry": "npx --yes supabase db push --remote --dry-run",
-    "verify": "npm run typecheck && npm test && npm run build",
-    "verify:with-db": "npm run db:types && npm run typecheck && npm test && npm run build"
+    "verify": "npm run design:check && npm run typecheck && npm test && npm run build",
+    "verify:with-db": "npm run db:types && npm run design:check && npm run typecheck && npm test && npm run build"
   },
   "keywords": [],
   "author": "",

@@ -84,12 +84,15 @@
 ## 4. Kiểm chứng
 
 ```bash
-pnpm run typecheck && pnpm test && pnpm run build
+# Mức 1 (mặc định — chạy nhanh, đã gồm design:check + figmaConformance.test.ts)
+pnpm run verify
+
+# Mức 3 (chỉ chạy khi đại tu UI / CSS lớn hoặc đổi lưới khung BP01–BP04)
 # Dùng hai cửa sổ lệnh riêng cho máy chủ và Playwright
 pnpm run preview --host 127.0.0.1 --port 4277 --strictPort
 python3 scripts/figma_conformance_smoke.py --port 4277
 
-# Kiểm tra bài đọc với dữ liệu demo trên Vite
+# Kiểm tra bài đọc với dữ liệu demo trên Vite (khi sửa luồng Reading BP03/BP07)
 pnpm run dev --host 127.0.0.1 --port 4726 --strictPort
 python3 scripts/student_reading_practice_smoke.py
 ```
