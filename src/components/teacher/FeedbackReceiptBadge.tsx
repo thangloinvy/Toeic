@@ -73,7 +73,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
       return (
         <span
           title={`HS hỏi lại: ${receipt.student_followup_note || ''}`}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[#AF3047]/35 text-[var(--fc-study-error)] text-[10px] font-extrabold max-w-[220px] truncate"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)] text-[10px] font-extrabold max-w-[220px] truncate"
         >
           <span>
             ❓ HS hỏi lại{notePreview ? `: "${notePreview}"` : ''}
@@ -85,7 +85,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
       return (
         <span
           title={`HS xác nhận đã hiểu${ackStr ? ` lúc ${ackStr}` : ''}${seenStr ? ` · Đã xem lúc ${seenStr}` : ''}`}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8F8F2] border border-[#119C72]/35 text-[#0E7F5D] text-[10px] font-extrabold"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 text-[var(--fc-study-success)] text-[10px] font-extrabold"
         >
           <span>✅ HS xác nhận đã hiểu</span>
           {seenStr ? (
@@ -98,7 +98,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
       return (
         <span
           title={`Học sinh đã mở xem lời phê lúc ${seenStr}`}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected border border-fc-selected-border text-fc-pressed text-[10px] font-bold"
         >
           <span>👁️ Đã xem · {seenStr}</span>
         </span>
@@ -107,7 +107,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
     return (
       <span
         title="Học sinh chưa mở xem lời phê này"
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)]/90 border border-[#85520A]/25 text-[var(--fc-study-pending)] text-[10px] font-bold"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)]/90 border border-[var(--fc-study-pending)]/25 text-[var(--fc-study-pending)] text-[10px] font-bold"
       >
         <span>⚪ HS chưa xem lời phê</span>
       </span>
@@ -119,7 +119,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
     return (
       <div
         data-testid="teacher-receipt-banner"
-        className="rounded-2xl bg-[var(--fc-study-error-bg)] border-2 border-[#AF3047]/35 p-3.5 sm:p-4 flex flex-wrap items-start justify-between gap-3"
+        className="rounded-2xl bg-[var(--fc-study-error-bg)] border-2 border-[var(--fc-study-error)]/35 p-3.5 sm:p-4 flex flex-wrap items-start justify-between gap-3"
       >
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <HelpCircle className="w-5 h-5 text-[var(--fc-study-error)] shrink-0 mt-0.5" />
@@ -132,7 +132,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
                 </span>
               ) : null}
             </div>
-            <p className="text-sm font-semibold text-[var(--fc-study-error)] bg-white/80 rounded-xl px-3 py-2 border border-[#AF3047]/25">
+            <p className="text-sm font-semibold text-[var(--fc-study-error)] bg-white/80 rounded-xl px-3 py-2 border border-[var(--fc-study-error)]/25">
               “{receipt.student_followup_note || 'Em có thắc mắc cần giải đáp thêm.'}”
             </p>
           </div>
@@ -155,13 +155,13 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
     return (
       <div
         data-testid="teacher-receipt-banner"
-        className="rounded-2xl bg-[#E8F8F2] border border-[#119C72]/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+        className="rounded-2xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
       >
-        <div className="flex items-center gap-2 font-extrabold text-[#0E7F5D]">
+        <div className="flex items-center gap-2 font-extrabold text-[var(--fc-study-success)]">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>✅ HS xác nhận đã hiểu</span>
         </div>
-        <div className="flex items-center gap-3 text-[11px] font-semibold text-[#0E7F5D]/85">
+        <div className="flex items-center gap-3 text-[11px] font-semibold text-[var(--fc-study-success)]/85">
           {seenStr ? <span>👁️ Đã xem · {seenStr}</span> : null}
           {ackStr ? <span>✓ Xác nhận · {ackStr}</span> : null}
         </div>
@@ -173,13 +173,13 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
     return (
       <div
         data-testid="teacher-receipt-banner"
-        className="rounded-2xl bg-sky-50 border border-sky-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+        className="rounded-2xl bg-fc-selected border border-fc-selected-border px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
       >
-        <div className="flex items-center gap-2 font-extrabold text-sky-900">
-          <Eye className="w-4 h-4 text-sky-600 shrink-0" />
+        <div className="flex items-center gap-2 font-extrabold text-fc-pressed">
+          <Eye className="w-4 h-4 text-fc-primary shrink-0" />
           <span>👁️ Đã xem · {seenStr}</span>
         </div>
-        <span className="text-[11px] font-semibold text-sky-700">
+        <span className="text-[11px] font-semibold text-fc-hover">
           {studentName} đã mở đọc lời phê nhưng chưa bấm nút phản hồi
         </span>
       </div>
@@ -189,7 +189,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
   return (
     <div
       data-testid="teacher-receipt-banner"
-      className="rounded-2xl bg-[var(--fc-study-pending-bg)]/85 border border-[#85520A]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+      className="rounded-2xl bg-[var(--fc-study-pending-bg)]/85 border border-[var(--fc-study-pending)]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
     >
       <div className="flex items-center gap-2 font-extrabold text-[var(--fc-study-pending)]">
         <span>⚪ HS chưa xem lời phê</span>
@@ -197,7 +197,7 @@ export const FeedbackReceiptBadge: React.FC<FeedbackReceiptBadgeProps> = ({
       <button
         type="button"
         onClick={handleCopyZaloReminder}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[var(--fc-study-pending)] text-[11px] font-extrabold transition-colors"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-[11px] font-extrabold transition-colors"
       >
         <Copy className="w-3.5 h-3.5" />
         <span>📋 Copy lời nhắc gửi Zalo</span>

@@ -73,11 +73,11 @@ export function ReadingStoryContents({ jumps, storyRoot, idForJump, theme, compa
     };
   }, [jumps, storyRoot, idForJump]);
 
-  const panelTone = theme === 'dark' ? 'border-slate-700 bg-[#21242D] text-slate-100'
+  const panelTone = theme === 'dark' ? 'border-fc-muted bg-[#21242D] text-fc-on-primary'
     : theme === 'sepia' ? 'border-[#E4D7BE] bg-[#F3E9D6] text-[#2B2118]'
-      : 'border-[var(--atelier-rule)] bg-[var(--atelier-sky-soft)] text-[var(--atelier-ink)]';
-  const activeTone = theme === 'dark' ? 'bg-slate-600 text-white' :
-    theme === 'sepia' ? 'bg-[#E4D7BE] text-[#1F160E]' : 'bg-[var(--atelier-inset)]';
+      : 'border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] text-[var(--fc-ui-text)]';
+  const activeTone = theme === 'dark' ? 'bg-fc-muted text-white' :
+    theme === 'sepia' ? 'bg-[#E4D7BE] text-[#1F160E]' : 'bg-[var(--fc-ui-workspace)]';
   return (
     <nav aria-label="Mục lục bài đọc" data-testid="reading-story-contents"
       className={compact ? "edition-contents" : `px-4 py-2.5 border-b ${panelTone}`}>

@@ -150,6 +150,13 @@ def check(page, images):
         if width < 1024:
             page.locator('.edition-mobile-switch button').last.click()
         assert toolbar.evaluate('el => el.scrollWidth <= el.clientWidth')
+        if width < 1024:
+            assert chooser.bounding_box()['height'] >= 44
+            assert toolbar.locator('[data-reading-nav-tile]').evaluate_all('''tiles =>
+                tiles.length > 0 && tiles.every(el => {
+                    const box = el.getBoundingClientRect();
+                    return box.height >= 44 && box.width >= 44;
+                })'''), width
         assert header.bounding_box()['height'] < (175 if width < 640 else 110)
         photo(f'compact-{width}')
         chooser.click()

@@ -222,25 +222,25 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
     >
       <form onSubmit={(e) => void handleSubmit(e, Boolean(duplicateCard))} className="space-y-3.5">
         {duplicateCard ? (
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1.5">
-            <div className="flex items-center gap-1.5 font-bold text-amber-800">
+          <div className="p-3 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-xs text-fc-pending space-y-1.5">
+            <div className="flex items-center gap-1.5 font-bold text-fc-pending">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>Từ này đã có trong bộ từ vựng</span>
             </div>
-            <p className="text-amber-800">
+            <p className="text-fc-pending">
               Hiện tại: <b>{duplicateCard.word}</b> → {duplicateCard.toeic_meaning}
             </p>
           </div>
         ) : null}
 
         {matchedLibraryItem && !duplicateCard ? (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 rounded-xl bg-fc-success-bg border border-fc-success/30 text-xs text-fc-success-ink flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5 min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+              <div className="flex items-center gap-1.5 font-bold text-fc-success-ink">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>Đã có sẵn trong Kho từ vựng chung</span>
               </div>
-              <p className="text-emerald-900 truncate">
+              <p className="text-fc-success-ink truncate">
                 <b>{matchedLibraryItem.word}</b>
                 {matchedLibraryItem.part_of_speech
                   ? ` (${matchedLibraryItem.part_of_speech})`
@@ -251,7 +251,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             <button
               type="button"
               onClick={applyLibraryMatch}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-fc-success hover:bg-fc-success-ink text-white font-bold text-xs shrink-0"
             >
               Tái sử dụng từ Kho chung
             </button>
@@ -259,33 +259,33 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
         ) : null}
 
         {error ? (
-          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+          <div className="p-2.5 rounded-lg bg-fc-error-bg border border-fc-error/30 text-xs text-fc-error font-medium">
             {error}
           </div>
         ) : null}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-fc-text mb-1">
               Từ / Cụm từ *
             </label>
             <input
               type="text"
               value={word}
               onChange={(e) => setWord(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-semibold border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm font-semibold border border-fc-divider rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
             />
           </div>
 
           {mode !== 'student' && students.length > 0 ? (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Học sinh
               </label>
               <select
                 value={studentId}
                 onChange={(e) => setStudentId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                className="w-full px-3 py-2 text-sm border border-fc-divider rounded-lg bg-white"
               >
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -298,9 +298,9 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
+          <label className="block text-xs font-semibold text-fc-text mb-1">
             Nghĩa công sở TOEIC *{' '}
-            <span className="font-normal text-slate-400">(Bấm Enter để lưu nhanh)</span>
+            <span className="font-normal text-fc-muted">(Bấm Enter để lưu nhanh)</span>
           </label>
           <input
             ref={toeicInputRef}
@@ -309,27 +309,27 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             onChange={(e) => setToeicMeaning(e.target.value)}
             placeholder="VD: giải quyết, xử lý (vấn đề)..."
             required
-            className="w-full px-3 py-2 text-sm border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 text-sm border border-fc-selected-border rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
+          <label className="block text-xs font-semibold text-fc-text mb-1">
             Nghĩa phổ thông hay nhầm{' '}
-            <span className="font-normal text-slate-400">(tùy chọn)</span>
+            <span className="font-normal text-fc-muted">(tùy chọn)</span>
           </label>
           <input
             type="text"
             value={trapMeaning}
             onChange={(e) => setTrapMeaning(e.target.value)}
             placeholder="VD: địa chỉ nhà"
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            className="w-full px-3 py-2 text-sm border border-fc-divider rounded-lg"
           />
         </div>
 
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-fc-text">
               Câu ví dụ gốc
             </label>
             <ExampleLookupButton
@@ -353,7 +353,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             value={exampleSentence}
             onChange={(e) => setExampleSentence(e.target.value)}
             placeholder="VD: They took over the firm last year. | Họ đã tiếp quản công ty năm ngoái."
-            className="w-full px-3 py-2 text-xs text-slate-700 border border-slate-200 rounded-lg bg-slate-50/60"
+            className="w-full px-3 py-2 text-xs text-fc-text border border-fc-divider rounded-lg bg-fc-workspace/60"
           />
         </div>
 
@@ -367,11 +367,11 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
           }}
         />
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-fc-divider">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-medium text-fc-muted bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace"
           >
             <X className="w-3.5 h-3.5" />
             <span>Hủy</span>
@@ -381,7 +381,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-950 bg-amber-400 rounded-lg hover:bg-amber-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-fc-pending bg-fc-pending-bg rounded-lg hover:bg-fc-mark disabled:opacity-50"
             >
               <Check className="w-3.5 h-3.5" />
               <span>{saving ? 'Đang cập nhật...' : 'Cập nhật thêm ví dụ/nghĩa mới'}</span>
@@ -390,7 +390,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover disabled:opacity-50"
             >
               <BookPlus className="w-3.5 h-3.5" />
               <span>{saving ? 'Đang lưu...' : 'Lưu từ vựng'}</span>

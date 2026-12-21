@@ -376,7 +376,7 @@ export const PointerDragFloatingGhost: React.FC<{
         left: `${preview.clientX + 14}px`,
         top: `${preview.clientY - 18}px`,
       }}
-      className="fixed z-[90] pointer-events-none max-w-[260px] px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold shadow-xl ring-2 ring-white/80 flex items-center gap-2 -translate-y-1/2"
+      className="fixed z-[90] pointer-events-none max-w-[260px] px-3 py-2 rounded-xl bg-fc-primary text-white text-xs font-extrabold shadow-xl ring-2 ring-white/80 flex items-center gap-2 -translate-y-1/2"
     >
       <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
       <span className="truncate">{preview.label}</span>
@@ -430,7 +430,7 @@ export const InteractiveMatchTile: React.FC<InteractiveMatchTileProps> = ({
   isSuccess = false,
   isWrong = false,
   badgeText,
-  badgeClassName = 'bg-indigo-100 text-indigo-700',
+  badgeClassName = 'bg-fc-selected text-fc-hover',
   stateClassName,
   className = '',
   showGrip = true,
@@ -441,18 +441,18 @@ export const InteractiveMatchTile: React.FC<InteractiveMatchTileProps> = ({
 }) => {
   let borderStyle =
     stateClassName ??
-    'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
+    'bg-white border-2 border-fc-divider hover:border-fc-selected-border text-fc-text';
 
   if (isSuccess) {
-    borderStyle = 'bg-emerald-100 border-2 border-emerald-500 text-emerald-950';
+    borderStyle = 'bg-fc-success-bg border-2 border-fc-success text-fc-success-ink';
   } else if (isWrong) {
-    borderStyle = 'bg-rose-100 border-2 border-rose-500 text-rose-950';
+    borderStyle = 'bg-fc-error-bg border-2 border-fc-error text-fc-error';
   } else if (isDropTarget) {
     borderStyle =
-      'bg-indigo-50 border-2 border-dashed border-indigo-600 text-indigo-950 shadow-md ring-4 ring-indigo-200/70 scale-[1.01]';
+      'bg-fc-selected border-2 border-dashed border-fc-primary text-fc-pressed shadow-md ring-4 ring-fc-selected-border/70 scale-[1.01]';
   } else if (isSelected) {
     borderStyle =
-      'bg-indigo-50 border-2 border-indigo-600 text-indigo-950 shadow-sm ring-2 ring-indigo-200';
+      'bg-fc-selected border-2 border-fc-primary text-fc-pressed shadow-sm ring-2 ring-fc-selected-border';
   }
 
   return (
@@ -498,7 +498,7 @@ export const InteractiveMatchTile: React.FC<InteractiveMatchTileProps> = ({
         <span
           data-match-drag-handle="true"
           title="Giữ và kéo để nối cặp"
-          className="absolute top-2 right-2 p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50/80 touch-none cursor-grab active:cursor-grabbing"
+          className="absolute top-2 right-2 p-1 rounded-md text-fc-muted hover:text-fc-primary hover:bg-fc-selected/80 touch-none cursor-grab active:cursor-grabbing"
         >
           <GripVertical className="w-3.5 h-3.5" />
         </span>
@@ -792,7 +792,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
 
   if (leftItems.length === 0 || rightItems.length === 0) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-900">
+      <div className="rounded-xl border border-fc-pending/30 bg-fc-pending-bg/70 px-3.5 py-3 text-xs text-fc-pending">
         Bài tập nối cặp này chưa có đủ dữ liệu cột Trái/Phải. Giáo viên vui lòng bấm{' '}
         <b>Sửa nội dung bài tập</b> để bổ sung mục ghép cặp.
       </div>
@@ -805,9 +805,9 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       <PointerDragFloatingGhost preview={pointerDrag.dragPreview} />
 
       {/* Top instruction & progress counter */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 px-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fc-muted px-0.5">
         <span className="inline-flex items-center gap-1.5">
-          <MousePointerClick className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+          <MousePointerClick className="w-3.5 h-3.5 text-fc-primary shrink-0" />
           <span>
             {interactive
               ? 'Chạm vào câu để chọn đáp án ngay, chạm 2 thẻ, hoặc kéo thẻ nối cặp.'
@@ -816,14 +816,14 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
         </span>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {!isReview ? (
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
+            <div className="inline-flex bg-fc-workspace p-0.5 rounded-lg border border-fc-divider text-[11px]">
               <button
                 type="button"
                 onClick={() => setViewMode('columns')}
                 className={`px-2 py-0.5 rounded-md font-bold transition-all ${
                   viewMode === 'columns'
-                    ? 'bg-white text-indigo-700 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-fc-hover shadow-2xs'
+                    : 'text-fc-muted hover:text-fc-text'
                 }`}
               >
                 Cột nối
@@ -836,15 +836,15 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                 }}
                 className={`px-2 py-0.5 rounded-md font-bold transition-all ${
                   viewMode === 'vocab_grid'
-                    ? 'bg-white text-indigo-700 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-fc-hover shadow-2xs'
+                    : 'text-fc-muted hover:text-fc-text'
                 }`}
               >
                 Thẻ Vocab
               </button>
             </div>
           ) : null}
-          <span className="font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full tabular-nums">
+          <span className="font-bold text-fc-hover bg-fc-selected border border-fc-selected-border px-2.5 py-0.5 rounded-full tabular-nums">
             Đã ghép: {pairedCount}/{leftItems.length} cặp
           </span>
           {interactive && pairedCount > 0 && onChange ? (
@@ -855,7 +855,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                 setSelectedTile(null);
                 setOpenPickerLeftId(null);
               }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-600"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-fc-divider bg-white hover:bg-fc-workspace text-[11px] font-semibold text-fc-muted"
               title="Xóa toàn bộ các cặp đang nối"
             >
               <RotateCcw className="w-3 h-3" />
@@ -867,7 +867,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
 
       {/* Live Sticky Selection Helper */}
       {interactive && selectedTile ? (
-        <div className="sticky top-0 z-20 rounded-xl bg-indigo-600 text-white px-3 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="sticky top-0 z-20 rounded-xl bg-fc-primary text-white px-3 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-bold">
             {selectedTile.side === 'left'
               ? `Đang chọn mục (${selectedTile.id}) — Chạm 1 đáp án bên dưới/cột phải để ghép`
@@ -889,7 +889,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       {viewMode === 'vocab_grid' && !isReview ? (
         <div className="space-y-4">
           <div className="space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 px-1">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-hover px-1">
               Từ / Mục cần nối ({leftItems.length})
             </div>
             <div className="grid grid-cols-2 @[540px]:grid-cols-3 gap-2.5">
@@ -905,7 +905,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                 const shortTerm = isShortEnglishVocabTerm(li.text);
                 const cardStateClass = pairedRightId
                   ? `border-2 ${MATCH_PAIR_COLORS[idx % MATCH_PAIR_COLORS.length]}`
-                  : 'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
+                  : 'bg-white border-2 border-fc-divider hover:border-fc-selected-border text-fc-text';
 
                 return (
                   <InteractiveMatchTile
@@ -920,7 +920,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     isSuccess={flashLeftId === li.id}
                     isWrong={shakeTokens.includes(tileToken)}
                     badgeText={`TRÁI · ${li.id}`}
-                    badgeClassName="bg-indigo-100 text-indigo-700"
+                    badgeClassName="bg-fc-selected text-fc-hover"
                     stateClassName={cardStateClass}
                     showGrip={interactive}
                     onPointerStartDrag={pointerDrag.beginTilePointerDown}
@@ -928,7 +928,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     onSelect={() => handleCardSelect('left', li.id)}
                     className="min-h-[96px] p-3 pt-8 flex flex-col items-center justify-center text-center gap-1.5"
                   >
-                    <div className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug break-words">
+                    <div className="text-xs sm:text-sm font-extrabold text-fc-text leading-snug break-words">
                       {li.text}
                     </div>
                     {shortTerm ? (
@@ -939,7 +939,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                           e.stopPropagation();
                           void speakEnglishWord(li.text);
                         }}
-                        className="p-1 rounded-full hover:bg-indigo-100 text-indigo-600"
+                        className="p-1 rounded-full hover:bg-fc-selected text-fc-primary"
                         title="Nghe phát âm"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
@@ -949,7 +949,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                       <div
                         data-no-match-drag="true"
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full inline-flex items-start justify-between gap-1.5 px-2 py-1 rounded-xl bg-white/95 border border-slate-200 text-[10.5px] font-bold text-slate-800 text-left"
+                        className="w-full inline-flex items-start justify-between gap-1.5 px-2 py-1 rounded-xl bg-white/95 border border-fc-divider text-[10.5px] font-bold text-fc-text text-left"
                       >
                         <span
                           className="line-clamp-2 leading-snug break-words min-w-0 flex-1"
@@ -961,7 +961,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                           <button
                             type="button"
                             onClick={() => commitPair(li.id, '')}
-                            className="text-rose-600 hover:text-rose-800 shrink-0 mt-0.5"
+                            className="text-fc-error hover:text-fc-error shrink-0 mt-0.5"
                             title="Gỡ cặp"
                           >
                             <X className="w-3 h-3" />
@@ -975,8 +975,8 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
             </div>
           </div>
 
-          <div className="space-y-2 pt-2 border-t border-slate-200/80">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 px-1">
+          <div className="space-y-2 pt-2 border-t border-fc-divider/80">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-success-ink px-1">
               Nghĩa / Thẻ ghép ({rightItems.length})
             </div>
             <div className="grid grid-cols-2 @[540px]:grid-cols-3 gap-2.5">
@@ -992,7 +992,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                 const cardStateClass =
                   firstMatchIdx !== undefined
                     ? `border-2 ${MATCH_PAIR_COLORS[firstMatchIdx % MATCH_PAIR_COLORS.length]} opacity-85`
-                    : 'bg-slate-50/90 border-2 border-slate-200 hover:border-emerald-400 text-slate-900';
+                    : 'bg-fc-workspace/90 border-2 border-fc-divider hover:border-fc-success text-fc-text';
 
                 return (
                   <InteractiveMatchTile
@@ -1010,7 +1010,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     }
                     isWrong={shakeTokens.includes(tileToken)}
                     badgeText={`PHẢI · ${ri.id}`}
-                    badgeClassName="bg-emerald-100 text-emerald-700"
+                    badgeClassName="bg-fc-success-bg text-fc-success-ink"
                     stateClassName={cardStateClass}
                     showGrip={interactive}
                     onPointerStartDrag={pointerDrag.beginTilePointerDown}
@@ -1018,7 +1018,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     onSelect={() => handleCardSelect('right', ri.id)}
                     className="min-h-[96px] p-3 pt-8 flex flex-col items-center justify-center text-center gap-1.5"
                   >
-                    <div className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug break-words">
+                    <div className="text-xs sm:text-sm font-semibold text-fc-text leading-snug break-words">
                       {ri.text}
                     </div>
                     {matchedLeftEntries.length > 0 ? (
@@ -1039,7 +1039,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                               <button
                                 type="button"
                                 onClick={() => commitPair(item.id, '')}
-                                className="hover:text-rose-700"
+                                className="hover:text-fc-error"
                                 title={`Gỡ nối với ${item.id}`}
                               >
                                 <X className="w-3 h-3" />
@@ -1059,7 +1059,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       <div className="grid grid-cols-1 @[520px]:grid-cols-2 gap-3 items-start">
         {/* Left Column: Prompts + Attached Slot + Inline Quick-Picker */}
         <div className="space-y-2.5">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-muted px-1">
             Danh sách câu cần nối ({leftItems.length})
           </div>
 
@@ -1089,11 +1089,11 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
             const explanationText = normalizedExplanationByLeftId.get(li.id) ?? '';
 
             let cardStateClass =
-              'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
+              'bg-white border-2 border-fc-divider hover:border-fc-selected-border text-fc-text';
             if (showReviewState) {
               cardStateClass = isCorrect
-                ? 'bg-emerald-50 border-2 border-emerald-400 text-emerald-950'
-                : 'bg-rose-50 border-2 border-rose-400 text-rose-950';
+                ? 'bg-fc-success-bg border-2 border-fc-success text-fc-success-ink'
+                : 'bg-fc-error-bg border-2 border-fc-error text-fc-error';
             } else if (pairedRightId) {
               cardStateClass = `border-2 ${MATCH_PAIR_COLORS[idx % MATCH_PAIR_COLORS.length]}`;
             }
@@ -1118,10 +1118,10 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                 >
                   {/* Full-width Left Prompt Text */}
                   <div className="flex items-start gap-2.5">
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-extrabold text-slate-900 shrink-0 tabular-nums">
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-fc-divider text-xs font-extrabold text-fc-text shrink-0 tabular-nums">
                       {li.id}
                     </span>
-                    <div className="flex-1 min-w-0 text-xs sm:text-sm font-semibold leading-relaxed break-words text-slate-900">
+                    <div className="flex-1 min-w-0 text-xs sm:text-sm font-semibold leading-relaxed break-words text-fc-text">
                       {li.text}
                     </div>
                     {shortTerm ? (
@@ -1132,7 +1132,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                           e.stopPropagation();
                           void speakEnglishWord(li.text);
                         }}
-                        className="p-1.5 rounded-full hover:bg-indigo-100 text-indigo-600 shrink-0"
+                        className="p-1.5 rounded-full hover:bg-fc-selected text-fc-primary shrink-0"
                         title="Nghe phát âm"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
@@ -1148,13 +1148,13 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                       className={`flex items-start justify-between gap-2 rounded-xl px-2.5 py-2 border text-xs ${
                         showReviewState
                           ? isCorrect
-                            ? 'bg-emerald-100/70 border-emerald-300 text-emerald-950'
-                            : 'bg-rose-100/70 border-rose-300 text-rose-950'
-                          : 'bg-white/90 border-slate-200 text-slate-800'
+                            ? 'bg-fc-success-bg/70 border-fc-success/30 text-fc-success-ink'
+                            : 'bg-fc-error-bg/70 border-fc-error/30 text-fc-error'
+                          : 'bg-white/90 border-fc-divider text-fc-text'
                       }`}
                     >
                       <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold shrink-0">
+                        <span className="px-1.5 py-0.5 rounded bg-fc-rail text-white text-[10px] font-extrabold shrink-0">
                           {pairedRightId}
                         </span>
                         <span className="leading-snug break-words font-medium">
@@ -1171,7 +1171,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                               setOpenPickerLeftId(nextOpen);
                               setSelectedTile(nextOpen ? { side: 'left', id: li.id } : null);
                             }}
-                            className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 text-[11px] font-bold"
+                            className="px-2 py-0.5 rounded-lg bg-fc-workspace hover:bg-fc-selected text-fc-text hover:text-fc-pressed text-[11px] font-bold"
                             title="Đổi sang đáp án khác"
                           >
                             Đổi
@@ -1179,7 +1179,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                           <button
                             type="button"
                             onClick={() => commitPair(li.id, '')}
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-800 text-[11px] font-bold"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-fc-error hover:bg-fc-error-bg hover:text-fc-error text-[11px] font-bold"
                             title="Gỡ cặp nối này"
                           >
                             <X className="w-3 h-3" />
@@ -1192,10 +1192,10 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     <div
                       className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed text-xs font-semibold transition-colors ${
                         isDropTarget
-                          ? 'border-indigo-500 bg-indigo-100/80 text-indigo-900'
+                          ? 'border-fc-primary bg-fc-selected/80 text-fc-pressed'
                           : isPickerOpen
-                            ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
-                            : 'border-slate-300 bg-slate-50/80 hover:border-indigo-400 hover:bg-indigo-50/50 text-slate-500 hover:text-indigo-700'
+                            ? 'border-fc-primary bg-fc-selected text-fc-pressed'
+                            : 'border-fc-control bg-fc-workspace/80 hover:border-fc-primary hover:bg-fc-selected/50 text-fc-muted hover:text-fc-hover'
                       }`}
                     >
                       <span>
@@ -1212,7 +1212,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                       )}
                     </div>
                   ) : (
-                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-[11px] text-slate-500 italic">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-fc-workspace text-[11px] text-fc-muted italic">
                       Chưa nối đáp án
                     </div>
                   )}
@@ -1225,20 +1225,20 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                       onClick={(e) => e.stopPropagation()}
                     >
                       {isCorrect ? (
-                        <span className="inline-flex items-center gap-1 font-extrabold text-emerald-800">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="inline-flex items-center gap-1 font-extrabold text-fc-success-ink">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-fc-success" />
                           <span>Chính xác ({pairedRightId})</span>
                         </span>
                       ) : (
-                        <div className="space-y-1 text-rose-800 w-full">
+                        <div className="space-y-1 text-fc-error w-full">
                           <div className="inline-flex items-center gap-1 font-bold">
-                            <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                            <XCircle className="w-3.5 h-3.5 text-fc-error" />
                             <span>
                               Em chọn: {pairedRightId ? `(${pairedRightId})` : 'Chưa nối'}
                             </span>
                           </div>
                           {expectedRightId ? (
-                            <div className="font-extrabold text-emerald-900 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg leading-snug break-words">
+                            <div className="font-extrabold text-fc-success-ink bg-fc-success-bg border border-fc-success/30 px-2.5 py-1 rounded-lg leading-snug break-words">
                               ✓ Đáp án đúng: ({expectedRightId})
                               {expectedRightObj ? ` — ${expectedRightObj.text}` : ''}
                             </div>
@@ -1256,7 +1256,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                                 expectedRightObj?.text ?? pairedRightObj?.text ?? '',
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] font-bold text-indigo-700"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-[10px] font-bold text-fc-hover"
                         >
                           <Plus className="w-3 h-3" />
                           <span>Lưu SRS</span>
@@ -1277,7 +1277,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                             meaning: pairedRightObj.text,
                           })
                         }
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] font-bold text-indigo-700"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-[10px] font-bold text-fc-hover"
                       >
                         <Plus className="w-3 h-3" />
                         <span>Lưu SRS</span>
@@ -1289,14 +1289,14 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     <div
                       data-no-match-drag="true"
                       onClick={(e) => e.stopPropagation()}
-                      className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium flex flex-wrap items-center justify-between gap-2"
+                      className="px-3 py-1.5 rounded-lg bg-fc-pending-bg border border-fc-pending/30 text-xs text-fc-pending font-medium flex flex-wrap items-center justify-between gap-2"
                     >
                       <span>💡 Giải thích: {explanationText}</span>
                       {onJumpToEvidence ? (
                         <button
                           type="button"
                           onClick={() => onJumpToEvidence(explanationText)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 shrink-0"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-fc-pending-bg border border-fc-pending/30 text-[11px] font-bold text-fc-pending shrink-0"
                         >
                           <MapPin className="w-3 h-3" />
                           <span>Tìm trong truyện</span>
@@ -1310,9 +1310,9 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                 {isPickerOpen ? (
                   <div
                     data-no-match-drag="true"
-                    className="ml-3 sm:ml-4 rounded-xl border-2 border-indigo-300 bg-white p-2.5 shadow-md space-y-1.5"
+                    className="ml-3 sm:ml-4 rounded-xl border-2 border-fc-selected-border bg-white p-2.5 shadow-md space-y-1.5"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-900 px-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-fc-pressed px-1">
                       <span>Chọn đáp án ghép cho mục ({li.id}):</span>
                       <button
                         type="button"
@@ -1320,7 +1320,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                           setOpenPickerLeftId(null);
                           setSelectedTile(null);
                         }}
-                        className="text-slate-400 hover:text-slate-700 px-1"
+                        className="text-fc-muted hover:text-fc-text px-1"
                       >
                         Đóng
                       </button>
@@ -1337,24 +1337,24 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                             onClick={() => commitPair(li.id, ri.id)}
                             className={`w-full text-left px-2.5 py-2 rounded-lg border text-xs flex items-start justify-between gap-2 transition-colors ${
                               isPickedForCurrent
-                                ? 'bg-indigo-50 border-indigo-400 text-indigo-950 font-bold'
+                                ? 'bg-fc-selected border-fc-primary text-fc-pressed font-bold'
                                 : usedElsewhere.length > 0
-                                  ? 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-indigo-50/50 hover:border-indigo-300'
-                                  : 'bg-white border-slate-200 text-slate-900 hover:bg-indigo-50 hover:border-indigo-400'
+                                  ? 'bg-fc-workspace border-fc-divider text-fc-muted hover:bg-fc-selected/50 hover:border-fc-selected-border'
+                                  : 'bg-white border-fc-divider text-fc-text hover:bg-fc-selected hover:border-fc-primary'
                             }`}
                           >
                             <div className="flex items-start gap-2 min-w-0">
-                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-extrabold text-slate-900 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-fc-workspace border border-fc-divider text-[11px] font-extrabold text-fc-text shrink-0">
                                 {ri.id}
                               </span>
                               <span className="leading-snug break-words">{ri.text}</span>
                             </div>
                             {isPickedForCurrent ? (
-                              <span className="text-[10px] font-extrabold text-indigo-700 shrink-0">
+                              <span className="text-[10px] font-extrabold text-fc-hover shrink-0">
                                 ✓ Đang chọn
                               </span>
                             ) : usedElsewhere.length > 0 ? (
-                              <span className="text-[10px] font-semibold text-slate-500 shrink-0">
+                              <span className="text-[10px] font-semibold text-fc-muted shrink-0">
                                 Đang ở {usedElsewhere.map((u) => u.item.id).join(', ')}
                               </span>
                             ) : null}
@@ -1371,7 +1371,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
 
         {/* Right Column: Draggable & Clickable Choice Cards */}
         <div className="space-y-2.5">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-muted px-1">
             Kho thẻ ghép ({rightItems.length})
           </div>
 
@@ -1391,7 +1391,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
             let cardStateClass =
               firstMatchIdx !== undefined
                 ? `border-2 ${MATCH_PAIR_COLORS[firstMatchIdx % MATCH_PAIR_COLORS.length]} opacity-85`
-                : 'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
+                : 'bg-white border-2 border-fc-divider hover:border-fc-selected-border text-fc-text';
             if (showRightReviewState) {
               const allMatchedCorrect =
                 matchedLeftEntries.length > 0 &&
@@ -1401,10 +1401,10 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     normalizeMatchingToken(ri.id)
                 );
               cardStateClass = allMatchedCorrect
-                ? 'bg-emerald-50/70 border-2 border-emerald-400 text-emerald-950'
+                ? 'bg-fc-success-bg/70 border-2 border-fc-success text-fc-success-ink'
                 : matchedLeftEntries.length > 0
-                  ? 'bg-rose-50/60 border-2 border-rose-300 text-rose-950'
-                  : 'bg-white border-2 border-slate-200 text-slate-900';
+                  ? 'bg-fc-error-bg/60 border-2 border-fc-error/30 text-fc-error'
+                  : 'bg-white border-2 border-fc-divider text-fc-text';
             }
 
             return (
@@ -1430,7 +1430,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-extrabold text-slate-900 shrink-0">
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-fc-divider text-xs font-extrabold text-fc-text shrink-0">
                       {ri.id}
                     </span>
                     <span className="text-xs sm:text-sm font-medium leading-relaxed break-words">
@@ -1452,8 +1452,8 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                           normalizeMatchingToken(ri.id);
                       const chipClass = showRightReviewState
                         ? chipCorrect
-                          ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
-                          : 'bg-rose-100 text-rose-900 border-rose-400'
+                          ? 'bg-fc-success-bg text-fc-success-ink border-fc-success'
+                          : 'bg-fc-error-bg text-fc-error border-fc-error'
                         : MATCH_CHIP_COLORS[idx % MATCH_CHIP_COLORS.length];
                       return (
                         <span
@@ -1465,7 +1465,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                             <button
                               type="button"
                               onClick={() => commitPair(item.id, '')}
-                              className="hover:text-rose-700"
+                              className="hover:text-fc-error"
                               title={`Gỡ nối với câu ${item.id}`}
                             >
                               <X className="w-3 h-3" />
@@ -1475,7 +1475,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                       );
                     })}
                     {showRightReviewState && expectedLefts.length > 0 ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-success text-white text-[10px] font-extrabold">
                         ✓ Đáp án của câu {expectedLefts.map((l) => l.id).join(', ')}
                       </span>
                     ) : null}
@@ -1483,7 +1483,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                       <button
                         type="button"
                         onClick={() => handleUnpairRight(ri.id)}
-                        className="text-[10px] font-bold text-rose-600 hover:underline"
+                        className="text-[10px] font-bold text-fc-error hover:underline"
                       >
                         Gỡ hết
                       </button>

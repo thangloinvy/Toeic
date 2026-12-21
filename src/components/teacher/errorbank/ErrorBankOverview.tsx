@@ -23,9 +23,9 @@ const LEVEL_STYLE: Record<
   StudentPriorityLevel,
   { dot: string; ring: string; label: string }
 > = {
-  urgent: { dot: 'bg-[var(--fc-study-error)]', ring: 'border-[#AF3047]/35', label: 'Cần xử lý gấp' },
-  attention: { dot: 'bg-[var(--fc-study-pending)]', ring: 'border-[#85520A]/30', label: 'Cần theo dõi' },
-  ok: { dot: 'bg-[var(--fc-study-success)]', ring: 'border-[var(--ux-line)]', label: 'Ổn định' },
+  urgent: { dot: 'bg-[var(--fc-study-error)]', ring: 'border-[var(--fc-study-error)]/35', label: 'Cần xử lý gấp' },
+  attention: { dot: 'bg-[var(--fc-study-pending)]', ring: 'border-[var(--fc-study-pending)]/30', label: 'Cần theo dõi' },
+  ok: { dot: 'bg-[var(--fc-study-success)]', ring: 'border-[var(--fc-ui-divider)]', label: 'Ổn định' },
 };
 
 const KpiCard: React.FC<{
@@ -37,10 +37,10 @@ const KpiCard: React.FC<{
   onClick?: () => void;
 }> = ({ label, value, hint, tone, icon, onClick }) => {
   const toneCls = {
-    slate: 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)]',
-    amber: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
-    rose: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25',
-    emerald: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25',
+    slate: 'bg-[var(--fc-study-workspace)] text-fc-text border-[var(--fc-ui-divider)]',
+    amber: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/25',
+    rose: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25',
+    emerald: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25',
   }[tone];
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -120,15 +120,15 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
       </div>
 
       {roster.length > 0 ? (
-        <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-3 sm:p-4 space-y-2.5">
+        <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-3 sm:p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-600 inline-flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-fc-muted inline-flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-[var(--fc-ui-primary)]" />
               <span>
                 Học viên cần chú ý trước{scopeLabel ? ` · ${scopeLabel}` : ''}
               </span>
             </h2>
-            <span className="text-[11px] text-slate-500 font-medium">
+            <span className="text-[11px] text-fc-muted font-medium">
               Xếp theo mức ưu tiên (tái phát, chưa giảng, số câu tồn)
             </span>
           </div>
@@ -147,82 +147,82 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
                   title={`${style.label} · bấm để mở hồ sơ câu yếu của ${row.student.name}`}
                   className={`text-left rounded-xl border p-3 space-y-2 transition-all ${
                     isSel
-                      ? 'border-[var(--ux-accent)] bg-[var(--fc-study-selected)]/70 ring-2 ring-[var(--ux-accent)]/25'
-                      : `bg-white hover:border-[var(--ux-accent)]/60 ${style.ring}`
+                      ? 'border-[var(--fc-ui-primary)] bg-[var(--fc-study-selected)]/70 ring-2 ring-[var(--fc-ui-primary)]/25'
+                      : `bg-white hover:border-[var(--fc-ui-primary)]/60 ${style.ring}`
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 min-w-0">
                       <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} aria-hidden="true" />
-                      <span className="text-sm font-extrabold text-[var(--atelier-ink)] truncate">
+                      <span className="text-sm font-extrabold text-[var(--fc-ui-text)] truncate">
                         {row.student.name}
                       </span>
                       {isTestStudentAccount(row.student) ? (
-                        <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[10px] font-extrabold">
+                        <span className="px-1.5 py-0.5 rounded bg-fc-selected text-fc-pressed border border-fc-selected-border text-[10px] font-extrabold">
                           TEST
                         </span>
                       ) : null}
                     </span>
-                    <span className="text-lg font-extrabold tabular-nums text-[var(--atelier-ink)] shrink-0">
+                    <span className="text-lg font-extrabold tabular-nums text-[var(--fc-ui-text)] shrink-0">
                       {row.active}
-                      <span className="text-[10px] font-bold text-slate-500 ml-0.5">câu</span>
+                      <span className="text-[10px] font-bold text-fc-muted ml-0.5">câu</span>
                     </span>
                   </div>
 
                   <div
-                    className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                    className="flex h-1.5 w-full overflow-hidden rounded-full bg-fc-workspace"
                     role="img"
                     aria-label={`${row.newest} mới sai, ${row.reviewing} đang ôn, ${row.relapsed} tái phát`}
                   >
                     {row.active > 0 ? (
                       <>
-                        <span className="bg-rose-400" style={{ width: `${(row.newest / total) * 100}%` }} />
-                        <span className="bg-amber-400" style={{ width: `${(row.reviewing / total) * 100}%` }} />
-                        <span className="bg-rose-700" style={{ width: `${(row.relapsed / total) * 100}%` }} />
+                        <span className="bg-fc-error" style={{ width: `${(row.newest / total) * 100}%` }} />
+                        <span className="bg-fc-pending" style={{ width: `${(row.reviewing / total) * 100}%` }} />
+                        <span className="bg-fc-error" style={{ width: `${(row.relapsed / total) * 100}%` }} />
                       </>
                     ) : null}
                   </div>
 
                   <div className="flex flex-wrap gap-1 text-[10.5px] font-bold">
                     {row.relapsed > 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/35">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/35">
                         {row.relapsed} tái phát
                       </span>
                     ) : null}
                     {row.untaught > 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25">
                         {row.untaught} chưa giảng
                       </span>
                     ) : null}
                     {row.hotspotCount > 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full bg-orange-50 text-orange-900 border border-orange-200">
+                      <span className="px-1.5 py-0.5 rounded-full bg-fc-pending-bg text-fc-pending border border-fc-pending/30">
                         {row.hotspotCount} điểm nóng chung
                       </span>
                     ) : null}
                     {row.blankCount > 0 ? (
                       <span
-                        className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-[var(--atelier-rule)]"
+                        className="px-1.5 py-0.5 rounded-full bg-fc-workspace text-fc-text border border-[var(--fc-ui-divider)]"
                         title="Số câu chưa ghi nhận được đáp án học sinh đã chọn (bỏ trống / hết giờ / dữ liệu cũ)"
                       >
                         {row.blankCount} bỏ trống
                       </span>
                     ) : null}
                     {row.active === 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/25">
                         Không còn câu tồn
                       </span>
                     ) : null}
                   </div>
 
-                  <div className="text-[11px] text-slate-600 leading-snug min-h-[2.1em]">
+                  <div className="text-[11px] text-fc-muted leading-snug min-h-[2.1em]">
                     {row.topWeakness ? (
                       <>
-                        <span className="font-bold text-slate-700">Yếu nhất: </span>
+                        <span className="font-bold text-fc-text">Yếu nhất: </span>
                         Part {row.topWeakness.part} · {row.topWeakness.label}
-                        <span className="text-slate-500"> ({row.topWeakness.count} câu)</span>
+                        <span className="text-fc-muted"> ({row.topWeakness.count} câu)</span>
                       </>
                     ) : (
-                      <span className="text-slate-400">Chưa có dữ liệu kỹ năng yếu</span>
+                      <span className="text-fc-muted">Chưa có dữ liệu kỹ năng yếu</span>
                     )}
                   </div>
                 </button>
@@ -234,7 +234,7 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
             <button
               type="button"
               onClick={() => setShowAll((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--ux-accent)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--fc-ui-primary)] hover:underline"
             >
               {showAll ? (
                 <>

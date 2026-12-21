@@ -148,21 +148,21 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
 
   if (!activeTestStudent) {
     return (
-      <div className="bg-gradient-to-r from-violet-50 via-indigo-50/70 to-white border border-violet-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-violet-50 via-indigo-50/70 to-white border border-fc-selected-border rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-[var(--fc-study-primary)] text-white flex items-center justify-center shrink-0 shadow-2xs">
             <FlaskConical className="w-5 h-5" />
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-violet-100 border border-violet-300 text-[10px] font-extrabold tracking-wide text-violet-800">
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-fc-selected border border-fc-selected-border text-[10px] font-extrabold tracking-wide text-fc-pressed">
                 [TEST]
               </span>
-              <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
+              <h2 className="text-sm font-bold text-[var(--fc-ui-text)]">
                 Tài khoản Học sinh Test (Kiểm thử Đề bài 1-Chạm)
               </h2>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+            <p className="text-xs text-fc-muted leading-relaxed max-w-2xl">
               Tài khoản thử nghiệm mở được <strong>mọi đề vừa soạn</strong> (kể cả đề Nháp và không cần gán vào lớp học nào), tách biệt hoàn toàn khỏi sĩ số và thống kê lớp thật.
             </p>
           </div>
@@ -191,7 +191,7 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
 
   return (
     <div
-      className={`bg-gradient-to-r from-violet-50/90 via-white to-indigo-50/50 border border-violet-200 rounded-2xl ${
+      className={`bg-gradient-to-r from-violet-50/90 via-white to-indigo-50/50 border border-fc-selected-border rounded-2xl ${
         compact ? 'p-3.5' : 'p-4 sm:p-5'
       } space-y-3`}
     >
@@ -210,7 +210,7 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
                 <select
                   value={activeTestStudent.id}
                   onChange={(e) => setSelectedId(e.target.value)}
-                  className="px-2 py-0.5 text-sm font-bold text-[var(--atelier-ink)] bg-white border border-violet-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-400"
+                  className="px-2 py-0.5 text-sm font-bold text-[var(--fc-ui-text)] bg-white border border-fc-selected-border rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
                 >
                   {testStudents.map((ts) => (
                     <option key={ts.id} value={ts.id}>
@@ -219,19 +219,19 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
                   ))}
                 </select>
               ) : (
-                <span className="text-sm font-bold text-[var(--atelier-ink)] truncate">
+                <span className="text-sm font-bold text-[var(--fc-ui-text)] truncate">
                   {activeTestStudent.name}
                 </span>
               )}
 
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white border border-violet-300 font-mono text-xs font-extrabold text-violet-900 tabular-nums">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white border border-fc-selected-border font-mono text-xs font-extrabold text-fc-pressed tabular-nums">
                 PIN: {activeTestStudent.pin_code}
               </span>
 
               <button
                 type="button"
                 onClick={() => void handleCopyPin()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-violet-50 border border-violet-200 text-xs font-semibold text-violet-800 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-fc-selected border border-fc-selected-border text-xs font-semibold text-fc-pressed transition-colors"
                 title="Copy mã PIN Học sinh Test"
               >
                 {copiedPin ? (
@@ -246,7 +246,7 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onEditStudent(activeTestStudent)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-fc-workspace"
                   title="Đổi tên / PIN hoặc tắt cờ Học sinh Test"
                 >
                   <Edit3 className="w-3 h-3" />
@@ -255,7 +255,7 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
               ) : null}
             </div>
 
-            <p className="text-[11px] text-slate-600">
+            <p className="text-[11px] text-fc-muted">
               💡 Mở trên cửa sổ <strong>Ẩn danh / Profile trình duyệt riêng</strong> để kiểm thử đúng quyền học sinh (không làm lệch thống kê lớp thật).
             </p>
           </div>
@@ -265,7 +265,7 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
           <button
             type="button"
             onClick={() => void handleCopyStudentLink()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold text-[var(--fc-study-primary)] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-xs font-bold text-[var(--fc-study-primary)] transition-colors"
           >
             {copiedLink ? (
               <Check className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
@@ -283,8 +283,8 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
             onClick={() => void handleResetButtonClick()}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all disabled:opacity-50 ${
               confirmResetArmed
-                ? 'bg-[var(--fc-study-error)] hover:opacity-90 text-white shadow-sm ring-2 ring-rose-300'
-                : 'bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25'
+                ? 'bg-[var(--fc-study-error)] hover:opacity-90 text-white shadow-sm ring-2 ring-fc-error/30'
+                : 'bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25'
             }`}
           >
             {resetting ? (
@@ -305,7 +305,7 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
             <button
               type="button"
               onClick={() => setConfirmResetArmed(false)}
-              className="px-2.5 py-2 rounded-xl bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-slate-600 hover:bg-[var(--fc-study-workspace)]"
+              className="px-2.5 py-2 rounded-xl bg-white border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-muted hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>
@@ -314,7 +314,7 @@ export const TestStudentControlCard: React.FC<TestStudentControlCardProps> = ({
               type="button"
               disabled={creating}
               onClick={() => void handleQuickCreateTestStudent()}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-violet-50 border border-violet-200 text-xs font-semibold text-violet-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-fc-selected border border-fc-selected-border text-xs font-semibold text-fc-hover disabled:opacity-50"
               title="Tạo thêm 1 tài khoản Học sinh Test khác"
             >
               <Plus className="w-3.5 h-3.5" />

@@ -55,23 +55,23 @@ export const ExamQuestionFormatRenderer: React.FC<
             placeholder={format === 'gap_fill' ? 'Nhập từ còn thiếu' : 'Nhập câu trả lời'}
             className={`exercise-field w-full px-3.5 py-2.5 text-base font-medium rounded-xl border transition-all focus:outline-none ${
               check.isExceeded
-                ? 'border-amber-500 bg-amber-50/40 ring-2 ring-amber-300 text-amber-950'
-                : 'border-slate-300 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-slate-900'
+                ? 'border-fc-pending bg-fc-pending-bg/40 ring-2 ring-fc-pending/30 text-fc-pending'
+                : 'border-fc-control bg-white focus:border-fc-primary focus:ring-2 focus:ring-fc-selected-border text-fc-text'
             }`}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm" aria-live="polite">
             <span
               className={`font-medium ${
-                check.isExceeded ? 'text-amber-700 font-bold' : 'text-slate-500'
+                check.isExceeded ? 'text-fc-pending font-bold' : 'text-fc-muted'
               }`}
             >
               Đang nhập: {check.wordCount} từ
               {check.numberCount > 0 ? ` + ${check.numberCount} số` : ''}
             </span>
             {check.isExceeded && check.message ? (
-              <span className="inline-flex items-center gap-1 text-amber-800 font-bold">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span className="inline-flex items-center gap-1 text-fc-pending font-bold">
+                <AlertTriangle className="w-3.5 h-3.5 text-fc-pending shrink-0" />
                 <span>{check.message}</span>
               </span>
             ) : null}

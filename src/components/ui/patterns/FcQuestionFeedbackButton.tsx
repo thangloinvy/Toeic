@@ -17,7 +17,7 @@ import {
 } from '../../../types';
 import { issueReportService } from '../../../services/modules/issueReportService';
 
-export interface LucianQuestionFeedbackButtonProps {
+export interface FcQuestionFeedbackButtonProps {
   moduleType: QuestionIssueModuleType;
   containerId?: string | null;
   containerTitle: string;
@@ -57,8 +57,8 @@ const CATEGORY_OPTIONS: Array<{
   },
 ];
 
-export const LucianQuestionFeedbackButton: React.FC<
-  LucianQuestionFeedbackButtonProps
+export const FcQuestionFeedbackButton: React.FC<
+  FcQuestionFeedbackButtonProps
 > = ({
   moduleType,
   containerId,
@@ -145,7 +145,7 @@ export const LucianQuestionFeedbackButton: React.FC<
         type="button"
         onClick={handleOpen}
         title={`Báo lỗi / Góp ý cho ${itemLabel}`}
-        className={`question-feedback-trigger no-print inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-900 text-slate-500 transition-colors shrink-0 ${
+        className={`question-feedback-trigger no-print inline-flex items-center gap-1.5 rounded-full border border-fc-divider bg-white/90 hover:bg-fc-pending-bg hover:border-fc-pending/30 hover:text-fc-pending text-fc-muted transition-colors shrink-0 ${
           compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs font-semibold'
         }`}
       >
@@ -160,30 +160,30 @@ export const LucianQuestionFeedbackButton: React.FC<
                 e.stopPropagation();
                 setOpen(false);
               }}
-              className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-[2px]"
+              className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-fc-rail/45 backdrop-blur-[2px]"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="qir-dialog-title"
-                className="w-full max-w-lg rounded-2xl bg-white border border-[var(--ux-line)] shadow-2xl overflow-hidden text-slate-900"
+                className="w-full max-w-lg rounded-2xl bg-white border border-[var(--fc-ui-divider)] shadow-2xl overflow-hidden text-fc-text"
               >
                 {/* Header */}
-                <div className="px-5 py-4 bg-[#FAF9FC] border-b border-[var(--ux-line)] flex items-start justify-between gap-3">
+                <div className="px-5 py-4 bg-[var(--fc-study-workspace)] border-b border-[var(--fc-ui-divider)] flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--ux-accent)] uppercase tracking-wide">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--fc-ui-primary)] uppercase tracking-wide">
                       <Flag className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Báo lỗi &amp; Góp ý Câu hỏi</span>
                     </div>
                     <h3
                       id="qir-dialog-title"
-                      className="text-sm sm:text-base font-extrabold text-[var(--ux-ink)] mt-0.5 truncate"
+                      className="text-sm sm:text-base font-extrabold text-[var(--fc-ui-text)] mt-0.5 truncate"
                     >
                       {itemLabel}
                     </h3>
                     {containerTitle ? (
-                      <p className="text-xs text-[var(--ux-ink-2)] truncate">
+                      <p className="text-xs text-[var(--fc-ui-muted)] truncate">
                         {containerTitle}
                       </p>
                     ) : null}
@@ -191,7 +191,7 @@ export const LucianQuestionFeedbackButton: React.FC<
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    className="p-1.5 rounded-xl text-fc-muted hover:text-fc-text hover:bg-fc-workspace"
                     aria-label="Đóng"
                   >
                     <X className="w-4 h-4" />
@@ -200,13 +200,13 @@ export const LucianQuestionFeedbackButton: React.FC<
 
                 {submittedOk ? (
                   <div className="p-8 text-center space-y-2.5">
-                    <div className="w-12 h-12 rounded-2xl bg-[#EAF8F2] text-[var(--ux-mint)] flex items-center justify-center mx-auto border border-[#119C72]/30">
+                    <div className="w-12 h-12 rounded-2xl bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success)] flex items-center justify-center mx-auto border border-[var(--fc-study-success)]/30">
                       <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
                     </div>
-                    <div className="text-base font-extrabold text-[#0B7352]">
+                    <div className="text-base font-extrabold text-[var(--fc-study-success-ink)]">
                       Đã gửi tới Thầy/Cô
                     </div>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-fc-muted">
                       Cảm ơn em đã góp ý! Em có thể tiếp tục bài đang làm ngay.
                     </p>
                   </div>
@@ -214,7 +214,7 @@ export const LucianQuestionFeedbackButton: React.FC<
                   <form onSubmit={handleSubmit} className="p-5 space-y-4">
                     {/* 4 Category Chips */}
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-700">
+                      <label className="block text-xs font-bold text-fc-text">
                         Chọn loại vấn đề em gặp phải:
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -228,8 +228,8 @@ export const LucianQuestionFeedbackButton: React.FC<
                               onClick={() => setCategory(opt.id)}
                               className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-left text-xs font-bold transition-all ${
                                 active
-                                  ? 'bg-[var(--ux-accent)]/10 border-[var(--ux-accent)] text-[var(--ux-accent)] shadow-2xs'
-                                  : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                                  ? 'bg-[var(--fc-ui-primary)]/10 border-[var(--fc-ui-primary)] text-[var(--fc-ui-primary)] shadow-2xs'
+                                  : 'bg-white border-fc-divider text-fc-text hover:border-fc-control hover:bg-fc-workspace'
                               }`}
                             >
                               <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -242,7 +242,7 @@ export const LucianQuestionFeedbackButton: React.FC<
 
                     {/* Message Box — Intentionally allows Paste so student can explain clearly */}
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-700">
+                      <label className="block text-xs font-bold text-fc-text">
                         Mô tả chi tiết để Thầy/Cô kiểm tra nhanh hơn:
                       </label>
                       <textarea
@@ -251,12 +251,12 @@ export const LucianQuestionFeedbackButton: React.FC<
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         placeholder="VD: Câu này đoạn văn ghi là ngày 14 nhưng đáp án lại chọn ngày 15..."
-                        className="w-full px-3.5 py-2.5 text-sm bg-[var(--ux-page)] border border-[var(--ux-line)] rounded-xl text-[var(--ux-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] resize-y leading-relaxed"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[var(--fc-ui-paper)] border border-[var(--fc-ui-divider)] rounded-xl text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-ui-primary)] resize-y leading-relaxed"
                       />
                     </div>
 
                     {errorMsg ? (
-                      <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">
+                      <div className="rounded-lg bg-fc-error-bg border border-fc-error/30 px-3 py-2 text-xs font-semibold text-fc-error">
                         {errorMsg}
                       </div>
                     ) : null}
@@ -265,14 +265,14 @@ export const LucianQuestionFeedbackButton: React.FC<
                       <button
                         type="button"
                         onClick={() => setOpen(false)}
-                        className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200"
+                        className="px-4 py-2 rounded-xl text-xs font-bold text-fc-muted bg-fc-workspace hover:bg-fc-divider"
                       >
                         Hủy
                       </button>
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[var(--ux-ink)] hover:bg-[var(--ux-accent)] disabled:opacity-50 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-primary)] disabled:opacity-50 transition-colors"
                       >
                         <Send className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{submitting ? 'Đang gửi...' : 'Gửi báo lỗi / góp ý'}</span>

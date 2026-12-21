@@ -183,7 +183,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
     >
       {createdAssignment ? (
         <div className="space-y-4">
-          <div className="rounded-2xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 p-4 space-y-2">
+          <div className="rounded-2xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 p-4 space-y-2">
             <div className="flex items-center gap-2 text-[var(--fc-study-success-ink)] font-bold text-sm">
               <Check className="w-4 h-4 text-[var(--fc-study-success)]" />
               <span>Đã giao thành công bài Làm lại Đọc hiểu 2 bước!</span>
@@ -210,7 +210,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700"
+              className="px-4 py-2 rounded-xl border border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-fc-text"
             >
               Đóng
             </button>
@@ -218,30 +218,30 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[var(--fc-study-selected)]/80 border border-[var(--atelier-border-indigo-soft)] p-3.5 text-xs text-[var(--atelier-ink)] space-y-1.5">
+          <div className="rounded-xl bg-[var(--fc-study-selected)]/80 border border-[var(--fc-study-selected-border)] p-3.5 text-xs text-[var(--fc-ui-text)] space-y-1.5">
             <div className="font-bold flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
               <span>Cơ chế 2 bước sư phạm cho Reading (Part 5–7):</span>
             </div>
-            <p className="text-[var(--atelier-ink)]/90 leading-relaxed">
+            <p className="text-[var(--fc-ui-text)]/90 leading-relaxed">
               <strong>Bước 1 (Tìm manh mối):</strong> Khóa tạm 4 phương án A–D, yêu cầu học sinh chỉ ra dấu hiệu ngữ pháp / cụm từ khóa manh mối.
               {' '}<strong>Bước 2 (Làm lại):</strong> Sau khi xác nhận manh mối, đáp án được mở khóa với thứ tự đã xáo trộn để chống nhớ vẹt chữ cái cũ.
             </p>
           </div>
 
           <div className="space-y-2">
-            <label className="block text-xs font-bold text-slate-700">
+            <label className="block text-xs font-bold text-fc-text">
               Tên bài giao cho {student.name}
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--fc-ui-divider)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
             />
           </div>
 
-          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] cursor-pointer">
+          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] cursor-pointer">
             <input
               type="checkbox"
               checked={shuffleEnabled}
@@ -249,11 +249,11 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
               className="w-4 h-4 rounded text-[var(--fc-study-primary)]"
             />
             <div className="text-xs">
-              <div className="font-bold text-slate-800 flex items-center gap-1.5">
+              <div className="font-bold text-fc-text flex items-center gap-1.5">
                 <Shuffle className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>Tự động xáo trộn vị trí A-B-C-D (chống nhớ vẹt đáp án cũ)</span>
               </div>
-              <div className="text-slate-500 mt-0.5">
+              <div className="text-fc-muted mt-0.5">
                 Giữ nguyên nội dung câu hỏi &amp; lời giải, đổi vị trí chữ cái đáp án đúng sang ô mới.
               </div>
             </div>
@@ -261,7 +261,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">
+              <span className="text-xs font-bold text-fc-text">
                 Chọn câu Đọc sai cần làm lại ({selectedIds.length}/{readingItems.length} câu)
               </span>
               <div className="flex items-center gap-2 text-xs">
@@ -272,11 +272,11 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                 >
                   Chọn hết
                 </button>
-                <span className="text-slate-300">|</span>
+                <span className="text-fc-selected-border">|</span>
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="font-semibold text-slate-500 hover:underline"
+                  className="font-semibold text-fc-muted hover:underline"
                 >
                   Bỏ chọn
                 </button>
@@ -284,7 +284,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
             </div>
 
             {readingItems.length === 0 ? (
-              <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-4 text-center text-xs text-slate-500">
+              <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] p-4 text-center text-xs text-fc-muted">
                 Không có câu Reading (Part 5–7) nào trong lựa chọn hiện tại.
               </div>
             ) : (
@@ -297,7 +297,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                       className={`flex items-start gap-2.5 p-3 rounded-xl border text-xs cursor-pointer transition-colors ${
                         checked
                           ? 'bg-[var(--fc-study-selected)]/50 border-[var(--fc-study-primary)]/45'
-                          : 'bg-white border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
+                          : 'bg-white border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)]'
                       }`}
                     >
                       <input
@@ -308,22 +308,22 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
                       />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white font-bold text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-fc-rail text-white font-bold text-[10px]">
                             Part {eb.part}
                           </span>
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-fc-text">
                             {eb.source_label}
                           </span>
                           {eb.primary_tag ? (
-                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25 font-semibold text-[10px]">
                               {getTagShortLabel(eb.primary_tag)}
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-slate-800 line-clamp-2">
+                        <div className="text-fc-text line-clamp-2">
                           {eb.question_text}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-fc-muted">
                           HS chọn sai: <strong className="text-[var(--fc-study-error)]">{eb.last_selected_option ?? eb.selected_option ?? '—'}</strong> · Đáp án đúng cũ: <strong className="text-[var(--fc-study-success-ink)]">{eb.correct_option}</strong>
                         </div>
                       </div>
@@ -334,11 +334,11 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-fc-divider">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-fc-muted"
             >
               Hủy
             </button>
@@ -346,7 +346,7 @@ export const AssignReadingRedoModal: React.FC<AssignReadingRedoModalProps> = ({
               type="button"
               disabled={submitting || selectedIds.length === 0}
               onClick={() => void handleAssign()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6A57F2] hover:bg-[#5845E0] disabled:opacity-50 text-white text-xs font-bold shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-50 text-white text-xs font-bold shadow-2xs"
             >
               {submitting ? (
                 <>

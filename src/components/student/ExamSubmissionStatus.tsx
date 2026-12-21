@@ -72,12 +72,12 @@ export function ExamSubmissionStatus({
         {(queued || memoryOnly) && (
           <div className="exam-queue-actions">
             {queued && (
-              <button type="button" className="atelier-button" onClick={onRetry} disabled={sending || retrying}>
+              <button type="button" className="fc-button" onClick={onRetry} disabled={sending || retrying}>
                 <RefreshCw size={15} aria-hidden="true" />
                 Thử nộp lại ngay
               </button>
             )}
-            <button type="button" data-variant="ghost" className="atelier-button" onClick={onBackup}>
+            <button type="button" data-variant="ghost" className="fc-button" onClick={onBackup}>
               <Download size={15} aria-hidden="true" />
               {memoryOnly ? 'Tải bản sao bài làm ngay (.json)' : 'Tải file sao lưu bài làm .json'}
             </button>

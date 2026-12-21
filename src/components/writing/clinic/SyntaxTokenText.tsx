@@ -56,7 +56,7 @@ function renderInnerTokens(raw: string, keyPrefix: string): React.ReactNode {
         parts.push(
           <span
             key={`${keyPrefix}-slot-${tokenIdx++}`}
-            className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-lg bg-[#EEEBFF] text-[#6A57F2] border border-[#6A57F2]/20 font-semibold text-[0.92em] leading-snug align-baseline"
+            className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-primary)]/20 font-semibold text-[0.92em] leading-snug align-baseline"
           >
             {inner}
           </span>
@@ -75,7 +75,7 @@ function renderInnerTokens(raw: string, keyPrefix: string): React.ReactNode {
           parts.push(
             <span
               key={`${keyPrefix}-opt-${tokenIdx++}`}
-              className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-amber-50 text-amber-800 border border-dashed border-amber-300 font-medium text-[0.88em] leading-snug align-baseline"
+              className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-fc-pending-bg text-fc-pending border border-dashed border-fc-pending/30 font-medium text-[0.88em] leading-snug align-baseline"
             >
               ({inner})
             </span>
@@ -105,7 +105,7 @@ function renderInnerTokens(raw: string, keyPrefix: string): React.ReactNode {
 
 /**
  * SyntaxTokenText — Tokenizer một lượt biến đổi `[Slot]`, `(optional)`,
- * toán tử `+`/`→` và cụm trong ngoặc kép `"..."` thành UI chips chuẩn Lucian / Brilliant.
+ * toán tử `+`/`→` và cụm trong ngoặc kép `"..."` thành UI chips chuẩn Fluency Coach / Brilliant.
  */
 export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
   text,
@@ -129,7 +129,7 @@ export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
         nodes.push(
           <span
             key={`slot-${k++}`}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 mx-0.5 rounded-lg bg-[#EEEBFF] text-[#6A57F2] border border-[#6A57F2]/20 font-semibold text-[0.92em] leading-snug align-baseline"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 mx-0.5 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-primary)]/20 font-semibold text-[0.92em] leading-snug align-baseline"
           >
             {slotText}
           </span>
@@ -153,7 +153,7 @@ export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
           nodes.push(
             <span
               key={`opt-${k++}`}
-              className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-amber-50 text-amber-800 border border-dashed border-amber-300 font-medium text-[0.88em] leading-snug align-baseline"
+              className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-fc-pending-bg text-fc-pending border border-dashed border-fc-pending/30 font-medium text-[0.88em] leading-snug align-baseline"
             >
               ({inner})
             </span>
@@ -166,7 +166,7 @@ export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
           nodes.push(
             <span
               key={`tag-${k++}`}
-              className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[0.84em] leading-snug align-baseline"
+              className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-md bg-fc-workspace text-fc-muted font-medium text-[0.84em] leading-snug align-baseline"
             >
               ({inner})
             </span>
@@ -189,13 +189,13 @@ export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
           nodes.push(
             <span
               key={`forbid-${k++}`}
-              className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[0.92em] leading-snug align-baseline"
+              className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md bg-fc-error-bg text-fc-error border border-fc-error/30 font-semibold text-[0.92em] leading-snug align-baseline"
             >
               <X
-                className="w-3.5 h-3.5 text-rose-500 shrink-0 stroke-[2.5]"
+                className="w-3.5 h-3.5 text-fc-error shrink-0 stroke-[2.5]"
                 aria-hidden="true"
               />
-              <span className="line-through decoration-rose-500/80 decoration-[1.5px]">
+              <span className="line-through decoration-fc-error/80 decoration-[1.5px]">
                 {quoted}
               </span>
             </span>
@@ -205,7 +205,7 @@ export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
           nodes.push(
             <span
               key={`pill-${k++}`}
-              className="inline-flex flex-wrap items-center gap-0.5 px-2 py-0.5 mx-0.5 rounded-md bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200 font-semibold text-[0.92em] leading-snug align-baseline"
+              className="inline-flex flex-wrap items-center gap-0.5 px-2 py-0.5 mx-0.5 rounded-md bg-white text-fc-text shadow-2xs ring-1 ring-fc-divider font-semibold text-[0.92em] leading-snug align-baseline"
             >
               {hasInnerTokens ? renderInnerTokens(quoted, `q-${k}`) : quoted}
             </span>
@@ -223,7 +223,7 @@ export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
         nodes.push(
           <span
             key={`op-${k++}`}
-            className="inline-flex items-center justify-center text-slate-400 font-bold mx-1.5 select-none"
+            className="inline-flex items-center justify-center text-fc-muted font-bold mx-1.5 select-none"
             aria-hidden="true"
           >
             →
@@ -241,7 +241,7 @@ export const SyntaxTokenText: React.FC<SyntaxTokenTextProps> = ({
         nodes.push(
           <span
             key={`op-${k++}`}
-            className="inline-flex items-center justify-center text-slate-400 font-bold mx-1.5 select-none"
+            className="inline-flex items-center justify-center text-fc-muted font-bold mx-1.5 select-none"
             aria-hidden="true"
           >
             +

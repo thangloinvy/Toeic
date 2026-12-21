@@ -225,7 +225,7 @@ export function DailyGuidedSessionHeroCard({
             <div className="mt-1">
               <BookmarkRibbon
                 context="reading"
-                className="atelier-bookmark-ribbon--explore"
+                className="fc-bookmark-ribbon--explore"
                 label={
                   heroReadingCover?.nextSectionTitle
                     ? `Đang dừng · ${heroReadingCover.nextSectionTitle}`

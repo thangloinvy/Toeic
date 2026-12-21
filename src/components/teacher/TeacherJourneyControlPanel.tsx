@@ -65,12 +65,12 @@ const GATE_CHECK_BADGE: Record<
   JourneyGateCheckState,
   { label: string; className: string }
 > = {
-  none: { label: 'Đang luyện', className: 'bg-slate-100 text-slate-700 border-[var(--atelier-rule)]' },
-  ready_check_1: { label: 'Sẵn sàng Check 1', className: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]' },
-  check_1_passed: { label: 'Check 1/2 đạt', className: 'bg-sky-50 text-sky-800 border-sky-200' },
-  consistency_due: { label: 'Đến hạn Check 2', className: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30' },
-  check_2_failed: { label: 'Cần sửa lại Check 2', className: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25' },
-  mastered: { label: 'Ổn định mục tiêu', className: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25' },
+  none: { label: 'Đang luyện', className: 'bg-fc-workspace text-fc-text border-[var(--fc-ui-divider)]' },
+  ready_check_1: { label: 'Sẵn sàng Check 1', className: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]' },
+  check_1_passed: { label: 'Check 1/2 đạt', className: 'bg-fc-selected text-fc-pressed border-fc-selected-border' },
+  consistency_due: { label: 'Đến hạn Check 2', className: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/30' },
+  check_2_failed: { label: 'Cần sửa lại Check 2', className: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25' },
+  mastered: { label: 'Ổn định mục tiêu', className: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25' },
 };
 
 const PRIORITY_META: Record<
@@ -79,18 +79,18 @@ const PRIORITY_META: Record<
 > = {
   high: {
     label: 'Ưu tiên cao',
-    badgeClass: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25',
-    borderClass: 'border-[#AF3047]/25/80 bg-[var(--fc-study-error-bg)]/30',
+    badgeClass: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25',
+    borderClass: 'border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)]/30',
   },
   medium: {
     label: 'Nên xử lý',
-    badgeClass: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
-    borderClass: 'border-[#85520A]/25/80 bg-[var(--fc-study-pending-bg)]/30',
+    badgeClass: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/25',
+    borderClass: 'border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)]/30',
   },
   low: {
     label: 'Nhắc nhẹ',
-    badgeClass: 'bg-slate-100 text-slate-700 border-[var(--atelier-rule)]',
-    borderClass: 'border-[var(--atelier-rule)] bg-[var(--atelier-paper)]',
+    badgeClass: 'bg-fc-workspace text-fc-text border-[var(--fc-ui-divider)]',
+    borderClass: 'border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)]',
   },
 };
 
@@ -339,10 +339,10 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
   return (
     <section
       data-testid={`teacher-journey-cockpit-${activeGoal.track}`}
-      className="bg-white border border-[var(--atelier-rule)] rounded-2xl shadow-xs overflow-hidden"
+      className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl shadow-xs overflow-hidden"
     >
       {/* Header */}
-      <div className="bg-[var(--atelier-paper)] px-5 py-4 border-b border-[var(--atelier-rule)] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[var(--fc-ui-paper)] px-5 py-4 border-b border-[var(--fc-ui-divider)] flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -351,13 +351,13 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
               <span className={`w-1.5 h-1.5 rounded-full ${TRACK_META[activeGoal.track].dotClass}`} />
               {activeGoal.shortBadge}
             </span>
-            <span className="text-[11px] font-medium text-[var(--atelier-muted)]">
+            <span className="text-[11px] font-medium text-[var(--fc-ui-muted)]">
               Điều phối hành trình · {studentName}
             </span>
           </div>
           <h2
-            className="text-lg sm:text-xl font-semibold text-[var(--atelier-ink)] tracking-tight"
-            style={{ fontFamily: 'var(--atelier-font-display)' }}
+            className="text-lg sm:text-xl font-semibold text-[var(--fc-ui-text)] tracking-tight"
+            style={{ fontFamily: 'var(--fc-font-display)' }}
           >
             Bản đồ năng lực & Gợi ý can thiệp
           </h2>
@@ -371,7 +371,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                 onValueChange={(val) => onSelectTrack(val as StudentTrackGoalItem['track'])}
                 className="w-auto"
               >
-                <TabsList className="bg-[var(--atelier-inset)] border border-[var(--atelier-rule)] p-1 rounded-xl h-auto flex-wrap">
+                <TabsList className="bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] p-1 rounded-xl h-auto flex-wrap">
                   {trackGoals.map((g) => (
                     <TabsTrigger
                       key={g.track}
@@ -390,7 +390,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
           <button
             type="button"
             onClick={handleCopyZalo}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--atelier-inset)] border border-[var(--atelier-rule)] text-xs font-semibold text-slate-800 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-text transition-colors"
           >
             <Copy className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Copy Zalo hành trình</span>
@@ -400,7 +400,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
             <button
               type="button"
               onClick={() => onOpenUpdateModal('session')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--atelier-inset)] border border-[var(--atelier-rule)] text-xs font-semibold text-slate-800 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-text transition-colors"
             >
               <span>Buổi & điểm mốc</span>
             </button>
@@ -410,7 +410,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
             <button
               type="button"
               onClick={onOpenTrackProfileModal}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-semibold transition-colors"
             >
               <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Sửa mục tiêu</span>
@@ -422,10 +422,10 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
       <div className="p-5 space-y-6">
         {/* ZONE 1: Status Table */}
         <div className="space-y-2.5">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--atelier-muted)]">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
             1. Bảng trạng thái đường ray (Bấm 1 dòng để cập nhật nhanh)
           </h3>
-          <div className="divide-y divide-[var(--atelier-rule)] rounded-xl border border-[var(--atelier-rule)] overflow-hidden">
+          <div className="divide-y divide-[var(--fc-ui-divider)] rounded-xl border border-[var(--fc-ui-divider)] overflow-hidden">
             {rails.map((rail) => {
               const selected = activeRail?.railKey === rail.railKey;
               const badge = GATE_CHECK_BADGE[rail.gateCheckState];
@@ -440,36 +440,36 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   onClick={() => setSelectedRailKey(rail.railKey)}
                   className={`w-full text-left px-4 py-3 flex flex-wrap items-center justify-between gap-2 transition-colors ${
                     selected
-                      ? 'bg-[var(--atelier-action-soft)]/55'
-                      : 'bg-white hover:bg-[var(--atelier-paper)]'
+                      ? 'bg-[var(--fc-study-selected)]/55'
+                      : 'bg-white hover:bg-[var(--fc-ui-paper)]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        selected ? 'bg-[var(--atelier-accent)]' : 'bg-slate-300'
+                        selected ? 'bg-[var(--fc-study-primary)]' : 'bg-fc-control'
                       }`}
                     />
-                    <span className="text-sm font-bold text-[var(--atelier-ink)]">
+                    <span className="text-sm font-bold text-[var(--fc-ui-text)]">
                       {rail.label}
                     </span>
-                    <span className="text-xs font-semibold text-slate-700 tabular-nums">
+                    <span className="text-xs font-semibold text-fc-text tabular-nums">
                       Cổng {rail.currentGate}/5 ({rail.gateSpec.stopLabel})
                     </span>
-                    <span className="text-xs font-medium text-[var(--atelier-muted)] tabular-nums">
+                    <span className="text-xs font-medium text-[var(--fc-ui-muted)] tabular-nums">
                       [{rail.effectiveSubSteps}/3 bước]
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     {isStuck ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/30">
                         <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                         Đứng yên {rail.daysSinceProgress}n
                       </span>
                     ) : null}
                     {rail.dominantErrorTag ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25">
                         Lỗi trội: {rail.dominantErrorTag} ({rail.dominantErrorCount})
                       </span>
                     ) : null}
@@ -488,13 +488,13 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
         {/* ZONE 2: Rule-Engine Suggestions + Pinned Weekly Goal Editor */}
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--atelier-muted)]">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
               2. Gợi ý can thiệp từ hệ thống ({suggestions.length})
             </h3>
           </div>
 
           {suggestions.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 text-xs text-[var(--atelier-muted)] flex items-center gap-2">
+            <div className="rounded-xl border border-dashed border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-4 py-3 text-xs text-[var(--fc-ui-muted)] flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
               <span>Chưa có cảnh báo điểm nghẽn nổi bật. Bạn vẫn có thể ghim mốc tuần này ở khung bên dưới.</span>
             </div>
@@ -514,16 +514,16 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                         >
                           {pm.label}
                         </span>
-                        <span className="text-xs font-bold uppercase tracking-wide text-[var(--atelier-ink)]">
+                        <span className="text-xs font-bold uppercase tracking-wide text-[var(--fc-ui-text)]">
                           {s.railLabel}
                         </span>
-                        <span className="text-sm font-semibold text-[var(--atelier-ink)]">
+                        <span className="text-sm font-semibold text-[var(--fc-ui-text)]">
                           {s.headline}
                         </span>
                       </div>
                     </div>
-                    <p className="text-xs text-slate-700 leading-relaxed">{s.rationale}</p>
-                    <p className="text-xs text-[var(--atelier-accent)] font-medium">
+                    <p className="text-xs text-fc-text leading-relaxed">{s.rationale}</p>
+                    <p className="text-xs text-[var(--fc-study-primary)] font-medium">
                       Mốc đề xuất: “{s.suggestedWeeklyGoal}”
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -531,7 +531,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                         type="button"
                         disabled={saving}
                         onClick={() => void handlePinSuggestion(s)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
                       >
                         <Pin className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Ghim làm “Mốc tuần này” cho HS</span>
@@ -540,7 +540,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                         type="button"
                         disabled={saving}
                         onClick={() => void handleDismissSuggestion(s)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-[var(--atelier-inset)] border border-[var(--atelier-rule)] disabled:opacity-60 text-xs font-medium text-slate-700 transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] disabled:opacity-60 text-xs font-medium text-fc-text transition-colors"
                       >
                         <X className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Bỏ qua 7 ngày</span>
@@ -553,9 +553,9 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
           )}
 
           {/* Pinned Weekly Goal Manual Editor */}
-          <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)]/80 bg-[var(--atelier-action-soft)]/40 p-4 space-y-3">
+          <div className="rounded-xl border border-[var(--fc-study-selected-border)]/80 bg-[var(--fc-study-selected)]/40 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-accent)]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--fc-study-primary)]">
                 <Flag className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
                   Mốc nhỏ tuần này hiển thị cho học sinh
@@ -580,7 +580,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
               value={goalDraft}
               onChange={(e) => setGoalDraft(e.target.value)}
               placeholder="Ví dụ: Reading — phân biệt chắc FALSE vs. NOT GIVEN ở Passage 1–2."
-              className="w-full rounded-lg border border-[var(--atelier-rule)] bg-white px-3 py-2 text-sm text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-indigo-300"
+              className="w-full rounded-lg border border-[var(--fc-ui-divider)] bg-white px-3 py-2 text-sm text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-fc-selected-border"
             />
 
             <div className="flex flex-wrap items-center gap-2">
@@ -591,7 +591,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   setActionTypeDraft(val);
                   if (val !== 'exam') setActionIdDraft('');
                 }}
-                className="rounded-lg border border-[var(--atelier-rule)] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                className="rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2.5 py-1.5 text-xs font-medium text-fc-text"
               >
                 {ACTION_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value || 'none'} value={opt.value}>
@@ -604,7 +604,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                 <select
                   value={actionIdDraft}
                   onChange={(e) => setActionIdDraft(e.target.value)}
-                  className="rounded-lg border border-[var(--atelier-rule)] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 max-w-[240px]"
+                  className="rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2.5 py-1.5 text-xs font-medium text-fc-text max-w-[240px]"
                 >
                   <option value="">— Chọn bài cụ thể (tùy chọn) —</option>
                   {trackAssignments.map((a) => (
@@ -621,7 +621,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   value={actionLabelDraft}
                   onChange={(e) => setActionLabelDraft(e.target.value)}
                   placeholder="Nhãn nút (VD: Luyện ngay)"
-                  className="rounded-lg border border-[var(--atelier-rule)] bg-white px-2.5 py-1.5 text-xs text-slate-800 w-44"
+                  className="rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2.5 py-1.5 text-xs text-fc-text w-44"
                 />
               ) : null}
 
@@ -629,7 +629,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                 type="button"
                 disabled={saving || !goalDraft.trim()}
                 onClick={() => void handleSaveManualPin()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--atelier-ink)] hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold transition-colors ml-auto"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-ui-text)] hover:bg-fc-rail disabled:opacity-50 text-white text-xs font-semibold transition-colors ml-auto"
               >
                 <Pin className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Lưu & Ghim cho HS</span>
@@ -640,9 +640,9 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
 
         {/* ZONE 3: 30-second Quick Update for Selected Rail */}
         {activeRail ? (
-          <div className="space-y-3 pt-4 border-t border-[var(--atelier-rule)]">
+          <div className="space-y-3 pt-4 border-t border-[var(--fc-ui-divider)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--atelier-muted)]">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                 3. Cập nhật nhanh 30 giây — {activeRail.label} (Cổng {activeRail.currentGate}/5 ·{' '}
                 {activeRail.gateSpec.stopLabel})
               </h3>
@@ -654,8 +654,8 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                     onClick={() => setSelectedRailKey(r.railKey)}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                       r.railKey === activeRail.railKey
-                        ? 'bg-[var(--atelier-ink)] text-white border-[var(--atelier-ink)]'
-                        : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--atelier-paper)]'
+                        ? 'bg-[var(--fc-ui-text)] text-white border-[var(--fc-ui-text)]'
+                        : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-paper)]'
                     }`}
                   >
                     {r.shortLabel}
@@ -677,23 +677,23 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                     onClick={() => void handleToggleMicroGoal(idx)}
                     className={`text-left rounded-xl border p-3 flex items-start gap-2.5 transition-colors disabled:opacity-60 ${
                       checked
-                        ? 'border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/50'
-                        : 'border-[var(--atelier-rule)] bg-white hover:bg-[var(--atelier-paper)]'
+                        ? 'border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/50'
+                        : 'border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-ui-paper)]'
                     }`}
                   >
                     <span
                       className={`mt-0.5 w-4 h-4 rounded shrink-0 inline-flex items-center justify-center border ${
                         teacherDone
-                          ? 'bg-[var(--atelier-accent)] border-[var(--atelier-accent)] text-white'
+                          ? 'bg-[var(--fc-study-primary)] border-[var(--fc-study-primary)] text-white'
                           : autoDone
-                            ? 'bg-[var(--fc-study-success)] border-emerald-500 text-white'
-                            : 'bg-white border-slate-300'
+                            ? 'bg-[var(--fc-study-success)] border-fc-success text-white'
+                            : 'bg-white border-fc-control'
                       }`}
                     >
                       {checked ? <Check className="w-3 h-3" aria-hidden="true" /> : null}
                     </span>
                     <div className="min-w-0 space-y-0.5">
-                      <span className="block text-xs font-semibold text-[var(--atelier-ink)] leading-snug">
+                      <span className="block text-xs font-semibold text-[var(--fc-ui-text)] leading-snug">
                         {activeRail.gateSpec.microGoalLabels[idx]}
                       </span>
                       {autoDone && !teacherDone ? (
@@ -714,7 +714,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   type="button"
                   disabled={saving}
                   onClick={() => void handleGateCheck(1, true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-semibold disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-fc-selected-border bg-fc-selected hover:bg-fc-selected-border text-fc-pressed text-xs font-semibold disabled:opacity-60"
                 >
                   <Check className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Đạt Check 1</span>
@@ -723,7 +723,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   type="button"
                   disabled={saving}
                   onClick={() => void handleGateCheck(2, true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#168260]/25 bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] text-xs font-semibold disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] text-xs font-semibold disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
@@ -736,7 +736,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   type="button"
                   disabled={saving}
                   onClick={() => void handleGateCheck(2, false)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-xs font-semibold disabled:opacity-60"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-xs font-semibold disabled:opacity-60"
                 >
                   <span>Chưa đạt Check 2</span>
                 </button>
@@ -747,7 +747,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   type="button"
                   disabled={saving || activeRail.currentGate <= 1}
                   onClick={() => void handleShiftGate(-1)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white hover:bg-[var(--atelier-paper)] disabled:opacity-40 text-xs font-semibold text-slate-700"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-ui-paper)] disabled:opacity-40 text-xs font-semibold text-fc-text"
                 >
                   <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Lùi Cổng</span>
@@ -756,7 +756,7 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
                   type="button"
                   disabled={saving || activeRail.currentGate >= 5}
                   onClick={() => void handleShiftGate(1)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white hover:bg-[var(--atelier-paper)] disabled:opacity-40 text-xs font-semibold text-slate-700"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-ui-paper)] disabled:opacity-40 text-xs font-semibold text-fc-text"
                 >
                   <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Đẩy lên Cổng {Math.min(5, activeRail.currentGate + 1)}</span>
@@ -768,19 +768,19 @@ export const TeacherJourneyControlPanel: React.FC<TeacherJourneyControlPanelProp
 
         {/* Collapsible historical score checkpoints */}
         {checkpoints.length > 0 ? (
-          <details className="pt-3 border-t border-[var(--atelier-rule)]">
-            <summary className="cursor-pointer text-xs font-semibold text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)]">
+          <details className="pt-3 border-t border-[var(--fc-ui-divider)]">
+            <summary className="cursor-pointer text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]">
               Lịch sử điểm mốc đã lưu ({checkpoints.length})
             </summary>
-            <div className="mt-3 divide-y divide-[var(--atelier-rule)] rounded-xl border border-[var(--atelier-rule)] overflow-hidden">
+            <div className="mt-3 divide-y divide-[var(--fc-ui-divider)] rounded-xl border border-[var(--fc-ui-divider)] overflow-hidden">
               {checkpoints.map((cp) => (
                 <div
                   key={cp.id}
                   className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-white"
                 >
                   <div className="min-w-0">
-                    <span className="font-bold text-[var(--atelier-ink)]">{cp.title}</span>
-                    <span className="text-[var(--atelier-muted)] ml-2">
+                    <span className="font-bold text-[var(--fc-ui-text)]">{cp.title}</span>
+                    <span className="text-[var(--fc-ui-muted)] ml-2">
                       {cp.recorded_at} · L:{cp.listening_score} / R:{cp.reading_score} ({cp.total_score})
                     </span>
                   </div>

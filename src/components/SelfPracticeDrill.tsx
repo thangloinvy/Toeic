@@ -57,7 +57,7 @@ import {
   splitReadingPassages,
 } from '../utils/questionGrouping';
 import { InlineDiagnosticAudioPlayer } from './ui/InlineDiagnosticAudioPlayer';
-import { LucianQuestionFeedbackButton } from './ui/lucian';
+import { FcQuestionFeedbackButton } from './ui/patterns';
 import { resolveAudioUrl } from '../services/audioUrlService';
 import { getSavedStudentSessionSync } from '../utils/studentSessionStorage';
 import { isRealHttpAudioUrl } from '../utils/questionAudioResolver';
@@ -465,31 +465,31 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
         : 0;
 
     return (
-      <div className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 text-center space-y-5 shadow-xs">
-        <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+      <div className="max-w-2xl mx-auto bg-white border border-fc-divider rounded-2xl p-6 sm:p-8 text-center space-y-5 shadow-xs">
+        <div className="w-14 h-14 rounded-2xl bg-fc-success-bg text-fc-success-ink flex items-center justify-center mx-auto">
           <Trophy className="w-7 h-7" />
         </div>
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900">
+          <h2 className="text-xl font-extrabold text-fc-text">
             Hoàn thành phiên Tự luyện câu yếu!
           </h2>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-fc-muted mt-1">
             {title} — Kết quả tự luyện đã được ghi nhận riêng, không ảnh hưởng điểm bài kiểm tra chính thức.
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto">
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-            <div className="text-xs font-semibold text-emerald-700">
+          <div className="p-4 rounded-xl bg-fc-success-bg border border-fc-success/30">
+            <div className="text-xs font-semibold text-fc-success-ink">
               Vừa chinh phục đúng
             </div>
-            <div className="text-2xl font-extrabold text-emerald-950 tabular-nums mt-0.5">
+            <div className="text-2xl font-extrabold text-fc-success-ink tabular-nums mt-0.5">
               {correctCount}/{practiceItems.length} câu
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200">
-            <div className="text-xs font-semibold text-indigo-700">Độ chính xác</div>
-            <div className="text-2xl font-extrabold text-indigo-950 tabular-nums mt-0.5">
+          <div className="p-4 rounded-xl bg-fc-selected border border-fc-selected-border">
+            <div className="text-xs font-semibold text-fc-hover">Độ chính xác</div>
+            <div className="text-2xl font-extrabold text-fc-pressed tabular-nums mt-0.5">
               {pct}%
             </div>
           </div>
@@ -500,7 +500,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             <button
               type="button"
               onClick={() => handleRestartSubset(stillWrongItems)}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-extrabold"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-fc-pending hover:brightness-90 text-fc-on-primary text-sm font-extrabold"
             >
               <RotateCcw className="w-4 h-4" />
               <span>Luyện lại {stillWrongItems.length} câu vẫn còn sai</span>
@@ -511,7 +511,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             <button
               type="button"
               onClick={onPracticeNextBatch}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-extrabold shadow-xs"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-sm font-extrabold shadow-xs"
             >
               <Sparkles className="w-4 h-4" />
               <span>⚡ Làm thêm {Math.min(5, remainingErrorCount)} câu nữa</span>
@@ -521,7 +521,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           <button
             type="button"
             onClick={onBackToRecommendations}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-sm font-bold"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Quay lại Gợi ý</span>
@@ -533,12 +533,12 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
 
   if (!currentUnit) {
     return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
-        <p className="text-sm text-slate-500">Không có câu yếu nào để luyện tập.</p>
+      <div className="bg-white border border-fc-divider rounded-2xl p-8 text-center space-y-3">
+        <p className="text-sm text-fc-muted">Không có câu yếu nào để luyện tập.</p>
         <button
           type="button"
           onClick={onBackToRecommendations}
-          className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg"
+          className="px-4 py-2 text-xs font-bold text-white bg-fc-primary rounded-lg"
         >
           Quay lại Gợi ý
         </button>
@@ -573,7 +573,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
         {text.slice(0, range.start)}
         <mark
           ref={isFirstMatch ? activeMarkRef : undefined}
-          className="bg-amber-200/90 text-slate-950 rounded px-0.5 ring-2 ring-amber-400/70"
+          className="bg-fc-pending-bg/90 text-fc-text rounded px-0.5 ring-2 ring-fc-pending/70"
         >
           {text.slice(range.start, range.end)}
         </mark>
@@ -641,26 +641,26 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
         data-vocab-source={item.source_label}
         className={`exercise-question space-y-3.5 ${
           !isChecked
-            ? 'bg-white border-slate-200'
+            ? 'bg-white border-fc-divider'
             : isCorrect
-              ? 'bg-emerald-50/40 border-emerald-200'
-              : 'bg-rose-50/40 border-rose-200'
+              ? 'bg-fc-success-bg/40 border-fc-success/30'
+              : 'bg-fc-error-bg/40 border-fc-error/30'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-indigo-600 text-white text-xs font-extrabold">
+            <span className="px-2 py-0.5 rounded bg-fc-primary text-white text-xs font-extrabold">
               Part {item.part} · Câu {qNum}
             </span>
-            <span className="text-xs text-slate-500">({item.source_label})</span>
+            <span className="text-xs text-fc-muted">({item.source_label})</span>
             {shuffleMap?.wasShuffled ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected text-fc-hover border border-fc-selected-border text-[10.5px] font-bold">
                 <Shuffle className="w-2.5 h-2.5" /> Đã đảo A–D
               </span>
             ) : shuffleMap?.lockReason ? (
               <span
                 title={shuffleMap.lockReason}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10.5px] font-bold"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-workspace text-fc-muted border border-fc-divider text-[10.5px] font-bold"
               >
                 <Lock className="w-2.5 h-2.5" /> Giữ thứ tự gốc
               </span>
@@ -669,7 +669,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               const lockState = getSpacingLockState(item, nowTickMs);
               if (item.status === 'mastered') {
                 return (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-fc-success-bg text-fc-success-ink border border-fc-success/30 text-[11px] font-bold">
                     ✓ Đã làm chủ chuyển giao (Mastered · câu MỚI)
                   </span>
                 );
@@ -678,7 +678,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 return (
                   <span
                     title="Đã sửa đúng câu cũ + xác nhận quy tắc (Tầng 1 · tối đa 5%). Cần làm đúng câu MỚI để đạt Mastered (15%)."
-                    className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-[11px] font-bold"
+                    className="px-2.5 py-0.5 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border text-[11px] font-bold"
                   >
                     ✓ Đã xử lý câu cũ (Resolved) · Cần câu MỚI lên Mastered
                   </span>
@@ -686,15 +686,15 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               }
               if (item.status === 'relapsed') {
                 return (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fc-error-bg text-fc-error border border-fc-error/30 text-[11px] font-bold">
                     <ShieldAlert className="w-3 h-3" /> Tái phát · Cần vá lại
                   </span>
                 );
               }
               if (lockState.locked) {
                 return (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold tabular-nums">
-                    <Clock className="w-3 h-3 text-amber-600" /> Mở lại sau {lockState.countdownLabel}
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fc-workspace text-fc-text border border-fc-control text-[11px] font-bold tabular-nums">
+                    <Clock className="w-3 h-3 text-fc-pending" /> Mở lại sau {lockState.countdownLabel}
                   </span>
                 );
               }
@@ -703,7 +703,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 masteryThreshold
               );
               return (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold tabular-nums">
+                <span className="px-2.5 py-0.5 rounded-full bg-fc-pending-bg text-fc-pending border border-fc-pending/30 text-[11px] font-bold tabular-nums">
                   {prog.label}
                 </span>
               );
@@ -720,7 +720,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                     [item.id]: maskState.maskStem,
                   }))
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-fc-selected-border bg-fc-selected text-fc-pressed text-[11px] font-bold hover:bg-fc-selected"
               >
                 {maskState.maskStem ? (
                   <>
@@ -737,18 +737,18 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             ) : null}
             {isChecked ? (
               isCorrect ? (
-                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700">
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-fc-success-ink">
                   <CheckCircle2 className="w-4 h-4" /> Chính xác!
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-700">
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-fc-error">
                   <XCircle className="w-4 h-4" /> Chưa đúng (Đáp án: {correctDisplayLetter})
                 </span>
               )
             ) : (
-              <span className="text-xs text-slate-400">Chọn đáp án rồi bấm Kiểm tra</span>
+              <span className="text-xs text-fc-muted">Chọn đáp án rồi bấm Kiểm tra</span>
             )}
-            <LucianQuestionFeedbackButton
+            <FcQuestionFeedbackButton
               moduleType="weakness_drill"
               containerId={item.question_id ?? item.id}
               containerTitle={title}
@@ -774,21 +774,21 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           return isRealHttpAudioUrl(resolved) && resolved ? (
             <InlineDiagnosticAudioPlayer src={resolved} compact />
           ) : (
-            <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-500">
+            <div className="rounded-lg bg-fc-workspace border border-fc-divider px-3 py-2 text-xs text-fc-muted">
               Câu Listening này chưa gắn file MP3 gốc — hãy đối chiếu Audio Script sau khi kiểm tra đáp án.
             </div>
           );
         })() : null}
 
         {maskState.maskStem && !isChecked ? (
-          <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-indigo-950">
-            <Headphones className="w-4 h-4 text-indigo-600 shrink-0" />
+          <div className="rounded-xl border border-fc-selected-border bg-fc-selected/70 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-fc-pressed">
+            <Headphones className="w-4 h-4 text-fc-primary shrink-0" />
             <span>
               Đang che chữ câu hỏi để luyện tai — Nghe audio &amp; bấm chọn đáp án bên dưới.
             </span>
           </div>
         ) : (
-          <p className="text-[1.02em] leading-relaxed font-medium text-slate-900">
+          <p className="text-[1.02em] leading-relaxed font-medium text-fc-text">
             {item.question_text}
           </p>
         )}
@@ -809,29 +809,29 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 : entry.cleanText || `Phương án ${key}`;
 
             let cls =
-              'bg-white border border-slate-200 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/40';
+              'bg-white border border-fc-divider text-fc-text hover:border-fc-primary hover:bg-fc-selected/40';
             let badge: string | null = null;
             let icon: React.ReactNode = null;
 
             if (!isChecked) {
               if (isSel) {
-                cls = 'bg-indigo-50 border-2 border-indigo-600 font-semibold text-indigo-950';
+                cls = 'bg-fc-selected border-2 border-fc-primary font-semibold text-fc-pressed';
               }
             } else {
               if (isSel && isCorr) {
                 cls =
-                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                  'bg-fc-success-bg border-2 border-fc-success font-semibold text-fc-success-ink';
                 badge = 'Bạn chọn · Đáp án đúng';
-                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+                icon = <CheckCircle2 className="w-5 h-5 text-fc-success shrink-0" />;
               } else if (isSel) {
-                cls = 'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
+                cls = 'bg-fc-error-bg border-2 border-fc-error font-medium text-fc-error';
                 badge = 'Bạn đã chọn (Sai)';
-                icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
+                icon = <XCircle className="w-5 h-5 text-fc-error shrink-0" />;
               } else if (isCorr) {
                 cls =
-                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                  'bg-fc-success-bg border-2 border-fc-success font-semibold text-fc-success-ink';
                 badge = 'Đáp án đúng';
-                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+                icon = <CheckCircle2 className="w-5 h-5 text-fc-success shrink-0" />;
               }
             }
 
@@ -849,7 +849,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 aria-pressed={isSel}
                 data-outcome={isChecked ? isCorr ? 'correct' : isSel ? 'wrong' : 'neutral' : undefined}
                 className={`exercise-choice w-full flex-wrap justify-between ${
-                  isItemLocked ? 'opacity-65 cursor-not-allowed bg-slate-50 border border-slate-200 text-slate-600' : cls
+                  isItemLocked ? 'opacity-65 cursor-not-allowed bg-fc-workspace border border-fc-divider text-fc-muted' : cls
                 }`}
               >
                 <div className="flex items-start gap-2.5">
@@ -874,9 +874,9 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           const pendingReason = pendingReasonMap[item.id];
           if (lockState.locked && !isChecked) {
             return (
-              <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+              <div className="rounded-xl border border-fc-pending/30 bg-fc-pending-bg/80 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-fc-pending">
                 <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <Clock className="w-4 h-4 text-fc-pending shrink-0" />
                   <span>
                     <b>Khóa giãn cách ≥ 24 giờ ({lockState.countdownLabel}):</b> Tránh nhớ vẹt vị trí cũ ngay sau khi sai. Em vẫn có thể mở <b>Xem giải thích / Audio Script</b> để ôn lại lý thuyết.
                   </span>
@@ -887,7 +887,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                     onClick={() =>
                       setExplainOpenMap((prev) => ({ ...prev, [item.id]: !isExplainOpen }))
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold hover:bg-amber-100"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-fc-pending/30 text-fc-pending font-bold hover:bg-fc-pending-bg"
                   >
                     {isExplainOpen ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     <span>{isExplainOpen ? 'Ẩn giải thích' : 'Xem giải thích'}</span>
@@ -900,26 +900,26 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           if (pendingReason && !isChecked) {
             const prompt = buildReasonVerificationChoices(item);
             return (
-              <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/70 p-4 space-y-2.5">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-indigo-950">
-                  <CheckSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+              <div className="rounded-xl border-2 border-fc-selected-border bg-fc-selected/70 p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-fc-pressed">
+                  <CheckSquare className="w-4 h-4 text-fc-primary shrink-0" />
                   <span>Đúng đáp án! {prompt.promptTitle}</span>
                 </div>
-                <p className="text-[11px] text-indigo-800">{prompt.helperText}</p>
+                <p className="text-[11px] text-fc-pressed">{prompt.helperText}</p>
                 <div className="space-y-1.5">
                   {prompt.options.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => void handleConfirmReasonChoice(item, opt)}
-                      className="w-full text-left px-3 py-2 rounded-lg bg-white hover:bg-indigo-100/70 border border-indigo-200 text-xs font-semibold text-slate-800 transition-colors"
+                      className="w-full text-left px-3 py-2 rounded-lg bg-white hover:bg-fc-selected/70 border border-fc-selected-border text-xs font-semibold text-fc-text transition-colors"
                     >
                       {opt.label}
                     </button>
                   ))}
                 </div>
                 {reasonHintMap[item.id] ? (
-                  <p className="text-xs font-bold text-rose-700">{reasonHintMap[item.id]}</p>
+                  <p className="text-xs font-bold text-fc-error">{reasonHintMap[item.id]}</p>
                 ) : null}
               </div>
             );
@@ -931,7 +931,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               type="button"
               disabled={!pickedDisplay}
               onClick={() => void handleCheckItem(item)}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs sm:text-sm font-bold"
+              className="px-4 py-2 rounded-xl bg-fc-primary hover:bg-fc-hover disabled:opacity-40 text-white text-xs sm:text-sm font-bold"
             >
               Kiểm tra đáp án
             </button>
@@ -957,8 +957,8 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
                   isExplainOpen
-                    ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
-                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                    ? 'bg-fc-workspace text-fc-text border-fc-control hover:bg-fc-divider'
+                    : 'bg-white text-fc-hover border-fc-selected-border hover:bg-fc-selected'
                 }`}
               >
                 {isExplainOpen ? (
@@ -984,7 +984,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                     setActiveEvidenceQId(item.id);
                     setScrollPulse((n) => n + 1);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border bg-fc-pending-bg text-fc-pending border-fc-pending/30 hover:bg-fc-pending-bg"
                 >
                   <MapPin className="w-3.5 h-3.5" />
                   <span>Tìm bằng chứng trong bài</span>
@@ -1006,13 +1006,13 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 ) : null}
 
                 {item.explanation ? (
-                  <p className="text-[0.9em] leading-relaxed text-slate-800 bg-white p-3.5 rounded-lg border border-slate-200">
+                  <p className="text-[0.9em] leading-relaxed text-fc-text bg-white p-3.5 rounded-lg border border-fc-divider">
                     <b>Giải thích:</b> {item.explanation}
                   </p>
                 ) : null}
 
                 {item.evidence_sentence ? (
-                  <p className="text-[0.9em] leading-relaxed text-slate-800 italic bg-amber-50/80 px-3.5 py-2.5 rounded-lg border border-amber-200">
+                  <p className="text-[0.9em] leading-relaxed text-fc-text italic bg-fc-pending-bg/80 px-3.5 py-2.5 rounded-lg border border-fc-pending/30">
                     <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
                   </p>
                 ) : null}
@@ -1032,35 +1032,35 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           <button
             type="button"
             onClick={onBackToRecommendations}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs font-bold text-fc-text"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Quay lại Gợi ý</span>
           </button>
           <div>
-            <div className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-indigo-600" />
+            <div className="text-sm sm:text-base font-extrabold text-fc-text flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-fc-primary" />
               <span>Tự luyện: {title}</span>
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-fc-muted">
               {subtitle || 'Tự luyện tập không ảnh hưởng điểm chính thức • Tô đen từ bất kỳ để đề xuất thêm từ'}
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 tabular-nums">
+          <span className="px-2.5 py-1 rounded-full bg-fc-selected border border-fc-selected-border text-xs font-bold text-fc-pressed tabular-nums">
             Đã làm {checkedCount}/{practiceItems.length} câu
           </span>
 
-          <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <div className="inline-flex items-center gap-1 bg-fc-workspace p-0.5 rounded-lg border border-fc-divider">
             {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(([k, lbl]) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => changeReviewFont(k)}
                 className={`px-2.5 py-1 rounded-md text-xs font-bold ${
-                  reviewFont === k ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
+                  reviewFont === k ? 'bg-white text-fc-hover shadow-xs' : 'text-fc-muted'
                 }`}
               >
                 {lbl}
@@ -1081,16 +1081,16 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left Sticky Passage */}
             <div className="lg:col-span-6 lg:sticky lg:top-20">
-              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+              <div className="bg-white border border-fc-divider rounded-2xl overflow-hidden shadow-2xs">
+                <div className="px-4 py-2.5 bg-fc-workspace border-b border-fc-divider flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-fc-hover">
                     <BookOpen className="w-3.5 h-3.5" />
                     <span>Đoạn văn Part {currentUnit.part}</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setMobilePassageCollapsed((v) => !v)}
-                    className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700"
+                    className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-divider text-xs font-semibold text-fc-text"
                   >
                     {mobilePassageCollapsed ? 'Mở rộng đoạn văn' : 'Thu gọn đoạn văn'}
                   </button>
@@ -1105,12 +1105,12 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                       passages.map((pText, pIdx) => (
                         <div
                           key={pIdx}
-                          className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200 space-y-1.5"
+                          className="p-3.5 rounded-xl bg-fc-workspace/70 border border-fc-divider space-y-1.5"
                         >
-                          <div className="text-xs font-extrabold uppercase text-indigo-700">
+                          <div className="text-xs font-extrabold uppercase text-fc-hover">
                             Đoạn văn {pIdx + 1}
                           </div>
-                          <div className="text-[1em] leading-relaxed text-slate-900 whitespace-pre-line">
+                          <div className="text-[1em] leading-relaxed text-fc-text whitespace-pre-line">
                             {renderPassageWithHighlight(
                               pText,
                               pIdx === firstMatchedPassageIdx
@@ -1119,7 +1119,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                         </div>
                       ))
                     ) : (
-                      <div className="text-[1em] leading-relaxed text-slate-900 whitespace-pre-line">
+                      <div className="text-[1em] leading-relaxed text-fc-text whitespace-pre-line">
                         {renderPassageWithHighlight(
                           passages[0] ?? currentUnit.sharedPassageText ?? '',
                           firstMatchedPassageIdx === 0
@@ -1143,13 +1143,13 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               const resolvedShared = resolveAudioUrl(currentUnit.sharedAudioUrl);
               if (isRealHttpAudioUrl(resolvedShared) && resolvedShared) {
                 return (
-                  <div className="bg-white border border-slate-200 rounded-xl p-3">
+                  <div className="bg-white border border-fc-divider rounded-xl p-3">
                     <InlineDiagnosticAudioPlayer src={resolvedShared} />
                   </div>
                 );
               }
               return currentUnit.sharedAudioUrl ? (
-                <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-500">
+                <div className="bg-white border border-fc-divider rounded-xl px-4 py-3 text-xs text-fc-muted">
                   Đoạn hội thoại/bài nói này chưa gắn file MP3 gốc — xem Audio Script bên dưới sau khi trả lời.
                 </div>
               ) : null;
@@ -1169,13 +1169,13 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             setUnitIdx((i) => Math.max(0, i - 1));
             setActiveEvidenceQId(null);
           }}
-          className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 text-xs sm:text-sm font-bold text-slate-700"
+          className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white border border-fc-divider hover:bg-fc-workspace disabled:opacity-40 text-xs sm:text-sm font-bold text-fc-text"
         >
           <ChevronLeft className="w-4 h-4" />
           <span>Cụm / Câu trước</span>
         </button>
 
-        <span className="text-xs font-semibold text-slate-500 tabular-nums">
+        <span className="text-xs font-semibold text-fc-muted tabular-nums">
           Phần {unitIdx + 1} / {units.length}
         </span>
 
@@ -1186,7 +1186,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               setUnitIdx((i) => Math.min(units.length - 1, i + 1));
               setActiveEvidenceQId(null);
             }}
-            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold"
+            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-white text-xs sm:text-sm font-bold"
           >
             <span>Cụm / Câu tiếp theo</span>
             <ChevronRight className="w-4 h-4" />
@@ -1195,7 +1195,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           <button
             type="button"
             onClick={() => setShowSummary(true)}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold"
+            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-fc-success hover:bg-fc-success-ink text-white text-xs sm:text-sm font-extrabold"
           >
             <Trophy className="w-4 h-4" />
             <span>Xem tổng kết phiên tự luyện</span>

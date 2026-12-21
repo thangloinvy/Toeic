@@ -1,27 +1,27 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export interface LucianPillTabItem<T extends string = string> {
+export interface FcPillTabItem<T extends string = string> {
   id: T;
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
   badge?: number | string | null;
 }
 
-interface LucianSlidingPillTabsProps<T extends string = string> {
-  items: readonly LucianPillTabItem<T>[];
+interface FcSlidingPillTabsProps<T extends string = string> {
+  items: readonly FcPillTabItem<T>[];
   value: T;
   onChange: (id: T) => void;
   size?: 'sm' | 'md';
   className?: string;
 }
 
-export function LucianSlidingPillTabs<T extends string = string>({
+export function FcSlidingPillTabs<T extends string = string>({
   items,
   value,
   onChange,
   size = 'md',
   className = '',
-}: LucianSlidingPillTabsProps<T>) {
+}: FcSlidingPillTabsProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
   const [thumbStyle, setThumbStyle] = useState<{ x: number; w: number }>({
@@ -64,11 +64,11 @@ export function LucianSlidingPillTabs<T extends string = string>({
     <div
       ref={trackRef}
       role="tablist"
-      className={`lucian-pill-track ${size === 'sm' ? 'flex-nowrap w-max max-w-none' : 'flex-wrap sm:flex-nowrap'} ${className}`}
+      className={`fc-pill-track ${size === 'sm' ? 'flex-nowrap w-max max-w-none' : 'flex-wrap sm:flex-nowrap'} ${className}`}
     >
       <span
         aria-hidden="true"
-        className="lucian-pill-thumb"
+        className="fc-pill-thumb"
         style={
           {
             '--x': `${thumbStyle.x}px`,
@@ -104,8 +104,8 @@ export function LucianSlidingPillTabs<T extends string = string>({
                 : 'min-h-[44px] gap-2 px-4 py-2 text-sm sm:text-base'
             } ${
               active
-                ? 'text-[var(--ux-accent-ink)]'
-                : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+                ? 'text-[var(--fc-study-on-primary)]'
+                : 'text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]'
             }`}
           >
             {Icon ? <Icon className="w-4 h-4 shrink-0" /> : null}
@@ -115,7 +115,7 @@ export function LucianSlidingPillTabs<T extends string = string>({
                 className={`px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
                   active
                     ? 'bg-white/20 text-white'
-                    : 'bg-[var(--ux-accent-soft)] text-[var(--ux-accent)]'
+                    : 'bg-[var(--fc-study-selected)] text-[var(--fc-ui-primary)]'
                 }`}
               >
                 {item.badge}

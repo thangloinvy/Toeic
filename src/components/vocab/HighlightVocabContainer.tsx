@@ -215,7 +215,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
             transform: 'translateX(-50%)',
             zIndex: 60,
           }}
-          className="bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 px-1.5 py-1 flex flex-wrap items-center gap-1 max-w-[95vw]"
+          className="bg-fc-rail text-white rounded-xl shadow-xl border border-fc-muted px-1.5 py-1 flex flex-wrap items-center gap-1 max-w-[95vw]"
         >
           {popover.chunkTarget && onAddChunkHighlight ? (
             <>
@@ -239,7 +239,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                       setPopover(null);
                       window.getSelection()?.removeAllRanges();
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-fc-rail hover:bg-fc-muted text-fc-on-primary rounded-lg transition-colors"
                     title={`Tô màu ${btn.label}`}
                   >
                     <span className={`w-2 h-2 rounded-full ${meta.dotColor}`} />
@@ -247,7 +247,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                   </button>
                 );
               })}
-              <div className="h-4 w-px bg-slate-700 mx-0.5" />
+              <div className="h-4 w-px bg-fc-muted mx-0.5" />
             </>
           ) : null}
 
@@ -266,7 +266,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
               setPopover(null);
               window.getSelection()?.removeAllRanges();
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-fc-primary hover:bg-fc-hover rounded-lg transition-colors"
           >
             <BookPlus className="w-3.5 h-3.5" />
             <span>{buttonLabel}</span>

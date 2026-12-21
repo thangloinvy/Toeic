@@ -42,7 +42,7 @@ import {
   VocabMediaType,
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
-import { LucianPagination } from '../ui/lucian';
+import { FcPagination } from '../ui/patterns';
 import {
   FlashcardRevealStep,
   cleanTargetVocabWord,
@@ -917,12 +917,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           cards={quizDeck.slice(quizIdx, quizIdx + 4)}
         />
 
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[var(--fc-ui-divider)] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-bold text-[var(--atelier-ink)]">
+            <div className="text-sm font-bold text-[var(--fc-ui-text)]">
               Kiểm tra miệng 5 phút đầu giờ (In-Class SRS 50/50)
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-fc-muted">
               Trộn {recentInDeck} từ mới buổi trước + {quizDeck.length - recentInDeck} từ cũ 1–2 tuần trước • Space lật thẻ • Phím 1–3 chấm nhanh
             </div>
           </div>
@@ -933,13 +933,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               onChange={handleChangeStudyDirection}
               size="sm"
             />
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-xs font-bold tabular-nums">
-              <Clock className="w-3.5 h-3.5 text-blue-600" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] text-xs font-bold tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-fc-primary" />
               <span>{formatClock(quizSec)}</span>
               <button
                 type="button"
                 onClick={() => setQuizRunning((r) => !r)}
-                className="ml-1 text-slate-500 hover:text-[var(--atelier-ink)]"
+                className="ml-1 text-fc-muted hover:text-[var(--fc-ui-text)]"
               >
                 {quizRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               </button>
@@ -950,7 +950,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 resetQuizCardInteraction();
                 setQuizActive(false);
               }}
-              className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+              className="px-3 py-1.5 text-xs font-medium text-fc-muted bg-fc-workspace rounded-lg hover:bg-fc-divider"
             >
               Thoát
             </button>
@@ -958,27 +958,27 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         </div>
 
         {quizFinished ? (
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h2 className="text-lg font-bold text-[var(--atelier-ink)]">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-fc-divider">
+              <h2 className="text-lg font-bold text-[var(--fc-ui-text)]">
                 Hoàn thành kiểm tra đầu giờ — Đã lưu lịch SRS
               </h2>
               <span className="text-lg font-bold text-[var(--fc-study-success)] tabular-nums">
                 {quizResults.filter((r) => r.grade === 'solid').length}/{quizResults.length} thuộc chắc
               </span>
             </div>
-            <div className="divide-y divide-slate-100 border border-[var(--atelier-rule)] rounded-xl overflow-hidden">
+            <div className="divide-y divide-fc-divider border border-[var(--fc-ui-divider)] rounded-xl overflow-hidden">
               {quizResults.map(({ card, grade }) => (
                 <div key={card.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
                   <div>
-                    <b className="text-[var(--atelier-ink)]">{card.word}</b>
-                    <span className="text-xs text-slate-500 ml-2">{card.toeic_meaning}</span>
+                    <b className="text-[var(--fc-ui-text)]">{card.word}</b>
+                    <span className="text-xs text-fc-muted ml-2">{card.toeic_meaning}</span>
                   </div>
                   <div className="flex items-center gap-2 text-xs">
                     <span className="font-semibold">
                       {grade === 'solid' ? 'Thuộc chắc' : grade === 'vague' ? 'Nhớ mơ hồ' : 'Quên'}
                     </span>
-                    <span className="text-slate-400">• Ôn lại {formatDateVi(card.next_review_at)}</span>
+                    <span className="text-fc-muted">• Ôn lại {formatDateVi(card.next_review_at)}</span>
                   </div>
                 </div>
               ))}
@@ -987,30 +987,30 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               <button
                 type="button"
                 onClick={startQuiz}
-                className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg"
+                className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Chạy lượt mới
               </button>
               <button
                 type="button"
                 onClick={() => setQuizActive(false)}
-                className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg"
+                className="px-4 py-2 text-xs font-semibold text-white bg-fc-rail rounded-lg"
               >
                 Xong
               </button>
             </div>
           </div>
         ) : cur ? (
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-6 space-y-5">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-6 space-y-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+              <span className="text-xs font-semibold text-fc-muted tabular-nums">
                 Thẻ {quizIdx + 1} / {quizDeck.length}
               </span>
               <span
                 className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                   isRecentVocab(cur)
-                    ? 'bg-blue-50 text-blue-700 border-blue-200'
-                    : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
+                    ? 'bg-fc-selected text-fc-hover border-fc-selected-border'
+                    : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]'
                 }`}
               >
                 {isRecentVocab(cur) ? 'Từ mới buổi trước' : 'Từ cũ 1–2 tuần trước'}
@@ -1038,7 +1038,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   type="button"
                   disabled={quizGrading}
                   onClick={() => void handleGrade('forgot')}
-                  className="py-3 rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] disabled:opacity-50"
+                  className="py-3 rounded-xl border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] disabled:opacity-50"
                 >
                   <div className="text-sm font-bold">1. Quên</div>
                   <div className="text-[11px] text-[var(--fc-study-error)]">Ôn lại sau 1 ngày</div>
@@ -1049,8 +1049,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   onClick={() => void handleGrade('vague')}
                   className={`py-3 rounded-xl border bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] disabled:opacity-50 ${
                     quizHintsUsed >= 1
-                      ? 'border-amber-400 ring-2 ring-amber-400/70'
-                      : 'border-[#85520A]/25'
+                      ? 'border-fc-pending ring-2 ring-fc-pending/70'
+                      : 'border-[var(--fc-study-pending)]/25'
                   }`}
                 >
                   <div className="text-sm font-bold">2. Nhớ mơ hồ</div>
@@ -1066,8 +1066,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   onClick={() => void handleGrade('solid')}
                   className={`py-3 rounded-xl border bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] disabled:opacity-50 ${
                     quizHintsUsed === 0
-                      ? 'border-emerald-400 ring-2 ring-emerald-500/70'
-                      : 'border-[#168260]/25'
+                      ? 'border-fc-success ring-2 ring-fc-success/70'
+                      : 'border-[var(--fc-study-success)]/25'
                   }`}
                 >
                   <div className="text-sm font-bold">3. Thuộc chắc</div>
@@ -1096,11 +1096,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-semibold text-[var(--atelier-ink)] tracking-tight">
+            <h1 className="text-xl font-semibold text-[var(--fc-ui-text)] tracking-tight">
               Quản lý Từ vựng SRS &amp; Kho Từ vựng dùng chung
             </h1>
             {activeStudentObj ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-[var(--fc-study-pending)] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-[var(--fc-study-pending)] text-xs font-semibold">
                 <KeyRound className="w-3 h-3" />
                 <span>
                   {activeStudentObj.name} • PIN: <b>{activeStudentObj.pin_code}</b>
@@ -1108,7 +1108,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               </span>
             ) : null}
           </div>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-sm text-fc-muted mt-0.5">
             Tái sử dụng nghĩa TOEIC &amp; GIF từ Kho chung cho mọi học sinh • Chỉ từ đã duyệt mới vào SRS &amp; Trò chơi
           </p>
         </div>
@@ -1122,7 +1122,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   const hubLink = buildStudentHubLink();
                   window.open(hubLink, '_blank', 'noopener');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 rounded-lg hover:bg-[var(--fc-study-pending-bg)]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 rounded-lg hover:bg-[var(--fc-study-pending-bg)]"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>Mở link Học sinh</span>
@@ -1140,7 +1140,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     )
                     .catch(() => onNotify?.(`Link Cổng Học sinh: ${hubLink}`, 'info'));
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] rounded-lg hover:bg-[var(--fc-study-selected)]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] rounded-lg hover:bg-[var(--fc-study-selected)]"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Copy Link Cổng HS</span>
@@ -1161,15 +1161,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       ) : null}
 
       {/* Vocab Sub-tabs Navigation */}
-      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={() => handleSelectSubTab('student_cards')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'student_cards'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]'
+                ? 'bg-fc-primary text-white shadow-xs'
+                : 'text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             <Users className="w-4 h-4" />
@@ -1177,8 +1177,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full tabular-nums ${
                 subTab === 'student_cards'
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-slate-100 text-slate-600'
+                  ? 'bg-fc-primary text-white'
+                  : 'bg-fc-workspace text-fc-muted'
               }`}
             >
               {approvedCardsForSelectedStudent.length}
@@ -1191,7 +1191,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'pending_requests'
                 ? 'bg-[var(--fc-study-error)] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]'
+                : 'text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             <Inbox className="w-4 h-4" />
@@ -1211,7 +1211,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 className={`px-1.5 py-0.5 text-[11px] rounded-full tabular-nums ${
                   subTab === 'pending_requests'
                     ? 'bg-[var(--fc-study-error)] text-white'
-                    : 'bg-slate-100 text-slate-500'
+                    : 'bg-fc-workspace text-fc-muted'
                 }`}
               >
                 0
@@ -1225,7 +1225,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'master_library'
                 ? 'bg-[var(--fc-study-success)] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]'
+                : 'text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             <Database className="w-4 h-4" />
@@ -1234,7 +1234,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               className={`px-1.5 py-0.5 text-[11px] rounded-full tabular-nums ${
                 subTab === 'master_library'
                   ? 'bg-[var(--fc-study-success)] text-white'
-                  : 'bg-slate-100 text-slate-600'
+                  : 'bg-fc-workspace text-fc-muted'
               }`}
             >
               {vocabLibrary.length}
@@ -1247,7 +1247,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'paraphrase'
                 ? 'bg-[var(--fc-study-primary)] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]'
+                : 'text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             <GitCompareArrows className="w-4 h-4" />
@@ -1259,8 +1259,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             onClick={() => handleSelectSubTab('audition_songs')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
               subTab === 'audition_songs'
-                ? 'bg-pink-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-[var(--atelier-ink)] hover:bg-[var(--fc-study-workspace)]'
+                ? 'bg-fc-error text-white shadow-xs'
+                : 'text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             <Music2 className="w-4 h-4" />
@@ -1270,11 +1270,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
         {students.length > 1 && subTab === 'student_cards' ? (
           <div className="flex items-center gap-2 px-2">
-            <span className="text-xs font-semibold text-slate-500">Học sinh:</span>
+            <span className="text-xs font-semibold text-fc-muted">Học sinh:</span>
             <select
               value={selectedStudentId}
               onChange={(e) => setSelectedStudentId(e.target.value)}
-              className="px-2.5 py-1.5 text-xs font-semibold border border-[var(--atelier-rule)] rounded-lg bg-[var(--fc-study-workspace)]"
+              className="px-2.5 py-1.5 text-xs font-semibold border border-[var(--fc-ui-divider)] rounded-lg bg-[var(--fc-study-workspace)]"
             >
               <option value="all">Tất cả học sinh ({approvedCardsAll.length})</option>
               {students.map((s) => (
@@ -1292,7 +1292,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
          ===================================================================== */}
       {subTab === 'student_cards' ? (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[var(--atelier-rule)] rounded-xl p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-[var(--fc-ui-divider)] rounded-xl p-3.5">
             <StudyDirectionSelector
               value={studyDirection}
               onChange={handleChangeStudyDirection}
@@ -1330,7 +1330,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   setCohort('recent');
                   setModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-fc-primary rounded-lg hover:bg-fc-hover"
               >
                 <Plus className="w-4 h-4" />
                 <span>Thêm từ mới</span>
@@ -1340,7 +1340,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setBulkModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
                   <span>Nhập hàng loạt từ Text</span>
@@ -1355,19 +1355,19 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             studentId={selectedStudentId !== 'all' ? selectedStudentId : null}
           />
 
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm từ vựng, nghĩa hay câu ví dụ..."
-                className="w-full pl-9 pr-3 py-1.5 text-sm border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full pl-9 pr-3 py-1.5 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
               />
             </div>
 
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-[var(--atelier-rule)]">
+            <div className="inline-flex bg-fc-workspace p-0.5 rounded-lg border border-[var(--fc-ui-divider)]">
               {(
                 [
                   ['all', `Tất cả (${approvedCardsForSelectedStudent.length})`],
@@ -1381,8 +1381,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   onClick={() => setCohortFilter(k)}
                   className={`px-3 py-1 rounded-md text-xs font-medium ${
                     cohortFilter === k
-                      ? 'bg-white text-[var(--atelier-ink)] shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-white text-[var(--fc-ui-text)] shadow-xs'
+                      : 'text-fc-muted'
                   }`}
                 >
                   {lbl}
@@ -1392,7 +1392,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           </div>
 
           {filteredStudentCards.length === 0 ? (
-            <div className="bg-white border border-[var(--atelier-rule)] rounded-xl p-10 text-center text-sm text-slate-500">
+            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-xl p-10 text-center text-sm text-fc-muted">
               Chưa có thẻ từ vựng đã duyệt phù hợp bộ lọc. Bạn có thể bấm{' '}
               <b>Thêm từ mới</b> hoặc chọn từ có sẵn từ tab <b>Kho Từ vựng chung</b> để giao cho học sinh!
             </div>
@@ -1404,40 +1404,40 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 return (
                   <div
                     key={card.id}
-                    className="bg-white border border-[var(--atelier-rule)] rounded-xl p-4 space-y-3"
+                    className="bg-white border border-[var(--fc-ui-divider)] rounded-xl p-4 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-lg font-bold text-[var(--atelier-ink)]">
+                          <span className="text-lg font-bold text-[var(--fc-ui-text)]">
                             {card.word}
                           </span>
                           {card.part_of_speech ? (
-                            <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                            <span className="text-xs px-1.5 py-0.5 bg-fc-workspace text-fc-muted rounded">
                               {card.part_of_speech}
                             </span>
                           ) : null}
                           <span
                             className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
                               isRecentVocab(card)
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
+                                ? 'bg-fc-selected text-fc-hover border-fc-selected-border'
+                                : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]'
                             }`}
                           >
                             {isRecentVocab(card) ? 'Mới' : '1–2 tuần trước'}
                           </span>
                           {students.length > 1 && stuObj ? (
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-fc-workspace text-fc-text">
                               {stuObj.name}
                             </span>
                           ) : null}
                           {card.contributor_name || card.requested_by === 'student' ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25">
                               🌟 Đóng góp: {card.contributor_name || stuObj?.name || 'Học sinh'}
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                        <div className="text-[11px] text-fc-muted mt-0.5 tabular-nums">
                           {card.source_label} • Mức {card.mastery_level}/5 • Ôn tiếp:{' '}
                           {formatDateVi(card.next_review_at)}
                         </div>
@@ -1465,14 +1465,14 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                             setCohort(card.cohort);
                             setModalOpen(true);
                           }}
-                          className="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg"
+                          className="p-1.5 text-fc-muted hover:text-fc-primary rounded-lg"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(card)}
-                          className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)] rounded-lg"
+                          className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)] rounded-lg"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1480,7 +1480,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25">
+                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25">
                         <div className="text-[11px] font-semibold text-[var(--fc-study-error)] mb-0.5">
                           Nghĩa cũ hay nhầm
                         </div>
@@ -1488,7 +1488,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                           {card.common_trap_meaning || '—'}
                         </div>
                       </div>
-                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-success-bg)] border border-[#168260]/25">
+                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25">
                         <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)] mb-0.5">
                           Nghĩa công sở TOEIC
                         </div>
@@ -1499,8 +1499,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     </div>
 
                     {card.example_sentence ? (
-                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-workspace)] border border-slate-100 text-xs text-slate-700 flex items-start gap-2">
-                        <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-workspace)] border border-fc-divider text-xs text-fc-text flex items-start gap-2">
+                        <BookOpen className="w-3.5 h-3.5 text-fc-muted shrink-0 mt-0.5" />
                         <span>"{card.example_sentence}"</span>
                       </div>
                     ) : null}
@@ -1514,7 +1514,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         mediaType={card.media_type}
                         alt={card.word}
                         enableZoom
-                        className="h-24 w-36 rounded-lg border border-[var(--atelier-rule)] object-cover bg-[var(--fc-study-workspace)]"
+                        className="h-24 w-36 rounded-lg border border-[var(--fc-ui-divider)] object-cover bg-[var(--fc-study-workspace)]"
                       />
                     ) : null}
                   </div>
@@ -1523,7 +1523,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               </div>
               {totalStudentCardPages > 1 ? (
                 <div className="flex justify-center pt-2">
-                  <LucianPagination
+                  <FcPagination
                     currentPage={safeStudentCardPage}
                     totalPages={totalStudentCardPages}
                     onPageChange={setStudentCardPage}
@@ -1540,12 +1540,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
          ===================================================================== */}
       {subTab === 'pending_requests' ? (
         <div className="space-y-4">
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-sm font-bold text-[var(--atelier-ink)]">
+              <div className="text-sm font-bold text-[var(--fc-ui-text)]">
                 Hàng đợi Từ đề xuất từ Học sinh ({pendingCards.length})
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-fc-muted mt-0.5">
                 Học sinh bôi đen từ lúc xem lại bài sẽ gửi vào đây. Chỉ khi bạn bấm <b>Duyệt</b> từ mới xuất hiện trong Flashcard &amp; Game của học sinh.
               </p>
             </div>
@@ -1568,12 +1568,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           </div>
 
           {pendingCards.length === 0 ? (
-            <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-12 text-center space-y-2">
-              <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-              <div className="text-sm font-bold text-[var(--atelier-ink)]">
+            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-12 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-fc-success mx-auto" />
+              <div className="text-sm font-bold text-[var(--fc-ui-text)]">
                 Không có từ đề xuất nào đang chờ duyệt
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-fc-muted">
                 Khi học sinh bôi đen từ mới trong màn hình xem lại bài thi hoặc sách đọc mở rộng, yêu cầu sẽ hiện tại đây.
               </p>
             </div>
@@ -1593,37 +1593,37 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 return (
                   <div
                     key={card.id}
-                    className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs"
+                    className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2.5">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-bold">
                             HS: {stu?.name ?? 'Học sinh'}
                           </span>
-                          <span className="text-lg font-extrabold text-[var(--atelier-ink)]">
+                          <span className="text-lg font-extrabold text-[var(--fc-ui-text)]">
                             {card.word}
                           </span>
                           {hasReadyLibraryMatch ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/35 text-xs font-bold">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/35 text-xs font-bold">
                               <Sparkles className="w-3 h-3" />
                               <span>Đã có sẵn trong Kho chung</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30 text-xs font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/30 text-xs font-semibold">
                               Từ mới chưa có trong Kho chung
                             </span>
                           )}
                           {card.source_label ? (
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-[11px] text-fc-muted">
                               • Nguồn: {card.source_label}
                             </span>
                           ) : null}
                         </div>
 
                         {card.example_sentence ? (
-                          <p className="text-xs sm:text-sm text-slate-700 bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]/80 rounded-xl px-3 py-2">
-                            <span className="font-semibold text-slate-500 mr-1.5">
+                          <p className="text-xs sm:text-sm text-fc-text bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)]/80 rounded-xl px-3 py-2">
+                            <span className="font-semibold text-fc-muted mr-1.5">
                               Ngữ cảnh:
                             </span>
                             &ldquo;{card.example_sentence}&rdquo;
@@ -1631,7 +1631,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         ) : null}
 
                         {card.student_note ? (
-                          <p className="text-xs font-medium text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] rounded-xl px-3 py-1.5">
+                          <p className="text-xs font-medium text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)]/70 border border-[var(--fc-study-selected-border)] rounded-xl px-3 py-1.5">
                             <b>Ghi chú của học sinh:</b> {card.student_note}
                           </p>
                         ) : null}
@@ -1654,7 +1654,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                             onClick={() =>
                               setExpandedPendingEdits((p) => ({ ...p, [card.id]: true }))
                             }
-                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-fc-workspace hover:bg-fc-divider text-fc-text text-xs font-semibold"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>Sửa</span>
@@ -1663,7 +1663,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleRejectPending(card)}
-                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 text-xs font-semibold"
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25 text-xs font-semibold"
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>Từ chối</span>
@@ -1674,7 +1674,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
                     {/* Preview meaning when matched in Library and collapsed */}
                     {hasReadyLibraryMatch && !isEditingInline && libMatch ? (
-                      <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)]/60 border border-[#168260]/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)]/60 border border-[var(--fc-study-success)]/25 flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="space-y-0.5">
                           <div className="text-[var(--fc-study-success-ink)]">
                             <b>Nghĩa TOEIC (Kho chung):</b> {libMatch.toeic_meaning}
@@ -1696,7 +1696,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                             mediaType={libMatch.media_type}
                             alt={libMatch.word}
                             enableZoom
-                            className="h-16 w-24 rounded-lg border border-[#168260]/25 object-cover bg-white"
+                            className="h-16 w-24 rounded-lg border border-[var(--fc-study-success)]/25 object-cover bg-white"
                           />
                         ) : null}
                       </div>
@@ -1704,10 +1704,10 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
                     {/* Inline Editor for New Words (or when Sửa clicked) */}
                     {isEditingInline ? (
-                      <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-3">
+                      <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            <label className="block text-[11px] font-semibold text-fc-muted mb-1">
                               Từ / Cụm từ chuẩn *
                             </label>
                             <input
@@ -1716,11 +1716,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                               onChange={(e) =>
                                 updatePendingDraftField(card, { word: e.target.value })
                               }
-                              className="w-full px-3 py-1.5 text-sm font-bold bg-white border border-[var(--atelier-rule)] rounded-lg"
+                              className="w-full px-3 py-1.5 text-sm font-bold bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            <label className="block text-[11px] font-semibold text-fc-muted mb-1">
                               Loại từ
                             </label>
                             <input
@@ -1732,7 +1732,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                                 })
                               }
                               placeholder="n. / v. / adj."
-                              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                             />
                           </div>
                         </div>
@@ -1751,7 +1751,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                                 })
                               }
                               placeholder="Nhập nghĩa TOEIC chuẩn..."
-                              className="w-full px-3 py-1.5 text-sm bg-white border border-[#168260]/35 rounded-lg"
+                              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--fc-study-success)]/35 rounded-lg"
                             />
                           </div>
                           <div>
@@ -1767,14 +1767,14 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                                 })
                               }
                               placeholder="Nghĩa phổ thông dễ bẫy..."
-                              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                             />
                           </div>
                         </div>
 
                         <div>
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                            <label className="block text-[11px] font-semibold text-slate-600">
+                            <label className="block text-[11px] font-semibold text-fc-muted">
                               Câu ví dụ ngữ cảnh
                             </label>
                             <ExampleLookupButton
@@ -1800,7 +1800,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                                 example_sentence: e.target.value,
                               })
                             }
-                            className="w-full px-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                            className="w-full px-3 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                           />
                         </div>
 
@@ -1827,7 +1827,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                                   [card.id]: false,
                                 }))
                               }
-                              className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
+                              className="px-3 py-1.5 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                             >
                               Thu gọn
                             </button>
@@ -1836,7 +1836,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleRejectPending(card)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-error)] bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 rounded-lg hover:bg-[var(--fc-study-error-bg)]"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-error)] bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 rounded-lg hover:bg-[var(--fc-study-error-bg)]"
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>Từ chối</span>
@@ -1870,13 +1870,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
          ===================================================================== */}
       {subTab === 'master_library' ? (
         <div className="space-y-4">
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 space-y-3">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-bold text-[var(--atelier-ink)]">
+                <div className="text-sm font-bold text-[var(--fc-ui-text)]">
                   Kho Từ vựng dùng chung ({vocabLibrary.length} từ duy nhất)
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-fc-muted mt-0.5">
                   Soạn nghĩa TOEIC &amp; gắn ảnh GIF 1 lần duy nhất — chọn nhiều từ để giao nhanh cho bất kỳ học sinh mới nào mà không phải gõ lại.
                 </p>
               </div>
@@ -1904,15 +1904,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-fc-divider">
               <div className="relative flex-1 min-w-[220px]">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={libSearch}
                   onChange={(e) => setLibSearch(e.target.value)}
                   placeholder="Tìm kiếm từ, nghĩa TOEIC, nghĩa bẫy trong Kho chung..."
-                  className="w-full pl-9 pr-3 py-1.5 text-sm border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full pl-9 pr-3 py-1.5 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
                 />
               </div>
 
@@ -1921,7 +1921,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   <select
                     value={libTagFilter}
                     onChange={(e) => setLibTagFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg bg-white"
+                    className="px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg bg-white"
                   >
                     <option value="all">Mọi chủ đề / Tag</option>
                     {allLibraryTags.map((tag) => (
@@ -1937,8 +1937,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   onClick={() => setLibOnlyMedia((v) => !v)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                     libOnlyMedia
-                      ? 'bg-blue-50 text-blue-700 border-blue-300'
-                      : 'bg-white text-slate-600 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
+                      ? 'bg-fc-selected text-fc-hover border-fc-selected-border'
+                      : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)]'
                   }`}
                 >
                   <ImageIcon className="w-3.5 h-3.5" />
@@ -1963,7 +1963,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         );
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-fc-workspace hover:bg-fc-divider text-fc-text"
                   >
                     <CheckSquare className="w-3.5 h-3.5" />
                     <span>Chọn tất cả ({filteredLibrary.length})</span>
@@ -1974,7 +1974,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           </div>
 
           {filteredLibrary.length === 0 ? (
-            <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-slate-500">
+            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-fc-muted">
               Không tìm thấy từ vựng nào trong Kho chung khớp với bộ lọc hiện tại.
             </div>
           ) : (
@@ -1990,8 +1990,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     key={item.id}
                     className={`bg-white border rounded-xl p-4 space-y-3 transition-colors ${
                       checked
-                        ? 'border-indigo-400 ring-2 ring-indigo-100'
-                        : 'border-[var(--atelier-rule)]'
+                        ? 'border-fc-primary ring-2 ring-fc-selected-border'
+                        : 'border-[var(--fc-ui-divider)]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -2006,24 +2006,24 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                               setSelectedLibIds((p) => p.filter((x) => x !== item.id));
                             }
                           }}
-                          className="mt-1.5 w-4 h-4 rounded border-slate-300 text-[var(--fc-study-primary)] focus:ring-[var(--fc-study-primary)]"
+                          className="mt-1.5 w-4 h-4 rounded border-fc-control text-[var(--fc-study-primary)] focus:ring-[var(--fc-study-primary)]"
                         />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-lg font-bold text-[var(--atelier-ink)]">
+                            <span className="text-lg font-bold text-[var(--fc-ui-text)]">
                               {item.word}
                             </span>
                             {item.part_of_speech ? (
-                              <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                              <span className="text-xs px-1.5 py-0.5 bg-fc-workspace text-fc-muted rounded">
                                 {item.part_of_speech}
                               </span>
                             ) : null}
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)]">
                               <Users className="w-3 h-3" />
                               <span>{studyingCount} HS đang học</span>
                             </span>
                             {item.contributor_name || item.created_by_student_id ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25">
                                 🌟 Đóng góp: {item.contributor_name || 'Học sinh'}
                               </span>
                             ) : null}
@@ -2034,7 +2034,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                               {(item.tags ?? []).map((tag) => (
                                 <span
                                   key={tag}
-                                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600"
+                                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-fc-workspace text-fc-muted"
                                 >
                                   {tag}
                                 </span>
@@ -2048,7 +2048,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         <button
                           type="button"
                           onClick={() => openAssignModalForIds([item.id])}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-semibold"
+                          className="px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-semibold"
                           title="Giao từ này cho học sinh"
                         >
                           Giao HS
@@ -2056,7 +2056,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditLibModal(item)}
-                          className="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg"
+                          className="p-1.5 text-fc-muted hover:text-fc-primary rounded-lg"
                           title="Sửa từ trong Kho chung"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -2064,7 +2064,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         <button
                           type="button"
                           onClick={() => setDeleteLibTarget(item)}
-                          className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)] rounded-lg"
+                          className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)] rounded-lg"
                           title="Xóa khỏi Kho chung"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2073,7 +2073,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25">
+                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25">
                         <div className="text-[11px] font-semibold text-[var(--fc-study-error)] mb-0.5">
                           Nghĩa cũ hay nhầm
                         </div>
@@ -2081,7 +2081,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                           {item.common_trap_meaning || '—'}
                         </div>
                       </div>
-                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-success-bg)] border border-[#168260]/25">
+                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25">
                         <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)] mb-0.5">
                           Nghĩa công sở TOEIC
                         </div>
@@ -2092,8 +2092,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     </div>
 
                     {item.example_sentence ? (
-                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-workspace)] border border-slate-100 text-xs text-slate-700 flex items-start gap-2">
-                        <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      <div className="p-2.5 rounded-lg bg-[var(--fc-study-workspace)] border border-fc-divider text-xs text-fc-text flex items-start gap-2">
+                        <BookOpen className="w-3.5 h-3.5 text-fc-muted shrink-0 mt-0.5" />
                         <span>"{item.example_sentence}"</span>
                       </div>
                     ) : null}
@@ -2106,7 +2106,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         mediaType={item.media_type}
                         alt={item.word}
                         enableZoom
-                        className="h-24 w-36 rounded-lg border border-[var(--atelier-rule)] object-cover bg-[var(--fc-study-workspace)]"
+                        className="h-24 w-36 rounded-lg border border-[var(--fc-ui-divider)] object-cover bg-[var(--fc-study-workspace)]"
                       />
                     ) : null}
                   </div>
@@ -2115,7 +2115,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               </div>
               {totalLibraryPages > 1 ? (
                 <div className="flex justify-center pt-2">
-                  <LucianPagination
+                  <FcPagination
                     currentPage={safeLibraryPage}
                     totalPages={totalLibraryPages}
                     onPageChange={setLibraryPage}
@@ -2144,7 +2144,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       {subTab === 'paraphrase' ? (
         <Suspense
           fallback={
-            <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-8 text-center text-xs text-slate-500">
+            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-8 text-center text-xs text-fc-muted">
               Đang tải Bản đồ Paraphrase...
             </div>
           }
@@ -2165,13 +2165,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         <form onSubmit={handleSaveCard} className="space-y-3.5">
           {!editing && students.length > 1 ? (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Giao cho Học sinh
               </label>
               <select
                 value={cardStudentId}
                 onChange={(e) => setCardStudentId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               >
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -2189,19 +2189,19 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={word}
               onChange={(e) => setWord(e.target.value)}
               placeholder="Từ vựng *"
-              className="col-span-2 px-3 py-2 text-sm font-semibold border border-[var(--atelier-rule)] rounded-lg"
+              className="col-span-2 px-3 py-2 text-sm font-semibold border border-[var(--fc-ui-divider)] rounded-lg"
             />
             <input
               type="text"
               value={pos}
               onChange={(e) => setPos(e.target.value)}
               placeholder="Loại từ (v./n.)"
-              className="px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
 
           {matchedLibInCardModal ? (
-            <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/35 text-xs text-[var(--fc-study-success-ink)] flex flex-wrap items-center justify-between gap-2">
+            <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 text-xs text-[var(--fc-study-success-ink)] flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex items-center gap-1.5 font-bold text-[var(--fc-study-success-ink)]">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -2227,7 +2227,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={trapMeaning}
               onChange={(e) => setTrapMeaning(e.target.value)}
               placeholder="Nghĩa cũ hay nhầm (tùy chọn)"
-              className="px-3 py-2 text-sm bg-[var(--fc-study-error-bg)]/40 border border-[#AF3047]/25 rounded-lg"
+              className="px-3 py-2 text-sm bg-[var(--fc-study-error-bg)]/40 border border-[var(--fc-study-error)]/25 rounded-lg"
             />
             <input
               type="text"
@@ -2235,14 +2235,14 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={toeicMeaning}
               onChange={(e) => setToeicMeaning(e.target.value)}
               placeholder="Nghĩa công sở TOEIC *"
-              className="px-3 py-2 text-sm bg-[var(--fc-study-success-bg)]/40 border border-[#168260]/25 rounded-lg"
+              className="px-3 py-2 text-sm bg-[var(--fc-study-success-bg)]/40 border border-[var(--fc-study-success)]/25 rounded-lg"
             />
           </div>
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-slate-700">
+              <label className="text-xs font-semibold text-fc-text">
                 Câu ví dụ gốc *{' '}
-                <span className="font-normal text-slate-400">
+                <span className="font-normal text-fc-muted">
                   (Có thể kèm dịch: Câu Anh | Nghĩa Việt)
                 </span>
               </label>
@@ -2264,7 +2264,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={example}
               onChange={(e) => setExample(e.target.value)}
               placeholder="Câu ví dụ gốc ETS * (hoặc bấm ✨ Gợi ý câu ví dụ chuẩn)"
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
 
@@ -2283,12 +2283,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={source}
               onChange={(e) => setSource(e.target.value)}
               placeholder="Nguồn đề"
-              className="px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
             <select
               value={cohort}
               onChange={(e) => setCohort(e.target.value as 'recent' | 'older')}
-              className="px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               <option value="recent">Từ mới buổi trước</option>
               <option value="older">Từ cũ 1–2 tuần trước</option>
@@ -2298,13 +2298,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="px-4 py-2 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg"
+              className="px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg"
             >
               Lưu thẻ từ &amp; Đồng bộ Kho chung
             </button>
@@ -2333,14 +2333,14 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={libWord}
               onChange={(e) => setLibWord(e.target.value)}
               placeholder="Từ / Cụm từ *"
-              className="col-span-2 px-3 py-2 text-sm font-bold border border-[var(--atelier-rule)] rounded-lg"
+              className="col-span-2 px-3 py-2 text-sm font-bold border border-[var(--fc-ui-divider)] rounded-lg"
             />
             <input
               type="text"
               value={libPos}
               onChange={(e) => setLibPos(e.target.value)}
               placeholder="Loại từ (n./v.)"
-              className="px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
 
@@ -2350,7 +2350,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={libTrap}
               onChange={(e) => setLibTrap(e.target.value)}
               placeholder="Nghĩa cũ hay nhầm (tùy chọn)"
-              className="px-3 py-2 text-sm bg-[var(--fc-study-error-bg)]/40 border border-[#AF3047]/25 rounded-lg"
+              className="px-3 py-2 text-sm bg-[var(--fc-study-error-bg)]/40 border border-[var(--fc-study-error)]/25 rounded-lg"
             />
             <input
               type="text"
@@ -2358,13 +2358,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={libMeaning}
               onChange={(e) => setLibMeaning(e.target.value)}
               placeholder="Nghĩa công sở TOEIC *"
-              className="px-3 py-2 text-sm bg-[var(--fc-study-success-bg)]/40 border border-[#168260]/25 rounded-lg"
+              className="px-3 py-2 text-sm bg-[var(--fc-study-success-bg)]/40 border border-[var(--fc-study-success)]/25 rounded-lg"
             />
           </div>
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-slate-700">
+              <label className="text-xs font-semibold text-fc-text">
                 Câu ví dụ chuẩn
               </label>
               <ExampleLookupButton
@@ -2386,7 +2386,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={libExample}
               onChange={(e) => setLibExample(e.target.value)}
               placeholder="Câu ví dụ chuẩn (tùy chọn)"
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
 
@@ -2395,7 +2395,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             value={libTagsText}
             onChange={(e) => setLibTagsText(e.target.value)}
             placeholder="Chủ đề / Tags (cách nhau bởi dấu phẩy, VD: Part 5, Hợp đồng, ETS 2024)"
-            className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-lg"
+            className="w-full px-3 py-2 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
           />
 
           <VocabMediaInputField
@@ -2409,12 +2409,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           />
 
           {editingLib ? (
-            <label className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50/70 border border-blue-200 cursor-pointer text-xs text-blue-950 font-medium">
+            <label className="flex items-center gap-2.5 p-3 rounded-xl bg-fc-selected/70 border border-fc-selected-border cursor-pointer text-xs text-fc-pressed font-medium">
               <input
                 type="checkbox"
                 checked={syncLibToStudents}
                 onChange={(e) => setSyncLibToStudents(e.target.checked)}
-                className="w-4 h-4 rounded border-blue-300 text-blue-600"
+                className="w-4 h-4 rounded border-fc-selected-border text-fc-primary"
               />
               <span>
                 Đồng bộ cập nhật nghĩa &amp; ảnh minh họa sang tất cả học sinh đang học từ này
@@ -2426,7 +2426,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             <button
               type="button"
               onClick={() => setLibModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="px-4 py-2 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               Hủy
             </button>
@@ -2453,7 +2453,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         <form onSubmit={handleConfirmAssignLibrary} className="space-y-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-700">
+              <label className="text-xs font-bold text-fc-text">
                 Chọn Học sinh nhận từ vựng ({assignStudentIds.length}/{students.length})
               </label>
               {students.length > 1 ? (
@@ -2475,7 +2475,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               ) : null}
             </div>
 
-            <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-[var(--atelier-rule)] rounded-xl">
+            <div className="max-h-56 overflow-y-auto divide-y divide-fc-divider border border-[var(--fc-ui-divider)] rounded-xl">
               {students.map((s) => {
                 const checked = assignStudentIds.includes(s.id);
                 return (
@@ -2494,11 +2494,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                             setAssignStudentIds((p) => p.filter((id) => id !== s.id));
                           }
                         }}
-                        className="w-4 h-4 rounded border-slate-300 text-[var(--fc-study-primary)]"
+                        className="w-4 h-4 rounded border-fc-control text-[var(--fc-study-primary)]"
                       />
-                      <span className="font-semibold text-[var(--atelier-ink)]">{s.name}</span>
+                      <span className="font-semibold text-[var(--fc-ui-text)]">{s.name}</span>
                     </div>
-                    <span className="text-xs text-slate-400">PIN: {s.pin_code}</span>
+                    <span className="text-xs text-fc-muted">PIN: {s.pin_code}</span>
                   </label>
                 );
               })}
@@ -2509,7 +2509,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             <button
               type="button"
               onClick={() => setAssignModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="px-4 py-2 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               Hủy
             </button>

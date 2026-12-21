@@ -41,7 +41,7 @@ export function ExerciseChoice({ label, children, selected, multiple, disabled, 
       {!outcome && !multiple && !selected && (
         <span
           aria-hidden="true"
-          className="ml-auto size-5 shrink-0 rounded-full border-[1.5px] border-[var(--atelier-border-input)] bg-white"
+          className="ml-auto size-5 shrink-0 rounded-full border-[1.5px] border-[var(--fc-study-control)] bg-white"
         />
       )}
     </button>

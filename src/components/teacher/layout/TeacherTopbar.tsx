@@ -34,14 +34,14 @@ import {
 import type { UnifiedInboxItem } from '../../../utils/inboxClassifier';
 import type { PendingStudentGroup } from '../../../utils/pendingGradingAuditor';
 import {
-  LucianAccountMenu,
-  LucianAccountMenuItem,
-  LucianElasticTabs,
-  LucianMorphMenuItem,
-  LucianMorphingMenu,
-  LucianRichDropdown,
-  LucianRichDropdownItem,
-} from '../../ui/lucian';
+  FcAccountMenu,
+  FcAccountMenuItem,
+  FcElasticTabs,
+  FcMorphMenuItem,
+  FcMorphingMenu,
+  FcRichDropdown,
+  FcRichDropdownItem,
+} from '../../ui/patterns';
 import {
   TeacherPendingGradingBell,
   type UnseenFollowupQuestionBellItem,
@@ -179,7 +179,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   const activeTrackValue =
     selectedTrack === 'speed_reading' ? 'all' : selectedTrack;
 
-  const quickCreateItems: LucianMorphMenuItem[] = [
+  const quickCreateItems: FcMorphMenuItem[] = [
     {
       id: 'new-class',
       label: 'Tạo Lớp học',
@@ -231,7 +231,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
     },
   ];
 
-  const teacherAccountItems: LucianAccountMenuItem[] = [
+  const teacherAccountItems: FcAccountMenuItem[] = [
     {
       id: 'open-student-hub',
       label: 'Mở Cổng Học sinh',
@@ -320,7 +320,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
       {/* Solid surface preserves fixed popovers and a legible sticky header. */}
       <div
         aria-hidden="true"
-        className="atelier-shellbar atelier-brandbar atelier-brandbar--teacher pointer-events-none absolute inset-0"
+        className="fc-shellbar fc-brandbar fc-brandbar--teacher pointer-events-none absolute inset-0"
       />
 
       <div className="relative z-10 h-full max-w-[1440px] mx-auto px-2 md:px-6 flex items-center justify-between gap-1 md:gap-2 max-[359px]:h-auto max-[359px]:flex-wrap max-[359px]:py-1">
@@ -335,14 +335,14 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                 y: r.top + r.height / 2,
               });
             }}
-            className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center md:min-h-0 md:min-w-0 p-1.5 rounded-lg text-[var(--ux-muted)] hover:bg-[var(--ux-hover)] hover:text-[var(--ux-ink)] shrink-0"
+            className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center md:min-h-0 md:min-w-0 p-1.5 rounded-lg text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] shrink-0"
             aria-label="Mở menu điều hướng"
           >
             <Menu className="w-4 h-4" />
           </button>
 
           {/* Class Context Rich Dropdown (#413) */}
-          <LucianRichDropdown
+          <FcRichDropdown
             align="left"
             label={<>
               <span className="sr-only md:not-sr-only md:block md:truncate">{`Lớp: ${classLabel}`}</span>
@@ -350,7 +350,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             </>}
             icon={Users}
             className="min-w-0 max-md:flex-1 shrink!"
-            triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2.5 max-md:[&_.lucian-rich-chevron]:hidden md:max-w-[240px]"
+            triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2.5 max-md:[&_.fc-rich-chevron]:hidden md:max-w-[240px]"
             items={[
               {
                 id: 'cls-all',
@@ -362,7 +362,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                 active: selectedClassId === 'all',
                 onSelect: () => onSelectClass('all'),
               },
-              ...activeClasses.map((cls): LucianRichDropdownItem => ({
+              ...activeClasses.map((cls): FcRichDropdownItem => ({
                 id: cls.id,
                 label: cls.name,
                 description: cls.description || 'Lớp học đang hoạt động',
@@ -386,7 +386,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
 
           {/* Compact Track Dropdown on md–wide (<1740px) so Topbar Announcement Pill never collides */}
           <div className="hidden md:inline-flex min-[1740px]:hidden shrink-0">
-            <LucianRichDropdown
+            <FcRichDropdown
               align="left"
               label={`Hệ: ${TOPBAR_TRACKS.find((t) => t.id === activeTrackValue)?.label ?? 'Tất cả'}`}
               icon={Palette}
@@ -404,7 +404,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
 
           {/* Full Track Elastic Switcher (#416) at wide desktop (>= 1740px) */}
           <div className="hidden min-[1740px]:inline-flex shrink-0">
-            <LucianElasticTabs
+            <FcElasticTabs
               size="sm"
               items={TOPBAR_TRACKS}
               value={activeTrackValue}
@@ -444,7 +444,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('vocab')}
-              className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)]/90 border border-[#85520A]/25 text-[var(--fc-study-pending)] text-xs font-bold whitespace-nowrap shadow-2xs transition-colors"
+              className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)]/90 border border-[var(--fc-study-pending)]/25 text-[var(--fc-study-pending)] text-xs font-bold whitespace-nowrap shadow-2xs transition-colors"
             >
               <span className="size-1.5 rounded-full bg-[var(--fc-study-pending)]" aria-hidden="true" />
               <span>Từ đề xuất · {pendingVocabCount}</span>
@@ -456,34 +456,34 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             type="button"
             onClick={onOpenCommandPalette}
             aria-label="Tìm nhanh"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 md:h-9 md:min-h-9 md:min-w-0 px-3 rounded-xl bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] text-xs text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)] hover:bg-[var(--atelier-inset)] hover:border-[var(--atelier-control)] shadow-2xs transition-all"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 md:h-9 md:min-h-9 md:min-w-0 px-3 rounded-xl bg-[var(--fc-ui-paper)] border border-[var(--fc-ui-divider)] text-xs text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] hover:border-[var(--fc-study-control)] shadow-2xs transition-all"
             title="Tìm nhanh học sinh, phòng học liệu & lệnh (⌘K / Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5" />
             <span className="hidden min-[1210px]:inline font-medium">Tìm nhanh</span>
-            <kbd className="hidden min-[1320px]:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[var(--atelier-muted)] bg-white border border-[var(--atelier-rule)] rounded-md shadow-2xs">
+            <kbd className="hidden min-[1320px]:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[var(--fc-ui-muted)] bg-white border border-[var(--fc-ui-divider)] rounded-md shadow-2xs">
               ⌘K
             </kbd>
           </button>
 
-          {/* 2. Lucian Morphing Quick Create Pill (#475) */}
+          {/* 2. Fluency Coach Morphing Quick Create Pill (#475) */}
           <div className="hidden md:block">
-            <LucianMorphingMenu
+            <FcMorphingMenu
               label="Tạo nhanh"
               align="right"
               items={quickCreateItems}
             />
           </div>
 
-          {/* 3. Lucian Account Menu (#408) — also houses Student Portal & AI Report actions */}
-          <div className="max-md:[&_.lucian-avatar-btn]:min-h-11 max-md:[&_.lucian-avatar-btn]:min-w-11 max-md:[&_.lucian-avatar-btn]:justify-center max-md:[&_.lucian-avatar-btn]:p-0 max-md:[&_.lucian-avatar-btn>svg]:hidden">
-          <LucianAccountMenu
+          {/* 3. Fluency Coach Account Menu (#408) — also houses Student Portal & AI Report actions */}
+          <div className="max-md:[&_.fc-avatar-btn]:min-h-11 max-md:[&_.fc-avatar-btn]:min-w-11 max-md:[&_.fc-avatar-btn]:justify-center max-md:[&_.fc-avatar-btn]:p-0 max-md:[&_.fc-avatar-btn>svg]:hidden">
+          <FcAccountMenu
             name={teacher.name}
             subtitle={isLiveSupabase ? 'Supabase Live' : 'Demo Sandbox'}
             online={isLiveSupabase}
             compactTrigger
             headerSlot={
-              <div className="text-[11px] text-[var(--ux-muted)] truncate">
+              <div className="text-[11px] text-[var(--fc-ui-muted)] truncate">
                 {teacher.email} · v{__APP_VERSION__}
               </div>
             }

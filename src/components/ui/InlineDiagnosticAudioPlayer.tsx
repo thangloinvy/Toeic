@@ -87,7 +87,7 @@ export const InlineDiagnosticAudioPlayer: React.FC<
 
   return (
     <div
-      className={`no-print rounded-xl border border-[var(--ux-line)] bg-[var(--ux-surface-2)]/70 ${
+      className={`no-print rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-workspace)]/70 ${
         compact ? 'px-3 py-2 space-y-1.5' : 'px-3.5 py-2.5 space-y-2'
       }`}
     >
@@ -123,7 +123,7 @@ export const InlineDiagnosticAudioPlayer: React.FC<
         <button
           type="button"
           onClick={togglePlay}
-          className="w-8 h-8 rounded-full bg-[var(--ux-accent)] hover:opacity-95 text-white inline-flex items-center justify-center shrink-0 shadow-2xs transition-opacity"
+          className="w-8 h-8 rounded-full bg-[var(--fc-ui-primary)] hover:opacity-95 text-white inline-flex items-center justify-center shrink-0 shadow-2xs transition-opacity"
           aria-label={isPlaying ? 'Tạm dừng' : 'Phát audio'}
         >
           {isPlaying ? (
@@ -149,9 +149,9 @@ export const InlineDiagnosticAudioPlayer: React.FC<
               }
             }}
             aria-label="Thanh thời gian audio"
-            className="w-full accent-[var(--ux-accent)] h-1.5 cursor-pointer"
+            className="w-full accent-[var(--fc-ui-primary)] h-1.5 cursor-pointer"
           />
-          <span className="text-[11px] font-bold text-slate-600 tabular-nums shrink-0">
+          <span className="text-[11px] font-bold text-fc-muted tabular-nums shrink-0">
             {formatClock(currentTime)} / {formatClock(duration)}
           </span>
         </div>
@@ -161,14 +161,14 @@ export const InlineDiagnosticAudioPlayer: React.FC<
             type="button"
             onClick={handleRewind3s}
             title="Tua lùi 3 giây để nghe kỹ 3 từ đầu hoặc từ nối giữa câu"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-[var(--ux-accent)] hover:text-[var(--ux-accent)] text-[11px] font-bold text-slate-700 transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-fc-divider hover:border-[var(--fc-ui-primary)] hover:text-[var(--fc-ui-primary)] text-[11px] font-bold text-fc-text transition-colors"
           >
             <RotateCcw className="w-3 h-3" aria-hidden="true" />
             <span>-3s</span>
           </button>
 
           <div
-            className="inline-flex rounded-lg border border-slate-200 bg-white overflow-hidden text-[11px] font-bold"
+            className="inline-flex rounded-lg border border-fc-divider bg-white overflow-hidden text-[11px] font-bold"
             role="group"
             aria-label="Tốc độ phát"
           >
@@ -177,8 +177,8 @@ export const InlineDiagnosticAudioPlayer: React.FC<
               onClick={() => setPlaybackRate(0.85)}
               className={`px-2 py-1 transition-colors ${
                 playbackRate === 0.85
-                  ? 'bg-[var(--ux-accent)] text-white'
-                  : 'text-slate-600 hover:bg-slate-50'
+                  ? 'bg-[var(--fc-ui-primary)] text-white'
+                  : 'text-fc-muted hover:bg-fc-workspace'
               }`}
             >
               0.85x
@@ -186,10 +186,10 @@ export const InlineDiagnosticAudioPlayer: React.FC<
             <button
               type="button"
               onClick={() => setPlaybackRate(1)}
-              className={`px-2 py-1 border-l border-slate-200 transition-colors ${
+              className={`px-2 py-1 border-l border-fc-divider transition-colors ${
                 playbackRate === 1
-                  ? 'bg-[var(--ux-accent)] text-white'
-                  : 'text-slate-600 hover:bg-slate-50'
+                  ? 'bg-[var(--fc-ui-primary)] text-white'
+                  : 'text-fc-muted hover:bg-fc-workspace'
               }`}
             >
               1x
@@ -198,13 +198,13 @@ export const InlineDiagnosticAudioPlayer: React.FC<
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-fc-muted">
         <span className="inline-flex items-center gap-1 truncate">
-          <Volume2 className="w-3 h-3 text-[var(--ux-accent)] shrink-0" aria-hidden="true" />
+          <Volume2 className="w-3 h-3 text-[var(--fc-ui-primary)] shrink-0" aria-hidden="true" />
           <span className="truncate">{label}</span>
         </span>
         {loadError ? (
-          <span className="inline-flex items-center gap-1 text-rose-700 font-semibold">
+          <span className="inline-flex items-center gap-1 text-fc-error font-semibold">
             <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>{loadError}</span>
           </span>

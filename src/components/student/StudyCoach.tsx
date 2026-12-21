@@ -24,7 +24,7 @@ export function ExamDebrief({ result, studentId, pin }: {
     return () => { active = false; };
   }, [studentId, pin, items.length, result.submission_id]);
   if (!items.length) return null;
-  return <aside className="p-4 rounded-xl bg-indigo-50 text-indigo-950 space-y-2 text-sm">
+  return <aside className="p-4 rounded-xl bg-fc-selected text-fc-pressed space-y-2 text-sm">
     <h2 className="font-bold">Điểm cần ôn</h2>
     <div id="exam-debrief-items" className="space-y-1">
     {(showAll ? items : items.slice(0, 3)).map(i => {
@@ -96,13 +96,13 @@ export function StudyCoach({ studentId, errors, mastery, focus, current, target,
     .map(e => ({ e, lock: getSpacingLockState(e) })).sort((a,b) => a.lock.remainingMs - b.lock.remainingMs);
   const next = toReview[0];
   const milestone = target && current > 0 && current < target ? Math.min(target, current + 50) : null;
-  return <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800">
+  return <details className="rounded-2xl border border-fc-divider bg-white px-4 py-3 text-sm text-fc-text">
     <summary className="cursor-pointer font-semibold">
       {effectiveStreak >= 3 ? '🏅 Giữ nhịp' : 'Nhịp ôn'} · {active.length}/7 ngày
       {cloudStreak !== null && cloudStreak > 0 ? ` · Chuỗi ${cloudStreak} ngày (Cloud)` : ''}
       {earned.length > 0 && ' · ' + earned.length + ' kỹ năng vững'}
       {unlocked.length > 0 && ' (+' + unlocked.length + ' tuần này)'}
-      {next && <span className="block pt-1 text-xs text-indigo-700">Ôn Part {next.e.part} · {next.lock.locked ?
+      {next && <span className="block pt-1 text-xs text-fc-hover">Ôn Part {next.e.part} · {next.lock.locked ?
         'Mở lúc ' + new Date(next.lock.unlockAtIso!).toLocaleString('vi-VN') : 'Đã mở'}</span>}
     </summary>
     <div className="pt-3 space-y-2 text-xs leading-5 max-h-80 overflow-auto">
@@ -110,7 +110,7 @@ export function StudyCoach({ studentId, errors, mastery, focus, current, target,
       <p>{milestone ? 'Mốc TOEIC tiếp theo ' + milestone + ' · ' : ''}
         {focus ? 'Tập trung vào ' + focus : 'Làm bài ngắn để tìm kỹ năng cần ưu tiên.'}
         {' '}Sửa lỗi cũ, sau đó thử câu mới ở ít nhất 2 ngày khác nhau để kiểm tra khả năng ghi nhớ.</p>
-      {unlocked.map(m => <p className="text-emerald-800" key={m.tag_id}>✓ {getTagLabel(m.tag_id)} · {m.unseen_distinct_days} ngày luyện câu mới</p>)}
+      {unlocked.map(m => <p className="text-fc-success-ink" key={m.tag_id}>✓ {getTagLabel(m.tag_id)} · {m.unseen_distinct_days} ngày luyện câu mới</p>)}
       {toReview.map(({ e, lock }) => <div className="border-t pt-2" key={e.id}>
         <b>Part {e.part} · {e.primary_tag ? getTagLabel(e.primary_tag) : e.source_label}</b>
         {' · '}{lock.locked ? new Date(lock.unlockAtIso!).toLocaleString('vi-VN') : 'Có thể ôn ngay'}

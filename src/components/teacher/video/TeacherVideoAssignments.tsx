@@ -106,14 +106,14 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
   const scoped = selectedClassId === 'all' ? rows : rows.filter(item => item.class_id === selectedClassId);
 
   return (
-    <section className="rounded-xl border border-[var(--atelier-rule)] bg-white px-4 py-3 sm:px-5"
+    <section className="rounded-xl border border-[var(--fc-ui-divider)] bg-white px-4 py-3 sm:px-5"
       aria-labelledby="teacher-video-heading" data-testid="teacher-video-assignments">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="teacher-video-heading" className="flex items-center gap-2 text-base font-bold text-[var(--atelier-ink)]">
+          <h2 id="teacher-video-heading" className="flex items-center gap-2 text-base font-bold text-[var(--fc-ui-text)]">
             <Video className="size-5 shrink-0" aria-hidden="true" /> Bài tập Video
           </h2>
-          <p className="mt-1 text-sm text-[var(--atelier-muted)]">Phiếu học tập theo video, câu trả lời mở và nhận xét của giáo viên.</p>
+          <p className="mt-1 text-sm text-[var(--fc-ui-muted)]">Phiếu học tập theo video, câu trả lời mở và nhận xét của giáo viên.</p>
         </div>
         <button type="button" disabled={loading || Boolean(error) || opening !== null || activeClasses.length === 0}
           className={videoTeacherPrimary} onClick={event => { opener.current = event.currentTarget; setPanel({ type: 'editor', row: null }); }}>
@@ -121,25 +121,25 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
         </button>
       </div>
 
-      {loading ? <p role="status" className="mt-3 text-sm text-[var(--atelier-muted)]">Đang tải bài tập video…</p>
+      {loading ? <p role="status" className="mt-3 text-sm text-[var(--fc-ui-muted)]">Đang tải bài tập video…</p>
         : error ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-sm text-[var(--atelier-danger)]">{error}</p>
+            <p role="alert" className="text-sm text-[var(--fc-study-error)]">{error}</p>
             <button type="button" className={videoTeacherButton} onClick={() => setReload(value => value + 1)}>Thử tải lại</button>
           </div>
         ) : scoped.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--atelier-muted)]">
+          <p className="mt-3 text-sm text-[var(--fc-ui-muted)]">
             {activeClasses.length === 0 ? 'Cần có lớp đang hoạt động trước khi tạo bài tập Video.'
               : selectedClassId === 'all' ? 'Chưa có bài tập video.' : 'Lớp đang xem chưa có bài tập video.'}
           </p>
         ) : (
-          <ul className="mt-3 divide-y divide-[var(--atelier-rule)] border-t border-[var(--atelier-rule)]">
+          <ul className="mt-3 divide-y divide-[var(--fc-ui-divider)] border-t border-[var(--fc-ui-divider)]">
             {scoped.map(item => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5" data-testid="teacher-video-row">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="break-words text-sm font-bold text-[var(--atelier-ink)] [overflow-wrap:anywhere]">{item.title}</h3>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--atelier-muted)]">
-                    <strong className={item.status === 'published' ? 'text-[var(--atelier-success)]' : ''}>
+                  <h3 className="break-words text-sm font-bold text-[var(--fc-ui-text)] [overflow-wrap:anywhere]">{item.title}</h3>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--fc-ui-muted)]">
+                    <strong className={item.status === 'published' ? 'text-[var(--fc-study-success)]' : ''}>
                       {item.status === 'published' ? 'Đã giao' : 'Bản nháp'}
                     </strong>
                     <span>{classNames.get(item.class_id) ?? 'Lớp không còn hiển thị'}</span>
@@ -176,7 +176,7 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
             ))}
           </ul>
         )}
-      {opening && <p role="status" className="mt-2 text-sm text-[var(--atelier-muted)]">Đang mở bài tập video…</p>}
+      {opening && <p role="status" className="mt-2 text-sm text-[var(--fc-ui-muted)]">Đang mở bài tập video…</p>}
       {panel?.type === 'editor' && (
         <TeacherVideoAssignmentEditor assignment={panel.row} classes={activeClasses}
           onDismiss={dismissPanel} onSave={save} />

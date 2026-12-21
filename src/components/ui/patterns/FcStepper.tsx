@@ -1,7 +1,7 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
 
-export interface LucianStepItem {
+export interface FcStepItem {
   id: string;
   label: string;
   shortLabel?: string;
@@ -10,15 +10,15 @@ export interface LucianStepItem {
   completed?: boolean;
 }
 
-interface LucianStepperProps {
-  steps: LucianStepItem[];
+interface FcStepperProps {
+  steps: FcStepItem[];
   activeIndex: number;
-  onStepClick?: (index: number, step: LucianStepItem) => void;
+  onStepClick?: (index: number, step: FcStepItem) => void;
   children?: React.ReactNode;
   className?: string;
 }
 
-export const LucianStepper: React.FC<LucianStepperProps> = ({
+export const FcStepper: React.FC<FcStepperProps> = ({
   steps,
   activeIndex,
   onStepClick,
@@ -35,7 +35,7 @@ export const LucianStepper: React.FC<LucianStepperProps> = ({
         {/* Horizontal progress track aligned through circle centers */}
         {total > 1 ? (
           <div
-            className="lucian-stepper-line absolute top-[22px] z-0"
+            className="fc-stepper-line absolute top-[22px] z-0"
             style={{
               left: `calc(100% / ${total * 2})`,
               right: `calc(100% / ${total * 2})`,
@@ -43,7 +43,7 @@ export const LucianStepper: React.FC<LucianStepperProps> = ({
             aria-hidden="true"
           >
             <div
-              className="lucian-stepper-fill"
+              className="fc-stepper-fill"
               style={{ '--p': String(progress) } as React.CSSProperties}
             />
           </div>
@@ -75,12 +75,12 @@ export const LucianStepper: React.FC<LucianStepperProps> = ({
                 }`}
               >
                 <span
-                  className={`lucian-stepper-dot ${
+                  className={`fc-stepper-dot ${
                     isActive
                       ? 'is-active'
                       : isDone
                         ? 'is-done'
-                        : 'bg-[var(--ux-surface-2)] text-[var(--ux-ink-2)] border border-[var(--ux-line-2)]'
+                        : 'bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-muted)] border border-[var(--fc-study-control)]'
                   }`}
                 >
                   {isDone ? (
@@ -92,7 +92,7 @@ export const LucianStepper: React.FC<LucianStepperProps> = ({
                       strokeLinejoin="round"
                       aria-hidden="true"
                     >
-                      <path d="M4 9.5 L7.5 13 L14 5.5" className="lucian-check-path" />
+                      <path d="M4 9.5 L7.5 13 L14 5.5" className="fc-check-path" />
                     </svg>
                   ) : !isUnlocked ? (
                     <Lock className="w-3.5 h-3.5" />
@@ -104,10 +104,10 @@ export const LucianStepper: React.FC<LucianStepperProps> = ({
                 <span
                   className={`text-xs sm:text-sm font-bold leading-snug transition-colors ${
                     isActive
-                      ? 'text-[var(--ux-accent)]'
+                      ? 'text-[var(--fc-ui-primary)]'
                       : isDone
-                        ? 'text-[var(--ux-ink)]'
-                        : 'text-[var(--ux-ink-2)]'
+                        ? 'text-[var(--fc-ui-text)]'
+                        : 'text-[var(--fc-ui-muted)]'
                   }`}
                 >
                   <span className="hidden sm:inline">{step.label}</span>
@@ -120,7 +120,7 @@ export const LucianStepper: React.FC<LucianStepperProps> = ({
       </div>
 
       {children ? (
-        <div key={steps[clampedActive]?.id ?? clampedActive} className="lucian-step-panel w-full h-auto">
+        <div key={steps[clampedActive]?.id ?? clampedActive} className="fc-step-panel w-full h-auto">
           {children}
         </div>
       ) : null}

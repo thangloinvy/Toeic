@@ -177,20 +177,20 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
           {/* Cột trái: Ô dán Text */}
           <div className="lg:col-span-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-xs font-bold text-fc-text">
                 1. Dán văn bản (1 dòng = 1 thẻ từ)
               </span>
               <button
                 type="button"
                 onClick={() => handleTextChange(SAMPLE_VOCAB_BULK_TEXT)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected"
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
                 <span>Dán mẫu thử</span>
               </button>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-[11px] text-slate-600 space-y-1 leading-relaxed">
+            <div className="p-2.5 rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] text-[11px] text-fc-muted space-y-1 leading-relaxed">
               <div>
                 <b>Hỗ trợ dấu phân cách:</b> <code>|</code>, <code>Tab</code> (Excel/Sheets), <code>;</code>, hoặc <code>Từ - Nghĩa</code>.
               </div>
@@ -207,42 +207,42 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
               value={rawText}
               onChange={(e) => handleTextChange(e.target.value)}
               placeholder="Dán danh sách từ vựng vào đây..."
-              className="w-full px-3 py-2.5 text-xs font-mono border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2.5 text-xs font-mono border border-[var(--fc-ui-divider)] rounded-xl focus:outline-none focus:ring-2 focus:ring-fc-primary"
             />
           </div>
 
           {/* Cột phải: Bảng xem trước trực tiếp */}
           <div className="lg:col-span-7 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-xs font-bold text-fc-text">
                 2. Bảng xem trước trực tiếp ({rows.length} dòng)
               </span>
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/25">
                   Hợp lệ: {stats.validCount}
                 </span>
                 {stats.invalidCount > 0 ? (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25">
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25">
                     Lỗi thiếu thông tin: {stats.invalidCount}
                   </span>
                 ) : null}
                 {stats.duplicateCount > 0 ? (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25">
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25">
                     Trùng: {stats.duplicateCount}
                   </span>
                 ) : null}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-[var(--fc-study-workspace)] p-2.5 rounded-xl border border-[var(--atelier-rule)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-[var(--fc-study-workspace)] p-2.5 rounded-xl border border-[var(--fc-ui-divider)]">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                <label className="block text-[11px] font-semibold text-fc-muted mb-1">
                   Áp dụng cho học sinh
                 </label>
                 <select
                   value={studentId}
                   onChange={(e) => setStudentId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 >
                   {students.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -252,13 +252,13 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                <label className="block text-[11px] font-semibold text-fc-muted mb-1">
                   Xử lý khi gặp từ trùng
                 </label>
                 <select
                   value={duplicateMode}
                   onChange={(e) => setDuplicateMode(e.target.value as VocabBulkImportMode)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 >
                   <option value="skip">Bỏ qua từ đã có (Mặc định)</option>
                   <option value="overwrite">Ghi đè cập nhật từ đã có</option>
@@ -266,14 +266,14 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
               </div>
             </div>
 
-            <div className="border border-[var(--atelier-rule)] rounded-xl overflow-hidden max-h-[340px] overflow-y-auto clean-scroll bg-white">
+            <div className="border border-[var(--fc-ui-divider)] rounded-xl overflow-hidden max-h-[340px] overflow-y-auto clean-scroll bg-white">
               {rows.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-400">
+                <div className="p-8 text-center text-xs text-fc-muted">
                   Dán dữ liệu bên trái hoặc bấm &ldquo;Dán mẫu thử&rdquo; để xem trước bảng từ vựng.
                 </div>
               ) : (
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-[var(--fc-study-workspace)] text-[11px] text-slate-500 uppercase sticky top-0 border-b border-[var(--atelier-rule)]">
+                  <thead className="bg-[var(--fc-study-workspace)] text-[11px] text-fc-muted uppercase sticky top-0 border-b border-[var(--fc-ui-divider)]">
                     <tr>
                       <th className="px-2.5 py-2">Từ vựng *</th>
                       <th className="px-2.5 py-2">Nghĩa hay nhầm</th>
@@ -282,7 +282,7 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
                       <th className="px-2 py-2 text-right">Xóa</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-fc-divider">
                     {rows.map((r) => {
                       const isDup =
                         r.word.trim() &&
@@ -307,8 +307,8 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
                               placeholder="Từ vựng..."
                               className={`w-full px-2 py-1 text-xs font-semibold rounded border ${
                                 r.isMissingWord
-                                  ? 'border-rose-400 bg-[var(--fc-study-error-bg)]'
-                                  : 'border-[var(--atelier-rule)] bg-white'
+                                  ? 'border-fc-error bg-[var(--fc-study-error-bg)]'
+                                  : 'border-[var(--fc-ui-divider)] bg-white'
                               }`}
                             />
                             {isDup ? (
@@ -325,7 +325,7 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
                                 updateRowField(r.id, 'common_trap_meaning', e.target.value)
                               }
                               placeholder="(tùy chọn)"
-                              className="w-full px-2 py-1 text-xs rounded border border-[var(--atelier-rule)] bg-white"
+                              className="w-full px-2 py-1 text-xs rounded border border-[var(--fc-ui-divider)] bg-white"
                             />
                           </td>
                           <td className="px-2 py-1.5 align-top">
@@ -338,8 +338,8 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
                               placeholder="Nghĩa TOEIC..."
                               className={`w-full px-2 py-1 text-xs rounded border ${
                                 r.isMissingMeaning
-                                  ? 'border-rose-400 bg-[var(--fc-study-error-bg)]'
-                                  : 'border-[var(--atelier-rule)] bg-white'
+                                  ? 'border-fc-error bg-[var(--fc-study-error-bg)]'
+                                  : 'border-[var(--fc-ui-divider)] bg-white'
                               }`}
                             />
                           </td>
@@ -351,14 +351,14 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
                                 updateRowField(r.id, 'example_sentence', e.target.value)
                               }
                               placeholder="Câu ví dụ..."
-                              className="w-full px-2 py-1 text-xs rounded border border-[var(--atelier-rule)] bg-white"
+                              className="w-full px-2 py-1 text-xs rounded border border-[var(--fc-ui-divider)] bg-white"
                             />
                           </td>
                           <td className="px-2 py-1.5 align-top text-right">
                             <button
                               type="button"
                               onClick={() => deleteRow(r.id)}
-                              className="p-1 text-slate-400 hover:text-[var(--fc-study-error)] rounded"
+                              className="p-1 text-fc-muted hover:text-[var(--fc-study-error)] rounded"
                               title="Xóa dòng này"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -375,14 +375,14 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
         </div>
 
         {error ? (
-          <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs text-[var(--fc-study-error)] font-medium flex items-center gap-1.5">
+          <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-xs text-[var(--fc-study-error)] font-medium flex items-center gap-1.5">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-          <div className="text-xs text-slate-500 flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-fc-divider">
+          <div className="text-xs text-fc-muted flex items-center gap-1.5">
             {stats.invalidCount > 0 ? (
               <span className="text-[var(--fc-study-error)] font-medium">
                 Có {stats.invalidCount} dòng màu đỏ bị thiếu Từ vựng hoặc Nghĩa TOEIC (sẽ không được lưu).
@@ -399,7 +399,7 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
+              className="px-4 py-2 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>
@@ -407,7 +407,7 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
               type="button"
               disabled={saving || stats.validCount === 0}
               onClick={() => void handleSubmit()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover disabled:opacity-40"
             >
               <Check className="w-3.5 h-3.5" />
               <span>

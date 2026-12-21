@@ -34,7 +34,7 @@ import {
 import { SpeakingPractice } from './SpeakingPractice';
 import { SpeakingLiveRecorder } from './SpeakingLiveRecorder';
 import { FluencyMascot } from '../reading/FluencyMascot';
-import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
+import { FcQuestionFeedbackButton, FcSentenceFocus } from '../ui/patterns';
 import {
   fluency432Machine,
   speakingPart2Machine,
@@ -252,14 +252,14 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTask(null)}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--atelier-rule)] bg-white inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[var(--atelier-ink)] shrink-0 whitespace-nowrap"
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[var(--fc-ui-divider)] bg-white inline-flex items-center gap-1.5 text-xs font-bold text-fc-text hover:text-[var(--fc-ui-text)] shrink-0 whitespace-nowrap"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Quay lại danh sách Speaking</span>
           </button>
 
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)]">
               {SPEAKING_TASK_MODE_LABELS[activeTask.task_mode]}
             </span>
           </div>
@@ -269,10 +269,10 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 exercise-spread items-start">
           <div className="lg:col-span-6 exercise-prompt space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--atelier-ink)]">
+              <h2 className="text-base font-bold text-[var(--fc-ui-text)]">
                 {activeTask.title}
               </h2>
-              <LucianQuestionFeedbackButton
+              <FcQuestionFeedbackButton
                 moduleType="speaking"
                 containerId={activeTask.id}
                 containerTitle={activeTask.title}
@@ -302,16 +302,16 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             )}
 
             {activeTask.prompts?.topic ? (
-              <div className="p-3.5 rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] space-y-2">
-                <div className="text-xs font-bold text-indigo-900">
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--fc-study-selected-border)] space-y-2">
+                <div className="text-xs font-bold text-fc-pressed">
                   Chủ đề / Cue Card:
                 </div>
-                <p className="text-sm font-medium text-[var(--atelier-ink)]">
+                <p className="text-sm font-medium text-[var(--fc-ui-text)]">
                   {activeTask.prompts.topic}
                 </p>
                 {activeTask.prompts.cue_points &&
                 activeTask.prompts.cue_points.length > 0 ? (
-                  <ul className="list-disc pl-5 text-xs text-slate-700 space-y-1">
+                  <ul className="list-disc pl-5 text-xs text-fc-text space-y-1">
                     {activeTask.prompts.cue_points.map((pt, idx) => (
                       <li key={idx}>{pt}</li>
                     ))}
@@ -323,14 +323,14 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             {activeTask.prompts?.questions &&
             activeTask.prompts.questions.length > 0 ? (
               <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-700">
+                <div className="text-xs font-bold text-fc-text">
                   Câu hỏi gợi ý:
                 </div>
                 <ul className="space-y-1.5">
                   {activeTask.prompts.questions.map((q, idx) => (
                     <li
                       key={idx}
-                      className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] text-xs text-slate-800"
+                      className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] text-xs text-fc-text"
                     >
                       {q}
                     </li>
@@ -342,14 +342,14 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             {/* Target Vocab Phrases */}
             {activeTask.target_vocab_phrases.length > 0 ? (
               <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-700">
+                <div className="text-xs font-bold text-fc-text">
                   Cụm từ / Idioms khuyến khích dùng:
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {activeTask.target_vocab_phrases.map((phrase, idx) => (
                     <span
                       key={idx}
-                      className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-emerald-900 text-xs font-semibold"
+                      className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-fc-success-ink text-xs font-semibold"
                     >
                       {phrase}
                     </span>
@@ -360,8 +360,8 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
             {/* Model Audio + External Practice Link */}
             {activeTask.model_audio_url ? (
-              <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800">
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-fc-text">
                   <span className="inline-flex items-center gap-1.5">
                     <Volume2 className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     Audio mẫu để nghe & Shadowing
@@ -375,7 +375,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                         className={`min-h-[34px] px-2.5 py-1 rounded text-[11px] font-bold border ${
                           modelSpeed === sp
                             ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                            : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
+                            : 'bg-white text-fc-muted border-[var(--fc-ui-divider)]'
                         }`}
                       >
                         {sp}x
@@ -387,7 +387,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                       className={`min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold border ${
                         loopModel
                           ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                          : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
+                          : 'bg-white text-fc-muted border-[var(--fc-ui-divider)]'
                       }`}
                     >
                       <Repeat className="w-3 h-3" /> Lặp
@@ -407,9 +407,9 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             ) : null}
 
             {activeTask.external_practice_tool_url ? (
-              <div className="p-3.5 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] flex flex-wrap items-center justify-between gap-2">
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs">
-                  <div className="font-bold text-[var(--atelier-ink)]">
+                  <div className="font-bold text-[var(--fc-ui-text)]">
                     Trang luyện Shadowing / Chấm phát âm miễn phí
                   </div>
                   <div className="text-[var(--fc-study-primary)]">
@@ -431,12 +431,12 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
             {/* Reference Script */}
             {activeTask.reference_script ? (
-              <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 space-y-1.5">
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 space-y-1.5">
                 <div className="text-xs font-bold text-[var(--fc-study-pending)]">
                   Reference Script (Lời thoại mẫu):
                 </div>
                 {canViewScript ? (
-                  <LucianSentenceFocus
+                  <FcSentenceFocus
                     text={activeTask.reference_script}
                     compactHeader
                   />
@@ -455,7 +455,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             {activeTask.task_mode === 'ielts_part2' ? (
               <div className="exercise-section space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-[var(--atelier-ink)] flex items-center gap-1.5">
+                  <div className="text-xs font-bold text-[var(--fc-ui-text)] flex items-center gap-1.5">
                     <Clock className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     <span>
                       Đồng hồ IELTS Part 2 ({activeTask.prep_seconds}s chuẩn bị →{' '}
@@ -467,10 +467,10 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                       p2Phase === 'prep'
                         ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
                         : p2Phase === 'speak'
-                          ? 'bg-rose-100 text-[var(--fc-study-error)]'
+                          ? 'bg-fc-error-bg text-[var(--fc-study-error)]'
                           : p2Phase === 'done'
                             ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
-                            : 'bg-slate-100 text-slate-700'
+                            : 'bg-fc-workspace text-fc-text'
                     }`}
                   >
                     {p2Phase === 'prep'
@@ -483,7 +483,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-900 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-fc-rail text-white">
                   <div className="text-2xl font-mono font-extrabold tabular-nums">
                     {formatSecondsToMmSs(p2SecondsLeft)}
                   </div>
@@ -491,7 +491,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => sendP2({ type: 'START_OR_TOGGLE' })}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] text-white text-xs font-bold hover:bg-indigo-400"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--fc-study-primary)] text-white text-xs font-bold hover:bg-fc-primary"
                     >
                       {p2Running ? (
                         <>
@@ -515,7 +515,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => sendP2({ type: 'RESET' })}
-                      className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                      className="p-1.5 rounded-lg bg-fc-rail text-fc-selected-border hover:text-white"
                       title="Đặt lại đồng hồ"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -524,7 +524,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-bold text-fc-muted mb-1">
                     Giấy nháp từ khóa 1 phút (Scratchpad)
                   </label>
                   <textarea
@@ -532,7 +532,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     value={scratchpad}
                     onChange={(e) => setScratchpad(e.target.value)}
                     placeholder="Gạch nhanh 3-4 từ khóa trước khi bắt đầu nói..."
-                    className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
+                    className="w-full px-3 py-2 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                   />
                 </div>
               </div>
@@ -541,7 +541,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             {/* Fluency 4/3/2 Chained Timer */}
             {activeTask.task_mode === 'fluency_432' ? (
               <div className="exercise-section space-y-3">
-                <div className="text-xs font-bold text-[var(--atelier-ink)] flex items-center gap-1.5">
+                <div className="text-xs font-bold text-[var(--fc-ui-text)] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[var(--fc-study-pending)]" />
                   <span>Luyện phản xạ nói nhanh 3 vòng liên hoàn: 4 phút → 3 phút → 2 phút</span>
                 </div>
@@ -554,14 +554,14 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                       className={`flex-1 min-h-[44px] px-2 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap ${
                         f432RoundIdx === idx
                           ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                          : 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)]'
+                          : 'bg-[var(--fc-study-workspace)] text-fc-text border-[var(--fc-ui-divider)]'
                       }`}
                     >
                       Vòng {idx + 1} · {sec / 60} phút
                     </button>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-900 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-fc-rail text-white">
                   <div className="text-2xl font-mono font-extrabold tabular-nums">
                     {formatSecondsToMmSs(f432SecondsLeft)}
                   </div>
@@ -584,7 +584,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => sendF432({ type: 'RESET_ROUND' })}
-                      className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                      className="p-1.5 rounded-lg bg-fc-rail text-fc-selected-border hover:text-white"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
@@ -604,11 +604,11 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             <form
               onSubmit={handleSubmitLink}
               className={`exercise-section space-y-3 ${
-                redoNeeded ? 'border-[#85520A]/30 ring-1 ring-amber-200' : 'border-[var(--atelier-rule)]'
+                redoNeeded ? 'border-[var(--fc-study-pending)]/30 ring-1 ring-fc-pending/30' : 'border-[var(--fc-ui-divider)]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
+                <h3 className="text-sm font-bold text-[var(--fc-ui-text)]">
                   {attempts.length === 0
                     ? 'Nộp bản thu hoặc kết quả Shadowing'
                     : redoNeeded
@@ -627,7 +627,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
               </div>
 
               {redoNeeded ? (
-                <div className="p-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-xs text-[var(--fc-study-pending)] flex items-start gap-2">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-xs text-[var(--fc-study-pending)] flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                   <span>
                     Hãy bấm nghe từng mốc thời gian giáo viên đánh dấu bên dưới, sửa phát âm rồi dán link bản thu mới tại đây.
@@ -646,7 +646,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   onChange={(e) => setRecordingUrl(e.target.value)}
                   onFocus={() => setSpeakingGuideDismissed(true)}
                   placeholder="https://voca.ro/... hoặc https://drive.google.com/file/d/.../view"
-                  className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
+                  className="w-full px-3 py-2 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                 />
                 {recordingUrl.trim() && !isBlockedSpeakingUrl(recordingUrl) ? (
                   <div className="text-[11px] text-[var(--fc-study-primary)] mt-1 font-semibold">
@@ -662,7 +662,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-fc-text mb-1">
                     % Khớp web ngoài (nếu có)
                   </label>
                   <input
@@ -672,11 +672,11 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     value={externalScore}
                     onChange={(e) => setExternalScore(e.target.value)}
                     placeholder="VD: 86"
-                    className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-xl"
+                    className="w-full px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-fc-text mb-1">
                     Link ảnh kết quả (tùy chọn)
                   </label>
                   <input
@@ -684,7 +684,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     value={screenshotUrl}
                     onChange={(e) => setScreenshotUrl(e.target.value)}
                     placeholder="https://..."
-                    className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-xl"
+                    className="w-full px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                   />
                 </div>
               </div>
@@ -698,7 +698,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   value={studentNote}
                   onChange={(e) => setStudentNote(e.target.value)}
                   placeholder="VD: Em còn hơi vấp chỗ nói về quá khứ ở đoạn cuối..."
-                  className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-xl"
+                  className="w-full px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                 />
               </div>
 
@@ -718,9 +718,9 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
         {/* Teacher Feedback & Timestamped Notes */}
         {sub ? (
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fc-divider pb-3">
+              <h3 className="text-sm font-bold text-[var(--fc-ui-text)]">
                 Bài đã nộp & Nhận xét theo mốc giây (Bấm vào giờ [mm:ss] để tua nghe ngay)
               </h3>
               {attempts.length > 1 ? (
@@ -733,7 +733,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                         selectedAttemptNum === att.attempt_number
                           ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                          : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                          : 'bg-white text-fc-text border-[var(--fc-ui-divider)]'
                       }`}
                     >
                       Lần {att.attempt_number}
@@ -753,15 +753,15 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
               typeof sub.rubric_scores?.clarity === 'number' ||
               sub.teacher_overall_feedback ||
               sub.model_answer_upgrade) ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                <div className="p-3.5 rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[#168260]/25 space-y-2">
-                  <div className="text-xs font-bold text-emerald-900">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-fc-divider">
+                <div className="p-3.5 rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[var(--fc-study-success)]/25 space-y-2">
+                  <div className="text-xs font-bold text-fc-success-ink">
                     Đánh giá tổng quan & Điểm từ Giáo viên
                   </div>
                   {typeof sub.rubric_scores?.overall_band === 'number' ? (
                     <div className="text-sm font-extrabold text-[var(--fc-study-primary)]">
                       IELTS Overall Band: {sub.rubric_scores.overall_band.toFixed(1)}
-                      <span className="block text-[11px] font-semibold text-slate-600 mt-0.5">
+                      <span className="block text-[11px] font-semibold text-fc-muted mt-0.5">
                         Fluency {sub.rubric_scores.fluency_coherence ?? '-'} · Lexical{' '}
                         {sub.rubric_scores.lexical_resource ?? '-'} · Grammar{' '}
                         {sub.rubric_scores.grammar_accuracy ?? '-'} · Pronun{' '}
@@ -770,18 +770,18 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     </div>
                   ) : null}
                   {sub.teacher_overall_feedback ? (
-                    <p className="text-xs text-slate-800 whitespace-pre-wrap">
+                    <p className="text-xs text-fc-text whitespace-pre-wrap">
                       {sub.teacher_overall_feedback}
                     </p>
                   ) : null}
                 </div>
 
                 {sub.model_answer_upgrade ? (
-                  <div className="p-3.5 rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] space-y-1.5">
-                    <div className="text-xs font-bold text-indigo-900">
+                  <div className="p-3.5 rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--fc-study-selected-border)] space-y-1.5">
+                    <div className="text-xs font-bold text-fc-pressed">
                       Gợi ý câu trả lời tự nhiên (Model Answer Upgrade)
                     </div>
-                    <p className="text-xs text-slate-800 whitespace-pre-wrap">
+                    <p className="text-xs text-fc-text whitespace-pre-wrap">
                       {sub.model_answer_upgrade}
                     </p>
                   </div>
@@ -813,19 +813,19 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3.5 min-w-0">
           <div className="w-11 h-11 rounded-xl bg-[var(--fc-study-error)] text-white flex items-center justify-center shrink-0">
             <Mic className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <h2
-              className="text-base sm:text-xl font-semibold text-[var(--atelier-ink)] leading-snug"
-              style={{ fontFamily: 'var(--atelier-font-display)' }}
+              className="text-base sm:text-xl font-semibold text-[var(--fc-ui-text)] leading-snug"
+              style={{ fontFamily: 'var(--fc-font-display)' }}
             >
               Trung tâm Luyện Nói &amp; Shadowing (Speaking Hub)
             </h2>
-            <p className="text-xs sm:text-sm text-[var(--atelier-muted)] mt-1 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] mt-1 leading-relaxed">
               Luyện IELTS Part 1–3 (đồng hồ 1p + 2p), phản xạ 4/3/2, nghe audio mẫu và bấm trực tiếp mốc giây giáo viên sửa lỗi.
             </p>
           </div>
@@ -833,16 +833,16 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
       </div>
 
       {loading ? (
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-slate-500">
+        <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-fc-muted">
           Đang tải danh sách bài Speaking...
         </div>
       ) : !hub || hub.tasks.length === 0 ? (
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center space-y-2">
-          <Mic className="w-8 h-8 text-slate-300 mx-auto" />
-          <div className="text-sm font-bold text-slate-700">
+        <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center space-y-2">
+          <Mic className="w-8 h-8 text-fc-selected-border mx-auto" />
+          <div className="text-sm font-bold text-fc-text">
             Chưa có bài Speaking / Shadowing nào được giao
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-fc-muted">
             Giáo viên sẽ giao Cue Card IELTS Speaking hoặc bài Shadowing tại đây.
           </p>
         </div>
@@ -860,13 +860,13 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 key={task.id}
                 className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-4 ${
                   redoNeeded
-                    ? 'border-[#85520A]/30 ring-1 ring-amber-200'
-                    : 'border-[var(--atelier-rule)]'
+                    ? 'border-[var(--fc-study-pending)]/30 ring-1 ring-fc-pending/30'
+                    : 'border-[var(--fc-ui-divider)]'
                 }`}
               >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)]">
                       {SPEAKING_TASK_MODE_LABELS[task.task_mode]}
                     </span>
                     <span
@@ -876,16 +876,16 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     </span>
                   </div>
 
-                  <h3 className="text-base font-bold text-[var(--atelier-ink)]">
+                  <h3 className="text-base font-bold text-[var(--fc-ui-text)]">
                     {task.title}
                   </h3>
                   {task.prompts?.topic ? (
-                    <p className="text-xs text-slate-600 line-clamp-2">
+                    <p className="text-xs text-fc-muted line-clamp-2">
                       {task.prompts.topic}
                     </p>
                   ) : null}
 
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-fc-muted">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5" /> {task.prep_seconds}s chuẩn bị ·{' '}
                       {task.speaking_seconds}s nói
@@ -896,14 +896,14 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   </div>
 
                   {typeof band === 'number' ? (
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs font-bold text-[var(--fc-study-success-ink)]">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs font-bold text-[var(--fc-study-success-ink)]">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Band đánh giá: {band.toFixed(1)}</span>
                     </div>
                   ) : null}
                 </div>
 
-                <div className="flex items-center justify-end pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-end pt-2 border-t border-fc-divider">
                   <button
                     type="button"
                     onClick={() => openTaskWorkspace(task)}

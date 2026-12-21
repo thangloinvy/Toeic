@@ -51,15 +51,15 @@ import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
 import { FeedbackReadTracker } from '../../student/FeedbackReadTracker';
 import { formatCleanClinicTitle } from '../../../utils/studentUnifiedTasks';
 import {
-  LucianQuestionFeedbackButton,
-  LucianReadingProgressCard,
-  LucianReadingSectionItem,
-  LucianSelectionAction,
-  LucianSelectionTooltip,
-  LucianStepper,
-  LucianStepItem,
+  FcQuestionFeedbackButton,
+  FcReadingProgressCard,
+  FcReadingSectionItem,
+  FcSelectionAction,
+  FcSelectionTooltip,
+  FcStepper,
+  FcStepItem,
   PedagogicalInkSpan,
-} from '../../ui/lucian';
+} from '../../ui/patterns';
 import {
   buildFixedSentenceSegments,
   buildWrongSentenceSegments,
@@ -589,7 +589,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     });
   };
 
-  const stage1SelectionActions: LucianSelectionAction[] = [
+  const stage1SelectionActions: FcSelectionAction[] = [
     {
       id: 'highlight-evidence',
       label: 'Tô sáng ghi nhớ',
@@ -675,18 +675,18 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 <button
                   type="button"
                   onClick={onBack}
-                  className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--ux-page)] hover:bg-slate-200/70 text-[var(--ux-ink)] text-sm sm:text-base font-bold border border-[var(--ux-line)] transition-colors"
+                  className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--fc-ui-paper)] hover:bg-fc-divider/70 text-[var(--fc-ui-text)] text-sm sm:text-base font-bold border border-[var(--fc-ui-divider)] transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4 shrink-0" />
                   <span>Quay lại</span>
                 </button>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#EAF8F2] text-[#0B7352] border border-[#119C72]/25 text-xs sm:text-sm font-bold">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/25 text-xs sm:text-sm font-bold">
                       <Stethoscope className="w-4 h-4" />
                       <span>Phòng khám Cấu trúc</span>
                     </span>
-                    <span className="text-xs sm:text-sm font-bold text-[var(--ux-ink-2)]">
+                    <span className="text-xs sm:text-sm font-bold text-[var(--fc-ui-muted)]">
                       {clinic.cefr_or_band}
                     </span>
                     {subStatusMeta ? (
@@ -697,7 +697,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       </span>
                     ) : null}
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-[var(--ux-ink)] mt-1.5 leading-snug">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-[var(--fc-ui-text)] mt-1.5 leading-snug">
                     {formatCleanClinicTitle(clinic)}
                   </h2>
                 </div>
@@ -709,7 +709,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   <button
                     type="button"
                     onClick={() => setDrawerOpen(true)}
-                    className="lg:hidden min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--ux-accent)]/10 border border-[var(--ux-accent)]/30 text-[var(--ux-accent)] hover:bg-[var(--ux-accent)]/15 text-sm font-bold shadow-2xs"
+                    className="lg:hidden min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--fc-ui-primary)]/10 border border-[var(--fc-ui-primary)]/30 text-[var(--fc-ui-primary)] hover:bg-[var(--fc-ui-primary)]/15 text-sm font-bold shadow-2xs"
                   >
                     <BookOpen className="w-4 h-4" />
                     <span>Sổ tay Công thức</span>
@@ -719,8 +719,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             </div>
 
             {/* 4-Stage Stepper (Lucian #042) */}
-            <LucianStepper
-              steps={stagesMeta.map((st): LucianStepItem => {
+            <FcStepper
+              steps={stagesMeta.map((st): FcStepItem => {
                 const unlocked =
                   st.num === 1 ||
                   st.num <= unlockedMaxStage ||
@@ -749,15 +749,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
           {/* Mobile-Only Teacher Personal Note Coaching Card (< 1024px) */}
           {resolvedPersonalNote ? (
-            <div className="lg:hidden bg-[#FFFDF7] border border-amber-200/90 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
-              <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="lg:hidden bg-[var(--fc-study-paper)] border border-fc-pending/90 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
+              <div className="w-9 h-9 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-fc-pending flex items-center justify-center shrink-0 mt-0.5">
                 <GraduationCap className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="space-y-1 min-w-0">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-fc-pending">
                   Lời nhắn từ Thầy/Cô
                 </div>
-                <p className="text-[15px] leading-relaxed text-[var(--ux-ink)] font-medium">
+                <p className="text-[15px] leading-relaxed text-[var(--fc-ui-text)] font-medium">
                   {resolvedPersonalNote}
                 </p>
               </div>
@@ -772,19 +772,19 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         <div
           className={`rounded-2xl p-5 md:p-6 border-2 space-y-3 ${
             existingSub.workflow_status === 'needs_redo'
-              ? 'bg-rose-50 border-rose-300 text-slate-900'
-              : 'bg-emerald-50 border-emerald-300 text-slate-900'
+              ? 'bg-fc-error-bg border-fc-error/30 text-fc-text'
+              : 'bg-fc-success-bg border-fc-success/30 text-fc-text'
           }`}
         >
           <div className="flex items-center gap-2 text-base md:text-lg font-extrabold">
             {existingSub.workflow_status === 'needs_redo' ? (
               <>
-                <RotateCcw className="w-5 h-5 text-rose-600" />
+                <RotateCcw className="w-5 h-5 text-fc-error" />
                 <span>Giáo viên yêu cầu chỉnh sửa lại Chặng 4 (Cần sửa Redo)</span>
               </>
             ) : (
               <>
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                <CheckCircle2 className="w-5 h-5 text-fc-success" />
                 <span>Nhận xét của Giáo viên cho bài nộp này</span>
               </>
             )}
@@ -800,17 +800,17 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               {existingSub.sentence_corrections.map((corr, i) => (
                 <div
                   key={`${corr.prompt_id}-${i}`}
-                  className="bg-white border-2 border-slate-200 rounded-xl p-4 text-base space-y-1.5 text-slate-900 leading-relaxed"
+                  className="bg-white border-2 border-fc-divider rounded-xl p-4 text-base space-y-1.5 text-fc-text leading-relaxed"
                 >
                   <div className="font-bold">
                     Câu {i + 1}:{' '}
                     <span
                       className={
                         corr.verdict === 'great'
-                          ? 'text-emerald-700'
+                          ? 'text-fc-success-ink'
                           : corr.verdict === 'needs_polish'
-                            ? 'text-amber-700'
-                            : 'text-rose-700'
+                            ? 'text-fc-pending'
+                            : 'text-fc-error'
                       }
                     >
                       {corr.verdict === 'great'
@@ -822,7 +822,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   </div>
                   {corr.comment_vi ? <div>{corr.comment_vi}</div> : null}
                   {corr.upgraded_sentence ? (
-                    <div className="text-emerald-900 font-bold">
+                    <div className="text-fc-success-ink font-bold">
                       Câu gợi ý nâng cấp: {corr.upgraded_sentence}
                     </div>
                   ) : null}
@@ -844,25 +844,25 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       {/* ===================== STAGE 1: THEORY + X-RAY + ADAPTIVE MASTERY GATE ===================== */}
       {stage === 1 ? (
         <div className="space-y-6">
-          <LucianSelectionTooltip
+          <FcSelectionTooltip
             enabled
             actions={stage1SelectionActions}
             toastMessage={selectionToast}
           >
-            <LucianReadingProgressCard
+            <FcReadingProgressCard
               title="Bài giảng Bản chất & Kiểm định Chặng 1"
               subtitle="Bôi đen cụm tiếng Anh bất kỳ để tô sáng ghi nhớ; đọc đến cuối để hoàn thành vòng tiến độ."
               badge={clinic.cefr_or_band}
               completionMessage="Tuyệt vời! Em đã đọc hết lý thuyết và sẵn sàng vượt qua Cổng Kiểm định."
               headerExtra={
                 savedHighlights.length > 0 ? (
-                  <span className="px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-[12px] font-bold">
+                  <span className="px-2.5 py-1 rounded-full bg-fc-pending-bg border border-fc-pending/30 text-fc-pending text-[12px] font-bold">
                     Đã tô {savedHighlights.length} cụm
                   </span>
                 ) : null
               }
               sections={(() => {
-                const secs: LucianReadingSectionItem[] = [
+                const secs: FcReadingSectionItem[] = [
                   {
                     id: 'core',
                     label: 'Bản chất',
@@ -872,11 +872,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                         registerNoteVi={clinic.theory_guide.core_register_note_vi}
                         footerSlot={
                           savedHighlights.length > 0 ? (
-                            <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--ux-line)]">
+                            <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--fc-ui-divider)]">
                               {savedHighlights.map((snippet, idx) => (
                                 <span
                                   key={`${snippet}-${idx}`}
-                                  className="lucian-hl-mark text-[14px] font-bold text-slate-900"
+                                  className="fc-hl-mark text-[14px] font-bold text-fc-text"
                                 >
                                   {snippet}
                                 </span>
@@ -892,8 +892,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     label: 'Công thức màu',
                     content: (
                       <div className="space-y-4">
-                        <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                          <Sparkles className="w-5 h-5 text-[var(--ux-accent)] shrink-0" />
+                        <h3 className="text-lg md:text-xl font-extrabold text-fc-text flex items-center gap-2">
+                          <Sparkles className="w-5 h-5 text-[var(--fc-ui-primary)] shrink-0" />
                           <span>Công thức tách mảnh trực quan (Đừng dịch từng chữ!)</span>
                         </h3>
                         <div className="grid grid-cols-1 gap-4">
@@ -902,25 +902,25 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             return (
                               <div
                                 key={f.id}
-                                className="rounded-2xl bg-white ring-1 ring-[var(--ux-line)] border border-[var(--ux-line)] p-5 md:p-6 space-y-3.5 shadow-[0_12px_30px_-20px_var(--ux-shadow)]"
+                                className="rounded-2xl bg-white ring-1 ring-[var(--fc-ui-divider)] border border-[var(--fc-ui-divider)] p-5 md:p-6 space-y-3.5 shadow-[0_12px_30px_-20px_var(--fc-shadow)]"
                               >
-                                <div className="text-base md:text-lg font-extrabold text-[var(--ux-accent)]">
+                                <div className="text-base md:text-lg font-extrabold text-[var(--fc-ui-primary)]">
                                   {f.label}
                                 </div>
-                                <div className="rounded-xl bg-[#F8F7FC] border border-[#6A57F2]/15 px-4 py-3.5 text-base sm:text-lg font-bold text-[#16151B] leading-relaxed">
+                                <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-study-primary)]/15 px-4 py-3.5 text-base sm:text-lg font-bold text-[var(--fc-study-text)] leading-relaxed">
                                   <SyntaxTokenText text={f.formula_pattern} mode="formula" />
                                 </div>
-                                <p className="text-sm sm:text-base leading-relaxed text-slate-700">
+                                <p className="text-sm sm:text-base leading-relaxed text-fc-text">
                                   <SyntaxTokenText text={f.usage_note_vi} mode="note" />
                                 </p>
-                                <div className="rounded-xl bg-[#F4FBF8] border border-[#119C72]/25 p-4 space-y-2">
+                                <div className="rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 p-4 space-y-2">
                                   <div className="flex items-start justify-between gap-3">
                                     <div className="flex items-start gap-2 min-w-0">
                                       <CheckCircle2
-                                        className="w-5 h-5 text-[var(--ux-mint)] shrink-0 mt-0.5"
+                                        className="w-5 h-5 text-[var(--fc-study-success)] shrink-0 mt-0.5"
                                         aria-hidden="true"
                                       />
-                                      <span className="text-base sm:text-lg font-semibold text-emerald-950 leading-relaxed">
+                                      <span className="text-base sm:text-lg font-semibold text-fc-success-ink leading-relaxed">
                                         {f.good_example_en}
                                       </span>
                                     </div>
@@ -931,8 +931,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                       }
                                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
                                         isCopied
-                                          ? 'bg-emerald-600 text-white border-emerald-600'
-                                          : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-50'
+                                          ? 'bg-fc-success text-white border-fc-success'
+                                          : 'bg-white text-fc-success-ink border-fc-success/30 hover:bg-fc-success-bg'
                                       }`}
                                       title="Copy câu ví dụ mẫu"
                                     >
@@ -949,7 +949,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                       )}
                                     </button>
                                   </div>
-                                  <div className="text-sm sm:text-base leading-relaxed text-emerald-900 pl-7">
+                                  <div className="text-sm sm:text-base leading-relaxed text-fc-success-ink pl-7">
                                     → {f.good_example_vi}
                                   </div>
                                 </div>
@@ -969,8 +969,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     content: (
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2.5">
-                          <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                            <Stethoscope className="w-5 h-5 text-[var(--ux-danger)] shrink-0" />
+                          <h3 className="text-lg md:text-xl font-extrabold text-fc-text flex items-center gap-2">
+                            <Stethoscope className="w-5 h-5 text-[var(--fc-ui-error)] shrink-0" />
                             <span>Soi lỗi X-Ray: Vì sao viết sai &amp; Cách chữa dứt điểm</span>
                           </h3>
                         </div>
@@ -985,29 +985,29 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             return (
                               <div
                                 key={x.id}
-                                className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 md:p-6 space-y-4 shadow-xs"
+                                className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-5 md:p-6 space-y-4 shadow-xs"
                               >
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                  <div className="rounded-xl bg-[#FFF5F5] border-2 border-rose-200/80 p-4 md:p-5 space-y-2.5">
-                                    <div className="flex items-center gap-2 text-sm font-extrabold text-rose-900">
-                                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-rose-100 text-[var(--ux-danger)] shrink-0">
+                                  <div className="rounded-xl bg-[var(--fc-study-error-bg)] border-2 border-fc-error/80 p-4 md:p-5 space-y-2.5">
+                                    <div className="flex items-center gap-2 text-sm font-extrabold text-fc-error">
+                                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-fc-error-bg text-[var(--fc-ui-error)] shrink-0">
                                         <XCircle className="w-4 h-4" aria-hidden="true" />
                                       </span>
                                       <span>Câu dễ mắc bẫy</span>
                                     </div>
-                                    <div className="text-[17px] md:text-lg leading-[1.75] text-rose-950 font-medium">
+                                    <div className="text-[17px] md:text-lg leading-[1.75] text-fc-error font-medium">
                                       {renderXrayInkSegments(
                                         wrongSegments,
                                         `wrong-${x.id}`,
-                                        'font-semibold text-rose-950'
+                                        'font-semibold text-fc-error'
                                       )}
                                     </div>
                                   </div>
 
-                                  <div className="rounded-xl bg-[#F2FBF7] border-2 border-emerald-200/80 p-4 md:p-5 space-y-2.5">
+                                  <div className="rounded-xl bg-[var(--fc-study-success-bg)] border-2 border-fc-success/80 p-4 md:p-5 space-y-2.5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
-                                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-[var(--ux-mint)] shrink-0">
+                                      <div className="flex items-center gap-2 text-sm font-extrabold text-fc-success-ink">
+                                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-fc-success-bg text-[var(--fc-study-success)] shrink-0">
                                           <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                                         </span>
                                         <span>Sửa chuẩn tự nhiên</span>
@@ -1017,8 +1017,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                         onClick={() => handlePlayXrayAudio(speakMainId, x.fixed_sentence)}
                                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
                                           speakingId === speakMainId
-                                            ? 'bg-emerald-600 text-white border-emerald-600'
-                                            : 'bg-white/90 text-emerald-900 border-emerald-200 hover:bg-emerald-100/70'
+                                            ? 'bg-fc-success text-white border-fc-success'
+                                            : 'bg-white/90 text-fc-success-ink border-fc-success/30 hover:bg-fc-success-bg/70'
                                         }`}
                                         title="Nghe phát âm mẫu"
                                       >
@@ -1026,17 +1026,17 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                         <span>{speakingId === speakMainId ? 'Đang đọc...' : 'Nghe nhịp câu'}</span>
                                       </button>
                                     </div>
-                                    <div className="text-[17px] md:text-lg leading-[1.75] text-emerald-950 font-semibold">
+                                    <div className="text-[17px] md:text-lg leading-[1.75] text-fc-success-ink font-semibold">
                                       {renderXrayInkSegments(
                                         fixedSegments,
                                         `fix-${x.id}`,
-                                        'font-bold text-emerald-950'
+                                        'font-bold text-fc-success-ink'
                                       )}
                                     </div>
                                     {x.alternative_fixed_sentence ? (
-                                      <div className="pt-2.5 border-t border-emerald-200/80 space-y-1.5">
+                                      <div className="pt-2.5 border-t border-fc-success/80 space-y-1.5">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                          <span className="text-xs font-extrabold uppercase tracking-wide text-emerald-800">
+                                          <span className="text-xs font-extrabold uppercase tracking-wide text-fc-success-ink">
                                             Cách 2 · Đổi chủ thể
                                           </span>
                                           <button
@@ -1049,15 +1049,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                             }
                                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-bold border transition-colors ${
                                               speakingId === speakAltId
-                                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                                : 'bg-white/90 text-emerald-900 border-emerald-200 hover:bg-emerald-100/70'
+                                                ? 'bg-fc-success text-white border-fc-success'
+                                                : 'bg-white/90 text-fc-success-ink border-fc-success/30 hover:bg-fc-success-bg/70'
                                             }`}
                                           >
                                             <Volume2 className="w-3 h-3" aria-hidden="true" />
                                             <span>{speakingId === speakAltId ? 'Đang đọc...' : 'Nghe nhịp câu'}</span>
                                           </button>
                                         </div>
-                                        <div className="text-base leading-relaxed text-emerald-900 font-medium">
+                                        <div className="text-base leading-relaxed text-fc-success-ink font-medium">
                                           {x.alternative_fixed_sentence}
                                         </div>
                                       </div>
@@ -1070,32 +1070,32 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                     {diffPairs.map((pair, pIdx) => (
                                       <div
                                         key={`${x.id}-pair-${pIdx}`}
-                                        className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-[#FAF9F7] border border-[var(--ux-line)] px-3 py-1.5 text-sm shadow-2xs"
+                                        className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-[var(--fc-study-paper)] border border-[var(--fc-ui-divider)] px-3 py-1.5 text-sm shadow-2xs"
                                       >
                                         <span
-                                          className={`inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200/80 px-2 py-0.5 font-semibold text-rose-800 ${
-                                            pair.is_delete ? 'line-through decoration-rose-500/80' : ''
+                                          className={`inline-flex items-center gap-1 rounded-md bg-fc-error-bg border border-fc-error/80 px-2 py-0.5 font-semibold text-fc-error ${
+                                            pair.is_delete ? 'line-through decoration-fc-error/80' : ''
                                           }`}
                                         >
                                           {pair.is_delete ? (
-                                            <X className="w-3 h-3 text-[var(--ux-danger)] shrink-0" aria-hidden="true" />
+                                            <X className="w-3 h-3 text-[var(--fc-ui-error)] shrink-0" aria-hidden="true" />
                                           ) : null}
                                           <span>{pair.from}</span>
                                         </span>
                                         {pair.from_note ? (
-                                          <span className="text-xs font-medium text-slate-500">
+                                          <span className="text-xs font-medium text-fc-muted">
                                             ({pair.from_note})
                                           </span>
                                         ) : null}
                                         <ArrowRight
-                                          className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                          className="w-3.5 h-3.5 text-fc-muted shrink-0"
                                           aria-hidden="true"
                                         />
-                                        <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 font-bold text-emerald-900">
+                                        <span className="inline-flex items-center rounded-md bg-fc-success-bg border border-fc-success/80 px-2 py-0.5 font-bold text-fc-success-ink">
                                           {pair.to}
                                         </span>
                                         {pair.to_note ? (
-                                          <span className="text-xs font-medium text-emerald-800/80">
+                                          <span className="text-xs font-medium text-fc-success-ink/80">
                                             ({pair.to_note})
                                           </span>
                                         ) : null}
@@ -1104,8 +1104,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   </div>
                                 ) : null}
 
-                                <div className="text-base leading-relaxed text-slate-900 bg-[var(--ux-page)] border border-[var(--ux-line)] rounded-xl p-4">
-                                  <span className="font-extrabold text-slate-950 mr-1.5">
+                                <div className="text-base leading-relaxed text-fc-text bg-[var(--fc-ui-paper)] border border-[var(--fc-ui-divider)] rounded-xl p-4">
+                                  <span className="font-extrabold text-fc-text mr-1.5">
                                     Giải phẫu lỗi:
                                   </span>
                                   <SyntaxTokenText text={x.why_wrong_vi} mode="note" />
@@ -1124,13 +1124,13 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   label: 'Kiểm định',
                   content: (
                     <div className="exercise-section space-y-5">
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fc-divider pb-4">
                         <div className="space-y-1">
-                          <div className="flex items-center gap-2 text-lg md:text-xl font-extrabold text-slate-900">
-                            <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0" />
+                          <div className="flex items-center gap-2 text-lg md:text-xl font-extrabold text-fc-text">
+                            <ShieldCheck className="w-5 h-5 text-fc-primary shrink-0" />
                             <span>Cổng Kiểm định Hiểu sâu (Chống khoanh đại)</span>
                           </div>
-                          <p className="text-base text-slate-700 leading-relaxed">
+                          <p className="text-base text-fc-text leading-relaxed">
                             Vượt qua đủ cả {gateState.constructOrder.length || 1} khía cạnh bản chất để mở khóa luyện tập. Nếu chọn sai câu nào, câu đó sẽ khóa ngay và yêu cầu đúng 2 câu mới liên tiếp!
                           </p>
                         </div>
@@ -1145,7 +1145,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                 )
                               )
                             }
-                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-fc-workspace hover:bg-fc-divider text-fc-text text-sm font-bold"
                           >
                             <RotateCcw className="w-4 h-4" />
                             <span>Kiểm định lại từ đầu</span>
@@ -1165,10 +1165,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                 key={cid}
                                 className={`p-3.5 rounded-xl border-2 space-y-1 transition-all ${
                                   cs.mastered
-                                    ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                                    ? 'bg-fc-success-bg border-fc-success text-fc-success-ink'
                                     : isCurrent
-                                      ? 'bg-indigo-50 border-indigo-400 text-indigo-950'
-                                      : 'bg-slate-50 border-slate-200 text-slate-800'
+                                      ? 'bg-fc-selected border-fc-primary text-fc-pressed'
+                                      : 'bg-fc-workspace border-fc-divider text-fc-text'
                                 }`}
                               >
                                 <div className="text-sm font-extrabold">
@@ -1176,15 +1176,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                 </div>
                                 <div className="text-sm font-semibold">
                                   {cs.mastered ? (
-                                    <span className="text-emerald-800">✅ Đã làm chủ</span>
+                                    <span className="text-fc-success-ink">✅ Đã làm chủ</span>
                                   ) : cs.requiredStreak === 2 ? (
-                                    <span className="text-amber-800">
+                                    <span className="text-fc-pending">
                                       🔁 Đang thử thách lại: Đúng {cs.currentStreak}/2 câu liên tiếp
                                     </span>
                                   ) : isCurrent ? (
-                                    <span className="text-indigo-700">⏳ Đang kiểm định...</span>
+                                    <span className="text-fc-hover">⏳ Đang kiểm định...</span>
                                   ) : (
-                                    <span className="text-slate-600">Chờ kiểm định</span>
+                                    <span className="text-fc-muted">Chờ kiểm định</span>
                                   )}
                                 </div>
                               </div>
@@ -1194,30 +1194,30 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       ) : null}
 
                       {allConstructsMastered ? (
-                        <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-5 md:p-6 space-y-3">
-                          <div className="flex items-center gap-2 text-lg font-extrabold text-emerald-950">
-                            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                        <div className="rounded-2xl bg-fc-success-bg border-2 border-fc-success/30 p-5 md:p-6 space-y-3">
+                          <div className="flex items-center gap-2 text-lg font-extrabold text-fc-success-ink">
+                            <CheckCircle2 className="w-6 h-6 text-fc-success shrink-0" />
                             <span>Xuất sắc! Em đã làm chủ đầy đủ bản chất cấu trúc.</span>
                           </div>
-                          <p className="text-base text-emerald-900 leading-relaxed">
+                          <p className="text-base text-fc-success-ink leading-relaxed">
                             {gateState.totalMistakes === 0
                               ? 'Em đã chinh phục sạch sẽ các khía cạnh mà không mắc lỗi nào!'
                               : `Em đã hoàn tất sau ${gateState.totalAttempts} lượt trả lời (${gateState.totalMistakes} lần rút kinh nghiệm và sửa thành công).`}
                           </p>
                         </div>
                       ) : currentGateQuestion ? (
-                        <div className="rounded-2xl border-2 border-slate-200 p-5 md:p-6 space-y-4 bg-slate-50/60">
+                        <div className="rounded-2xl border-2 border-fc-divider p-5 md:p-6 space-y-4 bg-fc-workspace/60">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="px-3 py-1 rounded-lg bg-indigo-100 text-indigo-900 text-sm font-bold">
+                            <span className="px-3 py-1 rounded-lg bg-fc-selected text-fc-pressed text-sm font-bold">
                               {currentGateQuestion.construct_label_vi}
                             </span>
                             <div className="flex flex-wrap items-center gap-2">
                               {currentGateQuestion.scenario_en ? (
-                                <span className="text-sm font-mono font-semibold text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200">
+                                <span className="text-sm font-mono font-semibold text-fc-text bg-white px-3 py-1 rounded-lg border border-fc-divider">
                                   Tình huống: {currentGateQuestion.scenario_en}
                                 </span>
                               ) : null}
-                              <LucianQuestionFeedbackButton
+                              <FcQuestionFeedbackButton
                                 moduleType="structure_clinic"
                                 containerId={clinic.id}
                                 containerTitle={clinic.title}
@@ -1246,7 +1246,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             </div>
                           </div>
 
-                          <div className="text-base md:text-lg font-bold text-slate-900 leading-relaxed">
+                          <div className="text-base md:text-lg font-bold text-fc-text leading-relaxed">
                             {currentGateQuestion.prompt_vi}
                           </div>
 
@@ -1270,21 +1270,21 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   data-outcome={isCorrectVisual ? 'correct' : isWrongVisual ? 'wrong' : undefined}
                                   className={`exercise-choice w-full ${
                                     isCorrectVisual
-                                      ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
+                                      ? 'bg-fc-success-bg border-fc-success text-fc-success-ink font-bold'
                                       : isWrongVisual
-                                        ? 'bg-rose-50 border-rose-500 text-rose-950 font-semibold'
+                                        ? 'bg-fc-error-bg border-fc-error text-fc-error font-semibold'
                                         : locked
-                                          ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
-                                          : 'bg-white border-slate-300 text-slate-900 font-medium hover:border-indigo-500 hover:bg-indigo-50/30'
+                                          ? 'bg-fc-workspace border-fc-divider text-fc-muted cursor-not-allowed'
+                                          : 'bg-white border-fc-control text-fc-text font-medium hover:border-fc-primary hover:bg-fc-selected/30'
                                   }`}
                                 >
                                   <span
                                     className={`exercise-letter ${
                                       isCorrectVisual
-                                        ? 'bg-emerald-600 text-white'
+                                        ? 'bg-fc-success text-white'
                                         : isWrongVisual
-                                          ? 'bg-rose-600 text-white'
-                                          : 'bg-slate-200 text-slate-900'
+                                          ? 'bg-fc-error text-white'
+                                          : 'bg-fc-divider text-fc-text'
                                     }`}
                                   >
                                     {OPTION_LETTERS[visIdx] ?? visIdx + 1}
@@ -1296,15 +1296,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                           </div>
 
                           {gateState.phase === 'correct_feedback' ? (
-                            <div className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-4 space-y-3">
-                              <div className="text-base md:text-[17px] leading-relaxed text-emerald-950 font-medium">
+                            <div className="rounded-xl bg-fc-success-bg border-2 border-fc-success/30 p-4 space-y-3">
+                              <div className="text-base md:text-[17px] leading-relaxed text-fc-success-ink font-medium">
                                 ✅ {gateState.lastDiagnosticFeedbackVi}
                               </div>
                               <div className="flex justify-end">
                                 <button
                                   type="button"
                                   onClick={handleAdvanceGate}
-                                  className="min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold"
+                                  className="min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-fc-success hover:bg-fc-success-ink text-white text-base font-bold"
                                 >
                                   <span>Tiếp tục câu kiểm định tiếp theo</span>
                                   <ArrowRight className="w-4 h-4" />
@@ -1314,17 +1314,17 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                           ) : null}
 
                           {gateState.phase === 'wrong_locked' ? (
-                            <div className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 md:p-5 space-y-3.5">
-                              <div className="flex items-start gap-2.5 text-amber-950">
-                                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-1" />
+                            <div className="rounded-xl bg-fc-pending-bg border-2 border-fc-pending p-4 md:p-5 space-y-3.5">
+                              <div className="flex items-start gap-2.5 text-fc-pending">
+                                <AlertTriangle className="w-5 h-5 text-fc-pending shrink-0 mt-1" />
                                 <div className="space-y-1.5">
                                   <div className="text-base font-extrabold">
                                     Chẩn đoán lỗi trên phương án em vừa chọn (Câu này đã khóa để chống đoán mò):
                                   </div>
-                                  <p className="text-base md:text-[17px] leading-relaxed text-slate-900">
+                                  <p className="text-base md:text-[17px] leading-relaxed text-fc-text">
                                     {gateState.lastDiagnosticFeedbackVi}
                                   </p>
-                                  <p className="text-sm font-bold text-amber-900">
+                                  <p className="text-sm font-bold text-fc-pending">
                                     📌 Lưu ý: Khía cạnh này sẽ nâng lên yêu cầu trả lời đúng <b>2 câu mới liên tiếp</b> để chứng minh em thực sự hiểu bài.
                                   </p>
                                 </div>
@@ -1337,8 +1337,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   onClick={handleAdvanceGate}
                                   className={`min-h-[50px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-base font-bold transition-all ${
                                     reflectionLeft > 0
-                                      ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
-                                      : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                                      ? 'bg-fc-divider text-fc-muted cursor-not-allowed'
+                                      : 'bg-fc-primary hover:bg-fc-hover text-white shadow-sm'
                                   }`}
                                 >
                                   <Timer className="w-4 h-4" />
@@ -1360,10 +1360,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 return secs;
               })()}
             />
-          </LucianSelectionTooltip>
+          </FcSelectionTooltip>
 
           {/* Sticky Mobile Primary CTA */}
-          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex justify-end">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-fc-divider -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex justify-end">
             <button
               type="button"
               disabled={!allConstructsMastered}
@@ -1373,8 +1373,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               }}
               className={`w-full sm:w-auto min-h-[52px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-base font-bold transition-all ${
                 allConstructsMastered
-                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
-                  : 'bg-slate-200 text-slate-600 cursor-not-allowed'
+                  ? 'bg-fc-primary hover:bg-fc-hover text-white shadow-sm'
+                  : 'bg-fc-divider text-fc-muted cursor-not-allowed'
               }`}
             >
               <span>Đã làm chủ bài học — Bắt đầu luyện tập Chặng 2</span>
@@ -1388,8 +1388,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       {stage === 2 ? (
         <div className="space-y-6">
           {inlineChoices.length > 0 ? (
-            <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
-              <h3 className="text-lg md:text-xl font-extrabold text-slate-900">
+            <div className="bg-white border-2 border-fc-divider rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
+              <h3 className="text-lg md:text-xl font-extrabold text-fc-text">
                 Phần A · Chọn mảnh ghép đúng cho câu ({inlineChoices.length} câu)
               </h3>
               <div className="space-y-4">
@@ -1399,18 +1399,18 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   return (
                     <div
                       key={item.id}
-                      className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-3.5 bg-slate-50/50"
+                      className="rounded-2xl border-2 border-fc-divider p-4 md:p-5 space-y-3.5 bg-fc-workspace/50"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="text-base md:text-lg font-semibold text-slate-900 leading-relaxed min-w-0 flex-1">
-                          <span className="font-extrabold text-indigo-700 mr-2">#{idx + 1}</span>
+                        <div className="text-base md:text-lg font-semibold text-fc-text leading-relaxed min-w-0 flex-1">
+                          <span className="font-extrabold text-fc-hover mr-2">#{idx + 1}</span>
                           {item.prompt_before ? <span>{item.prompt_before} </span> : null}
-                          <span className="inline-block min-w-[110px] px-3 py-1 rounded-lg border-2 border-dashed border-indigo-400 bg-white text-indigo-800 font-bold text-center">
+                          <span className="inline-block min-w-[110px] px-3 py-1 rounded-lg border-2 border-dashed border-fc-primary bg-white text-fc-pressed font-bold text-center">
                             {chosen || '_______'}
                           </span>
                           {item.prompt_after ? <span> {item.prompt_after}</span> : null}
                         </div>
-                        <LucianQuestionFeedbackButton
+                        <FcQuestionFeedbackButton
                           moduleType="structure_clinic"
                           containerId={clinic.id}
                           containerTitle={clinic.title}
@@ -1441,10 +1441,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                               }
                               className={`min-h-[48px] px-4 py-3 rounded-xl border-2 text-base font-semibold transition-all text-left ${
                                 right
-                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  ? 'bg-fc-success text-white border-fc-success'
                                   : wrong
-                                    ? 'bg-rose-600 text-white border-rose-600'
-                                    : 'bg-white text-slate-900 border-slate-300 hover:border-indigo-400'
+                                    ? 'bg-fc-error text-white border-fc-error'
+                                    : 'bg-white text-fc-text border-fc-control hover:border-fc-primary'
                               }`}
                             >
                               {opt}
@@ -1457,8 +1457,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                         <div
                           className={`text-base leading-relaxed rounded-xl p-4 border-2 ${
                             isCorrect
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                              : 'bg-amber-50 border-amber-300 text-amber-950'
+                              ? 'bg-fc-success-bg border-fc-success/30 text-fc-success-ink'
+                              : 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending'
                           }`}
                         >
                           {isCorrect ? '✅ Chính xác! ' : '💡 Chưa khớp công thức — '}
@@ -1473,8 +1473,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           ) : null}
 
           {chunkOrderings.length > 0 ? (
-            <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
-              <h3 className="text-lg md:text-xl font-extrabold text-slate-900">
+            <div className="bg-white border-2 border-fc-divider rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
+              <h3 className="text-lg md:text-xl font-extrabold text-fc-text">
                 Phần B · Bấm sắp xếp cụm từ thành câu hoàn chỉnh ({chunkOrderings.length} câu)
               </h3>
               <div className="space-y-5">
@@ -1490,13 +1490,13 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   return (
                     <div
                       key={item.id}
-                      className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-4 bg-slate-50/50"
+                      className="rounded-2xl border-2 border-fc-divider p-4 md:p-5 space-y-4 bg-fc-workspace/50"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="text-base md:text-[17px] font-bold text-slate-900 leading-relaxed min-w-0 flex-1">
+                        <div className="text-base md:text-[17px] font-bold text-fc-text leading-relaxed min-w-0 flex-1">
                           #{idx + 1} · {item.instruction_vi}
                         </div>
-                        <LucianQuestionFeedbackButton
+                        <FcQuestionFeedbackButton
                           moduleType="structure_clinic"
                           containerId={clinic.id}
                           containerTitle={clinic.title}
@@ -1514,9 +1514,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       </div>
 
                       {/* Target sentence tray */}
-                      <div className="min-h-[64px] p-3.5 rounded-xl bg-white border-2 border-dashed border-slate-300 flex flex-wrap gap-2 items-center">
+                      <div className="min-h-[64px] p-3.5 rounded-xl bg-white border-2 border-dashed border-fc-control flex flex-wrap gap-2 items-center">
                         {picked.length === 0 ? (
-                          <span className="text-base text-slate-500">
+                          <span className="text-base text-fc-muted">
                             Bấm các mảnh bên dưới theo đúng thứ tự câu...
                           </span>
                         ) : (
@@ -1531,7 +1531,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   [item.id]: (prev[item.id] ?? []).filter((_, i) => i !== pos),
                                 }));
                               }}
-                              className="min-h-[48px] px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-base font-semibold hover:bg-indigo-700"
+                              className="min-h-[48px] px-4 py-2.5 rounded-xl bg-fc-primary text-white text-base font-semibold hover:bg-fc-hover"
                             >
                               {pool[poolIdx]}
                             </button>
@@ -1557,8 +1557,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                               }}
                               className={`min-h-[48px] px-4 py-2.5 rounded-xl border-2 text-base font-semibold transition-all ${
                                 used
-                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-default'
-                                  : 'bg-white text-slate-900 border-slate-300 hover:border-indigo-500 hover:bg-indigo-50'
+                                  ? 'bg-fc-workspace text-fc-muted border-fc-divider cursor-default'
+                                  : 'bg-white text-fc-text border-fc-control hover:border-fc-primary hover:bg-fc-selected'
                               }`}
                             >
                               {chunkText}
@@ -1574,7 +1574,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             setChunkChecked((prev) => ({ ...prev, [item.id]: true }))
                           }
                           disabled={picked.length === 0}
-                          className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-base font-bold hover:bg-slate-800 disabled:opacity-40"
+                          className="min-h-[48px] px-5 py-2.5 rounded-xl bg-fc-rail text-white text-base font-bold hover:bg-fc-rail disabled:opacity-40"
                         >
                           Kiểm tra thứ tự
                         </button>
@@ -1584,7 +1584,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             setChunkPickedIndices((prev) => ({ ...prev, [item.id]: [] }));
                             setChunkChecked((prev) => ({ ...prev, [item.id]: false }));
                           }}
-                          className="min-h-[48px] px-4 py-2.5 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-100"
+                          className="min-h-[48px] px-4 py-2.5 rounded-xl bg-white border-2 border-fc-control text-base font-bold text-fc-text hover:bg-fc-workspace"
                         >
                           Xếp lại
                         </button>
@@ -1594,8 +1594,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                         <div
                           className={`text-base leading-relaxed rounded-xl p-4 border-2 ${
                             isExact
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                              : 'bg-amber-50 border-amber-300 text-amber-950'
+                              ? 'bg-fc-success-bg border-fc-success/30 text-fc-success-ink'
+                              : 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending'
                           }`}
                         >
                           {isExact
@@ -1610,11 +1610,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             </div>
           ) : null}
 
-          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-fc-divider -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setStage(1)}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-50"
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-fc-control text-base font-bold text-fc-text hover:bg-fc-workspace"
             >
               ← Xem lại Chặng 1
             </button>
@@ -1624,7 +1624,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 setUnlockedMaxStage((prev) => (prev < 3 ? 3 : prev));
                 setStage(3);
               }}
-              className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold"
+              className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-base font-bold"
             >
               <span>Sang Chặng 3 · Bác sĩ Bắt bệnh câu sai</span>
               <ArrowRight className="w-5 h-5" />
@@ -1653,7 +1653,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             }}
             onBlockedPasteOrDrop={handleBlockedPasteOrDrop}
             renderItemFeedbackButton={(ef, idx, typedVal) => (
-              <LucianQuestionFeedbackButton
+              <FcQuestionFeedbackButton
                 moduleType="structure_clinic"
                 containerId={clinic.id}
                 containerTitle={clinic.title}
@@ -1671,11 +1671,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             )}
           />
 
-          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-fc-divider -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setStage(2)}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-50"
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-fc-control text-base font-bold text-fc-text hover:bg-fc-workspace"
             >
               ← Quay lại Chặng 2
             </button>
@@ -1685,7 +1685,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 setUnlockedMaxStage(4);
                 setStage(4);
               }}
-              className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold"
+              className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-base font-bold"
             >
               <span>Sang Chặng 4 · Viết câu thực chiến</span>
               <ArrowRight className="w-5 h-5" />
@@ -1726,7 +1726,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             }}
             onBlockedPasteOrDrop={handleBlockedPasteOrDrop}
             renderPromptFeedbackButton={(promptObj, idx, currentSentence) => (
-              <LucianQuestionFeedbackButton
+              <FcQuestionFeedbackButton
                 moduleType="structure_clinic"
                 containerId={clinic.id}
                 containerTitle={clinic.title}
@@ -1743,11 +1743,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             )}
           />
 
-          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-[var(--ux-line)] -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-[var(--fc-ui-divider)] -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <button
               type="button"
               onClick={() => setStage(3)}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border border-[var(--ux-line)] text-base font-bold text-[var(--ux-ink)] hover:bg-[var(--ux-page)] transition-colors"
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border border-[var(--fc-ui-divider)] text-base font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-paper)] transition-colors"
             >
               ← Quay lại Chặng 3
             </button>
@@ -1755,7 +1755,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               type="button"
               disabled={submitting}
               onClick={() => void handleSubmitClinic()}
-              className="min-h-[52px] inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[var(--ux-mint)] hover:brightness-105 text-white text-base font-bold shadow-sm disabled:opacity-50 transition-all"
+              className="min-h-[52px] inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[var(--fc-study-success)] hover:brightness-105 text-white text-base font-bold shadow-sm disabled:opacity-50 transition-all"
             >
               <Send className="w-5 h-5" />
               <span>
@@ -1773,21 +1773,21 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-5">
           {/* Card 1: Teacher Personal Coaching Note (Desktop Sidebar) */}
           {resolvedPersonalNote ? (
-            <div className="hidden lg:block bg-[#FFFDF7] border border-amber-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
+            <div className="hidden lg:block bg-[var(--fc-study-paper)] border border-fc-pending/90 rounded-2xl p-5 shadow-2xs space-y-3">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-fc-pending flex items-center justify-center shrink-0">
                   <GraduationCap className="w-4.5 h-4.5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-fc-pending">
                     Lời nhắn từ Thầy/Cô
                   </div>
-                  <div className="text-xs font-medium text-amber-800/80">
+                  <div className="text-xs font-medium text-fc-pending/80">
                     Định hướng trọng tâm phiên học
                   </div>
                 </div>
               </div>
-              <p className="text-[15px] leading-relaxed text-[var(--ux-ink)] font-medium">
+              <p className="text-[15px] leading-relaxed text-[var(--fc-ui-text)] font-medium">
                 {resolvedPersonalNote}
               </p>
             </div>
@@ -1795,17 +1795,17 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
           {/* Card 2: Quick Formula Reference (Visible on Desktop during Stages 2, 3, 4) */}
           {stage >= 2 ? (
-            <div className="hidden lg:block bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--ux-line)] pb-3">
+            <div className="hidden lg:block bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--fc-ui-divider)] pb-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-[var(--ux-accent)]/10 text-[var(--ux-accent)] border border-[var(--ux-accent)]/20 inline-flex items-center justify-center shrink-0">
+                  <span className="w-8 h-8 rounded-xl bg-[var(--fc-ui-primary)]/10 text-[var(--fc-ui-primary)] border border-[var(--fc-ui-primary)]/20 inline-flex items-center justify-center shrink-0">
                     <BookOpen className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <h4 className="text-sm font-extrabold text-[var(--ux-ink)]">
+                    <h4 className="text-sm font-extrabold text-[var(--fc-ui-text)]">
                       Sổ tay Công thức Nhanh
                     </h4>
-                    <p className="text-xs text-[var(--ux-ink-2)]">
+                    <p className="text-xs text-[var(--fc-ui-muted)]">
                       Tra cứu trực tiếp khi viết câu
                     </p>
                   </div>
@@ -1813,7 +1813,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(true)}
-                  className="text-xs font-extrabold text-[var(--ux-accent)] hover:underline shrink-0"
+                  className="text-xs font-extrabold text-[var(--fc-ui-primary)] hover:underline shrink-0"
                 >
                   Soi lỗi X-Ray →
                 </button>
@@ -1823,17 +1823,17 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 {clinic.theory_guide.formulas.map((f, fIdx) => (
                   <div
                     key={`rail-f-${f.id}`}
-                    className="rounded-xl bg-[var(--ux-page)]/75 border border-[var(--ux-line)] p-3 space-y-1.5"
+                    className="rounded-xl bg-[var(--fc-ui-paper)]/75 border border-[var(--fc-ui-divider)] p-3 space-y-1.5"
                   >
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
                       {f.label || `Mẫu ${fIdx + 1}`}
                     </div>
-                    <div className="text-[13.5px] font-bold text-[var(--ux-ink)] leading-relaxed">
+                    <div className="text-[13.5px] font-bold text-[var(--fc-ui-text)] leading-relaxed">
                       <SyntaxTokenText text={f.formula_pattern} mode="formula" />
                     </div>
                     {f.good_example_en ? (
-                      <div className="text-xs text-[var(--ux-ink-2)] leading-snug pt-0.5 border-t border-[var(--ux-line)]/70">
-                        <span className="font-semibold text-[#0B7352]">VD: </span>
+                      <div className="text-xs text-[var(--fc-ui-muted)] leading-snug pt-0.5 border-t border-[var(--fc-ui-divider)]/70">
+                        <span className="font-semibold text-[var(--fc-study-success-ink)]">VD: </span>
                         {f.good_example_en}
                       </div>
                     ) : null}
@@ -1842,15 +1842,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               </div>
 
               {clinic.trap_rules.forbidden_words_or_phrases.length > 0 ? (
-                <div className="space-y-2 pt-2 border-t border-[var(--ux-line)]">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--ux-danger)]">
+                <div className="space-y-2 pt-2 border-t border-[var(--fc-ui-divider)]">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-error)]">
                     Cụm tuyệt đối tránh ghép cùng
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {clinic.trap_rules.forbidden_words_or_phrases.map((fb, idx) => (
                       <span
                         key={`rail-fb-${idx}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFF1F2] text-[#BE123C] border border-rose-200 text-xs font-bold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFF1F2] text-[#BE123C] border border-fc-error/30 text-xs font-bold"
                       >
                         <X className="w-3 h-3 shrink-0" aria-hidden="true" />
                         <span>{fb.pattern}</span>
@@ -1863,16 +1863,16 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           ) : null}
 
           {/* Card 3: Session Progress Summary */}
-          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 shadow-2xs space-y-3.5">
-            <div className="flex items-center gap-2 border-b border-[var(--ux-line)] pb-3">
-              <span className="w-8 h-8 rounded-xl bg-[#EAF8F2] text-[#0B7352] border border-[#119C72]/25 inline-flex items-center justify-center shrink-0">
+          <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-5 shadow-2xs space-y-3.5">
+            <div className="flex items-center gap-2 border-b border-[var(--fc-ui-divider)] pb-3">
+              <span className="w-8 h-8 rounded-xl bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/25 inline-flex items-center justify-center shrink-0">
                 <Layers className="w-4 h-4" aria-hidden="true" />
               </span>
               <div>
-                <h4 className="text-sm font-extrabold text-[var(--ux-ink)]">
+                <h4 className="text-sm font-extrabold text-[var(--fc-ui-text)]">
                   Tiến độ Phiên học
                 </h4>
-                <p className="text-xs text-[var(--ux-ink-2)]">
+                <p className="text-xs text-[var(--fc-ui-muted)]">
                   4 chặng chinh phục cấu trúc
                 </p>
               </div>
@@ -1922,22 +1922,22 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     onClick={() => unlocked && setStage(row.num)}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                       isActive
-                        ? 'bg-[var(--ux-accent)]/8 border-[var(--ux-accent)] text-[var(--ux-ink)]'
+                        ? 'bg-[var(--fc-ui-primary)]/8 border-[var(--fc-ui-primary)] text-[var(--fc-ui-text)]'
                         : row.done
-                          ? 'bg-[#F4FBF8] border-[#119C72]/30 text-[var(--ux-ink)] hover:border-[#119C72]'
+                          ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/30 text-[var(--fc-ui-text)] hover:border-[var(--fc-study-success)]'
                           : unlocked
-                            ? 'bg-white border-[var(--ux-line)] text-[var(--ux-ink)] hover:border-slate-300'
-                            : 'bg-slate-50/70 border-slate-200/80 text-slate-400 cursor-not-allowed'
+                            ? 'bg-white border-[var(--fc-ui-divider)] text-[var(--fc-ui-text)] hover:border-fc-control'
+                            : 'bg-fc-workspace/70 border-fc-divider/80 text-fc-muted cursor-not-allowed'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <CheckCircle2
                         className={`w-4 h-4 shrink-0 ${
                           row.done
-                            ? 'text-[var(--ux-mint)]'
+                            ? 'text-[var(--fc-study-success)]'
                             : isActive
-                              ? 'text-[var(--ux-accent)]'
-                              : 'text-slate-300'
+                              ? 'text-[var(--fc-ui-primary)]'
+                              : 'text-fc-selected-border'
                         }`}
                         aria-hidden="true"
                       />
@@ -1948,10 +1948,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     <span
                       className={`text-[11px] font-extrabold tabular-nums shrink-0 px-2 py-0.5 rounded-full ${
                         row.done
-                          ? 'bg-[#EAF8F2] text-[#0B7352]'
+                          ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
                           : isActive
-                            ? 'bg-[var(--ux-accent)] text-white'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'bg-[var(--fc-ui-primary)] text-white'
+                            : 'bg-fc-workspace text-fc-muted'
                       }`}
                     >
                       {row.metric}
@@ -1966,19 +1966,19 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
       {/* ===================== SLIDE-OVER / MOBILE BOTTOM-SHEET: FORMULA DRAWER ===================== */}
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-slate-900/50 backdrop-blur-[1px]">
-          <div className="w-full max-h-[85vh] sm:max-h-none sm:h-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-none shadow-2xl border-t sm:border-t-0 sm:border-l border-slate-200 flex flex-col">
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-2 bg-indigo-50 rounded-t-3xl sm:rounded-none">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-fc-rail/50 backdrop-blur-[1px]">
+          <div className="w-full max-h-[85vh] sm:max-h-none sm:h-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-none shadow-2xl border-t sm:border-t-0 sm:border-l border-fc-divider flex flex-col">
+            <div className="p-4 sm:p-5 border-b border-fc-divider flex items-center justify-between gap-2 bg-fc-selected rounded-t-3xl sm:rounded-none">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-indigo-700" />
-                <span className="text-base sm:text-lg font-extrabold text-slate-900">
+                <BookOpen className="w-5 h-5 text-fc-hover" />
+                <span className="text-base sm:text-lg font-extrabold text-fc-text">
                   Sổ tay Công thức &amp; Soi lỗi X-Ray
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl hover:bg-white text-slate-700"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl hover:bg-white text-fc-text"
                 aria-label="Đóng sổ tay"
               >
                 <X className="w-5 h-5" />
@@ -1994,31 +1994,31 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               {clinic.theory_guide.formulas.map((f) => (
                 <div
                   key={`drawer-${f.id}`}
-                  className="rounded-2xl border border-[var(--ux-line)] bg-white p-4 space-y-2.5 text-base leading-relaxed"
+                  className="rounded-2xl border border-[var(--fc-ui-divider)] bg-white p-4 space-y-2.5 text-base leading-relaxed"
                 >
-                  <div className="font-extrabold text-[var(--ux-accent)]">{f.label}</div>
-                  <div className="rounded-xl bg-[#F8F7FC] border border-[#6A57F2]/15 px-3.5 py-2.5 text-sm sm:text-base font-bold text-[#16151B] leading-relaxed">
+                  <div className="font-extrabold text-[var(--fc-ui-primary)]">{f.label}</div>
+                  <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-study-primary)]/15 px-3.5 py-2.5 text-sm sm:text-base font-bold text-[var(--fc-study-text)] leading-relaxed">
                     <SyntaxTokenText text={f.formula_pattern} mode="formula" />
                   </div>
-                  <div className="flex items-start gap-2 text-emerald-950 font-bold text-sm sm:text-base">
+                  <div className="flex items-start gap-2 text-fc-success-ink font-bold text-sm sm:text-base">
                     <CheckCircle2
-                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      className="w-4 h-4 text-[var(--fc-study-success)] shrink-0 mt-1"
                       aria-hidden="true"
                     />
                     <span>{f.good_example_en}</span>
                   </div>
-                  <div className="text-sm text-slate-700 pl-6">{f.good_example_vi}</div>
+                  <div className="text-sm text-fc-text pl-6">{f.good_example_vi}</div>
                 </div>
               ))}
 
               {clinic.theory_guide.xray_mistakes.map((x) => (
                 <div
                   key={`drawer-x-${x.id}`}
-                  className="rounded-2xl border border-rose-200/80 bg-[#FFF5F5] p-4 space-y-2.5 text-base leading-relaxed"
+                  className="rounded-2xl border border-fc-error/80 bg-[var(--fc-study-error-bg)] p-4 space-y-2.5 text-base leading-relaxed"
                 >
-                  <div className="flex items-start gap-2 text-rose-950 font-medium">
+                  <div className="flex items-start gap-2 text-fc-error font-medium">
                     <XCircle
-                      className="w-4 h-4 text-[var(--ux-danger)] shrink-0 mt-1"
+                      className="w-4 h-4 text-[var(--fc-ui-error)] shrink-0 mt-1"
                       aria-hidden="true"
                     />
                     <div>
@@ -2028,9 +2028,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       )}
                     </div>
                   </div>
-                  <div className="flex items-start gap-2 text-emerald-950 font-bold">
+                  <div className="flex items-start gap-2 text-fc-success-ink font-bold">
                     <CheckCircle2
-                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      className="w-4 h-4 text-[var(--fc-study-success)] shrink-0 mt-1"
                       aria-hidden="true"
                     />
                     <div>
@@ -2040,7 +2040,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       )}
                     </div>
                   </div>
-                  <div className="text-sm text-slate-800 pl-6">
+                  <div className="text-sm text-fc-text pl-6">
                     <SyntaxTokenText text={x.why_wrong_vi} mode="note" />
                   </div>
                 </div>
@@ -2052,15 +2052,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
       {/* ===================== 15s THEORY REVIEW LOCK MODAL (TRIGGERED EVERY 3rd ERROR) ===================== */}
       {theoryLockOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-[2px]">
-          <div className="w-full max-w-2xl bg-white border-2 border-amber-300 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="p-5 bg-amber-50 border-b border-amber-200 flex items-center gap-3">
-              <AlertTriangle className="w-6 h-6 text-amber-700 shrink-0" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fc-rail/60 backdrop-blur-[2px]">
+          <div className="w-full max-w-2xl bg-white border-2 border-fc-pending/30 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="p-5 bg-fc-pending-bg border-b border-fc-pending/30 flex items-center gap-3">
+              <AlertTriangle className="w-6 h-6 text-fc-pending shrink-0" />
               <div>
-                <h3 className="text-lg font-extrabold text-slate-900">
+                <h3 className="text-lg font-extrabold text-fc-text">
                   Dừng lại 15 giây ôn lại Lý thuyết trọng tâm!
                 </h3>
-                <p className="text-sm text-amber-950 font-medium">
+                <p className="text-sm text-fc-pending font-medium">
                   Em vừa mắc lỗi 3 lần ở Cổng Kiểm định. Hãy đọc kỹ lại công thức và ví dụ bên dưới trước khi thử câu mới nhé.
                 </p>
               </div>
@@ -2076,15 +2076,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               {clinic.theory_guide.formulas.slice(0, 3).map((f) => (
                 <div
                   key={`lock-f-${f.id}`}
-                  className="rounded-xl border border-[var(--ux-line)] bg-white p-4 space-y-2"
+                  className="rounded-xl border border-[var(--fc-ui-divider)] bg-white p-4 space-y-2"
                 >
-                  <div className="font-extrabold text-[var(--ux-accent)]">{f.label}</div>
-                  <div className="rounded-lg bg-[#F8F7FC] border border-[#6A57F2]/15 px-3 py-2 text-sm sm:text-base font-bold text-[#16151B] leading-relaxed">
+                  <div className="font-extrabold text-[var(--fc-ui-primary)]">{f.label}</div>
+                  <div className="rounded-lg bg-[var(--fc-study-workspace)] border border-[var(--fc-study-primary)]/15 px-3 py-2 text-sm sm:text-base font-bold text-[var(--fc-study-text)] leading-relaxed">
                     <SyntaxTokenText text={f.formula_pattern} mode="formula" />
                   </div>
-                  <div className="flex items-start gap-2 text-emerald-900 font-semibold text-sm sm:text-base">
+                  <div className="flex items-start gap-2 text-fc-success-ink font-semibold text-sm sm:text-base">
                     <CheckCircle2
-                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      className="w-4 h-4 text-[var(--fc-study-success)] shrink-0 mt-1"
                       aria-hidden="true"
                     />
                     <span>{f.good_example_en}</span>
@@ -2095,11 +2095,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               {clinic.theory_guide.xray_mistakes.slice(0, 2).map((x) => (
                 <div
                   key={`lock-x-${x.id}`}
-                  className="rounded-xl border border-rose-200/80 bg-[#FFF5F5] p-4 space-y-2"
+                  className="rounded-xl border border-fc-error/80 bg-[var(--fc-study-error-bg)] p-4 space-y-2"
                 >
-                  <div className="flex items-start gap-2 text-rose-950 font-medium">
+                  <div className="flex items-start gap-2 text-fc-error font-medium">
                     <XCircle
-                      className="w-4 h-4 text-[var(--ux-danger)] shrink-0 mt-1"
+                      className="w-4 h-4 text-[var(--fc-ui-error)] shrink-0 mt-1"
                       aria-hidden="true"
                     />
                     <div>
@@ -2109,9 +2109,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       )}
                     </div>
                   </div>
-                  <div className="flex items-start gap-2 text-emerald-950 font-bold">
+                  <div className="flex items-start gap-2 text-fc-success-ink font-bold">
                     <CheckCircle2
-                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      className="w-4 h-4 text-[var(--fc-study-success)] shrink-0 mt-1"
                       aria-hidden="true"
                     />
                     <div>
@@ -2121,22 +2121,22 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       )}
                     </div>
                   </div>
-                  <div className="text-sm text-slate-800 pl-6">
+                  <div className="text-sm text-fc-text pl-6">
                     <SyntaxTokenText text={x.why_wrong_vi} mode="note" />
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex justify-end">
+            <div className="p-4 sm:p-5 border-t border-fc-divider bg-fc-workspace flex justify-end">
               <button
                 type="button"
                 disabled={theoryLockLeft > 0}
                 onClick={() => setTheoryLockOpen(false)}
                 className={`min-h-[50px] px-6 py-3 rounded-xl text-base font-bold transition-all ${
                   theoryLockLeft > 0
-                    ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                    ? 'bg-fc-divider text-fc-muted cursor-not-allowed'
+                    : 'bg-fc-primary hover:bg-fc-hover text-white shadow-sm'
                 }`}
               >
                 {theoryLockLeft > 0

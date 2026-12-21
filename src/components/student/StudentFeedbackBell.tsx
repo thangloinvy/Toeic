@@ -94,8 +94,8 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
           data-testid="student-feedback-bell"
           className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-extrabold whitespace-nowrap transition-all ${
             unreadCount > 0
-              ? 'bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white border-violet-600 shadow-xs'
-              : 'bg-[var(--ux-surface)] hover:bg-[var(--ux-hover)] text-[var(--ux-ink-2)] border-[var(--ux-line)]'
+              ? 'bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white border-fc-primary shadow-xs'
+              : 'bg-[var(--fc-ui-surface)] hover:bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-muted)] border-[var(--fc-ui-divider)]'
           }`}
           title={
             unreadCount > 0
@@ -118,15 +118,15 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
         {open ? (
           <div
             data-testid="student-feedback-bell-popover"
-            className="absolute right-0 mt-2 w-[92vw] sm:w-[400px] max-h-[75vh] flex flex-col rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden z-50"
+            className="absolute right-0 mt-2 w-[92vw] sm:w-[400px] max-h-[75vh] flex flex-col rounded-2xl bg-white border border-fc-divider shadow-2xl overflow-hidden z-50"
           >
-            <div className="px-4 py-3 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-violet-100 flex items-center justify-between gap-2">
+            <div className="px-4 py-3 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-fc-selected-border flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                  <MessageSquareHeart className="w-4 h-4 text-violet-600 shrink-0" />
+                <div className="text-xs sm:text-sm font-extrabold text-fc-text flex items-center gap-1.5">
+                  <MessageSquareHeart className="w-4 h-4 text-fc-primary shrink-0" />
                   <span>Nhận xét từ Thầy/Cô</span>
                 </div>
-                <div className="text-[11px] text-slate-600 mt-0.5">
+                <div className="text-[11px] text-fc-muted mt-0.5">
                   {unreadCount > 0
                     ? `Có ${unreadCount} lời phê mới em chưa mở xem`
                     : 'Em đã xem toàn bộ lời phê gần đây'}
@@ -135,7 +135,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="w-7 h-7 rounded-lg text-slate-500 hover:bg-white inline-flex items-center justify-center"
+                className="w-7 h-7 rounded-lg text-fc-muted hover:bg-white inline-flex items-center justify-center"
                 aria-label="Đóng"
               >
                 <X className="w-4 h-4" />
@@ -144,7 +144,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
 
             <div className="flex-1 overflow-y-auto p-3 space-y-2.5 clean-scroll">
               {notifications.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500">
+                <div className="p-6 text-center text-xs text-fc-muted">
                   Chưa có nhận xét nào từ Thầy/Cô — khi có góp ý bài mới sẽ hiện tại đây.
                 </div>
               ) : (
@@ -156,8 +156,8 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                       key={n.id}
                       className={`p-3 rounded-xl border transition-colors space-y-2 ${
                         isUnread
-                          ? 'bg-violet-50/85 border-violet-300 shadow-2xs'
-                          : 'bg-slate-50/60 border-slate-200'
+                          ? 'bg-fc-selected/85 border-fc-selected-border shadow-2xs'
+                          : 'bg-fc-workspace/60 border-fc-divider'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -165,17 +165,17 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                           <div
                             className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                               isUnread
-                                ? 'bg-violet-600 text-white'
-                                : 'bg-white border border-slate-200 text-slate-600'
+                                ? 'bg-fc-primary text-white'
+                                : 'bg-white border border-fc-divider text-fc-muted'
                             }`}
                           >
                             <Icon className="w-3.5 h-3.5" />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-slate-900 truncate">
+                            <div className="text-xs font-extrabold text-fc-text truncate">
                               {n.title}
                             </div>
-                            <div className="text-[10px] text-slate-500">
+                            <div className="text-[10px] text-fc-muted">
                               {n.container_id && worksheetIds?.has(n.container_id) ? 'Phiếu bài tập' : MODULE_LABEL[n.module_type]} ·{' '}
                               {new Date(n.sent_at).toLocaleString('vi-VN', {
                                 hour: '2-digit',
@@ -188,33 +188,33 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                         </div>
 
                         {isUnread ? (
-                          <span className="px-2 py-0.5 rounded-full bg-violet-600 text-white text-[10px] font-extrabold shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-fc-primary text-white text-[10px] font-extrabold shrink-0">
                             Mới chưa xem
                           </span>
                         ) : n.student_reaction === 'understood' ? (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-fc-success-bg border border-fc-success/30 text-fc-success-ink text-[10px] font-bold shrink-0">
                             <CheckCircle2 className="w-3 h-3" /> Đã hiểu
                           </span>
                         ) : n.student_reaction === 'has_question' ? (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 text-[10px] font-bold shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed text-[10px] font-bold shrink-0">
                             <HelpCircle className="w-3 h-3" /> Đã hỏi
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-500 text-[10px] font-semibold shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-fc-divider text-fc-muted text-[10px] font-semibold shrink-0">
                             Đã xem
                           </span>
                         )}
                       </div>
 
                       {n.summary_preview ? (
-                        <p className="text-xs text-slate-700 leading-relaxed line-clamp-2">
+                        <p className="text-xs text-fc-text leading-relaxed line-clamp-2">
                           “{n.summary_preview}”
                         </p>
                       ) : null}
 
                       <div className="flex items-center justify-between gap-2 pt-0.5">
                         {n.requires_redo ? (
-                          <span className="text-[10px] font-extrabold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md">
+                          <span className="text-[10px] font-extrabold text-fc-pending bg-fc-pending-bg px-2 py-0.5 rounded-md">
                             Cần sửa lại câu sai
                           </span>
                         ) : (
@@ -226,7 +226,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                             setOpen(false);
                             onOpenNotification(n);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-violet-600 hover:text-white border border-violet-200 text-violet-700 text-[11px] font-extrabold transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-fc-primary hover:text-white border border-fc-selected-border text-fc-hover text-[11px] font-extrabold transition-colors"
                         >
                           <span>Mở xem chi tiết</span>
                           <ArrowRight className="w-3 h-3" />
@@ -246,7 +246,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
         <div
           role="status"
           data-testid="student-live-feedback-toast"
-          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-[#16151B] text-white p-4 shadow-2xl border border-violet-400/40 flex items-start gap-3 animate-in slide-in-from-bottom-4"
+          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-[var(--fc-study-text)] text-white p-4 shadow-2xl border border-fc-primary/40 flex items-start gap-3 animate-in slide-in-from-bottom-4"
         >
           <ContextMascot kind="notify" key={`${toastNotification.id}:${toastNotification.sent_at}`} className="block size-12" />
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -254,7 +254,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
               💬 Thầy/cô vừa gửi nhận xét bài {toastNotification.title} — Bấm để xem ngay!
             </div>
             {toastNotification.summary_preview ? (
-              <p className="text-[11px] text-slate-300 line-clamp-2">
+              <p className="text-[11px] text-fc-selected-border line-clamp-2">
                 “{toastNotification.summary_preview}”
               </p>
             ) : null}
@@ -266,7 +266,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                   onDismissToast();
                   onOpenNotification(target);
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-[11px] font-extrabold"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-fc-primary hover:bg-fc-hover text-white text-[11px] font-extrabold"
               >
                 <span>Xem ngay</span>
                 <ArrowRight className="w-3 h-3" />
@@ -274,7 +274,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
               <button
                 type="button"
                 onClick={onDismissToast}
-                className="text-[11px] text-slate-400 hover:text-white font-semibold"
+                className="text-[11px] text-fc-muted hover:text-white font-semibold"
               >
                 Đóng
               </button>

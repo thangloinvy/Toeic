@@ -242,7 +242,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                   {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                   {classId && !selectedClass && <option disabled value={classId}>Lớp không còn khả dụng</option>}
                 </select>
-                <p className="text-xs text-[var(--atelier-muted)]">
+                <p className="text-xs text-[var(--fc-ui-muted)]">
                   {published ? 'Không đổi lớp khi bài đã được giao.' : 'Chỉ học viên của lớp đã chọn mới nhận được bài.'}
                 </p>
               </div>
@@ -253,7 +253,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
               <input ref={urlRef} id={`${prefix}-url`} name="video_url" inputMode="url" autoComplete="off" spellCheck={false}
                 value={video} onChange={event => setVideo(event.target.value)} maxLength={VIDEO_WORKSHEET_LIMITS.videoUrl} placeholder="https://…"
                 aria-describedby={`${prefix}-url-help`} className={videoTeacherInput} />
-              <p id={`${prefix}-url-help`} className="text-xs text-[var(--atelier-muted)]">
+              <p id={`${prefix}-url-help`} className="text-xs text-[var(--fc-ui-muted)]">
                 Có thể bổ sung sau. Dùng liên kết HTTPS của YouTube, Vimeo, Google Drive hoặc link tải file .mp4 trực tiếp từ GitHub Release của kho thangloinvy/toeic-vocabulary-gif.
               </p>
             </div>
@@ -283,16 +283,16 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 onChange={event => { setInstructions(event.target.value); setFileName(''); }}
                 className={`${videoTeacherInput} resize-y font-mono`} aria-describedby={`${prefix}-markdown-help`}
                 placeholder="# Tiêu đề&#10;&#10;## Trước khi xem" />
-              <p id={`${prefix}-markdown-help`} className="text-xs text-[var(--atelier-muted)]">
+              <p id={`${prefix}-markdown-help`} className="text-xs text-[var(--fc-ui-muted)]">
                 {published ? 'Không đổi nội dung đã giao, để giữ nguyên ngữ cảnh trả lời.'
                   : 'Nội dung được giữ nguyên khi lưu. Hỗ trợ tiêu đề, bảng và tối đa 5 ảnh PNG, JPEG hoặc WebP nhúng trong Markdown.'}
               </p>
-              {!published && <p className="text-xs text-[var(--atelier-muted)]">
+              {!published && <p className="text-xs text-[var(--fc-ui-muted)]">
                 Đặt con trỏ ở cuối câu hoặc cuối ô bảng (trước dấu |), rồi bấm <strong>Chèn ô trả lời</strong>.
                 Dấu <code>[[answer]]</code> tạo một ô ngay tại đó, theo thứ tự đọc của phiếu.
               </p>}
               {pendingImport && (
-                <div className="space-y-2 rounded-lg border border-[var(--atelier-rule)] p-2">
+                <div className="space-y-2 rounded-lg border border-[var(--fc-ui-divider)] p-2">
                   <p role="status" className="text-sm">Thay nội dung đang soạn bằng tệp <strong className="break-all">{pendingImport.name}</strong>?</p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={videoTeacherButton} onClick={() => setPendingImport(null)}>Giữ nội dung hiện tại</button>
@@ -301,12 +301,12 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                   </div>
                 </div>
               )}
-              {fileName && <p role="status" className="break-all text-xs text-[var(--atelier-success)]">Đã nạp: {fileName}</p>}
-              {readingFile && <p role="status" className="text-xs text-[var(--atelier-muted)]">Đang đọc tệp Markdown…</p>}
-              <div id={`${prefix}-preview`} hidden={!preview} className="min-w-0 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3">
+              {fileName && <p role="status" className="break-all text-xs text-[var(--fc-study-success)]">Đã nạp: {fileName}</p>}
+              {readingFile && <p role="status" className="text-xs text-[var(--fc-ui-muted)]">Đang đọc tệp Markdown…</p>}
+              <div id={`${prefix}-preview`} hidden={!preview} className="min-w-0 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] p-3">
                 {preview && (instructions.trim() ? <VideoWorksheetMarkdown source={instructions} answers={previewLayout}
                   renderAnswer={slot => (
-                    <span className="mx-1 my-1 inline-flex min-h-9 items-center rounded-lg border border-[var(--atelier-rule)] px-2 text-sm"
+                    <span className="mx-1 my-1 inline-flex min-h-9 items-center rounded-lg border border-[var(--fc-ui-divider)] px-2 text-sm"
                       data-testid="teacher-inline-answer-preview">Ô trả lời {slot.index + 1}</span>
                   )} /> : <p className="text-sm">Chưa có nội dung để xem trước.</p>)}
               </div>
@@ -314,11 +314,11 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
 
             {previewLayout || (!published && authoredLayout.kind === 'inline') ? (
               <div className="space-y-2">
-                <p role="status" className="text-sm font-semibold text-[var(--atelier-ink)]">
+                <p role="status" className="text-sm font-semibold text-[var(--fc-ui-text)]">
                   {promptTexts.length} ô trả lời ngay trong phiếu. Không cần nhập lại câu hỏi.
                 </p>
                 {markerReplacement && (
-                  <label className="flex min-h-11 items-start gap-2 rounded-lg border border-[var(--atelier-rule)] p-2 text-sm">
+                  <label className="flex min-h-11 items-start gap-2 rounded-lg border border-[var(--fc-ui-divider)] p-2 text-sm">
                     <input type="checkbox" ref={markerReplacementRef}
                       checked={confirmedMarkerReplacement === markerReplacement}
                       onChange={event => setConfirmedMarkerReplacement(event.target.checked ? markerReplacement : null)} />
@@ -327,21 +327,21 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 )}
               </div>
             ) : !published && authoredLayout.kind === 'invalid' ? (
-              <p className="text-sm text-[var(--atelier-danger)]">{authoredLayout.error}</p>
+              <p className="text-sm text-[var(--fc-study-error)]">{authoredLayout.error}</p>
             ) : published && publishedLayout === undefined ? (
-              <p role="status" className="text-sm text-[var(--atelier-muted)]">Đang đối chiếu vị trí ô trả lời…</p>
+              <p role="status" className="text-sm text-[var(--fc-ui-muted)]">Đang đối chiếu vị trí ô trả lời…</p>
             ) : (
-            <details className="rounded-lg border border-[var(--atelier-rule)] px-3">
+            <details className="rounded-lg border border-[var(--fc-ui-divider)] px-3">
               <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2">
                 Câu hỏi bổ sung ngoài phiếu
               </summary>
             <div className="space-y-2 pb-3" role="group" aria-labelledby={`${prefix}-questions`}>
               <h3 id={`${prefix}-questions`} className="text-sm font-bold">Câu hỏi trả lời mở</h3>
-              <p className="text-xs text-[var(--atelier-muted)]">
+              <p className="text-xs text-[var(--fc-ui-muted)]">
                 {published ? 'Không đổi câu hỏi đã giao, để giữ nguyên bài nộp của học viên.' : 'Mỗi câu hỏi có một ô trả lời riêng. Học viên không bị giới hạn thời gian.'}
               </p>
               {!published && (
-                <details className="rounded-lg border border-[var(--atelier-rule)] px-2.5">
+                <details className="rounded-lg border border-[var(--fc-ui-divider)] px-2.5">
                   <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2">
                     Dán nhiều câu hỏi
                   </summary>
@@ -352,7 +352,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                       onChange={event => { setBulkPrompts(event.target.value); setBulkStatus(''); }} />
                     <button type="button" disabled={!bulkPrompts.trim()} className={videoTeacherButton}
                       onClick={appendPrompts}>Thêm các dòng vào danh sách</button>
-                    {bulkStatus && <p role="status" className="text-xs text-[var(--atelier-muted)]">{bulkStatus}</p>}
+                    {bulkStatus && <p role="status" className="text-xs text-[var(--fc-ui-muted)]">{bulkStatus}</p>}
                   </div>
                 </details>
               )}
@@ -391,8 +391,8 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
             )}
           </fieldset>
         </div>
-        <footer className="shrink-0 space-y-2 border-t border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 sm:px-6">
-          {error && <p role="alert" className="text-sm font-semibold text-[var(--atelier-danger)]">{error}</p>}
+        <footer className="shrink-0 space-y-2 border-t border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-4 py-3 sm:px-6">
+          {error && <p role="alert" className="text-sm font-semibold text-[var(--fc-study-error)]">{error}</p>}
           {discard ? (
             <div className="space-y-2">
               <p role="status" className="text-sm font-semibold">Có thay đổi chưa lưu. Bỏ các thay đổi này?</p>
@@ -404,7 +404,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
           ) : (
             <>
               {!published && selectedClass && (
-                <p className="text-xs text-[var(--atelier-muted)]">
+                <p className="text-xs text-[var(--fc-ui-muted)]">
                   Giao bài sẽ hiển thị phiếu này cho lớp <strong>{selectedClass.name}</strong>.
                   {!video.trim() && ' Bài chưa có liên kết video.'}
                 </p>

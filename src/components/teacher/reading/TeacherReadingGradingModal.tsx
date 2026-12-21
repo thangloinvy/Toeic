@@ -596,19 +596,19 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     return (
       <div className="space-y-3">
         {/* Crisp Student Text Card (replaces disabled textarea) */}
-        <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 sm:p-5 ring-1 ring-[var(--ux-line)] space-y-2.5">
+        <div className="rounded-2xl bg-[var(--fc-ui-workspace)] p-4 sm:p-5 ring-1 ring-[var(--fc-ui-divider)] space-y-2.5">
           {questionPrompt ? (
-            <div className="text-xs sm:text-sm font-bold text-[var(--ux-ink-2)]">
+            <div className="text-xs sm:text-sm font-bold text-[var(--fc-ui-muted)]">
               {questionPrompt}
             </div>
           ) : null}
 
           {originalText.trim() ? (
-            <div className="text-[17px] leading-relaxed font-medium text-[#16151B] whitespace-pre-wrap break-words">
+            <div className="text-[17px] leading-relaxed font-medium text-[var(--fc-study-text)] whitespace-pre-wrap break-words">
               {originalText}
             </div>
           ) : (
-            <div className="text-sm italic text-slate-400">
+            <div className="text-sm italic text-fc-muted">
               Học sinh bỏ trống câu này.
             </div>
           )}
@@ -619,17 +619,17 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           }} />}
 
           {sampleAnswer ? (
-            <div className="text-xs sm:text-sm text-[#0E7F5D] bg-[#F4FBF8] border border-[#119C72]/20 rounded-xl px-3 py-2 font-medium">
+            <div className="text-xs sm:text-sm text-[var(--fc-study-success)] bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/20 rounded-xl px-3 py-2 font-medium">
               ✓ Gợi ý đáp án mẫu: <span className="font-bold">{sampleAnswer}</span>
             </div>
           ) : null}
 
           {studentRewriteText?.trim() ? (
-            <div className="mt-2 rounded-xl bg-[var(--fc-study-selected)]/80 border border-[var(--atelier-border-indigo-soft)] px-3.5 py-2.5 space-y-1">
+            <div className="mt-2 rounded-xl bg-[var(--fc-study-selected)]/80 border border-[var(--fc-study-selected-border)] px-3.5 py-2.5 space-y-1">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]">
                 ✍️ Câu học sinh vừa viết lại (Redo):
               </div>
-              <div className="text-[16px] leading-relaxed font-semibold text-[var(--atelier-ink)] whitespace-pre-wrap">
+              <div className="text-[16px] leading-relaxed font-semibold text-[var(--fc-ui-text)] whitespace-pre-wrap">
                 {studentRewriteText}
               </div>
             </div>
@@ -643,8 +643,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             onClick={() => toggleDirectCorrect(activityId, itemKey, originalText)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
               correctionOpen
-                ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-2xs'
-                : 'bg-white text-[var(--ux-ink)] border-[var(--ux-line-2)] hover:border-[var(--ux-accent)]/50 hover:bg-[#F7F5FF]'
+                ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)] shadow-2xs'
+                : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:border-[var(--fc-ui-primary)]/50 hover:bg-[var(--fc-study-selected)]'
             }`}
           >
             <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
@@ -656,8 +656,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             onClick={() => toggleCommentBox(activityId, itemKey)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
               commentOpen
-                ? 'bg-[var(--fc-study-pending)] text-white border-amber-600 shadow-2xs'
-                : 'bg-white text-[var(--ux-ink)] border-[var(--ux-line-2)] hover:border-amber-400 hover:bg-[var(--fc-study-pending-bg)]/70'
+                ? 'bg-[var(--fc-study-pending)] text-white border-fc-pending shadow-2xs'
+                : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:border-fc-pending hover:bg-[var(--fc-study-pending-bg)]/70'
             }`}
           >
             <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -675,7 +675,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 source_label: `${bookTitle} • ${section.title}`,
               })
             }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-[#0E7F5D] border border-[#119C72]/30 hover:bg-[#F4FBF8] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-[var(--fc-study-success)] border border-[var(--fc-study-success)]/30 hover:bg-[var(--fc-study-success-bg)] transition-colors"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Đẩy vào Từ vựng SRS</span>
@@ -692,8 +692,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             }
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
               itemRedoFlag
-                ? 'bg-[#FFF3E6] text-[#B45309] border-[#D6731E]/50'
-                : 'bg-white text-[var(--ux-ink-2)] border-[var(--ux-line)] hover:border-[#85520A]/30'
+                ? 'bg-[#FFF3E6] text-[#B45309] border-[var(--fc-study-pending)]/50'
+                : 'bg-white text-[var(--fc-ui-muted)] border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-pending)]/30'
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -703,9 +703,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
         {/* Inline Correction Editor + Live Word-level Diff */}
         {correctionOpen ? (
-          <div className="rounded-2xl bg-[#F7F5FF]/70 border border-[#6A57F2]/25 p-4 space-y-3">
+          <div className="rounded-2xl bg-[var(--fc-study-selected)]/70 border border-[var(--fc-study-primary)]/25 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
                 Bản sửa chuẩn của Thầy/Cô (Chỉnh sửa trực tiếp bên dưới)
               </span>
               {originalText.trim() && correctedVal !== originalText ? (
@@ -719,7 +719,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       })
                     )
                   }
-                  className="text-[11px] font-bold text-[var(--ux-accent)] hover:underline"
+                  className="text-[11px] font-bold text-[var(--fc-ui-primary)] hover:underline"
                 >
                   Chép lại nguyên văn của HS
                 </button>
@@ -758,7 +758,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
         {/* Per-Question Comment + 1-Click Error Chips */}
         {commentOpen ? (
-          <div className="rounded-2xl bg-[var(--fc-study-pending-bg)]/55 border border-[#85520A]/25/90 p-4 space-y-3">
+          <div className="rounded-2xl bg-[var(--fc-study-pending-bg)]/55 border border-[var(--fc-study-pending)]/25 p-4 space-y-3">
             <div className="space-y-1.5">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-pending)]">
                 Gắn nhãn lỗi &amp; Gợi ý 1-Click
@@ -776,11 +776,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
                         active
                           ? chip.tone === 'praise'
-                            ? 'bg-[#119C72] text-white border-[#119C72]'
-                            : 'bg-[#16151B] text-white border-[#16151B]'
+                            ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
+                            : 'bg-[var(--fc-study-text)] text-white border-[var(--fc-study-text)]'
                           : chip.tone === 'praise'
-                            ? 'bg-[#F4FBF8] text-[#0E7F5D] border-[#119C72]/30 hover:bg-[var(--fc-study-success-bg)]'
-                            : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:border-[var(--ux-accent)] hover:text-[var(--ux-accent)]'
+                            ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success)] border-[var(--fc-study-success)]/30 hover:bg-[var(--fc-study-success-bg)]'
+                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:border-[var(--fc-ui-primary)] hover:text-[var(--fc-ui-primary)]'
                       }`}
                     >
                       {chip.label}
@@ -815,42 +815,42 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   };
 
   return (
-    <div className={embedded ? 'h-full min-h-0' : `fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center ${fullscreen ? 'p-0' : 'p-2 sm:p-5'}`}>
+    <div className={embedded ? 'h-full min-h-0' : `fixed inset-0 z-50 bg-fc-rail/60 backdrop-blur-[2px] flex items-center justify-center ${fullscreen ? 'p-0' : 'p-2 sm:p-5'}`}>
       <div className={embedded
         ? 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white'
-        : `bg-[var(--ux-page,#F4F2EE)] flex flex-col shadow-2xl border border-[var(--ux-line-2)] overflow-hidden transition-all ${fullscreen ? 'w-full h-full max-w-none rounded-none' : 'w-full max-w-5xl h-[94vh] rounded-3xl'}`}>
+        : `bg-[var(--fc-ui-paper)] flex flex-col shadow-2xl border border-[var(--fc-study-control)] overflow-hidden transition-all ${fullscreen ? 'w-full h-full max-w-none rounded-none' : 'w-full max-w-5xl h-[94vh] rounded-3xl'}`}>
         {/* Top Studio Header + Speed-Grading Bar */}
-        <div className={`bg-white border-b border-[var(--ux-line)] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
+        <div className={`bg-white border-b border-[var(--fc-ui-divider)] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
                 <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{bookTitle}</span>
               </span>
               {submission ? (
                 isResubmitted ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[#AF3047]/35 text-[var(--fc-study-error)] text-[11px] font-extrabold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)] text-[11px] font-extrabold">
                     HS vừa sửa lại · Chờ duyệt
                   </span>
                 ) : isRedoPending ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[var(--fc-study-pending)] text-[11px] font-extrabold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-[11px] font-extrabold">
                     Đang chờ HS sửa lại
                   </span>
                 ) : embedded && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-                  <span className="atelier-badge" data-tone="caution">Còn {liveAudit.ungradedOpenCount} phần cần chấm</span>
+                  <span className="fc-badge" data-tone="caution">Còn {liveAudit.ungradedOpenCount} phần cần chấm</span>
                 ) : submission.status === 'reviewed' ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/35 text-[var(--fc-study-success-ink)] text-[11px] font-extrabold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 text-[var(--fc-study-success-ink)] text-[11px] font-extrabold">
                     Đã chấm &amp; gửi nhận xét
                   </span>
                 ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-blue-100 border border-blue-300 text-blue-900 text-[11px] font-extrabold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-fc-selected border border-fc-selected-border text-fc-pressed text-[11px] font-extrabold">
                     Chờ giáo viên chấm
                   </span>
                 )
               ) : null}
 
               {!embedded && autoSaveStatus === 'saved' ? (
-                <span className="text-[11px] font-semibold text-[#0E7F5D]">
+                <span className="text-[11px] font-semibold text-[var(--fc-study-success)]">
                   ✓ Đã tự lưu nháp
                 </span>
               ) : !embedded && autoSaveStatus === 'restored' ? (
@@ -868,12 +868,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <h2 className={embedded ? 'atelier-display !text-[clamp(1.375rem,3vw,2.25rem)]' : 'text-base sm:text-lg font-extrabold text-[#16151B] truncate'}>
+              <h2 className={embedded ? 'fc-display !text-[clamp(1.375rem,3vw,2.25rem)]' : 'text-base sm:text-lg font-extrabold text-[var(--fc-study-text)] truncate'}>
                 {embedded ? `${bookTitle} · ${section.title}` : `${student.name} · ${section.title}`}
               </h2>
-              {embedded ? <span className="text-sm text-[var(--atelier-muted)]">Bài của {student.name}</span> : null}
+              {embedded ? <span className="text-sm text-[var(--fc-ui-muted)]">Bài của {student.name}</span> : null}
               {submission?.reading_wpm && submission.reading_wpm > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 border border-[var(--fc-study-primary)]/45 text-[var(--atelier-ink)] text-xs font-extrabold tabular-nums shrink-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fc-selected border border-[var(--fc-study-primary)]/45 text-[var(--fc-ui-text)] text-xs font-extrabold tabular-nums shrink-0">
                   <Gauge className="w-3.5 h-3.5" />
                   <span>
                     {submission.reading_wpm} WPM
@@ -892,7 +892,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 type="button"
                 disabled={aiGradingLoading || savingReview}
                 onClick={() => void handleRunAiDraftGrade()}
-                className={embedded ? 'atelier-button inline-flex items-center gap-1.5 px-3 text-xs' : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-55 text-white text-xs font-extrabold shadow-xs transition-all'}
+                className={embedded ? 'fc-button inline-flex items-center gap-1.5 px-3 text-xs' : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-55 text-white text-xs font-extrabold shadow-xs transition-all'}
                 title="Dùng AI tạo nhận xét & điểm gợi ý cho các câu tự luận và bài sửa lỗi (chưa lưu)"
               >
                 {aiGradingLoading ? (
@@ -908,23 +908,23 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
             {!embedded ? (<>
             {/* Speed-Grading Navigation */}
-            <div className="inline-flex items-center rounded-xl border border-[var(--ux-line-2)] bg-[var(--ux-surface-2)] p-0.5">
+            <div className="inline-flex items-center rounded-xl border border-[var(--fc-study-control)] bg-[var(--fc-ui-workspace)] p-0.5">
               <button
                 type="button"
                 disabled={!hasPrevInQueue}
                 onClick={onNavigatePrev}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[var(--ux-ink)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[var(--fc-ui-text)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
                 title="Quay lại bài/HS trước"
               >
                 <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Bài/HS trước</span>
               </button>
-              <span className="w-px h-4 bg-[var(--ux-line)]" aria-hidden="true" />
+              <span className="w-px h-4 bg-[var(--fc-ui-divider)]" aria-hidden="true" />
               <button
                 type="button"
                 disabled={!hasNextPendingInQueue}
                 onClick={onNavigateNextPending}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[var(--ux-accent)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[var(--fc-ui-primary)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
                 title="Chuyển nhanh tới bài chờ chấm tiếp theo"
               >
                 <span>
@@ -940,7 +940,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             <button
               type="button"
               onClick={() => setFullscreen((v) => !v)}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] bg-white text-[var(--ux-ink-2)] hover:text-[#16151B] hover:bg-[var(--ux-surface-2)] transition-colors"
+              className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
               title={fullscreen ? 'Thu gọn cửa sổ chấm' : 'Phóng toàn màn hình Studio'}
               aria-label={fullscreen ? 'Thu gọn cửa sổ chấm' : 'Phóng toàn màn hình Studio'}
             >
@@ -957,14 +957,14 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 <button
                   type="button"
                   onClick={() => setOverflowMenuOpen((v) => !v)}
-                  className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] bg-white text-[var(--ux-ink-2)] hover:text-[#16151B] hover:bg-[var(--ux-surface-2)] transition-colors"
+                  className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
                   title="Tùy chọn nâng cao"
                   aria-label="Tùy chọn nâng cao"
                 >
                   <MoreHorizontal className="w-4 h-4" />
                 </button>
                 {overflowMenuOpen ? (
-                  <div className="absolute right-0 mt-1.5 w-60 rounded-2xl bg-white border border-[var(--ux-line-2)] shadow-xl p-1.5 z-20">
+                  <div className="absolute right-0 mt-1.5 w-60 rounded-2xl bg-white border border-[var(--fc-study-control)] shadow-xl p-1.5 z-20">
                     <button
                       type="button"
                       onClick={() => {
@@ -987,7 +987,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             <button
               type="button"
               onClick={onClose}
-              className={embedded ? 'atelier-button inline-flex min-w-11 items-center justify-center' : 'w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] bg-white text-slate-500 hover:text-[var(--atelier-ink)] hover:bg-slate-100 transition-colors'}
+              className={embedded ? 'fc-button inline-flex min-w-11 items-center justify-center' : 'w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-fc-workspace transition-colors'}
               title="Đóng bàn chấm"
               aria-label="Đóng bàn chấm"
             >
@@ -999,11 +999,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         {/* Modal Body */}
         <div className={`flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5 clean-scroll ${embedded ? 'lg:px-8' : ''}`}>
           {!submission ? (
-            <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center space-y-2">
-              <div className="text-base font-bold text-[#16151B]">
+            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center space-y-2">
+              <div className="text-base font-bold text-[var(--fc-study-text)]">
                 Học sinh {student.name} chưa làm mục &ldquo;{section.title}&rdquo;.
               </div>
-              <p className="text-sm text-[var(--ux-ink-2)]">
+              <p className="text-sm text-[var(--fc-ui-muted)]">
                 Thầy/cô có thể dùng thanh <b>Bài/HS chờ chấm tiếp</b> ở góc trên để chuyển sang bài đã nộp tiếp theo.
               </p>
             </div>
@@ -1020,7 +1020,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               />
 
               {aiDraftMeta ? (
-                <div className="rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 border border-[var(--atelier-border-indigo-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--atelier-ink)]">
+                <div className="rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 border border-[var(--fc-study-selected-border)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-ui-text)]">
                   <div className="flex items-center gap-2 min-w-0">
                     <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
@@ -1037,7 +1037,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   <button
                     type="button"
                     onClick={() => setAiDraftMeta(null)}
-                    className="px-2 py-1 rounded-lg bg-white border border-[var(--atelier-border-indigo-soft)] text-[11px] font-bold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] shrink-0"
+                    className="px-2 py-1 rounded-lg bg-white border border-[var(--fc-study-selected-border)] text-[11px] font-bold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] shrink-0"
                   >
                     Ẩn nhãn
                   </button>
@@ -1045,12 +1045,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               ) : null}
 
               {/* Submission Meta Bar */}
-              <div className="bg-white border border-[var(--ux-line)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-3 text-[var(--ux-ink-2)]">
+              <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-[var(--fc-ui-muted)]">
                   {submission.auto_total > 0 ? (
                     <span>
                       Điểm tự động:{' '}
-                      <b className="text-[#0E7F5D] text-sm tabular-nums">
+                      <b className="text-[var(--fc-study-success)] text-sm tabular-nums">
                         {submission.auto_score}/{submission.auto_total}
                       </b>
                     </span>
@@ -1075,11 +1075,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   ) : null}
                 </div>
 
-                <span className="inline-flex items-center gap-1 text-[var(--ux-accent)] font-semibold">
+                <span className="inline-flex items-center gap-1 text-[var(--fc-ui-primary)] font-semibold">
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
                     Bôi đen từ bất kỳ trong bài để thêm nhanh vào SRS của {student.name} ·{' '}
-                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--ux-surface-2)] border border-[var(--ux-line)] text-[10px]">
+                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] text-[10px]">
                       ⌘/Ctrl+Enter
                     </kbd>{' '}
                     lưu nhanh
@@ -1089,7 +1089,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
               {/* Unfinished Exercise Reminder & Jump Strip */}
               {liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-                <div className="rounded-2xl bg-[var(--fc-study-error-bg)]/90 border border-[#AF3047]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="rounded-2xl bg-[var(--fc-study-error-bg)]/90 border border-[var(--fc-study-error)]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="font-bold text-[var(--fc-study-error)]">
                     Còn <span className="text-[var(--fc-study-error)]">{liveAudit.ungradedOpenCount} phần</span> của{' '}
                     <b>{student.name}</b> chưa có nhận xét hoặc xác nhận đã chấm:
@@ -1102,7 +1102,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                           key={actId}
                           type="button"
                           onClick={() => scrollToActivity(actId)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-error-bg)] border border-[#AF3047]/35 text-[var(--fc-study-error)] font-bold transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)] font-bold transition-colors"
                         >
                           <span>Nhảy tới {title} ↓</span>
                         </button>
@@ -1155,19 +1155,19 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       {
                         value: 'partial',
                         label: '◐ Đạt 1 phần',
-                        activeCls: 'bg-[var(--fc-study-pending)] text-white border-amber-600',
+                        activeCls: 'bg-[var(--fc-study-pending)] text-white border-fc-pending',
                       },
                       {
                         value: 'needs_revision',
                         label: '↺ Cần sửa',
-                        activeCls: 'bg-[var(--fc-study-error)] text-white border-rose-600',
+                        activeCls: 'bg-[var(--fc-study-error)] text-white border-fc-error',
                       },
                     ];
 
                     return (
                       <div className="space-y-2.5">
                         {hasRef ? (
-                          <div className="p-3.5 rounded-2xl bg-[var(--fc-study-success-bg)]/85 border border-[#168260]/25 text-xs sm:text-sm text-[var(--fc-study-success-ink)] space-y-1.5">
+                          <div className="p-3.5 rounded-2xl bg-[var(--fc-study-success-bg)]/85 border border-[var(--fc-study-success)]/25 text-xs sm:text-sm text-[var(--fc-study-success-ink)] space-y-1.5">
                             <div className="font-extrabold text-[var(--fc-study-success-ink)] flex items-center gap-1.5">
                               <Sparkles className="w-4 h-4 shrink-0" />
                               <span>Possible answers / Ghi chú đáp án (GV đối chiếu)</span>
@@ -1197,9 +1197,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         ) : null}
 
                         {isManualAct ? (
-                          <div className="p-3 rounded-2xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                          <div className="p-3 rounded-2xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] flex flex-wrap items-center justify-between gap-2.5 text-xs">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-extrabold text-slate-700 mr-1">
+                              <span className="font-extrabold text-fc-text mr-1">
                                 Đánh giá {exLabel}:
                               </span>
                               {verdictBtns.map((btn) => {
@@ -1214,7 +1214,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                     className={`px-2.5 py-1 rounded-full border font-bold transition-colors ${
                                       active
                                         ? btn.activeCls
-                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                        : 'bg-white text-fc-text border-fc-control hover:bg-fc-workspace'
                                     }`}
                                   >
                                     {btn.label}
@@ -1224,7 +1224,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             </div>
 
                             <div className="flex items-center gap-1.5">
-                              <label className="text-slate-600 font-semibold">
+                              <label className="text-fc-muted font-semibold">
                                 Điểm (tuỳ chọn):
                               </label>
                               <input
@@ -1239,9 +1239,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                   });
                                 }}
                                 placeholder="—"
-                                className="w-16 px-2 py-1 rounded-lg border border-[var(--atelier-rule)] bg-white text-center font-bold text-[var(--atelier-ink)]"
+                                className="w-16 px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-center font-bold text-[var(--fc-ui-text)]"
                               />
-                              <span className="text-slate-400">/</span>
+                              <span className="text-fc-muted">/</span>
                               <input
                                 type="number"
                                 step="0.5"
@@ -1254,7 +1254,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                   });
                                 }}
                                 placeholder="10"
-                                className="w-16 px-2 py-1 rounded-lg border border-[var(--atelier-rule)] bg-white text-center font-semibold text-slate-700"
+                                className="w-16 px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-center font-semibold text-fc-text"
                               />
                             </div>
                           </div>
@@ -1267,11 +1267,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     <div className="flex flex-wrap items-center gap-1.5">
                       {partAudit?.answered && partAudit.isOpenEnded ? (
                         partAudit.isGraded ? (
-                          <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success-ink)] text-xs font-extrabold">
+                          <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] text-xs font-extrabold">
                             ✓ {isExplicitDone && !generalNote.trim() ? 'Đã xác nhận chấm' : 'Đã nhận xét'}
                           </span>
                         ) : (
-                          <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-error-bg)] border border-[#AF3047]/35 text-[var(--fc-study-error)] text-xs font-extrabold">
+                          <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)] text-xs font-extrabold">
                             🔴 Chưa chấm phần này
                           </span>
                         )
@@ -1288,7 +1288,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                           className={`px-2.5 py-1 rounded-full border text-xs font-bold transition-colors ${
                             isExplicitDone
                               ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                              : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-500 hover:text-[var(--fc-study-success-ink)]'
+                              : 'bg-white text-fc-text border-fc-control hover:border-fc-success hover:text-[var(--fc-study-success-ink)]'
                           }`}
                         >
                           {isExplicitDone
@@ -1312,30 +1312,30 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       <div
                         key={act.id}
                         id={`reading-activity-${act.id}`}
-                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--ux-shadow)] space-y-5 scroll-mt-4 ${
+                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--fc-shadow)] space-y-5 scroll-mt-4 ${
                           partAudit?.answered && partAudit.isOpenEnded && !partAudit.isGraded
-                            ? 'ring-rose-300'
-                            : 'ring-[var(--ux-line)]'
+                            ? 'ring-fc-error/30'
+                            : 'ring-[var(--fc-ui-divider)]'
                         }`}
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ux-line)]">
+                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--fc-ui-divider)]">
                           <div className="space-y-1">
-                            <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+                            <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
                               {exLabel}
                             </div>
-                            <h3 className="text-base sm:text-lg font-extrabold text-[#16151B] leading-snug whitespace-pre-line break-words">
+                            <h3 className="text-base sm:text-lg font-extrabold text-[var(--fc-study-text)] leading-snug whitespace-pre-line break-words">
                               {act.instruction}
                             </h3>
                           </div>
                           {renderExerciseHeaderBadges(
-                            <span className="px-2.5 py-1 rounded-full bg-[#EEEBFF] text-[#6A57F2] text-xs font-bold">
+                            <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] text-xs font-bold">
                               Trả lời mở · Chấm trực tiếp
                             </span>
                           )}
                         </div>
 
                         {p.reading_box ? (
-                          <div className="p-4 rounded-2xl bg-[var(--fc-study-selected)]/50 border border-[var(--atelier-border-indigo-soft)] space-y-1">
+                          <div className="p-4 rounded-2xl bg-[var(--fc-study-selected)]/50 border border-[var(--fc-study-selected-border)] space-y-1">
                             {p.reading_box.title ? (
                               <div className="text-xs font-extrabold uppercase text-[var(--fc-study-primary)]">
                                 {p.reading_box.title}
@@ -1354,7 +1354,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                         key={idx}
                                         src={normalizeReadingImageUrl(m[2])}
                                         alt={m[1].trim() || 'Minh họa'}
-                                        className="max-h-60 w-auto max-w-full rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-white object-contain mx-auto"
+                                        className="max-h-60 w-auto max-w-full rounded-xl border border-[var(--fc-study-selected-border)] bg-white object-contain mx-auto"
                                       />
                                     );
                                   }
@@ -1363,7 +1363,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                   return (
                                     <p
                                       key={idx}
-                                      className="text-sm text-slate-800 leading-relaxed whitespace-pre-line break-words"
+                                      className="text-sm text-fc-text leading-relaxed whitespace-pre-line break-words"
                                     >
                                       {trimmed}
                                     </p>
@@ -1374,9 +1374,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         ) : null}
 
                         {p.dialogue_lines && p.dialogue_lines.length > 0 ? (
-                          <div className="p-4 rounded-2xl bg-[var(--ux-surface-2)] border border-[var(--ux-line)] space-y-2">
+                          <div className="p-4 rounded-2xl bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] space-y-2">
                             {p.dialogue_lines.map((line, i) => (
-                              <div key={i} className="text-sm text-slate-800 whitespace-pre-line break-words">
+                              <div key={i} className="text-sm text-fc-text whitespace-pre-line break-words">
                                 <b>{line.speaker}:</b> {line.text}
                               </div>
                             ))}
@@ -1384,9 +1384,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         ) : null}
 
                         {p.choice_prompt && saAns.choice ? (
-                          <div className="text-sm font-bold text-[#16151B]">
+                          <div className="text-sm font-bold text-[var(--fc-study-text)]">
                             {p.choice_prompt.label}:{' '}
-                            <span className="px-2.5 py-0.5 rounded-lg bg-indigo-100 text-[var(--atelier-ink)]">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-fc-selected text-[var(--fc-ui-text)]">
                               {saAns.choice}
                             </span>
                           </div>
@@ -1398,9 +1398,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             {p.questions.map((q, qIdx) => (
                               <div
                                 key={q.id}
-                                className="pt-2 border-t border-[var(--ux-line)] first:border-t-0 first:pt-0 space-y-3"
+                                className="pt-2 border-t border-[var(--fc-ui-divider)] first:border-t-0 first:pt-0 space-y-3"
                               >
-                                <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-ink-2)]">
+                                <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                                   Câu {qIdx + 1}
                                 </div>
                                 {renderQuestionGradingTools({
@@ -1418,7 +1418,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         ) : null}
 
                         {p.reference_note ? (
-                          <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs text-[var(--fc-study-success-ink)]">
+                          <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs text-[var(--fc-study-success-ink)]">
                             <b>Gợi ý đáp án chung:</b> {p.reference_note}
                           </div>
                         ) : null}
@@ -1426,8 +1426,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         {renderTeacherReferenceAndManualEvalPanel()}
 
                         {/* Exercise-level AutoGrowFeedbackBox (preserves legacy string teacher_item_notes[act.id]) */}
-                        <div className="pt-3 border-t border-[var(--ux-line)] space-y-2">
-                          <label className="block text-sm font-extrabold text-[#16151B]">
+                        <div className="pt-3 border-t border-[var(--fc-ui-divider)] space-y-2">
+                          <label className="block text-sm font-extrabold text-[var(--fc-study-text)]">
                             Nhận xét chung cho {exLabel}:
                           </label>
                           <AutoGrowFeedbackBox
@@ -1462,30 +1462,30 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       <div
                         key={act.id}
                         id={`reading-activity-${act.id}`}
-                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--ux-shadow)] space-y-5 scroll-mt-4 ${
+                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--fc-shadow)] space-y-5 scroll-mt-4 ${
                           partAudit?.answered && partAudit.isOpenEnded && !partAudit.isGraded
-                            ? 'ring-rose-300'
-                            : 'ring-[var(--ux-line)]'
+                            ? 'ring-fc-error/30'
+                            : 'ring-[var(--fc-ui-divider)]'
                         }`}
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ux-line)]">
+                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--fc-ui-divider)]">
                           <div className="space-y-1">
-                            <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+                            <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
                               {exLabel}
                             </div>
-                            <h3 className="text-base sm:text-lg font-extrabold text-[#16151B] leading-snug whitespace-pre-line break-words">
+                            <h3 className="text-base sm:text-lg font-extrabold text-[var(--fc-study-text)] leading-snug whitespace-pre-line break-words">
                               {act.instruction}
                             </h3>
                           </div>
                           {renderExerciseHeaderBadges(
-                            <span className="px-2.5 py-1 rounded-full bg-violet-50 text-violet-800 text-xs font-bold">
+                            <span className="px-2.5 py-1 rounded-full bg-fc-selected text-fc-pressed text-xs font-bold">
                               Dự án viết · Chấm trực tiếp
                             </span>
                           )}
                         </div>
 
                         {p.prompt_hint ? (
-                          <p className="text-xs sm:text-sm text-[var(--ux-ink-2)] italic whitespace-pre-line break-words">
+                          <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] italic whitespace-pre-line break-words">
                             {p.prompt_hint}
                           </p>
                         ) : null}
@@ -1500,8 +1500,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
                         {renderTeacherReferenceAndManualEvalPanel()}
 
-                        <div className="pt-3 border-t border-[var(--ux-line)] space-y-2">
-                          <label className="block text-sm font-extrabold text-[#16151B]">
+                        <div className="pt-3 border-t border-[var(--fc-ui-divider)] space-y-2">
+                          <label className="block text-sm font-extrabold text-[var(--fc-study-text)]">
                             Nhận xét chung cho {exLabel}:
                           </label>
                           <AutoGrowFeedbackBox
@@ -1557,8 +1557,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       {renderTeacherReferenceAndManualEvalPanel()}
 
                       {act.grading_mode !== 'auto' || generalNote.trim() ? (
-                        <div className="bg-white rounded-2xl p-4 ring-1 ring-[var(--ux-line)] space-y-2">
-                          <label className="block text-sm font-extrabold text-[#16151B]">
+                        <div className="bg-white rounded-2xl p-4 ring-1 ring-[var(--fc-ui-divider)] space-y-2">
+                          <label className="block text-sm font-extrabold text-[var(--fc-study-text)]">
                             Nhận xét riêng cho {exLabel}:
                           </label>
                           <AutoGrowFeedbackBox
@@ -1586,10 +1586,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               </HighlightVocabContainer>
 
               {/* Overall Section Feedback */}
-              <div className="bg-white rounded-3xl p-5 sm:p-6 ring-1 ring-[var(--ux-line)] shadow-[0_6px_20px_-10px_var(--ux-shadow)] space-y-3">
-                <label className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-[#16151B]">
+              <div className="bg-white rounded-3xl p-5 sm:p-6 ring-1 ring-[var(--fc-ui-divider)] shadow-[0_6px_20px_-10px_var(--fc-shadow)] space-y-3">
+                <label className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-[var(--fc-study-text)]">
                   <MessageSquareQuote
-                    className="w-4 h-4 text-[var(--ux-accent)]"
+                    className="w-4 h-4 text-[var(--fc-ui-primary)]"
                     aria-hidden="true"
                   />
                   <span>Nhận xét tổng kết gửi học sinh cho mục &ldquo;{section.title}&rdquo;</span>
@@ -1613,7 +1613,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
         {/* Pending Ungraded Parts Guard Banner */}
         {pendingSaveGuardOpen && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-          <div className="bg-[var(--fc-study-pending-bg)] border-t border-[#85520A]/30 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="bg-[var(--fc-study-pending-bg)] border-t border-[var(--fc-study-pending)]/30 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="text-xs text-[var(--fc-study-pending)] space-y-0.5 min-w-0">
               <div className="font-extrabold">
                 ⚠️ Phần {liveAudit.ungradedPartTitles.join(', ')} chưa có nhận xét — Thầy/cô muốn xử lý thế nào?
@@ -1631,7 +1631,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     scrollToActivity(liveAudit.ungradedActivityIds[0]);
                   }
                 }}
-                className="px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[var(--fc-study-pending)] text-xs font-bold"
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-xs font-bold"
               >
                 ↓ Cuộn tới chấm nốt
               </button>
@@ -1671,14 +1671,14 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
         {/* Modal Footer (3 Clear Actions) */}
         {submission ? (
-          <div className={`bg-white border-t border-[var(--ux-line)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
+          <div className={`bg-white border-t border-[var(--fc-ui-divider)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
             {embeddedSaveStatus ? (
-              <div className="flex w-full min-w-0 items-start justify-between gap-2 border-b border-[var(--atelier-rule)] pb-1.5">
+              <div className="flex w-full min-w-0 items-start justify-between gap-2 border-b border-[var(--fc-ui-divider)] pb-1.5">
                 <p role="status" aria-atomic="true" data-testid="reading-grade-save-status"
                   data-state={embeddedSaveStatus.tone}
                   className={`flex min-w-0 items-start gap-1.5 text-xs leading-snug [overflow-wrap:anywhere] ${
-                    embeddedSaveStatus.tone === 'caution' ? 'text-[var(--atelier-caution)]'
-                      : embeddedSaveStatus.tone === 'confirmed' ? 'text-[var(--atelier-success)]' : 'text-[var(--atelier-muted)]'
+                    embeddedSaveStatus.tone === 'caution' ? 'text-[var(--fc-study-pending)]'
+                      : embeddedSaveStatus.tone === 'confirmed' ? 'text-[var(--fc-study-success)]' : 'text-[var(--fc-ui-muted)]'
                   }`}>
                   {embeddedSaveStatus.tone === 'pending'
                     ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
@@ -1689,7 +1689,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 </p>
                 {onDiscardEmbeddedDraft ? (
                   <button type="button" disabled={savingReview} onClick={onDiscardEmbeddedDraft}
-                    className="atelier-link -my-2 px-1 text-xs">
+                    className="fc-link -my-2 px-1 text-xs">
                     Hủy nháp
                   </button>
                 ) : null}
@@ -1697,18 +1697,18 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             ) : null}
             {embedded ? (
               <details className="relative min-w-0">
-                <summary className="atelier-button flex min-w-0 cursor-pointer list-none items-center gap-2 px-2.5 text-xs">
+                <summary className="fc-button flex min-w-0 cursor-pointer list-none items-center gap-2 px-2.5 text-xs">
                   <MoreHorizontal aria-hidden="true" className="h-4 w-4" /> <span className="hidden sm:inline">Tùy chọn phản hồi</span><span className="sm:hidden">Tùy chọn</span>
                 </summary>
-                <div className="atelier-popover absolute bottom-full left-0 z-20 mb-2 w-64 max-w-[calc(100vw-1.5rem)] space-y-1 p-2">
-                  <button type="button" className="atelier-button w-full px-2 text-left text-xs" onClick={handleCopyStructuredZalo}>Copy phiếu nhận xét gửi Zalo</button>
-                  <button type="button" className="atelier-button w-full px-2 text-left text-xs" disabled={savingReview}
+                <div className="fc-popover absolute bottom-full left-0 z-20 mb-2 w-64 max-w-[calc(100vw-1.5rem)] space-y-1 p-2">
+                  <button type="button" className="fc-button w-full px-2 text-left text-xs" onClick={handleCopyStructuredZalo}>Copy phiếu nhận xét gửi Zalo</button>
+                  <button type="button" className="fc-button w-full px-2 text-left text-xs" disabled={savingReview}
                     onClick={() => void onSaveReview({ redoRequired: true, copyZalo: true, advance: Boolean(allowSaveNext), manualEvaluations: effectiveManualEvals })}>
                     {allowSaveNext ? 'Yêu cầu sửa lại + Copy Zalo → Bài tiếp' : 'Yêu cầu sửa lại + Copy Zalo'}
                   </button>
-                  <button type="button" className="atelier-button w-full px-2 text-left text-xs" disabled={savingReview}
+                  <button type="button" className="fc-button w-full px-2 text-left text-xs" disabled={savingReview}
                     onClick={() => void onSaveReview({ redoRequired: true, manualEvaluations: effectiveManualEvals })}>Yêu cầu HS sửa lại câu sai</button>
-                  {allowSaveNext ? <button type="button" className="atelier-button w-full px-2 text-left text-xs sm:hidden"
+                  {allowSaveNext ? <button type="button" className="fc-button w-full px-2 text-left text-xs sm:hidden"
                     disabled={savingReview} onClick={handleTriggerCompleteSave}>Hoàn tất chấm &amp; Gửi phản hồi</button> : null}
                 </div>
               </details>
@@ -1716,9 +1716,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             <button
               type="button"
               onClick={handleCopyStructuredZalo}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--ux-surface-2)] hover:bg-[var(--ux-surface-3)] border border-[var(--ux-line)] text-xs sm:text-sm font-bold text-[#16151B] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-ui-workspace)] hover:bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] text-xs sm:text-sm font-bold text-[var(--fc-study-text)] transition-colors"
             >
-              <Copy className="w-4 h-4 text-[var(--ux-accent)]" aria-hidden="true" />
+              <Copy className="w-4 h-4 text-[var(--fc-ui-primary)]" aria-hidden="true" />
               <span>Copy phiếu nhận xét gửi Zalo</span>
             </button>
             )}
@@ -1733,7 +1733,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     manualEvaluations: effectiveManualEvals,
                   })
                 }
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6731E] hover:brightness-110 text-xs sm:text-sm font-bold text-white shadow-xs disabled:opacity-50 transition-all"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-study-pending)] hover:brightness-110 text-xs sm:text-sm font-bold text-white shadow-xs disabled:opacity-50 transition-all"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 <span>Yêu cầu HS sửa lại câu sai</span>
@@ -1742,7 +1742,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               {allowSaveNext && (
                 <button type="button" disabled={savingReview || !liveAudit || liveAudit.ungradedOpenCount > 0}
                   data-variant={embedded ? 'accent' : undefined}
-                  className={embedded ? 'atelier-button px-3 text-sm' : 'rounded-xl bg-[var(--fc-study-primary)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50'}
+                  className={embedded ? 'fc-button px-3 text-sm' : 'rounded-xl bg-[var(--fc-study-primary)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50'}
                   onClick={() => void onSaveReview({ advance: true, manualEvaluations: effectiveManualEvals })}>
                   Lưu & chấm bài đọc tiếp theo
                 </button>
@@ -1752,7 +1752,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 disabled={savingReview}
                 onClick={handleTriggerCompleteSave}
                 data-variant={embedded ? (allowSaveNext ? undefined : 'accent') : undefined}
-                className={embedded ? `atelier-button ${allowSaveNext ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-2 px-3 text-xs sm:text-sm` : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#119C72] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-sm disabled:opacity-50 transition-all'}
+                className={embedded ? `fc-button ${allowSaveNext ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-2 px-3 text-xs sm:text-sm` : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--fc-study-success)] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-sm disabled:opacity-50 transition-all'}
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                 <span>

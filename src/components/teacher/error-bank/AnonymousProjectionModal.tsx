@@ -62,8 +62,8 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
     >
       {projectionHotspot ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-fc-divider">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25">
               <Flame className="w-3.5 h-3.5" />
               <span>
                 Câu hỏi cần thảo luận ({projectionHotspot.uniqueStudents.length} bạn mắc bẫy
@@ -80,7 +80,7 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                 showAnswer
                   ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                  : 'bg-white text-slate-800 border-slate-300 hover:bg-[var(--fc-study-workspace)]'
+                  : 'bg-white text-fc-text border-fc-control hover:bg-[var(--fc-study-workspace)]'
               }`}
             >
               {showAnswer ? (
@@ -98,8 +98,8 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
           </div>
 
           {projectionHotspot.passageText ? (
-            <div className="rounded-xl bg-[var(--ux-page)] border border-[var(--ux-line)] p-4 text-base leading-relaxed text-slate-800 whitespace-pre-line max-h-60 overflow-y-auto clean-scroll">
-              <div className="text-xs font-extrabold uppercase text-[var(--ux-accent)] mb-1 flex items-center gap-1">
+            <div className="rounded-xl bg-[var(--fc-ui-paper)] border border-[var(--fc-ui-divider)] p-4 text-base leading-relaxed text-fc-text whitespace-pre-line max-h-60 overflow-y-auto clean-scroll">
+              <div className="text-xs font-extrabold uppercase text-[var(--fc-ui-primary)] mb-1 flex items-center gap-1">
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Ngữ cảnh / Đoạn văn</span>
               </div>
@@ -182,7 +182,7 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
                     }
                   />
                 ) : null}
-                <div className="text-lg sm:text-xl font-bold text-[var(--atelier-ink)] leading-relaxed">
+                <div className="text-lg sm:text-xl font-bold text-[var(--fc-ui-text)] leading-relaxed">
                   {stemText}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -197,8 +197,8 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
                         key={opt}
                         className={`rounded-xl border px-4 py-3 text-base sm:text-lg leading-relaxed ${
                           isCor
-                            ? 'bg-[#F2FBF7] border-2 border-[#119C72] text-[#0D6E50] font-bold'
-                            : 'bg-white border-[var(--atelier-rule)] text-slate-800'
+                            ? 'bg-[var(--fc-study-success-bg)] border-2 border-[var(--fc-study-success)] text-[var(--fc-study-success-ink)] font-bold'
+                            : 'bg-white border-[var(--fc-ui-divider)] text-fc-text'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -217,7 +217,7 @@ export const AnonymousProjectionModal: React.FC<AnonymousProjectionModalProps> =
           })()}
 
           {showAnswer && projectionHotspot.explanation ? (
-            <div className="rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[#168260]/25 p-4 text-sm sm:text-base leading-relaxed text-[var(--fc-study-success-ink)] whitespace-pre-line">
+            <div className="rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[var(--fc-study-success)]/25 p-4 text-sm sm:text-base leading-relaxed text-[var(--fc-study-success-ink)] whitespace-pre-line">
               <b>Giải thích chuẩn:</b> {projectionHotspot.explanation}
             </div>
           ) : null}

@@ -95,7 +95,7 @@ export const ReadingStorageCleanupModal: React.FC<
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-4">
-        <div className="p-3.5 rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[#168260]/25 flex items-start gap-2.5 text-xs text-[var(--fc-study-success-ink)]">
+        <div className="p-3.5 rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[var(--fc-study-success)]/25 flex items-start gap-2.5 text-xs text-[var(--fc-study-success-ink)]">
           <ShieldCheck className="w-4 h-4 text-[var(--fc-study-success-ink)] shrink-0 mt-0.5" />
           <p>
             Hệ thống <b>chỉ xóa</b> các file không còn được dùng trong bất kỳ{' '}
@@ -106,29 +106,29 @@ export const ReadingStorageCleanupModal: React.FC<
         </div>
 
         {scanning ? (
-          <div className="p-10 text-center space-y-2 text-xs text-slate-600">
+          <div className="p-10 text-center space-y-2 text-xs text-fc-muted">
             <Loader2 className="w-6 h-6 animate-spin text-[var(--fc-study-primary)] mx-auto" />
             <p className="font-semibold">
               Đang quét toàn bộ thư mục trên bucket <code>reading-media</code>...
             </p>
           </div>
         ) : errorMsg ? (
-          <div className="p-4 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs text-[var(--fc-study-error)] space-y-2">
+          <div className="p-4 rounded-xl bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-xs text-[var(--fc-study-error)] space-y-2">
             <div className="font-bold">Lỗi khi quét Storage:</div>
             <p>{errorMsg}</p>
           </div>
         ) : scanResult ? (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
-                <div className="text-[11px] font-semibold text-slate-500">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)]">
+                <div className="text-[11px] font-semibold text-fc-muted">
                   Tổng file trên Storage
                 </div>
-                <div className="text-base font-extrabold text-[var(--atelier-ink)] mt-0.5">
+                <div className="text-base font-extrabold text-[var(--fc-ui-text)] mt-0.5">
                   {scanResult.totalFiles} ảnh ({formatBytesReadable(scanResult.totalBytes)})
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)]/60 border border-[#168260]/25">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)]/60 border border-[var(--fc-study-success)]/25">
                 <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)]">
                   Đang sử dụng (Được bảo vệ)
                 </div>
@@ -139,15 +139,15 @@ export const ReadingStorageCleanupModal: React.FC<
               <div
                 className={`p-3 rounded-xl border ${
                   scanResult.orphanFiles.length > 0
-                    ? 'bg-[var(--fc-study-error-bg)]/70 border-[#AF3047]/25'
-                    : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)]'
+                    ? 'bg-[var(--fc-study-error-bg)]/70 border-[var(--fc-study-error)]/25'
+                    : 'bg-[var(--fc-study-workspace)] border-[var(--fc-ui-divider)]'
                 }`}
               >
                 <div
                   className={`text-[11px] font-semibold ${
                     scanResult.orphanFiles.length > 0
                       ? 'text-[var(--fc-study-error)]'
-                      : 'text-slate-500'
+                      : 'text-fc-muted'
                   }`}
                 >
                   Ảnh mồ côi có thể xóa
@@ -156,7 +156,7 @@ export const ReadingStorageCleanupModal: React.FC<
                   className={`text-base font-extrabold mt-0.5 ${
                     scanResult.orphanFiles.length > 0
                       ? 'text-[var(--fc-study-error)]'
-                      : 'text-slate-800'
+                      : 'text-fc-text'
                   }`}
                 >
                   {scanResult.orphanFiles.length} ảnh (
@@ -166,15 +166,15 @@ export const ReadingStorageCleanupModal: React.FC<
             </div>
 
             {scanResult.orphanFiles.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-[var(--fc-study-success-bg)]/50 border border-[#168260]/25 text-center space-y-1.5">
+              <div className="p-6 rounded-2xl bg-[var(--fc-study-success-bg)]/50 border border-[var(--fc-study-success)]/25 text-center space-y-1.5">
                 <CheckCircle2 className="w-7 h-7 text-[var(--fc-study-success)] mx-auto" />
                 <div className="text-sm font-extrabold text-[var(--fc-study-success-ink)]">
                   Supabase Storage đã sạch sẽ — không có ảnh mồ côi nào!
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-[var(--atelier-rule)] bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-workspace)] border-b border-[var(--atelier-rule)] flex items-center justify-between text-xs font-extrabold text-slate-800">
+              <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-workspace)] border-b border-[var(--fc-ui-divider)] flex items-center justify-between text-xs font-extrabold text-fc-text">
                   <span className="inline-flex items-center gap-1.5">
                     <HardDrive className="w-3.5 h-3.5 text-[var(--fc-study-error)]" />
                     <span>
@@ -183,16 +183,16 @@ export const ReadingStorageCleanupModal: React.FC<
                     </span>
                   </span>
                 </div>
-                <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 clean-scroll text-xs">
+                <div className="max-h-60 overflow-y-auto divide-y divide-fc-divider clean-scroll text-xs">
                   {scanResult.orphanFiles.map((file) => (
                     <div
                       key={file.path}
                       className="px-3.5 py-2 flex items-center justify-between gap-3"
                     >
-                      <span className="font-mono text-[11px] text-slate-700 truncate">
+                      <span className="font-mono text-[11px] text-fc-text truncate">
                         {file.path}
                       </span>
-                      <span className="text-[11px] font-semibold text-slate-500 shrink-0 tabular-nums">
+                      <span className="text-[11px] font-semibold text-fc-muted shrink-0 tabular-nums">
                         {formatBytesReadable(file.sizeBytes)}
                       </span>
                     </div>
@@ -203,12 +203,12 @@ export const ReadingStorageCleanupModal: React.FC<
           </>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--atelier-rule)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--fc-ui-divider)]">
           <button
             type="button"
             disabled={scanning || cleaning}
             onClick={() => void runScan()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-bold text-slate-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-fc-control bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-bold text-fc-text disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
             <span>Quét lại Storage</span>
@@ -219,7 +219,7 @@ export const ReadingStorageCleanupModal: React.FC<
               type="button"
               disabled={cleaning}
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+              className="px-4 py-2 rounded-xl border border-fc-control text-xs font-bold text-fc-text hover:bg-[var(--fc-study-workspace)]"
             >
               Đóng
             </button>

@@ -610,16 +610,16 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[var(--fc-study-primary)] text-white flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-base sm:text-lg font-bold text-[var(--atelier-ink)]">
+            <h1 className="text-base sm:text-lg font-bold text-[var(--fc-ui-text)]">
               Không gian Lớp học &amp; Học viên
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-fc-muted">
               Tạo lớp đa hệ, nhập học sinh hàng loạt trong 10 giây, cấp mã PIN tự động và copy danh sách gửi nhóm Zalo.
             </p>
           </div>
@@ -631,8 +631,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
             onClick={() => setShowArchived((v) => !v)}
             className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${
               showArchived
-                ? 'bg-slate-800 text-white border-slate-800'
-                : 'bg-white text-slate-600 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
+                ? 'bg-fc-rail text-white border-fc-rail'
+                : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)]'
             }`}
           >
             {showArchived ? 'Đang hiện lớp lưu trữ' : 'Hiện lớp lưu trữ'}
@@ -640,7 +640,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
           <button
             type="button"
             onClick={openAddSingleStudent}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-text hover:bg-[var(--fc-study-workspace)]"
           >
             <UserPlus className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
             <span>+ Thêm lẻ Học sinh</span>
@@ -668,14 +668,14 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 
       {/* Classes Cards Grid */}
       {visibleClasses.length === 0 ? (
-        <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-8 text-center space-y-3">
-          <Users className="w-8 h-8 text-slate-300 mx-auto" />
-          <div className="text-sm font-semibold text-slate-800">
+        <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-8 text-center space-y-3">
+          <Users className="w-8 h-8 text-fc-selected-border mx-auto" />
+          <div className="text-sm font-semibold text-fc-text">
             {selectedTrack !== 'all'
               ? 'Chưa có lớp học thuộc hệ đào tạo đang chọn'
               : 'Chưa có lớp học nào'}
           </div>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
+          <p className="text-xs text-fc-muted max-w-md mx-auto">
             Bấm "+ Tạo Lớp mới" để phân nhóm học sinh theo lớp (VD: IELTS 6.5 Tối 2-4-6, THPT QG 12A) và mở tính năng nhập học sinh hàng loạt.
           </p>
           <button
@@ -701,8 +701,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 key={cls.id}
                 className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all ${
                   isSelected
-                    ? 'border-indigo-500 ring-2 ring-indigo-100'
-                    : 'border-[var(--atelier-rule)]/80 hover:border-slate-300'
+                    ? 'border-fc-primary ring-2 ring-fc-selected-border'
+                    : 'border-[var(--fc-ui-divider)]/80 hover:border-fc-control'
                 }`}
               >
                 <div className="space-y-2">
@@ -711,11 +711,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       <span
                         className={`w-2.5 h-2.5 rounded-full shrink-0 ${colorOpt.dotClass}`}
                       />
-                      <h3 className="text-sm font-bold text-[var(--atelier-ink)] truncate">
+                      <h3 className="text-sm font-bold text-[var(--fc-ui-text)] truncate">
                         {cls.name}
                       </h3>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-fc-workspace text-fc-text shrink-0 tabular-nums">
                       {memberCount} HS
                     </span>
                   </div>
@@ -727,7 +727,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                         : TRACK_META[cls.primary_track]?.shortLabel}
                     </span>
                     {cls.default_target_label ? (
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                      <span className="px-2 py-0.5 rounded bg-fc-workspace text-fc-text font-medium">
                         Mục tiêu: {cls.default_target_label}
                       </span>
                     ) : null}
@@ -739,20 +739,20 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                   </div>
 
                   {cls.schedule_note ? (
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-fc-muted">
                       Lịch: {cls.schedule_note}
                     </div>
                   ) : null}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-fc-divider">
                   <button
                     type="button"
                     onClick={() => onSelectClass(isSelected ? 'all' : cls.id)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
                       isSelected
                         ? 'bg-[var(--fc-study-primary)] text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        : 'bg-fc-workspace text-fc-text hover:bg-fc-divider'
                     }`}
                   >
                     {isSelected ? 'Đang lọc lớp này ✓' : 'Chọn xem lớp'}
@@ -762,7 +762,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={() => openEditClass(cls)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                      className="p-1.5 rounded-lg text-fc-muted hover:bg-fc-workspace hover:text-fc-text"
                       title="Sửa thông tin & thành viên lớp"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -770,7 +770,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={() => void handleToggleArchive(cls)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                      className="p-1.5 rounded-lg text-fc-muted hover:bg-fc-workspace hover:text-fc-text"
                       title={cls.is_archived ? 'Mở lại lớp' : 'Lưu trữ lớp'}
                     >
                       <Archive className="w-3.5 h-3.5" />
@@ -778,7 +778,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={() => setDeleteClassTarget(cls)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)]"
+                      className="p-1.5 rounded-lg text-fc-muted hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)]"
                       title="Xóa lớp học"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -793,13 +793,13 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 
       {/* Focused Class Quick Tools: 10-Second Bulk Add + Copy Roster Zalo */}
       {focusedClass ? (
-        <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fc-divider pb-3">
             <div>
-              <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
+              <h2 className="text-sm font-bold text-[var(--fc-ui-text)]">
                 Thao tác nhanh cho lớp: {focusedClass.name}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-fc-muted">
                 Dán danh sách tên học sinh để tạo tài khoản + mã PIN tự động, hoặc chọn học sinh sẵn có để xếp vào lớp.
               </p>
             </div>
@@ -807,7 +807,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               <button
                 type="button"
                 onClick={openAssignExisting}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[var(--atelier-rule)] text-xs font-semibold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-text hover:bg-[var(--fc-study-workspace)]"
               >
                 <Users className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>Xếp học sinh sẵn có vào lớp</span>
@@ -815,7 +815,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               <button
                 type="button"
                 onClick={() => void handleCopyClassRosterZalo()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Copy Danh sách Lớp + PIN gửi Zalo</span>
@@ -825,7 +825,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div className="lg:col-span-8">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-fc-text mb-1.5">
                 Nhập Học sinh Hàng loạt trong 10 giây (mỗi dòng 1 họ tên)
               </label>
               <textarea
@@ -833,14 +833,14 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 value={bulkNamesText}
                 onChange={(e) => setBulkNamesText(e.target.value)}
                 placeholder={'Nguyễn Minh Anh\nTrần Quốc Bảo\nLê Gia Hân'}
-                className="w-full px-3 py-2 text-xs bg-[var(--fc-study-workspace)]/70 border border-[var(--atelier-rule)] rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/20"
+                className="w-full px-3 py-2 text-xs bg-[var(--fc-study-workspace)]/70 border border-[var(--fc-ui-divider)] rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/20"
               />
             </div>
-            <div className="lg:col-span-4 flex flex-col justify-between gap-2.5 bg-[var(--fc-study-workspace)]/80 border border-[var(--atelier-rule)]/80 rounded-xl p-3.5">
-              <div className="text-xs text-slate-600 space-y-1">
+            <div className="lg:col-span-4 flex flex-col justify-between gap-2.5 bg-[var(--fc-study-workspace)]/80 border border-[var(--fc-ui-divider)]/80 rounded-xl p-3.5">
+              <div className="text-xs text-fc-muted space-y-1">
                 <div>
                   • Số học sinh nhận diện:{' '}
-                  <strong className="text-[var(--atelier-ink)] tabular-nums">
+                  <strong className="text-[var(--fc-ui-text)] tabular-nums">
                     {parsedBulkNames.length}
                   </strong>
                 </div>
@@ -882,26 +882,26 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
       />
 
       {/* Roster Table */}
-      <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl overflow-hidden">
+        <div className="p-4 border-b border-fc-divider flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-[var(--atelier-ink)]">
+            <h2 className="text-sm font-bold text-[var(--fc-ui-text)]">
               Danh sách Học viên ({rosterStudents.length})
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-fc-muted">
               {selectedClassId !== 'all'
                 ? `Đang lọc theo lớp "${classMap.get(selectedClassId)?.name ?? ''}"`
                 : 'Hiển thị toàn bộ học viên chính thức'}
             </p>
           </div>
           <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={rosterSearch}
               onChange={(e) => setRosterSearch(e.target.value)}
               placeholder="Tìm tên hoặc mã PIN..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-lg focus:bg-white focus:outline-none"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-lg focus:bg-white focus:outline-none"
             />
           </div>
         </div>
@@ -916,7 +916,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               onResetFilters={onClearFilters}
             />
             {selectedClassId === 'all' && selectedTrack === 'all' ? (
-              <div className="py-8 text-center text-xs text-slate-500">
+              <div className="py-8 text-center text-xs text-fc-muted">
                 Chưa có học viên nào. Bấm "+ Thêm lẻ Học sinh" hoặc dán danh sách ở khung nhập nhanh phía trên.
               </div>
             ) : null}
@@ -925,7 +925,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
           <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
-                <tr className="bg-[var(--fc-study-workspace)]/80 border-b border-[var(--atelier-rule)]/80 text-slate-500 text-left">
+                <tr className="bg-[var(--fc-study-workspace)]/80 border-b border-[var(--fc-ui-divider)]/80 text-fc-muted text-left">
                   <th className="py-2.5 px-4 font-semibold">Học viên</th>
                   <th className="py-2.5 px-3 font-semibold">Mã PIN</th>
                   <th className="py-2.5 px-3 font-semibold">Lớp tham gia</th>
@@ -933,7 +933,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                   <th className="py-2.5 px-4 font-semibold text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-fc-divider">
                 {rosterStudents.map((stu) => {
                   const stuClasses = classMembers
                     .filter((m) => m.student_id === stu.id)
@@ -943,7 +943,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 
                   return (
                     <tr key={stu.id} className="hover:bg-[var(--fc-study-workspace)]/60">
-                      <td className="py-3 px-4 font-semibold text-[var(--atelier-ink)]">
+                      <td className="py-3 px-4 font-semibold text-[var(--fc-ui-text)]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span>{stu.name}</span>
                           <VisitChip
@@ -962,7 +962,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                             <button
                               type="button"
                               onClick={() => onOpenPendingForStudent?.(stu.id)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-[var(--fc-study-error)] text-[11px] font-extrabold tabular-nums transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)] text-[11px] font-extrabold tabular-nums transition-colors"
                               title="Bấm để mở danh sách bài chưa chấm của học viên này"
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-[var(--fc-study-error)]" />
@@ -979,10 +979,10 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                               navigator.clipboard?.writeText(stu.pin_code);
                               onNotify(`Đã copy PIN ${stu.pin_code} của ${stu.name}`, 'info');
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-mono font-bold text-slate-800"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-fc-workspace hover:bg-fc-divider font-mono font-bold text-fc-text"
                             title="Bấm để copy PIN"
                           >
-                            <KeyRound className="w-3 h-3 text-slate-500" />
+                            <KeyRound className="w-3 h-3 text-fc-muted" />
                             <span>{stu.pin_code}</span>
                           </button>
                           <button
@@ -1003,7 +1003,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                                   )
                                 );
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[11px] font-semibold text-sky-900"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-fc-selected-border bg-fc-selected hover:bg-fc-selected-border text-[11px] font-semibold text-fc-pressed"
                             title="Tạo & copy link đăng nhập 1-chạm (hiệu lực 7 ngày)"
                           >
                             <span>Link 1-chạm</span>
@@ -1012,7 +1012,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       </td>
                       <td className="py-3 px-3">
                         {stuClasses.length === 0 ? (
-                          <span className="text-slate-400">Chưa xếp lớp</span>
+                          <span className="text-fc-muted">Chưa xếp lớp</span>
                         ) : (
                           <div className="flex flex-wrap gap-1">
                             {stuClasses.map((c) => {
@@ -1020,7 +1020,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                               return (
                                 <span
                                   key={c.id}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-workspace text-fc-text text-[11px] font-medium"
                                 >
                                   <span
                                     className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`}
@@ -1040,7 +1040,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                               title={g.shortBadge}
                               className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${
                                 TRACK_META[g.track]?.badgeClass ??
-                                'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
+                                'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]'
                               }`}
                             >
                               {g.compactBadge}
@@ -1052,7 +1052,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                         <button
                           type="button"
                           onClick={() => setTrackProfileStudent(stu)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[var(--atelier-rule)] text-slate-700 font-semibold hover:bg-[var(--fc-study-workspace)]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[var(--fc-ui-divider)] text-fc-text font-semibold hover:bg-[var(--fc-study-workspace)]"
                         >
                           <Edit3 className="w-3 h-3" />
                           <span>Sửa / Đổi lớp</span>
@@ -1085,7 +1085,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
       >
         <form onSubmit={handleSaveClass} className="space-y-3.5 max-h-[75vh] overflow-y-auto pr-1 clean-scroll">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-fc-text mb-1">
               Tên lớp học *
             </label>
             <input
@@ -1094,13 +1094,13 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               value={cName}
               onChange={(e) => setCName(e.target.value)}
               placeholder="VD: IELTS 6.5 Tối 2-4-6"
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-xl"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-xl"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Hệ đào tạo chính
               </label>
               <select
@@ -1112,7 +1112,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     setCSupportedTracks((prev) => [...prev, val as StudentTrackId]);
                   }
                 }}
-                className="w-full px-3 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-xl font-semibold"
+                className="w-full px-3 py-2 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-xl font-semibold"
               >
                 {PRIMARY_TRACK_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -1122,7 +1122,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Mục tiêu đầu ra mặc định
               </label>
               <input
@@ -1130,14 +1130,14 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 value={cDefaultTarget}
                 onChange={(e) => setCDefaultTarget(e.target.value)}
                 placeholder="VD: IELTS 6.5+ / TOEIC 650+"
-                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Lịch học / Ghi chú lớp
               </label>
               <input
@@ -1145,11 +1145,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 value={cScheduleNote}
                 onChange={(e) => setCScheduleNote(e.target.value)}
                 placeholder="VD: Thứ 2-4-6 · 19:30–21:00"
-                className="w-full px-3 py-2 text-xs border border-[var(--atelier-rule)] rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Màu chấm nhận diện
               </label>
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1160,8 +1160,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     onClick={() => setCColor(opt.id)}
                     className={`w-7 h-7 rounded-lg border flex items-center justify-center ${
                       cColor === opt.id
-                        ? 'border-[var(--fc-study-primary)] ring-2 ring-indigo-200'
-                        : 'border-[var(--atelier-rule)]'
+                        ? 'border-[var(--fc-study-primary)] ring-2 ring-fc-selected-border'
+                        : 'border-[var(--fc-ui-divider)]'
                     }`}
                     title={opt.label}
                   >
@@ -1173,12 +1173,12 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-fc-text mb-1">
               Học viên trong lớp ({cMemberIds.length} đã chọn)
             </label>
-            <div className="max-h-40 overflow-y-auto border border-[var(--atelier-rule)] rounded-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 clean-scroll">
+            <div className="max-h-40 overflow-y-auto border border-[var(--fc-ui-divider)] rounded-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 clean-scroll">
               {realStudents.length === 0 ? (
-                <div className="text-xs text-slate-400 p-2 col-span-2">
+                <div className="text-xs text-fc-muted p-2 col-span-2">
                   Chưa có học viên nào. Sau khi tạo lớp bạn có thể dùng khung "Nhập Học sinh Hàng loạt" ngay bên dưới.
                 </div>
               ) : (
@@ -1197,17 +1197,17 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       }
                       className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left border ${
                         checked
-                          ? 'bg-[var(--fc-study-selected)] border-[var(--atelier-border-indigo-soft)] text-[var(--atelier-ink)] font-semibold'
-                          : 'bg-white border-[var(--atelier-rule)] text-slate-700'
+                          ? 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] text-[var(--fc-ui-text)] font-semibold'
+                          : 'bg-white border-[var(--fc-ui-divider)] text-fc-text'
                       }`}
                     >
                       {checked ? (
                         <CheckSquare className="w-3.5 h-3.5 text-[var(--fc-study-primary)] shrink-0" />
                       ) : (
-                        <Square className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <Square className="w-3.5 h-3.5 text-fc-muted shrink-0" />
                       )}
                       <span className="truncate">{stu.name}</span>
-                      <span className="ml-auto text-[10px] font-mono text-slate-400">
+                      <span className="ml-auto text-[10px] font-mono text-fc-muted">
                         {stu.pin_code}
                       </span>
                     </button>
@@ -1217,11 +1217,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-fc-divider">
             <button
               type="button"
               onClick={() => setClassModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-muted"
             >
               Hủy
             </button>
@@ -1247,7 +1247,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
         <form onSubmit={handleSaveSingleStudent} className="space-y-3.5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Họ và tên học sinh *
               </label>
               <input
@@ -1256,11 +1256,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 value={sName}
                 onChange={(e) => setSName(e.target.value)}
                 placeholder="VD: Nguyễn Bảo Ngọc"
-                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-xl"
+                className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-xl"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Mã PIN *
               </label>
               <div className="flex items-center gap-1">
@@ -1270,7 +1270,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                   maxLength={8}
                   value={sPin}
                   onChange={(e) => setSPin(e.target.value)}
-                  className="w-full px-2.5 py-2 text-sm font-mono font-bold border border-[var(--atelier-rule)] rounded-xl"
+                  className="w-full px-2.5 py-2 text-sm font-mono font-bold border border-[var(--fc-ui-divider)] rounded-xl"
                 />
                 <button
                   type="button"
@@ -1281,7 +1281,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       )
                     )
                   }
-                  className="p-2 rounded-xl border border-[var(--atelier-rule)] text-slate-500 hover:bg-[var(--fc-study-workspace)]"
+                  className="p-2 rounded-xl border border-[var(--fc-ui-divider)] text-fc-muted hover:bg-[var(--fc-study-workspace)]"
                   title="Sinh PIN mới"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -1292,7 +1292,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 
           {classes.filter((c) => !c.is_archived).length > 0 ? (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Xếp vào Lớp học
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -1314,7 +1314,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
                           checked
                             ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                            : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)]'
                         }`}
                       >
                         {c.name}
@@ -1327,7 +1327,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Hệ đào tạo đang học
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -1349,7 +1349,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                         active
                           ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-primary)]/45'
-                          : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
+                          : 'bg-white text-fc-muted border-[var(--fc-ui-divider)]'
                       }`}
                     >
                       {TRACK_META[tr].shortLabel}
@@ -1369,14 +1369,14 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 return (
                   <div
                     key={tr}
-                    className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-2"
+                    className="p-3 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] space-y-2"
                   >
-                    <div className="text-xs font-bold text-slate-800">
+                    <div className="text-xs font-bold text-fc-text">
                       Lộ trình {TRACK_META[tr].shortLabel}
                     </div>
                     <div className="grid grid-cols-3 gap-2.5">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                        <label className="block text-[11px] font-medium text-fc-muted mb-0.5">
                           Điểm đầu vào (Baseline)
                         </label>
                         <input
@@ -1392,11 +1392,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                               [tr]: e.target.value,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg tabular-nums"
+                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg tabular-nums"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                        <label className="block text-[11px] font-medium text-fc-muted mb-0.5">
                           Điểm hiện tại
                         </label>
                         <input
@@ -1412,11 +1412,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                               [tr]: e.target.value,
                             }))
                           }
-                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg tabular-nums"
+                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg tabular-nums"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                        <label className="block text-[11px] font-medium text-fc-muted mb-0.5">
                           Điểm mục tiêu (Target)
                         </label>
                         <input
@@ -1434,7 +1434,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                               setSTargetScore(Number(e.target.value) || 600);
                             }
                           }}
-                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg tabular-nums"
+                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg tabular-nums"
                         />
                       </div>
                     </div>
@@ -1443,11 +1443,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               })}
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-fc-divider">
             <button
               type="button"
               onClick={() => setSingleStudentModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-muted"
             >
               Hủy
             </button>
@@ -1487,30 +1487,30 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                   }
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs border ${
                     checked
-                      ? 'bg-[var(--fc-study-selected)] border-[var(--atelier-border-indigo-soft)] text-[var(--atelier-ink)] font-semibold'
-                      : 'bg-white border-[var(--atelier-rule)] text-slate-700'
+                      ? 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] text-[var(--fc-ui-text)] font-semibold'
+                      : 'bg-white border-[var(--fc-ui-divider)] text-fc-text'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2">
                     {checked ? (
                       <CheckSquare className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     ) : (
-                      <Square className="w-4 h-4 text-slate-400" />
+                      <Square className="w-4 h-4 text-fc-muted" />
                     )}
                     <span>{stu.name}</span>
                   </span>
-                  <span className="font-mono text-slate-500">
+                  <span className="font-mono text-fc-muted">
                     PIN {stu.pin_code}
                   </span>
                 </button>
               );
             })}
           </div>
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-fc-divider">
             <button
               type="button"
               onClick={() => setAssignExistingOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-muted"
             >
               Hủy
             </button>

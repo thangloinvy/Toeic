@@ -38,24 +38,24 @@ export function ListeningLoopControls({ start, end, currentTime, duration, onSta
       : start !== null ? `A: ${markerTime(start)}. Di chuyển ít nhất nửa giây rồi đặt điểm B.`
         : 'Chọn điểm đầu A và điểm cuối B để nghe lặp một đoạn.';
   return (
-    <fieldset className="min-w-0 border-t border-[var(--atelier-rule)] pt-2.5 space-y-2"
+    <fieldset className="min-w-0 border-t border-[var(--fc-ui-divider)] pt-2.5 space-y-2"
       data-testid="listening-practice-loop">
-      <legend className="pe-2 text-xs font-bold text-[var(--atelier-ink)]">Lặp đoạn A–B</legend>
+      <legend className="pe-2 text-xs font-bold text-[var(--fc-ui-text)]">Lặp đoạn A–B</legend>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="atelier-button px-3 text-sm"
+        <button type="button" className="fc-button px-3 text-sm"
           onClick={onStart} disabled={!ready || !canMarkLoopStart(currentTime, duration)}>
           Đặt điểm A
         </button>
-        <button type="button" className="atelier-button px-3 text-sm"
+        <button type="button" className="fc-button px-3 text-sm"
           onClick={onEnd} disabled={!ready || start === null || !canMarkLoopEnd(start, currentTime, duration)}>
           Đặt điểm B
         </button>
-        <button type="button" className="atelier-button px-3 text-sm"
+        <button type="button" className="fc-button px-3 text-sm"
           onClick={onReset} disabled={start === null}>
           Xóa A–B
         </button>
       </div>
-      <p aria-live="polite" className="text-xs text-[var(--atelier-muted)]">
+      <p aria-live="polite" className="text-xs text-[var(--fc-ui-muted)]">
         {message}
       </p>
     </fieldset>

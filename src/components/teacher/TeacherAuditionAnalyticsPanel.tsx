@@ -105,7 +105,7 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-[var(--atelier-rule)] bg-white p-5 text-xs text-slate-500 text-center">
+      <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-white p-5 text-xs text-slate-500 text-center">
         Đang tải thống kê chuyên sâu Audition 3D...
       </div>
     );
@@ -114,11 +114,11 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
   return (
     <div
       data-testid="teacher-audition-analytics"
-      className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
+      className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--atelier-ink)]">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--fc-ui-text)]">
             <BarChart3 className="w-4 h-4 text-pink-600" />
             <span>Thống kê chuyên sâu Audition 3D</span>
           </div>
@@ -132,7 +132,7 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
             value={selectedStudentId}
             onChange={(e) => setSelectedStudentId(e.target.value)}
             aria-label="Lọc thống kê Audition theo học sinh"
-            className="px-3 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-lg text-slate-700"
+            className="px-3 py-1.5 text-xs font-semibold bg-white border border-[var(--fc-ui-divider)] rounded-lg text-slate-700"
           >
             <option value="">Tất cả học sinh ({students.length})</option>
             {students.map((st) => (
@@ -145,7 +145,7 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
       </div>
 
       {data.sessions.length === 0 && data.weak_words.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 py-8 px-4 text-center space-y-1.5">
+        <div className="rounded-xl border border-dashed border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 py-8 px-4 text-center space-y-1.5">
           <Music2 className="w-6 h-6 text-slate-400 mx-auto" />
           <div className="text-xs font-bold text-slate-700">
             Chưa có dữ liệu trận nhảy Audition 3D
@@ -158,9 +158,9 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
         <>
           {/* Summary KPI Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-            <div className="rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] p-3">
+            <div className="rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--fc-study-selected-border)] p-3">
               <div className="text-[10.5px] font-bold text-[var(--fc-study-primary)]">Tổng ván Audition</div>
-              <div className="text-lg font-black text-[var(--atelier-ink)] tabular-nums mt-0.5">
+              <div className="text-lg font-black text-[var(--fc-ui-text)] tabular-nums mt-0.5">
                 {data.sessions.length}{' '}
                 <span className="text-[11px] font-semibold text-[var(--fc-study-primary)]">
                   ({completedSessions.length} trọn bài)
@@ -198,7 +198,7 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Chunk error breakdown */}
-            <div className="lg:col-span-5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60 p-3.5 space-y-2.5">
+            <div className="lg:col-span-5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/60 p-3.5 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
                 <Layers className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                 <span>Phân tích lỗi theo loại cụm từ vựng</span>
@@ -243,8 +243,8 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
             </div>
 
             {/* Weak words detail */}
-            <div className="lg:col-span-7 rounded-xl border border-[var(--atelier-rule)] overflow-hidden">
-              <div className="bg-[var(--fc-study-workspace)] px-3.5 py-2.5 border-b border-[var(--atelier-rule)] text-xs font-extrabold text-slate-800">
+            <div className="lg:col-span-7 rounded-xl border border-[var(--fc-ui-divider)] overflow-hidden">
+              <div className="bg-[var(--fc-study-workspace)] px-3.5 py-2.5 border-b border-[var(--fc-ui-divider)] text-xs font-extrabold text-slate-800">
                 Top từ học sinh còn yếu trong Audition 3D
               </div>
               {urgentAndWeakWords.length === 0 ? (
@@ -254,7 +254,7 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
               ) : (
                 <div className="overflow-x-auto max-h-60">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-[var(--fc-study-workspace)]/70 text-slate-500 border-b border-[var(--atelier-rule)]">
+                    <thead className="bg-[var(--fc-study-workspace)]/70 text-slate-500 border-b border-[var(--fc-ui-divider)]">
                       <tr>
                         <th className="px-3 py-2 font-semibold">Từ</th>
                         {!fixedStudentId ? (
@@ -270,7 +270,7 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
                         const badge = BUCKET_BADGE[w.last_bucket] ?? BUCKET_BADGE.weak;
                         return (
                           <tr key={`${w.student_id ?? 's'}-${w.word_key}`}>
-                            <td className="px-3 py-2 font-extrabold text-[var(--atelier-ink)]">
+                            <td className="px-3 py-2 font-extrabold text-[var(--fc-ui-text)]">
                               {w.word}
                               <span className="ml-1.5 text-[10.5px] font-semibold text-slate-500 tabular-nums">
                                 ({w.clean_hits}/{w.total_attempts})
@@ -310,13 +310,13 @@ export const TeacherAuditionAnalyticsPanel: React.FC<
 
           {/* Recent Audition sessions */}
           {data.sessions.length > 0 ? (
-            <div className="rounded-xl border border-[var(--atelier-rule)] overflow-hidden">
-              <div className="bg-[var(--fc-study-workspace)] px-3.5 py-2 border-b border-[var(--atelier-rule)] text-xs font-extrabold text-slate-800">
+            <div className="rounded-xl border border-[var(--fc-ui-divider)] overflow-hidden">
+              <div className="bg-[var(--fc-study-workspace)] px-3.5 py-2 border-b border-[var(--fc-ui-divider)] text-xs font-extrabold text-slate-800">
                 Lịch sử các ván Audition 3D gần đây
               </div>
               <div className="overflow-x-auto max-h-56">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[var(--fc-study-workspace)]/70 text-slate-500 border-b border-[var(--atelier-rule)]">
+                  <thead className="bg-[var(--fc-study-workspace)]/70 text-slate-500 border-b border-[var(--fc-ui-divider)]">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Thời gian</th>
                       {!fixedStudentId ? (

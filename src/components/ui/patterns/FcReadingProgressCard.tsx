@@ -1,20 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2 } from 'lucide-react';
-import { LucianSlidingPillTabs, LucianPillTabItem } from './LucianSlidingPillTabs';
+import { FcSlidingPillTabs, FcPillTabItem } from './FcSlidingPillTabs';
 
-export interface LucianReadingSectionItem {
+export interface FcReadingSectionItem {
   id: string;
   label: string;
   content: React.ReactNode;
 }
 
-interface LucianReadingProgressCardProps {
+interface FcReadingProgressCardProps {
   title: string;
   presentation?: "paper";
   paperHeading?: React.ReactNode;
   subtitle?: string;
   badge?: string;
-  sections: readonly LucianReadingSectionItem[];
+  sections: readonly FcReadingSectionItem[];
   headerExtra?: React.ReactNode;
   footerExtra?: React.ReactNode;
   hideSectionTabs?: boolean;
@@ -25,11 +25,11 @@ interface LucianReadingProgressCardProps {
 }
 
 /**
- * #058 LucianReadingProgressCard — Reading article card with top gradient progress bar,
+ * #058 FcReadingProgressCard — Reading article card with top gradient progress bar,
  * top-right SVG reading ring (0% -> 100% -> mint ✓ checkmark), sliding pill TOC bar
  * synced with scroll position, and generous 16.5–17.5px (`leading-[1.75]`) body text.
  */
-export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps> = ({
+export const FcReadingProgressCard: React.FC<FcReadingProgressCardProps> = ({
   title,
   presentation,
   paperHeading,
@@ -134,7 +134,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - progressPct / 100);
 
-  const tocItems: LucianPillTabItem<string>[] = useMemo(
+  const tocItems: FcPillTabItem<string>[] = useMemo(
     () =>
       sections.map((sec) => ({
         id: sec.id,
@@ -144,29 +144,29 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
   );
 
   return (
-    <div ref={navigationRoot} data-paper-exercises={presentation === "paper" || undefined} className={`lucian-card w-full h-auto overflow-hidden ${className}`}>
+    <div ref={navigationRoot} data-paper-exercises={presentation === "paper" || undefined} className={`fc-card w-full h-auto overflow-hidden ${className}`}>
       {/* Linear Top Progress Fill */}
-      {presentation !== 'paper' && <div className="lucian-read-progress-track">
+      {presentation !== 'paper' && <div className="fc-read-progress-track">
         <div
-          className="lucian-read-progress-fill"
+          className="fc-read-progress-fill"
           style={{ transform: `scaleX(${progressPct / 100})` }}
         />
       </div>}
 
       {/* Header + SVG Ring + Sliding Pill TOC */}
-      <div data-paper-exercise-header={presentation === "paper" || undefined} className="px-5 sm:px-7 py-4 sm:py-5 border-b border-[var(--ux-line)] bg-[var(--ux-surface)] space-y-3.5">
+      <div data-paper-exercise-header={presentation === "paper" || undefined} className="px-5 sm:px-7 py-4 sm:py-5 border-b border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             {badge && presentation !== 'paper' ? (
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] text-[12px] font-bold">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-ui-primary)] text-[12px] font-bold">
                 {badge}
               </span>
             ) : null}
-            {paperHeading ?? <h3 className="text-[17px] sm:text-[19px] font-extrabold text-[var(--ux-ink)] leading-snug">
+            {paperHeading ?? <h3 className="text-[17px] sm:text-[19px] font-extrabold text-[var(--fc-ui-text)] leading-snug">
               {title}
             </h3>}
             {subtitle ? (
-              <p className="text-[13.5px] text-[var(--ux-ink-2)] leading-relaxed">
+              <p className="text-[13.5px] text-[var(--fc-ui-muted)] leading-relaxed">
                 {subtitle}
               </p>
             ) : null}
@@ -184,7 +184,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
                   cy="22"
                   r={ringRadius}
                   fill="none"
-                  stroke="var(--ux-surface-3)"
+                  stroke="var(--fc-study-workspace)"
                   strokeWidth="3.5"
                 />
                 <circle
@@ -192,7 +192,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
                   cy="22"
                   r={ringRadius}
                   fill="none"
-                  stroke={isCompleted ? 'var(--ux-mint)' : 'var(--ux-accent)'}
+                  stroke={isCompleted ? 'var(--fc-study-success)' : 'var(--fc-ui-primary)'}
                   strokeWidth="3.5"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
@@ -203,11 +203,11 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
               <span className="absolute inset-0 flex items-center justify-center">
                 {footerExtra}
       {isCompleted && presentation !== 'paper' ? (
-                  <span className="lucian-read-ring-check w-7 h-7 rounded-full bg-[var(--ux-mint)] text-white flex items-center justify-center">
+                  <span className="fc-read-ring-check w-7 h-7 rounded-full bg-[var(--fc-study-success)] text-white flex items-center justify-center">
                     <Check className="w-4 h-4 stroke-[3]" />
                   </span>
                 ) : (
-                  <span className="text-[12px] font-extrabold text-[var(--ux-ink)] tabular-nums">
+                  <span className="text-[12px] font-extrabold text-[var(--fc-ui-text)] tabular-nums">
                     {progressPct}%
                   </span>
                 )}
@@ -220,7 +220,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
 
         {!hideSectionTabs && tocItems.length > 1 ? (
           <div className="overflow-x-auto clean-scroll pb-0.5">
-            <LucianSlidingPillTabs
+            <FcSlidingPillTabs
               size="sm"
               items={tocItems}
               value={activeSecId}
@@ -235,7 +235,7 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
         ref={scrollBoxRef}
         data-paper-exercise-scroll={presentation === "paper" || undefined}
         onScroll={scheduleRecalcProgress}
-        className={`${maxHeightClass} overflow-y-auto overscroll-y-contain px-5 sm:px-7 py-6 space-y-7 text-[16.5px] sm:text-[17.5px] leading-[1.75] text-[var(--ux-ink)] clean-scroll`}
+        className={`${maxHeightClass} overflow-y-auto overscroll-y-contain px-5 sm:px-7 py-6 space-y-7 text-[16.5px] sm:text-[17.5px] leading-[1.75] text-[var(--fc-ui-text)] clean-scroll`}
       >
         {sections.map((sec) => (
           <section
@@ -253,8 +253,8 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
 
       {footerExtra}
       {isCompleted && presentation !== 'paper' ? (
-        <div className="border-t border-emerald-200 bg-emerald-50/90 px-5 sm:px-7 py-3 flex items-center gap-2.5 text-emerald-950">
-          <CheckCircle2 className="w-4 h-4 text-[var(--ux-mint)] shrink-0" />
+        <div className="border-t border-fc-success/30 bg-fc-success-bg/90 px-5 sm:px-7 py-3 flex items-center gap-2.5 text-fc-success-ink">
+          <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" />
           <span className="text-[13.5px] font-bold">{completionMessage}</span>
         </div>
       ) : null}

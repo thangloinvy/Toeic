@@ -11,20 +11,20 @@ const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'ut
   assert.ok(css.includes('10.18%'), 'Expected corrected 10.18% keyframe stop');
 }
 
-// 2. Single-row horizontally scrollable LucianElasticTabs + width-driven thumb
+// 2. Single-row horizontally scrollable FcElasticTabs + width-driven thumb
 {
-  const tsx = read('src/components/ui/lucian/LucianElasticTabs.tsx');
-  assert.ok(tsx.includes('flex-nowrap overflow-x-auto'), 'LucianElasticTabs must stay on 1 scrollable row');
-  assert.ok(!tsx.includes('flex-wrap sm:flex-nowrap'), 'LucianElasticTabs must not wrap onto 2 rows on mobile');
-  assert.ok(tsx.includes("'--w'"), 'LucianElasticTabs thumb must track explicit width (--w)');
+  const tsx = read('src/components/ui/patterns/FcElasticTabs.tsx');
+  assert.ok(tsx.includes('flex-nowrap overflow-x-auto'), 'FcElasticTabs must stay on 1 scrollable row');
+  assert.ok(!tsx.includes('flex-wrap sm:flex-nowrap'), 'FcElasticTabs must not wrap onto 2 rows on mobile');
+  assert.ok(tsx.includes("'--w'"), 'FcElasticTabs thumb must track explicit width (--w)');
 
-  const tokens = read('src/styles/lucian-tokens.css');
-  assert.ok(tokens.includes('width: var(--w, 0px)'), 'lucian-elastic-thumb must use width: var(--w)');
+  const tokens = read('src/styles/patterns.css');
+  assert.ok(tokens.includes('width: var(--w, 0px)'), 'fc-elastic-thumb must use width: var(--w)');
 }
 
-// 3. LucianSlidingPillTabs prevents clipping mid-word on sm scrollable strips
+// 3. FcSlidingPillTabs prevents clipping mid-word on sm scrollable strips
 {
-  const tsx = read('src/components/ui/lucian/LucianSlidingPillTabs.tsx');
+  const tsx = read('src/components/ui/patterns/FcSlidingPillTabs.tsx');
   assert.ok(tsx.includes('w-max max-w-none'), 'sm sliding pill track must size to max-content inside overflow wrapper');
 }
 

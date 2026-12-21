@@ -910,7 +910,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   return (
-    <div className="atelier-shell min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex">
+    <div className="fc-shell min-h-screen bg-[var(--fc-ui-paper)] text-[var(--fc-ui-text)] flex">
       {/* Hidden Demo JSON Import Input */}
       {!dataService.isLiveSupabase() ? (
         <input
@@ -1058,18 +1058,18 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           {loadError} <button className="font-bold underline" onClick={() => void loadWorkspace()}>Tải lại</button>
         </div>}
         {loading || (!loadError && loadedCache !== cache) ? (
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-xl p-12 text-center text-sm text-slate-500">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-xl p-12 text-center text-sm text-fc-muted">
             Đang tải dữ liệu Cổng Giáo viên...
           </div>
         ) : workspace && loadedCache === cache ? (
           <>
             {dataService.isLiveSupabase() && workspace.students.length === 0 ? (
-              <div className="mb-5 bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="mb-5 bg-fc-selected border border-fc-selected-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-bold text-blue-950">
+                  <div className="text-sm font-bold text-fc-pressed">
                     Kết nối Supabase Live thành công!
                   </div>
-                  <p className="text-xs text-blue-800 mt-0.5">
+                  <p className="text-xs text-fc-pressed mt-0.5">
                     Tài khoản của bạn chưa có học sinh và bài tập mẫu. Bạn có thể bấm nút bên cạnh để tạo ngay học sinh Minh Khôi (460 → 600, PIN 4601), bài HW-460 và 8 từ vựng mẫu lên Cloud.
                   </p>
                 </div>
@@ -1091,7 +1091,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                       setSeedingCloud(false);
                     }
                   }}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 shrink-0"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover disabled:opacity-50 shrink-0"
                 >
                   {seedingCloud ? 'Đang khởi tạo...' : 'Khởi tạo dữ liệu mẫu lên Supabase'}
                 </button>

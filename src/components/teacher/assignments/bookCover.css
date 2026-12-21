@@ -1,25 +1,18 @@
 .assignment-shelf, .exam-preview {
-  --bank-ink: #201f36;
-  --bank-sub: #67677c;
-  --bank-line: #e8e7f0;
-  --bank-violet: #6041d7;
-  --bank-green: #117654;
-  --bank-mist: #f3f0ff;
-  --bank-serif: var(--atelier-font-display);
-  --bank-wash: linear-gradient(101deg, #f4f1ff, #eae6ff 54%, #d9d0ff);
-  color: var(--bank-ink);
-  font: 14px/1.5 'Be Vietnam Pro', system-ui, sans-serif;
+  --fc-bank-wash: linear-gradient(101deg, var(--fc-study-workspace), var(--fc-study-selected) 54%, var(--fc-study-selected-border));
+  color: var(--fc-study-text);
+  font: 14px/1.5 var(--fc-font-ui);
   letter-spacing: -.014em;
 }
 :is(.book-volume, .book-mini) {
   --book: #f9b7ce;
-  --book-ink: var(--bank-ink);
+  --book-ink: var(--fc-study-text);
   --motif: var(--book-ink);
   color: var(--book-ink);
   overflow: hidden;
   font-size: 8px;
 }
-[data-subject=Grammar] { --book: #7050e8; --book-ink: white; --motif: #ffcf54; }
+[data-subject=Grammar] { --book: #7050e8; --book-ink: var(--fc-study-surface); --motif: #ffcf54; }
 [data-subject=Listening] { --book: #ffcf54; }
 [data-subject=Reading] { --book: #c0f1dc; --motif: #107553; }
 [data-subject=Practice] { --book: #92c7fe; }
@@ -50,7 +43,7 @@
 }
 .book-volume > div { display: flex; align-items: center; justify-content: space-between; font: 500 8px/1.4 monospace; letter-spacing: .05em; }
 .book-volume b { font: 700 10px 'Be Vietnam Pro', sans-serif; letter-spacing: .13em; }
-.book-volume strong { font: 600 27px/1.35 var(--bank-serif); letter-spacing: -.055em; border-bottom: 1px solid; margin-top: 8px; padding-bottom: 3px; }
+.book-volume strong { font: 600 27px/1.35 var(--fc-font-display); letter-spacing: -.055em; border-bottom: 1px solid; margin-top: 8px; padding-bottom: 3px; }
 .book-volume > div:last-child { margin-top: auto; }
 .book-volume > div i { height: 8px; width: 29px; background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 2.4px, currentColor 2.4px 5px, transparent 5px 6.5px); }
 .book-motif { position: absolute; width: 84px; height: 84px; left: 64px; top: 96px; display: grid; place-items: center; color: var(--motif); }
@@ -64,14 +57,14 @@
 .book-mini::after { height: 2px; bottom: 2px; left: 5px; }
 
 .bank-art { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.book-stack { position: absolute; top: 64%; left: 74%; width: 0; height: 0; }
+.book-stack { position: absolute; top: 60%; left: 74%; transform: scale(.7); pointer-events: none; width: 0; height: 0; }
 .book-stack > i {
   position: absolute; top: 23px; width: 500px; aspect-ratio: 1;
   transform: translate(-50%, -50%); border: 1px solid #ffffffb0; border-radius: 50%;
 }
 .book-stack > i:nth-child(2) { width: 576px; opacity: .75; }
 .book-stack > i:nth-child(3) { width: 651px; opacity: .65; }
-.book-stack > svg { position: absolute; color: #6843e0; transform: rotate(-10deg); }
+.book-stack > svg { position: absolute; color: var(--fc-study-primary); transform: rotate(-10deg); }
 .book-stack > svg:first-of-type { left: -253px; top: -90px; }
 .book-stack > svg:nth-of-type(2) { left: 226px; top: -136px; }
 .book-stack > svg:last-of-type { left: 219px; top: 30px; }

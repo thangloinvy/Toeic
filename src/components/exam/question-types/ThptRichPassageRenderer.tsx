@@ -25,7 +25,7 @@ function renderRichSegments(line: string, highlightBlanks: boolean): React.React
       return (
         <span
           key={idx}
-          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 text-xs font-extrabold align-baseline"
+          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-fc-selected text-fc-pressed border border-fc-selected-border text-xs font-extrabold align-baseline"
         >
           {part.toUpperCase()}
         </span>
@@ -38,8 +38,8 @@ function renderRichSegments(line: string, highlightBlanks: boolean): React.React
           key={idx}
           className={`inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded text-xs font-extrabold ${
             highlightBlanks
-              ? 'bg-teal-100 text-teal-900 border border-teal-300'
-              : 'bg-slate-100 text-slate-900 border border-slate-300'
+              ? 'bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
+              : 'bg-fc-workspace text-fc-text border border-fc-control'
           }`}
         >
           {part}
@@ -50,7 +50,7 @@ function renderRichSegments(line: string, highlightBlanks: boolean): React.React
     if (/^\*\*[^*]+\*\*$/.test(part) || /^<b>[^<]+<\/b>$/i.test(part)) {
       const inner = part.replace(/^\*\*|\*\*$|^<b>|<\/b>$/gi, '');
       return (
-        <strong key={idx} className="font-bold text-slate-950">
+        <strong key={idx} className="font-bold text-fc-text">
           {inner}
         </strong>
       );
@@ -61,7 +61,7 @@ function renderRichSegments(line: string, highlightBlanks: boolean): React.React
       return (
         <span
           key={idx}
-          className="underline decoration-2 decoration-indigo-600 underline-offset-4 font-semibold text-slate-950"
+          className="underline decoration-2 decoration-fc-primary underline-offset-4 font-semibold text-fc-text"
         >
           {inner}
         </span>
@@ -84,7 +84,7 @@ function renderRichSegments(line: string, highlightBlanks: boolean): React.React
 export const ThptRichPassageRenderer: React.FC<ThptRichPassageRendererProps> = ({
   text,
   format,
-  className = 'text-[15px] leading-7 text-slate-800',
+  className = 'text-[15px] leading-7 text-fc-text',
 }) => {
   const isLeaflet = format === 'thpt_leaflet_cloze';
   const paragraphs = text.split(/\r?\n/);
@@ -103,8 +103,8 @@ export const ThptRichPassageRenderer: React.FC<ThptRichPassageRendererProps> = (
 
   if (isLeaflet) {
     return (
-      <div className="rounded-2xl border-2 border-teal-300 bg-teal-50/30 p-4 sm:p-5 shadow-2xs space-y-2">
-        <div className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-900 text-[10px] font-extrabold uppercase tracking-wider">
+      <div className="rounded-2xl border-2 border-fc-success/30 bg-fc-success-bg/30 p-4 sm:p-5 shadow-2xs space-y-2">
+        <div className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-fc-success-bg text-fc-success-ink text-[10px] font-extrabold uppercase tracking-wider">
           Tờ rơi / Thông báo (Đọc điền)
         </div>
         {content}

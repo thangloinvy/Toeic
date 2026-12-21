@@ -71,7 +71,7 @@ export function ReadingAssistant({
 
   if (!excerpt) {
     return (
-      <p className="bg-indigo-50 px-5 py-2 text-xs text-indigo-900">
+      <p className="bg-fc-selected px-5 py-2 text-xs text-fc-pressed">
         {allowListeningCloze
           ? 'Bôi đen từ hoặc câu để nghe phát âm, tra từ gốc (lemma), đối chiếu thẻ SRS và luyện nghe điền từ.'
           : 'Bôi đen từ hoặc cụm từ để tra từ gốc (lemma), phiên âm và đối chiếu thẻ từ vựng SRS của em.'}
@@ -89,17 +89,17 @@ export function ReadingAssistant({
   const showCloze = allowListeningCloze && practice && Boolean(target);
 
   return (
-    <aside className="bg-indigo-50 text-indigo-950 p-4 text-sm space-y-2 border-y border-indigo-200">
+    <aside className="bg-fc-selected text-fc-pressed p-4 text-sm space-y-2 border-y border-fc-selected-border">
       <div className="flex justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2 min-w-0">
           <b>{showCloze && target ? sentence.replace(target, '____') : term}</b>
           {!showCloze && dictLookup?.matchedLemma ? (
-            <span className="text-xs font-semibold text-indigo-700">
+            <span className="text-xs font-semibold text-fc-hover">
               (gốc: {dictLookup.matchedLemma})
             </span>
           ) : null}
           {!showCloze && dictLookup?.phonetic ? (
-            <span className="text-xs font-mono text-indigo-700">{dictLookup.phonetic}</span>
+            <span className="text-xs font-mono text-fc-hover">{dictLookup.phonetic}</span>
           ) : null}
         </div>
         <button
@@ -112,13 +112,13 @@ export function ReadingAssistant({
       </div>
       {!showCloze && card ? (
         <p className="text-xs leading-relaxed">
-          <span className="font-bold text-emerald-800">Trong bộ SRS ({card.word}):</span>{' '}
+          <span className="font-bold text-fc-success-ink">Trong bộ SRS ({card.word}):</span>{' '}
           {card.toeic_meaning}
           {card.example_sentence ? ` · ${card.example_sentence}` : ''}
         </p>
       ) : null}
       {!showCloze && dictLookup?.definitionEn ? (
-        <p className="text-xs text-indigo-900/90 leading-relaxed">
+        <p className="text-xs text-fc-pressed/90 leading-relaxed">
           {dictLookup.partOfSpeech ? <em className="mr-1">({dictLookup.partOfSpeech})</em> : null}
           {dictLookup.definitionEn}
         </p>
@@ -144,7 +144,7 @@ export function ReadingAssistant({
         {allowListeningCloze && target ? (
           <button
             type="button"
-            className="rounded-lg bg-indigo-700 text-white px-3 py-2 text-xs font-semibold"
+            className="rounded-lg bg-fc-hover text-white px-3 py-2 text-xs font-semibold"
             onClick={() => setPractice(!practice)}
           >
             {practice ? 'Xem lại' : 'Điền chỗ trống'}

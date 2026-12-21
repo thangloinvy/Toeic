@@ -177,21 +177,21 @@ export const SPEED_READING_MODE_META: Record<
     title: 'A. Máy dẫn nhịp mắt (Guided Pacer)',
     shortLabel: 'Nhịp mắt Pacer',
     description: 'Chiếu sáng từng cụm ý nghĩa 3–5 từ hoặc theo dòng, rèn mắt nhìn tới & bỏ thói quen đọc lùi.',
-    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
   },
   timed_wpm: {
     id: 'timed_wpm',
     title: 'B. Đọc bấm giờ WPM & Ẩn bài trắc nghiệm',
     shortLabel: 'Đo WPM & Đóng sách',
     description: 'Tính tốc độ WPM thực tế rồi đóng kín đoạn văn để kiểm tra mức độ hiểu ý chính.',
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    badgeClass: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
   },
   skim_scan: {
     id: 'skim_scan',
     title: 'C. Phản xạ Skimming & Scanning đếm ngược',
     shortLabel: 'Skim & Scan',
     description: 'Săn thông tin mục tiêu dưới áp lực đồng hồ đếm ngược 15–30s và click trực tiếp câu đáp án.',
-    badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
+    badgeClass: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
   },
 };
 

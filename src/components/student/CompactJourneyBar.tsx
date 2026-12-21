@@ -140,11 +140,11 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0 flex-1">
           {/* Item 1: Đích đến */}
           <div className="flex items-center gap-2 shrink-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--atelier-action-soft)] border border-indigo-200/80 text-indigo-700 inline-flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-[var(--fc-study-selected)] border border-fc-selected-border/80 text-fc-hover inline-flex items-center justify-center shrink-0">
               <Target className="w-4 h-4" aria-hidden="true" />
             </span>
             <div className="leading-tight">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                 Đích đến
               </div>
               {effectiveGoals.length > 1 ? (
@@ -163,23 +163,23 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
                   })}
                 </div>
               ) : (
-                <div className="text-sm font-extrabold text-[var(--atelier-ink)] tabular-nums">
+                <div className="text-sm font-extrabold text-[var(--fc-ui-text)] tabular-nums">
                   {activeGoal?.shortBadge ?? goalTargetLabel ?? 'Lộ trình cá nhân'}
                 </div>
               )}
             </div>
           </div>
 
-          <div className="hidden sm:block h-7 w-px bg-[var(--atelier-rule)] shrink-0" />
+          <div className="hidden sm:block h-7 w-px bg-[var(--fc-ui-divider)] shrink-0" />
 
           {/* Item 2: Vị trí hiện tại (các đường ray) */}
           <div className="flex items-center gap-2 min-w-0">
-            <MapIcon className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden="true" />
+            <MapIcon className="w-3.5 h-3.5 text-fc-primary shrink-0" aria-hidden="true" />
             <div className="leading-tight min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                 Vị trí hiện tại
               </div>
-              <div className="text-xs sm:text-sm font-bold text-slate-800 truncate tabular-nums">
+              <div className="text-xs sm:text-sm font-bold text-fc-text truncate tabular-nums">
                 {compactPositionText}
               </div>
             </div>
@@ -188,15 +188,15 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
           {/* Item 3: Mốc nhỏ tuần này (chỉ hiện khi giáo viên đã ghim) */}
           {computed?.pinnedGoal ? (
             <>
-              <div className="hidden md:block h-7 w-px bg-[var(--atelier-rule)] shrink-0" />
+              <div className="hidden md:block h-7 w-px bg-[var(--fc-ui-divider)] shrink-0" />
               <div className="flex items-center gap-2 min-w-0 max-w-md">
-                <Flag className="w-3.5 h-3.5 text-[var(--atelier-accent)] shrink-0" aria-hidden="true" />
+                <Flag className="w-3.5 h-3.5 text-[var(--fc-study-primary)] shrink-0" aria-hidden="true" />
                 <div className="leading-tight min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-accent)]">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--fc-study-primary)]">
                     Mốc tuần này
                   </div>
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs font-semibold text-slate-900 truncate">
+                    <span className="text-xs font-semibold text-fc-text truncate">
                       {computed.pinnedGoal.goalText}
                     </span>
                     {computed.pinnedGoal.actionType && onOpenPinnedAction ? (
@@ -208,7 +208,7 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
                             id: computed.pinnedGoal!.actionId,
                           })
                         }
-                        className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--atelier-accent)] hover:underline shrink-0"
+                        className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--fc-study-primary)] hover:underline shrink-0"
                       >
                         Làm ngay <ArrowRight className="w-3 h-3" aria-hidden="true" />
                       </button>
@@ -229,8 +229,8 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
             onClick={() => setExpanded((v) => !v)}
             className={
               expanded
-                ? 'h-9 rounded-xl bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white text-xs font-semibold shrink-0'
-                : 'h-9 rounded-xl bg-[var(--atelier-paper)] hover:bg-[var(--atelier-inset)] text-slate-800 border-[var(--atelier-rule)] text-xs font-semibold shrink-0'
+                ? 'h-9 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-semibold shrink-0'
+                : 'h-9 rounded-xl bg-[var(--fc-ui-paper)] hover:bg-[var(--fc-ui-workspace)] text-fc-text border-[var(--fc-ui-divider)] text-xs font-semibold shrink-0'
             }
           >
             <MapIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -245,7 +245,7 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
       </div>
 
       {expanded && activeGoal && computed ? (
-        <div className="p-4 sm:p-5 bg-[var(--atelier-paper)] border-t border-[var(--atelier-rule)]">
+        <div className="p-4 sm:p-5 bg-[var(--fc-ui-paper)] border-t border-[var(--fc-ui-divider)]">
           <StudentJourneyRailMap
             activeGoal={activeGoal}
             trackGoals={effectiveGoals}

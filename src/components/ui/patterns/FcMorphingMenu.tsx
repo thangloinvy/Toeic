@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 
-export interface LucianMorphMenuItem {
+export interface FcMorphMenuItem {
   id: string;
   label: string;
   subtitle?: string;
@@ -9,17 +9,17 @@ export interface LucianMorphMenuItem {
   onSelect: () => void;
 }
 
-interface LucianMorphingMenuProps {
+interface FcMorphingMenuProps {
   label?: string;
-  items: readonly LucianMorphMenuItem[];
+  items: readonly FcMorphMenuItem[];
   align?: 'left' | 'right';
 }
 
 /**
- * #475 LucianMorphingMenu — Pill "+ Tạo nhanh" morphing smoothly into a menu
+ * #475 FcMorphingMenu — Pill "+ Tạo nhanh" morphing smoothly into a menu
  * with rotating 135deg icon, sliding hover highlight, and emerald confirm check.
  */
-export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
+export const FcMorphingMenu: React.FC<FcMorphingMenuProps> = ({
   label = 'Tạo nhanh',
   items,
   align = 'right',
@@ -52,7 +52,7 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
 
   const expandedHeight = 50 + items.length * 46 + 10;
 
-  const handlePick = (item: LucianMorphMenuItem) => {
+  const handlePick = (item: FcMorphMenuItem) => {
     setJustPickedId(item.id);
     if (confirmTimerRef.current !== null) {
       window.clearTimeout(confirmTimerRef.current);
@@ -77,7 +77,7 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
           maxHeight: 'calc(100vh - 24px)',
           transform: 'none',
         }}
-        className={`lucian-morph-wrap absolute top-0 ${
+        className={`fc-morph-wrap absolute top-0 ${
           align === 'right' ? 'right-0' : 'left-0'
         } overflow-hidden flex flex-col`}
       >
@@ -90,8 +90,8 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
         >
           <span className="flex items-center gap-2 min-w-0">
             <span
-              style={{ backgroundColor: justPickedId ? 'var(--ux-mint)' : 'var(--ux-accent)' }}
-              className="lucian-morph-plus w-7 h-7 rounded-full text-white flex items-center justify-center shrink-0 shadow-xs"
+              style={{ backgroundColor: justPickedId ? 'var(--fc-study-success)' : 'var(--fc-ui-primary)' }}
+              className="fc-morph-plus w-7 h-7 rounded-full text-white flex items-center justify-center shrink-0 shadow-xs"
             >
               {justPickedId ? (
                 <Check className="w-4 h-4 stroke-[2.5]" />
@@ -99,7 +99,7 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
                 <Plus className="w-4 h-4 stroke-[2.5]" />
               )}
             </span>
-            <span className="text-[13px] font-bold text-[var(--ux-ink)] truncate">
+            <span className="text-[13px] font-bold text-[var(--fc-ui-text)] truncate">
               {open ? 'Chọn loại bài' : label}
             </span>
           </span>
@@ -107,15 +107,15 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
 
         {/* Morphed Menu Items */}
         {open ? (
-          <div className="relative px-1.5 pb-2 pt-1 border-t border-[var(--ux-line)] overflow-y-auto clean-scroll">
+          <div className="relative px-1.5 pb-2 pt-1 border-t border-[var(--fc-ui-divider)] overflow-y-auto clean-scroll">
             {hoverIdx !== null ? (
               <div
                 aria-hidden="true"
-                className="absolute left-1.5 right-1.5 h-[44px] rounded-xl bg-[var(--ux-accent-soft)] transition-transform duration-200 pointer-events-none"
+                className="absolute left-1.5 right-1.5 h-[44px] rounded-xl bg-[var(--fc-study-selected)] transition-transform duration-200 pointer-events-none"
                 style={{
                   top: '4px',
                   transform: `translateY(${hoverIdx * 46}px)`,
-                  transitionTimingFunction: 'var(--ux-spring)',
+                  transitionTimingFunction: 'var(--fc-spring)',
                 }}
               />
             ) : null}
@@ -135,14 +135,14 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       {Icon ? (
-                        <Icon className="w-4 h-4 text-[var(--ux-accent)] shrink-0" />
+                        <Icon className="w-4 h-4 text-[var(--fc-ui-primary)] shrink-0" />
                       ) : null}
                       <span className="min-w-0">
-                        <span className="block text-xs font-bold text-[var(--ux-ink)] truncate">
+                        <span className="block text-xs font-bold text-[var(--fc-ui-text)] truncate">
                           {item.label}
                         </span>
                         {item.subtitle ? (
-                          <span className="block text-[10px] text-[var(--ux-ink-2)] truncate">
+                          <span className="block text-[10px] text-[var(--fc-ui-muted)] truncate">
                             {item.subtitle}
                           </span>
                         ) : null}
@@ -151,7 +151,7 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
                     {confirmed ? (
                       <Check
                         className="w-4 h-4 shrink-0"
-                        style={{ color: 'var(--ux-mint)' }}
+                        style={{ color: 'var(--fc-study-success)' }}
                       />
                     ) : null}
                   </button>

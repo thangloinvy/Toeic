@@ -32,7 +32,10 @@ def hex_to_rgb(h: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=4277)
+    parser.add_argument("--screenshots", type=pathlib.Path)
     args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
     origin = f"http://127.0.0.1:{args.port}"
 
     with sync_playwright() as p:
@@ -59,43 +62,29 @@ def main() -> int:
         assert not mismatches, "CSS variable drift vs Figma:\n" + "\n".join(mismatches)
         print(f"PASS root tokens: {len(css_vars)}/{len(BASELINE['tokens'])} match live Figma snapshot")
 
-        # 2. Check legacy alias convergence at runtime
-        aliases = page.evaluate(
-            """() => {
-              const s = getComputedStyle(document.documentElement);
-              return {
-                atelierAction: s.getPropertyValue('--atelier-action').trim().toUpperCase(),
-                uxAccent: s.getPropertyValue('--ux-accent').trim().toUpperCase(),
-                fcPrimary: s.getPropertyValue('--fc-study-primary').trim().toUpperCase(),
-                atelierPaper: s.getPropertyValue('--atelier-paper').trim().toUpperCase(),
-                atelierInset: s.getPropertyValue('--atelier-inset').trim().toUpperCase(),
-              };
-            }"""
-        )
-        assert aliases["atelierAction"] == aliases["uxAccent"] == aliases["fcPrimary"] == "#4F52C8", aliases
-        assert aliases["atelierPaper"] == "#FAF9F6" and aliases["atelierInset"] == "#F5F6FA", aliases
-        print("PASS alias convergence: --atelier-* & --ux-* resolve to #4F52C8 / #FAF9F6 / #F5F6FA")
+        # 2. No legacy roots or accidental anonymous sessions.
+        retired = page.evaluate("""() => Array.from(getComputedStyle(document.documentElement))
+            .filter(n => /^--(atelier|ux|folio|bank|journey|portal|before)-/.test(n))""")
+        assert not retired, retired
+        page.get_by_label("Mã PIN học sinh", exact=True).fill("5678")
+        page.get_by_role("button", name="Vào Cổng Học sinh", exact=True).click()
+        page.mouse.move(0, 0)
+        page.locator(".today-explore-stage").wait_for()
+        page.evaluate("document.fonts.ready")
 
-        # 3. Sign in with demo student PIN 4601 to audit Explore BP01
-        pin_input = page.locator("input[type='password'], input[inputmode='numeric']").first
-        if pin_input.is_visible():
-            pin_input.fill("4601")
-            page.get_by_role("button", name="Vào Cổng Học sinh").click()
-            page.wait_for_selector(".today-explore-stage, [data-testid='student-hub-nav']", timeout=15000)
-            page.wait_for_timeout(400)
-
-        # 4. Audit Explore BP01 at 1440×900 and 1280×720
+        # 3. Audit Explore BP01 at 1440×900 and 1280×720
         for vw, vh, expected_cols in [
             (1440, 900, BASELINE["frames"]["BP01"]["desktop1440ColumnsPx"]),
             (1280, 720, BASELINE["frames"]["BP01"]["laptop1280ColumnsPx"]),
         ]:
             page.set_viewport_size({"width": vw, "height": vh})
+            page.mouse.move(0, 0)
             page.wait_for_timeout(200)
             metrics = page.evaluate(
                 """() => {
                   const stage = document.querySelector('.today-explore-stage');
                   const bodyStyle = getComputedStyle(document.body);
-                  const cta = document.querySelector('.today-explore-cta, .today-cta-gold, a.today-hero-cta, button.today-hero-cta');
+                  const cta = document.querySelector('.today-main-action');
                   const ctaRect = cta ? cta.getBoundingClientRect() : null;
                   const ctaStyle = cta ? getComputedStyle(cta) : null;
                   return {
@@ -104,29 +93,64 @@ def main() -> int:
                     uiFont: bodyStyle.fontFamily,
                     ctaBg: ctaStyle ? ctaStyle.backgroundColor : null,
                     ctaRadius: ctaStyle ? parseFloat(ctaStyle.borderRadius) : null,
+                    header: document.querySelector('[data-testid="student-desktop-topbar"]').getBoundingClientRect().height,
                     ctaHeight: ctaRect ? ctaRect.height : null,
                   };
                 }"""
             )
             assert metrics["overflowX"] <= 1, f"Horizontal overflow at {vw}x{vh}: {metrics['overflowX']}px"
             assert "Be Vietnam Pro" in metrics["uiFont"], f"Unexpected UI font: {metrics['uiFont']}"
+            assert metrics["header"] == (56 if vw == 1280 else 64), metrics
+            assert metrics["gridCols"] and metrics["ctaBg"], metrics
             if metrics["gridCols"]:
                 parts = metrics["gridCols"].split()
                 assert parts[0] == f"{expected_cols[0]}px" and parts[-1] == f"{expected_cols[1]}px", (
                     f"BP01 {vw}x{vh} grid columns mismatch: got {metrics['gridCols']}, expected {expected_cols}"
                 )
             if metrics["ctaBg"]:
-                assert metrics["ctaBg"] == hex_to_rgb("#FFDA79"), f"Explore CTA bg mismatch: {metrics['ctaBg']}"
+                assert metrics["ctaBg"] == hex_to_rgb(BASELINE["components"]["explorePrimaryButtonBg"]), f"Explore CTA bg mismatch: {metrics['ctaBg']}"
                 assert 10 <= metrics["ctaRadius"] <= 12, f"Explore CTA radius mismatch: {metrics['ctaRadius']}"
                 assert metrics["ctaHeight"] >= 44, f"Explore CTA height < 44px: {metrics['ctaHeight']}"
             print(f"PASS BP01 Explore {vw}x{vh}: cols={metrics['gridCols']} overflowX={metrics['overflowX']}")
 
-        # 5. Check mobile 390×844 no horizontal overflow
+            if vw == 1280 and args.screenshots:
+                page.screenshot(path=args.screenshots / "home.png", animations="disabled")
+
+        # Verify hover independently from the resting color after the desktop checks.
+        action = page.locator(".today-main-action")
+        action.hover()
+        page.wait_for_function("""bg => getComputedStyle(document.querySelector('.today-main-action'))
+            .backgroundColor === bg""", arg=hex_to_rgb(BASELINE["tokens"]["--fc-explore-gold-hover"]))
+        page.mouse.move(0, 0)
+
+        # 4. Check mobile 390×844 no horizontal overflow
         page.set_viewport_size({"width": 390, "height": 844})
         page.wait_for_timeout(200)
         ov390 = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
         assert ov390 <= 1, f"Horizontal overflow at 390x844: {ov390}px"
         print(f"PASS mobile 390x844 overflowX={ov390}")
+
+        # 5. Use a separate local demo session for the teacher workspace.
+        teacher = browser.new_page(viewport={"width": 1280, "height": 720})
+        teacher.goto(origin)
+        teacher.get_by_role("button", name="Vào ngay Cổng Giáo viên (Demo)").click()
+        teacher.get_by_text("Giao bài & Kho đề", exact=True).click()
+        teacher.mouse.move(0, 0)
+        teacher.get_by_role("region", name="Kho đề", exact=True).wait_for()
+        teacher.evaluate("document.fonts.ready")
+        action = teacher.locator(".bank-main-action")
+        action.wait_for()
+        metrics = action.evaluate("""el => ({
+          bg: getComputedStyle(el).backgroundColor,
+          height: el.getBoundingClientRect().height,
+          overflowX: document.documentElement.scrollWidth - window.innerWidth
+        })""")
+        assert metrics["bg"] == hex_to_rgb(BASELINE["components"]["studyPrimaryButtonBg"]), metrics
+        assert metrics["height"] >= BASELINE["components"]["minTapTargetPx"], metrics
+        assert metrics["overflowX"] <= 1, metrics
+        print(f"PASS teacher Kho đề 1280x720: {metrics}")
+        if args.screenshots:
+            teacher.screenshot(path=args.screenshots / "bank.png", animations="disabled")
 
         browser.close()
     print("ALL FIGMA CONFORMANCE BROWSER CHECKS PASSED!")

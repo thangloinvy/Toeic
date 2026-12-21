@@ -101,8 +101,8 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
         aria-expanded={open}
         className={`inline-flex min-h-11 min-w-11 md:min-h-9 md:h-9 md:min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 md:px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
           effectiveBadgeCount > 0
-            ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25 hover:bg-[var(--fc-study-error-bg)]'
-            : 'bg-white text-[var(--atelier-ink)] border-[var(--atelier-rule)] hover:bg-[var(--atelier-inset)]'
+            ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25 hover:bg-[var(--fc-study-error-bg)]'
+            : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-workspace)]'
         }`}
         title={
           effectiveBadgeCount > 0
@@ -122,16 +122,16 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
       {open ? (
         <div
           data-testid="topbar-pending-bell-popover"
-          className="atelier-popover atelier-in fixed inset-x-2 top-14 max-[359px]:top-24 md:inset-x-auto md:top-auto md:absolute md:right-0 md:mt-2 md:w-[440px] max-h-[75vh] sm:max-h-[78vh] flex flex-col overflow-hidden z-50"
+          className="fc-popover fc-in fixed inset-x-2 top-14 max-[359px]:top-24 md:inset-x-auto md:top-auto md:absolute md:right-0 md:mt-2 md:w-[440px] max-h-[75vh] sm:max-h-[78vh] flex flex-col overflow-hidden z-50"
         >
           {/* Header */}
-          <div className="atelier-shellbar px-4 py-3 flex items-center justify-between gap-2">
+          <div className="fc-shellbar px-4 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-extrabold text-[var(--atelier-ink)] flex items-center gap-1.5">
+              <div className="text-xs sm:text-sm font-extrabold text-[var(--fc-ui-text)] flex items-center gap-1.5">
                 <Bell className="w-4 h-4 text-[var(--fc-study-error)] shrink-0" />
                 <span>Chờ chấm &amp; Kiểm tra toàn cục</span>
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
+              <div className="text-[11px] text-fc-muted mt-0.5">
                 Quét tất cả học sinh thật của mọi lớp &amp; mọi lộ trình
               </div>
             </div>
@@ -151,9 +151,9 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
           {/* Body */}
           <div className="flex-1 overflow-y-auto p-3 space-y-3 clean-scroll">
             {unseenFollowupQuestions.length > 0 ? (
-              <div className="rounded-xl border-2 border-violet-300 bg-violet-50/90 p-3 space-y-2">
-                <div className="text-xs font-extrabold text-violet-950 flex items-center gap-1.5">
-                  <HelpCircle className="w-4 h-4 text-violet-600 shrink-0" />
+              <div className="rounded-xl border-2 border-fc-selected-border bg-fc-selected/90 p-3 space-y-2">
+                <div className="text-xs font-extrabold text-fc-pressed flex items-center gap-1.5">
+                  <HelpCircle className="w-4 h-4 text-fc-primary shrink-0" />
                   <span>
                     ❓ Học sinh hỏi thêm về lời phê ({unseenFollowupQuestions.length})
                   </span>
@@ -162,15 +162,15 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                   {unseenFollowupQuestions.map(({ receipt, studentName }) => (
                     <div
                       key={receipt.id}
-                      className="rounded-lg bg-white border border-violet-200 p-2.5 space-y-1.5"
+                      className="rounded-lg bg-white border border-fc-selected-border p-2.5 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-[var(--atelier-ink)]">
+                        <span className="text-xs font-extrabold text-[var(--fc-ui-text)]">
                           {studentName} · {receipt.title}
                         </span>
                       </div>
                       {receipt.student_followup_note ? (
-                        <p className="text-xs text-violet-900 font-medium">
+                        <p className="text-xs text-fc-pressed font-medium">
                           “{receipt.student_followup_note}”
                         </p>
                       ) : null}
@@ -179,7 +179,7 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                           <button
                             type="button"
                             onClick={() => void onMarkFollowupSeen(receipt.id)}
-                            className="px-2 py-1 rounded-lg border border-[var(--atelier-rule)] hover:bg-slate-100 text-[11px] font-bold text-slate-700"
+                            className="px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] hover:bg-fc-workspace text-[11px] font-bold text-fc-text"
                           >
                             ✓ Đã xem
                           </button>
@@ -206,10 +206,10 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
 
             {effectiveBadgeCount === 0 ? (
               <div className="p-6 text-center space-y-2">
-                <div className="w-10 h-10 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success)] flex items-center justify-center mx-auto">
+                <div className="w-10 h-10 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success)] flex items-center justify-center mx-auto">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
-                <div className="text-xs sm:text-sm font-bold text-[var(--atelier-ink)]">
+                <div className="text-xs sm:text-sm font-bold text-[var(--fc-ui-text)]">
                   Tuyệt vời! Tất cả bài tập &amp; phần tự luận đều đã được chấm đủ.
                 </div>
               </div>
@@ -218,15 +218,15 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                 {groupedByStudent.map((group) => (
                   <div
                     key={group.studentId}
-                    className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/50 overflow-hidden"
+                    className="rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/50 overflow-hidden"
                   >
-                    <div className="px-3 py-2 bg-white border-b border-[var(--atelier-rule)]/80 flex items-center justify-between gap-2">
+                    <div className="px-3 py-2 bg-white border-b border-[var(--fc-ui-divider)]/80 flex items-center justify-between gap-2">
                       <div className="min-w-0 flex items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[var(--atelier-ink)] truncate">
+                        <span className="text-xs font-extrabold text-[var(--fc-ui-text)] truncate">
                           {group.studentName}
                         </span>
                         {group.classLabel ? (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 truncate max-w-[160px]">
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-fc-workspace text-fc-muted truncate max-w-[160px]">
                             {group.classLabel}
                           </span>
                         ) : null}
@@ -236,7 +236,7 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                       </span>
                     </div>
 
-                    <div className="divide-y divide-slate-200/70">
+                    <div className="divide-y divide-fc-divider/70">
                       {group.items.map((item) => {
                         const Icon = SKILL_ICON[item.skill] ?? Sparkles;
                         const isHomework = item.reviewState === 'needs_homework_review';
@@ -260,7 +260,7 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                               <div
                                 className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
                                   isReadingPartial
-                                    ? 'bg-orange-100 text-orange-700'
+                                    ? 'bg-fc-pending-bg text-fc-pending'
                                     : isHomework
                                       ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
                                       : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
@@ -269,17 +269,17 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                                 <Icon className="w-3.5 h-3.5" />
                               </div>
                               <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="text-xs font-bold text-[var(--atelier-ink)] leading-snug">
+                                <div className="text-xs font-bold text-[var(--fc-ui-text)] leading-snug">
                                   {item.title}
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-[11px] text-fc-muted">
                                   {item.scoreLabel}
                                 </div>
                                 {item.warningLabel ? (
                                   <div
                                     className={`text-[11px] font-bold ${
                                       isReadingPartial
-                                        ? 'text-orange-700'
+                                        ? 'text-fc-pending'
                                         : isHomework
                                           ? 'text-[var(--fc-study-pending)]'
                                           : 'text-[var(--fc-study-error)]'
@@ -340,7 +340,7 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                 ))}
 
                 {openIssueReports.length > 0 ? (
-                  <div className="rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]/70 p-3 flex items-center justify-between gap-2">
+                  <div className="rounded-xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)]/70 p-3 flex items-center justify-between gap-2">
                     <div className="min-w-0 flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0" />
                       <div className="text-xs text-[var(--fc-study-pending)]">

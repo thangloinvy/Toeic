@@ -128,11 +128,11 @@ const ReadingBookInsightsModal = lazyWithRetry(
   'ReadingBookInsightsModal',
 );
 import {
-  LucianBreadcrumb,
-  LucianReadingProgressCard,
-  LucianSelectionAction,
-  LucianSelectionTooltip,
-} from '../ui/lucian';
+  FcBreadcrumb,
+  FcReadingProgressCard,
+  FcSelectionAction,
+  FcSelectionTooltip,
+} from '../ui/patterns';
 
 interface StudentReadingTabProps {
   onWorksheetExit?: () => void;
@@ -1302,7 +1302,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             <div className="space-y-1 min-w-0 w-full">
               <h3
                 className="reading-shelf-title text-base sm:text-lg font-semibold leading-snug line-clamp-2"
-                style={{ fontFamily: 'var(--atelier-font-display)' }}
+                style={{ fontFamily: 'var(--fc-font-display)' }}
               >
                 {item.book.title}
               </h3>
@@ -1330,7 +1330,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       return (
         <div
           key={item.book.id}
-          className="group rounded-2xl p-4 sm:p-6 reading-featured-explore fc-explore-ambient md:p-7 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center transition-all flex flex-col gap-4"
+          className="group rounded-2xl p-4 sm:p-6 reading-featured-explore fc-explore-ambient md:p-4 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center transition-all flex flex-col gap-4"
         >
           <div className={featured ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
             <ReadingBookCover
@@ -1339,7 +1339,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               coverUrl={item.book.cover_url}
               level={item.book.level}
               size={featured ? 'featured' : 'shelf'}
-              className={featured ? 'w-24 sm:w-32 md:w-44' : undefined}
+              className={featured ? 'w-24 sm:w-32 md:w-32' : undefined}
               hasRibbon={featured || isReadingInProgress}
               completedBadge={pct >= 100}
               onClick={() => setActiveBookId(item.book.id)}
@@ -1361,7 +1361,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
                 <h3
                   className="reading-shelf-title text-xl font-semibold"
-                  style={{ fontFamily: 'var(--atelier-font-display)' }}
+                  style={{ fontFamily: 'var(--fc-font-display)' }}
                 >
                   {item.book.title}
                 </h3>
@@ -1390,7 +1390,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
                 <h3
                   className="reading-featured-title text-xl font-semibold tracking-tight leading-snug"
-                  style={{ fontFamily: 'var(--atelier-font-display)' }}
+                  style={{ fontFamily: 'var(--fc-font-display)' }}
                 >
                   {item.book.title}
                 </h3>
@@ -1403,16 +1403,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             )}
           </div>
 
-          <div className="space-y-3 sm:space-y-4 min-w-0">
+          <div className="space-y-2 min-w-0">
             {featured ? (
               <div className="hidden md:block space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <BookmarkRibbon
                     context="reading"
-                    className="atelier-bookmark-ribbon--explore"
+                    className="fc-bookmark-ribbon--explore"
                     label={
                       isReadingInProgress
-                        ? `Đang đọc · ${item.completed_sections}/${item.total_sections} mục`
+                        ? 'Đang đọc'
                         : 'Sách nổi bật trên kệ'
                     }
                   />
@@ -1429,20 +1429,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
                 <h3
                   className="reading-featured-title text-2xl sm:text-3xl font-semibold tracking-tight"
-                  style={{ fontFamily: 'var(--atelier-font-display)' }}
+                  style={{ fontFamily: 'var(--fc-font-display)' }}
                 >
                   {item.book.title}
                 </h3>
                 {item.book.description ? (
-                  <p className="reading-featured-desc text-sm sm:text-base italic leading-relaxed max-w-2xl">
+                  <p className="reading-featured-desc text-sm italic leading-relaxed max-w-2xl line-clamp-2">
                     “{item.book.description}”
                   </p>
                 ) : null}
               </div>
             ) : null}
 
-            <div className={`space-y-3 pt-3 border-t ${featured ? 'reading-featured-divider' : 'reading-shelf-divider'}`}>
-              <div className="space-y-1.5">
+            <div className={`space-y-2 pt-2 border-t ${featured ? 'reading-featured-divider' : 'reading-shelf-divider'}`}>
+              <div className="space-y-1.5 max-w-sm">
                 <div className="flex items-center justify-between text-sm">
                   <span className={`font-semibold ${featured ? 'reading-featured-title' : 'reading-shelf-title'}`}>
                     Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
@@ -1506,7 +1506,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               </div>
               <h2
                 className="reading-shelf-heading text-xl font-semibold tracking-tight sm:text-3xl"
-                style={{ fontFamily: 'var(--atelier-font-display)' }}
+                style={{ fontFamily: 'var(--fc-font-display)' }}
               >
                 Tủ sách Đọc mở rộng
               </h2>
@@ -1526,11 +1526,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             {featuredBook ? (
               <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1">
                 <h3 className="reading-shelf-kicker text-xs font-bold">
-                  Tất cả sách trên kệ ({shelfBooks.length})
+                  Sách khác ({shelfBooks.length})
                 </h3>
               </div>
             ) : null}
-            <div className={isSingleBook ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6'}>
+            <div className={isSingleBook ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 min-[1440px]:grid-cols-6 gap-5 sm:gap-6'}>
               {shelfBooks.map((item) => renderBookCard(item, isSingleBook))}
             </div>
           </div>
@@ -1544,7 +1544,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   // ==========================================================================
   if (loadingDetail || !bookDetail) {
     return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+      <div className="bg-white border border-fc-divider rounded-2xl p-10 text-center text-sm text-fc-muted">
         {initialBookId ? 'Đang tải nội dung...' : 'Đang tải nội dung sách...'}
       </div>
     );
@@ -1645,7 +1645,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       {isWorksheet && (
         <>
           {/* #415 Dynamic Breadcrumb */}
-          <LucianBreadcrumb
+          <FcBreadcrumb
             homeLabel={isWorksheet ? 'Bài tập của em' : 'Tủ sách Đọc mở rộng'}
             onHomeClick={goBack}
             items={[
@@ -1683,24 +1683,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           />
 
           {/* Book Top Bar */}
-          <div data-book-header className="bg-white border border-[var(--atelier-rule)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div data-book-header className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={goBack}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--atelier-inset)] hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--fc-ui-workspace)] hover:bg-fc-divider text-xs font-bold text-fc-text shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{isWorksheet ? 'Bài tập của em' : 'Tủ sách'}</span>
               </button>
               <div className="min-w-0">
                 <div
-                  className="text-sm sm:text-base font-semibold text-slate-900 truncate"
-                  style={!isWorksheet ? { fontFamily: 'var(--atelier-font-display)' } : undefined}
+                  className="text-sm sm:text-base font-semibold text-fc-text truncate"
+                  style={!isWorksheet ? { fontFamily: 'var(--fc-font-display)' } : undefined}
                 >
                   {bookDetail.book.title}
                 </div>
-                <div className="text-[11px] text-[var(--atelier-muted)]">
+                <div className="text-[11px] text-[var(--fc-ui-muted)]">
                   Hoàn thành <b>{completedCount}</b>/{totalSectionsCount} mục
                   {lastAutoSavedAt ? ` • Tự động lưu nháp lúc ${lastAutoSavedAt}` : ''}
                 </div>
@@ -1715,18 +1715,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         const bookContents = (
       <div
         data-testid="reading-horizontal-progress-strip"
-        className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-3.5 space-y-2.5"
+        className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-3.5 space-y-2.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           {bookActivityProgress ? <div className="min-w-0 flex-1">
             <p className="book-activity-contents-title">Tiến độ theo từng phần</p>
             <p className="book-activity-contents-note">Bản nháp và mục chỉ đọc không tính là đã nộp.</p>
           </div> : <div className="flex items-center gap-3 min-w-0 flex-1">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--atelier-muted)] shrink-0">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)] shrink-0">
               {isWorksheet ? 'Tiến độ phiếu' : 'Tiến trình đọc sách'}
             </span>
             <div className="flex items-center gap-2 min-w-[140px] max-w-xs flex-1">
-              <div className="h-2 flex-1 rounded-full bg-[var(--atelier-inset)] overflow-hidden">
+              <div className="h-2 flex-1 rounded-full bg-[var(--fc-ui-workspace)] overflow-hidden">
                 <div
                   style={{ width: `${progressPercent}%` }}
                   className="h-full rounded-full bg-[var(--fc-study-primary)] transition-all"
@@ -1742,7 +1742,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             <button
               type="button"
               onClick={() => scrollTocStrip('left')}
-              className="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600"
+              className="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-fc-divider bg-fc-workspace hover:bg-fc-divider text-fc-muted"
               aria-label="Cuộn mục lục sang trái"
               title="Cuộn sang trái"
             >
@@ -1751,7 +1751,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             <button
               type="button"
               onClick={() => scrollTocStrip('right')}
-              className="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600"
+              className="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-fc-divider bg-fc-workspace hover:bg-fc-divider text-fc-muted"
               aria-label="Cuộn mục lục sang phải"
               title="Cuộn sang phải"
             >
@@ -1821,15 +1821,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 title={`${sec.title} • ${isWorksheet ? 'Bài tập' : READING_CATEGORY_LABELS[sec.category]}`}
                 className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left inline-flex items-center gap-2 text-xs sm:text-[13px] shrink-0 transition-all ${
                   locked
-                    ? 'opacity-45 cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                    ? 'opacity-45 cursor-not-allowed border-fc-divider bg-fc-workspace text-fc-muted'
                     : active
-                      ? 'bg-indigo-600 border-indigo-600 text-white font-bold shadow-2xs'
-                      : 'bg-white border-slate-200 hover:border-indigo-300 hover:bg-slate-50 text-slate-800 font-semibold'
+                      ? 'bg-fc-primary border-fc-primary text-white font-bold shadow-2xs'
+                      : 'bg-white border-fc-divider hover:border-fc-selected-border hover:bg-fc-workspace text-fc-text font-semibold'
                 }`}
               >
                 <span
                   className={`text-[10px] font-extrabold tabular-nums shrink-0 ${
-                    active ? 'text-indigo-200' : 'text-slate-400'
+                    active ? 'text-fc-selected' : 'text-fc-muted'
                   }`}
                 >
                   {idx + 1}.
@@ -1839,25 +1839,25 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 ) : sub?.status === 'reviewed' ? (
                   <CheckCircle2
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      active ? 'text-emerald-300' : 'text-emerald-600'
+                      active ? 'text-fc-success' : 'text-fc-success'
                     }`}
                   />
                 ) : sub?.status === 'submitted' ? (
                   <CheckCircle2
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      active ? 'text-sky-200' : 'text-blue-600'
+                      active ? 'text-fc-selected' : 'text-fc-primary'
                     }`}
                   />
                 ) : sub?.status === 'in_progress' ? (
                   <Clock
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      active ? 'text-amber-200' : 'text-amber-500'
+                      active ? 'text-fc-pending-bg' : 'text-fc-pending'
                     }`}
                   />
                 ) : (
                   <Circle
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      active ? 'text-indigo-200' : 'text-slate-300'
+                      active ? 'text-fc-selected' : 'text-fc-selected-border'
                     }`}
                   />
                 )}
@@ -1866,7 +1866,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 {secHasAudio && !locked ? (
                   <Headphones
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      active ? 'text-indigo-200' : 'text-indigo-500'
+                      active ? 'text-fc-selected' : 'text-fc-primary'
                     }`}
                     aria-label="Chương có Audio"
                   />
@@ -1876,8 +1876,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums shrink-0 ${
                       active
-                        ? 'bg-emerald-400/25 text-emerald-100'
-                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        ? 'bg-fc-success/25 text-fc-success-bg'
+                        : 'bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
                     }`}
                     title={`Tốc độ đọc: ${sub.reading_wpm} WPM`}
                   >
@@ -1888,7 +1888,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 {hasUnreadFeedback ? (
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
-                      active ? 'bg-violet-400 text-white' : 'bg-violet-600 text-white'
+                      active ? 'bg-fc-primary text-white' : 'bg-fc-primary text-white'
                     }`}
                   >
                     💬 Mới
@@ -1899,8 +1899,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                       active
-                        ? 'bg-amber-400/30 text-amber-100'
-                        : 'bg-amber-100 text-amber-900'
+                        ? 'bg-fc-pending/30 text-fc-pending-bg'
+                        : 'bg-fc-pending-bg text-fc-pending'
                     }`}
                   >
                     Cần sửa lại
@@ -1909,8 +1909,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                       active
-                        ? 'bg-rose-400/30 text-rose-100'
-                        : 'bg-rose-100 text-rose-800'
+                        ? 'bg-fc-error/30 text-fc-error-bg'
+                        : 'bg-fc-error-bg text-fc-error'
                     }`}
                   >
                     Đã gửi lại
@@ -1919,8 +1919,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                       active
-                        ? 'bg-emerald-400/25 text-emerald-100'
-                        : 'bg-emerald-50 text-emerald-700'
+                        ? 'bg-fc-success/25 text-fc-success-bg'
+                        : 'bg-fc-success-bg text-fc-success-ink'
                     }`}
                   >
                     GV đã chấm
@@ -1931,8 +1931,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       active
                         ? 'bg-white/20 text-white'
                         : sub.grading_status === 'pending_review'
-                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                          : 'bg-blue-50 text-blue-700'
+                          ? 'bg-fc-pending-bg text-fc-pending border border-fc-pending/30'
+                          : 'bg-fc-selected text-fc-hover'
                     }`}
                   >
                     {sub.grading_status === 'pending_review'
@@ -1947,8 +1947,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
                       active
-                        ? 'bg-amber-400/25 text-amber-100'
-                        : 'bg-amber-50 text-amber-700'
+                        ? 'bg-fc-pending/25 text-fc-pending-bg'
+                        : 'bg-fc-pending-bg text-fc-pending'
                     }`}
                   >
                     Đang làm
@@ -2069,13 +2069,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
             const redoBannerNode =
               isSubmittedView && isActiveRedoPending ? (
-                <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                <div className="p-4 sm:p-5 rounded-2xl bg-fc-pending-bg/90 border-2 border-fc-pending/30 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
                   <div className="space-y-1 min-w-0 flex-1">
-                    <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-amber-950">
-                      <RotateCcw className="w-4 h-4 text-[#D6731E] shrink-0" />
+                    <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-fc-pending">
+                      <RotateCcw className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0" />
                       <span>Thầy/cô yêu cầu em xem lỗi &amp; gõ lại câu đúng bên dưới</span>
                     </div>
-                    <p className="text-sm text-amber-900 leading-relaxed">
+                    <p className="text-sm text-fc-pending leading-relaxed">
                       Hãy nhìn kỹ đối chiếu chữ sai (gạch đỏ) và câu chuẩn màu xanh ngọc ở từng câu rồi tự gõ lại câu hoàn chỉnh để ghi nhớ sâu hơn nhé.
                     </p>
                   </div>
@@ -2083,7 +2083,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     type="button"
                     disabled={submittingRedo}
                     onClick={() => void handleSubmitRedoRewrites()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#D6731E] hover:brightness-110 text-white text-sm font-bold shadow-xs shrink-0 disabled:opacity-50 transition-all"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--fc-study-pending)] hover:brightness-110 text-white text-sm font-bold shadow-xs shrink-0 disabled:opacity-50 transition-all"
                   >
                     <Send className="w-4 h-4" />
                     <span>{submittingRedo ? 'Đang gửi...' : 'Gửi lại bản sửa cho Thầy/Cô'}</span>
@@ -2134,8 +2134,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   data-testid="reading-teacher-feedback-box"
                   className={`fc-evidence-bar rounded-2xl bg-[var(--fc-study-success-bg)] border transition-all duration-300 shadow-2xs overflow-hidden ${
                     highlightFeedbackRing
-                      ? 'border-[var(--fc-study-primary)] ring-4 ring-indigo-400/30'
-                      : 'border-[#168260]/30'
+                      ? 'border-[var(--fc-study-primary)] ring-4 ring-fc-primary/30'
+                      : 'border-[var(--fc-study-success)]/30'
                   }`}
                 >
                   <button
@@ -2143,7 +2143,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     data-testid="reading-teacher-feedback-toggle"
                     aria-expanded={teacherFeedbackOpen}
                     onClick={() => setTeacherFeedbackOpen((prev) => !prev)}
-                    className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#168260]/[0.04] transition-colors"
+                    className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--fc-study-success)]/[0.04] transition-colors"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <MessageSquareQuote className="w-5 h-5 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
@@ -2168,9 +2168,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     </span>
                   </button>
                   {teacherFeedbackOpen ? (
-                    <div className="px-5 pb-5 space-y-2 border-t border-[#168260]/15 pt-3">
+                    <div className="px-5 pb-5 space-y-2 border-t border-[var(--fc-study-success)]/15 pt-3">
                       {feedbackDisplayText ? (
-                        <p className="text-[16px] sm:text-[17px] leading-[1.7] text-[var(--atelier-ink)] whitespace-pre-line font-medium">
+                        <p className="text-[16px] sm:text-[17px] leading-[1.7] text-[var(--fc-ui-text)] whitespace-pre-line font-medium">
                           {feedbackDisplayText}
                         </p>
                       ) : null}
@@ -2338,7 +2338,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           id: 'empty-act',
                           label: 'Nội dung',
                           content: (
-                            <div className="text-[15.5px] text-[var(--ux-ink-2)]">
+                            <div className="text-[15.5px] text-[var(--fc-ui-muted)]">
                               Mục này chưa có câu hỏi hoạt động kèm theo.
                             </div>
                           ),
@@ -2362,7 +2362,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             );
 
             const readingProgressCardNode = (
-              <LucianReadingProgressCard
+              <FcReadingProgressCard
                 title={!isWorksheet || isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
                 presentation={!isWorksheet ? 'paper' : undefined}
                 paperHeading={canJump ? false : practiceHeading}
@@ -2417,11 +2417,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     <div className="w-full space-y-2 pt-1">
                       {hasStoryPanel && hasReadableStoryText && qLabels.length > 0 ? (
                         isWorksheet ? (
-                          <label className="inline-flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
+                          <label className="inline-flex flex-wrap items-center gap-2 text-xs font-bold text-fc-muted">
                             Tô sáng cho:
                             <select
                               aria-label="Câu hỏi để tô sáng"
-                              className="min-h-11 max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-bold text-slate-900"
+                              className="min-h-11 max-w-full rounded-lg border border-fc-control bg-white px-2 py-1.5 text-sm font-bold text-fc-text"
                               value={activeQLabel}
                               onChange={(e) => chooseEvidenceQuestion(e.target.value)}
                             >
@@ -2430,7 +2430,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           </label>
                         ) : (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                            <span className="text-[11px] font-bold text-fc-muted shrink-0">
                               Tô sáng cho:
                             </span>
                             {qLabels.slice(0, 12).map((lbl) => {
@@ -2443,7 +2443,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   onClick={() => chooseEvidenceQuestion(lbl)}
                                   className={`px-2 py-0.5 rounded-full text-[11px] font-bold border transition-all ${
                                     selected
-                                      ? `${st.badgeClass} border-transparent shadow-2xs ring-2 ring-offset-1 ring-indigo-300`
+                                      ? `${st.badgeClass} border-transparent shadow-2xs ring-2 ring-offset-1 ring-fc-selected-border`
                                       : `${st.chipClass} opacity-80 hover:opacity-100`
                                   }`}
                                   title={`Bôi đen văn bản bên trái sẽ tự gắn nhãn ${lbl}`}
@@ -2486,11 +2486,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                     className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border-0 cursor-pointer ${st.badgeClass}`}
                                   >
                                     {qLabels.map((ql) => (
-                                      <option key={ql} value={ql} className="bg-white text-slate-900">
+                                      <option key={ql} value={ql} className="bg-white text-fc-text">
                                         {ql}
                                       </option>
                                     ))}
-                                    <option value="Ghi chú chung" className="bg-white text-slate-900">
+                                    <option value="Ghi chú chung" className="bg-white text-fc-text">
                                       Chung
                                     </option>
                                   </select>
@@ -2517,7 +2517,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                       ),
                                     }))
                                   }
-                                  className="text-slate-500 hover:text-rose-700 font-bold px-0.5"
+                                  className="text-fc-muted hover:text-fc-error font-bold px-0.5"
                                   aria-label="Xóa bằng chứng"
                                 >
                                   ×
@@ -2540,7 +2540,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             );
 
             const actionFooterNode = (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" data-paper-footer={!isWorksheet || undefined}>
+              <div className="bg-white border border-fc-divider rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" data-paper-footer={!isWorksheet || undefined}>
                 {canJump && blanks.length > 0 && <button className="book-missing" type="button"
                   onClick={() => selectNavigationRow(blanks[0])}>
                   {navigationRows.every(row => row.itemId !== null) ? `Còn ${blanks.length} câu chưa làm` : `Còn ${blanks.length} mục chưa làm`}
@@ -2548,7 +2548,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 {!hasActivities ? (
                   !isSubmittedView ? (
                     <>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-fc-muted">
                         Mục đọc tham khảo — không cần làm bài tập ở phần này.
                       </span>
                       <div className="flex flex-wrap items-center gap-2 ml-auto">
@@ -2556,7 +2556,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           <button
                             type="button"
                             onClick={() => setActiveSectionId(nextUnlockedSection.id)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs sm:text-sm font-bold text-slate-700"
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs sm:text-sm font-bold text-fc-text"
                           >
                             <span>Bỏ qua, xem: {nextUnlockedSection.title}</span>
                             <ArrowRight className="w-4 h-4" />
@@ -2570,7 +2570,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                               advanceToSectionId: nextUnlockedSection?.id ?? null,
                             })
                           }
-                          className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           <span>
@@ -2585,15 +2585,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     </>
                   ) : (
                     <>
-                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm font-bold text-emerald-800">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-fc-success-bg border border-fc-success/30 text-xs sm:text-sm font-bold text-fc-success-ink">
+                        <CheckCircle2 className="w-4 h-4 text-fc-success" />
                         <span>Đã đọc xong mục này</span>
                       </span>
                       {!journey && nextUnlockedSection ? (
                         <button
                           type="button"
                           onClick={() => setActiveSectionId(nextUnlockedSection.id)}
-                          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white ml-auto"
+                          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white ml-auto"
                         >
                           <span>Mục tiếp theo: {nextUnlockedSection.title}</span>
                           <ArrowRight className="w-4 h-4" />
@@ -2607,7 +2607,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       type="button"
                       disabled={savingDraft || submitting}
                       onClick={() => void handleSaveDraftManual()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs sm:text-sm font-bold text-slate-700 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs sm:text-sm font-bold text-fc-text disabled:opacity-50"
                     >
                       <Save className="w-4 h-4" />
                       <span>{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
@@ -2618,7 +2618,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       type="button"
                       disabled={submitting}
                       onClick={() => void handleSubmitSection()}
-                      className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
                     >
                       <Send className="w-4 h-4" />
                       <span>{submitting ? 'Đang nộp...' : 'Nộp mục này'}</span>
@@ -2628,7 +2628,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   <>
                     {multiSelectRemediationInfo.hasAnyRemediation ? (
                       multiSelectRemediationInfo.allRemediationCompleted ? (
-                        <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-xs font-extrabold text-emerald-900">
+                        <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-success-bg border border-fc-success/30 text-xs font-extrabold text-fc-success-ink">
                           <CheckCircle2 className="w-4 h-4" />
                           <span>Đã hoàn thành sửa lỗi ✓</span>
                         </span>
@@ -2645,7 +2645,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-xs sm:text-sm font-extrabold text-amber-950 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-fc-pending-bg hover:bg-fc-mark border border-fc-pending/30 text-xs sm:text-sm font-extrabold text-fc-pending transition-colors"
                         >
                           <RotateCcw className="w-4 h-4" />
                           <span>Làm lại: Sửa thông tin &amp; Tìm bằng chứng</span>
@@ -2660,7 +2660,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             [activeSection.id]: true,
                           }))
                         }
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs font-bold text-fc-text"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Chỉnh sửa / Nộp lại mục này</span>
@@ -2672,7 +2672,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         type="button"
                         disabled={submittingRedo}
                         onClick={() => void handleSubmitRedoRewrites()}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#D6731E] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--fc-study-pending)] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
                       >
                         <Send className="w-4 h-4" />
                         <span>
@@ -2685,7 +2685,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveSectionId(nextUnlockedSection.id)}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white"
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white"
                       >
                         <span>Mục tiếp theo: {nextUnlockedSection.title}</span>
                         <ArrowRight className="w-4 h-4" />
@@ -2699,25 +2699,25 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             const sectionControlsNode = (
                 <div
                   data-book-section
-                  className={`bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex-wrap items-center justify-between gap-3 ${
+                  className={`bg-white border border-fc-divider rounded-2xl p-4 sm:p-5 flex-wrap items-center justify-between gap-3 ${
                     !isWorksheet && !isSubmittedView ? 'hidden lg:flex' : 'flex'
                   }`}
                 >
                   {isWorksheet && (
                     <div>
-                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">Phiếu bài tập</div>
-                      <h2 className="text-lg font-extrabold text-slate-900">{activeSection.title}</h2>
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-primary">Phiếu bài tập</div>
+                      <h2 className="text-lg font-extrabold text-fc-text">{activeSection.title}</h2>
                     </div>
                   )}
                   {isSubmittedView && activeSub ? (
                     <div className="flex flex-wrap items-center gap-2">
                       {activeSub.auto_total > 0 ? (
-                        <span className="px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-extrabold text-emerald-900 tabular-nums">
+                        <span className="px-3 py-1 rounded-full bg-fc-success-bg border border-fc-success/30 text-xs font-extrabold text-fc-success-ink tabular-nums">
                           Điểm tự động: {activeSub.auto_score}/{activeSub.auto_total}
                         </span>
                       ) : null}
                       {activeSub.reading_wpm && activeSub.reading_wpm > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-100 border border-indigo-300 text-xs font-extrabold text-indigo-900 tabular-nums">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-fc-selected border border-fc-selected-border text-xs font-extrabold text-fc-pressed tabular-nums">
                           <Gauge className="w-3.5 h-3.5" />
                           <span>{activeSub.reading_wpm} WPM</span>
                         </span>
@@ -2726,13 +2726,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <span
                           className={`px-3 py-1 rounded-full text-xs font-bold border ${
                             isActiveRedoPending
-                              ? 'bg-amber-100 border-amber-300 text-amber-950'
+                              ? 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending'
                               : isActiveRedoResubmitted
-                                ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                                ? 'bg-fc-selected border-fc-selected-border text-fc-pressed'
                                 : activeSub.status === 'reviewed' ||
                                     activeSub.grading_status === 'teacher_graded'
-                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                                  : 'bg-amber-50 border-amber-300 text-amber-900'
+                                  ? 'bg-fc-success-bg border-fc-success/30 text-fc-success-ink'
+                                  : 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending'
                           }`}
                         >
                           {isActiveRedoPending
@@ -2755,8 +2755,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         }}
                         className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
                           showAllExplanations
-                            ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            ? 'bg-fc-selected text-fc-pressed border-fc-selected-border'
+                            : 'bg-white text-fc-text border-fc-divider hover:bg-fc-workspace'
                         }`}
                       >
                         {showAllExplanations ? (
@@ -2772,7 +2772,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         )}
                       </button>
 
-                      <div className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200`}>
+                      <div className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 bg-fc-workspace p-0.5 rounded-lg border border-fc-divider`}>
                         {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(
                           ([k, lbl]) => (
                             <button
@@ -2782,8 +2782,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                               onClick={() => changeReviewFont(k)}
                               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                 reviewFont === k
-                                  ? 'bg-white text-indigo-700 shadow-xs'
-                                  : 'text-slate-600'
+                                  ? 'bg-white text-fc-hover shadow-xs'
+                                  : 'text-fc-muted'
                               }`}
                             >
                               {lbl}
@@ -2800,7 +2800,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             source_label: `${bookDetail.book.title} • ${activeSection.title}`,
                           })
                         }
-                        className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors`}
+                        className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-fc-selected text-fc-hover border border-fc-selected-border hover:bg-fc-selected transition-colors`}
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
@@ -2808,7 +2808,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200`}>
+                      <div className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 bg-fc-workspace p-0.5 rounded-lg border border-fc-divider`}>
                         {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(
                           ([k, lbl]) => (
                             <button
@@ -2818,8 +2818,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                               onClick={() => changeReviewFont(k)}
                               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                 reviewFont === k
-                                  ? 'bg-white text-indigo-700 shadow-xs'
-                                  : 'text-slate-600'
+                                  ? 'bg-white text-fc-hover shadow-xs'
+                                  : 'text-fc-muted'
                               }`}
                             >
                               {lbl}
@@ -2836,13 +2836,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             source_label: `${bookDetail.book.title} • ${activeSection.title}`,
                           })
                         }
-                        className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors`}
+                        className={`${isWorksheet ? 'inline-flex' : 'hidden lg:inline-flex'} items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-fc-selected text-fc-hover border border-fc-selected-border hover:bg-fc-selected transition-colors`}
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
                       </button>
-                      <span className={`${isWorksheet ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 text-xs text-slate-500`}>
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+                      <span className={`${isWorksheet ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 text-xs text-fc-muted`}>
+                        <Sparkles className="w-3.5 h-3.5 text-fc-primary" />
                         <span>
                           {isWorksheet ? 'Tô đen từ bất kỳ hoặc bấm nút để lưu ngay vào Kho chung & SRS' : 'Bôi đen một từ để lưu vào Kho chung.'}
                         </span>
@@ -3011,7 +3011,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   <ReadingPaperSwitch pane={mobilePane} onChange={setMobilePane} />
                 )}
                 {/* #058 Reading Progress Card + MinerU Story Reader + #220 Selection Highlighter Tooltip */}
-                <LucianSelectionTooltip
+                <FcSelectionTooltip
                   enabled={isSubmittedView || Boolean(worksheetPassage || activeSection.content_markdown?.trim())}
                   toastMessage={selToast}
                   actions={
@@ -3022,7 +3022,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                               id: 'fill-remediation-evidence',
                               label: 'Điền vào ô Bằng chứng',
                               icon: Highlighter,
-                              accentHex: '#4F46E5',
+                              accentHex: 'var(--fc-study-primary)',
                               onSelect: (ctx) => {
                                 setPickedEvidenceSignal({
                                   activityId: activeEvidenceTarget.activityId,
@@ -3032,14 +3032,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 });
                                 triggerSelToast('Đã điền trích dẫn vào ô Bằng chứng!');
                               },
-                            } as LucianSelectionAction,
+                            } as FcSelectionAction,
                           ]
                         : []),
                       {
                         id: 'speak-selection',
                         label: 'Đọc to',
                         icon: Volume2,
-                        accentHex: '#0F766E',
+                        accentHex: 'var(--fc-study-success-ink)',
                         onSelect: (ctx) => {
                           const spoken =
                             normalizeLookupTerm(ctx.selectedText) || ctx.selectedText.trim();
@@ -3055,7 +3055,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             ? `Tô sáng (${evidenceQuestionLabel})`
                             : 'Tô sáng bằng chứng',
                         icon: Highlighter,
-                        accentHex: '#D6731E',
+                        accentHex: 'var(--fc-study-pending)',
                         onSelect: (ctx) => {
                           if (!activeSectionId) return;
                           const chosenLabel = evidenceQuestionLabel;
@@ -3092,7 +3092,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         id: 'propose-srs',
                         label: 'Tra & Lưu SRS',
                         icon: BookOpen,
-                        accentHex: '#6A57F2',
+                        accentHex: 'var(--fc-study-primary)',
                         onSelect: (ctx) => {
                           const cleanTerm =
                             normalizeLookupTerm(ctx.selectedText) || ctx.selectedText.trim();
@@ -3126,7 +3126,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           triggerSelToast('Đã sao chép đoạn chữ!');
                         },
                       },
-                    ] as LucianSelectionAction[]
+                    ] as FcSelectionAction[]
                   }
                 >
                   {isSplitLayout ? (
@@ -3212,7 +3212,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             <button
                               type="button"
                               onClick={() => setSplitLayoutChoice('balanced')}
-                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs"
+                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-sm font-extrabold shadow-xs"
                             >
                               <span>Làm bài tập chương này ({activeActivities.length})</span>
                               <ArrowRight className="w-4 h-4" />
@@ -3251,7 +3251,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       {actionFooterNode}
                     </div>
                   )}
-                </LucianSelectionTooltip>
+                </FcSelectionTooltip>
               </>
             );
           })()
@@ -3283,10 +3283,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             </div>
             <div className="space-y-4 p-4">
               <div className="space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                   Cỡ chữ hiển thị
                 </p>
-                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--atelier-inset)] p-1 border border-[var(--atelier-rule)]">
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--fc-ui-workspace)] p-1 border border-[var(--fc-ui-divider)]">
                   {([['sm', 'A- Nhỏ'], ['md', 'Mặc định'], ['lg', 'A+ Lớn']] as const).map(
                     ([k, lbl]) => (
                       <button
@@ -3296,8 +3296,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         onClick={() => changeReviewFont(k)}
                         className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors ${
                           reviewFont === k
-                            ? 'bg-white text-[var(--atelier-accent)] shadow-xs'
-                            : 'text-[var(--atelier-muted)]'
+                            ? 'bg-white text-[var(--fc-study-primary)] shadow-xs'
+                            : 'text-[var(--fc-ui-muted)]'
                         }`}
                       >
                         {lbl}
@@ -3317,7 +3317,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     source_label: `${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`,
                   });
                 }}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 text-sm font-semibold text-indigo-800"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-fc-selected-border bg-fc-selected px-4 text-sm font-semibold text-fc-pressed"
               >
                 <Plus className="size-4" aria-hidden="true" />
                 <span>Lưu từ mới vào Kho chung</span>
@@ -3334,8 +3334,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   }}
                   className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold ${
                     showAllExplanations
-                      ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
-                      : 'border-[var(--atelier-rule)] bg-white text-[var(--atelier-ink)]'
+                      ? 'border-fc-selected-border bg-fc-selected text-fc-pressed'
+                      : 'border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-text)]'
                   }`}
                 >
                   {showAllExplanations ? (

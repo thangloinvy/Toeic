@@ -70,26 +70,48 @@ assert.equal(tokenMap.get('--fc-radius-option'), `${baseline.components.buttonRa
 assert.equal(tokenMap.get('--fc-tap-min'), `${baseline.components.minTapTargetPx}PX`);
 console.log('✓ Test 2 passed: spacing scale, typography, button radius & 44px tap target match Figma baseline');
 
-// 3. Core CSS layers are pure aliases with zero stale legacy hex overrides
-const coreCssFiles = [
-  'src/styles/atelier.css',
-  'src/styles/lucian-tokens.css',
-  'src/components/reading/readingEdition.css',
-  'src/components/teacher/assignments/assignmentBank.css',
-];
-for (const rel of coreCssFiles) {
-  const lower = read(rel).toLowerCase();
+// 3. Check the entire client, including lazy routes and the entry HTML.
+const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+  const file = path.join(dir, e.name);
+  if (e.isDirectory()) return files(file);
+  return /\.(tsx?|css)$/.test(file) && !file.endsWith('.test.ts') ? [file] : [];
+});
+const indexCss = read('src/index.css');
+const utilities = new Set(Array.from(indexCss.matchAll(/--color-(fc-[\w-]+):/g), m => m[1]));
+const definitions = new Set<string>();
+const references = new Map<string, string>();
+for (const rel of [...files('src'), 'index.html']) {
+  const source = read(rel);
+  assert.doesNotMatch(source, /--(?:atelier|ux|folio|journey|bank|portal|before)-[\w-]+|\b(?:atelier|lucian)-[a-z]+|ui\/lucian\b/i, 'Retired design system in ' + rel);
+  const lower = source.toLowerCase();
   for (const hex of baseline.forbiddenLegacyHexesInCoreCss) {
-    assert.ok(!lower.includes(hex.toLowerCase()), `Forbidden legacy hex ${hex} found in ${rel}`);
+    assert.ok(!lower.includes(hex.toLowerCase()), 'Retired palette ' + hex + ' in ' + rel);
+  }
+  for (const m of source.matchAll(/var\((--fc-[\w-]+)/g)) references.set(m[1], rel);
+  for (const m of source.matchAll(/\b(?:bg|text|border(?:-[trblxy])?|ring|divide|outline|placeholder|accent|caret)-(fc-[\w-]+)/g)) {
+    assert.ok(utilities.has(m[1]), 'Unknown color utility ' + m[0] + ' in ' + rel);
+  }
+  if (!rel.endsWith('.css')) continue;
+  if (rel !== 'src/styles/audition-stage.css') {
+    assert.doesNotMatch(source, /\.(?:bg|text|border|ring)-(?:slate|indigo|violet|amber|emerald|rose)-\d+/, 'Palette-specific selector in ' + rel);
+  }
+  if (['src/index.css', 'src/styles/patterns.css', 'src/styles/surfaces.css', 'src/styles/exercise.css'].includes(rel)) {
+    assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\//g, ''), /#[a-f0-9]{3,8}\b|\brgba?\(\s*\d/i, 'Use tokens for shared colors in ' + rel);
+  }
+  for (const m of source.matchAll(/(--fc-[\w-]+)\s*:\s*([^;{}]+)/g)) {
+    const [, name, value] = m;
+    assert.ok(!value.includes('var(' + name + ')'), 'Self-reference in ' + rel + ' ' + name);
+    if (/^--fc-(study|explore|font|radius|space|tap|text)-/.test(name)) {
+      assert.equal(rel, 'src/styles/tokens.css', 'Foundation override in ' + rel + ' ' + name);
+      assert.ok(!definitions.has(name), 'Duplicate foundation token ' + name);
+    }
+    definitions.add(name);
   }
 }
-const atelierCss = read('src/styles/atelier.css');
-assert.ok(atelierCss.includes('--atelier-action: var(--fc-study-primary);'));
-assert.ok(atelierCss.includes('--ux-accent: var(--fc-study-primary);'));
-assert.ok(atelierCss.includes('--atelier-paper: var(--fc-study-paper);'));
-assert.ok(atelierCss.includes('--atelier-inset: var(--fc-study-workspace);'));
-
-const indexCss = read('src/index.css');
+for (const [name, file] of references) assert.ok(definitions.has(name), 'Unknown token ' + name + ' in ' + file);
+for (const role of ['primary', 'paper', 'workspace', 'text', 'divider', 'surface', 'muted', 'error']) {
+  assert.equal(tokenMap.get('--fc-ui-' + role), 'VAR(--FC-STUDY-' + role.toUpperCase() + ')');
+}
 assert.ok(indexCss.includes('@import "./styles/tokens.css";'), 'index.css must import tokens.css first');
 assert.ok(indexCss.includes('--color-primary: var(--fc-study-primary);'));
 assert.ok(indexCss.includes('--color-background: var(--fc-study-paper);'));
@@ -98,7 +120,7 @@ const buttonSrc = read('src/components/ui/button.tsx');
 assert.ok(buttonSrc.includes('bg-[var(--fc-study-primary)]'), 'Button default/accent must use --fc-study-primary');
 assert.ok(buttonSrc.includes('bg-[var(--fc-explore-gold)]'), 'Button must expose explore (#FFDA79) variant');
 assert.ok(buttonSrc.includes('min-h-[var(--fc-tap-min)]'), 'Button must enforce 44px minimum tap target');
-console.log('✓ Test 3 passed: legacy CSS layers are pure aliases and Button uses unified tokens');
+console.log('✓ Test 3 passed: no retired palettes or unbound UI variables and Button uses unified tokens');
 
 // 4. Key blueprint frame metrics match Figma 55:2 baseline
 const todayCss = read('src/components/student/studentToday.css');

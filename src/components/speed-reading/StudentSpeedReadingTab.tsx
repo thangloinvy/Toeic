@@ -105,7 +105,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
 
   if (loading) {
     return (
-      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-[var(--atelier-muted)]">
+      <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-[var(--fc-ui-muted)]">
         Đang mở Trạm Luyện Đọc Nhanh...
       </div>
     );
@@ -113,7 +113,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
 
   if (loadError) {
     return (
-      <div className="bg-white border border-[#AF3047]/30 rounded-2xl p-8 text-center space-y-3">
+      <div className="bg-white border border-[var(--fc-study-error)]/30 rounded-2xl p-8 text-center space-y-3">
         <div className="text-sm font-bold text-[var(--fc-study-error)]">
           Chưa tải được danh sách bài Đọc nhanh
         </div>
@@ -145,7 +145,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
     return (
       <li
         key={`${context}-${task.id}`}
-        className="bg-white border border-[var(--atelier-rule)] hover:border-[var(--fc-study-primary)]/45 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors"
+        className="bg-white border border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-primary)]/45 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors"
       >
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -155,7 +155,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
               >
                 {trackMeta.label}
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-[var(--fc-study-workspace)] text-[var(--atelier-muted)] border border-[var(--atelier-rule)] text-[11px] font-bold">
+              <span className="px-2 py-0.5 rounded-md bg-[var(--fc-study-workspace)] text-[var(--fc-ui-muted)] border border-[var(--fc-ui-divider)] text-[11px] font-bold">
                 {task.cefr_level}
               </span>
             </div>
@@ -176,7 +176,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
 
           {bestWpm > 0 && (
             <div>
-              <span className="inline-block rounded-full border border-[#168260]/25 bg-[var(--fc-study-success-bg)] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[var(--fc-study-success-ink)]">
+              <span className="inline-block rounded-full border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[var(--fc-study-success-ink)]">
                 Kỷ lục: {bestWpm} WPM
               </span>
             </div>
@@ -184,23 +184,23 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
 
           <div>
             <h3
-              className="text-base font-semibold text-[var(--atelier-ink)]"
-              style={{ fontFamily: 'var(--atelier-font-display)' }}
+              className="text-base font-semibold text-[var(--fc-ui-text)]"
+              style={{ fontFamily: 'var(--fc-font-display)' }}
             >
               {task.title}
             </h3>
             {task.topic && (
-              <div className="text-xs text-[var(--atelier-muted)] mt-0.5">{task.topic}</div>
+              <div className="text-xs text-[var(--fc-ui-muted)] mt-0.5">{task.topic}</div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--atelier-muted)]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--fc-ui-muted)]">
             <span>
-              <b className="text-[var(--atelier-ink)]">{task.word_count}</b> từ
+              <b className="text-[var(--fc-ui-text)]">{task.word_count}</b> từ
             </span>
             <span>•</span>
             <span>
-              Mục tiêu: <b className="text-[var(--atelier-ink)]">{task.pacer_config?.target_wpm ?? 220} WPM</b>
+              Mục tiêu: <b className="text-[var(--fc-ui-text)]">{task.pacer_config?.target_wpm ?? 220} WPM</b>
             </span>
           </div>
 
@@ -242,8 +242,8 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
           <Zap className="h-5 w-5 text-[var(--fc-study-primary)]" aria-hidden="true" />
           <h2
             id="student-speed-reading-title"
-            className="text-xl font-semibold text-[var(--atelier-ink)]"
-            style={{ fontFamily: 'var(--atelier-font-display)' }}
+            className="text-xl font-semibold text-[var(--fc-ui-text)]"
+            style={{ fontFamily: 'var(--fc-font-display)' }}
           >
             Đọc nhanh
           </h2>
@@ -258,8 +258,8 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
         {selfPracticeTasks.length > 0 && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <h3 className="text-sm font-bold text-[var(--atelier-ink)]">Tự luyện thêm</h3>
-              <span className="text-xs text-[var(--atelier-muted)]">Không bắt buộc</span>
+              <h3 className="text-sm font-bold text-[var(--fc-ui-text)]">Tự luyện thêm</h3>
+              <span className="text-xs text-[var(--fc-ui-muted)]">Không bắt buộc</span>
             </div>
             <ul aria-label="Bài tự luyện thêm" className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {selfPracticeTasks.map((task) => renderTaskCard(task, 'self_practice'))}
@@ -268,8 +268,8 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
         )}
 
         {assignedTasks.length === 0 && selfPracticeTasks.length === 0 && (
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--atelier-rule)] bg-white p-6 text-center text-sm text-[var(--atelier-muted)]">
-            <BookOpen className="h-4 w-4 text-[var(--atelier-muted)]" aria-hidden="true" />
+          <div className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--fc-ui-divider)] bg-white p-6 text-center text-sm text-[var(--fc-ui-muted)]">
+            <BookOpen className="h-4 w-4 text-[var(--fc-ui-muted)]" aria-hidden="true" />
             <span>Chưa có bài Đọc nhanh.</span>
           </div>
         )}

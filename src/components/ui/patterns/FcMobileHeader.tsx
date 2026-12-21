@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 
-export interface LucianMobileHeaderItem {
+export interface FcMobileHeaderItem {
   id: string;
   label: string;
   subtitle?: string;
@@ -11,24 +11,24 @@ export interface LucianMobileHeaderItem {
   onClick: () => void;
 }
 
-interface LucianMobileHeaderProps {
+interface FcMobileHeaderProps {
   title: string;
   subtitle?: string;
   avatarText?: string;
   badgeSlot?: React.ReactNode;
   headerActionsSlot?: React.ReactNode;
-  items: readonly LucianMobileHeaderItem[];
+  items: readonly FcMobileHeaderItem[];
   topSlot?: React.ReactNode;
   footerSlot?: React.ReactNode;
   className?: string;
 }
 
 /**
- * #412 LucianMobileHeader — Responsive (<768px) mobile header featuring a 2-bar
+ * #412 FcMobileHeader — Responsive (<768px) mobile header featuring a 2-bar
  * morphing toggle button -> `×`, grid-template-rows accordion drawer, and staggered
  * entrance links with arrow nudge on touch/hover.
  */
-export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
+export const FcMobileHeader: React.FC<FcMobileHeaderProps> = ({
   title,
   subtitle,
   avatarText,
@@ -59,22 +59,22 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
 
   return (
     <header
-      className={`md:hidden sticky top-0 z-30 w-full h-auto bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-line)] ${className}`}
+      className={`md:hidden sticky top-0 z-30 w-full h-auto bg-[var(--fc-ui-surface)]/95 backdrop-blur-md border-b border-[var(--fc-ui-divider)] ${className}`}
     >
       <div className="px-4 py-3 flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[var(--ux-ink)] text-white flex items-center justify-center text-sm font-extrabold shrink-0 shadow-xs">
+          <div className="w-9 h-9 rounded-xl bg-[var(--fc-ui-text)] text-white flex items-center justify-center text-sm font-extrabold shrink-0 shadow-xs">
             {initial}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[16px] font-extrabold text-[var(--ux-ink)] truncate">
+              <span className="text-[16px] font-extrabold text-[var(--fc-ui-text)] truncate">
                 {title}
               </span>
               {badgeSlot}
             </div>
             {subtitle ? (
-              <div className="text-[12.5px] font-medium text-[var(--ux-ink-2)] truncate">
+              <div className="text-[12.5px] font-medium text-[var(--fc-ui-muted)] truncate">
                 {subtitle}
               </div>
             ) : null}
@@ -91,9 +91,9 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
             aria-expanded={open}
             aria-label={open ? 'Đóng bảng tùy chọn' : 'Mở bảng tùy chọn'}
             onClick={() => setOpen((v) => !v)}
-            className="lucian-mhdr-toggle min-h-[40px] min-w-[40px] rounded-xl border border-[var(--ux-line-2)] bg-[var(--ux-surface)] text-[var(--ux-ink)] flex items-center justify-center hover:bg-[var(--ux-surface-2)] transition-colors"
+            className="fc-mhdr-toggle min-h-[40px] min-w-[40px] rounded-xl border border-[var(--fc-study-control)] bg-[var(--fc-ui-surface)] text-[var(--fc-ui-text)] flex items-center justify-center hover:bg-[var(--fc-ui-workspace)] transition-colors"
           >
-            <span className="lucian-mhdr-bar" aria-hidden="true">
+            <span className="fc-mhdr-bar" aria-hidden="true">
               <span />
               <span />
             </span>
@@ -107,9 +107,9 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
         inert={!open}
         aria-hidden={!open}
         data-open={open ? 'true' : 'false'}
-        className="lucian-mhdr-drawer border-t border-[var(--ux-line)] bg-[var(--ux-surface)]"
+        className="fc-mhdr-drawer border-t border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)]"
       >
-        <div className="lucian-mhdr-drawer-inner">
+        <div className="fc-mhdr-drawer-inner">
           <div className="px-4 py-3.5 space-y-3">
             {topSlot ? <div>{topSlot}</div> : null}
 
@@ -124,12 +124,12 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
                       setOpen(false);
                       item.onClick();
                     }}
-                    className={`lucian-mhdr-item w-full min-h-[46px] px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left border transition-colors ${
+                    className={`fc-mhdr-item w-full min-h-[46px] px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left border transition-colors ${
                       item.tone === 'danger'
-                        ? 'bg-rose-50/70 border-rose-200 text-[var(--ux-danger)] hover:bg-rose-50'
+                        ? 'bg-fc-error-bg/70 border-fc-error/30 text-[var(--fc-ui-error)] hover:bg-fc-error-bg'
                         : item.tone === 'accent'
-                          ? 'bg-[var(--ux-accent-soft)] border-transparent text-[var(--ux-accent)]'
-                          : 'bg-[var(--ux-surface-2)] border-[var(--ux-line)] text-[var(--ux-ink)] hover:bg-[var(--ux-surface-3)]/70'
+                          ? 'bg-[var(--fc-study-selected)] border-transparent text-[var(--fc-ui-primary)]'
+                          : 'bg-[var(--fc-ui-workspace)] border-[var(--fc-ui-divider)] text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-workspace)]/70'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -148,11 +148,11 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
 
                     <span className="flex items-center gap-2 shrink-0">
                       {item.badge !== undefined && item.badge !== null ? (
-                        <span className="px-2 py-0.5 rounded-full bg-white text-[12px] font-extrabold text-[var(--ux-ink)] tabular-nums border border-[var(--ux-line)]">
+                        <span className="px-2 py-0.5 rounded-full bg-white text-[12px] font-extrabold text-[var(--fc-ui-text)] tabular-nums border border-[var(--fc-ui-divider)]">
                           {item.badge}
                         </span>
                       ) : null}
-                      <ArrowRight className="lucian-mhdr-arrow w-4 h-4 opacity-70" />
+                      <ArrowRight className="fc-mhdr-arrow w-4 h-4 opacity-70" />
                     </span>
                   </button>
                 );
@@ -160,7 +160,7 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
             </div>
 
             {footerSlot ? (
-              <div className="pt-2 border-t border-[var(--ux-line)]">
+              <div className="pt-2 border-t border-[var(--fc-ui-divider)]">
                 {footerSlot}
               </div>
             ) : null}

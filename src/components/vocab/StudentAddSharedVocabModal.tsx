@@ -242,21 +242,21 @@ export const StudentAddSharedVocabModal: React.FC<
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
         {onSwitchToBulk && !draft?.word ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs">
-            <span className="text-indigo-950 font-medium">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-fc-selected/70 border border-fc-selected-border text-xs">
+            <span className="text-fc-pressed font-medium">
               Muốn nhập nhiều từ cùng lúc?
             </span>
             <button
               type="button"
               onClick={onSwitchToBulk}
-              className="font-bold text-indigo-700 hover:underline"
+              className="font-bold text-fc-hover hover:underline"
             >
               Chuyển sang Nhập hàng loạt →
             </button>
           </div>
         ) : null}
         {error ? (
-          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+          <div className="p-2.5 rounded-lg bg-fc-error-bg border border-fc-error/30 text-xs text-fc-error font-semibold">
             {error}
           </div>
         ) : null}
@@ -264,7 +264,7 @@ export const StudentAddSharedVocabModal: React.FC<
         {/* Từ / Cụm từ + Từ loại + Tự điền */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <div className="sm:col-span-7">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Từ / Cụm từ tiếng Anh *
             </label>
             <div className="flex items-center gap-1.5">
@@ -278,14 +278,14 @@ export const StudentAddSharedVocabModal: React.FC<
                 }}
                 placeholder="VD: itinerary, reimburse, put off..."
                 required
-                className="flex-1 px-3 py-2 text-sm font-bold text-slate-900 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 px-3 py-2 text-sm font-bold text-fc-text border border-fc-control rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
               />
               {word.trim() ? (
                 <button
                   type="button"
                   onClick={() => speakEnglishWord(word.trim())}
                   title="Nghe phát âm"
-                  className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0"
+                  className="p-2 rounded-lg border border-fc-divider bg-fc-workspace hover:bg-fc-divider text-fc-text shrink-0"
                 >
                   <Volume2 className="w-4 h-4" />
                 </button>
@@ -294,7 +294,7 @@ export const StudentAddSharedVocabModal: React.FC<
           </div>
 
           <div className="sm:col-span-5">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Loại từ &amp; IPA
             </label>
             <div className="flex items-center gap-1.5">
@@ -305,7 +305,7 @@ export const StudentAddSharedVocabModal: React.FC<
                     : ''
                 }
                 onChange={(e) => setPartOfSpeech(e.target.value)}
-                className="w-28 px-2 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-lg"
+                className="w-28 px-2 py-2 text-xs font-semibold bg-white border border-fc-control rounded-lg"
               >
                 <option value="">Loại từ</option>
                 {POS_QUICK_OPTIONS.map((o) => (
@@ -319,19 +319,19 @@ export const StudentAddSharedVocabModal: React.FC<
                 value={ipaText}
                 onChange={(e) => setIpaText(e.target.value)}
                 placeholder="/ˈaɪ.tɪ.nə/"
-                className="flex-1 min-w-0 px-2.5 py-2 text-xs text-slate-700 border border-slate-200 rounded-lg bg-slate-50/70"
+                className="flex-1 min-w-0 px-2.5 py-2 text-xs text-fc-text border border-fc-divider rounded-lg bg-fc-workspace/70"
               />
             </div>
           </div>
         </div>
 
         {/* Nút 1-click Tự điền */}
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-indigo-50/80 border border-indigo-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-fc-selected/80 border border-fc-selected-border">
           <button
             type="button"
             disabled={autoFilling || !word.trim()}
             onClick={() => void handleAutoFill()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-fc-primary hover:bg-fc-hover disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
           >
             {autoFilling ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -340,16 +340,16 @@ export const StudentAddSharedVocabModal: React.FC<
             )}
             <span>✨ Tự điền Phiên âm, Câu ví dụ &amp; Ảnh minh hoạ</span>
           </button>
-          <span className="text-[11px] text-indigo-800">
+          <span className="text-[11px] text-fc-pressed">
             Hoặc Ctrl+V dán ảnh chụp trực tiếp ở khung dưới
           </span>
         </div>
 
         {autoFillHint ? (
-          <div className="text-[11px] font-medium text-indigo-800 bg-indigo-50/60 border border-indigo-100 rounded-lg px-2.5 py-1.5">
+          <div className="text-[11px] font-medium text-fc-pressed bg-fc-selected/60 border border-fc-selected-border rounded-lg px-2.5 py-1.5">
             {autoFillHint}
             {autoDefEn ? (
-              <div className="mt-1 text-slate-600">
+              <div className="mt-1 text-fc-muted">
                 Gợi ý định nghĩa Anh-Anh: <i>{autoDefEn}</i>
               </div>
             ) : null}
@@ -358,7 +358,7 @@ export const StudentAddSharedVocabModal: React.FC<
 
         {wikimediaThumbs.length > 0 ? (
           <div className="space-y-1.5">
-            <div className="text-[11px] font-bold text-slate-600">
+            <div className="text-[11px] font-bold text-fc-muted">
               Chọn nhanh 1 ảnh minh họa từ Wikimedia Commons:
             </div>
             <div className="grid grid-cols-4 gap-2">
@@ -373,10 +373,10 @@ export const StudentAddSharedVocabModal: React.FC<
                       setMediaUrl(candidateUrl);
                       setMediaType('image');
                     }}
-                    className={`relative rounded-lg overflow-hidden border-2 h-16 bg-slate-100 transition-all ${
+                    className={`relative rounded-lg overflow-hidden border-2 h-16 bg-fc-workspace transition-all ${
                       active
-                        ? 'border-indigo-600 ring-2 ring-indigo-200'
-                        : 'border-slate-200 hover:border-indigo-300'
+                        ? 'border-fc-primary ring-2 ring-fc-selected-border'
+                        : 'border-fc-divider hover:border-fc-selected-border'
                     }`}
                     title={item.title}
                   >
@@ -386,7 +386,7 @@ export const StudentAddSharedVocabModal: React.FC<
                       className="w-full h-full object-cover"
                     />
                     {active ? (
-                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-indigo-600 text-white inline-flex items-center justify-center">
+                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-fc-primary text-white inline-flex items-center justify-center">
                         <Check className="w-2.5 h-2.5" />
                       </span>
                     ) : null}
@@ -399,7 +399,7 @@ export const StudentAddSharedVocabModal: React.FC<
 
         {/* Nghĩa ngắn gọn */}
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Nghĩa ngắn gọn / Nghĩa TOEIC *
           </label>
           <input
@@ -411,13 +411,13 @@ export const StudentAddSharedVocabModal: React.FC<
               if (error) setError('');
             }}
             placeholder="VD: lịch trình chuyến công tác / hoàn trả chi phí..."
-            className="w-full px-3 py-2 text-sm font-medium text-slate-900 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full px-3 py-2 text-sm font-medium text-fc-text border border-fc-control rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
           />
         </div>
 
         {/* Câu ví dụ */}
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Câu ví dụ tiếng Anh
           </label>
           <textarea
@@ -425,22 +425,22 @@ export const StudentAddSharedVocabModal: React.FC<
             value={exampleSentence}
             onChange={(e) => setExampleSentence(e.target.value)}
             placeholder="Câu chứa từ vựng giúp nhớ theo ngữ cảnh..."
-            className="w-full px-3 py-2 text-xs text-slate-800 border border-slate-200 rounded-lg bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full px-3 py-2 text-xs text-fc-text border border-fc-divider rounded-lg bg-fc-workspace/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-fc-primary"
           />
         </div>
 
         {/* Nghĩa dễ nhầm (tuỳ chọn) */}
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-fc-muted mb-1">
             Nghĩa cũ hay nhầm / Ghi chú bẫy{' '}
-            <span className="font-normal text-slate-400">(không bắt buộc)</span>
+            <span className="font-normal text-fc-muted">(không bắt buộc)</span>
           </label>
           <input
             type="text"
             value={commonTrapMeaning}
             onChange={(e) => setCommonTrapMeaning(e.target.value)}
             placeholder="VD: Hay nhầm với từ cùng gốc hoặc nghĩa thông thường..."
-            className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+            className="w-full px-3 py-1.5 text-xs border border-fc-divider rounded-lg"
           />
         </div>
 
@@ -456,11 +456,11 @@ export const StudentAddSharedVocabModal: React.FC<
           compact
         />
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-fc-divider">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-medium text-fc-muted bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace"
           >
             <X className="w-3.5 h-3.5" />
             <span>Hủy</span>
@@ -469,7 +469,7 @@ export const StudentAddSharedVocabModal: React.FC<
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-fc-primary rounded-lg hover:bg-fc-hover disabled:opacity-50 shadow-2xs"
           >
             {submitting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

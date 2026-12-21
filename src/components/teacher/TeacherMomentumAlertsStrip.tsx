@@ -66,25 +66,25 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
   return (
     <section
       aria-label="Cảnh báo giữ nhịp học tập"
-      className="atelier-panel p-3.5 sm:p-4 space-y-3 border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)]"
+      className="fc-panel p-3.5 sm:p-4 space-y-3 border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 shrink-0">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25 shrink-0">
             <AlertTriangle className="w-4 h-4" />
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
+              <h3 className="text-sm font-bold text-[var(--fc-ui-text)]">
                 Cảnh báo Giữ nhịp Học tập ({alerts.length} học viên cần nhắc)
               </h3>
               {criticalCount > 0 ? (
-                <Badge className="bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-[#AF3047]/25 text-[11px] font-bold">
+                <Badge className="bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25 text-[11px] font-bold">
                   {criticalCount} ưu tiên gấp
                 </Badge>
               ) : null}
             </div>
-            <p className="text-xs text-[var(--atelier-muted)]">
+            <p className="text-xs text-[var(--fc-ui-muted)]">
               Tổng hợp tự động từ lịch sử 8 phân hệ, tồn thẻ FSRS, bài sửa và kỹ năng tái phạm.
             </p>
           </div>
@@ -97,7 +97,7 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
               variant="outline"
               size="sm"
               onClick={() => setExpanded((v) => !v)}
-              className="h-8 rounded-xl bg-white border-[var(--atelier-rule)] text-xs font-semibold"
+              className="h-8 rounded-xl bg-white border-[var(--fc-ui-divider)] text-xs font-semibold"
             >
               <span>{expanded ? 'Thu gọn' : `Xem tất cả (${alerts.length})`}</span>
               {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -113,13 +113,13 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
             <SpotlightCard
               key={alert.studentId}
               tone={isCritical ? 'rose' : 'amber'}
-              className="rounded-xl bg-[var(--atelier-paper)] p-3 flex flex-col"
+              className="rounded-xl bg-[var(--fc-ui-paper)] p-3 flex flex-col"
             >
               <div className="flex flex-col justify-between gap-2.5 h-full">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Avatar size="sm" className="border border-[var(--atelier-rule)] bg-white">
+                      <Avatar size="sm" className="border border-[var(--fc-ui-divider)] bg-white">
                         <AvatarFallback
                           className={
                             isCritical
@@ -133,20 +133,20 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
                       <button
                         type="button"
                         onClick={() => onSelectStudent?.(alert.studentId)}
-                        className="text-sm font-bold text-[var(--atelier-ink)] hover:underline text-left truncate"
+                        className="text-sm font-bold text-[var(--fc-ui-text)] hover:underline text-left truncate"
                       >
                         {alert.studentName}
                       </button>
                     </div>
                     <Badge
                       variant="secondary"
-                      className="bg-white border border-[var(--atelier-rule)] text-[11px] font-semibold text-[var(--atelier-muted)] tabular-nums shrink-0"
+                      className="bg-white border border-[var(--fc-ui-divider)] text-[11px] font-semibold text-[var(--fc-ui-muted)] tabular-nums shrink-0"
                     >
-                      <Flame className="w-3 h-3 text-amber-500" />
+                      <Flame className="w-3 h-3 text-fc-pending" />
                       {alert.telemetry.current_streak_days}d
                     </Badge>
                   </div>
-                  <ul className="space-y-0.5 text-xs text-[var(--atelier-muted)]">
+                  <ul className="space-y-0.5 text-xs text-[var(--fc-ui-muted)]">
                     {alert.reasons.slice(0, 2).map((reason) => (
                       <li key={reason} className="truncate">
                         • {reason}
@@ -155,8 +155,8 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
                   </ul>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--atelier-rule)]/70">
-                  <span className="text-[11px] text-[var(--atelier-muted)] tabular-nums">
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--fc-ui-divider)]/70">
+                  <span className="text-[11px] text-[var(--fc-ui-muted)] tabular-nums">
                     14 ngày: {alert.telemetry.active_days_last_14d}/14 buổi
                   </span>
                   <button
@@ -167,7 +167,7 @@ export const TeacherMomentumAlertsStrip: React.FC<TeacherMomentumAlertsStripProp
                         onNotify?.(`Đã copy tin nhắn nhắc học cho ${alert.studentName}!`, 'success');
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-[var(--atelier-rule)] px-2 py-1 text-[11px] font-semibold text-[var(--atelier-ink)] hover:bg-[var(--atelier-inset)] transition-colors"
+                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-[var(--fc-ui-divider)] px-2 py-1 text-[11px] font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
                   >
                     <Copy className="w-3 h-3" />
                     <span>Copy nhắc Zalo</span>

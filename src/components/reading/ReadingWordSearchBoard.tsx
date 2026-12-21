@@ -204,7 +204,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
 
   if (!data?.grid?.length || data.words.length === 0) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-900">
+      <div className="rounded-xl border border-fc-pending/30 bg-fc-pending-bg/70 px-3.5 py-3 text-xs text-fc-pending">
         Ô chữ Word Search chưa có danh sách từ cần tìm. Giáo viên bấm{' '}
         <b>Sửa nội dung bài tập</b> để nhập danh sách từ và tạo bảng tự động.
       </div>
@@ -217,7 +217,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
     <div className="@container space-y-3">
       {/* Control Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-slate-600">
+        <span className="text-fc-muted">
           {interactive
             ? `Lưới ${data.size}×${data.size} • Kéo chuột/ngón tay nối chữ HOẶC bấm ô đầu → ô cuối.`
             : 'Kết quả Word Search:'}
@@ -229,8 +229,8 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
               onClick={() => setShowMaskedHints((v) => !v)}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
                 showMaskedHints
-                  ? 'bg-amber-50 border-amber-300 text-amber-900'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  ? 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending'
+                  : 'bg-white border-fc-divider text-fc-text hover:bg-fc-workspace'
               }`}
               title="Thử thách tự tìm bằng gợi ý chữ cái đầu"
             >
@@ -248,7 +248,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
             </button>
           ) : null}
 
-          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 font-bold text-emerald-800 tabular-nums">
+          <span className="px-2.5 py-0.5 rounded-full bg-fc-success-bg border border-fc-success/30 font-bold text-fc-success-ink tabular-nums">
             Đã tìm: {foundCount}/{data.words.length} từ
           </span>
 
@@ -259,7 +259,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
                 onChange([]);
                 setClickAnchor(null);
               }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-600"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-fc-divider bg-white hover:bg-fc-workspace text-[11px] font-semibold text-fc-muted"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Làm lại</span>
@@ -271,7 +271,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
       <div className="grid grid-cols-1 @[660px]:grid-cols-12 gap-4 items-start">
         {/* Letter Grid */}
         <div
-          className="@[660px]:col-span-7 bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs"
+          className="@[660px]:col-span-7 bg-white border border-fc-divider rounded-2xl p-3 sm:p-4 shadow-2xs"
           onPointerMove={handleGridPointerMove}
           onPointerUp={handleGridPointerUp}
           onPointerLeave={() => {
@@ -279,7 +279,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
           }}
         >
           {clickAnchor ? (
-            <div className="mb-2 text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1">
+            <div className="mb-2 text-[11px] font-bold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg px-2.5 py-1">
               Đã chọn ô đầu ({clickAnchor.r + 1},{clickAnchor.c + 1}) — chạm ô cuối cùng hàng/cột để nối từ
             </div>
           ) : null}
@@ -300,12 +300,12 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
                 const isMissedCell = missedCellSet.has(key);
 
                 let cellClass =
-                  'bg-slate-50 hover:bg-indigo-50 text-slate-800 border-slate-200';
+                  'bg-fc-workspace hover:bg-fc-selected text-fc-text border-fc-divider';
                 if (isWrong) {
-                  cellClass = 'bg-rose-500 text-white border-rose-600 scale-95';
+                  cellClass = 'bg-fc-error text-white border-fc-error scale-95';
                 } else if (isPreview || isAnchor) {
                   cellClass =
-                    'bg-indigo-600 text-white border-indigo-700 scale-105 shadow-xs z-10';
+                    'bg-fc-primary text-white border-fc-hover scale-105 shadow-xs z-10';
                 } else if (foundColorIdx !== undefined) {
                   cellClass = `${PASTEL_CELL_STYLES[foundColorIdx]} font-extrabold`;
                 } else if (isMissedCell) {
@@ -333,10 +333,10 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
         </div>
 
         {/* Target Word Checklist & Hints */}
-        <div className="@[660px]:col-span-5 bg-slate-50/70 border border-slate-200 rounded-2xl p-3.5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-extrabold text-slate-800">
+        <div className="@[660px]:col-span-5 bg-fc-workspace/70 border border-fc-divider rounded-2xl p-3.5 space-y-2">
+          <div className="flex items-center justify-between text-xs font-extrabold text-fc-text">
             <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              <Sparkles className="w-3.5 h-3.5 text-fc-primary" />
               <span>Từ cần tìm ({data.words.length})</span>
             </span>
           </div>
@@ -348,8 +348,8 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
               const styleClass = isFound
                 ? PASTEL_CELL_STYLES[idx % PASTEL_CELL_STYLES.length]
                 : isMissedInReview
-                  ? 'bg-rose-50 border-rose-300 text-rose-900'
-                  : 'bg-white border-slate-200 text-slate-800';
+                  ? 'bg-fc-error-bg border-fc-error/30 text-fc-error'
+                  : 'bg-white border-fc-divider text-fc-text';
 
               const labelText =
                 !isFound && !isReview && showMaskedHints
@@ -364,9 +364,9 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-1.5 font-extrabold">
                       {isFound ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-fc-success-ink shrink-0" />
                       ) : isMissedInReview ? (
-                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <XCircle className="w-3.5 h-3.5 text-fc-error shrink-0" />
                       ) : null}
                       <span className={isFound ? 'line-through decoration-1' : ''}>
                         {labelText}
@@ -383,7 +383,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
                     <button
                       type="button"
                       onClick={() => void speakEnglishWord(w.word)}
-                      className="p-1 rounded-full hover:bg-white/70 text-indigo-700"
+                      className="p-1 rounded-full hover:bg-white/70 text-fc-hover"
                       title="Nghe phát âm"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
@@ -397,7 +397,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
                             meaning: w.hint ?? '',
                           })
                         }
-                        className="p-1 rounded-full bg-white/80 hover:bg-indigo-100 text-indigo-700 border border-indigo-200"
+                        className="p-1 rounded-full bg-white/80 hover:bg-fc-selected text-fc-hover border border-fc-selected-border"
                         title="Lưu vào Kho từ vựng SRS"
                       >
                         <Plus className="w-3 h-3" />

@@ -54,7 +54,7 @@ import {
   getChoicesForPart,
 } from '../types';
 import { detectInputFormat } from '../utils/bulkInputNormalizer';
-import { LucianStepper } from './ui/lucian';
+import { FcStepper } from './ui/patterns';
 import { DraftQuestionInput } from '../utils/bulkParser';
 import {
   SAMPLE_IELTS_JSON,
@@ -1202,8 +1202,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     >
       <div className="space-y-4">
         {/* Stepper bar (Lucian #042) */}
-        <div className="pb-2 border-b border-[var(--ux-border)] space-y-2">
-          <LucianStepper
+        <div className="pb-2 border-b border-[var(--fc-ui-divider)] space-y-2">
+          <FcStepper
             steps={[
               {
                 id: 'input',
@@ -1234,7 +1234,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
           />
           {liveDetection && step === 'input' ? (
             <div className="flex justify-end">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5" />
                 {liveDetection}
               </span>
@@ -1259,15 +1259,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
           <div className="space-y-4">
             {/* Reading target selector */}
             {domain === 'reading' ? (
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="p-3.5 rounded-xl bg-fc-workspace border border-fc-divider space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-800">
+                  <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-fc-text">
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
                         type="radio"
                         checked={readingTargetMode === 'new_book'}
                         onChange={() => setReadingTargetMode('new_book')}
-                        className="text-indigo-600"
+                        className="text-fc-primary"
                       />
                       <span>Chế độ A: Tạo đầu sách mới (Draft)</span>
                     </label>
@@ -1282,7 +1282,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             setTargetBookId(existingBooks[0].id);
                           }
                         }}
-                        className="text-indigo-600"
+                        className="text-fc-primary"
                       />
                       <span>
                         Chế độ B: Nhập vào đầu sách đã có sẵn ({existingBooks.length})
@@ -1290,12 +1290,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </label>
                   </div>
 
-                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-800 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-fc-pressed cursor-pointer">
                     <input
                       type="checkbox"
                       checked={preferMinerUChapterMode}
                       onChange={(e) => setPreferMinerUChapterMode(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600"
+                      className="rounded border-fc-control text-fc-primary"
                     />
                     <span>Chế độ truyện MinerU (Giữ toàn văn, ảnh &amp; đếm Word Count)</span>
                   </label>
@@ -1309,21 +1309,21 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         value={bookTitleInput}
                         onChange={(e) => setBookTitleInput(e.target.value)}
                         placeholder="Tên sách (tự nhận từ # Title nếu để trống)"
-                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                        className="px-3 py-2 text-xs bg-white border border-fc-divider rounded-lg"
                       />
                       <input
                         type="text"
                         value={bookLevelInput}
                         onChange={(e) => setBookLevelInput(e.target.value)}
                         placeholder="Trình độ (VD: Graded Reader • A2 / B1)"
-                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                        className="px-3 py-2 text-xs bg-white border border-fc-divider rounded-lg"
                       />
                       <input
                         type="text"
                         value={bookDescInput}
                         onChange={(e) => setBookDescInput(e.target.value)}
                         placeholder="Mô tả ngắn (tùy chọn)"
-                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                        className="px-3 py-2 text-xs bg-white border border-fc-divider rounded-lg"
                       />
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -1332,13 +1332,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         value={bookCoverUrlInput}
                         onChange={(e) => setBookCoverUrlInput(e.target.value)}
                         placeholder="Link ảnh bìa tự thiết kế (tùy chọn, VD: https://.../cover.webp — bỏ trống để tự lấy bìa từ ZIP)"
-                        className="flex-1 min-w-[240px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                        className="flex-1 min-w-[240px] px-3 py-1.5 text-xs bg-white border border-fc-divider rounded-lg"
                       />
                       {bookCoverUrlInput.trim() ? (
                         <img
                           src={bookCoverUrlInput.trim()}
                           alt="Ảnh bìa"
-                          className="w-8 h-10 object-cover rounded border border-slate-200 bg-white"
+                          className="w-8 h-10 object-cover rounded border border-fc-divider bg-white"
                         />
                       ) : null}
                     </div>
@@ -1348,8 +1348,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     {(() => {
                       const pickedBook = existingBooks.find((b) => b.id === targetBookId);
                       return pickedBook ? (
-                        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 font-semibold flex items-center gap-2">
-                          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                        <div className="px-3 py-2 rounded-lg bg-fc-pending-bg border border-fc-pending/30 text-xs text-fc-pending font-semibold flex items-center gap-2">
+                          <AlertTriangle className="w-4 h-4 text-fc-pending shrink-0" />
                           <span>
                             Bạn đang nối thêm chương vào sách có sẵn: <b>&ldquo;{pickedBook.title}&rdquo;</b>. Nếu muốn up một cuốn sách mới riêng biệt, hãy chọn <b>&ldquo;Chế độ A: Tạo đầu sách mới&rdquo;</b> ở trên.
                           </span>
@@ -1360,7 +1360,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       <select
                         value={targetBookId}
                         onChange={(e) => setTargetBookId(e.target.value)}
-                        className="w-full sm:w-96 px-3 py-2 text-xs bg-white border border-indigo-300 rounded-lg font-bold text-slate-900"
+                        className="w-full sm:w-96 px-3 py-2 text-xs bg-white border border-fc-selected-border rounded-lg font-bold text-fc-text"
                       >
                         {existingBooks.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -1369,7 +1369,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         ))}
                       </select>
 
-                      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-700">
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-fc-text">
                         {(() => {
                           const targetRealSubs = targetBookId
                             ? realSubmissionCountByBookId?.[targetBookId] ?? 0
@@ -1385,15 +1385,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                     setReadingMergeMode('append');
                                     setReplaceConfirmed(false);
                                   }}
-                                  className="text-indigo-600"
+                                  className="text-fc-primary"
                                 />
                                 <span>Thêm nối tiếp (Append)</span>
                               </label>
                               <label
                                 className={`inline-flex items-center gap-1.5 ${
                                   replaceLocked
-                                    ? 'opacity-50 cursor-not-allowed text-slate-500'
-                                    : 'cursor-pointer text-rose-700'
+                                    ? 'opacity-50 cursor-not-allowed text-fc-muted'
+                                    : 'cursor-pointer text-fc-error'
                                 }`}
                                 title={
                                   replaceLocked
@@ -1408,7 +1408,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                   onChange={() => {
                                     if (!replaceLocked) setReadingMergeMode('replace');
                                   }}
-                                  className="text-rose-600"
+                                  className="text-fc-error"
                                 />
                                 <span>Thay thế toàn bộ chương cũ (Replace)</span>
                               </label>
@@ -1419,8 +1419,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </div>
 
                     {targetBookId && (realSubmissionCountByBookId?.[targetBookId] ?? 0) > 0 ? (
-                      <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
-                        <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <div className="px-3 py-2 rounded-lg bg-fc-success-bg border border-fc-success/30 text-xs text-fc-success-ink font-semibold flex items-center gap-2">
+                        <Lock className="w-4 h-4 text-fc-success-ink shrink-0" />
                         <span>
                           Sách đang có <b>{realSubmissionCountByBookId?.[targetBookId]}</b> bài làm của học sinh thật → chế độ <b>Thay thế (Replace)</b> đã được khóa để bảo toàn bài làm. Nếu muốn dọn mục Tác giả/NXB/bài tập giả trên sách này, hãy dùng nút <b>🩺 Chuẩn hóa sách</b> ở ngoài màn hình quản lý sách.
                         </span>
@@ -1428,12 +1428,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     ) : null}
 
                     {readingMergeMode === 'replace' ? (
-                      <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 font-semibold cursor-pointer">
+                      <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-fc-error-bg border border-fc-error/30 text-xs text-fc-error font-semibold cursor-pointer">
                         <input
                           type="checkbox"
                           checked={replaceConfirmed}
                           onChange={(e) => setReplaceConfirmed(e.target.checked)}
-                          className="rounded border-rose-300 text-rose-600"
+                          className="rounded border-fc-error/30 text-fc-error"
                         />
                         <span>
                           Xác nhận xóa toàn bộ chương cũ của &ldquo;
@@ -1449,8 +1449,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
             {/* Toolbar above textarea */}
             {domain === 'toeic' ? (
-              <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-xs font-bold text-slate-600 mr-1">
+              <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-fc-workspace border border-fc-divider">
+                <span className="text-xs font-bold text-fc-muted mr-1">
                   Bộ tách đề thông minh:
                 </span>
                 {(
@@ -1469,8 +1469,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     }}
                     className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
                       parserTrack === id
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-fc-primary text-white border-fc-primary'
+                        : 'bg-white text-fc-text border-fc-divider hover:bg-fc-workspace'
                     }`}
                   >
                     {label}
@@ -1481,7 +1481,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
                   <span>
                     {domain === 'reading'
@@ -1507,7 +1507,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 </label>
 
                 {domain === 'reading' ? (
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected cursor-pointer">
                     <FolderOpen className="w-3.5 h-3.5" />
                     <span>Chọn thư mục MinerU (.md + images/)</span>
                     <input
@@ -1528,7 +1528,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSampleBox((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-text bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace"
                 >
                   <Code2 className="w-3.5 h-3.5" />
                   <span>Xem mẫu chuẩn (Text / MD / JSON)</span>
@@ -1548,7 +1548,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     setRawText(sampleMd);
                     setParseError('');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-success-ink bg-fc-success-bg border border-fc-success/30 rounded-lg hover:bg-fc-success-bg"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Dán thử dữ liệu mẫu</span>
@@ -1557,9 +1557,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             </div>
 
             {showSampleBox ? (
-              <div className="p-3 rounded-xl bg-slate-900 text-slate-100 text-xs space-y-2">
+              <div className="p-3 rounded-xl bg-fc-rail text-fc-on-primary text-xs space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-indigo-300">
+                  <span className="font-bold text-fc-selected-border">
                     Mẫu JSON chuẩn (
                     {domain === 'reading'
                       ? 'Extensive Reading'
@@ -1580,13 +1580,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       void navigator.clipboard.writeText(sample);
                       onNotify?.('Đã copy mẫu JSON vào clipboard!', 'success');
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-fc-rail hover:bg-fc-muted text-fc-disabled font-semibold"
                   >
                     <Copy className="w-3 h-3" />
                     <span>Copy mẫu JSON</span>
                   </button>
                 </div>
-                <pre className="overflow-x-auto max-h-44 text-[11px] leading-relaxed text-slate-200">
+                <pre className="overflow-x-auto max-h-44 text-[11px] leading-relaxed text-fc-disabled">
                   {domain === 'reading'
                     ? SAMPLE_READING_JSON
                     : parserTrack === 'ielts'
@@ -1599,13 +1599,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             ) : null}
 
             {domain === 'reading' && zipMarkdownFiles.length >= 2 ? (
-              <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2 text-xs">
-                <div className="font-extrabold text-indigo-950">
+              <div className="p-3 rounded-xl bg-fc-selected/70 border border-fc-selected-border space-y-2 text-xs">
+                <div className="font-extrabold text-fc-pressed">
                   Phát hiện {zipMarkdownFiles.length} file Markdown trong gói ZIP — có thể đổi file nguồn ngay:
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-bold text-fc-text mb-1">
                       File nội dung sách chính
                     </label>
                     <select
@@ -1619,7 +1619,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             : selectedAnswerKeyMdPath
                         )
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs font-semibold text-slate-800"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-fc-selected-border bg-white text-xs font-semibold text-fc-text"
                     >
                       {zipMarkdownFiles.map((f) => (
                         <option key={f.path} value={f.path}>
@@ -1629,7 +1629,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-bold text-fc-text mb-1">
                       File Answer Key riêng (nếu có)
                     </label>
                     <select
@@ -1641,7 +1641,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           e.target.value
                         )
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-slate-800"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-fc-success/30 bg-white text-xs font-semibold text-fc-text"
                     >
                       <option value="">Tự tách cuối file / Không có</option>
                       {zipMarkdownFiles
@@ -1658,7 +1658,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             ) : null}
 
             {domain === 'reading' && zipDiagnostics && (zipDiagnostics.skippedCorruptImages.length > 0 || zipDiagnostics.oversizedWarning) ? (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs space-y-1">
+              <div className="p-3 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-fc-pending text-xs space-y-1">
                 {zipDiagnostics.oversizedWarning ? (
                   <div className="font-semibold">⚠️ {zipDiagnostics.oversizedWarning}</div>
                 ) : null}
@@ -1674,9 +1674,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             ) : null}
 
             {domain === 'reading' && minerUImages.length > 0 ? (
-              <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-950">
+              <div className="p-3 rounded-xl bg-fc-selected/70 border border-fc-selected-border flex flex-wrap items-center justify-between gap-2 text-xs text-fc-pressed">
                 <span className="inline-flex items-center gap-1.5 font-bold">
-                  <FileArchive className="w-4 h-4 text-sky-600" />
+                  <FileArchive className="w-4 h-4 text-fc-primary" />
                   <span>
                     Đã nạp {minerUImages.length} ảnh từ gói MinerU (tự loại{' '}
                     {minerUImages.filter((im) => Boolean(im.autoExcludedReason)).length}{' '}
@@ -1686,7 +1686,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setMinerUImages([])}
-                  className="text-rose-700 hover:underline font-semibold"
+                  className="text-fc-error hover:underline font-semibold"
                 >
                   Xóa ảnh đã nạp
                 </button>
@@ -1709,8 +1709,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               }}
               className={`rounded-xl border-2 transition-colors ${
                 isDragging
-                  ? 'border-indigo-500 bg-indigo-50/40'
-                  : 'border-slate-200 bg-white'
+                  ? 'border-fc-primary bg-fc-selected/40'
+                  : 'border-fc-divider bg-white'
               }`}
             >
               <textarea
@@ -1730,18 +1730,18 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-fc-divider">
               <button
                 type="button"
                 onClick={resetAndClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="px-4 py-2 text-xs font-semibold text-fc-muted bg-fc-workspace rounded-lg hover:bg-fc-divider"
               >
                 Hủy
               </button>
               <button
                 type="button"
                 onClick={handleAnalyze}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-fc-primary rounded-lg hover:bg-fc-hover"
               >
                 <span>Phân tích & Xem trước</span>
                 <ArrowRight className="w-4 h-4" />
@@ -1757,9 +1757,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
           <div className="space-y-4">
             <fieldset disabled={saving} className="min-w-0 space-y-4">
             {/* Summary bar */}
-            <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-fc-selected/70 border border-fc-selected-border flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="text-sm font-bold text-indigo-950">
+                <div className="text-sm font-bold text-fc-pressed">
                   {readingTargetMode === 'new_book'
                     ? `Sách mới: ${bookTitleInput || readingDraft.title}`
                     : `${
@@ -1768,7 +1768,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         existingBooks.find((b) => b.id === targetBookId)?.title ?? ''
                       }`}
                 </div>
-                <div className="text-xs text-indigo-800 flex flex-wrap items-center gap-2">
+                <div className="text-xs text-fc-pressed flex flex-wrap items-center gap-2">
                   <span>
                     <b>{readingTotals.sections}</b> mục · <b>{readingTotals.activities}</b> bài tập
                     {readingTotals.totalWords > 0
@@ -1795,7 +1795,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           'Đã xóa toàn bộ bài tập nháp — sách giữ nguyên nội dung đọc để giáo viên tự chọn/tạo bài tập.'
                         );
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 font-semibold transition-colors"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fc-error-bg hover:bg-fc-error/15 border border-fc-error/30 text-fc-error font-semibold transition-colors"
                       title="Xóa nhanh mọi bài tập tự động tạo ra để chỉ giữ nội dung đọc sạch"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -1819,8 +1819,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       }}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border font-semibold transition-colors ${
                         previewGroupFilter === 'warnings'
-                          ? 'bg-amber-600 text-white border-amber-700 shadow-2xs'
-                          : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
+                          ? 'bg-fc-pending text-white border-fc-pending shadow-2xs'
+                          : 'bg-fc-pending-bg hover:bg-fc-mark text-fc-pending border-fc-pending/30'
                       }`}
                       title="Bấm để lọc & nhảy nhanh tới các bài đang có lưu ý hoặc chưa cài đáp án"
                     >
@@ -1832,7 +1832,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       </span>
                     </button>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-success-bg text-fc-success-ink font-semibold">
                       <CheckCircle2 className="w-3 h-3" />
                       Sẵn sàng lưu
                     </span>
@@ -1843,7 +1843,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep('input')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-text bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Quay lại sửa text gốc</span>
@@ -1852,13 +1852,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
             {/* Instant Chapter-Split Mode Controls (Markdown / MinerU) */}
             {(lastAnalyzedViaMinerU || detectInputFormat(rawText.trim()) !== 'json') ? (
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5">
+              <div className="p-3.5 rounded-xl bg-white border border-fc-divider space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-fc-text">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-fc-primary" />
                     <span>Chế độ tách chương tức thì:</span>
                   </span>
-                  <div className="inline-flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+                  <div className="inline-flex flex-wrap gap-1 bg-fc-workspace p-1 rounded-lg border border-fc-divider">
                     {(
                       [
                         ['book_structure', 'Cấu trúc sách chuẩn (Khuyên dùng)'],
@@ -1874,8 +1874,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
                           splitMode === modeKey
-                            ? 'bg-indigo-600 text-white shadow-2xs'
-                            : 'text-slate-700 hover:bg-white'
+                            ? 'bg-fc-primary text-white shadow-2xs'
+                            : 'text-fc-text hover:bg-white'
                         }`}
                       >
                         {label}
@@ -1884,7 +1884,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700 pt-1 border-t border-slate-100">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-fc-text pt-1 border-t border-fc-divider">
                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1894,7 +1894,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           autoMergeShortSections: e.target.checked,
                         })
                       }
-                      className="rounded border-slate-300 text-indigo-600"
+                      className="rounded border-fc-control text-fc-primary"
                     />
                     <span className="font-semibold">Tự động gộp mục ngắn (&lt;</span>
                     <input
@@ -1906,7 +1906,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         const val = Math.max(10, Math.min(300, Number(e.target.value) || 50));
                         reparsePreviewWithOptions({ shortSectionWordThreshold: val });
                       }}
-                      className="w-12 px-1.5 py-0.5 text-center text-xs font-bold border border-slate-300 rounded bg-white"
+                      className="w-12 px-1.5 py-0.5 text-center text-xs font-bold border border-fc-control rounded bg-white"
                     />
                     <span className="font-semibold">từ)</span>
                   </label>
@@ -1918,13 +1918,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       onChange={(e) =>
                         reparsePreviewWithOptions({ groupFrontMatter: e.target.checked })
                       }
-                      className="rounded border-slate-300 text-indigo-600"
+                      className="rounded border-fc-control text-fc-primary"
                     />
                     <span className="font-semibold">Gom bìa/bản quyền thành 1 mục</span>
                   </label>
 
                   <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                    <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+                    <span className="text-[11px] font-semibold text-fc-muted shrink-0">
                       Từ khóa tách thêm:
                     </span>
                     <input
@@ -1934,7 +1934,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         reparsePreviewWithOptions(undefined, e.target.value)
                       }
                       placeholder="VD: Act, Scene, Quiz (cách nhau dấu phẩy)"
-                      className="flex-1 px-2.5 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="flex-1 px-2.5 py-1 text-[11px] bg-fc-workspace border border-fc-divider rounded-lg focus:outline-none focus:ring-1 focus:ring-fc-primary"
                     />
                   </div>
 
@@ -1942,7 +1942,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     <button
                       type="button"
                       onClick={handleRemoveMetadataSections}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-bold text-rose-700"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-error-bg hover:bg-fc-error/15 border border-fc-error/30 text-[11px] font-bold text-fc-error"
                     >
                       <Trash2 className="w-3 h-3" />
                       <span>Bỏ nhanh Thông tin đầu / cuối sách</span>
@@ -1953,7 +1953,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 {noStandardLandmarksFound &&
                 splitMode === 'book_structure' &&
                 readingTotals.totalWords > 800 ? (
-                  <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                  <div className="text-[11px] text-fc-pending bg-fc-pending-bg border border-fc-pending/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       Không tìm thấy tiêu đề chuẩn (Chapter / Unit / Activities...). Bạn có thể chuyển sang <b>&ldquo;Theo tiêu đề #&rdquo;</b> hoặc nhập từ khóa tách riêng ở trên để chia nhỏ lại tức thì.
@@ -1962,8 +1962,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 ) : null}
 
                 {/* Smart Pedagogical Organizer Toggles & Book Structure Summary */}
-                <div className="pt-2 border-t border-slate-100 space-y-2">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-700">
+                <div className="pt-2 border-t border-fc-divider space-y-2">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fc-text">
                     <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
                       <input
                         type="checkbox"
@@ -1971,7 +1971,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         onChange={(e) =>
                           reparsePreviewWithOptions({ skipMetadata: e.target.checked })
                         }
-                        className="rounded border-slate-300 text-indigo-600"
+                        className="rounded border-fc-control text-fc-primary"
                       />
                       <span>Tự bỏ qua mục bìa / bản quyền / mục lục</span>
                     </label>
@@ -1984,7 +1984,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             autoReorderBackActivities: e.target.checked,
                           })
                         }
-                        className="rounded border-slate-300 text-indigo-600"
+                        className="rounded border-fc-control text-fc-primary"
                       />
                       <span>Tự sắp xếp lại bài tập (chỉ áp dụng khi sách dồn bài tập cuối sách)</span>
                     </label>
@@ -1997,12 +1997,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             trimExercisesFromStory: e.target.checked,
                           })
                         }
-                        className="rounded border-slate-300 text-indigo-600"
+                        className="rounded border-fc-control text-fc-primary"
                       />
                       <span>Cắt phần bài tập khỏi cột Truyện (chỉ giữ truyện &amp; tranh)</span>
                     </label>
                     <label
-                      className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-600"
+                      className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-fc-muted"
                       title="Mặc định TẮT để hệ thống không tự ý sinh bài tập cho học sinh; chỉ bật nếu bạn muốn parser tự nhặt bài tập từ văn bản."
                     >
                       <input
@@ -2013,7 +2013,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             autoExtractActivities: e.target.checked,
                           })
                         }
-                        className="rounded border-slate-300 text-indigo-600"
+                        className="rounded border-fc-control text-fc-primary"
                       />
                       <span>Tự động trích xuất bài tập nháp từ file (Tắt mặc định)</span>
                     </label>
@@ -2021,31 +2021,31 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
                   {smartOrganizeSummary ? (
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border font-bold">
                         📖 {smartOrganizeSummary.storyCount} chương truyện
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-fc-success-bg text-fc-success-ink border border-fc-success/30 font-bold">
                         📝 {smartOrganizeSummary.exerciseCount} khối bài tập
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border font-bold">
                         📘 {smartOrganizeSummary.readOnlyCount} mục Chỉ đọc
                       </span>
                       {smartOrganizeSummary.reorderedOrPairedCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 border border-violet-300 font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border font-bold">
                           🔀 Đã sắp xếp / ghép {smartOrganizeSummary.reorderedOrPairedCount} mục cuối sách
                         </span>
                       ) : smartOrganizeSummary.isBackLoadedBook === false ? (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-workspace text-fc-text border border-fc-control font-bold">
                           ✓ Giữ nguyên trật tự gốc của sách
                         </span>
                       ) : null}
                       {smartOrganizeSummary.trimmedStoryCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-success-bg text-fc-success-ink border border-fc-success/30 font-bold">
                           ✂️ Đã làm gọn {smartOrganizeSummary.trimmedStoryCount} chương
                         </span>
                       ) : null}
                       {smartOrganizeSummary.skippedMetadataCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-divider text-fc-text font-bold">
                           🚫 Tự ẩn {smartOrganizeSummary.skippedMetadataCount} mục bìa/bản quyền
                         </span>
                       ) : null}
@@ -2055,7 +2055,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   {/* Custom Cover URL Editor (available right on Preview too) */}
                   {readingTargetMode === 'new_book' ? (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                      <span className="text-[11px] font-bold text-fc-muted shrink-0">
                         Ảnh bìa sách:
                       </span>
                       <input
@@ -2067,13 +2067,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             ? 'Để trống để tự dùng ảnh bìa nhận diện từ ZIP, hoặc dán link ảnh bìa tự thiết kế...'
                             : 'Dán link ảnh bìa do bạn tự thiết kế (https://...)...'
                         }
-                        className="flex-1 min-w-[220px] px-2.5 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        className="flex-1 min-w-[220px] px-2.5 py-1 text-[11px] bg-fc-workspace border border-fc-divider rounded-lg focus:outline-none focus:ring-1 focus:ring-fc-primary"
                       />
                       {bookCoverUrlInput.trim() ? (
                         <button
                           type="button"
                           onClick={() => setBookCoverUrlInput('')}
-                          className="text-[11px] font-semibold text-rose-600 hover:underline"
+                          className="text-[11px] font-semibold text-fc-error hover:underline"
                         >
                           Xóa link bìa
                         </button>
@@ -2087,7 +2087,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           <img
                             src={coverPreview}
                             alt="Xem trước ảnh bìa"
-                            className="w-7 h-9 object-cover rounded border border-slate-300 bg-white shrink-0"
+                            className="w-7 h-9 object-cover rounded border border-fc-control bg-white shrink-0"
                           />
                         ) : null;
                       })()}
@@ -2099,9 +2099,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
             {/* Auto-Detected Answer Key Banner */}
             {detectedAnswerKeyMd ? (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-emerald-950 font-semibold">
-                  <Key className="w-4 h-4 text-emerald-700 shrink-0" />
+              <div className="p-3 rounded-xl bg-fc-success-bg border border-fc-success/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-fc-success-ink font-semibold">
+                  <Key className="w-4 h-4 text-fc-success-ink shrink-0" />
                   <span>
                     {answerKeyAppliedSummary ??
                       `Phát hiện Answer Key (${detectedAnswerKeySource ?? 'cuối file'}) — đã tách khỏi mục lục học sinh.`}
@@ -2110,7 +2110,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <button
                   type="button"
                   onClick={handleReapplyAnswerKeyToDraft}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-fc-success hover:bg-fc-success-ink text-white text-[11px] font-bold"
                 >
                   <Key className="w-3 h-3" />
                   <span>Áp dụng lại Answer Key vào bài tập</span>
@@ -2120,10 +2120,10 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
             {/* MinerU Image Manager (Preview & Toggle keep/drop junk before WebP compression) */}
             {(minerUImages.length > 0 || missingImageRefs.length > 0) ? (
-              <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5">
+              <div className="p-3.5 rounded-xl bg-white border border-fc-divider space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-800">
-                    <ImageIcon className="w-4 h-4 text-indigo-600" />
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-fc-text">
+                    <ImageIcon className="w-4 h-4 text-fc-primary" />
                     <span>
                       Ảnh minh họa &amp; Base64 ({minerUImages.filter((x) => !x.excluded).length}/
                       {minerUImages.length} ảnh sẽ nén .webp 1200px Bìa/Nhân vật · 900px truyện)
@@ -2136,14 +2136,14 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         prev.map((im) => ({ ...im, excluded: Boolean(im.autoExcludedReason) }))
                       )
                     }
-                    className="text-indigo-700 hover:underline font-semibold"
+                    className="text-fc-hover hover:underline font-semibold"
                   >
                     Tự động bỏ ảnh thừa/rác/icon
                   </button>
                 </div>
 
                 {missingImageRefs.length > 0 ? (
-                  <div className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-800">
+                  <div className="px-3 py-1.5 rounded-lg bg-fc-error-bg border border-fc-error/30 text-[11px] font-semibold text-fc-error">
                     ⚠️ Thiếu {missingImageRefs.length} ảnh được nhắc trong Markdown nhưng không có trong gói tải lên:{' '}
                     <span className="font-mono">{missingImageRefs.slice(0, 4).join(', ')}</span>
                     {missingImageRefs.length > 4 ? '…' : ''}
@@ -2157,10 +2157,10 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       key={img.id}
                       className={`rounded-xl border p-2 flex flex-col gap-1 cursor-pointer transition-all text-[11px] ${
                         img.excluded
-                          ? 'bg-slate-50 border-slate-200 opacity-55'
+                          ? 'bg-fc-workspace border-fc-divider opacity-55'
                           : img.isSuggestedCover
-                            ? 'bg-indigo-50/60 border-indigo-400'
-                            : 'bg-emerald-50/40 border-emerald-300'
+                            ? 'bg-fc-selected/60 border-fc-primary'
+                            : 'bg-fc-success-bg/40 border-fc-success/30'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -2176,9 +2176,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                               )
                             )
                           }
-                          className="rounded border-slate-300 text-emerald-600"
+                          className="rounded border-fc-control text-fc-success"
                         />
-                        <span className="truncate font-semibold text-slate-700">
+                        <span className="truncate font-semibold text-fc-text">
                           {img.fileName}
                         </span>
                       </div>
@@ -2186,30 +2186,30 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         <img
                           src={img.previewUrl}
                           alt={img.fileName}
-                          className="w-full h-14 object-contain bg-white rounded border border-slate-100"
+                          className="w-full h-14 object-contain bg-white rounded border border-fc-divider"
                         />
                       ) : null}
-                      <div className="text-[10px] text-slate-500 truncate">
+                      <div className="text-[10px] text-fc-muted truncate">
                         {img.width ? `${img.width}×${img.height} · ` : ''}
                         {Math.max(1, Math.round(img.sizeBytes / 1024))} KB ·{' '}
                         <b>{img.isHighResTarget ? '1200px' : '900px'}</b>
                       </div>
                       {img.isSuggestedCover ? (
-                        <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold text-[10px] truncate">
+                        <span className="px-1.5 py-0.5 rounded bg-fc-primary text-white font-bold text-[10px] truncate">
                           Bìa đề xuất
                         </span>
                       ) : img.usedInSectionTitle ? (
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px] truncate">
+                        <span className="px-1.5 py-0.5 rounded bg-fc-workspace text-fc-text font-semibold text-[10px] truncate">
                           {img.usedInSectionTitle}
                         </span>
                       ) : null}
                       {img.isBase64Embedded ? (
-                        <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[10px] truncate">
+                        <span className="px-1.5 py-0.5 rounded bg-fc-selected text-fc-pressed font-bold text-[10px] truncate">
                           Base64 nhúng
                         </span>
                       ) : null}
                       {img.autoExcludedReason ? (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] truncate">
+                        <span className="px-1.5 py-0.5 rounded bg-fc-pending-bg text-fc-pending font-bold text-[10px] truncate">
                           {img.autoExcludedReason}
                         </span>
                       ) : null}
@@ -2260,7 +2260,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               ];
 
               return (
-                <div className="p-3 rounded-xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="p-3 rounded-xl bg-white border border-fc-divider flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {filterTabs.map((ft) => (
                       <button
@@ -2269,8 +2269,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         onClick={() => setPreviewGroupFilter(ft.id)}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                           previewGroupFilter === ft.id
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                            ? 'bg-fc-primary text-white border-fc-primary shadow-2xs'
+                            : 'bg-fc-workspace text-fc-text border-fc-divider hover:bg-fc-workspace'
                         }`}
                       >
                         <span>{ft.label}</span>
@@ -2278,7 +2278,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           className={`px-1 rounded text-[10px] ${
                             previewGroupFilter === ft.id
                               ? 'bg-white/20 text-white'
-                              : 'bg-slate-200/80 text-slate-700'
+                              : 'bg-fc-divider/80 text-fc-text'
                           }`}
                         >
                           {ft.count}
@@ -2293,8 +2293,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     onClick={() => void handleAiClassifyStructure()}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-extrabold border transition-all disabled:opacity-50 ${
                       noStandardLandmarksFound
-                        ? 'bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-950 ring-2 ring-amber-200'
-                        : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-300 text-indigo-800'
+                        ? 'bg-fc-pending-bg hover:bg-fc-mark border-fc-pending text-fc-pending ring-2 ring-fc-pending/30'
+                        : 'bg-fc-selected hover:bg-fc-selected-border border-fc-selected-border text-fc-pressed'
                     }`}
                     title="Gửi danh sách tiêu đề & đoạn trích ngắn lên AI để tự phân loại chuẩn Chương truyện / Bài tập / Chỉ đọc / Bỏ qua NXB & Tác giả (chỉ 1 lượt gọi)"
                   >
@@ -2357,13 +2357,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               return (
                 <>
                   <ImportIssueSummary issues={readingIssues} />
-                  <div className="px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <label className="inline-flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                  <div className="px-3.5 py-2 rounded-xl bg-fc-workspace border border-fc-divider flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <label className="inline-flex items-center gap-2 cursor-pointer font-bold text-fc-text">
                       <input
                         type="checkbox"
                         checked={allVisibleSelected}
                         onChange={() => toggleSelectAllSections(displayedIds)}
-                        className="rounded border-slate-300 text-indigo-600"
+                        className="rounded border-fc-control text-fc-primary"
                       />
                       <span>
                         {selectedSectionIds.size > 0
@@ -2395,13 +2395,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             type="button"
                             disabled={Boolean(aiBulkProgress) || !hasSelectedEligible}
                             onClick={() => void handleAiExtractSelectedSections(false)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-bold text-[11px] disabled:opacity-40 transition-all"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-fc-pending-bg hover:bg-fc-mark border border-fc-pending/30 text-fc-pending font-bold text-[11px] disabled:opacity-40 transition-all"
                             title="Dùng AI bóc tách bài tập & đáp án gợi ý từ các mục có bài tập đã chọn (tự bỏ qua mục Chỉ đọc/Bản quyền)"
                           >
                             {aiBulkProgress ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                              <Sparkles className="w-3.5 h-3.5 text-fc-pending" />
                             )}
                             <span>AI tách bài tập</span>
                           </button>
@@ -2410,13 +2410,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             type="button"
                             disabled={Boolean(aiBulkProgress) || eligibleAllCount === 0}
                             onClick={() => void handleAiExtractSelectedSections(true)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-bold text-[11px] disabled:opacity-40 transition-all"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-fc-pending-bg hover:bg-fc-mark border border-fc-pending/30 text-fc-pending font-bold text-[11px] disabled:opacity-40 transition-all"
                             title="Tự động chạy AI tách bài tập chỉ trên các mục thực sự có bài tập (bỏ qua mục Chỉ đọc & Bản quyền)"
                           >
                             {aiBulkProgress ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                              <Sparkles className="w-3.5 h-3.5 text-fc-pending" />
                             )}
                             <span>AI tách tất cả mục có bài tập ({eligibleAllCount})</span>
                           </button>
@@ -2426,7 +2426,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         type="button"
                         disabled={selectedSectionIds.size < 2}
                         onClick={handleMergeSelectedSections}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] disabled:opacity-40 transition-all"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-fc-primary hover:bg-fc-hover text-white font-bold text-[11px] disabled:opacity-40 transition-all"
                       >
                         <Layers className="w-3.5 h-3.5" />
                         <span>Gộp các mục đã chọn</span>
@@ -2435,7 +2435,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         type="button"
                         disabled={selectedSectionIds.size === 0}
                         onClick={handleDeleteSelectedSections}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] disabled:opacity-40 transition-all"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-fc-error hover:brightness-90 text-white font-bold text-[11px] disabled:opacity-40 transition-all"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Xóa các mục đã chọn</span>
@@ -2444,11 +2444,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   </div>
 
                   {aiBulkProgress || aiExtractNotice ? (
-                    <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-950 flex items-center gap-2">
+                    <div className="px-3.5 py-2 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-xs font-semibold text-fc-pending flex items-center gap-2">
                       {aiBulkProgress ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700 shrink-0" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-fc-pending shrink-0" />
                       ) : (
-                        <Sparkles className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                        <Sparkles className="w-3.5 h-3.5 text-fc-pending shrink-0" />
                       )}
                       <span>{aiBulkProgress ?? aiExtractNotice}</span>
                     </div>
@@ -2456,7 +2456,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
                   <div className="max-h-[54vh] overflow-y-auto pr-1 space-y-3 clean-scroll">
                     {displayedSections.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-500 bg-white border border-slate-200 rounded-xl">
+                      <div className="p-6 text-center text-xs text-fc-muted bg-white border border-fc-divider rounded-xl">
                         Không có mục nào khớp bộ lọc hiện tại.
                       </div>
                     ) : null}
@@ -2472,23 +2472,23 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   key={sec.tempId}
                   className={`rounded-xl border overflow-hidden transition-colors ${
                     isSkippedCard
-                      ? 'border-slate-200 bg-slate-50/80 opacity-75'
+                      ? 'border-fc-divider bg-fc-workspace/80 opacity-75'
                       : isSecSelected
-                        ? 'border-indigo-400 bg-indigo-50/20'
-                        : 'border-slate-200 bg-white'
+                        ? 'border-fc-primary bg-fc-selected/20'
+                        : 'border-fc-divider bg-white'
                   }`}
                 >
                   {/* Section header */}
-                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div className="px-3.5 py-2.5 bg-fc-workspace border-b border-fc-divider flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 flex-1">
                       <input
                         type="checkbox"
                         checked={isSecSelected}
                         onChange={() => toggleSelectSection(sec.tempId)}
                         title="Tick để gộp hoặc xóa hàng loạt"
-                        className="rounded border-slate-300 text-indigo-600"
+                        className="rounded border-fc-control text-fc-primary"
                       />
-                      <span className="px-2 py-0.5 text-[11px] font-bold bg-slate-900 text-white rounded">
+                      <span className="px-2 py-0.5 text-[11px] font-bold bg-fc-rail text-white rounded">
                         #{sIdx + 1}
                       </span>
                       <select
@@ -2502,12 +2502,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         title="Đổi vai trò mục này (chuyển sang Chỉ đọc hoặc Bỏ qua sẽ tự xóa sạch bài tập giả)"
                         className={`px-2 py-1 text-[11px] font-bold rounded-lg border ${
                           sec.sectionIntent === 'metadata_skip' || sec.excludedFromImport
-                            ? 'bg-slate-200 text-slate-700 border-slate-300'
+                            ? 'bg-fc-divider text-fc-text border-fc-control'
                             : sec.sectionIntent === 'read_only_reference'
-                              ? 'bg-sky-50 text-sky-900 border-sky-300'
+                              ? 'bg-fc-selected text-fc-pressed border-fc-selected-border'
                               : sec.sectionIntent === 'exercise_block'
-                                ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                                : 'bg-indigo-50 text-indigo-900 border-indigo-300'
+                                ? 'bg-fc-success-bg text-fc-success-ink border-fc-success/30'
+                                : 'bg-fc-selected text-fc-pressed border-fc-selected-border'
                         }`}
                       >
                         <option value="story_chapter">📖 Chương truyện</option>
@@ -2521,7 +2521,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         onChange={(e) =>
                           updateSection(sec.tempId, (s) => ({ ...s, title: e.target.value }))
                         }
-                        className="px-2.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg min-w-[160px]"
+                        className="px-2.5 py-1 text-xs font-bold bg-white border border-fc-divider rounded-lg min-w-[160px]"
                       />
                       {!isSkippedCard ? (
                         <select
@@ -2532,7 +2532,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                               category: e.target.value as ReadingSectionCategory,
                             }))
                           }
-                          className="px-2 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+                          className="px-2 py-1 text-xs bg-white border border-fc-divider rounded-lg"
                         >
                           {ALL_CATEGORIES.map((cat) => (
                             <option key={cat} value={cat}>
@@ -2542,12 +2542,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         </select>
                       ) : null}
                       {typeof sec.word_count === 'number' && sec.word_count > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[11px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border text-[11px] font-bold">
                           {sec.word_count.toLocaleString()} từ
                         </span>
                       ) : null}
                       {sec.reorderedNote ? (
-                        <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 border border-violet-300 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border text-[10px] font-bold">
                           {sec.reorderedNote}
                         </span>
                       ) : null}
@@ -2564,8 +2564,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           }
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold mr-1 ${
                             isPeekOpen
-                              ? 'bg-indigo-600 border-indigo-600 text-white'
-                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                              ? 'bg-fc-primary border-fc-primary text-white'
+                              : 'bg-white border-fc-divider text-fc-text hover:bg-fc-workspace'
                           }`}
                           title="Mở xem nhanh toàn bộ nội dung văn bản gốc của mục này"
                         >
@@ -2585,13 +2585,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           type="button"
                           disabled={Boolean(aiExtractingSecIds[sec.tempId])}
                           onClick={() => void handleAiExtractSectionActivities(sec.tempId)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 hover:bg-amber-100 text-[11px] font-bold text-amber-900 mr-1 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-fc-pending-bg border border-fc-pending/30 hover:bg-fc-pending-bg text-[11px] font-bold text-fc-pending mr-1 disabled:opacity-50"
                           title="Dùng AI bóc tách bài tập & gợi ý đáp án từ nội dung Markdown mục này"
                         >
                           {aiExtractingSecIds[sec.tempId] ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
                           ) : (
-                            <Sparkles className="w-3 h-3 text-amber-700" />
+                            <Sparkles className="w-3 h-3 text-fc-pending" />
                           )}
                           <span>AI tách bài tập</span>
                         </button>
@@ -2600,7 +2600,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         <button
                           type="button"
                           onClick={() => mergeWithPrevSection(sIdx)}
-                          className="px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-indigo-50 text-[11px] font-semibold text-indigo-700 mr-1"
+                          className="px-2 py-0.5 rounded bg-white border border-fc-divider hover:bg-fc-selected text-[11px] font-semibold text-fc-hover mr-1"
                           title="Gộp chương này vào cuối chương phía trên (nếu bị cắt nhầm tiêu đề)"
                         >
                           <Layers className="w-3 h-3 inline mr-0.5" />
@@ -2611,7 +2611,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         type="button"
                         disabled={sIdx === 0}
                         onClick={() => moveSection(sIdx, -1)}
-                        className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                        className="p-1 text-fc-muted hover:text-fc-text disabled:opacity-30"
                         title="Đưa lên"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -2620,7 +2620,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         type="button"
                         disabled={sIdx === readingDraft.sections.length - 1}
                         onClick={() => moveSection(sIdx, 1)}
-                        className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                        className="p-1 text-fc-muted hover:text-fc-text disabled:opacity-30"
                         title="Đưa xuống"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -2637,7 +2637,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                               : prev
                           )
                         }
-                        className="p-1 text-rose-500 hover:text-rose-700"
+                        className="p-1 text-fc-error hover:text-fc-error"
                         title="Xóa mục này"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2647,15 +2647,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
                   {/* Section Story Markdown Preview (collapsed cleanly when skipped unless user expands) */}
                   {sec.content_markdown && (!isSkippedCard || isPeekOpen) ? (
-                    <div className="px-3.5 py-2.5 bg-slate-50/70 border-b border-slate-200 text-xs text-slate-700 space-y-1.5">
+                    <div className="px-3.5 py-2.5 bg-fc-workspace/70 border-b border-fc-divider text-xs text-fc-text space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-bold text-slate-800">
+                        <div className="font-bold text-fc-text">
                           Nội dung mục này ({sec.word_count ?? countMarkdownWords(sec.content_markdown)} từ):
                         </div>
                         {sec.originalContentMarkdown &&
                         sec.originalContentMarkdown !== sec.content_markdown ? (
                           <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded bg-teal-100 text-teal-900 text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded bg-fc-success-bg text-fc-success-ink text-[10px] font-bold">
                               ✂️ Đã cắt phần bài tập khỏi cột Truyện
                             </span>
                             <button
@@ -2669,7 +2669,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                     : s.word_count,
                                 }))
                               }
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 hover:underline"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-fc-hover hover:underline"
                             >
                               <RotateCcw className="w-3 h-3" />
                               <span>Khôi phục văn bản gốc</span>
@@ -2678,9 +2678,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         ) : null}
                       </div>
                       <p
-                        className={`whitespace-pre-line font-sans text-slate-600 ${
+                        className={`whitespace-pre-line font-sans text-fc-muted ${
                           isPeekOpen
-                            ? 'max-h-60 overflow-y-auto bg-white p-2.5 rounded-lg border border-slate-200'
+                            ? 'max-h-60 overflow-y-auto bg-white p-2.5 rounded-lg border border-fc-divider'
                             : 'line-clamp-3'
                         }`}
                       >
@@ -2738,13 +2738,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           data-reading-warning-act={hasWarn ? 'true' : undefined}
                           className={`p-3 rounded-xl border space-y-2.5 ${
                             hasWarn && previewGroupFilter === 'warnings'
-                              ? 'border-amber-400 bg-amber-50/40 ring-2 ring-amber-400/60'
-                              : 'border-slate-200 bg-slate-50/50'
+                              ? 'border-fc-pending bg-fc-pending-bg/40 ring-2 ring-fc-pending/60'
+                              : 'border-fc-divider bg-fc-workspace/50'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-900">
+                              <span className="px-2 py-0.5 text-[11px] font-bold rounded bg-fc-selected text-fc-pressed">
                                 {act.title}
                               </span>
                               <select
@@ -2757,7 +2757,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                     )
                                   )
                                 }
-                                className="px-2 py-1 text-xs font-semibold bg-white border border-indigo-200 text-indigo-900 rounded-lg"
+                                className="px-2 py-1 text-xs font-semibold bg-white border border-fc-selected-border text-fc-pressed rounded-lg"
                               >
                                 {ALL_ACTIVITY_TYPES.map((t) => (
                                   <option key={t} value={t}>
@@ -2774,7 +2774,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                     grading_mode: e.target.value as ReadingGradingMode,
                                   }))
                                 }
-                                className="px-2 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+                                className="px-2 py-1 text-xs bg-white border border-fc-divider rounded-lg"
                               >
                                 {(Object.keys(GRADING_MODE_LABELS) as ReadingGradingMode[]).map(
                                   (m) => (
@@ -2793,7 +2793,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                   setOpenRawBlocks(prev => prev[act.tempId] ? {} : { [act.tempId]: true })
                                 }
                                 aria-expanded={rawOpen}
-                                className="atelier-link inline-flex items-center gap-1 text-xs font-semibold"
+                                className="fc-link inline-flex items-center gap-1 text-xs font-semibold"
                               >
                                 <FileText className="w-3 h-3" aria-hidden="true" />
                                 <span>{rawOpen ? 'Ẩn đối chiếu' : 'Đối chiếu đáp án với nguồn'}</span>
@@ -2806,7 +2806,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                     activities: s.activities.filter((x) => x.tempId !== act.tempId),
                                   }))
                                 }
-                                className="p-1 text-rose-500 hover:text-rose-700"
+                                className="p-1 text-fc-error hover:text-fc-error"
                                 title="Xóa bài tập này"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -2823,11 +2823,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                 instruction: e.target.value,
                               }))
                             }
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg font-medium"
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-fc-divider rounded-lg font-medium"
                           />
 
                           {act.warnings.length > 0 ? (
-                            <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
+                            <div className="text-[11px] text-fc-pending bg-fc-pending-bg border border-fc-pending/30 px-2.5 py-1.5 rounded-lg">
                               {act.warnings.join(' • ')}
                             </div>
                           ) : null}
@@ -2836,11 +2836,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           {wbPayload ? (
                             <div className="space-y-2 text-xs">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-slate-600">Word Bank:</span>
+                                <span className="font-semibold text-fc-muted">Word Bank:</span>
                                 {wbPayload.word_bank.map((w, wIdx) => (
                                   <span
                                     key={`${w}-${wIdx}`}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-medium"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed border border-fc-selected-border font-medium"
                                   >
                                     {w}
                                     <button
@@ -2857,7 +2857,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                           };
                                         })
                                       }
-                                      className="text-indigo-400 hover:text-rose-600"
+                                      className="text-fc-selected-border hover:text-fc-error"
                                     >
                                       <X className="w-3 h-3" />
                                     </button>
@@ -2874,7 +2874,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                       }))
                                     }
                                     placeholder="+ thêm từ"
-                                    className="w-24 px-2 py-0.5 text-[11px] bg-white border border-slate-200 rounded"
+                                    className="w-24 px-2 py-0.5 text-[11px] bg-white border border-fc-divider rounded"
                                   />
                                   <button
                                     type="button"
@@ -2893,12 +2893,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                       });
                                       setNewChipDrafts((p) => ({ ...p, [act.tempId]: '' }));
                                     }}
-                                    className="p-0.5 rounded bg-indigo-600 text-white"
+                                    className="p-0.5 rounded bg-fc-primary text-white"
                                   >
                                     <Plus className="w-3 h-3" />
                                   </button>
                                 </div>
-                                <label className="ml-2 inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
+                                <label className="ml-2 inline-flex items-center gap-1 text-[11px] text-fc-muted cursor-pointer">
                                   <input
                                     type="checkbox"
                                     checked={wbPayload.reusable}
@@ -2915,7 +2915,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                   <span>Dùng lặp từ</span>
                                 </label>
                               </div>
-                              <div className="text-[11px] text-slate-600">
+                              <div className="text-[11px] text-fc-muted">
                                 Biến thể: <b>{wbPayload.variant}</b> ·{' '}
                                 {wbPayload.variant === 'cloze_passage'
                                   ? `${wbPayload.blank_ids?.length ?? 0} chỗ trống`
@@ -2940,10 +2940,10 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                 return (
                                   <div
                                     key={it.id}
-                                    className="bg-white px-2.5 py-2 rounded border border-slate-200 space-y-1.5"
+                                    className="bg-white px-2.5 py-2 rounded border border-fc-divider space-y-1.5"
                                   >
-                                    <div className="font-medium text-slate-800">
-                                      <span className="font-mono text-indigo-600 mr-1.5">
+                                    <div className="font-medium text-fc-text">
+                                      <span className="font-mono text-fc-primary mr-1.5">
                                         {idx + 1}.
                                       </span>
                                       {it.prompt}
@@ -2981,8 +2981,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                             }
                                             className={`px-2 py-0.5 rounded text-left border transition-colors ${
                                               isSelected
-                                                ? 'bg-emerald-600 text-white border-emerald-600 font-semibold'
-                                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                                ? 'bg-fc-success text-white border-fc-success font-semibold'
+                                                : 'bg-fc-workspace text-fc-text border-fc-divider hover:bg-fc-workspace'
                                             }`}
                                           >
                                             <span className="font-mono font-bold mr-1">
@@ -3010,9 +3010,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                 return (
                                   <div
                                     key={it.id}
-                                    className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-slate-200"
+                                    className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-fc-divider"
                                   >
-                                    <span className="text-slate-700">
+                                    <span className="text-fc-text">
                                       <b>{it.id}.</b> {it.text}
                                     </span>
                                     <div className="inline-flex items-center gap-1 shrink-0">
@@ -3037,9 +3037,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                           className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
                                             curKey === val
                                               ? val
-                                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                                : 'bg-rose-600 text-white border-rose-600'
-                                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                                                ? 'bg-fc-success text-white border-fc-success'
+                                                : 'bg-fc-error text-white border-fc-error'
+                                              : 'bg-fc-workspace text-fc-muted border-fc-divider'
                                           }`}
                                         >
                                           {val ? 'T' : 'F'}
@@ -3056,7 +3056,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           {msPayload ? (
                             <div className="space-y-1 text-xs">
                               {msPayload.max_select ? (
-                                <div className="text-[11px] font-semibold text-indigo-700">
+                                <div className="text-[11px] font-semibold text-fc-hover">
                                   Giới hạn chọn: {msPayload.max_select} câu đúng
                                 </div>
                               ) : null}
@@ -3068,7 +3068,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                 return (
                                   <label
                                     key={it.id}
-                                    className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded border border-slate-200 cursor-pointer"
+                                    className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded border border-fc-divider cursor-pointer"
                                   >
                                     <input
                                       type="checkbox"
@@ -3089,7 +3089,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                         })
                                       }
                                     />
-                                    <span className="text-slate-700">
+                                    <span className="text-fc-text">
                                       <b>{it.id}.</b> {it.text}
                                     </span>
                                   </label>
@@ -3100,7 +3100,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
                           {/* Compact summary for other types */}
                           {icPayload ? (
-                            <div className="text-[11px] text-slate-600 space-y-1">
+                            <div className="text-[11px] text-fc-muted space-y-1">
                               {icPayload.items.map((it) => (
                                 <div key={it.id}>
                                   <b>{it.id}.</b> {it.template}
@@ -3110,14 +3110,14 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           ) : null}
 
                           {matchPayload ? (
-                            <div className="text-[11px] text-slate-600">
+                            <div className="text-[11px] text-fc-muted">
                               Cột trái: <b>{matchPayload.left_items.length}</b> mục ↔ Cột phải:{' '}
                               <b>{matchPayload.right_items.length}</b> mục
                             </div>
                           ) : null}
 
                           {ordPayload ? (
-                            <div className="text-[11px] text-slate-600">
+                            <div className="text-[11px] text-fc-muted">
                               {ordPayload.items.length} thẻ kéo thả
                               {ordPayload.top_label
                                 ? ` (${ordPayload.top_label} → ${ordPayload.bottom_label ?? ''})`
@@ -3126,7 +3126,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           ) : null}
 
                           {hlPayload ? (
-                            <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded">
+                            <div className="text-[11px] text-fc-success-ink bg-fc-success-bg border border-fc-success/30 px-2.5 py-1.5 rounded">
                               DECODE: mục tiêu <b>{hlPayload.target_hint || '(tùy chọn)'}</b> · Đã tự
                               tính <b>{Array.isArray(act.answer_key) ? act.answer_key.length : 0}</b>{' '}
                               vị trí đáp án.
@@ -3134,7 +3134,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           ) : null}
 
                           {saPayload ? (
-                            <div className="text-[11px] text-slate-600">
+                            <div className="text-[11px] text-fc-muted">
                               {saPayload.reading_box
                                 ? `Bài đọc mẫu "${saPayload.reading_box.title}" + `
                                 : ''}
@@ -3153,7 +3153,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                 result={importAnswerText(act.answer_key)}
                                 note="Đây là văn bản đầu vào, chưa định vị chính xác dòng đáp án cho từng câu." />
                               {act.rawBlock?.trim() ? (
-                                <details className="rounded-lg border border-[var(--atelier-rule)] px-2.5 text-xs">
+                                <details className="rounded-lg border border-[var(--fc-ui-divider)] px-2.5 text-xs">
                                   <summary className="min-h-11 cursor-pointer py-3 font-semibold">Đoạn đã trích khi phân tích</summary>
                                   <pre tabIndex={0} className="max-h-36 overflow-auto whitespace-pre-wrap pb-2 [overflow-wrap:anywhere]">{act.rawBlock}</pre>
                                 </details>
@@ -3177,8 +3177,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             {importJob ? <ImportJobProgress id={jobId} job={importJob} /> : null}
 
             {/* Commit footer */}
-            <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200">
-              <span className="text-xs text-slate-500">
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-fc-divider">
+              <span className="text-xs text-fc-muted">
                 Sách mới sẽ được tạo ở trạng thái <b>Bản nháp (Draft)</b> để bạn Preview trước khi xuất bản.
               </span>
               <div className="flex items-center gap-2">
@@ -3186,7 +3186,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   type="button"
                   onClick={resetAndClose}
                   disabled={saving}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 disabled:opacity-60"
+                  className="px-4 py-2 text-xs font-semibold text-fc-muted bg-fc-workspace rounded-lg hover:bg-fc-divider disabled:opacity-60"
                 >
                   Hủy
                 </button>
@@ -3194,7 +3194,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   type="button"
                   disabled={saving || needsImportCheck || readingTotals.sections === 0}
                   onClick={() => void handleCommitReading()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-fc-success rounded-lg hover:bg-fc-success-ink disabled:opacity-50"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
@@ -3213,12 +3213,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         {/* ================================================================ */}
         {step === 'preview' && domain === 'toeic' ? (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-fc-selected/70 border border-fc-selected-border flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
-                <div className="text-sm font-bold text-indigo-950">
+                <div className="text-sm font-bold text-fc-pressed">
                   Đã tách được {toeicQuestions.length} câu hỏi TOEIC ({toeicPartSummary})
                 </div>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+                <div className="flex flex-wrap items-center gap-4 text-xs text-fc-text">
                   <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
                     <input
                       type="radio"
@@ -3240,7 +3240,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep('input')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-text bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Quay lại sửa text gốc</span>
@@ -3259,7 +3259,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 const changed = displayKey(q) !== displayKey(parsedToeic[idx]);
                 return (
                 <div key={idx} data-testid={'bulk-question-' + idx}
-                  className="p-3 rounded-xl border border-slate-200 bg-white space-y-2 text-xs">
+                  className="p-3 rounded-xl border border-fc-divider bg-white space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <select
@@ -3273,7 +3273,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             )
                           )
                         }
-                        className="px-2 py-1 text-xs font-bold bg-indigo-50 border border-indigo-200 text-indigo-900 rounded"
+                        className="px-2 py-1 text-xs font-bold bg-fc-selected border border-fc-selected-border text-fc-pressed rounded"
                       >
                         {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
                           <option key={p} value={p}>
@@ -3291,13 +3291,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             )
                           )
                         }
-                        className="w-32 px-2 py-1 text-xs font-semibold border border-slate-200 rounded"
+                        className="w-32 px-2 py-1 text-xs font-semibold border border-fc-divider rounded"
                       />
                       {q.question_format ? (
                         <span
                           className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
                             QUESTION_FORMAT_META[q.question_format]?.badgeClass ??
-                            'bg-slate-100 text-slate-700 border-slate-200'
+                            'bg-fc-workspace text-fc-text border-fc-divider'
                           }`}
                         >
                           {QUESTION_FORMAT_META[q.question_format]?.shortLabel ??
@@ -3305,19 +3305,19 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         </span>
                       ) : null}
                       {q.word_limit_rule ? (
-                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[10px] font-semibold">
+                        <span className="px-2 py-0.5 rounded bg-fc-pending-bg border border-fc-pending/30 text-fc-pending text-[10px] font-semibold">
                           {q.word_limit_rule}
                         </span>
                       ) : null}
                       {q.group_id ? (
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono">
+                        <span className="px-2 py-0.5 rounded bg-fc-workspace text-fc-muted text-[10px] font-mono">
                           Nhóm: {q.group_id}
                         </span>
                       ) : null}
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-slate-500">Đáp án:</span>
+                      <span className="text-[11px] text-fc-muted">Đáp án:</span>
                       {q.question_format === 'gap_fill' ||
                       q.question_format === 'short_answer' ||
                       q.question_format === 'mcq_multi' ||
@@ -3350,7 +3350,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                               )
                             );
                           }}
-                          className="w-44 px-2 py-1 text-xs font-semibold border border-emerald-300 bg-emerald-50 rounded"
+                          className="w-44 px-2 py-1 text-xs font-semibold border border-fc-success/30 bg-fc-success-bg rounded"
                         />
                       ) : (
                         getChoicesForPart(q.part).map((opt: AnswerOption) => (
@@ -3375,8 +3375,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                             }
                             className={`w-6 h-6 rounded text-xs font-bold border ${
                               !q.correct_option_missing && q.correct_option === opt
-                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-white text-slate-600 border-slate-200'
+                                ? 'bg-fc-success text-white border-fc-success'
+                                : 'bg-white text-fc-muted border-fc-divider'
                             }`}
                           >
                             {opt}
@@ -3390,7 +3390,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           setParsedToeic(prev => prev.filter((_, i) => i !== idx));
                           setToeicCompare(null);
                         }}
-                        className="p-1 text-rose-500 hover:text-rose-700 ml-1"
+                        className="p-1 text-fc-error hover:text-fc-error ml-1"
                         title="Xóa câu này"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -3400,7 +3400,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
                   {q.correct_option_missing || changed || toeicCompare === idx ? (
                     <>
-                      <button type="button" className="atelier-link px-1 text-xs font-bold" aria-expanded={toeicCompare === idx}
+                      <button type="button" className="fc-link px-1 text-xs font-bold" aria-expanded={toeicCompare === idx}
                         onClick={() => setToeicCompare(current => current === idx ? null : idx)}>
                         {toeicCompare === idx ? 'Ẩn đối chiếu đáp án' : 'Đối chiếu đáp án với nguồn'}
                       </button>
@@ -3411,8 +3411,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       ) : null}
                     </>
                   ) : null}
-                  <p className="font-medium text-slate-900 whitespace-pre-line">{q.question_text}</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-slate-700">
+                  <p className="font-medium text-fc-text whitespace-pre-line">{q.question_text}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-fc-text">
                     {Object.entries(q.options ?? {})
                       .filter(([, text]) => Boolean(String(text ?? '').trim()))
                       .map(([optKey, optText]) => (
@@ -3422,17 +3422,17 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       ))}
                   </div>
                   {q.audio_script ? (
-                    <div className="text-[11px] bg-indigo-50/60 border border-indigo-100 px-2 py-1 rounded text-indigo-900 line-clamp-2">
+                    <div className="text-[11px] bg-fc-selected/60 border border-fc-selected-border px-2 py-1 rounded text-fc-pressed line-clamp-2">
                       <b>Audio Script:</b> {q.audio_script}
                     </div>
                   ) : null}
                   {q.passage_text ? (
-                    <div className="text-[11px] bg-slate-50 border border-slate-200 px-2 py-1 rounded text-slate-700 line-clamp-2">
+                    <div className="text-[11px] bg-fc-workspace border border-fc-divider px-2 py-1 rounded text-fc-text line-clamp-2">
                       <b>Đoạn văn:</b> {q.passage_text}
                     </div>
                   ) : null}
                   {q.explanation ? (
-                    <div className="text-[11px] text-slate-600 line-clamp-2">
+                    <div className="text-[11px] text-fc-muted line-clamp-2">
                       <b>Giải thích:</b> {q.explanation}
                     </div>
                   ) : null}
@@ -3441,11 +3441,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               })}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-fc-divider">
               <button
                 type="button"
                 onClick={resetAndClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="px-4 py-2 text-xs font-semibold text-fc-muted bg-fc-workspace rounded-lg hover:bg-fc-divider"
               >
                 Hủy
               </button>
@@ -3453,7 +3453,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 type="button"
                 disabled={toeicQuestions.length === 0}
                 onClick={handleCommitToeic}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-fc-success rounded-lg hover:bg-fc-success-ink disabled:opacity-50"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>

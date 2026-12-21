@@ -800,7 +800,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
     <div
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className={`no-print rounded-2xl border border-[var(--ux-line-2)] bg-gradient-to-b from-white to-slate-50/90 shadow-2xs focus:outline-none focus:ring-2 focus:ring-violet-400/50 ${
+      className={`no-print rounded-2xl border border-[var(--fc-study-control)] bg-gradient-to-b from-white to-slate-50/90 shadow-2xs focus:outline-none focus:ring-2 focus:ring-fc-primary/50 ${
         compact ? 'px-3.5 py-2.5 space-y-2.5' : 'px-4 py-3 space-y-3'
       }`}
       aria-label="Trình nghe lặp đoạn chứa đáp án"
@@ -868,7 +868,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
         <button
           type="button"
           onClick={togglePlay}
-          className="w-9 h-9 rounded-full bg-[var(--ux-accent)] hover:opacity-95 text-white inline-flex items-center justify-center shrink-0 shadow-xs transition-opacity"
+          className="w-9 h-9 rounded-full bg-[var(--fc-ui-primary)] hover:opacity-95 text-white inline-flex items-center justify-center shrink-0 shadow-xs transition-opacity"
           aria-label={isPlaying || isBreathingPause ? 'Tạm dừng' : 'Phát audio'}
           title="Phát / Tạm dừng (Phím Space)"
         >
@@ -891,12 +891,12 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
             aria-valuenow={currentTime}
             className="relative h-7 flex items-center cursor-pointer select-none touch-none"
           >
-            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden relative">
+            <div className="w-full h-2 rounded-full bg-fc-divider overflow-hidden relative">
               {/* Stem highlight band during Câu hỏi + Đáp án */}
               {stemBandWidthPct > 0 ? (
                 <div
                   style={{ left: `${stemBandLeftPct}%`, width: `${stemBandWidthPct}%` }}
-                  className="absolute inset-y-0 bg-indigo-200/80 border-x border-indigo-400/80"
+                  className="absolute inset-y-0 bg-fc-selected-border/80 border-x border-fc-primary/80"
                 />
               ) : null}
 
@@ -906,8 +906,8 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
                   style={{ left: `${loopBandLeftPct}%`, width: `${loopBandWidthPct}%` }}
                   className={`absolute inset-y-0 transition-colors ${
                     loopMode !== 'off'
-                      ? 'bg-violet-500/40 border-x border-violet-600'
-                      : 'bg-violet-300/45'
+                      ? 'bg-fc-primary/40 border-x border-fc-primary'
+                      : 'bg-fc-selected-border/45'
                   }`}
                 />
               ) : null}
@@ -915,14 +915,14 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
               {/* Playhead progress */}
               <div
                 style={{ width: `${playProgressPct}%` }}
-                className="h-full bg-[var(--ux-accent)]/75 transition-[width] duration-75"
+                className="h-full bg-[var(--fc-ui-primary)]/75 transition-[width] duration-75"
               />
             </div>
 
             {/* Playhead thumb */}
             <div
               style={{ left: `${playProgressPct}%` }}
-              className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-slate-900 ring-2 ring-white shadow-xs"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-fc-rail ring-2 ring-white shadow-xs"
             />
 
             {/* Draggable Handle A */}
@@ -936,7 +936,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
                   onPointerUp={handleHandlePointerUp}
                   style={{ left: `${loopBandLeftPct}%` }}
                   title={`Kéo chỉnh điểm đầu A (${formatClock(activeKeyWindow.startSec, true)})`}
-                  className="absolute top-0 -translate-x-1/2 px-1 h-4 rounded bg-violet-700 hover:bg-violet-800 text-white text-[9px] font-extrabold leading-4 shadow-xs cursor-ew-resize"
+                  className="absolute top-0 -translate-x-1/2 px-1 h-4 rounded bg-fc-hover hover:bg-fc-pressed text-white text-[9px] font-extrabold leading-4 shadow-xs cursor-ew-resize"
                 >
                   A
                 </button>
@@ -948,7 +948,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
                   onPointerUp={handleHandlePointerUp}
                   style={{ left: `${Math.min(100, loopBandLeftPct + loopBandWidthPct)}%` }}
                   title={`Kéo chỉnh điểm cuối B (${formatClock(activeKeyWindow.endSec, true)})`}
-                  className="absolute bottom-0 -translate-x-1/2 px-1 h-4 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[9px] font-extrabold leading-4 shadow-xs cursor-ew-resize"
+                  className="absolute bottom-0 -translate-x-1/2 px-1 h-4 rounded bg-fc-success-ink hover:bg-fc-success text-white text-[9px] font-extrabold leading-4 shadow-xs cursor-ew-resize"
                 >
                   B
                 </button>
@@ -957,7 +957,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
           </div>
         </div>
 
-        <span className="text-[11px] font-bold text-slate-700 tabular-nums shrink-0 min-w-[76px] text-right">
+        <span className="text-[11px] font-bold text-fc-text tabular-nums shrink-0 min-w-[76px] text-right">
           {formatClock(currentTime, showTenths)} /{' '}
           {formatClock(effectiveDuration, showTenths)}
         </span>
@@ -967,14 +967,14 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
             type="button"
             onClick={handleRewind3s}
             title="Tua lùi 3 giây"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-[var(--ux-accent)] hover:text-[var(--ux-accent)] text-[11px] font-bold text-slate-700 transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-fc-divider hover:border-[var(--fc-ui-primary)] hover:text-[var(--fc-ui-primary)] text-[11px] font-bold text-fc-text transition-colors"
           >
             <RotateCcw className="w-3 h-3" aria-hidden="true" />
             <span>-3s</span>
           </button>
 
           <div
-            className="inline-flex rounded-lg border border-slate-200 bg-white overflow-hidden text-[11px] font-bold"
+            className="inline-flex rounded-lg border border-fc-divider bg-white overflow-hidden text-[11px] font-bold"
             role="group"
             aria-label="Tốc độ phát"
           >
@@ -984,11 +984,11 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
                 type="button"
                 onClick={() => setPlaybackRate(spd)}
                 className={`px-1.5 py-1 transition-colors ${
-                  idx > 0 ? 'border-l border-slate-200' : ''
+                  idx > 0 ? 'border-l border-fc-divider' : ''
                 } ${
                   playbackRate === spd
-                    ? 'bg-[var(--ux-accent)] text-white'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    ? 'bg-[var(--fc-ui-primary)] text-white'
+                    : 'text-fc-muted hover:bg-fc-workspace'
                 }`}
               >
                 {spd}x
@@ -999,15 +999,15 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
       </div>
 
       {/* Row 2: 1-Touch Smart Answer Loop Buttons & Rapid Pinning [A - B] */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80">
+      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-fc-divider/80">
         <button
           type="button"
           onClick={startKeyLoop}
           title="Bật / tắt nghe lặp câu chứa đáp án (Phím L)"
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
             isKeyLoopActive
-              ? 'bg-violet-600 text-white border-violet-700 shadow-xs ring-2 ring-violet-300/60'
-              : 'bg-violet-50 text-violet-900 border-violet-200 hover:bg-violet-100'
+              ? 'bg-fc-primary text-white border-fc-hover shadow-xs ring-2 ring-fc-selected-border/60'
+              : 'bg-fc-selected text-fc-pressed border-fc-selected-border hover:bg-fc-selected'
           }`}
         >
           <span>
@@ -1029,8 +1029,8 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
             onClick={startStemAndKeyLoop}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
               loopMode === 'stem_and_key'
-                ? 'bg-indigo-600 text-white border-indigo-700 shadow-xs'
-                : 'bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-50'
+                ? 'bg-fc-primary text-white border-fc-hover shadow-xs'
+                : 'bg-white text-fc-pressed border-fc-selected-border hover:bg-fc-selected'
             }`}
           >
             <span>🔁 Câu hỏi + Đáp án</span>
@@ -1049,8 +1049,8 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
             onClick={startDistractorLoop}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
               loopMode === 'distractor_chosen'
-                ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
-                : 'bg-white text-amber-900 border-amber-200 hover:bg-amber-50'
+                ? 'bg-fc-pending text-white border-fc-pending shadow-xs'
+                : 'bg-white text-fc-pending border-fc-pending/30 hover:bg-fc-pending-bg'
             }`}
           >
             <span>Lặp câu bẫy HS chọn</span>
@@ -1061,7 +1061,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
           <button
             type="button"
             onClick={stopLoop}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-fc-workspace hover:bg-fc-divider text-fc-text border border-fc-divider transition-colors"
           >
             <span>✕ Tắt lặp</span>
           </button>
@@ -1070,20 +1070,20 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
         <button
           type="button"
           onClick={handlePlayFromStart}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-fc-workspace text-fc-text border border-fc-divider transition-colors"
         >
           <RotateCw className="w-3 h-3" aria-hidden="true" />
           <span>Nghe từ đầu</span>
         </button>
 
         {isBreathingPause ? (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold bg-violet-100 text-violet-800 animate-pulse">
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold bg-fc-selected text-fc-pressed animate-pulse">
             Nghỉ 0.6s...
           </span>
         ) : null}
 
         {isCoSittingMode ? (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 ml-auto">
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold bg-fc-workspace text-fc-muted border border-fc-divider ml-auto">
             <EyeOff className="w-3 h-3" aria-hidden="true" />
             <span>Đang ẩn đáp án</span>
           </span>
@@ -1099,7 +1099,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
               type="button"
               onClick={() => handleQuickJump(jmp.startSec)}
               title={`Nhảy tới ${jmp.label} (${formatClock(jmp.startSec, true)})`}
-              className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 hover:border-violet-400 hover:text-violet-800 font-bold text-slate-700 transition-colors"
+              className="px-2 py-0.5 rounded-lg bg-white border border-fc-divider hover:border-fc-primary hover:text-fc-pressed font-bold text-fc-text transition-colors"
             >
               {jmp.label}
             </button>
@@ -1111,7 +1111,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
             type="button"
             onClick={handlePinStartA}
             title="Chốt điểm đầu A tại giây đang phát (Phím [)"
-            className="px-2 py-0.5 rounded-lg bg-white border border-violet-200 hover:bg-violet-50 font-bold text-violet-900 transition-colors"
+            className="px-2 py-0.5 rounded-lg bg-white border border-fc-selected-border hover:bg-fc-selected font-bold text-fc-pressed transition-colors"
           >
             [ Đặt đầu A
           </button>
@@ -1119,17 +1119,17 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
             type="button"
             onClick={handlePinEndB}
             title="Chốt điểm cuối B tại giây đang phát và bật lặp ngay (Phím ])"
-            className="px-2 py-0.5 rounded-lg bg-white border border-emerald-200 hover:bg-emerald-50 font-bold text-emerald-900 transition-colors"
+            className="px-2 py-0.5 rounded-lg bg-white border border-fc-success/30 hover:bg-fc-success-bg font-bold text-fc-success-ink transition-colors"
           >
             Đặt cuối B ]
           </button>
 
-          <span className="text-slate-300 mx-0.5">|</span>
+          <span className="text-fc-selected-border mx-0.5">|</span>
 
           <button
             type="button"
             onClick={() => handleNudgeBound('start', -0.5)}
-            className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 tabular-nums"
+            className="px-1.5 py-0.5 rounded bg-white border border-fc-divider hover:bg-fc-workspace font-semibold text-fc-text tabular-nums"
             title="Mở rộng điểm đầu A lùi 0.5s"
           >
             A -0.5s
@@ -1137,7 +1137,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
           <button
             type="button"
             onClick={() => handleNudgeBound('start', 0.5)}
-            className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 tabular-nums"
+            className="px-1.5 py-0.5 rounded bg-white border border-fc-divider hover:bg-fc-workspace font-semibold text-fc-text tabular-nums"
             title="Thu gọn điểm đầu A tiến 0.5s"
           >
             A +0.5s
@@ -1145,7 +1145,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
           <button
             type="button"
             onClick={() => handleNudgeBound('end', -0.5)}
-            className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 tabular-nums"
+            className="px-1.5 py-0.5 rounded bg-white border border-fc-divider hover:bg-fc-workspace font-semibold text-fc-text tabular-nums"
             title="Thu gọn điểm cuối B lùi 0.5s"
           >
             B -0.5s
@@ -1153,7 +1153,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
           <button
             type="button"
             onClick={() => handleNudgeBound('end', 0.5)}
-            className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700 tabular-nums"
+            className="px-1.5 py-0.5 rounded bg-white border border-fc-divider hover:bg-fc-workspace font-semibold text-fc-text tabular-nums"
             title="Nới rộng điểm cuối B thêm 0.5s"
           >
             B +0.5s
@@ -1162,14 +1162,14 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
       </div>
 
       {/* Footer Info: Saved Marker Status + Exact A-B Range + Source Label */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fc-muted">
         <span className="inline-flex items-center gap-1.5 truncate">
-          <Volume2 className="w-3 h-3 text-[var(--ux-accent)] shrink-0" aria-hidden="true" />
+          <Volume2 className="w-3 h-3 text-[var(--fc-ui-primary)] shrink-0" aria-hidden="true" />
           <span className="truncate">{label}</span>
           {activeKeyWindow ? (
             <span
               data-testid="loop-range-readout"
-              className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 font-bold tabular-nums shrink-0"
+              className="px-1.5 py-0.2 rounded bg-fc-workspace text-fc-text font-bold tabular-nums shrink-0"
             >
               A: {formatClock(activeKeyWindow.startSec, true)} — B:{' '}
               {formatClock(activeKeyWindow.endSec, true)}
@@ -1179,12 +1179,12 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
 
         <div className="flex items-center gap-2 shrink-0">
           {savedNotice ? (
-            <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
+            <span className="inline-flex items-center gap-1 text-fc-success-ink font-bold">
               <span>✓ Đã nhớ mốc câu đáp án</span>
               <button
                 type="button"
                 onClick={handleResetSavedRange}
-                className="ml-1 text-[10px] underline text-slate-500 hover:text-slate-800 font-medium"
+                className="ml-1 text-[10px] underline text-fc-muted hover:text-fc-text font-medium"
                 title="Xóa mốc tùy chỉnh để dùng lại ước lượng tự động"
               >
                 Mặc định
@@ -1192,7 +1192,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
             </span>
           ) : null}
           {loadError ? (
-            <span className="inline-flex items-center gap-1 text-rose-700 font-semibold">
+            <span className="inline-flex items-center gap-1 text-fc-error font-semibold">
               <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>{loadError}</span>
             </span>

@@ -1172,18 +1172,18 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     >
       <div className="exam-editor space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="atelier-chip inline-flex items-center gap-2 px-3 text-sm"
+          <button type="button" className="fc-chip inline-flex items-center gap-2 px-3 text-sm"
             aria-pressed={true} onClick={() => setViewMode('edit')}>
             <Pencil size={15} />Soạn đề
           </button>
-          <button type="button" className="atelier-chip inline-flex items-center gap-2 px-3 text-sm"
+          <button type="button" className="fc-chip inline-flex items-center gap-2 px-3 text-sm"
             aria-pressed={false} onClick={() => setViewMode('preview')}>
             <Eye size={15} />Xem trước ({questions.length} câu)
           </button>
         </div>
 
         {formError ? (
-          <div role="alert" className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs font-medium text-[var(--fc-study-error)]">
+          <div role="alert" className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-xs font-medium text-[var(--fc-study-error)]">
             {formError}
           </div>
         ) : null}
@@ -1194,29 +1194,29 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           <h3>Thông tin đề</h3>
           <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
             <div className="col-span-2 sm:col-span-5">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Tên đề</label>
+              <label className="block text-xs font-medium text-fc-text mb-1">Tên đề</label>
               <input
                 type="text"
                 aria-label="Tên đề" value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               />
             </div>
             <div className="min-w-0 sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Mã đề</label>
+              <label className="block text-xs font-medium text-fc-text mb-1">Mã đề</label>
               <input
                 type="text"
                 aria-label="Mã đề" value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-[var(--atelier-rule)] rounded-lg uppercase"
+                className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-[var(--fc-ui-divider)] rounded-lg uppercase"
               />
             </div>
             <div className="min-w-0 sm:col-span-3">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Loại bài</label>
+              <label className="block text-xs font-medium text-fc-text mb-1">Loại bài</label>
               <select
                 aria-label="Loại bài" value={type}
                 onChange={(e) => setType(e.target.value as AssignmentType)}
-                className="w-full px-2.5 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-2.5 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               >
                 <option value="micro_homework">Bài ngắn</option>
                 <option value="weakness_drill">Luyện câu yếu</option>
@@ -1225,26 +1225,26 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               </select>
             </div>
             <div className="col-span-2 sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Thời gian (phút)</label>
+              <label className="block text-xs font-medium text-fc-text mb-1">Thời gian (phút)</label>
               <input
                 type="number"
                 min={1}
                 max={180}
                 aria-label="Thời gian (phút)" value={timeLimit}
                 onChange={(e) => setTimeLimit(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg tabular-nums"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg tabular-nums"
               />
             </div>
 
             <div className="col-span-2 sm:col-span-7">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-fc-text mb-1">
                 Hệ đào tạo và dạng đề
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 <select
                   aria-label="Hệ đào tạo" value={track}
                   onChange={(e) => setTrack(e.target.value as AssignmentTrack)}
-                  className="w-full px-2 py-2 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full px-2 py-2 text-xs font-semibold bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 >
                   {(['toeic', 'ielts', 'thptqg', 'communication', 'speed_reading'] as AssignmentTrack[]).map(
                     (tr) => (
@@ -1257,7 +1257,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 <select
                   aria-label="Dạng đề" value={moduleType}
                   onChange={(e) => setModuleType(e.target.value as AssignmentModuleType)}
-                  className="w-full px-2 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full px-2 py-2 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 >
                   {(Object.keys(MODULE_TYPE_LABELS) as AssignmentModuleType[]).map((mt) => (
                     <option key={mt} value={mt}>
@@ -1269,13 +1269,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             </div>
 
             <div className="col-span-2 sm:col-span-5">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-fc-text mb-1">
                 Thư mục
               </label>
               <select
                 aria-label="Thư mục" value={folderId}
                 onChange={(e) => setFolderId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               >
                 <option value="">Chưa phân loại</option>
                 {flattenFolderTree(folders).allNodes.map(({ folder, depth }) => (
@@ -1327,16 +1327,16 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               })}
             </div>
           </details>
-          <div className="grid gap-3 border-t border-[var(--atelier-rule)] pt-3 sm:grid-cols-2">
+          <div className="grid gap-3 border-t border-[var(--fc-ui-divider)] pt-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-fc-text mb-1">
                 Hạn nộp
               </label>
               <input
                 type="datetime-local"
                 aria-label="Hạn nộp" value={dueAtLocal}
                 onChange={(e) => setDueAtLocal(e.target.value)}
-                className="w-full px-2.5 py-2 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-2.5 py-2 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               />
               <div className="flex flex-wrap gap-1 mt-1.5">
                 {DUE_DATE_PRESETS.map((preset) => (
@@ -1344,7 +1344,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => setDueAtLocal(computeDueDateLocalValue(preset.id))}
-                    className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-[var(--fc-study-selected)] text-xs font-semibold text-slate-600 hover:text-[var(--fc-study-primary)] border border-[var(--atelier-rule)]/80 transition-colors"
+                    className="px-2 py-0.5 rounded-md bg-fc-workspace hover:bg-[var(--fc-study-selected)] text-xs font-semibold text-fc-muted hover:text-[var(--fc-study-primary)] border border-[var(--fc-ui-divider)]/80 transition-colors"
                   >
                     {preset.label}
                   </button>
@@ -1358,9 +1358,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   type="checkbox"
                   checked={showResultImmediately}
                   onChange={(e) => setShowResultImmediately(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600"
+                  className="w-4 h-4 rounded border-fc-control text-fc-primary"
                 />
-                <span className="text-xs font-medium text-slate-700">
+                <span className="text-xs font-medium text-fc-text">
                   Hiện đáp án &amp; giải thích ngay sau nộp
                 </span>
               </label>
@@ -1373,7 +1373,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           <summary className="cursor-pointer text-sm font-semibold">Tùy chọn bài nghe và thời gian đọc trước</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-12">
             <div className="sm:col-span-6">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-fc-text mb-1">
                 Số lần nghe lại
               </label>
               <select
@@ -1382,7 +1382,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   const v = e.target.value;
                   setMaxAudioReplays(v === 'unlimited' ? null : Number(v));
                 }}
-                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               >
                 <option value="unlimited">Không giới hạn (bắt buộc bấm Nghe lại)</option>
                 <option value="0">Chỉ nghe 1 lần duy nhất (0 lần nghe lại)</option>
@@ -1393,7 +1393,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             </div>
 
             <div className="sm:col-span-6">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-fc-text mb-1">
                 Đọc trước câu hỏi (Part 3–4)
               </label>
               <select
@@ -1402,7 +1402,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   const v = e.target.value;
                   setPreReadSeconds(v === 'off' ? null : Number(v));
                 }}
-                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               >
                 <option value="off">Tắt (Mặc định)</option>
                 <option value="8">8 giây (Siêu nhanh)</option>
@@ -1412,9 +1412,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               </select>
             </div>
 
-            <div className="sm:col-span-12 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)] p-3.5 space-y-2.5">
+            <div className="sm:col-span-12 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-ink)]">
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--fc-ui-text)]">
                   <Eye className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                   <span>Hiển thị câu hỏi và đáp án khi nghe</span>
                 </label>
@@ -1435,12 +1435,12 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         onClick={() => setListeningMaskMode(modeKey)}
                         className={`text-left rounded-xl border p-2.5 transition-all ${
                           active
-                            ? 'bg-white border-indigo-500 ring-2 ring-indigo-500/20 text-[var(--atelier-ink)]'
-                            : 'bg-white/70 border-[var(--atelier-rule)] text-slate-700 hover:border-[var(--fc-study-primary)]/45'
+                            ? 'bg-white border-fc-primary ring-2 ring-fc-primary/20 text-[var(--fc-ui-text)]'
+                            : 'bg-white/70 border-[var(--fc-ui-divider)] text-fc-text hover:border-[var(--fc-study-primary)]/45'
                         }`}
                       >
                         <div className="text-xs font-bold">{meta.shortLabel}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                        <div className="text-[11px] text-fc-muted mt-0.5 leading-snug">
                           {meta.description}
                         </div>
                       </button>
@@ -1449,12 +1449,12 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 )}
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer pt-0.5">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-fc-text cursor-pointer pt-0.5">
                 <input
                   type="checkbox"
                   checked={allowStudentToggleMask}
                   onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-[var(--fc-study-primary)]"
+                  className="h-4 w-4 rounded border-fc-control text-[var(--fc-study-primary)]"
                 />
                 <span>
                   Cho học sinh tự bật hoặc tắt chữ khi luyện nghe
@@ -1466,8 +1466,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-bold text-[var(--atelier-ink)]">Câu hỏi ({questions.length})</h3>
-            <button type="button" className="atelier-button inline-flex items-center gap-2 px-3 text-sm"
+            <h3 className="font-bold text-[var(--fc-ui-text)]">Câu hỏi ({questions.length})</h3>
+            <button type="button" className="fc-button inline-flex items-center gap-2 px-3 text-sm"
               data-variant="primary" onClick={() => setSmartImportOpen(true)}>
               <FileCode2 size={16} />Nhập hàng loạt
             </button>
@@ -1486,9 +1486,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
 
           {sourceMode === 'error_bank' ? (
-            <div className="border border-[var(--atelier-rule)] rounded-xl p-3 space-y-2.5 bg-white">
+            <div className="border border-[var(--fc-ui-divider)] rounded-xl p-3 space-y-2.5 bg-white">
               <div className="flex flex-wrap gap-2 items-center justify-between">
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-fc-muted">
                   Chọn câu cần luyện thêm.
                 </span>
                 <div className="flex gap-2">
@@ -1503,7 +1503,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         });
                       setSelectedEbIds(next);
                     }}
-                    className="text-xs font-medium text-blue-600 hover:underline"
+                    className="text-xs font-medium text-fc-primary hover:underline"
                   >
                     Chọn tất cả chưa vượt qua
                   </button>
@@ -1511,14 +1511,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     type="button"
                     disabled={Object.values(selectedEbIds).every((v) => !v)}
                     onClick={handleAddFromErrorBank}
-                    className="px-3 py-1 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
+                    className="px-3 py-1 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover disabled:opacity-40"
                   >
                     + Thêm vào đề
                   </button>
                 </div>
               </div>
 
-              <div className="max-h-48 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-slate-100 rounded-lg">
+              <div className="max-h-48 overflow-y-auto clean-scroll divide-y divide-fc-divider border border-fc-divider rounded-lg">
                 {errorBank.map((eb) => (
                   <label
                     key={eb.id}
@@ -1530,14 +1530,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       onChange={(e) =>
                         setSelectedEbIds((p) => ({ ...p, [eb.id]: e.target.checked }))
                       }
-                      className="mt-0.5 rounded border-slate-300 text-blue-600"
+                      className="mt-0.5 rounded border-fc-control text-fc-primary"
                     />
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-slate-800 mr-1.5">[P{eb.part}]</span>
-                      <span className="font-semibold text-slate-700 mr-1.5">
+                      <span className="font-bold text-fc-text mr-1.5">[P{eb.part}]</span>
+                      <span className="font-semibold text-fc-text mr-1.5">
                         {eb.source_label}:
                       </span>
-                      <span className="text-slate-600">{eb.question_text}</span>
+                      <span className="text-fc-muted">{eb.question_text}</span>
                     </div>
                   </label>
                 ))}
@@ -1546,7 +1546,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           ) : null}
 
           {sourceMode === 'bulk' ? (
-            <div className="border border-[var(--atelier-rule)] rounded-xl p-3 space-y-2.5 bg-white">
+            <div className="border border-[var(--fc-ui-divider)] rounded-xl p-3 space-y-2.5 bg-white">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1556,7 +1556,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       setBulkMessage(null);
                     }}
                     className={`px-2.5 py-1 text-xs rounded-md font-medium ${
-                      bulkFormat === 'text' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
+                      bulkFormat === 'text' ? 'bg-fc-rail text-white' : 'bg-fc-workspace text-fc-muted'
                     }`}
                   >
                     Text (tự nhiên hoặc ---)
@@ -1568,13 +1568,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       setBulkMessage(null);
                     }}
                     className={`px-2.5 py-1 text-xs rounded-md font-medium ${
-                      bulkFormat === 'json' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
+                      bulkFormat === 'json' ? 'bg-fc-rail text-white' : 'bg-fc-workspace text-fc-muted'
                     }`}
                   >
                     JSON
                   </button>
                   <div className="flex items-center gap-1.5 pl-1">
-                    <span className="text-[11px] text-slate-500">Part mặc định:</span>
+                    <span className="text-[11px] text-fc-muted">Part mặc định:</span>
                     <select
                       aria-label="Part mặc định cho văn bản dán hàng loạt"
                       value={bulkDefaultPart}
@@ -1582,7 +1582,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         const v = e.target.value;
                         setBulkDefaultPart(v === 'auto' ? 'auto' : (Number(v) as ToeicPart));
                       }}
-                      className="px-2 py-1 text-xs font-semibold border border-[var(--atelier-rule)] rounded-md bg-[var(--fc-study-workspace)] text-slate-700"
+                      className="px-2 py-1 text-xs font-semibold border border-[var(--fc-ui-divider)] rounded-md bg-[var(--fc-study-workspace)] text-fc-text"
                     >
                       <option value="auto">Tự động (Chuẩn ETS)</option>
                       {PARTS.map((p) => (
@@ -1622,7 +1622,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                           )
                     );
                   }}
-                  className="text-xs font-medium text-blue-600 hover:underline"
+                  className="text-xs font-medium text-fc-primary hover:underline"
                 >
                   Chèn mẫu
                 </button>
@@ -1635,7 +1635,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   if (bulkMessage) setBulkMessage(null);
                 }}
                 placeholder="Dán câu hỏi TOEIC tự nhiên (101. ... (A) ... (B) ... Đáp án: B) hoặc dạng chuẩn Part:/Q:/A:/Correct:, hoặc JSON..."
-                className="w-full p-2.5 text-xs font-mono border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                className="w-full p-2.5 text-xs font-mono border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-success/30 focus:border-fc-success"
               />
 
               {bulkPreview ? (
@@ -1644,8 +1644,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     <span
                       className={`px-2 py-0.5 rounded-full font-semibold ${
                         bulkPreview.valid.length > 0
-                          ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25'
-                          : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25'
+                          ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/25'
+                          : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25'
                       }`}
                     >
                       Nhận diện sẵn sàng: {bulkPreview.valid.length} câu
@@ -1663,8 +1663,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 <div
                   className={`px-3 py-2 rounded-lg text-xs border flex flex-wrap items-center justify-between gap-2 ${
                     bulkMessage.type === 'success'
-                      ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
-                      : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
+                      ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25'
+                      : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25'
                   }`}
                 >
                   <span>{bulkMessage.text}</span>
@@ -1672,7 +1672,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setViewMode('preview')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-white text-[var(--fc-study-success-ink)] border border-[#168260]/35 rounded-md hover:bg-[var(--fc-study-success-bg)]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-white text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/35 rounded-md hover:bg-[var(--fc-study-success-bg)]"
                     >
                       <Eye className="w-3 h-3" />
                       <span>Xem trước đề ngay</span>
@@ -1682,7 +1682,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               ) : null}
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-fc-muted">
                   Hỗ trợ cả format `101. ... (A) ... (B) ... Answer: B` và dạng `---`
                 </span>
                 <button
@@ -1697,10 +1697,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           ) : null}
 
           {sourceMode === 'manual' ? (
-            <div className="border border-[var(--atelier-rule)] rounded-xl p-3.5 space-y-3 bg-white">
+            <div className="border border-[var(--fc-ui-divider)] rounded-xl p-3.5 space-y-3 bg-white">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Part</label>
+                  <label className="block text-[11px] font-medium text-fc-muted mb-1">Part</label>
                   <div className="grid grid-cols-7 gap-1">
                     {PARTS.map((p) => (
                       <button
@@ -1712,8 +1712,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         }}
                         className={`py-1.5 text-xs font-bold rounded border ${
                           mPart === p
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                            ? 'bg-fc-primary text-white border-fc-primary'
+                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)]'
                         }`}
                       >
                         P{p}
@@ -1722,14 +1722,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  <label className="block text-[11px] font-medium text-fc-muted mb-1">
                     Nguồn câu (VD: ETS 2022 – T2 – Q110)
                   </label>
                   <input
                     type="text"
                     value={mSource}
                     onChange={(e) => setMSource(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                   />
                 </div>
               </div>
@@ -1740,7 +1740,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   value={mPassage}
                   onChange={(e) => setMPassage(e.target.value)}
                   placeholder="Đoạn văn Part 6/7..."
-                  className="w-full px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                 />
               ) : null}
 
@@ -1752,9 +1752,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       value={mAudio}
                       onChange={(e) => setMAudio(e.target.value)}
                       placeholder="Tên file (VD: q15.mp3), link GitHub Release đầy đủ, hoặc tts://..."
-                      className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                      className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                     />
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 cursor-pointer">
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
                       <span>Tải MP3</span>
                       <input
@@ -1776,7 +1776,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         onChange={(e) => {
                           if (e.target.value) setMAudio(e.target.value);
                         }}
-                        className="px-2.5 py-1.5 text-xs bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success-ink)] rounded-lg font-medium"
+                        className="px-2.5 py-1.5 text-xs bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] rounded-lg font-medium"
                       >
                         <option value="">Chọn nhanh từ Release ({ghAssets.length})</option>
                         {ghAssets.map((a) => (
@@ -1821,7 +1821,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                               ? 'Định dạng chuẩn: (A) ... (B) ... (C) ... (D) ...'
                               : 'Dán toàn bộ bài nói (Audio Script) Part 4...'
                       }
-                      className="w-full px-2.5 py-1.5 text-xs border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                      className="w-full px-2.5 py-1.5 text-xs border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
                     />
                   </div>
                 </div>
@@ -1832,7 +1832,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 value={mQuestion}
                 onChange={(e) => setMQuestion(e.target.value)}
                 placeholder="Nội dung câu hỏi tiếng Anh *"
-                className="w-full px-2.5 py-2 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-2.5 py-2 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
               />
 
               <div className={`grid gap-2 ${mPart === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
@@ -1848,14 +1848,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     value={v}
                     onChange={(e) => setter(e.target.value)}
                     placeholder={`Đáp án ${l}`}
-                    className="px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                    className="px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                   />
                 ))}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-medium text-slate-600">Đáp án đúng:</span>
+                  <span className="text-xs font-medium text-fc-muted">Đáp án đúng:</span>
                   {getChoicesForPart(mPart).map((c) => (
                     <button
                       key={c}
@@ -1864,7 +1864,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       className={`w-7 h-7 text-xs font-bold rounded border ${
                         mCorrect === c
                           ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                          : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                          : 'bg-white text-fc-text border-[var(--fc-ui-divider)]'
                       }`}
                     >
                       {c}
@@ -1876,7 +1876,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   value={mExpl}
                   onChange={(e) => setMExpl(e.target.value)}
                   placeholder="Giải thích ngắn gọn..."
-                  className="sm:col-span-2 px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                  className="sm:col-span-2 px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                 />
               </div>
 
@@ -1884,7 +1884,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 <button
                   type="button"
                   onClick={handleAddManualQuestion}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Thêm câu này vào đề</span>
@@ -1894,9 +1894,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           ) : null}
 
           {sourceMode === 'group3' ? (
-            <div className="border border-blue-200 rounded-xl p-3.5 space-y-3 bg-blue-50/20">
+            <div className="border border-fc-selected-border rounded-xl p-3.5 space-y-3 bg-fc-selected/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-blue-950">
+                <div className="text-xs font-bold text-fc-pressed">
                   Thêm cụm 3 câu dùng chung 1 Audio (hiển thị cả 3 câu cùng lúc cho học sinh)
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1907,8 +1907,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       onClick={() => setGrpPart(p)}
                       className={`px-3 py-1 text-xs font-bold rounded-lg border ${
                         grpPart === p
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                          ? 'bg-fc-primary text-white border-fc-primary'
+                          : 'bg-white text-fc-text border-[var(--fc-ui-divider)]'
                       }`}
                     >
                       Part {p}
@@ -1919,7 +1919,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-medium text-slate-600">
+                  <label className="block text-[11px] font-medium text-fc-muted">
                     1 Audio MP3 chung cho cả 3 câu *
                   </label>
                   <div className="flex gap-1.5">
@@ -1940,9 +1940,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         }
                       }}
                       placeholder="VD: 2022-T1-32-34.mp3, link GitHub Release, hoặc tts://..."
-                      className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     />
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 cursor-pointer shrink-0">
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected cursor-pointer shrink-0">
                       <Upload className="w-3.5 h-3.5" />
                       <span>Tải MP3</span>
                       <input
@@ -1987,7 +1987,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             );
                           }
                         }}
-                        className="px-2 py-1.5 text-xs bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success-ink)] rounded-lg font-medium"
+                        className="px-2 py-1.5 text-xs bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] rounded-lg font-medium"
                       >
                         <option value="">Chọn từ Release</option>
                         {ghAssets.map((a) => (
@@ -2027,11 +2027,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         ? 'Dán hội thoại 1 lần cho cả 3 câu (chuẩn ETS: W-Br: ... / M-Au: ...)'
                         : 'Dán bài nói Part 4 1 lần cho cả cụm 3 câu...'
                     }
-                    className="w-full px-2.5 py-1.5 text-xs bg-[var(--fc-study-selected)]/30 border border-[var(--atelier-border-indigo-soft)] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    className="w-full px-2.5 py-1.5 text-xs bg-[var(--fc-study-selected)]/30 border border-[var(--fc-study-selected-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-medium text-slate-600">
+                  <label className="block text-[11px] font-medium text-fc-muted">
                     Bảng biểu / Nội dung Graphic đính kèm chung (nếu có)
                   </label>
                   <textarea
@@ -2039,7 +2039,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     value={grpPassage}
                     onChange={(e) => setGrpPassage(e.target.value)}
                     placeholder="Dán nội dung bảng biểu / lịch trình cho câu Look at the graphic..."
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                   />
                 </div>
               </div>
@@ -2048,11 +2048,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 {grpItems.map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3 bg-white border border-[var(--atelier-rule)] rounded-xl space-y-2"
+                    className="p-3 bg-white border border-[var(--fc-ui-divider)] rounded-xl space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 text-[11px] font-bold bg-slate-900 text-white rounded">
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-fc-rail text-white rounded">
                           Câu {idx + 1}/3
                         </span>
                         <input
@@ -2066,11 +2066,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             )
                           }
                           placeholder={`Mã câu (VD: Q${32 + idx})`}
-                          className="w-28 px-2 py-1 text-xs font-semibold border border-[var(--atelier-rule)] rounded"
+                          className="w-28 px-2 py-1 text-xs font-semibold border border-[var(--fc-ui-divider)] rounded"
                         />
                       </div>
                       <div className="flex items-center gap-1">
-                        <span className="text-[11px] text-slate-500 mr-1">Đúng:</span>
+                        <span className="text-[11px] text-fc-muted mr-1">Đúng:</span>
                         {(['A', 'B', 'C', 'D'] as const).map((opt) => (
                           <button
                             key={opt}
@@ -2085,7 +2085,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             className={`w-6 h-6 text-[11px] font-bold rounded border ${
                               item.correct_option === opt
                                 ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                                : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                                : 'bg-white text-fc-text border-[var(--fc-ui-divider)]'
                             }`}
                           >
                             {opt}
@@ -2105,7 +2105,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         )
                       }
                       placeholder={`Nội dung câu hỏi ${idx + 1} (VD: Where does the conversation take place?)`}
-                      className="w-full px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                      className="w-full px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                     />
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -2120,7 +2120,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             )
                           }
                           placeholder={`Đáp án ${opt}`}
-                          className="px-2 py-1 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                          className="px-2 py-1 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                         />
                       ))}
                     </div>
@@ -2143,7 +2143,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         </div>
 
         {/* GitHub Releases Audio Batch Importer Bar */}
-        <div className="p-3.5 bg-[var(--fc-study-success-bg)]/60 border border-[#168260]/25 rounded-xl space-y-2.5">
+        <div className="p-3.5 bg-[var(--fc-study-success-bg)]/60 border border-[var(--fc-study-success)]/25 rounded-xl space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-semibold text-[var(--fc-study-success-ink)] inline-flex items-center gap-1.5">
               <FolderGit2 className="w-4 h-4 text-[var(--fc-study-success-ink)]" />
@@ -2160,13 +2160,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               value={ghReleaseInput}
               onChange={(e) => setGhReleaseInput(e.target.value)}
               placeholder="Dán link GitHub Release (VD: https://github.com/user/toeic-clips/releases/tag/ets22-t1)"
-              className="flex-1 min-w-[240px] px-3 py-1.5 text-xs bg-white border border-[#168260]/25 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="flex-1 min-w-[240px] px-3 py-1.5 text-xs bg-white border border-[var(--fc-study-success)]/25 rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-success"
             />
             <button
               type="button"
               disabled={ghFetching}
               onClick={() => void handleFetchGitHubReleasesList()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--atelier-ink)] bg-white border border-[var(--fc-study-primary)]/45 rounded-lg hover:bg-[var(--fc-study-selected)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-ui-text)] bg-white border border-[var(--fc-study-primary)]/45 rounded-lg hover:bg-[var(--fc-study-selected)] disabled:opacity-50"
               title="Tải tất cả các Release tag để chọn kho audio TOEIC / IELTS / Speaking"
             >
               <Layers className="w-3.5 h-3.5" />
@@ -2176,7 +2176,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               type="button"
               disabled={ghFetching}
               onClick={() => void handleFetchGitHubRelease()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-success-ink)] bg-white border border-[#168260]/35 rounded-lg hover:bg-[var(--fc-study-success-bg)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--fc-study-success-ink)] bg-white border border-[var(--fc-study-success)]/35 rounded-lg hover:bg-[var(--fc-study-success-bg)] disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${ghFetching ? 'animate-spin' : ''}`} />
               <span>{ghFetching ? 'Đang lấy file...' : 'Lấy MP3 từ link này'}</span>
@@ -2188,7 +2188,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               <select
                 value={ghSelectedTag}
                 onChange={(e) => handleSelectGitHubReleaseTag(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-[#168260]/35 rounded-lg text-[var(--fc-study-success-ink)]"
+                className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-[var(--fc-study-success)]/35 rounded-lg text-[var(--fc-study-success-ink)]"
               >
                 {ghReleasesList.map((rel) => (
                   <option key={rel.tagName} value={rel.tagName}>
@@ -2201,7 +2201,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 value={ghAssetFilter}
                 onChange={(e) => setGhAssetFilter(e.target.value)}
                 placeholder="Lọc tên file (VD: part2, ielts, speaking)..."
-                className="px-2.5 py-1.5 text-xs bg-white border border-[#168260]/25 rounded-lg w-56"
+                className="px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-study-success)]/25 rounded-lg w-56"
               />
             </div>
           ) : null}
@@ -2211,12 +2211,12 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           ) : null}
 
           {ghAssets.length > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#168260]/25/70">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--fc-study-success)]/25">
               <div className="flex flex-wrap items-center gap-1 max-w-xl">
                 {filteredGhAssets.slice(0, 6).map((a) => (
                   <span
                     key={a.downloadUrl}
-                    className="px-2 py-0.5 text-[11px] bg-white border border-[#168260]/25 rounded text-[var(--fc-study-success-ink)] font-mono"
+                    className="px-2 py-0.5 text-[11px] bg-white border border-[var(--fc-study-success)]/25 rounded text-[var(--fc-study-success-ink)] font-mono"
                   >
                     {a.name}
                   </span>
@@ -2235,7 +2235,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     const v = e.target.value;
                     setGhTargetPart(v === 'auto' ? 'auto' : (Number(v) as 1 | 2 | 3 | 4));
                   }}
-                  className="px-2 py-1 text-xs bg-white border border-[#168260]/35 rounded-lg font-medium"
+                  className="px-2 py-1 text-xs bg-white border border-[var(--fc-study-success)]/35 rounded-lg font-medium"
                 >
                   <option value="auto">Tự động theo tên file (ETS)</option>
                   <option value={1}>Part 1</option>
@@ -2259,7 +2259,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         {questions.length > 0 ? (
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
+              <span className="text-xs font-semibold text-fc-muted">
                 Danh sách câu hỏi trong đề ({questions.length} câu • Tự xếp Part 1→7):
               </span>
               <div className="flex items-center gap-2">
@@ -2267,7 +2267,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setQuestions((prev) => sortQuestionsByToeicPart(prev))}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected"
                   >
                     <ArrowUpDown className="w-3.5 h-3.5" />
                     <span>Xếp theo Part (1→7)</span>
@@ -2276,7 +2276,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('preview')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[#168260]/25 rounded-lg hover:bg-[var(--fc-study-success-bg)]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 rounded-lg hover:bg-[var(--fc-study-success-bg)]"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Xem trước đề đầy đủ</span>
@@ -2285,9 +2285,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             </div>
 
             {editingQuestionIdx !== null && editingDraft ? (
-              <div ref={questionEditor} className="p-3.5 rounded-xl border-2 border-blue-300 bg-blue-50/40 space-y-3">
+              <div ref={questionEditor} className="p-3.5 rounded-xl border-2 border-fc-selected-border bg-fc-selected/40 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-blue-900">
+                  <span className="text-xs font-bold text-fc-pressed">
                     Đang sửa câu #{editingQuestionIdx + 1}
                   </span>
                   <button
@@ -2296,7 +2296,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       setEditingQuestionIdx(null);
                       setEditingDraft(null);
                     }}
-                    className="text-xs font-medium text-slate-500 hover:text-slate-700"
+                    className="text-xs font-medium text-fc-muted hover:text-fc-text"
                   >
                     Đóng
                   </button>
@@ -2304,7 +2304,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    <label className="block text-[11px] font-medium text-fc-muted mb-1">
                       Part
                     </label>
                     <select
@@ -2314,7 +2314,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                           d ? { ...d, part: Number(e.target.value) as ToeicPart } : d
                         )
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     >
                       {PARTS.map((p) => (
                         <option key={p} value={p}>
@@ -2324,7 +2324,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    <label className="block text-[11px] font-medium text-fc-muted mb-1">
                       Nguồn câu
                     </label>
                     <input
@@ -2335,14 +2335,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                           d ? { ...d, source_label: e.target.value } : d
                         )
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     />
                   </div>
                 </div>
 
                 {editingDraft.part >= 6 ? (
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    <label className="block text-[11px] font-medium text-fc-muted mb-1">
                       Đoạn văn (Part {editingDraft.part})
                     </label>
                     <textarea
@@ -2353,20 +2353,20 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                           d ? { ...d, passage_text: e.target.value } : d
                         )
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     />
                   </div>
                 ) : null}
 
                 {editingDraft.part <= 4 ? (
-                  <div className="space-y-2 p-2.5 bg-white border border-[var(--atelier-rule)] rounded-lg">
+                  <div className="space-y-2 p-2.5 bg-white border border-[var(--fc-ui-divider)] rounded-lg">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1">
-                        <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+                      <label className="text-[11px] font-semibold text-fc-text inline-flex items-center gap-1">
+                        <Volume2 className="w-3.5 h-3.5 text-fc-primary" />
                         <span>Audio riêng cho câu #{editingQuestionIdx + 1}</span>
                       </label>
                       <div className="flex items-center gap-1.5">
-                        <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer">
+                        <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded hover:bg-fc-selected cursor-pointer">
                           <Upload className="w-3 h-3" />
                           <span>Tải file từ máy</span>
                           <input
@@ -2390,7 +2390,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             onClick={() =>
                               setEditingDraft((d) => (d ? { ...d, audio_url: '' } : d))
                             }
-                            className="px-2 py-1 text-[11px] font-medium text-[var(--fc-study-error)] bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 rounded hover:bg-[var(--fc-study-error-bg)]"
+                            className="px-2 py-1 text-[11px] font-medium text-[var(--fc-study-error)] bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 rounded hover:bg-[var(--fc-study-error-bg)]"
                           >
                             Gỡ Audio
                           </button>
@@ -2406,7 +2406,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         )
                       }
                       placeholder="https://github.com/.../q15.mp3 hoặc tải file từ máy..."
-                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-lg"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-lg"
                     />
                     {editingDraft.audio_url && !editingDraft.audio_url.startsWith('tts://') ? (
                       <audio
@@ -2435,14 +2435,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                               ? 'W-Br: ... / M-Au: ...'
                               : 'Dán Audio Script của câu Listening...'
                         }
-                        className="w-full px-2.5 py-1.5 text-xs bg-[var(--fc-study-selected)]/30 border border-[var(--atelier-border-indigo-soft)] rounded-lg"
+                        className="w-full px-2.5 py-1.5 text-xs bg-[var(--fc-study-selected)]/30 border border-[var(--fc-study-selected-border)] rounded-lg"
                       />
                     </div>
                   </div>
                 ) : null}
 
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  <label className="block text-[11px] font-medium text-fc-muted mb-1">
                     Nội dung câu hỏi
                   </label>
                   <textarea
@@ -2453,14 +2453,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         d ? { ...d, question_text: e.target.value } : d
                       )
                     }
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                   />
                 </div>
 
                 <div className={`grid grid-cols-1 gap-2 ${editingDraft.part === 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                   {getChoicesForPart(editingDraft.part).map((c) => (
                     <div key={c} className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-700 w-4">{c}.</span>
+                      <span className="text-xs font-bold text-fc-text w-4">{c}.</span>
                       <input
                         type="text"
                         value={editingDraft.options[c]}
@@ -2474,7 +2474,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                               : d
                           )
                         }
-                        className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                        className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                       />
                     </div>
                   ))}
@@ -2482,7 +2482,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-medium text-slate-600">Đáp án đúng:</span>
+                    <span className="text-xs font-medium text-fc-muted">Đáp án đúng:</span>
                     {getChoicesForPart(editingDraft.part).map((c) => (
                       <button
                         key={c}
@@ -2493,7 +2493,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         className={`w-7 h-7 text-xs font-bold rounded border ${
                           editingDraft.correct_option === c
                             ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                            : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)]'
                         }`}
                       >
                         {c}
@@ -2509,13 +2509,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       )
                     }
                     placeholder="Giải thích..."
-                    className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                    className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                   />
                 </div>
 
-                <div className="space-y-1.5 bg-[var(--fc-study-workspace)]/70 p-2.5 rounded-lg border border-[var(--atelier-rule)]/80">
+                <div className="space-y-1.5 bg-[var(--fc-study-workspace)]/70 p-2.5 rounded-lg border border-[var(--fc-ui-divider)]/80">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span className="text-xs font-semibold text-fc-text">
                       Nhãn kỹ năng mục tiêu (Transfer Mastery):
                     </span>
                     <button
@@ -2546,7 +2546,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     {(editingDraft.target_tags ?? []).map((t) => (
                       <span
                         key={t}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-[var(--atelier-ink)] border border-[var(--atelier-border-indigo-soft)]"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-fc-selected text-[var(--fc-ui-text)] border border-[var(--fc-study-selected-border)]"
                       >
                         <span>{getTagLabel(t)}</span>
                         <button
@@ -2580,7 +2580,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                           return { ...d, target_tags: [...cur, val] };
                         });
                       }}
-                      className="px-2 py-1 text-[11px] bg-white border border-[var(--atelier-rule)] rounded-md"
+                      className="px-2 py-1 text-[11px] bg-white border border-[var(--fc-ui-divider)] rounded-md"
                     >
                       <option value="">+ Thêm nhãn kỹ năng...</option>
                       {Object.values(ERROR_TAXONOMY)
@@ -2601,14 +2601,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       setEditingQuestionIdx(null);
                       setEditingDraft(null);
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
+                    className="px-3 py-1.5 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
                   >
                     Hủy sửa câu
                   </button>
                   <button
                     type="button"
                     onClick={handleSaveEditedQuestion}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Lưu câu #{editingQuestionIdx + 1}</span>
@@ -2624,13 +2624,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               );
               if (listeningGroups.length === 0) return null;
               return (
-                <div className="p-3 rounded-xl bg-blue-50/40 border border-blue-200 space-y-2.5">
+                <div className="p-3 rounded-xl bg-fc-selected/40 border border-fc-selected-border space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-blue-950 inline-flex items-center gap-1.5">
-                      <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+                    <span className="text-xs font-bold text-fc-pressed inline-flex items-center gap-1.5">
+                      <Volume2 className="w-3.5 h-3.5 text-fc-primary" />
                       <span>Quản lý Audio chung theo Nhóm ({listeningGroups.length} nhóm Part 3–4)</span>
                     </span>
-                    <span className="text-[11px] text-blue-700">
+                    <span className="text-[11px] text-fc-hover">
                       Thay đổi sẽ tự cập nhật cho toàn bộ các câu trong nhóm
                     </span>
                   </div>
@@ -2643,17 +2643,17 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       return (
                         <div
                           key={`grp-mgr-${unit.indices[0]}`}
-                          className="p-2.5 bg-white border border-blue-200/80 rounded-lg space-y-2"
+                          className="p-2.5 bg-white border border-fc-selected-border/80 rounded-lg space-y-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-slate-800">
+                            <span className="text-xs font-bold text-fc-text">
                               PART {unit.part} · {rangeLabel}{' '}
-                              <span className="font-normal text-slate-500">
+                              <span className="font-normal text-fc-muted">
                                 ({unit.questions.length} câu dùng chung)
                               </span>
                             </span>
                             <div className="flex items-center gap-1.5">
-                              <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer">
+                              <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded hover:bg-fc-selected cursor-pointer">
                                 <Upload className="w-3 h-3" />
                                 <span>{unit.sharedAudioUrl ? 'Thay MP3 từ máy' : 'Tải MP3 từ máy'}</span>
                                 <input
@@ -2677,7 +2677,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                                       handleUpdateGroupAudioUrl(unit.indices, e.target.value);
                                     }
                                   }}
-                                  className="px-2 py-1 text-[11px] bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success-ink)] rounded font-medium"
+                                  className="px-2 py-1 text-[11px] bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] rounded font-medium"
                                 >
                                   <option value="">Chọn từ Release</option>
                                   {ghAssets.map((a) => (
@@ -2691,7 +2691,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleUpdateGroupAudioUrl(unit.indices, null)}
-                                  className="px-2 py-1 text-[11px] font-medium text-[var(--fc-study-error)] bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 rounded hover:bg-[var(--fc-study-error-bg)]"
+                                  className="px-2 py-1 text-[11px] font-medium text-[var(--fc-study-error)] bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 rounded hover:bg-[var(--fc-study-error-bg)]"
                                 >
                                   Gỡ Audio
                                 </button>
@@ -2706,7 +2706,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                               handleUpdateGroupAudioUrl(unit.indices, e.target.value || null)
                             }
                             placeholder="Dán link MP3 dùng chung cho cả cụm hoặc tải từ máy..."
-                            className="w-full px-2.5 py-1 text-[11px] font-mono bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded"
+                            className="w-full px-2.5 py-1 text-[11px] font-mono bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded"
                           />
 
                           {unit.sharedAudioUrl && !unit.sharedAudioUrl.startsWith('tts://') ? (
@@ -2729,7 +2729,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             {questions.length > 0 ? (
               <div className="space-y-2">
                 {preflightStats.consecutiveARun >= 4 ? (
-                  <div className="px-3.5 py-2.5 rounded-xl border border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-xs flex items-start gap-2">
+                  <div className="px-3.5 py-2.5 rounded-xl border border-[var(--fc-study-pending)]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-xs flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                     <div>
                       <b>Cảnh báo nghi vấn mặc định (A):</b> Bài đang có{' '}
@@ -2740,7 +2740,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   </div>
                 ) : null}
 
-                <div className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] space-y-1.5">
+                <div className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="text"
@@ -2750,7 +2750,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         if (quickKeyMessage) setQuickKeyMessage(null);
                       }}
                       placeholder="Dán nhanh Bảng đáp án theo số câu (VD: 1.A 7.B 22.C hoặc Q7: B hoặc B C A...)"
-                      className="flex-1 min-w-[240px] px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                      className="flex-1 min-w-[240px] px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary/30"
                     />
                     <button
                       type="button"
@@ -2768,7 +2768,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               </div>
             ) : null}
 
-            <div className="max-h-56 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-[var(--atelier-rule)] rounded-xl">
+            <div className="max-h-56 overflow-y-auto clean-scroll divide-y divide-fc-divider border border-[var(--fc-ui-divider)] rounded-xl">
               {questions.map((q, idx) => {
                 const isMissingAns = isQuestionMissingAnswer(q);
                 return (
@@ -2776,9 +2776,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   key={q.id ?? `${q.source_label}-${idx}`}
                   className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs ${
                     isMissingAns
-                      ? 'bg-[var(--fc-study-error-bg)] border-l-4 border-l-rose-500'
+                      ? 'bg-[var(--fc-study-error-bg)] border-l-4 border-l-fc-error'
                       : editingQuestionIdx === idx
-                        ? 'bg-blue-50/70'
+                        ? 'bg-fc-selected/70'
                         : 'bg-white'
                   }`}
                 >
@@ -2794,11 +2794,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       )}
                     </span>
                     {q.audio_url ? (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded shrink-0">
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-fc-selected text-fc-hover border border-fc-selected-border rounded shrink-0">
                         Audio ✓
                       </span>
                     ) : q.part <= 4 ? (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 rounded shrink-0">
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25 rounded shrink-0">
                         Chưa có Audio
                       </span>
                     ) : null}
@@ -2823,7 +2823,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       .map((t) => (
                         <span
                           key={t}
-                          className="px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] rounded shrink-0"
+                          className="px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] rounded shrink-0"
                         >
                           {getTagLabel(t)}
                         </span>
@@ -2838,7 +2838,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             key={opt}
                             type="button"
                             onClick={() => handleQuickPickCorrectOption(idx, opt)}
-                            className="w-5 h-5 text-[10px] font-bold rounded border border-[#AF3047]/35 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-success)] hover:text-white hover:border-[var(--fc-study-success)]"
+                            className="w-5 h-5 text-[10px] font-bold rounded border border-[var(--fc-study-error)]/35 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-success)] hover:text-white hover:border-[var(--fc-study-success)]"
                             title={`Chọn đáp án ${opt}`}
                           >
                             {opt}
@@ -2850,7 +2850,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       type="button"
                       disabled={idx === 0}
                       onClick={() => handleMoveQuestion(idx, -1)}
-                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      className="p-1 text-fc-muted hover:text-fc-text disabled:opacity-30"
                       title="Đưa lên"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
@@ -2859,7 +2859,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       type="button"
                       disabled={idx === questions.length - 1}
                       onClick={() => handleMoveQuestion(idx, 1)}
-                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      className="p-1 text-fc-muted hover:text-fc-text disabled:opacity-30"
                       title="Đưa xuống"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
@@ -2867,7 +2867,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleOpenQuestionEditor(idx)}
-                      className="p-1 text-slate-500 hover:text-blue-600"
+                      className="p-1 text-fc-muted hover:text-fc-primary"
                       title="Sửa câu này"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -2879,7 +2879,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         setEditingQuestionIdx(null);
                         setEditingDraft(null);
                       }}
-                      className="p-1 text-slate-400 hover:text-[var(--fc-study-error)]"
+                      className="p-1 text-fc-muted hover:text-[var(--fc-study-error)]"
                       title="Bỏ câu này"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -2898,8 +2898,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           <div
             className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
               preflightStats.hasIssues
-                ? 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25 text-[var(--fc-study-error)]'
-                : 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
+                ? 'bg-[var(--fc-study-error-bg)] border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)]'
+                : 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)]'
             }`}
           >
             <div className="flex items-center gap-2 font-semibold">
@@ -2931,14 +2931,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         ) : null}
 
-        {!hasRecipient && <p className="text-sm text-[var(--atelier-caution)]">Chọn người nhận trước khi lưu đề.</p>}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        {!hasRecipient && <p className="text-sm text-[var(--fc-study-pending)]">Chọn người nhận trước khi lưu đề.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-fc-divider">
           <div>
               <button
                 type="button"
                 disabled={questions.length === 0}
                 onClick={() => setViewMode('preview')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[#168260]/25 rounded-lg hover:bg-[var(--fc-study-success-bg)] disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 rounded-lg hover:bg-[var(--fc-study-success-bg)] disabled:opacity-40"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>Xem trước đề ({questions.length} câu)</span>
@@ -2949,7 +2949,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
+              className="px-4 py-2 text-sm font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>
@@ -2958,7 +2958,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 type="button"
                 disabled={saving || !hasRecipient || questions.length === 0}
                 onClick={() => void handleSaveAssignmentSubmit({ openPreviewAfter: true })}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 rounded-lg hover:bg-amber-200 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 rounded-lg hover:bg-fc-pending-bg disabled:opacity-40"
               >
                 <FlaskConical className="w-4 h-4" />
                 <span>Lưu nháp và làm thử</span>
@@ -2973,7 +2973,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   ? `Cần chọn đáp án đúng cho ${preflightStats.missingAnswerCount} câu hỏi trước khi lưu/phát hành`
                   : undefined
               }
-              className="atelier-button inline-flex items-center gap-1.5 px-5 py-2 text-sm" data-variant="primary"
+              className="fc-button inline-flex items-center gap-1.5 px-5 py-2 text-sm" data-variant="primary"
             >
               <Check className="w-4 h-4" />
               <span>
@@ -3004,16 +3004,16 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         {audioMappingProposals ? (
           <div className="space-y-4">
             <audio ref={previewAudioElRef} className="hidden" />
-            <div className="border border-[var(--atelier-rule)] rounded-xl overflow-hidden max-h-[380px] overflow-y-auto clean-scroll">
+            <div className="border border-[var(--fc-ui-divider)] rounded-xl overflow-hidden max-h-[380px] overflow-y-auto clean-scroll">
               <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[var(--fc-study-workspace)] text-[11px] text-slate-500 uppercase sticky top-0 border-b border-[var(--atelier-rule)]">
+                <thead className="bg-[var(--fc-study-workspace)] text-[11px] text-fc-muted uppercase sticky top-0 border-b border-[var(--fc-ui-divider)]">
                   <tr>
                     <th className="px-3 py-2.5">Câu hỏi</th>
                     <th className="px-3 py-2.5">File Audio sẽ gắn</th>
                     <th className="px-3 py-2.5">Trạng thái</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-fc-divider">
                   {audioMappingProposals.map((p, idx) => {
                     const isMatched = Boolean(p.selectedAssetUrl);
                     return (
@@ -3021,11 +3021,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         key={p.questionIdx}
                         className={isMatched ? 'bg-white' : 'bg-[var(--fc-study-pending-bg)]/40'}
                       >
-                        <td className="px-3 py-2.5 font-medium text-slate-800">
+                        <td className="px-3 py-2.5 font-medium text-fc-text">
                           <div>
                             Câu {p.questionNumberKey ?? p.questionIdx + 1} · Part {p.part}
                           </div>
-                          <div className="text-[11px] text-slate-400">{p.sourceLabel}</div>
+                          <div className="text-[11px] text-fc-muted">{p.sourceLabel}</div>
                         </td>
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-1.5">
@@ -3054,7 +3054,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                                     : prev
                                 );
                               }}
-                              className="flex-1 px-2 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg bg-white"
+                              className="flex-1 px-2 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg bg-white"
                             >
                               <option value="">-- Để trống (Không gắn) --</option>
                               {ghAssets.map((a) => (
@@ -3071,8 +3071,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                                 }
                                 className={`inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold rounded-lg border shrink-0 ${
                                   previewAudioUrl === p.selectedAssetUrl
-                                    ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
-                                    : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                                    ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25'
+                                    : 'bg-fc-selected text-fc-hover border-fc-selected-border hover:bg-fc-selected'
                                 }`}
                                 title="Nghe thử 3 giây"
                               >
@@ -3095,10 +3095,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                               p.status === 'matched' && isMatched
-                                ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
+                                ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25'
                                 : isMatched
-                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                  : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25'
+                                  ? 'bg-fc-selected text-fc-hover border-fc-selected-border'
+                                  : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/25'
                             }`}
                           >
                             {p.statusNote}
@@ -3111,21 +3111,21 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               </table>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-fc-divider">
               <button
                 type="button"
                 onClick={() => {
                   stopPreviewAudio3s();
                   setAudioMappingProposals(null);
                 }}
-                className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
+                className="px-4 py-2 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
               >
                 Hủy
               </button>
               <button
                 type="button"
                 onClick={handleConfirmAudioMapping}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Xác nhận gắn Audio</span>

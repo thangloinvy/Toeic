@@ -116,19 +116,19 @@ import {
   getErrorMasteryThreshold,
 } from '../../utils/errorMasteryConfig';
 import {
-  LucianAccountMenu,
-  LucianAccountMenuItem,
-  LucianBentoMiniBar,
-  LucianElasticTabItem,
-  LucianElasticTabs,
-  LucianMobileHeader,
-  LucianMobileHeaderItem,
-  LucianNotchedTabBar,
-  LucianNotchedTabItem,
-  LucianPillTabItem,
-  LucianSlidingPillTabs,
-  LucianTimelineItem,
-} from '../ui/lucian';
+  FcAccountMenu,
+  FcAccountMenuItem,
+  FcBentoMiniBar,
+  FcElasticTabItem,
+  FcElasticTabs,
+  FcMobileHeader,
+  FcMobileHeaderItem,
+  FcNotchedTabBar,
+  FcNotchedTabItem,
+  FcPillTabItem,
+  FcSlidingPillTabs,
+  FcTimelineItem,
+} from '../ui/patterns';
 import {
   computePartHealthScores,
   rankStudentWeaknesses,
@@ -1686,7 +1686,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [publishedAssignments, today, activeTracks],
   );
 
-  const speedWpmBars: LucianBentoMiniBar[] = useMemo(() => {
+  const speedWpmBars: FcBentoMiniBar[] = useMemo(() => {
     const now = Date.now();
     return speedAttempts
       .filter(att => att.student_id === hubData?.student.id &&
@@ -1721,7 +1721,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const { writtenFeedbackItems, collapsedAutoGradedItems, unreadWrittenCount } =
     useMemo(() => {
-      type TimelineRow = LucianTimelineItem<
+      type TimelineRow = FcTimelineItem<
         'all' | 'redo' | 'exam' | 'writing' | 'speaking'
       > & {
         sortIso: string;
@@ -1789,10 +1789,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 ? 'Đã hỏi thêm'
                 : 'Đã xem',
           badgeClass: isUnread
-            ? 'bg-violet-600 border-violet-600 text-white'
+            ? 'bg-fc-primary border-fc-primary text-white'
             : n.student_reaction === 'understood'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-white border-slate-200 text-slate-600',
+              ? 'bg-fc-success-bg border-fc-success/30 text-fc-success-ink'
+              : 'bg-white border-fc-divider text-fc-muted',
           isNew: isUnread,
           isUnread,
           note: noteText,
@@ -1826,8 +1826,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           timestamp: new Date(sub.submitted_at).toLocaleDateString('vi-VN'),
           badge: isRedo ? 'Cần sửa lại' : sub.status === 'reviewed' ? 'GV đã duyệt' : 'Đã nộp',
           badgeClass: isRedo
-            ? 'bg-rose-50 border-rose-200 text-rose-800'
-            : 'bg-emerald-50 border-emerald-200 text-emerald-800',
+            ? 'bg-fc-error-bg border-fc-error/30 text-fc-error'
+            : 'bg-fc-success-bg border-fc-success/30 text-fc-success-ink',
           isNew: isRedo,
           note: teacherWritten || null,
           actionLabel: teacherWritten
@@ -2006,8 +2006,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 : 'Có phản hồi',
           badgeClass:
             r.status === 'resolved'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-indigo-50 border-indigo-200 text-indigo-800',
+              ? 'bg-fc-success-bg border-fc-success/30 text-fc-success-ink'
+              : 'bg-fc-selected border-fc-selected-border text-fc-pressed',
           isNew: false,
           note: r.teacher_reply || 'Thầy/Cô đã kiểm tra và xử lý câu hỏi em báo lỗi.',
           actionLabel: 'Mở xem lời phê',
@@ -2097,7 +2097,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [scopedSpeakingTasks]
   );
 
-  const primaryNavItems: readonly LucianPillTabItem<PrimaryNavTab>[] = useMemo(
+  const primaryNavItems: readonly FcPillTabItem<PrimaryNavTab>[] = useMemo(
     () => [
       {
         id: 'assignments',
@@ -2129,7 +2129,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [dueVocabCount, readingShelf.activeCount, writingPendingCount, speakingPendingCount]
   );
 
-  const mobileNavItems: readonly LucianNotchedTabItem<PrimaryNavTab>[] = useMemo(
+  const mobileNavItems: readonly FcNotchedTabItem<PrimaryNavTab>[] = useMemo(
     () => [
       {
         id: 'assignments',
@@ -2158,7 +2158,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [dueVocabCount, readingShelf.activeCount, writingPendingCount, speakingPendingCount]
   );
 
-  const vocabSubTabItems: readonly LucianElasticTabItem<'srs' | 'arcade' | 'paraphrase'>[] = useMemo(
+  const vocabSubTabItems: readonly FcElasticTabItem<'srs' | 'arcade' | 'paraphrase'>[] = useMemo(
     () => [
       {
         id: 'srs',
@@ -2176,7 +2176,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [dueVocabCount]
   );
 
-  const skillSubTabItems: readonly LucianElasticTabItem<
+  const skillSubTabItems: readonly FcElasticTabItem<
     'writing' | 'speaking' | 'speed-reading'
   >[] = useMemo(
     () => [
@@ -2207,7 +2207,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     { id: 'completed', label: 'Đã xong' },
   ] as const;
 
-  const trackFilterTabs: readonly LucianElasticTabItem<AssignmentTrack | 'all'>[] = useMemo(
+  const trackFilterTabs: readonly FcElasticTabItem<AssignmentTrack | 'all'>[] = useMemo(
     () => [
       { id: 'all', label: 'Tất cả mục tiêu' },
       ...availableTaskTracks.map((tr) => ({
@@ -2221,7 +2221,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   // Loading state on initial restore
   if (loading && !hubData) {
     return (
-      <div className="min-h-screen bg-[var(--ux-page)] flex items-center justify-center p-6 text-sm text-[var(--ux-muted)]">
+      <div className="min-h-screen bg-[var(--fc-ui-paper)] flex items-center justify-center p-6 text-sm text-[var(--fc-ui-muted)]">
         Đang mở Cổng tự học Học sinh...
       </div>
     );
@@ -2346,7 +2346,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const isDarkExploreUi = isExplorePage && displayPrefs.exploreSurface !== 'light';
 
-  const accountMenuItems: LucianAccountMenuItem[] = [
+  const accountMenuItems: FcAccountMenuItem[] = [
     {
       id: 'refresh',
       label: 'Làm mới dữ liệu',
@@ -2418,14 +2418,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           );
         })}
       </div>
-      <div className="pt-1 border-t border-[var(--ux-border)]">
+      <div className="pt-1 border-t border-[var(--fc-ui-divider)]">
         <StudentFontScaleControl compact />
       </div>
-      <div className="pt-2 border-t border-[var(--ux-border)] space-y-2" role="group" aria-label="Tùy chỉnh hiển thị học sinh">
+      <div className="pt-2 border-t border-[var(--fc-ui-divider)] space-y-2" role="group" aria-label="Tùy chỉnh hiển thị học sinh">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[var(--ux-ink)]">Không gian khám phá sáng</p>
-            <p className="text-[11px] text-[var(--ux-ink-2)]">Đổi nền trang Hôm nay &amp; kệ sách nổi bật</p>
+            <p className="text-xs font-semibold text-[var(--fc-ui-text)]">Không gian khám phá sáng</p>
+            <p className="text-[11px] text-[var(--fc-ui-muted)]">Đổi nền trang Hôm nay &amp; kệ sách nổi bật</p>
           </div>
           <button
             type="button"
@@ -2445,8 +2445,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         </div>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[var(--ux-ink)]">Giảm chuyển động</p>
-            <p className="text-[11px] text-[var(--ux-ink-2)]">Chuyển trạng thái tức thì, giữ tĩnh trang đọc</p>
+            <p className="text-xs font-semibold text-[var(--fc-ui-text)]">Giảm chuyển động</p>
+            <p className="text-[11px] text-[var(--fc-ui-muted)]">Chuyển trạng thái tức thì, giữ tĩnh trang đọc</p>
           </div>
           <button
             type="button"
@@ -2470,13 +2470,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   return (
     <div
-      className="atelier-shell student-studio-shell student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col"
+      className="fc-shell student-studio-shell student-portal-root min-h-screen bg-[var(--fc-ui-paper)] text-[var(--fc-ui-text)] flex flex-col"
       data-fc-mode={isExplorePage ? 'explore' : 'focus'}
     >
-      {/* Mobile Header (< md, #412 LucianMobileHeader) */}
+      {/* Mobile Header (< md, #412 FcMobileHeader) */}
       {!isAuditionPlaying && (
-      <LucianMobileHeader
-        className="atelier-shellbar atelier-brandbar"
+      <FcMobileHeader
+        className="fc-shellbar fc-brandbar"
         title={hubData.student.name}
         subtitle={activeTab === 'assignments' ? 'Cổng học sinh' : `Ôn ${dueVocabCount} từ · Cần làm ${todoTasksCount} bài`}
         headerActionsSlot={videoAssignmentId ? undefined : (
@@ -2493,7 +2493,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               type="button"
               onClick={handleRefreshHub}
               disabled={loading}
-              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)]"
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
               aria-label="Làm mới dữ liệu"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -2501,7 +2501,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           </div>
         )}
         topSlot={accountHeaderSlot}
-        items={(videoAssignmentId ? [] : accountMenuItems).map((it): LucianMobileHeaderItem => ({
+        items={(videoAssignmentId ? [] : accountMenuItems).map((it): FcMobileHeaderItem => ({
           id: it.id,
           label: it.label,
           subtitle: it.subtitle,
@@ -2517,7 +2517,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       <header className={`student-topbar hidden md:block sticky top-0 z-30${activeTab === 'assignments' && !isFocusedRoom ? ' student-topbar--today' : ''}`} data-testid="student-desktop-topbar">
         <div
           aria-hidden="true"
-          className="atelier-shellbar atelier-brandbar pointer-events-none absolute inset-0"
+          className="fc-shellbar fc-brandbar pointer-events-none absolute inset-0"
         />
         <div
           className={`student-topbar-inner relative z-10 mx-auto px-4 sm:px-6 ${
@@ -2534,13 +2534,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             aria-label="Fluency Coach: Hôm nay"
           >
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-8 w-10 shrink-0 object-contain sm:h-9 sm:w-[3.15rem]" />
-            <span className="hidden 2xl:block text-[11px] font-medium text-[var(--ux-ink-2)]">Không gian Tự học</span>
+            <span className="hidden 2xl:block text-[11px] font-medium text-[var(--fc-ui-muted)]">Không gian Tự học</span>
           </button>
 
           {/* Center: Single-row 4-Tab Pill Switcher */}
           {!isFocusedRoom ? (
             <div className="student-topbar-nav">
-              <LucianSlidingPillTabs
+              <FcSlidingPillTabs
                 size="sm"
                 items={primaryNavItems}
                 value={primaryNavTab}
@@ -2566,14 +2566,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               type="button"
               onClick={handleRefreshHub}
               disabled={loading}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-xl text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] border border-[var(--ux-line)] bg-[var(--ux-surface)] transition-colors"
+              className="w-9 h-9 inline-flex items-center justify-center rounded-xl text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] transition-colors"
               title="Làm mới dữ liệu"
               aria-label="Làm mới dữ liệu"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
-            <LucianAccountMenu
+            <FcAccountMenu
               name={hubData.student.name}
               subtitle={
                 enrolledClasses.map((c) => c.name).join(', ') || 'Cổng tự học 1-1'
@@ -2617,7 +2617,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <StudentErrorBoundary key="error-redo" scope="Làm lại câu yếu chọn lọc" compact>
             <Suspense
               fallback={
-                <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                <div className="fc-card p-10 text-center text-sm text-[var(--fc-ui-muted)]">
                   Đang mở Phòng Làm lại câu yếu chọn lọc...
                 </div>
               }
@@ -2644,7 +2644,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <StudentErrorBoundary key="listening-redo" scope="Làm lại Listening 2 bước" compact>
             <Suspense
               fallback={
-                <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                <div className="fc-card p-10 text-center text-sm text-[var(--fc-ui-muted)]">
                   Đang mở Phòng Làm lại Listening (2 Bước)...
                 </div>
               }
@@ -2761,7 +2761,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             />
             </Suspense>
           ) : loadingWeakness && !weaknessProfile ? (
-            <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-[var(--atelier-muted)]">
+            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-[var(--fc-ui-muted)]">
               Đang phân tích dữ liệu điểm yếu &amp; đề xuất lộ trình riêng cho em...
             </div>
           ) : (
@@ -2770,19 +2770,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <section
                 data-testid="student-insights-three-questions"
                 aria-label="Tổng hợp tiến bộ theo 3 câu hỏi"
-                className="rounded-2xl border border-[var(--atelier-rule)] bg-white overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--atelier-rule)]"
+                className="rounded-2xl border border-[var(--fc-ui-divider)] bg-white overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--fc-ui-divider)]"
               >
                 <div className="p-4 sm:p-5 space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-success-ink)]">
                     1. Em đã tiến bộ ở đâu?
                   </p>
                   <p
-                    className="text-xl font-semibold text-[var(--atelier-ink)] tabular-nums"
-                    style={{ fontFamily: 'var(--atelier-font-display)' }}
+                    className="text-xl font-semibold text-[var(--fc-ui-text)] tabular-nums"
+                    style={{ fontFamily: 'var(--fc-font-display)' }}
                   >
                     {submittedCount}/{assignedCount} bài đã nộp
                   </p>
-                  <p className="text-xs sm:text-sm text-[var(--atelier-muted)] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] leading-relaxed">
                     {cumulativeAccuracyPct !== null
                       ? `Độ chính xác tích lũy ${cumulativeAccuracyPct}% qua các bài đã công bố.`
                       : 'Hoàn thành thêm bài tập để xem xu hướng chính xác.'}
@@ -2793,12 +2793,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     2. Em đang gặp khó khăn gì?
                   </p>
                   <p
-                    className="text-base sm:text-lg font-semibold text-[var(--atelier-ink)] leading-snug line-clamp-2"
-                    style={{ fontFamily: 'var(--atelier-font-display)' }}
+                    className="text-base sm:text-lg font-semibold text-[var(--fc-ui-text)] leading-snug line-clamp-2"
+                    style={{ fontFamily: 'var(--fc-font-display)' }}
                   >
                     {topWeakness?.prescription.weaknessTitle || 'Chưa ghi nhận lỗ hổng lớn'}
                   </p>
-                  <p className="text-xs sm:text-sm text-[var(--atelier-muted)] tabular-nums">
+                  <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] tabular-nums">
                     {filteredOwnErrorItems.length > 0
                       ? `${filteredOwnErrorItems.length} câu đang cần ôn lại trong Kho lỗi.`
                       : 'Các câu đã nộp hiện đều đang ở trạng thái tốt.'}
@@ -2810,8 +2810,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       3. Hôm nay nên luyện gì tiếp?
                     </p>
                     <p
-                      className="text-base sm:text-lg font-semibold text-[var(--atelier-ink)] leading-snug line-clamp-2"
-                      style={{ fontFamily: 'var(--atelier-font-display)' }}
+                      className="text-base sm:text-lg font-semibold text-[var(--fc-ui-text)] leading-snug line-clamp-2"
+                      style={{ fontFamily: 'var(--fc-font-display)' }}
                     >
                       {recommendation.task?.title || fallbackPractice?.title || 'Ôn nhẹ từ vựng đến hạn'}
                     </p>
@@ -2837,8 +2837,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </div>
               </section>
               {(hubData.student.active_tracks ?? ['toeic']).length > 1 ? (
-                <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-xs">
-                  <span className="text-xs font-bold text-[var(--atelier-muted)] px-1">
+                <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-xs">
+                  <span className="text-xs font-bold text-[var(--fc-ui-muted)] px-1">
                     Lọc phân tích theo hệ học:
                   </span>
                   <button
@@ -2846,8 +2846,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     onClick={() => setInsightsTrackFilter('all')}
                     className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                       insightsTrackFilter === 'all'
-                        ? 'bg-[var(--atelier-action)] text-white border-[var(--atelier-action)]'
-                        : 'bg-[var(--atelier-paper)] text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--atelier-inset)]'
+                        ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                        : 'bg-[var(--fc-ui-paper)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-workspace)]'
                     }`}
                   >
                     Tất cả hệ học
@@ -2859,8 +2859,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       onClick={() => setInsightsTrackFilter(tr)}
                       className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                         insightsTrackFilter === tr
-                          ? 'bg-[var(--atelier-action)] text-white border-[var(--atelier-action)]'
-                          : 'bg-[var(--atelier-paper)] text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--atelier-inset)]'
+                          ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
+                          : 'bg-[var(--fc-ui-paper)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-workspace)]'
                       }`}
                     >
                       {TRACK_META[tr]?.label ?? tr.toUpperCase()}
@@ -2869,8 +2869,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </div>
               ) : null}
 
-              <section aria-labelledby="insights-priority-heading" className="min-w-0 rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 sm:p-6">
-                <h2 id="insights-priority-heading" className="text-xs font-bold uppercase tracking-wide text-[var(--atelier-muted)]">
+              <section aria-labelledby="insights-priority-heading" className="min-w-0 rounded-2xl border border-[var(--fc-ui-divider)] bg-white p-4 sm:p-6">
+                <h2 id="insights-priority-heading" className="text-xs font-bold uppercase tracking-wide text-[var(--fc-ui-muted)]">
                   Ưu tiên cải thiện
                 </h2>
                 {(() => {
@@ -2908,11 +2908,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       .map(({ item }) => item);
                     const body = (
                       <div className="space-y-2 pb-3">
-                        <p className="text-sm text-[var(--atelier-muted)]">{w.prescription.studentQuickTip}</p>
+                        <p className="text-sm text-[var(--fc-ui-muted)]">{w.prescription.studentQuickTip}</p>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           {readyCount > 0 && (
                             <button type="button" aria-label={`Luyện ${readyCount} câu: ${title}`}
-                              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--atelier-action)] px-4 text-sm font-semibold text-white hover:bg-[var(--atelier-action-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--fc-study-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--fc-study-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                               onClick={() => {
                                 const ready = items.filter(item => releaseAllowed(item) && !getSpacingLockState(item).locked);
                                 if (ready.length) setActiveSelfPractice({
@@ -2922,17 +2922,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               <PlayCircle className="size-4" aria-hidden="true" /> Luyện {readyCount} câu
                             </button>
                           )}
-                          {nextLabel && <p className="text-sm text-[var(--atelier-muted)]">
+                          {nextLabel && <p className="text-sm text-[var(--fc-ui-muted)]">
                             {readyCount > 0 ? 'Các câu còn lại mở ôn từ' : 'Mở ôn lúc'} {nextLabel}
                           </p>}
                         </div>
-                        {waitingForRelease && <p className="text-sm text-[var(--atelier-muted)]">Có câu đang chờ giáo viên công bố kết quả.</p>}
+                        {waitingForRelease && <p className="text-sm text-[var(--fc-ui-muted)]">Có câu đang chờ giáo viên công bố kết quả.</p>}
                         {releasedExplanations.length > 0 && (
                           <details className="text-sm">
-                            <summary className="flex min-h-11 w-fit cursor-pointer items-center font-semibold text-[var(--atelier-accent)] underline underline-offset-4">
+                            <summary className="flex min-h-11 w-fit cursor-pointer items-center font-semibold text-[var(--fc-study-primary)] underline underline-offset-4">
                               Xem lại lời giải ({releasedExplanations.length} câu)
                             </summary>
-                            <ul className="divide-y divide-[var(--atelier-rule)]">
+                            <ul className="divide-y divide-[var(--fc-ui-divider)]">
                               {releasedExplanations.map(item => (
                                 <li key={item.id} className="space-y-1 py-3">
                                   <p className="font-semibold">{item.question_text}</p>
@@ -2945,19 +2945,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       </div>
                     );
                     if (primary) return <div key={w.key} className="mt-2 space-y-2" data-testid="insights-primary-practice">
-                      <h3 className="text-xl font-bold text-[var(--atelier-ink)]">{title}</h3>
+                      <h3 className="text-xl font-bold text-[var(--fc-ui-text)]">{title}</h3>
                       {accuracy !== null && (
-                        <p className="text-sm text-[var(--atelier-muted)]">
+                        <p className="text-sm text-[var(--fc-ui-muted)]">
                           Độ chính xác bài gần nhất: <strong className="tabular-nums">{accuracy}%</strong>
                           <span> · {score?.score_correct}/{score?.score_total} câu đúng</span>
                         </p>
                       )}
                       {body}
                     </div>;
-                    return <details key={w.key} className="border-t border-[var(--atelier-rule)]">
-                      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2 text-sm font-semibold text-[var(--atelier-ink)]">
+                    return <details key={w.key} className="border-t border-[var(--fc-ui-divider)]">
+                      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2 text-sm font-semibold text-[var(--fc-ui-text)]">
                         <span>{title}</span>
-                        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--atelier-muted)]">
+                        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--fc-ui-muted)]">
                           {readyCount > 0 ? `${readyCount} câu có thể luyện` : waitingForRelease && !nextLabel ? 'Chờ công bố' : 'Chờ mở ôn'}
                           <span aria-hidden="true">⌄</span>
                         </span>
@@ -2967,13 +2967,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   };
                   return ordered.length > 0 ? ordered.map((group, index) => renderGroup(group, index === 0)) :
                     <div className="mt-3 space-y-2">
-                      <p className="text-sm text-[var(--atelier-muted)]">
+                      <p className="text-sm text-[var(--fc-ui-muted)]">
                         {partHealthScores.some(part => part.level !== 'no_data')
                           ? 'Không có dạng bài nào cần luyện thêm lúc này.'
                           : 'Làm một bài chẩn đoán để biết nên luyện dạng nào trước.'}
                       </p>
                       <button type="button" onClick={() => setActiveTab('assignments')}
-                        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--atelier-accent)] underline underline-offset-4">
+                        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--fc-study-primary)] underline underline-offset-4">
                         Xem bài tập được giao <ArrowRight className="size-4" aria-hidden="true" />
                       </button>
                     </div>;
@@ -3128,7 +3128,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </div>
                   {activeTracks.length > 1 && (
                     <div className="today-track-filters">
-                      <LucianElasticTabs size="sm" items={trackFilterTabs} value={trackFilter} onChange={setTrackFilter} />
+                      <FcElasticTabs size="sm" items={trackFilterTabs} value={trackFilter} onChange={setTrackFilter} />
                     </div>
                   )}
                   <div id="student-today-task-list">
@@ -3198,10 +3198,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                       data-tone={task.status === 'needs_redo' ? 'attention' : undefined}
                                       className={
                                         task.status === 'needs_redo'
-                                          ? 'h-5 px-2 text-[10px] font-bold bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200'
+                                          ? 'h-5 px-2 text-[10px] font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30'
                                           : task.status === 'completed'
-                                            ? 'h-5 px-2 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                            : 'h-5 px-2 text-[10px] font-bold bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] border border-indigo-200/70'
+                                            ? 'h-5 px-2 text-[10px] font-bold bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
+                                            : 'h-5 px-2 text-[10px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-fc-selected-border/70'
                                       }
                                     >
                                       {status}
@@ -3211,7 +3211,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                     <Badge
                                       variant="destructive"
                                       data-tone="attention"
-                                      className="h-5 px-2 text-[10px] font-bold bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200"
+                                      className="h-5 px-2 text-[10px] font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30"
                                     >
                                       Nhận xét mới
                                     </Badge>
@@ -3220,7 +3220,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 </div>
                                 <h3
                                   id={`today-task-title-${task.id}`}
-                                  style={reading ? { fontFamily: 'var(--atelier-font-display)' } : undefined}
+                                  style={reading ? { fontFamily: 'var(--fc-font-display)' } : undefined}
                                 >
                                   {task.title}
                                 </h3>
@@ -3232,9 +3232,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                       Đã xong {reading.completed}/{reading.total} mục
                                       {(reading.avgWpm ?? 0) > 0 ? ` · ${reading.avgWpm} WPM` : ''}
                                     </p>
-                                    <div className="h-1.5 w-full max-w-[220px] rounded-full bg-[var(--atelier-inset)] overflow-hidden">
+                                    <div className="h-1.5 w-full max-w-[220px] rounded-full bg-[var(--fc-ui-workspace)] overflow-hidden">
                                       <div
-                                        className="h-full rounded-full bg-[var(--atelier-accent)] transition-all duration-300"
+                                        className="h-full rounded-full bg-[var(--fc-study-primary)] transition-all duration-300"
                                         style={{ width: `${readingPct}%` }}
                                       />
                                     </div>
@@ -3480,7 +3480,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <StudentWorkspaceNavBar
               onBackHome={() => handlePrimaryTabChange('assignments')}
               centerSlot={
-                <LucianElasticTabs
+                <FcElasticTabs
                   items={vocabSubTabItems}
                   value={activeTab}
                   onChange={(sub) => {
@@ -3524,7 +3524,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <div className="max-w-3xl mx-auto">
                 <Suspense
                   fallback={
-                    <div className="lucian-card p-8 text-center text-sm text-[var(--ux-muted)]">
+                    <div className="fc-card p-8 text-center text-sm text-[var(--fc-ui-muted)]">
                       Đang tải Flashcard SRS...
                     </div>
                   }
@@ -3581,7 +3581,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <StudentWorkspaceNavBar
                 onBackHome={() => handlePrimaryTabChange('assignments')}
                 centerSlot={
-                  <LucianElasticTabs
+                  <FcElasticTabs
                     mobileGrid
                     items={skillSubTabItems}
                     value={
@@ -3681,7 +3681,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             ) : activeTab === 'speed-reading' ? (
               <Suspense
                 fallback={
-                  <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                  <div className="fc-card p-10 text-center text-sm text-[var(--fc-ui-muted)]">
                     Đang mở Trạm Luyện Đọc Nhanh...
                   </div>
                 }
@@ -3700,7 +3700,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             ) : activeTab === 'writing' ? (
               <Suspense
                 fallback={
-                  <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                  <div className="fc-card p-10 text-center text-sm text-[var(--fc-ui-muted)]">
                     Đang mở Phòng Luyện Viết IELTS Writing...
                   </div>
                 }
@@ -3728,7 +3728,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             ) : (
               <Suspense
                 fallback={
-                  <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                  <div className="fc-card p-10 text-center text-sm text-[var(--fc-ui-muted)]">
                     Đang mở Trung tâm Luyện Nói &amp; Shadowing...
                   </div>
                 }
@@ -3756,7 +3756,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       {/* Mobile study dock (< md, hidden inside focused drills) */}
       {!isFocusedRoom && !isAuditionPlaying && (
         <div className="md:hidden fixed bottom-0 inset-x-0 z-30">
-          <LucianNotchedTabBar
+          <FcNotchedTabBar
             items={mobileNavItems}
             value={primaryNavTab}
             onChange={handlePrimaryTabChange}

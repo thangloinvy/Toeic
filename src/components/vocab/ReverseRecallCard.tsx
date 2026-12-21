@@ -27,7 +27,7 @@ export function renderHighlightedExampleSentence(sentence: string, keyword: stri
   const parts = splitSentenceWithKeywordHighlight(sentence, keyword);
   return parts.map((part, idx) =>
     part.isMatch ? (
-      <strong key={idx} className="font-bold text-slate-950 bg-yellow-100 px-1 rounded">
+      <strong key={idx} className="font-bold text-fc-text bg-fc-pending-bg px-1 rounded">
         {part.text}
       </strong>
     ) : (
@@ -74,7 +74,7 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
     <div className="space-y-4">
       {/* Top label & optional typing toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-700">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fc-selected border border-fc-selected-border text-[11px] font-bold text-fc-hover">
           Nhìn ảnh &amp; nghĩa → Nhớ từ tiếng Anh
         </span>
 
@@ -87,8 +87,8 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
             }}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
               typingCheckEnabled
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                ? 'bg-fc-primary text-white border-fc-primary'
+                : 'bg-fc-workspace text-fc-muted border-fc-divider hover:bg-fc-workspace'
             }`}
           >
             <Keyboard className="w-3 h-3" />
@@ -106,7 +106,7 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
             mediaUrl={card.media_url}
             mediaType={card.media_type}
             alt="Minh họa từ vựng cần nhớ"
-            className="h-44 w-full max-w-sm rounded-xl border border-slate-200 object-contain bg-slate-50"
+            className="h-44 w-full max-w-sm rounded-xl border border-fc-divider object-contain bg-fc-workspace"
           />
         </div>
       ) : null}
@@ -114,11 +114,11 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
       {/* Nghĩa công sở TOEIC + Badge từ loại (căn giữa gọn gàng khi không có media) */}
       <div className={`text-center space-y-2 ${!hasMedia && !flipped ? 'py-4' : ''}`}>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <span className="text-2xl sm:text-3xl font-extrabold text-indigo-950 tracking-tight">
+          <span className="text-2xl sm:text-3xl font-extrabold text-fc-pressed tracking-tight">
             {card.toeic_meaning}
           </span>
           {card.part_of_speech ? (
-            <span className="px-2.5 py-0.5 text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md">
+            <span className="px-2.5 py-0.5 text-xs font-bold bg-fc-selected text-fc-hover border border-fc-selected-border rounded-md">
               {card.part_of_speech}
             </span>
           ) : null}
@@ -137,8 +137,8 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
               onClick={onToggleLetterHint}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full border transition-colors ${
                 showLetterHint
-                  ? 'bg-amber-100 text-amber-900 border-amber-300'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-fc-pending-bg text-fc-pending border-fc-pending/30'
+                  : 'bg-fc-workspace text-fc-text border-fc-divider hover:bg-fc-workspace'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
@@ -152,8 +152,8 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
               title={hasExample ? 'Xem câu ví dụ ETS đã che từ khóa' : 'Thẻ này chưa có câu ví dụ'}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                 showContextHint
-                  ? 'bg-sky-100 text-sky-900 border-sky-300'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-fc-selected text-fc-pressed border-fc-selected-border'
+                  : 'bg-fc-workspace text-fc-text border-fc-divider hover:bg-fc-workspace'
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -162,19 +162,19 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
           </div>
 
           {showLetterHint && letterHint ? (
-            <div className="max-w-md mx-auto px-4 py-2 rounded-xl bg-amber-50 border border-amber-200 text-center">
-              <div className="text-[10px] font-bold uppercase text-amber-700 mb-0.5">
+            <div className="max-w-md mx-auto px-4 py-2 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-center">
+              <div className="text-[10px] font-bold uppercase text-fc-pending mb-0.5">
                 Số chữ cái &amp; ký tự đầu
               </div>
-              <div className="font-mono text-base font-bold text-amber-950 tracking-wider whitespace-pre">
+              <div className="font-mono text-base font-bold text-fc-pending tracking-wider whitespace-pre">
                 {letterHint}
               </div>
             </div>
           ) : null}
 
           {showContextHint && maskedSentence ? (
-            <div className="max-w-xl mx-auto p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs sm:text-sm text-sky-950 flex items-start gap-2 text-left">
-              <BookOpen className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+            <div className="max-w-xl mx-auto p-3 rounded-xl bg-fc-selected border border-fc-selected-border text-xs sm:text-sm text-fc-pressed flex items-start gap-2 text-left">
+              <BookOpen className="w-4 h-4 text-fc-primary shrink-0 mt-0.5" />
               <p className="leading-relaxed">{maskedSentence}</p>
             </div>
           ) : null}
@@ -199,12 +199,12 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
-                className="flex-1 px-3.5 py-2 text-sm font-medium bg-white border border-indigo-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 px-3.5 py-2 text-sm font-medium bg-white border border-fc-selected-border rounded-xl focus:outline-none focus:ring-2 focus:ring-fc-primary"
               />
               <button
                 type="submit"
                 disabled={!typedAnswer.trim()}
-                className="px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 disabled:opacity-45 shrink-0"
+                className="px-3.5 py-2 text-xs font-bold text-white bg-fc-primary rounded-xl hover:bg-fc-hover disabled:opacity-45 shrink-0"
               >
                 Kiểm tra
               </button>
@@ -231,21 +231,21 @@ export const ReverseRecallCardBack: React.FC<ReverseRecallCardBackProps> = ({
 }) => {
   return (
     <div
-      className="mt-5 pt-5 border-t border-slate-100 space-y-4 text-left"
+      className="mt-5 pt-5 border-t border-fc-divider space-y-4 text-left"
       onClick={(e) => e.stopPropagation()}
     >
       {/* Đáp án tiếng Anh nổi bật + Kết quả gõ + Nút Loa phát âm */}
-      <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 text-center space-y-3">
-        <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-600">
+      <div className="p-4 rounded-2xl bg-fc-selected/70 border border-fc-selected-border text-center space-y-3">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-fc-primary">
           Đáp án tiếng Anh
         </div>
 
         <div className="inline-flex flex-wrap items-center justify-center gap-2">
-          <span className="text-3xl sm:text-4xl font-extrabold text-slate-950 tracking-tight">
+          <span className="text-3xl sm:text-4xl font-extrabold text-fc-text tracking-tight">
             {card.word}
           </span>
           {card.part_of_speech ? (
-            <span className="px-2.5 py-0.5 text-xs font-bold bg-white text-slate-700 border border-slate-200 rounded-md">
+            <span className="px-2.5 py-0.5 text-xs font-bold bg-white text-fc-text border border-fc-divider rounded-md">
               {card.part_of_speech}
             </span>
           ) : null}
@@ -254,16 +254,16 @@ export const ReverseRecallCardBack: React.FC<ReverseRecallCardBackProps> = ({
         {typingResult ? (
           <div className="flex justify-center">
             {typingResult.status === 'correct' ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-bold text-emerald-900">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fc-success-bg border border-fc-success/30 text-xs font-bold text-fc-success-ink">
+                <CheckCircle2 className="w-3.5 h-3.5 text-fc-success" />
                 <span>Chính xác! Bạn gõ: &ldquo;{typingResult.typed}&rdquo;</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 border border-rose-300 text-xs font-bold text-rose-900">
-                <XCircle className="w-3.5 h-3.5 text-rose-600" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fc-error-bg border border-fc-error/30 text-xs font-bold text-fc-error">
+                <XCircle className="w-3.5 h-3.5 text-fc-error" />
                 <span>
                   Chưa đúng — Bạn gõ:{' '}
-                  <span className="line-through text-rose-700">{typingResult.typed}</span>
+                  <span className="line-through text-fc-error">{typingResult.typed}</span>
                 </span>
               </span>
             )}
@@ -274,7 +274,7 @@ export const ReverseRecallCardBack: React.FC<ReverseRecallCardBackProps> = ({
           <button
             type="button"
             onClick={() => speakEnglishWord(card.word, 0.95)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-white border border-indigo-200 rounded-full hover:bg-indigo-100"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-hover bg-white border border-fc-selected-border rounded-full hover:bg-fc-selected"
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span>Phát âm chuẩn</span>
@@ -282,16 +282,16 @@ export const ReverseRecallCardBack: React.FC<ReverseRecallCardBackProps> = ({
           <button
             type="button"
             onClick={() => speakEnglishWord(card.word, 0.75)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-full hover:bg-slate-100"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-fc-text bg-white border border-fc-divider rounded-full hover:bg-fc-workspace"
           >
             <span>Nghe chậm 0.75x</span>
           </button>
-          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 bg-white/80 border border-slate-200 rounded-full cursor-pointer hover:bg-white">
+          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-fc-muted bg-white/80 border border-fc-divider rounded-full cursor-pointer hover:bg-white">
             <input
               type="checkbox"
               checked={autoSpeakOnFlip}
               onChange={onToggleAutoSpeakOnFlip}
-              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="rounded border-fc-control text-fc-primary focus:ring-fc-primary"
             />
             <span>Tự động đọc khi lật thẻ</span>
           </label>
@@ -300,10 +300,10 @@ export const ReverseRecallCardBack: React.FC<ReverseRecallCardBackProps> = ({
 
       {/* Khung nhắc bẫy màu đỏ nhạt */}
       {card.common_trap_meaning?.trim() ? (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-          <div className="text-xs sm:text-sm text-rose-900">
-            <span className="font-bold text-rose-700">Tránh nhầm với nghĩa phổ thông: </span>
+        <div className="p-3 rounded-xl bg-fc-error-bg border border-fc-error/30 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-fc-error shrink-0 mt-0.5" />
+          <div className="text-xs sm:text-sm text-fc-error">
+            <span className="font-bold text-fc-error">Tránh nhầm với nghĩa phổ thông: </span>
             <span className="font-medium">{card.common_trap_meaning}</span>
           </div>
         </div>
@@ -311,8 +311,8 @@ export const ReverseRecallCardBack: React.FC<ReverseRecallCardBackProps> = ({
 
       {/* Câu ví dụ gốc có tô đậm từ khóa */}
       {card.example_sentence?.trim() ? (
-        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 flex items-start gap-2">
-          <BookOpen className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded-xl bg-fc-workspace border border-fc-divider text-xs sm:text-sm text-fc-text flex items-start gap-2">
+          <BookOpen className="w-4 h-4 text-fc-muted shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             {renderHighlightedExampleSentence(card.example_sentence, card.word)}
           </p>

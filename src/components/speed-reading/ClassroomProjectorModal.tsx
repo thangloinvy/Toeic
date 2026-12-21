@@ -170,17 +170,17 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
   return (
     <div
       className={`fixed inset-0 z-50 flex flex-col overflow-hidden ${
-        darkTheme ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900'
+        darkTheme ? 'bg-fc-rail text-fc-on-primary' : 'bg-white text-fc-text'
       }`}
     >
       {/* Top Projector Control Bar */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 px-6 py-3.5 border-b ${
-          darkTheme ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50'
+          darkTheme ? 'border-fc-rail bg-fc-rail' : 'border-fc-divider bg-fc-workspace'
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-fc-primary text-white text-xs font-bold">
             <Maximize2 className="w-3.5 h-3.5" />
             Trình chiếu trên lớp
           </span>
@@ -189,7 +189,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
           </h2>
           <span
             className={`px-2 py-0.5 rounded text-xs font-semibold ${
-              darkTheme ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700'
+              darkTheme ? 'bg-fc-rail text-fc-selected-border' : 'bg-fc-divider text-fc-text'
             }`}
           >
             {task.word_count} từ · {task.cefr_level}
@@ -200,7 +200,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
           {/* Tab switcher */}
           <div
             className={`inline-flex p-1 rounded-xl border ${
-              darkTheme ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-200'
+              darkTheme ? 'bg-fc-rail border-fc-muted' : 'bg-white border-fc-divider'
             }`}
           >
             {(
@@ -219,10 +219,10 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   activeTab === id
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-fc-primary text-white'
                     : darkTheme
-                    ? 'text-slate-300 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'text-fc-selected-border hover:text-white'
+                    : 'text-fc-muted hover:text-fc-text'
                 }`}
               >
                 {lbl}
@@ -239,10 +239,10 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                 onClick={() => setFontScale(sz)}
                 className={`px-2 py-1 rounded text-xs font-bold border ${
                   fontScale === sz
-                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    ? 'bg-fc-primary text-white border-fc-primary'
                     : darkTheme
-                    ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                    : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                    ? 'border-fc-muted text-fc-selected-border hover:bg-fc-rail'
+                    : 'border-fc-divider text-fc-text hover:bg-fc-workspace'
                 }`}
               >
                 {sz.toUpperCase()}
@@ -256,8 +256,8 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
             onClick={() => setDarkTheme((d) => !d)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
               darkTheme
-                ? 'border-slate-700 bg-slate-800 text-amber-300 hover:bg-slate-700'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                ? 'border-fc-muted bg-fc-rail text-[var(--fc-explore-gold)] hover:bg-fc-rail-hover'
+                : 'border-fc-divider bg-white text-fc-text hover:bg-fc-workspace'
             }`}
             title="Chuyển nền Sáng / Tối dịu mắt máy chiếu"
           >
@@ -268,7 +268,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-700"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-fc-error text-white hover:bg-fc-error"
           >
             <X className="w-4 h-4" />
             <span>Thoát (Esc)</span>
@@ -285,8 +285,8 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
               <div
                 className={`flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border ${
                   darkTheme
-                    ? 'bg-slate-900 border-slate-800'
-                    : 'bg-slate-50 border-slate-200'
+                    ? 'bg-fc-rail border-fc-rail'
+                    : 'bg-fc-workspace border-fc-divider'
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-2">
@@ -296,7 +296,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                       if (!playing && chunkIndex >= chunks.length - 1) setChunkIndex(0);
                       setPlaying((p) => !p);
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-fc-primary hover:bg-fc-hover text-white"
                   >
                     {playing ? (
                       <>
@@ -319,15 +319,15 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                     }}
                     className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border ${
                       darkTheme
-                        ? 'border-slate-700 text-slate-200 hover:bg-slate-800'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                        ? 'border-fc-muted text-fc-disabled hover:bg-fc-rail'
+                        : 'border-fc-divider bg-white text-fc-text hover:bg-fc-workspace'
                     }`}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Từ đầu (R)</span>
                   </button>
 
-                  <div className="inline-flex rounded-xl border border-slate-600/30 overflow-hidden text-xs font-semibold">
+                  <div className="inline-flex rounded-xl border border-fc-muted/30 overflow-hidden text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => {
@@ -337,10 +337,10 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                       }}
                       className={`px-3 py-2 ${
                         unitMode === 'chunk'
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-fc-primary text-white'
                           : darkTheme
-                          ? 'bg-slate-800 text-slate-300'
-                          : 'bg-white text-slate-700'
+                          ? 'bg-fc-rail text-fc-selected-border'
+                          : 'bg-white text-fc-text'
                       }`}
                     >
                       Cụm 3–5 từ
@@ -354,10 +354,10 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                       }}
                       className={`px-3 py-2 ${
                         unitMode === 'line'
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-fc-primary text-white'
                           : darkTheme
-                          ? 'bg-slate-800 text-slate-300'
-                          : 'bg-white text-slate-700'
+                          ? 'bg-fc-rail text-fc-selected-border'
+                          : 'bg-white text-fc-text'
                       }`}
                     >
                       Theo dòng
@@ -370,17 +370,17 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                   <button
                     type="button"
                     onClick={() => setWpm((v) => Math.max(80, v - 20))}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-white hover:bg-slate-600"
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-fc-muted text-white hover:bg-fc-muted"
                   >
                     -20
                   </button>
-                  <span className="px-3 py-1.5 rounded-lg bg-indigo-500/20 text-indigo-300 font-mono text-base font-extrabold tabular-nums">
+                  <span className="px-3 py-1.5 rounded-lg bg-fc-primary/20 text-fc-selected-border font-mono text-base font-extrabold tabular-nums">
                     {wpm} WPM
                   </span>
                   <button
                     type="button"
                     onClick={() => setWpm((v) => Math.min(450, v + 20))}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-white hover:bg-slate-600"
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-fc-muted text-white hover:bg-fc-muted"
                   >
                     +20
                   </button>
@@ -400,8 +400,8 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                           className={`inline transition-opacity duration-150 cursor-pointer mr-1.5 px-1 rounded ${
                             active
                               ? darkTheme
-                                ? 'opacity-100 bg-amber-400 text-slate-950 font-bold'
-                                : 'opacity-100 bg-indigo-600 text-white font-bold'
+                                ? 'opacity-100 bg-fc-mark text-fc-text font-bold'
+                                : 'opacity-100 bg-fc-primary text-white font-bold'
                               : 'opacity-20 hover:opacity-50'
                           }`}
                         >
@@ -429,8 +429,8 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                       key={q.id}
                       className={`p-6 rounded-2xl border space-y-4 ${
                         darkTheme
-                          ? 'bg-slate-900 border-slate-800'
-                          : 'bg-slate-50 border-slate-200'
+                          ? 'bg-fc-rail border-fc-rail'
+                          : 'bg-fc-workspace border-fc-divider'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-4">
@@ -445,7 +445,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                               [q.id]: !prev[q.id],
                             }))
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-fc-primary text-white hover:bg-fc-hover shrink-0"
                         >
                           {revealed ? (
                             <>
@@ -471,10 +471,10 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                               key={opt}
                               className={`p-4 rounded-xl border font-medium flex items-start gap-2.5 ${
                                 revealed && isCorrect
-                                  ? 'bg-emerald-600 text-white border-emerald-500 font-bold'
+                                  ? 'bg-fc-success text-white border-fc-success font-bold'
                                   : darkTheme
-                                  ? 'bg-slate-950 border-slate-800 text-slate-200'
-                                  : 'bg-white border-slate-200 text-slate-800'
+                                  ? 'bg-fc-rail border-fc-rail text-fc-disabled'
+                                  : 'bg-white border-fc-divider text-fc-text'
                               }`}
                             >
                               <span className="font-extrabold">{opt}.</span>
@@ -485,7 +485,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                       </div>
 
                       {revealed && q.explanation && (
-                        <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-sm text-emerald-300">
+                        <div className={`p-3.5 rounded-xl bg-fc-success/15 border border-fc-success/40 text-sm ${darkTheme ? 'text-[var(--fc-explore-done)]' : 'text-fc-success-ink'}`}>
                           <b>Giải thích:</b> {q.explanation}
                         </div>
                       )}
@@ -507,12 +507,12 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                   <div
                     className={`p-5 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
                       darkTheme
-                        ? 'bg-slate-900 border-slate-800'
-                        : 'bg-amber-50 border-amber-200'
+                        ? 'bg-fc-rail border-fc-rail'
+                        : 'bg-fc-pending-bg border-fc-pending/30'
                     }`}
                   >
                     <div className="space-y-1 flex-1 min-w-[260px]">
-                      <div className="text-xs font-bold uppercase tracking-wide text-amber-400">
+                      <div className={`text-xs font-bold uppercase tracking-wide ${darkTheme ? 'text-[var(--fc-explore-gold)]' : 'text-fc-pending'}`}>
                         Thử thách Skim &amp; Scan {scanIdx + 1}/{task.scan_items.length}
                       </div>
                       <div className="text-xl sm:text-2xl font-extrabold">
@@ -524,8 +524,8 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                       <span
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-mono text-xl font-extrabold tabular-nums ${
                           scanRemainingSec <= 5
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-amber-500 text-slate-950'
+                            ? 'bg-fc-error text-white'
+                            : 'bg-fc-mark text-fc-text'
                         }`}
                       >
                         <Timer className="w-5 h-5" />
@@ -539,7 +539,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                           }
                           setScanRunning((r) => !r);
                         }}
-                        className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700"
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold bg-fc-primary text-white hover:bg-fc-hover"
                       >
                         {scanRunning ? 'Dừng đồng hồ' : 'Bắt đầu đếm ngược'}
                       </button>
@@ -549,7 +549,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                           setScanRunning(false);
                           setScanRevealed((v) => !v);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-fc-success text-white hover:bg-fc-success-ink"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         {scanRevealed ? 'Ẩn câu đáp án' : 'Chiếu câu đáp án'}
@@ -564,7 +564,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                             setScanRevealed(false);
                             setScanRemainingSec(task.scan_items[next].time_limit_seconds);
                           }}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-700 text-white hover:bg-slate-600"
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-fc-muted text-white hover:bg-fc-muted"
                         >
                           Câu tiếp →
                         </button>
@@ -580,7 +580,7 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
                           key={s.index}
                           className={`inline mr-2 px-1.5 py-0.5 rounded transition-colors ${
                             scanRevealed && isTarget
-                              ? 'bg-emerald-500 text-slate-950 font-extrabold'
+                              ? 'bg-fc-success text-fc-on-primary font-extrabold'
                               : ''
                           }`}
                         >
@@ -602,8 +602,8 @@ export const ClassroomProjectorModal: React.FC<ClassroomProjectorModalProps> = (
       <div
         className={`px-6 py-2 text-[11px] flex flex-wrap items-center justify-between border-t ${
           darkTheme
-            ? 'border-slate-800 bg-slate-900 text-slate-400'
-            : 'border-slate-200 bg-slate-50 text-slate-500'
+            ? 'border-fc-rail bg-fc-rail text-[var(--fc-explore-muted)]'
+            : 'border-fc-divider bg-fc-workspace text-fc-muted'
         }`}
       >
         <span>

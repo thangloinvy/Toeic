@@ -268,7 +268,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           <div className="absolute inset-[9px] flex flex-col items-center justify-between rounded-[4px] border border-[color:var(--fc-explore-gold)]/70 px-2.5 py-4 text-center">
             <span className="h-px w-7 bg-[var(--fc-explore-gold)]" />
             <span
-              style={{ fontFamily: 'var(--atelier-font-display)' }}
+              style={{ fontFamily: 'var(--fc-font-display)' }}
               className="line-clamp-3 text-base sm:text-lg font-semibold leading-snug text-[var(--fc-explore-text)]"
             >
               {cleanTitle}

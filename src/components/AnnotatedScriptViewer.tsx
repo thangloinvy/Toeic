@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { LucianSentenceFocus } from './ui/lucian';
+import { FcSentenceFocus } from './ui/patterns';
 import { Pencil, Sparkles, Volume2 } from 'lucide-react';
 import { getTagLabel } from '../constants/errorTaxonomy';
 import {
@@ -104,7 +104,7 @@ function renderHighlightedText(
         <span
           key={idx}
           title={seg.span.tooltip}
-          className="bg-amber-200 text-amber-950 font-semibold px-1 py-0.5 rounded mx-0.5 cursor-help"
+          className="bg-fc-pending-bg text-fc-pending font-semibold px-1 py-0.5 rounded mx-0.5 cursor-help"
         >
           {seg.text}
         </span>
@@ -115,7 +115,7 @@ function renderHighlightedText(
         <span
           key={idx}
           title={seg.span.tooltip}
-          className="bg-rose-100 text-rose-950 border-b-2 border-dashed border-rose-500 px-0.5 rounded-sm cursor-help"
+          className="bg-fc-error-bg text-fc-error border-b-2 border-dashed border-fc-error px-0.5 rounded-sm cursor-help"
         >
           {seg.text}
         </span>
@@ -125,7 +125,7 @@ function renderHighlightedText(
       <span
         key={idx}
         title={seg.span.tooltip}
-        className="bg-emerald-100 text-emerald-950 border-b-2 border-emerald-600 font-medium px-0.5 rounded-sm cursor-help"
+        className="bg-fc-success-bg text-fc-success-ink border-b-2 border-fc-success font-medium px-0.5 rounded-sm cursor-help"
       >
         {seg.text}
       </span>
@@ -175,7 +175,7 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
     return (
       <>
         {renderHighlightedText(before, highlights)}
-        <mark className="bg-violet-100 text-violet-950 ring-2 ring-violet-400/75 px-1.5 py-0.5 rounded font-semibold">
+        <mark className="bg-fc-selected text-fc-pressed ring-2 ring-fc-primary/75 px-1.5 py-0.5 rounded font-semibold">
           🔊 {mid}
         </mark>
         {renderHighlightedText(after, highlights)}
@@ -215,21 +215,21 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
     highlights.some((h) => h.kind === 'wrong_speaker');
 
   return (
-    <div className={`rounded-xl border border-indigo-200 bg-indigo-50/40 overflow-hidden ${compact ? 'text-xs' : 'text-sm'}`}>
+    <div className={`rounded-xl border border-fc-selected-border bg-fc-selected/40 overflow-hidden ${compact ? 'text-xs' : 'text-sm'}`}>
       {/* 1. Root-Cause Callout */}
       {showCallout && (primaryTag || autoTagReason) ? (
-        <div className="px-3.5 py-2.5 bg-gradient-to-r from-indigo-50 via-white to-amber-50/60 border-b border-indigo-100 flex flex-wrap items-start justify-between gap-2">
+        <div className="px-3.5 py-2.5 bg-gradient-to-r from-indigo-50 via-white to-amber-50/60 border-b border-fc-selected-border flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0 flex-1">
-            <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+            <Sparkles className="w-4 h-4 text-fc-primary shrink-0 mt-0.5" />
             <div className="space-y-0.5 leading-relaxed min-w-0">
               {primaryTag ? (
-                <div className="font-bold text-indigo-950">
+                <div className="font-bold text-fc-pressed">
                   Chẩn đoán tự động:{' '}
-                  <span className="text-rose-700">{getTagLabel(primaryTag)}</span>
+                  <span className="text-fc-error">{getTagLabel(primaryTag)}</span>
                 </div>
               ) : null}
               {autoTagReason ? (
-                <p className="text-slate-700 break-words">{autoTagReason}</p>
+                <p className="text-fc-text break-words">{autoTagReason}</p>
               ) : null}
             </div>
           </div>
@@ -237,7 +237,7 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
             <button
               type="button"
               onClick={onRequestEditScript}
-              className="no-print shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 transition-colors"
+              className="no-print shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-fc-hover bg-white border border-fc-selected-border hover:bg-fc-selected transition-colors"
             >
               <Pencil className="w-3 h-3" />
               <span>Sửa nhanh Script câu này</span>
@@ -249,14 +249,14 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
       {/* 2. Audio Script body */}
       {cleanScript && !hideScriptBody ? (
         <div className="p-3.5 space-y-2.5 bg-white/80">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-indigo-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-fc-pressed">
             <span className="inline-flex items-center gap-1.5">
-              <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+              <Volume2 className="w-3.5 h-3.5 text-fc-primary" />
               Audio Script (bôi đen từ bất kỳ để thêm vào Kho Từ vựng)
             </span>
             <div className="flex items-center gap-2">
               {evidence?.script_mode === 'partial' ? (
-                <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-medium text-fc-pending bg-fc-pending-bg border border-fc-pending/30 px-2 py-0.5 rounded-full">
                   Script chưa đủ 3 phương án
                 </span>
               ) : null}
@@ -265,8 +265,8 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                 onClick={() => setSentenceFocusMode((v) => !v)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
                   sentenceFocusMode
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                    ? 'bg-fc-primary text-white border-fc-primary'
+                    : 'bg-white text-fc-hover border-fc-selected-border hover:bg-fc-selected'
                 }`}
               >
                 {sentenceFocusMode ? 'Đang bật Focus' : 'Tập trung từng câu'}
@@ -275,13 +275,13 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
           </div>
 
           {sentenceFocusMode ? (
-            <LucianSentenceFocus
+            <FcSentenceFocus
               text={cleanScript}
               defaultEnabled
               compactHeader
             />
           ) : parsedView.mode === 'part1' ? (
-            <div className="space-y-1.5 leading-relaxed text-slate-800">
+            <div className="space-y-1.5 leading-relaxed text-fc-text">
               {parsedView.statements.map((st) => {
                 const lineSpans = highlights.filter(
                   (h) => h.turnIndex === st.option || h.turnIndex === undefined
@@ -293,26 +293,26 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                     key={st.option}
                     className={`px-2.5 py-1.5 rounded-lg border ${
                       isCorrect
-                        ? 'bg-emerald-50/60 border-emerald-200'
+                        ? 'bg-fc-success-bg/60 border-fc-success/30'
                         : isSelected
-                          ? 'bg-rose-50/60 border-rose-200'
-                          : 'bg-slate-50/60 border-slate-100'
+                          ? 'bg-fc-error-bg/60 border-fc-error/30'
+                          : 'bg-fc-workspace/60 border-fc-divider'
                     }`}
                   >
-                    <span className="font-bold mr-1.5 text-slate-900">({st.option})</span>
+                    <span className="font-bold mr-1.5 text-fc-text">({st.option})</span>
                     <span>{renderHighlightedText(st.text, lineSpans)}</span>
                     {st.teacherNote ? (
-                      <span className="ml-2 text-[11px] text-slate-500">
+                      <span className="ml-2 text-[11px] text-fc-muted">
                         · {st.teacherNote}
                       </span>
                     ) : null}
                     {isSelected && !isCorrect ? (
-                      <span className="ml-2 text-[11px] font-semibold text-rose-700">
+                      <span className="ml-2 text-[11px] font-semibold text-fc-error">
                         ← HS chọn
                       </span>
                     ) : null}
                     {isCorrect ? (
-                      <span className="ml-2 text-[11px] font-semibold text-emerald-700">
+                      <span className="ml-2 text-[11px] font-semibold text-fc-success-ink">
                         ✓ Đáp án đúng
                       </span>
                     ) : null}
@@ -321,10 +321,10 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
               })}
             </div>
           ) : parsedView.mode === 'part2' ? (
-            <div className="space-y-1.5 leading-relaxed text-slate-800">
+            <div className="space-y-1.5 leading-relaxed text-fc-text">
               {parsedView.p2.promptText ? (
-                <div className="px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200">
-                  <span className="font-bold text-indigo-900 mr-1.5">Q:</span>
+                <div className="px-2.5 py-1.5 rounded-lg bg-fc-selected/70 border border-fc-selected-border">
+                  <span className="font-bold text-fc-pressed mr-1.5">Q:</span>
                   <span>
                     {renderHighlightedText(
                       parsedView.p2.promptText,
@@ -346,26 +346,26 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                     key={opt}
                     className={`px-2.5 py-1.5 rounded-lg border ${
                       isCorrect
-                        ? 'bg-emerald-50/60 border-emerald-200'
+                        ? 'bg-fc-success-bg/60 border-fc-success/30'
                         : isSelected
-                          ? 'bg-rose-50/60 border-rose-200'
-                          : 'bg-slate-50/60 border-slate-100'
+                          ? 'bg-fc-error-bg/60 border-fc-error/30'
+                          : 'bg-fc-workspace/60 border-fc-divider'
                     }`}
                   >
-                    <span className="font-bold mr-1.5 text-slate-900">({opt})</span>
+                    <span className="font-bold mr-1.5 text-fc-text">({opt})</span>
                     <span>{renderHighlightedText(txt, lineSpans)}</span>
                     {parsedView.p2.optionNotes?.[opt] ? (
-                      <span className="ml-2 text-[11px] text-slate-500">
+                      <span className="ml-2 text-[11px] text-fc-muted">
                         · {parsedView.p2.optionNotes[opt]}
                       </span>
                     ) : null}
                     {isSelected && !isCorrect ? (
-                      <span className="ml-2 text-[11px] font-semibold text-rose-700">
+                      <span className="ml-2 text-[11px] font-semibold text-fc-error">
                         ← HS chọn
                       </span>
                     ) : null}
                     {isCorrect ? (
-                      <span className="ml-2 text-[11px] font-semibold text-emerald-700">
+                      <span className="ml-2 text-[11px] font-semibold text-fc-success-ink">
                         ✓ Đáp án đúng
                       </span>
                     ) : null}
@@ -374,7 +374,7 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
               })}
             </div>
           ) : parsedView.mode === 'part34' ? (
-            <div className="space-y-1.5 leading-relaxed text-slate-800">
+            <div className="space-y-1.5 leading-relaxed text-fc-text">
               {parsedView.turns.map((turn) => {
                 const turnSpans = highlights.filter(
                   (h) => h.turnIndex === turn.turnIndex || h.turnIndex === undefined
@@ -394,16 +394,16 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                     key={turn.turnIndex}
                     className={`px-2.5 py-1.5 rounded-lg border transition-all ${
                       isLoopingTurn
-                        ? 'bg-violet-50 border-violet-400 ring-2 ring-violet-300/70 shadow-2xs'
+                        ? 'bg-fc-selected border-fc-primary ring-2 ring-fc-selected-border/70 shadow-2xs'
                         : isWrongSpeakerTurn
-                          ? 'bg-fuchsia-50/60 border-fuchsia-300'
+                          ? 'bg-fc-selected/60 border-fc-selected-border'
                           : isTargetSpeaker
-                            ? 'bg-emerald-50/40 border-emerald-200'
-                            : 'bg-slate-50/50 border-slate-100'
+                            ? 'bg-fc-success-bg/40 border-fc-success/30'
+                            : 'bg-fc-workspace/50 border-fc-divider'
                     }`}
                   >
                     {isLoopingTurn ? (
-                      <span className="inline-flex items-center gap-1 mr-2 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-600 text-white">
+                      <span className="inline-flex items-center gap-1 mr-2 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-fc-primary text-white">
                         🔊 Đang phát lặp
                       </span>
                     ) : null}
@@ -412,21 +412,21 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                         <span
                           className={`font-bold text-xs px-1.5 py-0.5 rounded ${
                             isTargetSpeaker
-                              ? 'bg-emerald-100 text-emerald-900'
+                              ? 'bg-fc-success-bg text-fc-success-ink'
                               : isWrongSpeakerTurn
-                                ? 'bg-fuchsia-100 text-fuchsia-900'
-                                : 'bg-slate-200/80 text-slate-800'
+                                ? 'bg-fc-selected text-fc-pressed'
+                                : 'bg-fc-divider/80 text-fc-text'
                           }`}
                         >
                           {turn.speakerRaw}
                         </span>
                         {isTargetSpeaker ? (
-                          <span className="text-[10px] font-semibold text-emerald-700">
+                          <span className="text-[10px] font-semibold text-fc-success-ink">
                             · Người câu hỏi đang hỏi
                           </span>
                         ) : null}
                         {isWrongSpeakerTurn ? (
-                          <span className="text-[10px] font-semibold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-semibold text-fc-error bg-fc-error-bg px-1.5 py-0.5 rounded">
                             Ý HS chọn nằm ở người này
                           </span>
                         ) : null}
@@ -443,25 +443,25 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
               })}
             </div>
           ) : (
-            <p className="whitespace-pre-line leading-relaxed text-slate-800">
+            <p className="whitespace-pre-line leading-relaxed text-fc-text">
               {renderRawWithLoopSentence(cleanScript)}
             </p>
           )}
 
           {/* 3. Chú thích màu 1 dòng */}
           {highlights.length > 0 ? (
-            <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+            <div className="pt-2 border-t border-fc-divider/80 flex flex-wrap items-center gap-3 text-[11px] text-fc-muted">
               <span className="inline-flex items-center gap-1">
-                <span className="inline-block w-3 h-3 rounded-sm bg-rose-100 border-b-2 border-dashed border-rose-500" />
+                <span className="inline-block w-3 h-3 rounded-sm bg-fc-error-bg border-b-2 border-dashed border-fc-error" />
                 Đỏ: Bẫy HS dính
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="inline-block w-3 h-3 rounded-sm bg-emerald-100 border-b-2 border-emerald-600" />
+                <span className="inline-block w-3 h-3 rounded-sm bg-fc-success-bg border-b-2 border-fc-success" />
                 Xanh: Bằng chứng đáp án đúng
               </span>
               {hasPivot ? (
                 <span className="inline-flex items-center gap-1">
-                  <span className="inline-block w-3 h-3 rounded-sm bg-amber-200" />
+                  <span className="inline-block w-3 h-3 rounded-sm bg-fc-pending-bg" />
                   Cam: Từ đảo chiều
                 </span>
               ) : null}

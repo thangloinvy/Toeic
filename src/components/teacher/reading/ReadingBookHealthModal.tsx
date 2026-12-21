@@ -694,15 +694,15 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
     >
       <div className="space-y-4">
         {/* Safety Header & AI Re-Audit Button */}
-        <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1 text-xs">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/25 font-bold text-[var(--fc-study-success-ink)]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 font-bold text-[var(--fc-study-success-ink)]">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Chế độ bảo toàn bài làm học sinh thật</span>
               </span>
               {report.totalRealStudentSubmissions > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] font-bold text-[var(--fc-study-primary)]">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] font-bold text-[var(--fc-study-primary)]">
                   <Lock className="w-3 h-3" />
                   <span>
                     {report.totalRealStudentSubmissions} bài làm của{' '}
@@ -710,21 +710,21 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                   </span>
                 </span>
               ) : (
-                <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-[var(--atelier-rule)] font-semibold text-slate-600">
+                <span className="px-2.5 py-1 rounded-full bg-fc-workspace border border-[var(--fc-ui-divider)] font-semibold text-fc-muted">
                   Chưa có học sinh thật làm bài (dọn sạch tự do)
                 </span>
               )}
               {report.isBackLoadedBook ? (
-                <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 font-semibold text-[var(--fc-study-pending)]">
+                <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 font-semibold text-[var(--fc-study-pending)]">
                   📚 Sách dồn bài tập cuối sách — bật gợi ý ghép/sắp xếp
                 </span>
               ) : (
-                <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[#168260]/25 font-semibold text-[var(--fc-study-success-ink)]">
+                <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 font-semibold text-[var(--fc-study-success-ink)]">
                   ✓ Sách xếp xen kẽ — giữ nguyên trật tự gốc
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-fc-muted">
               Mọi mục đã có bài làm học sinh thật được khóa cứng 🔒 (không bao giờ xóa; chỉ cho phép sắp xếp thứ tự, gắn bìa hoặc làm gọn cột Truyện).
             </p>
           </div>
@@ -733,7 +733,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
             <button
               type="button"
               onClick={() => setShowAllSectionsTable((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-fc-workspace border border-fc-control text-xs font-bold text-fc-text"
             >
               {showAllSectionsTable ? (
                 <ChevronUp className="w-3.5 h-3.5" />
@@ -766,7 +766,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         </div>
 
         {aiLastScanMeta ? (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-xs text-[var(--atelier-ink)] space-y-1.5">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-xs text-[var(--fc-ui-text)] space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-bold">
                 <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
@@ -781,7 +781,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
               </span>
             </div>
             {aiLastScanMeta.matchedCount < aiLastScanMeta.totalCount ? (
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 rounded-lg px-2.5 py-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 rounded-lg px-2.5 py-1">
                 <AlertTriangle className="w-3.5 h-3.5 text-[var(--fc-study-pending)] shrink-0" />
                 <span>
                   AI chỉ trả kết quả cho {aiLastScanMeta.matchedCount}/{aiLastScanMeta.totalCount}{' '}
@@ -798,7 +798,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         ) : null}
 
         {!hasAnyFindings ? (
-          <div className="p-6 rounded-2xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/50 text-center space-y-2">
+          <div className="p-6 rounded-2xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]/50 text-center space-y-2">
             <CheckCircle2 className="w-7 h-7 text-[var(--fc-study-success)] mx-auto" />
             <div className="text-sm font-extrabold text-[var(--fc-study-success-ink)]">
               {aiLastScanMeta
@@ -812,7 +812,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAllSectionsTable(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[var(--fc-study-success-bg)]/70 border border-[#168260]/35 text-[11px] font-bold text-[var(--fc-study-success-ink)]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[var(--fc-study-success-bg)]/70 border border-[var(--fc-study-success)]/35 text-[11px] font-bold text-[var(--fc-study-success-ink)]"
               >
                 <span>
                   Xem bảng chi tiết {report.totalSections} mục để tự chỉnh thứ tự hoặc xóa bài tập từng mục
@@ -824,8 +824,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
           <div className="space-y-3 max-h-[54vh] overflow-y-auto pr-1 clean-scroll">
             {/* 1. Author / Publisher / Copyright sections */}
             {report.metadataToDelete.length > 0 ? (
-              <div className="rounded-xl border border-[#AF3047]/25 bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-error-bg)]/70 border-b border-[#AF3047]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-error)]">
+              <div className="rounded-xl border border-[var(--fc-study-error)]/25 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-error-bg)]/70 border-b border-[var(--fc-study-error)]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-error)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Trash2 className="w-4 h-4 text-[var(--fc-study-error)]" />
                     <span>
@@ -834,7 +834,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.metadataToDelete.map((item) => {
                     const locked = item.safety.isRealStudentProtected;
                     const checked =
@@ -856,19 +856,19 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                             onChange={() =>
                               toggleSetItem(setSelectedDeleteMetaIds, item.section.id)
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-error)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-error)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               #{item.section.sort_order} • {item.section.title}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {item.intentReason}
                             </div>
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>
                               Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
@@ -888,8 +888,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 2. Bogus activities on read-only sections */}
             {report.bogusActivitiesToDelete.length > 0 ? (
-              <div className="rounded-xl border border-[#85520A]/25 bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-pending-bg)]/70 border-b border-[#85520A]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-pending)]">
+              <div className="rounded-xl border border-[var(--fc-study-pending)]/25 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-pending-bg)]/70 border-b border-[var(--fc-study-pending)]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-pending)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Stethoscope className="w-4 h-4 text-[var(--fc-study-pending)]" />
                     <span>
@@ -898,7 +898,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.bogusActivitiesToDelete.map((item) => {
                     const locked = item.safety.isRealStudentProtected;
                     const checked =
@@ -923,19 +923,19 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                                 item.activity.id
                               )
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-pending)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-pending)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               [{item.section.title}] → {item.activity.title || item.activity.instruction}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {item.reason}
                             </div>
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>
                               Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
@@ -955,8 +955,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 2a. Upgrade misclassified Multiple Choice activities */}
             {report.multipleChoiceUpgrades.length > 0 ? (
-              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-selected)]/70 border-b border-[var(--atelier-border-indigo-soft)] flex items-center justify-between text-xs font-extrabold text-[var(--atelier-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-selected)]/70 border-b border-[var(--fc-study-selected-border)] flex items-center justify-between text-xs font-extrabold text-[var(--fc-ui-text)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     <span>
@@ -965,7 +965,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.multipleChoiceUpgrades.map((item) => {
                     const locked = item.safety.isRealStudentProtected;
                     const checked =
@@ -990,20 +990,20 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                                 item.activity.id
                               )
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-primary)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-primary)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               [{item.section.title}] →{' '}
                               {item.activity.title || item.activity.instruction}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {item.reason} ({item.activity.activity_type} → multiple_choice)
                             </div>
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>
                               Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
@@ -1023,8 +1023,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 2b. Upgrade misclassified Matching activities into interactive card boards */}
             {report.matchingUpgrades.length > 0 ? (
-              <div className="rounded-xl border border-[#168260]/25 bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-success-bg)]/70 border-b border-[#168260]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-success-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-success)]/25 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-success-bg)]/70 border-b border-[var(--fc-study-success)]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-success-ink)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-[var(--fc-study-success)]" />
                     <span>
@@ -1033,7 +1033,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.matchingUpgrades.map((item) => {
                     const locked = item.safety.isRealStudentProtected;
                     const checked =
@@ -1058,20 +1058,20 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                                 item.activity.id
                               )
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-success)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-success)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               [{item.section.title}] →{' '}
                               {item.activity.title || item.activity.instruction}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {item.reason} ({item.activity.activity_type} → matching)
                             </div>
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>
                               Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
@@ -1091,8 +1091,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 2c. Upgrade misclassified Word Square activities into interactive Word Search grids */}
             {report.wordSearchUpgrades.length > 0 ? (
-              <div className="rounded-xl border border-[#168260]/25 bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-success-bg)]/70 border-b border-[#168260]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-success-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-success)]/25 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-success-bg)]/70 border-b border-[var(--fc-study-success)]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-success-ink)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-[var(--fc-study-success)]" />
                     <span>
@@ -1101,7 +1101,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.wordSearchUpgrades.map((item) => {
                     const locked = item.safety.isRealStudentProtected;
                     const checked =
@@ -1126,20 +1126,20 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                                 item.activity.id
                               )
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-success)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-success)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               [{item.section.title}] →{' '}
                               {item.activity.title || item.activity.instruction}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {item.reason}
                             </div>
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>
                               Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
@@ -1159,8 +1159,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 2d. Extract Matching & Word Search lying inside Vocabulary / Before Reading markdown */}
             {report.sectionVocabExtractions.length > 0 ? (
-              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-selected)]/70 border-b border-[var(--atelier-border-indigo-soft)] flex items-center justify-between text-xs font-extrabold text-[var(--atelier-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-selected)]/70 border-b border-[var(--fc-study-selected-border)] flex items-center justify-between text-xs font-extrabold text-[var(--fc-ui-text)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     <span>
@@ -1169,7 +1169,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.sectionVocabExtractions.map((item) => {
                     const locked = item.safety.isRealStudentProtected;
                     const checked =
@@ -1194,19 +1194,19 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                                 item.section.id
                               )
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-primary)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-primary)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               [{item.section.title}]
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {item.reason} ({item.activitiesToCreate.length} hoạt động)
                             </div>
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>
                               Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
@@ -1226,8 +1226,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 2e. Extract Comprehension / Exercise activities missing on 0-activity sections */}
             {report.sectionExerciseExtractions.length > 0 ? (
-              <div className="rounded-xl border border-[#168260]/25 bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-success-bg)]/70 border-b border-[#168260]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-success-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-success)]/25 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-success-bg)]/70 border-b border-[var(--fc-study-success)]/25 flex items-center justify-between text-xs font-extrabold text-[var(--fc-study-success-ink)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-[var(--fc-study-success)]" />
                     <span>
@@ -1236,7 +1236,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.sectionExerciseExtractions.map((item) => {
                     const locked = item.safety.isRealStudentProtected;
                     const checked =
@@ -1261,19 +1261,19 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                                 item.section.id
                               )
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-success)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-success)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               [{item.section.title}]
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {item.reason}
                             </div>
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-bold text-[var(--fc-study-pending)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>
                               Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
@@ -1293,8 +1293,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 3. Chapter X Check pair merges */}
             {report.chapterPairMerges.length > 0 ? (
-              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-[var(--fc-study-selected)]/70 border-b border-[var(--atelier-border-indigo-soft)] flex items-center justify-between text-xs font-extrabold text-[var(--atelier-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-[var(--fc-study-selected)]/70 border-b border-[var(--fc-study-selected-border)] flex items-center justify-between text-xs font-extrabold text-[var(--fc-ui-text)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Layers className="w-4 h-4 text-[var(--fc-study-primary)]" />
                     <span>
@@ -1303,7 +1303,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </span>
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.chapterPairMerges.map((pair) => {
                     const locked = pair.safety.isRealStudentProtected;
                     const checked =
@@ -1328,13 +1328,13 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                                 pair.exerciseSection.id
                               )
                             }
-                            className="mt-0.5 rounded border-slate-300 text-[var(--fc-study-primary)]"
+                            className="mt-0.5 rounded border-fc-control text-[var(--fc-study-primary)]"
                           />
                           <div className="min-w-0">
-                            <div className="font-bold text-[var(--atelier-ink)]">
+                            <div className="font-bold text-[var(--fc-ui-text)]">
                               &ldquo;{pair.exerciseSection.title}&rdquo; ({pair.activitiesCount} bài tập) → &ldquo;{pair.targetStorySection.title}&rdquo;
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-fc-muted">
                               {locked
                                 ? `Đã có bài làm của ${pair.safety.realStudentNames.join(', ')} → giữ nguyên ID và chỉ dời lên sát sau "${pair.targetStorySection.title}" ở bước Sắp xếp thứ tự.`
                                 : `Chuyển toàn bộ bài tập vào cột Phải của "${pair.targetStorySection.title}" và xóa mục vỏ thừa.`}
@@ -1342,7 +1342,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                           </div>
                         </div>
                         {locked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 border border-[var(--fc-study-primary)]/45 text-[10px] font-bold text-[var(--atelier-ink)] shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected border border-[var(--fc-study-primary)]/45 text-[10px] font-bold text-[var(--fc-ui-text)] shrink-0">
                             <Lock className="w-3 h-3" />
                             <span>Chỉ dời vị trí</span>
                           </span>
@@ -1360,22 +1360,22 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 4. Reorder sections */}
             {report.reorderPlan.hasChanges ? (
-              <div className="rounded-xl border border-violet-200 bg-white overflow-hidden">
-                <label className="px-3.5 py-3 flex items-start gap-2.5 text-xs cursor-pointer hover:bg-violet-50/40">
+              <div className="rounded-xl border border-fc-selected-border bg-white overflow-hidden">
+                <label className="px-3.5 py-3 flex items-start gap-2.5 text-xs cursor-pointer hover:bg-fc-selected/40">
                   <input
                     type="checkbox"
                     checked={applyReorder}
                     onChange={(e) => setApplyReorder(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-violet-600"
+                    className="mt-0.5 rounded border-fc-control text-fc-primary"
                   />
                   <div className="space-y-1 flex-1">
-                    <div className="font-extrabold text-violet-950 flex items-center gap-1.5">
-                      <ArrowDownUp className="w-4 h-4 text-violet-600" />
+                    <div className="font-extrabold text-fc-pressed flex items-center gap-1.5">
+                      <ArrowDownUp className="w-4 h-4 text-fc-primary" />
                       <span>
                         4. Sắp xếp lại thứ tự mục lục chuẩn (100% an toàn, giữ nguyên ID &amp; bài làm)
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-600">
+                    <div className="text-[11px] text-fc-muted">
                       {report.isBackLoadedBook
                         ? `Đưa Before Reading / Think Ahead lên trước Chapter 1, ghép/dời bài tập liên chương sát sau chương tương ứng, đưa After Reading / Project / Glossary về cuối. (${report.reorderPlan.movedTitles.length} mục đổi vị trí).`
                         : `Đưa mục Giới thiệu / The Characters / Introduction về đúng đầu sách (trước bài tập & Chapter 1), giữ nguyên trật tự các chương còn lại. (${report.reorderPlan.movedTitles.length} mục đổi vị trí).`}
@@ -1387,14 +1387,14 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 5. Trim inline exercises from story text */}
             {report.storyTrims.length > 0 ? (
-              <div className="rounded-xl border border-teal-200 bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-teal-50/70 border-b border-teal-200 text-xs font-extrabold text-teal-950 flex items-center gap-1.5">
-                  <Scissors className="w-4 h-4 text-teal-600" />
+              <div className="rounded-xl border border-fc-success/30 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-fc-success-bg/70 border-b border-fc-success/30 text-xs font-extrabold text-fc-success-ink flex items-center gap-1.5">
+                  <Scissors className="w-4 h-4 text-fc-success" />
                   <span>
                     5. Cắt phần bài tập dính cuối cột Truyện ({report.storyTrims.length} chương, an toàn 100%)
                   </span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-fc-divider">
                   {report.storyTrims.map((trim) => (
                     <label
                       key={trim.section.id}
@@ -1406,13 +1406,13 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                         onChange={() =>
                           toggleSetItem(setSelectedTrimSecIds, trim.section.id)
                         }
-                        className="mt-0.5 rounded border-slate-300 text-teal-600"
+                        className="mt-0.5 rounded border-fc-control text-fc-success"
                       />
                       <div className="min-w-0 space-y-0.5">
-                        <div className="font-bold text-[var(--atelier-ink)]">
+                        <div className="font-bold text-[var(--fc-ui-text)]">
                           {trim.section.title} (gỡ {trim.removedWordCount} từ phần câu hỏi → còn {trim.newWordCount} từ truyện thuần)
                         </div>
-                        <div className="text-[11px] font-mono text-slate-500 truncate">
+                        <div className="text-[11px] font-mono text-fc-muted truncate">
                           Đoạn cắt: {trim.strippedPreview}
                         </div>
                       </div>
@@ -1424,9 +1424,9 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
             {/* 6. Auto cover picker if book has no cover_url */}
             {report.needsCover && report.coverCandidates.length > 0 ? (
-              <div className="rounded-xl border border-sky-200 bg-white overflow-hidden">
-                <div className="px-3.5 py-2 bg-sky-50/70 border-b border-sky-200 text-xs font-extrabold text-sky-950 flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-sky-600" />
+              <div className="rounded-xl border border-fc-selected-border bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-fc-selected/70 border-b border-fc-selected-border text-xs font-extrabold text-fc-pressed flex items-center gap-1.5">
+                  <ImageIcon className="w-4 h-4 text-fc-primary" />
                   <span>6. Tự động gắn ảnh bìa (Sách đang trống ảnh bìa)</span>
                 </div>
                 <div className="p-3.5 flex flex-wrap items-start gap-4">
@@ -1437,7 +1437,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     size="preview"
                   />
                   <div className="flex-1 min-w-0 space-y-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-fc-text cursor-pointer">
                       <input
                         type="checkbox"
                         checked={Boolean(applyCoverUrl)}
@@ -1450,7 +1450,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                               : null
                           )
                         }
-                        className="rounded border-slate-300 text-sky-600"
+                        className="rounded border-fc-control text-fc-primary"
                       />
                       <span>Gắn ảnh bìa này cho sách (hiện trên mục Cần làm của học sinh)</span>
                     </label>
@@ -1465,8 +1465,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                             title={`Chọn ảnh từ "${cand.sectionTitle}"`}
                             className={`w-10 aspect-[2/3] rounded-md overflow-hidden border-2 shrink-0 transition-all ${
                               selected
-                                ? 'border-sky-600 ring-2 ring-sky-300 scale-105'
-                                : 'border-[var(--atelier-rule)] hover:border-sky-400'
+                                ? 'border-fc-primary ring-2 ring-fc-selected-border scale-105'
+                                : 'border-[var(--fc-ui-divider)] hover:border-fc-primary'
                             }`}
                           >
                             <img
@@ -1489,16 +1489,16 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
 
         {/* Full Per-Section AI & Rule Audit Table */}
         {showAllSectionsTable && report.sectionAudits.length > 0 ? (
-          <div className="rounded-xl border border-[var(--atelier-rule)] bg-white overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-[var(--fc-study-workspace)] border-b border-[var(--atelier-rule)] flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-extrabold text-slate-800">
+          <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-white overflow-hidden">
+            <div className="px-3.5 py-2.5 bg-[var(--fc-study-workspace)] border-b border-[var(--fc-ui-divider)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-extrabold text-fc-text">
                 📋 Bảng rà soát chi tiết toàn bộ {report.sectionAudits.length} mục
               </span>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-fc-muted">
                 Đổi vai trò sang &ldquo;Mục rác / NXB&rdquo; hoặc &ldquo;Chỉ đọc&rdquo; nếu muốn đưa vào danh sách dọn dẹp ở trên.
               </span>
             </div>
-            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 clean-scroll">
+            <div className="max-h-72 overflow-y-auto divide-y divide-fc-divider clean-scroll">
               {report.sectionAudits.map((row, idx) => (
                 <div
                   key={row.section.id}
@@ -1506,16 +1506,16 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                      <span className="text-[11px] font-bold text-fc-muted tabular-nums">
                         #{idx + 1}
                       </span>
-                      <span className="font-bold text-[var(--atelier-ink)] truncate">
+                      <span className="font-bold text-[var(--fc-ui-text)] truncate">
                         {row.section.title}
                       </span>
                       {row.safety.isRealStudentProtected ? (
                         <span
                           title={`Khóa bảo vệ bài làm của ${row.safety.realStudentNames.join(', ')}`}
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[10px] font-bold text-[var(--fc-study-primary)]"
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[10px] font-bold text-[var(--fc-study-primary)]"
                         >
                           <Lock className="w-2.5 h-2.5" />
                           <span>Đã có bài làm</span>
@@ -1524,10 +1524,10 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                       <span
                         className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
                           row.source === 'ai'
-                            ? 'bg-[var(--fc-study-selected)] border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)]'
+                            ? 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)]'
                             : row.source === 'manual'
-                              ? 'bg-[var(--fc-study-pending-bg)] border-[#85520A]/25 text-[var(--fc-study-pending)]'
-                              : 'bg-slate-100 border-[var(--atelier-rule)] text-slate-600'
+                              ? 'bg-[var(--fc-study-pending-bg)] border-[var(--fc-study-pending)]/25 text-[var(--fc-study-pending)]'
+                              : 'bg-fc-workspace border-[var(--fc-ui-divider)] text-fc-muted'
                         }`}
                       >
                         {row.source === 'ai'
@@ -1537,12 +1537,12 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                             : '⚙️ Quy tắc'}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
+                    <div className="text-[11px] text-fc-muted flex flex-wrap items-center gap-2">
                       <span>
                         {row.wordCount} từ • {row.activitiesCount} bài tập
                       </span>
                       <span>•</span>
-                      <span className="text-slate-600">{row.reason}</span>
+                      <span className="text-fc-muted">{row.reason}</span>
                     </div>
                   </div>
 
@@ -1553,7 +1553,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                         disabled={Boolean(clearingSectionActsId) || applying}
                         onClick={() => void handleClearSectionActivities(row)}
                         title="Xóa toàn bộ bài tập tự sinh ở mục này để học sinh chỉ đọc văn bản sạch"
-                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-[11px] font-bold text-[var(--fc-study-error)] disabled:opacity-40"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-[11px] font-bold text-[var(--fc-study-error)] disabled:opacity-40"
                       >
                         {clearingSectionActsId === row.section.id ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -1563,13 +1563,13 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                         <span>Xóa {row.activitiesCount} BT</span>
                       </button>
                     ) : null}
-                    <div className="inline-flex items-center rounded-lg border border-[var(--atelier-rule)] bg-white overflow-hidden">
+                    <div className="inline-flex items-center rounded-lg border border-[var(--fc-ui-divider)] bg-white overflow-hidden">
                       <button
                         type="button"
                         disabled={idx === 0 || Boolean(reorderingRowId) || applying}
                         onClick={() => void handleMoveAuditSection(idx, -1)}
                         title="Đẩy mục này lên"
-                        className="p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                        className="p-1.5 text-fc-muted hover:bg-fc-workspace disabled:opacity-30"
                       >
                         <ArrowUp className="w-3 h-3" />
                       </button>
@@ -1582,7 +1582,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                         }
                         onClick={() => void handleMoveAuditSection(idx, 1)}
                         title="Đẩy mục này xuống"
-                        className="p-1.5 border-l border-[var(--atelier-rule)] text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                        className="p-1.5 border-l border-[var(--fc-ui-divider)] text-fc-muted hover:bg-fc-workspace disabled:opacity-30"
                       >
                         <ArrowDown className="w-3 h-3" />
                       </button>
@@ -1597,12 +1597,12 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                       }
                       className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold shrink-0 ${
                         row.resolvedIntent === 'metadata_skip'
-                          ? 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/35 text-[var(--fc-study-error)]'
+                          ? 'bg-[var(--fc-study-error-bg)] border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)]'
                           : row.resolvedIntent === 'read_only_reference'
-                            ? 'bg-[var(--fc-study-pending-bg)] border-[#85520A]/30 text-[var(--fc-study-pending)]'
+                            ? 'bg-[var(--fc-study-pending-bg)] border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)]'
                             : row.resolvedIntent === 'exercise_block'
-                              ? 'bg-[var(--fc-study-selected)] border-[var(--fc-study-primary)]/45 text-[var(--atelier-ink)]'
-                              : 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
+                              ? 'bg-[var(--fc-study-selected)] border-[var(--fc-study-primary)]/45 text-[var(--fc-ui-text)]'
+                              : 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/35 text-[var(--fc-study-success-ink)]'
                       }`}
                     >
                       <option value="story_chapter">📖 Chương truyện</option>
@@ -1618,8 +1618,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         ) : null}
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--atelier-rule)]">
-          <span className="text-xs text-slate-600 font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--fc-ui-divider)]">
+          <span className="text-xs text-fc-muted font-semibold">
             {applyStepLabel
               ? applyStepLabel
               : totalSelectedActions > 0
@@ -1631,7 +1631,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
               type="button"
               disabled={applying}
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+              className="px-4 py-2 rounded-xl border border-fc-control text-xs font-bold text-fc-text hover:bg-[var(--fc-study-workspace)]"
             >
               Đóng
             </button>

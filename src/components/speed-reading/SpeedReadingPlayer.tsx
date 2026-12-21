@@ -37,11 +37,11 @@ import {
 } from '../../utils/speedReadingEngine';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
 import {
-  LucianQuestionFeedbackButton,
-  LucianSentenceFocus,
-  LucianStepper,
-  LucianStepItem,
-} from '../ui/lucian';
+  FcQuestionFeedbackButton,
+  FcSentenceFocus,
+  FcStepper,
+  FcStepItem,
+} from '../ui/patterns';
 
 interface SpeedReadingPlayerProps {
   task: SpeedReadingTaskRecord;
@@ -508,14 +508,14 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
           <button
             type="button"
             onClick={onExit}
-            className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold bg-white border border-[var(--atelier-control)] text-slate-800 hover:bg-slate-100"
+            className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold bg-white border border-[var(--fc-study-control)] text-fc-text hover:bg-fc-workspace"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Quay lại</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <LucianQuestionFeedbackButton
+            <FcQuestionFeedbackButton
               compact
               moduleType="speed_reading"
               containerId={task.id}
@@ -545,18 +545,18 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
         </div>
 
         <div className="min-w-0">
-          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--atelier-ink)] leading-snug">
+          <h2 className="text-lg sm:text-xl font-extrabold text-[var(--fc-ui-text)] leading-snug">
             {task.title}
           </h2>
-          <div className="text-xs sm:text-sm text-slate-600 mt-1">
+          <div className="text-xs sm:text-sm text-fc-muted mt-1">
             {task.word_count} từ • Mục tiêu {task.pacer_config?.target_wpm ?? 220} WPM •{' '}
             {task.cefr_level}
           </div>
         </div>
 
-        <div className="w-full pt-2 border-t border-[var(--ux-border)]">
-          <LucianStepper
-            steps={sequence.map((m, idx): LucianStepItem => {
+        <div className="w-full pt-2 border-t border-[var(--fc-ui-divider)]">
+          <FcStepper
+            steps={sequence.map((m, idx): FcStepItem => {
               const meta = SPEED_READING_MODE_META[m];
               const isDone = completedAll || idx < stageIdx;
               return {
@@ -608,10 +608,10 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               <div className="w-12 h-12 rounded-2xl bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-7 h-7" />
               </div>
-              <h3 className="text-xl font-extrabold text-[var(--atelier-ink)]">
+              <h3 className="text-xl font-extrabold text-[var(--fc-ui-text)]">
                 Hoàn thành Trạm Đọc nhanh!
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-fc-muted">
                 {savingResult
                   ? 'Đang chấm điểm & đồng bộ kết quả trên máy chủ...'
                   : saveError
@@ -621,7 +621,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                       : 'Chưa xác nhận được trạng thái lưu từ máy chủ.'}
               </p>
               {saveError ? (
-                <div className="max-w-lg mx-auto mt-2 p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs text-[var(--fc-study-error)] space-y-2">
+                <div className="max-w-lg mx-auto mt-2 p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-xs text-[var(--fc-study-error)] space-y-2">
                   <div><b>Lỗi lưu kết quả:</b> {saveError}</div>
                   <button
                     type="button"
@@ -638,21 +638,21 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {sequence.includes('guided_pacer') && (
-                <div className="p-4 rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/60">
+                <div className="p-4 rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/60">
                   <div className="text-[11px] font-semibold text-[var(--fc-study-primary)]">
                     Nhịp mắt Pacer cao nhất
                   </div>
-                  <div className="text-2xl font-extrabold text-indigo-950 mt-1 tabular-nums">
+                  <div className="text-2xl font-extrabold text-fc-pressed mt-1 tabular-nums">
                     {pacerMaxWpm} WPM
                   </div>
                 </div>
               )}
               {sequence.includes('timed_wpm') && (
-                <div className="p-4 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/60">
+                <div className="p-4 rounded-xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]/60">
                   <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)]">
                     Tốc độ đo được &amp; Hiểu bài
                   </div>
-                  <div className="text-2xl font-extrabold text-emerald-950 mt-1 tabular-nums">
+                  <div className="text-2xl font-extrabold text-fc-success-ink mt-1 tabular-nums">
                     {finalWpm} WPM · {finalCompPct}%
                   </div>
                   <div className="text-[11px] text-[var(--fc-study-success-ink)]">
@@ -661,7 +661,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 </div>
               )}
               {sequence.includes('skim_scan') && (
-                <div className="p-4 rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]">
+                <div className="p-4 rounded-xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)]">
                   <div className="text-[11px] font-semibold text-[var(--fc-study-pending)]">
                     Skim &amp; Scan
                   </div>
@@ -683,15 +683,15 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             )}
 
             {(compReviewList.length > 0 || scanReviewList.length > 0) && (
-              <div className="space-y-3 pt-2 border-t border-[var(--atelier-rule)]">
+              <div className="space-y-3 pt-2 border-t border-[var(--fc-ui-divider)]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-extrabold text-[var(--atelier-ink)]">
+                  <h4 className="text-sm font-extrabold text-[var(--fc-ui-text)]">
                     Xem lại Đáp án &amp; Giải thích chi tiết
                   </h4>
                   <button
                     type="button"
                     onClick={() => setShowReviewPassage((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[var(--atelier-rule)] text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[var(--fc-ui-divider)] text-fc-text hover:bg-[var(--fc-study-workspace)]"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>
@@ -703,8 +703,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 </div>
 
                 {showReviewPassage && (
-                  <div className="p-4 sm:p-5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] text-sm leading-relaxed text-slate-800">
-                    <LucianSentenceFocus
+                  <div className="p-4 sm:p-5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] text-sm leading-relaxed text-fc-text">
+                    <FcSentenceFocus
                       text={task.passage_text}
                       defaultEnabled={false}
                       compactHeader
@@ -717,11 +717,11 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     key={q.id || qIdx}
                     className={`p-3.5 rounded-xl border text-xs space-y-1 ${
                       q.is_correct
-                        ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25'
-                        : 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25'
+                        ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25'
+                        : 'bg-[var(--fc-study-error-bg)] border-[var(--fc-study-error)]/25'
                     }`}
                   >
-                    <div className="font-bold text-[var(--atelier-ink)]">
+                    <div className="font-bold text-[var(--fc-ui-text)]">
                       Câu hiểu bài {qIdx + 1}: {q.question}
                     </div>
                     <div>
@@ -729,7 +729,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                       <b>{q.correct_option || '—'}</b>
                     </div>
                     {q.explanation ? (
-                      <div className="text-slate-700">{q.explanation}</div>
+                      <div className="text-fc-text">{q.explanation}</div>
                     ) : null}
                   </div>
                 ))}
@@ -744,11 +744,11 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                       key={sr.id || sIdx}
                       className={`p-3.5 rounded-xl border text-xs space-y-1 ${
                         sr.is_correct
-                          ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25'
-                          : 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25'
+                          ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25'
+                          : 'bg-[var(--fc-study-error-bg)] border-[var(--fc-study-error)]/25'
                       }`}
                     >
-                      <div className="font-bold text-[var(--atelier-ink)]">
+                      <div className="font-bold text-[var(--fc-ui-text)]">
                         Câu Scan {sIdx + 1}: {sr.prompt}
                       </div>
                       <div>
@@ -767,12 +767,12 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                         </b>
                       </div>
                       {targetSentence ? (
-                        <div className="text-slate-800 bg-white/70 px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)]/80">
+                        <div className="text-fc-text bg-white/70 px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)]/80">
                           “{targetSentence}”
                         </div>
                       ) : null}
                       {sr.explanation ? (
-                        <div className="text-slate-700">{sr.explanation}</div>
+                        <div className="text-fc-text">{sr.explanation}</div>
                       ) : null}
                     </div>
                   );
@@ -784,7 +784,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               <button
                 type="button"
                 onClick={onExit}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold"
+                className="px-5 py-2.5 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-white text-sm font-bold"
               >
                 Về danh sách bài Đọc nhanh
               </button>
@@ -796,11 +796,11 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
           <div className="space-y-5">
             {/* Pacer Toolbar */}
             {autoWpmNote ? (
-              <div className="px-3.5 py-2 rounded-xl bg-[var(--fc-study-success-bg)]/80 border border-[#168260]/25 text-xs text-[var(--fc-study-success-ink)] font-medium">
+              <div className="px-3.5 py-2 rounded-xl bg-[var(--fc-study-success-bg)]/80 border border-[var(--fc-study-success)]/25 text-xs text-[var(--fc-study-success-ink)] font-medium">
                 {autoWpmNote} · Em có thể tăng/giảm tự do bất cứ lúc nào.
               </div>
             ) : null}
-            <div className="p-3 sm:p-4 rounded-2xl bg-[var(--fc-study-selected)]/60 border border-[var(--atelier-border-indigo-soft)] flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3 sm:p-4 rounded-2xl bg-[var(--fc-study-selected)]/60 border border-[var(--fc-study-selected-border)] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -831,7 +831,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     setPacerPlaying(false);
                     setPacerIndex(0);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Đọc lại</span>
@@ -852,7 +852,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-white overflow-hidden text-xs font-semibold">
+                <div className="inline-flex rounded-lg border border-[var(--fc-study-selected-border)] bg-white overflow-hidden text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => {
@@ -863,7 +863,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     className={`px-2.5 py-1.5 ${
                       unitMode === 'chunk'
                         ? 'bg-[var(--fc-study-primary)] text-white'
-                        : 'text-slate-600 hover:bg-[var(--fc-study-workspace)]'
+                        : 'text-fc-muted hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     Cụm 3–5 từ
@@ -878,25 +878,25 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     className={`px-2.5 py-1.5 ${
                       unitMode === 'line'
                         ? 'bg-[var(--fc-study-primary)] text-white'
-                        : 'text-slate-600 hover:bg-[var(--fc-study-workspace)]'
+                        : 'text-fc-muted hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     Cả dòng
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1 bg-white border border-[var(--atelier-border-indigo-soft)] rounded-xl px-2 py-1">
+                <div className="flex items-center gap-1 bg-white border border-[var(--fc-study-selected-border)] rounded-xl px-2 py-1">
                   <button
                     type="button"
                     onClick={() => updatePacerSpeed(pacerWpm - 25)}
-                    className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded"
+                    className="px-1.5 py-0.5 text-xs font-bold text-fc-muted hover:bg-fc-workspace rounded"
                   >
                     -25
                   </button>
                   <button
                     type="button"
                     onClick={() => updatePacerSpeed(pacerWpm - 10)}
-                    className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded"
+                    className="px-1.5 py-0.5 text-xs font-bold text-fc-muted hover:bg-fc-workspace rounded"
                   >
                     -10
                   </button>
@@ -906,14 +906,14 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                   <button
                     type="button"
                     onClick={() => updatePacerSpeed(pacerWpm + 10)}
-                    className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded"
+                    className="px-1.5 py-0.5 text-xs font-bold text-fc-muted hover:bg-fc-workspace rounded"
                   >
                     +10
                   </button>
                   <button
                     type="button"
                     onClick={() => updatePacerSpeed(pacerWpm + 25)}
-                    className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded"
+                    className="px-1.5 py-0.5 text-xs font-bold text-fc-muted hover:bg-fc-workspace rounded"
                   >
                     +25
                   </button>
@@ -927,7 +927,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
                     pacerFocusView
                       ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)] shadow-2xs'
-                      : 'bg-white text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
+                      : 'bg-white text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)]'
                   }`}
                 >
                   🎯 Tập trung từng câu
@@ -936,8 +936,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             </div>
 
             {pacerFocusView ? (
-              <div className="p-5 sm:p-6 rounded-2xl border border-[var(--atelier-border-indigo-soft)] bg-white">
-                <LucianSentenceFocus
+              <div className="p-5 sm:p-6 rounded-2xl border border-[var(--fc-study-selected-border)] bg-white">
+                <FcSentenceFocus
                   text={task.passage_text}
                   defaultEnabled
                   compactHeader
@@ -945,7 +945,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               </div>
             ) : (
               /* Dimmed passage with glowing active chunk */
-              <div className="p-4 sm:p-6 rounded-2xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/50 space-y-5 text-base sm:text-xl leading-loose select-none">
+              <div className="p-4 sm:p-6 rounded-2xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/50 space-y-5 text-base sm:text-xl leading-loose select-none">
               {pacerParagraphs.map(([pIdx, pChunks]) => (
                 <p key={pIdx}>
                   {pChunks.map((ch) => {
@@ -957,7 +957,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                         className={`inline mr-1.5 px-1 rounded transition-opacity duration-150 cursor-pointer ${
                           active
                             ? 'opacity-100 bg-[var(--fc-study-primary)] text-white font-semibold shadow-2xs'
-                            : 'opacity-20 hover:opacity-50 text-[var(--atelier-ink)]'
+                            : 'opacity-20 hover:opacity-50 text-[var(--fc-ui-text)]'
                         }`}
                       >
                         {ch.text}
@@ -970,7 +970,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <span className="text-sm text-slate-700">
+              <span className="text-sm text-fc-text">
                 Đã luyện <b>{pacerRoundsDone}</b> lượt · Tốc độ tối đa phiên này:{' '}
                 <b>{pacerMaxWpm} WPM</b>
               </span>
@@ -998,10 +998,10 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 <div className="w-12 h-12 rounded-2xl bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] flex items-center justify-center mx-auto">
                   <Gauge className="w-6 h-6" />
                 </div>
-                <h3 className="text-xl font-extrabold text-[var(--atelier-ink)]">
+                <h3 className="text-xl font-extrabold text-[var(--fc-ui-text)]">
                   Sẵn sàng đo tốc độ WPM &amp; Trả lời câu hỏi (Đóng văn bản)
                 </h3>
-                <p className="text-base text-slate-700 leading-relaxed">
+                <p className="text-base text-fc-text leading-relaxed">
                   Đoạn văn có tổng cộng <b>{task.word_count} từ</b>. Khi em bấm{' '}
                   <b>Hoàn thành đọc</b>, văn bản sẽ <b>khóa và ẩn ngay lập tức</b> để kiểm tra trí nhớ ý chính!
                 </p>
@@ -1018,7 +1018,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
             {timedPhase === 'reading' && (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs">
                   <span className="font-semibold text-[var(--fc-study-success-ink)] inline-flex items-center gap-1.5">
                     <Timer className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" />
                     Đang bấm giờ ngầm... Hãy đọc trôi chảy và nắm ý chính ({elapsedSecondsDisplay}s)
@@ -1032,7 +1032,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                   </button>
                 </div>
 
-                <div className="p-6 rounded-2xl border border-[var(--atelier-rule)] bg-white space-y-4 text-base sm:text-lg leading-relaxed text-slate-800">
+                <div className="p-6 rounded-2xl border border-[var(--fc-ui-divider)] bg-white space-y-4 text-base sm:text-lg leading-relaxed text-fc-text">
                   {task.passage_text
                     .split(/\n\s*\n+|\r?\n/)
                     .filter(Boolean)
@@ -1055,9 +1055,9 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             )}
 
             {timedPhase === 'suspicious_guard' && (
-              <div className="max-w-lg mx-auto p-6 rounded-2xl border border-rose-300 bg-[var(--fc-study-error-bg)] space-y-4 text-center">
-                <AlertTriangle className="w-10 h-10 text-rose-600 mx-auto" />
-                <h3 className="text-base font-extrabold text-rose-950">
+              <div className="max-w-lg mx-auto p-6 rounded-2xl border border-fc-error/30 bg-[var(--fc-study-error-bg)] space-y-4 text-center">
+                <AlertTriangle className="w-10 h-10 text-fc-error mx-auto" />
+                <h3 className="text-base font-extrabold text-fc-error">
                   Tốc độ bất thường: {currentTimedWpm.wpm} WPM (&gt; 600 WPM)
                 </h3>
                 <p className="text-xs text-[var(--fc-study-error)] leading-relaxed">
@@ -1078,7 +1078,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                         task.comprehension_questions.length > 0 ? 'quiz' : 'result'
                       )
                     }
-                    className="px-4 py-2 rounded-xl bg-white border border-rose-300 text-[var(--fc-study-error)] text-xs font-semibold hover:bg-rose-100"
+                    className="px-4 py-2 rounded-xl bg-white border border-fc-error/30 text-[var(--fc-study-error)] text-xs font-semibold hover:bg-fc-error-bg"
                   >
                     Tiếp tục (gắn cờ WPM bất thường)
                   </button>
@@ -1088,12 +1088,12 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
             {timedPhase === 'quiz' && (
               <div className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="p-3.5 rounded-xl bg-fc-rail text-white flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-2 font-semibold">
-                    <Lock className="w-4 h-4 text-amber-400" />
+                    <Lock className="w-4 h-4 text-fc-pending" />
                     Văn bản đã được ẩn hoàn toàn để đo độ hiểu thực tế!
                   </span>
-                  <span className="font-mono font-bold text-emerald-300">
+                  <span className="font-mono font-bold text-fc-success">
                     Tốc độ đọc vừa rồi: {currentTimedWpm.wpm} WPM
                   </span>
                 </div>
@@ -1104,10 +1104,10 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     className="exercise-question space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-sm font-bold text-[var(--atelier-ink)]">
+                      <div className="text-sm font-bold text-[var(--fc-ui-text)]">
                         Câu {qIdx + 1}: {q.question}
                       </div>
-                      <LucianQuestionFeedbackButton
+                      <FcQuestionFeedbackButton
                         compact
                         moduleType="speed_reading"
                         containerId={task.id}
@@ -1159,22 +1159,22 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             {timedPhase === 'result' && (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-4 rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]">
+                  <div className="p-4 rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]">
                     <div className="text-xs text-[var(--fc-study-primary)] font-semibold">
                       Tốc độ đọc (WPM)
                     </div>
-                    <div className="text-2xl font-extrabold text-indigo-950 mt-1 tabular-nums">
+                    <div className="text-2xl font-extrabold text-fc-pressed mt-1 tabular-nums">
                       {currentTimedWpm.wpm} WPM
                     </div>
                     <div className="text-[11px] text-[var(--fc-study-primary)]">
                       {task.word_count} từ trong {readingSeconds?.toFixed(1)} giây
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]">
+                  <div className="p-4 rounded-xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]">
                     <div className="text-xs text-[var(--fc-study-success-ink)] font-semibold">
                       Độ hiểu ý chính
                     </div>
-                    <div className="text-2xl font-extrabold text-emerald-950 mt-1 tabular-nums">
+                    <div className="text-2xl font-extrabold text-fc-success-ink mt-1 tabular-nums">
                       {comprehensionCorrect}/{task.comprehension_questions.length} ({currentCompPct}%)
                     </div>
                   </div>
@@ -1190,7 +1190,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowReviewPassage((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-[var(--atelier-rule)] text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-[var(--fc-ui-divider)] text-fc-text hover:bg-[var(--fc-study-workspace)]"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>
@@ -1215,8 +1215,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 </div>
 
                 {showReviewPassage && (
-                  <div className="p-4 sm:p-5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] text-sm leading-relaxed text-slate-800">
-                    <LucianSentenceFocus
+                  <div className="p-4 sm:p-5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] text-sm leading-relaxed text-fc-text">
+                    <FcSentenceFocus
                       text={task.passage_text}
                       defaultEnabled={false}
                       compactHeader
@@ -1232,15 +1232,15 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                       key={q.id}
                       className={`p-3.5 rounded-xl border text-xs space-y-1 ${
                         ok
-                          ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25'
-                          : 'bg-[var(--fc-study-error-bg)] border-[#AF3047]/25'
+                          ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25'
+                          : 'bg-[var(--fc-study-error-bg)] border-[var(--fc-study-error)]/25'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-bold text-[var(--atelier-ink)]">
+                        <div className="font-bold text-[var(--fc-ui-text)]">
                           Câu {qIdx + 1}: {q.question}
                         </div>
-                        <LucianQuestionFeedbackButton
+                        <FcQuestionFeedbackButton
                           compact
                           moduleType="speed_reading"
                           containerId={task.id}
@@ -1264,7 +1264,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                         <b>{q.correct_option}</b>
                       </div>
                       {q.explanation && (
-                        <div className="text-slate-700">{q.explanation}</div>
+                        <div className="text-fc-text">{q.explanation}</div>
                       )}
                     </div>
                   );
@@ -1276,7 +1276,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
           <div className="space-y-5">
             {task.scan_items.length === 0 ? (
               <div className="p-8 text-center space-y-3">
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-fc-muted">
                   Bài này chưa có câu hỏi Skim &amp; Scan.
                 </p>
                 <button
@@ -1288,12 +1288,12 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 </button>
               </div>
             ) : scanPhase === 'preview_prompt' ? (
-              <div className="max-w-xl mx-auto p-8 rounded-2xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] text-center space-y-3">
+              <div className="max-w-xl mx-auto p-8 rounded-2xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] text-center space-y-3">
                 <Target className="w-8 h-8 text-[var(--fc-study-pending)] mx-auto" />
                 <div className="text-xs font-bold uppercase tracking-wide text-[var(--fc-study-pending)]">
                   Câu Scan {scanItemIdx + 1}/{task.scan_items.length} — Đọc kỹ từ khóa trước khi mở văn bản!
                 </div>
-                <div className="text-lg font-extrabold text-[var(--atelier-ink)]">
+                <div className="text-lg font-extrabold text-[var(--fc-ui-text)]">
                   {task.scan_items[scanItemIdx].prompt}
                 </div>
                 <div className="text-3xl font-black text-[var(--fc-study-pending)] tabular-nums">
@@ -1309,13 +1309,13 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 );
                 return (
                   <div className="space-y-4">
-                    <div className="p-4 rounded-2xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] space-y-2">
+                    <div className="p-4 rounded-2xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[var(--fc-study-pending)]">
                           Tìm câu chứa đáp án ({scanItemIdx + 1}/{task.scan_items.length}):
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
-                          <LucianQuestionFeedbackButton
+                          <FcQuestionFeedbackButton
                             compact
                             moduleType="speed_reading"
                             containerId={task.id}
@@ -1343,7 +1343,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                           </span>
                         </div>
                       </div>
-                      <div className="text-sm sm:text-base font-extrabold text-[var(--atelier-ink)]">
+                      <div className="text-sm sm:text-base font-extrabold text-[var(--fc-ui-text)]">
                         {item.prompt}
                       </div>
                       <div className="w-full h-2 rounded-full bg-[var(--fc-study-mark)]/70 overflow-hidden">
@@ -1357,24 +1357,24 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     </div>
 
                     {/* Clickable Sentences */}
-                    <div className="p-4 sm:p-5 rounded-2xl border border-[var(--atelier-rule)] bg-white leading-loose text-sm sm:text-base space-y-1">
+                    <div className="p-4 sm:p-5 rounded-2xl border border-[var(--fc-ui-divider)] bg-white leading-loose text-sm sm:text-base space-y-1">
                       {sentences.map((s) => {
                         const isTarget =
                           hasClientScanKeys && s.index === item.target_sentence_index;
                         const isPicked = s.index === scanPickedIdx;
                         let styleClass =
-                          'hover:bg-[var(--fc-study-selected)] hover:text-indigo-950 cursor-pointer';
+                          'hover:bg-[var(--fc-study-selected)] hover:text-fc-pressed cursor-pointer';
                         if (scanPhase === 'graded') {
                           if (!hasClientScanKeys) {
                             styleClass = isPicked
-                              ? 'bg-indigo-100 text-indigo-950 border border-indigo-400 font-semibold'
+                              ? 'bg-fc-selected text-fc-pressed border border-fc-primary font-semibold'
                               : 'opacity-70';
                           } else if (isTarget) {
                             styleClass =
-                              'bg-[var(--fc-study-success-bg)] text-emerald-950 border border-emerald-400 font-semibold';
+                              'bg-[var(--fc-study-success-bg)] text-fc-success-ink border border-fc-success font-semibold';
                           } else if (isPicked) {
                             styleClass =
-                              'bg-rose-100 text-rose-950 border border-rose-400 line-through';
+                              'bg-fc-error-bg text-fc-error border border-fc-error line-through';
                           } else {
                             styleClass = 'opacity-60';
                           }
@@ -1385,7 +1385,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                             onClick={() => handlePickScanSentence(s.index)}
                             className={`inline mr-1.5 px-1.5 py-0.5 rounded transition-colors ${styleClass}`}
                           >
-                            <sup className="text-[10px] text-slate-400 mr-1 font-mono">
+                            <sup className="text-[10px] text-fc-muted mr-1 font-mono">
                               [{s.index + 1}]
                             </sup>
                             {s.text}
@@ -1395,7 +1395,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     </div>
 
                     {scanPhase === 'graded' && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]">
                         <div className="text-xs space-y-1">
                           {!hasClientScanKeys ? (
                             <div className="font-extrabold text-[var(--fc-study-primary)]">
@@ -1419,7 +1419,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                                   : 'Chưa trúng! Hãy xem câu đáp án được tô xanh.'}
                               </div>
                               {item.explanation && (
-                                <div className="text-slate-600">{item.explanation}</div>
+                                <div className="text-fc-muted">{item.explanation}</div>
                               )}
                             </>
                           )}

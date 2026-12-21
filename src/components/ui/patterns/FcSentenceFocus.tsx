@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, Focus } from 'lucide-react';
 import { findEvidenceRangeInText } from '../../../utils/evidenceHighlight';
 import { splitAcademicSentences } from '../../../utils/academicSentenceSplitter';
 
-interface LucianSentenceFocusProps {
+interface FcSentenceFocusProps {
   text: string;
   title?: string;
   defaultEnabled?: boolean;
@@ -19,7 +19,7 @@ const ODOMETER_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 const OdometerNumber: React.FC<{ value: number }> = ({ value }) => {
   const digits = String(Math.max(0, value)).split('');
   return (
-    <span className="inline-flex items-center overflow-hidden tabular-nums font-extrabold text-[13px] text-[var(--ux-ink)] leading-none h-[18px]">
+    <span className="inline-flex items-center overflow-hidden tabular-nums font-extrabold text-[13px] text-[var(--fc-ui-text)] leading-none h-[18px]">
       {digits.map((ch, idx) => {
         const d = Number(ch);
         return (
@@ -28,7 +28,7 @@ const OdometerNumber: React.FC<{ value: number }> = ({ value }) => {
             className="inline-block h-[18px] overflow-hidden relative w-[0.65em]"
           >
             <span
-              className="lucian-sf-odo-digit flex flex-col items-center"
+              className="fc-sf-odo-digit flex flex-col items-center"
               style={{ transform: `translateY(-${d * 18}px)` }}
             >
               {ODOMETER_DIGITS.map((digit) => (
@@ -45,12 +45,12 @@ const OdometerNumber: React.FC<{ value: number }> = ({ value }) => {
 };
 
 /**
- * #368 LucianSentenceFocus — Sentence-following reading focus with mechanical rolling
- * odometer counter (`1 / N`), Focus on/off pill, gliding 4px `--ux-accent` left bar
+ * #368 FcSentenceFocus — Sentence-following reading focus with mechanical rolling
+ * odometer counter (`1 / N`), Focus on/off pill, gliding 4px `--fc-ui-primary` left bar
  * synced via ResizeObserver, academic abbreviation protection, multi-paragraph layout,
- * and compatibility with LucianSelectionTooltip text selection & evidence highlights.
+ * and compatibility with FcSelectionTooltip text selection & evidence highlights.
  */
-export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
+export const FcSentenceFocus: React.FC<FcSentenceFocusProps> = ({
   text,
   title,
   defaultEnabled = false,
@@ -169,7 +169,7 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
               (activeHighlightRef as React.MutableRefObject<HTMLElement | null>).current = el;
             }
           } : undefined}
-          className="bg-amber-200/90 text-slate-950 rounded px-0.5 ring-2 ring-amber-400/70 transition-colors"
+          className="bg-fc-pending-bg/90 text-fc-text rounded px-0.5 ring-2 ring-fc-pending/70 transition-colors"
         >
           {matched}
         </mark>
@@ -201,12 +201,12 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
       {/* Header Toolbar */}
       <div
         className={`flex flex-wrap items-center justify-between gap-2 ${
-          compactHeader ? 'pb-1.5 border-b border-[var(--ux-line)]' : 'pb-2 border-b border-[var(--ux-line)]'
+          compactHeader ? 'pb-1.5 border-b border-[var(--fc-ui-divider)]' : 'pb-2 border-b border-[var(--fc-ui-divider)]'
         }`}
       >
         <div className="flex flex-wrap items-center gap-2">
           {title ? (
-            <span className="text-[13.5px] font-extrabold text-[var(--ux-ink)] mr-1">
+            <span className="text-[13.5px] font-extrabold text-[var(--fc-ui-text)] mr-1">
               {title}
             </span>
           ) : null}
@@ -217,8 +217,8 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
             aria-pressed={focusOn}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12.5px] font-bold border transition-all ${
               focusOn
-                ? 'bg-[var(--ux-accent)] border-[var(--ux-accent)] text-white shadow-xs'
-                : 'bg-[var(--ux-surface)] border-[var(--ux-line-2)] text-[var(--ux-ink)] hover:border-[var(--ux-accent)]'
+                ? 'bg-[var(--fc-ui-primary)] border-[var(--fc-ui-primary)] text-white shadow-xs'
+                : 'bg-[var(--fc-ui-surface)] border-[var(--fc-study-control)] text-[var(--fc-ui-text)] hover:border-[var(--fc-ui-primary)]'
             }`}
           >
             <Focus className="w-3.5 h-3.5 shrink-0" />
@@ -226,9 +226,9 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
           </button>
 
           {focusOn && totalSentences > 0 ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--ux-surface-2)] border border-[var(--ux-line)]">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)]">
               <OdometerNumber value={activeIdx + 1} />
-              <span className="text-[12px] font-semibold text-[var(--ux-ink-2)]">
+              <span className="text-[12px] font-semibold text-[var(--fc-ui-muted)]">
                 / {totalSentences}
               </span>
             </span>
@@ -240,7 +240,7 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
             <button
               type="button"
               onClick={() => setHoverFollow((v) => !v)}
-              className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--ux-surface-2)] border border-[var(--ux-line)] text-[12px] font-semibold text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]"
+              className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] text-[12px] font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]"
               title="Đổi cách di chuyển giữa các câu trên máy tính"
             >
               {hoverFollow ? 'Rê chuột sáng câu' : 'Click / Phím ↑↓'}
@@ -250,7 +250,7 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
               disabled={activeIdx <= 0}
               onClick={() => stepTo(activeIdx - 1)}
               aria-label="Câu trước"
-              className="w-8 h-8 rounded-full bg-[var(--ux-surface)] border border-[var(--ux-line-2)] text-[var(--ux-ink)] hover:border-[var(--ux-accent)] disabled:opacity-35 inline-flex items-center justify-center"
+              className="w-8 h-8 rounded-full bg-[var(--fc-ui-surface)] border border-[var(--fc-study-control)] text-[var(--fc-ui-text)] hover:border-[var(--fc-ui-primary)] disabled:opacity-35 inline-flex items-center justify-center"
             >
               <ChevronUp className="w-4 h-4" />
             </button>
@@ -259,7 +259,7 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
               disabled={activeIdx >= totalSentences - 1}
               onClick={() => stepTo(activeIdx + 1)}
               aria-label="Câu tiếp theo"
-              className="w-8 h-8 rounded-full bg-[var(--ux-surface)] border border-[var(--ux-line-2)] text-[var(--ux-ink)] hover:border-[var(--ux-accent)] disabled:opacity-35 inline-flex items-center justify-center"
+              className="w-8 h-8 rounded-full bg-[var(--fc-ui-surface)] border border-[var(--fc-study-control)] text-[var(--fc-ui-text)] hover:border-[var(--fc-ui-primary)] disabled:opacity-35 inline-flex items-center justify-center"
             >
               <ChevronDown className="w-4 h-4" />
             </button>
@@ -273,12 +273,12 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
         style={fontSize ? { fontSize } : undefined}
         className={`relative select-text ${
           focusOn ? 'pl-4' : ''
-        } space-y-3.5 text-[16.5px] sm:text-[17px] leading-[1.75] text-[var(--ux-ink)]`}
+        } space-y-3.5 text-[16.5px] sm:text-[17px] leading-[1.75] text-[var(--fc-ui-text)]`}
       >
         {focusOn ? (
           <div
             aria-hidden="true"
-            className="lucian-sf-bar"
+            className="fc-sf-bar"
             style={{
               transform: `translateY(${barBox.top}px)`,
               height: `${barBox.height}px`,
@@ -306,10 +306,10 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
                     onClick={() => {
                       if (focusOn) setActiveIdx(myIdx);
                     }}
-                    className={`lucian-sf-sentence rounded px-0.5 ${
+                    className={`fc-sf-sentence rounded px-0.5 ${
                       focusOn ? 'cursor-pointer' : ''
-                    } ${isCurrent ? 'lucian-sf-active font-medium' : ''} ${
-                      isDim ? 'lucian-sf-dim' : ''
+                    } ${isCurrent ? 'fc-sf-active font-medium' : ''} ${
+                      isDim ? 'fc-sf-dim' : ''
                     }`}
                   >
                     {renderSentenceText(sent)}

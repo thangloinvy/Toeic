@@ -28,17 +28,17 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       <div className="flex items-start gap-3">
         <div
           className={`p-2.5 rounded-xl shrink-0 ${
-            variant === 'danger' ? 'bg-rose-50 text-rose-600' : 'bg-blue-50 text-blue-600'
+            variant === 'danger' ? 'bg-fc-error-bg text-fc-error' : 'bg-fc-selected text-fc-primary'
           }`}
         >
           <AlertTriangle className="w-5 h-5" />
         </div>
-        <p className="text-sm text-slate-600 leading-relaxed pt-1">{message}</p>
+        <p className="text-sm text-fc-muted leading-relaxed pt-1">{message}</p>
       </div>
       <div className="flex items-center justify-end gap-2.5 mt-6">
         <button
           onClick={onCancel}
-          className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+          className="px-4 py-2 text-sm font-medium text-fc-text bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace transition-colors"
         >
           {cancelLabel}
         </button>
@@ -46,8 +46,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           onClick={onConfirm}
           className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors ${
             variant === 'danger'
-              ? 'bg-rose-600 hover:bg-rose-700'
-              : 'bg-blue-600 hover:bg-blue-700'
+              ? 'bg-fc-error hover:bg-fc-error'
+              : 'bg-fc-primary hover:bg-fc-hover'
           }`}
         >
           {confirmLabel}

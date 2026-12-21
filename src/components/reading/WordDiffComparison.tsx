@@ -25,18 +25,18 @@ export const WordDiffComparison: React.FC<WordDiffComparisonProps> = ({
     return (
       <div className="space-y-2.5">
         {/* Line 1: Original answer with struck-through errors */}
-        <div className="rounded-xl bg-rose-50/70 border border-rose-200/80 px-4 py-3 space-y-1">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-rose-700">
+        <div className="rounded-xl bg-fc-error-bg/70 border border-fc-error/80 px-4 py-3 space-y-1">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-error">
             {originalLabel}
           </div>
-          <div className="text-[16.5px] sm:text-[17.5px] leading-[1.65] text-slate-800 whitespace-pre-wrap break-words">
+          <div className="text-[16.5px] sm:text-[17.5px] leading-[1.65] text-fc-text whitespace-pre-wrap break-words">
             {diffTokens.map((tok, idx) => {
               if (tok.type === 'insert') return null;
               if (tok.type === 'delete') {
                 return (
                   <span
                     key={`del-${idx}`}
-                    className="bg-rose-100 text-rose-700 line-through decoration-rose-500/85 decoration-2 px-1 rounded font-semibold"
+                    className="bg-fc-error-bg text-fc-error line-through decoration-fc-error/85 decoration-2 px-1 rounded font-semibold"
                   >
                     {tok.value}
                   </span>
@@ -47,9 +47,9 @@ export const WordDiffComparison: React.FC<WordDiffComparisonProps> = ({
           </div>
         </div>
 
-        {/* Line 2: Corrected sentence with Lucian mint highlights */}
-        <div className="rounded-xl bg-[#F4FBF8] border border-[#119C72]/30 px-4 py-3 space-y-1">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0E7F5D]">
+        {/* Line 2: Corrected sentence with Fluency Coach mint highlights */}
+        <div className="rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/30 px-4 py-3 space-y-1">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-success)]">
             {correctedLabel}
           </div>
           <div className="text-[16.5px] sm:text-[17.5px] leading-[1.65] text-[#0B5E45] font-medium whitespace-pre-wrap break-words">
@@ -59,7 +59,7 @@ export const WordDiffComparison: React.FC<WordDiffComparisonProps> = ({
                 return (
                   <span
                     key={`ins-${idx}`}
-                    className="bg-[#D5F5E9] text-[#08543D] font-bold px-1 rounded ring-1 ring-[#119C72]/25"
+                    className="bg-[#D5F5E9] text-[#08543D] font-bold px-1 rounded ring-1 ring-[var(--fc-study-success)]/25"
                   >
                     {tok.value}
                   </span>
@@ -74,27 +74,27 @@ export const WordDiffComparison: React.FC<WordDiffComparisonProps> = ({
   }
 
   return (
-    <div className="rounded-xl bg-white border border-[var(--ux-line)] px-4 py-3 space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold uppercase tracking-wider text-[var(--ux-ink-2)]">
+    <div className="rounded-xl bg-white border border-[var(--fc-ui-divider)] px-4 py-3 space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
         <span>Đối chiếu tự động từng từ (Word-level Diff)</span>
         <span className="flex items-center gap-2 font-semibold normal-case">
-          <span className="inline-flex items-center gap-1 text-rose-700">
-            <span className="w-2 h-2 rounded-full bg-rose-500" />
+          <span className="inline-flex items-center gap-1 text-fc-error">
+            <span className="w-2 h-2 rounded-full bg-fc-error" />
             Chữ sai/thừa
           </span>
-          <span className="inline-flex items-center gap-1 text-[#0E7F5D]">
-            <span className="w-2 h-2 rounded-full bg-[var(--ux-mint)]" />
+          <span className="inline-flex items-center gap-1 text-[var(--fc-study-success)]">
+            <span className="w-2 h-2 rounded-full bg-[var(--fc-study-success)]" />
             Thầy/cô sửa chuẩn
           </span>
         </span>
       </div>
-      <div className="text-[16px] leading-[1.7] text-[#16151B] whitespace-pre-wrap break-words">
+      <div className="text-[16px] leading-[1.7] text-[var(--fc-study-text)] whitespace-pre-wrap break-words">
         {diffTokens.map((tok, idx) => {
           if (tok.type === 'delete') {
             return (
               <span
                 key={`d-${idx}`}
-                className="bg-rose-50 text-rose-700 line-through decoration-rose-500/80 decoration-2 px-1 rounded mx-0.5 font-semibold"
+                className="bg-fc-error-bg text-fc-error line-through decoration-fc-error/80 decoration-2 px-1 rounded mx-0.5 font-semibold"
               >
                 {tok.value}
               </span>
@@ -104,7 +104,7 @@ export const WordDiffComparison: React.FC<WordDiffComparisonProps> = ({
             return (
               <span
                 key={`i-${idx}`}
-                className="bg-[#E5F8F0] text-[#0E7F5D] font-bold px-1 rounded mx-0.5 ring-1 ring-[#119C72]/25"
+                className="bg-[#E5F8F0] text-[var(--fc-study-success)] font-bold px-1 rounded mx-0.5 ring-1 ring-[var(--fc-study-success)]/25"
               >
                 {tok.value}
               </span>

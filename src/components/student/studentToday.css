@@ -124,7 +124,7 @@
 .today-rail-dot.is-done {
   background: var(--fc-explore-done);
   border-color: var(--fc-explore-done);
-  color: #071D26;
+  color: var(--fc-explore-canvas);
 }
 .today-rail-dot.is-active {
   border-color: var(--fc-explore-gold);
@@ -205,7 +205,7 @@
 .today-feed h2,
 .today-study-shelf h2,
 .today-side-title {
-  font-family: var(--atelier-font-display);
+  font-family: var(--fc-font-display);
   overflow-wrap: anywhere;
   letter-spacing: -0.025em;
 }
@@ -331,7 +331,7 @@
 }
 .today-mobile-journey button.is-active {
   color: var(--fc-explore-gold);
-  background: rgba(255, 218, 121, 0.12);
+  background: color-mix(in srgb, var(--fc-explore-gold) 12%, transparent);
 }
 
 /* Right Attention Card: CẦN CHÚ Ý */
@@ -446,7 +446,7 @@
   color: var(--fc-explore-muted);
 }
 .today-study-budget[aria-pressed='true'] {
-  background: rgba(255, 218, 121, 0.16);
+  background: color-mix(in srgb, var(--fc-explore-gold) 16%, transparent);
   border-color: var(--fc-explore-gold);
   color: var(--fc-explore-gold);
 }
@@ -558,7 +558,7 @@
   transition: background-color var(--fc-motion-tint) var(--fc-ease-out);
 }
 .today-ledger-row:hover {
-  background: rgba(16, 46, 58, 0.55);
+  background: color-mix(in srgb, var(--fc-explore-surface) 55%, transparent);
 }
 .today-ledger-row--reading {
   grid-template-columns: auto minmax(0, 1fr);
@@ -588,7 +588,7 @@
 }
 .today-task-body h3 {
   color: var(--fc-explore-text);
-  font-family: var(--atelier-font-display);
+  font-family: var(--fc-font-display);
   font-size: clamp(1.02rem, 1.55vw, 1.32rem);
   line-height: 1.28;
   font-weight: 600;
@@ -603,7 +603,7 @@
   font-weight: 600;
 }
 .today-task-meta [data-tone='attention'] {
-  color: #FDA4AF;
+  color: var(--fc-explore-alert);
 }
 .today-task-body p {
   color: var(--fc-explore-muted);
@@ -676,7 +676,7 @@
   gap: 0.5rem;
 }
 .today-feedback-head h2 {
-  font-family: var(--atelier-font-display);
+  font-family: var(--fc-font-display);
   font-size: 1.1rem;
   line-height: 1.25;
   font-weight: 600;
@@ -742,7 +742,7 @@
 }
 .today-vocab-reminder p,
 .today-book-row h4 {
-  font-family: var(--atelier-font-display);
+  font-family: var(--fc-font-display);
   font-size: clamp(1rem, 1.55vw, 1.35rem);
   font-weight: 600;
   line-height: 1.25;
@@ -758,7 +758,7 @@
 }
 .today-reading-shelf h3 {
   color: var(--fc-explore-text);
-  font-family: var(--atelier-font-display);
+  font-family: var(--fc-font-display);
   font-size: 1.15rem;
   font-weight: 600;
   margin: 0.2rem 0;
@@ -781,7 +781,7 @@
   border-top: 1px solid var(--fc-explore-divider);
 }
 .today-book-status {
-  color: #FDA4AF;
+  color: var(--fc-explore-alert);
 }
 .today-book-meta {
   color: var(--fc-explore-muted);
@@ -798,44 +798,25 @@
 }
 .today-feedback-badge {
   background-color: var(--fc-explore-ribbon);
-  color: #FFF8E9;
+  color: var(--fc-explore-text);
   border: 1px solid transparent;
 }
 /* Harmonize nested cards inside expanded disclosures with Midnight Navy Explore */
-.today-performance > div,
-.today-secondary-practice > div {
-  --ux-surface: var(--fc-explore-surface);
-  --ux-surface-2: rgb(7 29 38 / 0.6);
-  --ux-ink: var(--fc-explore-text);
-  --ux-ink-2: var(--fc-explore-muted);
-  --ux-line: var(--fc-explore-divider);
-  --atelier-sheet: var(--fc-explore-surface);
-  --atelier-paper: rgb(7 29 38 / 0.55);
-  --atelier-inset: rgb(7 29 38 / 0.65);
-  --atelier-rule: var(--fc-explore-divider);
-  --atelier-ink: var(--fc-explore-text);
-  --atelier-muted: var(--fc-explore-muted);
+html:not(.fc-explore-light) .today-performance > div,
+html:not(.fc-explore-light) .today-secondary-practice > div {
+  --fc-ui-surface: var(--fc-explore-surface);
+  --fc-ui-paper: color-mix(in srgb, var(--fc-explore-canvas) 55%, transparent);
+  --fc-ui-workspace: color-mix(in srgb, var(--fc-explore-canvas) 65%, transparent);
+  --fc-ui-divider: var(--fc-explore-divider);
+  --fc-ui-text: var(--fc-explore-text);
+  --fc-ui-muted: var(--fc-explore-muted);
   color: var(--fc-explore-text);
 }
-.today-performance :is(.bg-white, .atelier-card, .atelier-panel),
-.today-secondary-practice :is(.bg-white, .atelier-card, .atelier-panel) {
-  background-color: var(--fc-explore-surface) !important;
-  border-color: var(--fc-explore-divider) !important;
-  --tw-ring-color: var(--fc-explore-divider) !important;
-  color: var(--fc-explore-text);
-}
-.today-performance :is(.text-slate-900, .text-slate-800, .text-slate-700),
-.today-secondary-practice :is(.text-slate-900, .text-slate-800, .text-slate-700) {
-  color: var(--fc-explore-text);
-}
-.today-performance :is(.text-slate-600, .text-slate-500, .text-slate-400),
-.today-secondary-practice :is(.text-slate-600, .text-slate-500, .text-slate-400) {
-  color: var(--fc-explore-muted);
-}
-.today-performance :is(.bg-slate-50, .bg-slate-100),
-.today-secondary-practice :is(.bg-slate-50, .bg-slate-100) {
-  background-color: rgba(7, 29, 38, 0.55);
-  border-color: var(--fc-explore-divider);
+html:not(.fc-explore-light) :is(.today-performance, .today-secondary-practice) .bg-white {
+  background-color: var(--fc-ui-surface);
+  border-color: var(--fc-ui-divider);
+  --tw-ring-color: var(--fc-ui-divider);
+  color: var(--fc-ui-text);
 }
 .today-side {
   display: grid;
@@ -852,7 +833,7 @@
   font-size: 1.12rem;
   line-height: 1.2;
 }
-.student-studio-shell .atelier-brandbar {
+.student-studio-shell .fc-brandbar {
   box-shadow: none;
 }
 
@@ -892,7 +873,7 @@
  * Light Explore Surface Override (Account Menu toggle: html.fc-explore-light)
  * ========================================================================= */
 html.fc-explore-light .today-explore-stage {
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
 }
 html.fc-explore-light .today-rail-kicker,
 html.fc-explore-light .today-rail-meta,
@@ -911,7 +892,7 @@ html.fc-explore-light .today-feed-empty,
 html.fc-explore-light .today-feedback-meta,
 html.fc-explore-light .today-book-row p,
 html.fc-explore-light .today-secondary-practice summary {
-  color: var(--atelier-muted);
+  color: var(--fc-ui-muted);
 }
 html.fc-explore-light .today-rail-title,
 html.fc-explore-light .today-masthead-title,
@@ -928,7 +909,7 @@ html.fc-explore-light .today-vocab-compact span,
 html.fc-explore-light .today-vocab-reminder p,
 html.fc-explore-light .today-book-row h4,
 html.fc-explore-light .today-reading-shelf h3 {
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
 }
 html.fc-explore-light .today-rail-item.is-active .today-rail-title,
 html.fc-explore-light .today-masthead-kicker,
@@ -938,7 +919,7 @@ html.fc-explore-light .today-row-action,
 html.fc-explore-light .today-hero-secondary,
 html.fc-explore-light .today-attention-link,
 html.fc-explore-light .today-weekly-goal-kicker {
-  color: var(--atelier-accent);
+  color: var(--fc-study-primary);
 }
 html.fc-explore-light .today-hero-submitted,
 html.fc-explore-light .today-review-pct,
@@ -947,7 +928,7 @@ html.fc-explore-light .today-task-body .today-task-result {
 }
 html.fc-explore-light .today-main-action {
   background: var(--fc-study-primary);
-  color: #FFFFFF;
+  color: var(--fc-study-surface);
 }
 html.fc-explore-light .today-main-action:hover {
   background: var(--fc-study-hover);
@@ -962,32 +943,32 @@ html.fc-explore-light .today-feed-filter:focus-visible {
   outline-color: var(--fc-study-primary);
 }
 html.fc-explore-light .today-rail-dot {
-  background: var(--atelier-paper);
-  border-color: var(--atelier-control);
+  background: var(--fc-ui-paper);
+  border-color: var(--fc-study-control);
 }
 html.fc-explore-light .today-rail-dot.is-active {
   border-color: var(--fc-study-primary);
-  box-shadow: inset 0 0 0 6px var(--atelier-paper), inset 0 0 0 12px var(--fc-study-primary);
+  box-shadow: inset 0 0 0 6px var(--fc-ui-paper), inset 0 0 0 12px var(--fc-study-primary);
 }
 html.fc-explore-light .today-rail-dot.is-done {
   background: var(--fc-study-success);
   border-color: var(--fc-study-success);
-  color: #FFFFFF;
+  color: var(--fc-study-surface);
 }
 html.fc-explore-light .today-rail-list > li:not(:last-child)::after {
-  border-left-color: var(--atelier-control);
+  border-left-color: var(--fc-study-control);
 }
 html.fc-explore-light .today-attention-card,
 html.fc-explore-light .today-mobile-journey,
 html.fc-explore-light .today-feedback-strip,
 html.fc-explore-light .today-weekly-goal-strip,
 html.fc-explore-light .today-kind-icon {
-  background: #FFFFFF;
-  border-color: var(--atelier-rule);
+  background: var(--fc-study-surface);
+  border-color: var(--fc-ui-divider);
 }
 html.fc-explore-light .today-kind-icon {
-  background: var(--atelier-action-soft);
-  color: var(--atelier-accent);
+  background: var(--fc-study-selected);
+  color: var(--fc-study-primary);
 }
 html.fc-explore-light .today-mobile-journey button.is-active {
   color: var(--fc-study-primary);
@@ -1003,25 +984,25 @@ html.fc-explore-light .today-vocab-compact,
 html.fc-explore-light .today-book-row + .today-book-row,
 html.fc-explore-light .today-performance,
 html.fc-explore-light .today-study-shelf {
-  border-color: var(--atelier-rule);
+  border-color: var(--fc-ui-divider);
 }
 html.fc-explore-light .today-ledger-row:hover {
-  background: rgba(238, 242, 255, 0.45);
+  background: color-mix(in srgb, var(--fc-study-selected) 45%, transparent);
 }
 html.fc-explore-light .today-feed-filter[aria-pressed='true'] {
-  color: var(--atelier-ink);
-  border-color: var(--atelier-accent);
+  color: var(--fc-ui-text);
+  border-color: var(--fc-study-primary);
 }
 html.fc-explore-light .today-filter-count {
-  background: var(--atelier-inset);
-  color: var(--atelier-muted);
+  background: var(--fc-ui-workspace);
+  color: var(--fc-ui-muted);
 }
 html.fc-explore-light .today-feed-filter[aria-pressed='true'] .today-filter-count {
-  background: var(--atelier-action-soft);
-  color: var(--atelier-accent);
+  background: var(--fc-study-selected);
+  color: var(--fc-study-primary);
 }
 html.fc-explore-light .today-study-budget {
-  border-color: var(--atelier-rule);
+  border-color: var(--fc-ui-divider);
 }
 html.fc-explore-light .today-study-budget[aria-pressed='true'] {
   background: var(--fc-study-selected);
@@ -1034,59 +1015,24 @@ html.fc-explore-light .today-book-status {
 }
 html.fc-explore-light .today-book-meta,
 html.fc-explore-light .today-sub-link {
-  color: var(--atelier-muted);
+  color: var(--fc-ui-muted);
 }
 html.fc-explore-light .today-sub-link:hover {
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
 }
 html.fc-explore-light .today-vocab-count {
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
 }
 html.fc-explore-light .today-feedback-badge {
   background-color: var(--fc-study-error-bg);
   color: var(--fc-study-error);
-  border-color: rgba(175, 48, 71, 0.25);
-}
-html.fc-explore-light .today-performance > div,
-html.fc-explore-light .today-secondary-practice > div {
-  --ux-surface: #FFFFFF;
-  --ux-surface-2: #F5F6FA;
-  --ux-ink: #182236;
-  --ux-ink-2: #536178;
-  --ux-line: #DCE1EB;
-  --atelier-sheet: #FFFFFF;
-  --atelier-paper: #FAF9F6;
-  --atelier-inset: #F5F6FA;
-  --atelier-rule: #DCE1EB;
-  --atelier-ink: #182236;
-  --atelier-muted: #536178;
-  color: #182236;
-}
-html.fc-explore-light .today-performance :is(.bg-white, .atelier-card, .atelier-panel),
-html.fc-explore-light .today-secondary-practice :is(.bg-white, .atelier-card, .atelier-panel) {
-  background-color: #FFFFFF !important;
-  border-color: var(--atelier-rule) !important;
-  --tw-ring-color: var(--atelier-rule) !important;
-  color: #182236;
-}
-html.fc-explore-light .today-performance :is(.text-slate-900, .text-slate-800, .text-slate-700),
-html.fc-explore-light .today-secondary-practice :is(.text-slate-900, .text-slate-800, .text-slate-700) {
-  color: #182236;
-}
-html.fc-explore-light .today-performance :is(.text-slate-600, .text-slate-500, .text-slate-400),
-html.fc-explore-light .today-secondary-practice :is(.text-slate-600, .text-slate-500, .text-slate-400) {
-  color: #536178;
-}
-html.fc-explore-light .today-performance :is(.bg-slate-50, .bg-slate-100),
-html.fc-explore-light .today-secondary-practice :is(.bg-slate-50, .bg-slate-100) {
-  background-color: #F5F6FA;
-  border-color: var(--atelier-rule);
+  border-color: color-mix(in srgb, var(--fc-study-error) 25%, transparent);
 }
 html.fc-explore-light .today-task-body .today-task-note {
-  border-inline-start-color: var(--atelier-accent);
+  border-inline-start-color: var(--fc-study-primary);
 }
 html.fc-explore-light .today-review [data-slot='progress'] {
-  background: var(--atelier-inset);
+  background: var(--fc-ui-workspace);
 }
 
 /* Desktop topbar grid alignment */
@@ -1094,9 +1040,9 @@ html.fc-explore-light .today-review [data-slot='progress'] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  min-height: 4rem;
+  min-height: 64px;
   gap: 0.25rem 0.8rem;
-  padding-block: 0.5rem;
+  padding-block: 4px;
 }
 .student-topbar-brand {
   grid-column: 1;
@@ -1139,18 +1085,15 @@ html.fc-explore-light .today-review [data-slot='progress'] {
     grid-column: 3;
     grid-row: 1;
   }
-  .student-topbar--today .student-topbar-inner {
-    min-height: 4rem;
-  }
   .student-topbar--today .student-topbar-brand > span {
     display: none;
   }
   .student-topbar--today .student-topbar-brand > img {
     width: 3.6rem;
-    height: auto;
+    height: 36px;
   }
-  .student-topbar--today .lucian-pill-track > [role='tab'] {
-    padding-block: 0.65rem;
+  .student-topbar--today .fc-pill-track > [role='tab'] {
+    padding-block: 0.5rem;
   }
 }
 
@@ -1158,8 +1101,8 @@ html.fc-explore-light .today-review [data-slot='progress'] {
 @media (min-width: 1024px) and (max-width: 1366px), (min-width: 1024px) and (max-height: 780px) {
   .student-topbar-inner,
   .student-topbar--today .student-topbar-inner {
-    min-height: 3.5rem;
-    padding-block: 0.35rem;
+    min-height: 56px;
+    padding-block: 0;
   }
   .today-explore-stage {
     min-height: auto;

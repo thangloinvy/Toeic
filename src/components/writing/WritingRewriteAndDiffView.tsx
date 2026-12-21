@@ -26,7 +26,7 @@ import {
   evaluateAiIntegrityRisk,
   isBlockedBeforeInputType,
 } from '../../utils/writingAntiCheat';
-import { PedagogicalInkSpan } from '../ui/lucian';
+import { PedagogicalInkSpan } from '../ui/patterns';
 import { getPedagogicalInkForIeltsTag } from '../../utils/xrayDiffHelper';
 import {
   checkUnresolvedAnnotations,
@@ -167,7 +167,7 @@ export const WritingRewriteAndDiffView: React.FC<
                 borderBottom: `2px solid ${hex}`,
               }}
               className={`inline text-left px-1 rounded mx-0.5 transition-all ${
-                isSelected ? 'ring-2 ring-slate-900 font-semibold' : ''
+                isSelected ? 'ring-2 ring-fc-rail font-semibold' : ''
               }`}
             >
               <span>{snippet}</span>
@@ -306,20 +306,20 @@ export const WritingRewriteAndDiffView: React.FC<
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="min-h-[40px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
+              className="min-h-[40px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-fc-workspace text-fc-text hover:bg-fc-divider"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span>Quay lại</span>
             </button>
           )}
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-[var(--atelier-ink)]">
+            <h2 className="text-base sm:text-lg font-extrabold text-[var(--fc-ui-text)]">
               {task.title}
             </h2>
             <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
@@ -348,8 +348,8 @@ export const WritingRewriteAndDiffView: React.FC<
         submission.teacher_overall_feedback?.trim() ||
         submission.teacher_final_comment?.trim()) && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-6 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 space-y-3">
-            <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+          <div className="lg:col-span-6 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 space-y-3">
+            <div className="text-xs font-bold uppercase tracking-wide text-fc-muted">
               Bảng điểm tiêu chí IELTS
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
@@ -363,9 +363,9 @@ export const WritingRewriteAndDiffView: React.FC<
               ).map(([lbl, val]) => (
                 <div
                   key={lbl}
-                  className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]"
+                  className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)]"
                 >
-                  <div className="text-[11px] text-slate-500">{lbl}</div>
+                  <div className="text-[11px] text-fc-muted">{lbl}</div>
                   <div className="text-lg font-extrabold text-[var(--fc-study-primary)] mt-0.5 tabular-nums">
                     {typeof val === 'number' ? val.toFixed(1) : '—'}
                   </div>
@@ -373,13 +373,13 @@ export const WritingRewriteAndDiffView: React.FC<
               ))}
             </div>
             {submission.teacher_overall_feedback && (
-              <div className="p-3 rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--atelier-border-indigo-soft)] text-xs text-slate-800 whitespace-pre-line">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-selected)]/70 border border-[var(--fc-study-selected-border)] text-xs text-fc-text whitespace-pre-line">
                 <b>Nhận xét chung của Giáo viên:</b>{' '}
                 {submission.teacher_overall_feedback}
               </div>
             )}
             {submission.teacher_final_comment?.trim() ? (
-              <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[#168260]/25 text-xs text-emerald-950 whitespace-pre-line">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)]/70 border border-[var(--fc-study-success)]/25 text-xs text-fc-success-ink whitespace-pre-line">
                 <b>Nhận xét tổng kết cuối bài:</b>{' '}
                 {submission.teacher_final_comment}
               </div>
@@ -396,8 +396,8 @@ export const WritingRewriteAndDiffView: React.FC<
             )}
           </div>
 
-          <div className="lg:col-span-6 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 space-y-3">
-            <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+          <div className="lg:col-span-6 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 space-y-3">
+            <div className="text-xs font-bold uppercase tracking-wide text-fc-muted">
               Thống kê lỗi theo 7 Mã màu
             </div>
             <div className="flex flex-wrap gap-2">
@@ -415,14 +415,14 @@ export const WritingRewriteAndDiffView: React.FC<
                     >
                       {tag.code}
                     </span>
-                    <span className="font-medium text-slate-700">{tag.label}:</span>
-                    <b className="text-[var(--atelier-ink)] tabular-nums">{cnt}</b>
+                    <span className="font-medium text-fc-text">{tag.label}:</span>
+                    <b className="text-[var(--fc-ui-text)] tabular-nums">{cnt}</b>
                   </div>
                 );
               })}
             </div>
             {submission.sample_upgrade_text && (
-              <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs text-emerald-950 whitespace-pre-line">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs text-fc-success-ink whitespace-pre-line">
                 <div className="font-bold flex items-center gap-1 mb-1">
                   <Sparkles className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
                   Đoạn mẫu nâng cấp từ Giáo viên:
@@ -436,9 +436,9 @@ export const WritingRewriteAndDiffView: React.FC<
 
       {/* Interactive Colored Annotations on Draft 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-            <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
+        <div className="lg:col-span-7 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fc-divider pb-2">
+            <h3 className="text-sm font-bold text-[var(--fc-ui-text)]">
               Bài gốc Bản 1 (Bấm vào chỗ tô màu để xem góp ý)
             </h3>
             <div className="flex items-center gap-2">
@@ -449,26 +449,26 @@ export const WritingRewriteAndDiffView: React.FC<
                   aria-pressed={handDrawnInkMode}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-bold border transition-all ${
                     handDrawnInkMode
-                      ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                      : 'bg-white text-[var(--ux-ink)] border-[var(--ux-line-2)] hover:border-[var(--ux-accent)]'
+                      ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)]'
+                      : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:border-[var(--fc-ui-primary)]'
                   }`}
                 >
                   <PenLine className="w-3 h-3" />
                   <span>Bút mực chấm tay</span>
                 </button>
               ) : null}
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-fc-muted">
                 {submission.draft1_word_count} từ • {submission.annotations.length} nhận xét
               </span>
             </div>
           </div>
-          <div className="text-sm text-slate-800 space-y-3">
+          <div className="text-sm text-fc-text space-y-3">
             {renderedDraft1Paragraphs}
           </div>
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-3">
-          <h3 className="text-sm font-bold text-[var(--atelier-ink)] border-b border-slate-100 pb-2">
+        <div className="lg:col-span-5 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-5 space-y-3">
+          <h3 className="text-sm font-bold text-[var(--fc-ui-text)] border-b border-fc-divider pb-2">
             Chi tiết nhận xét lỗi
           </h3>
           {selectedAnnotation ? (
@@ -485,19 +485,19 @@ export const WritingRewriteAndDiffView: React.FC<
                       {selectedAnnotation.tag_code} · {tag?.label ?? ''}
                     </span>
                     {selectedAnnotation.must_fix && (
-                      <span className="px-2 py-0.5 rounded bg-rose-100 text-[var(--fc-study-error)] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-fc-error-bg text-[var(--fc-study-error)] font-bold">
                         Bắt buộc sửa
                       </span>
                     )}
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] italic text-slate-700">
+                  <div className="p-2.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] italic text-fc-text">
                     "{selectedAnnotation.selected_text}"
                   </div>
-                  <div className="text-slate-800 leading-relaxed">
+                  <div className="text-fc-text leading-relaxed">
                     <b>Nhận xét:</b> {selectedAnnotation.comment}
                   </div>
                   {selectedAnnotation.better_suggestion && (
-                    <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-emerald-950">
+                    <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-fc-success-ink">
                       <b>Đề xuất viết tốt hơn:</b>{' '}
                       {selectedAnnotation.better_suggestion}
                     </div>
@@ -506,7 +506,7 @@ export const WritingRewriteAndDiffView: React.FC<
               );
             })()
           ) : (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-fc-muted">
               Bấm vào bất kỳ cụm từ nào được tô màu trong bài gốc bên trái để xem chi tiết sửa lỗi.
             </p>
           )}
@@ -515,18 +515,18 @@ export const WritingRewriteAndDiffView: React.FC<
 
       {/* Student Rewrite Workspace (when needs_redo) */}
       {viewerRole === 'student' && submission.workflow_status === 'needs_redo' && (
-        <div className="bg-white border-2 border-rose-300 rounded-2xl p-5 space-y-4">
+        <div className="bg-white border-2 border-fc-error/30 rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm sm:text-base font-extrabold text-rose-950 flex items-center gap-2">
-                <RotateCcw className="w-4 h-4 text-rose-600" />
+              <h3 className="text-sm sm:text-base font-extrabold text-fc-error flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-fc-error" />
                 <span>
                   {isFlaggedOnlyMode
                     ? 'Sửa lại các câu/cụm bị gắn cờ lỗi'
                     : 'Viết lại toàn bài (Draft 2)'}
                 </span>
               </h3>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-fc-muted mt-0.5">
                 {task.strict_no_paste
                   ? 'Hệ thống vẫn khóa Paste văn bản từ ngoài để đảm bảo em tự chỉnh sửa.'
                   : 'Hãy rà soát kỹ các lỗi màu đỏ và sửa lại cho tự nhiên.'}
@@ -540,7 +540,7 @@ export const WritingRewriteAndDiffView: React.FC<
                   setDraft2Text(submission.draft1_text);
                   onNotify?.('Đã đưa bài gốc Bản 1 xuống khung sửa!', 'info');
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] hover:bg-indigo-100"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] hover:bg-fc-selected"
               >
                 <CopyCheck className="w-4 h-4" />
                 <span>Đưa bài gốc Bản 1 xuống khung sửa</span>
@@ -553,12 +553,12 @@ export const WritingRewriteAndDiffView: React.FC<
               {submission.annotations.map((ann, idx) => (
                 <div
                   key={ann.id}
-                  className="p-3.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] space-y-2 text-xs"
+                  className="p-3.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] space-y-2 text-xs"
                 >
-                  <div className="font-bold text-slate-800">
+                  <div className="font-bold text-fc-text">
                     Lỗi #{idx + 1} [{ann.tag_code}]: "{ann.selected_text}"
                   </div>
-                  <div className="text-slate-600">{ann.comment}</div>
+                  <div className="text-fc-muted">{ann.comment}</div>
                   {ann.better_suggestion && (
                     <div className="text-[var(--fc-study-success-ink)]">
                       Gợi ý: <i>{ann.better_suggestion}</i>
@@ -583,18 +583,18 @@ export const WritingRewriteAndDiffView: React.FC<
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="Nhập câu/cụm em đã viết lại tại đây..."
-                    className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-control)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-study-control)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                   />
                 </div>
               ))}
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="font-medium text-slate-600">
+              <div className="flex items-center justify-between text-xs text-fc-muted">
+                <span className="font-medium text-fc-muted">
                   Bản viết lại của em
                 </span>
-                <span className="font-bold text-slate-800 tabular-nums">
+                <span className="font-bold text-fc-text tabular-nums">
                   {draft2Wc} từ
                 </span>
               </div>
@@ -637,13 +637,13 @@ export const WritingRewriteAndDiffView: React.FC<
                   setDraft2Text(e.target.value);
                 }}
                 placeholder="Sửa bài hoặc viết lại Bản 2 tại đây..."
-                className="w-full px-4 py-3 text-sm leading-relaxed border border-[var(--atelier-control)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                className="w-full px-4 py-3 text-sm leading-relaxed border border-[var(--fc-study-control)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               />
             </div>
           )}
 
           {unresolvedMustFix.length > 0 && (
-            <div className="p-3 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-xs text-[var(--fc-study-pending)] flex items-start gap-2">
+            <div className="p-3 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-xs text-[var(--fc-study-pending)] flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
               <div>
                 <b>Lưu ý:</b> Còn {unresolvedMustFix.length} chỗ giáo viên đánh dấu{' '}
@@ -669,17 +669,17 @@ export const WritingRewriteAndDiffView: React.FC<
 
       {/* Side-by-Side Diff Viewer (Draft 1 vs Draft 2) */}
       {submission.draft2_text && (
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fc-divider pb-3">
             <div className="flex items-center gap-2">
               <GitCompare className="w-4 h-4 text-[var(--fc-study-primary)]" />
-              <h3 className="text-sm sm:text-base font-extrabold text-[var(--atelier-ink)]">
+              <h3 className="text-sm sm:text-base font-extrabold text-[var(--fc-ui-text)]">
                 Đối chiếu Song song: Bản 1 vs Bản viết lại (Draft 2)
               </h3>
             </div>
             <div className="flex items-center gap-3 text-[11px]">
               <span className="inline-flex items-center gap-1 text-[var(--fc-study-error)]">
-                <span className="px-1.5 py-0.5 rounded bg-rose-100 line-through">
+                <span className="px-1.5 py-0.5 rounded bg-fc-error-bg line-through">
                   đã xóa/sửa
                 </span>
               </span>
@@ -693,7 +693,7 @@ export const WritingRewriteAndDiffView: React.FC<
 
           {submission.draft2_telemetry &&
             submission.draft2_telemetry.ai_risk_level !== 'low' && (
-              <div className="p-3 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-xs text-[var(--fc-study-pending)] flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-xs text-[var(--fc-study-pending)] flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0" />
                 <span>
                   Bản 2 ghi nhận: {submission.draft2_telemetry.ai_risk_reasons.join(' ')}
@@ -702,38 +702,38 @@ export const WritingRewriteAndDiffView: React.FC<
             )}
 
           {unresolvedMustFix.length > 0 ? (
-            <div className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-xs text-rose-900">
+            <div className="p-3 rounded-xl bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-xs text-fc-error">
               <b>Cảnh báo lỗi chưa sửa:</b> Có {unresolvedMustFix.length} cụm đánh dấu{' '}
               <i>Bắt buộc sửa</i> từ Bản 1 chưa thay đổi trong Bản 2:{' '}
               {unresolvedMustFix.map((u) => `"${u.selected_text}"`).join(', ')}.
             </div>
           ) : (
-            <div className="p-2.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-xs text-[var(--fc-study-success-ink)] flex items-center gap-1.5">
+            <div className="p-2.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs text-[var(--fc-study-success-ink)] flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Tất cả các chỗ Bắt buộc sửa đều đã được chỉnh lại trong Bản 2!</span>
             </div>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 space-y-2">
-              <div className="text-xs font-bold text-slate-600">
+            <div className="p-4 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 space-y-2">
+              <div className="text-xs font-bold text-fc-muted">
                 Bản 1 ({submission.draft1_word_count} từ)
               </div>
-              <div className="text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+              <div className="text-sm text-fc-text whitespace-pre-line leading-relaxed">
                 {submission.draft1_text}
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/20 space-y-2">
+            <div className="p-4 rounded-xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]/20 space-y-2">
               <div className="text-xs font-bold text-[var(--fc-study-success-ink)]">
                 Bản viết lại — Diff từng từ ({submission.draft2_word_count ?? 0} từ)
               </div>
-              <div className="text-sm text-[var(--atelier-ink)] whitespace-pre-line leading-relaxed">
+              <div className="text-sm text-[var(--fc-ui-text)] whitespace-pre-line leading-relaxed">
                 {diffTokens.map((tok, idx) =>
                   tok.type === 'delete' ? (
                     <span
                       key={idx}
-                      className="bg-rose-100 text-[var(--fc-study-error)] line-through px-0.5 rounded"
+                      className="bg-fc-error-bg text-[var(--fc-study-error)] line-through px-0.5 rounded"
                     >
                       {tok.value}
                     </span>

@@ -6,7 +6,7 @@ import {
   ChevronRight,
   MessageSquareText,
 } from 'lucide-react';
-import type { LucianBentoMiniBar, LucianTimelineItem } from '../ui/lucian';
+import type { FcBentoMiniBar, FcTimelineItem } from '../ui/patterns';
 import type { StudentProgressCohort } from '../../utils/studentProgressPeriods';
 import type { StudentTrackId } from '../../types';
 import { momentumService, type StudentDailySessionCloudHistory } from '../../services/modules/momentumService';
@@ -21,9 +21,9 @@ interface StudentCockpitSidebarProps {
   progressCohort: StudentProgressCohort | null;
   today: string;
   activeTracks?: readonly StudentTrackId[];
-  speedBars?: readonly LucianBentoMiniBar[];
-  feedbackItems: readonly LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
-  collapsedAutoGradedItems?: readonly LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
+  speedBars?: readonly FcBentoMiniBar[];
+  feedbackItems: readonly FcTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
+  collapsedAutoGradedItems?: readonly FcTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
   unreadFeedbackCount?: number;
   streakDays?: number;
   completedToday?: number;
@@ -143,14 +143,14 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="today-side-title flex items-center gap-2">
-            <MessageSquareText className="w-4 h-4 text-indigo-600 shrink-0" aria-hidden="true" />
+            <MessageSquareText className="w-4 h-4 text-fc-primary shrink-0" aria-hidden="true" />
             <h2>Nhận xét từ thầy/cô</h2>
           </div>
           {visibleFeedback.some(item => item.note) && <ContextMascot kind="avatar" className="ml-auto block size-9" />}
           {unreadFeedbackCount > 0 ? (
             <Badge
               variant="destructive"
-              className="bg-[var(--atelier-danger-soft)] text-[var(--atelier-danger)] border border-rose-200 font-bold tabular-nums shrink-0"
+              className="bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30 font-bold tabular-nums shrink-0"
             >
               {unreadFeedbackCount} mới
             </Badge>
@@ -158,7 +158,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
         </div>
 
         {visibleFeedback.length === 0 && collapsedAutoGradedItems.length === 0 ? (
-          <p className="text-xs text-[var(--ux-ink-2)] leading-relaxed">
+          <p className="text-xs text-[var(--fc-ui-muted)] leading-relaxed">
             Chưa có nhận xét mới.
           </p>
         ) : (
@@ -166,27 +166,27 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
             {visibleFeedback.map((item) => (
               <div
                 key={item.id}
-                className="py-2.5 border-t border-[var(--atelier-rule)] space-y-1.5"
+                className="py-2.5 border-t border-[var(--fc-ui-divider)] space-y-1.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs sm:text-[13px] font-extrabold text-[var(--ux-ink)] truncate">
+                    <div className="text-xs sm:text-[13px] font-extrabold text-[var(--fc-ui-text)] truncate">
                       {item.title}
                     </div>
-                    <div className="text-[11px] font-medium text-[var(--ux-ink-2)]">
+                    <div className="text-[11px] font-medium text-[var(--fc-ui-muted)]">
                       {item.subtitle} · {item.timestamp}
                     </div>
                   </div>
                   {item.badge ? (
                     <span
-                      className="text-[11px] font-semibold text-[var(--atelier-muted)] text-right"
+                      className="text-[11px] font-semibold text-[var(--fc-ui-muted)] text-right"
                     >
                       {item.badge}
                     </span>
                   ) : null}
                 </div>
                 {item.note ? (
-                  <p className="text-xs text-[var(--ux-ink)] line-clamp-3 leading-relaxed font-medium border-s-2 border-[var(--atelier-sky)] ps-2">
+                  <p className="text-xs text-[var(--fc-ui-text)] line-clamp-3 leading-relaxed font-medium border-s-2 border-[var(--fc-study-primary)] ps-2">
                     “{item.note}”
                   </p>
                 ) : null}
@@ -216,7 +216,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
             ) : null}
 
             {collapsedAutoGradedItems.length > 0 ? (
-              <div className="pt-2 border-t border-[var(--ux-line)] space-y-2">
+              <div className="pt-2 border-t border-[var(--fc-ui-divider)] space-y-2">
                 <button
                   type="button"
                   data-testid="collapsed-autograded-toggle"
@@ -238,13 +238,13 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                     {collapsedAutoGradedItems.map((item) => (
                       <div
                         key={item.id}
-                        className="py-2 border-t border-[var(--atelier-rule)] flex items-center justify-between gap-2 text-xs"
+                        className="py-2 border-t border-[var(--fc-ui-divider)] flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="font-bold text-slate-800 truncate">
+                          <div className="font-bold text-fc-text truncate">
                             {item.title}
                           </div>
-                          <div className="text-[10px] text-slate-500 truncate">
+                          <div className="text-[10px] text-fc-muted truncate">
                             {item.subtitle} · {item.timestamp}
                           </div>
                         </div>

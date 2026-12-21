@@ -7,4 +7,4 @@
 .today-intro .fluency-mascot-heading { width:fit-content;max-width:100% }
 .reading-journey-done .fluency-mascot { justify-self:end }
 @media (max-width:425px) { .reading-journey .reading-journey-done { grid-template-columns:1.55rem minmax(0,1fr) auto } }
-.fluency-mascot-hint { margin-block-start:.16rem;font-size:.82rem;line-height:1.45;color:var(--atelier-muted,#425672);overflow-wrap:anywhere }
+.fluency-mascot-hint { margin-block-start:.16rem;font-size:.82rem;line-height:1.45;color:var(--fc-ui-muted);overflow-wrap:anywhere }

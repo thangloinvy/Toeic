@@ -57,18 +57,18 @@ export function StudyStreakCard({
       data-testid="study-streak-card"
     >
       {/* Top obsidian-indigo streak band */}
-      <div className="bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#312E81] px-4 py-3.5 text-white">
+      <div className="bg-gradient-to-br from-[var(--fc-study-text)] via-[var(--fc-study-text)] to-[#312E81] px-4 py-3.5 text-white">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-200">
-              <Flame className="size-3 text-amber-300" aria-hidden="true" />
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-fc-selected">
+              <Flame className="size-3 text-fc-pending" aria-hidden="true" />
               <span>Nhịp học tập</span>
             </div>
             <div className="mt-1.5 flex items-baseline gap-1.5">
               <span className="text-2xl font-extrabold tracking-tight tabular-nums text-white">
                 {safeStreak}
               </span>
-              <span className="text-xs font-semibold text-indigo-200">ngày liên tiếp</span>
+              <span className="text-xs font-semibold text-fc-selected">ngày liên tiếp</span>
             </div>
           </div>
 
@@ -106,9 +106,9 @@ export function StudyStreakCard({
       <div className="bg-white px-4 py-3 space-y-2.5">
         {hasWeeklyBars && weeklyBars ? (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--atelier-muted)]">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--fc-ui-muted)]">
               <span>Nhịp tuần này</span>
-              <span className="tabular-nums text-[var(--atelier-ink)]">
+              <span className="tabular-nums text-[var(--fc-ui-text)]">
                 {completedToday}/{Math.max(completedToday, totalToday)} mục hôm nay
               </span>
             </div>
@@ -122,14 +122,14 @@ export function StudyStreakCard({
                       className={cn(
                         'w-full rounded-sm transition-all duration-300 motion-reduce:transition-none',
                         bar.active
-                          ? 'bg-indigo-600'
+                          ? 'bg-fc-primary'
                           : bar.value > 0
-                            ? 'bg-indigo-300'
-                            : 'bg-[var(--atelier-inset)]'
+                            ? 'bg-fc-selected-border'
+                            : 'bg-[var(--fc-ui-workspace)]'
                       )}
                       style={{ height: `${Math.round((heightPct / 100) * 26)}px` }}
                     />
-                    <span className="text-[9px] font-bold text-[var(--atelier-muted)]">
+                    <span className="text-[9px] font-bold text-[var(--fc-ui-muted)]">
                       {bar.label}
                     </span>
                   </div>
@@ -139,20 +139,20 @@ export function StudyStreakCard({
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-2.5 py-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
+            <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-2.5 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                 Ôn hôm nay
               </div>
-              <div className="mt-0.5 font-extrabold text-[var(--atelier-ink)] tabular-nums">
+              <div className="mt-0.5 font-extrabold text-[var(--fc-ui-text)] tabular-nums">
                 {completedToday}/{Math.max(completedToday, totalToday)} mục
               </div>
             </div>
-            <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-2.5 py-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--atelier-muted)]">
+            <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-2.5 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                 Bài đã xong
               </div>
-              <div className="mt-0.5 inline-flex items-center gap-1 font-extrabold text-[var(--atelier-ink)] tabular-nums">
-                <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+              <div className="mt-0.5 inline-flex items-center gap-1 font-extrabold text-[var(--fc-ui-text)] tabular-nums">
+                <CheckCircle2 className="size-3.5 text-fc-success shrink-0" aria-hidden="true" />
                 <span>
                   {completedTasksCount}/{totalTasksCount}
                 </span>
@@ -165,12 +165,12 @@ export function StudyStreakCard({
           <button
             type="button"
             onClick={onStartPractice}
-            className="w-full inline-flex items-center justify-between rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] hover:bg-[var(--atelier-inset)] px-3 py-2 text-xs font-bold text-[var(--atelier-ink)] transition-colors"
+            className="w-full inline-flex items-center justify-between rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] hover:bg-[var(--fc-ui-workspace)] px-3 py-2 text-xs font-bold text-[var(--fc-ui-text)] transition-colors"
           >
             <span>
               {totalToday > completedToday ? 'Tiếp tục phiên ôn hôm nay' : 'Luyện thêm từ vựng'}
             </span>
-            <ArrowRight className="size-3.5 text-indigo-600 shrink-0" aria-hidden="true" />
+            <ArrowRight className="size-3.5 text-fc-primary shrink-0" aria-hidden="true" />
           </button>
         ) : null}
       </div>

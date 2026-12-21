@@ -27,14 +27,14 @@ export function SplitAuthBackdrop({
     <aside
       aria-label={kicker}
       className={cn(
-        'atelier-masthead relative overflow-hidden flex flex-col justify-between gap-5 sm:p-6 lg:p-8',
+        'fc-masthead relative overflow-hidden flex flex-col justify-between gap-5 sm:p-6 lg:p-8',
         className
       )}
     >
       {/* Subtle architectural contour arcs + dot texture */}
       <svg
         viewBox="0 0 420 260"
-        className="pointer-events-none absolute -right-12 -top-10 h-56 w-80 text-indigo-300/15 motion-reduce:hidden"
+        className="pointer-events-none absolute -right-12 -top-10 h-56 w-80 text-fc-selected-border/15 motion-reduce:hidden"
         fill="none"
         aria-hidden="true"
       >
@@ -53,9 +53,9 @@ export function SplitAuthBackdrop({
       </svg>
 
       <div className="relative z-10 space-y-3">
-        <span className="atelier-entry-index">{kicker}</span>
-        <h2 className="atelier-display mt-1">{headline}</h2>
-        <p className="max-w-sm text-sm leading-relaxed text-[var(--atelier-on-dark-muted)]">
+        <span className="fc-entry-index">{kicker}</span>
+        <h2 className="fc-display mt-1">{headline}</h2>
+        <p className="max-w-sm text-sm leading-relaxed text-[var(--fc-explore-muted)]">
           {description}
         </p>
 
@@ -64,7 +64,7 @@ export function SplitAuthBackdrop({
             {highlights.map((item) => (
               <span
                 key={item}
-                className="inline-flex items-center rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-100"
+                className="inline-flex items-center rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[11px] font-semibold text-fc-selected"
               >
                 {item}
               </span>

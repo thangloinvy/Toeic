@@ -19,7 +19,7 @@ import {
   isInteractiveErrorFixItem,
   resolveErrorFixParts,
 } from '../../../utils/sentenceTrapValidator';
-import { PedagogicalInkSpan } from '../../ui/lucian';
+import { PedagogicalInkSpan } from '../../ui/patterns';
 
 export interface Stage3ErrorFixResultState {
   passed: boolean;
@@ -160,22 +160,22 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
   };
 
   return (
-    <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
+    <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-            <Stethoscope className="w-5 h-5 text-[var(--ux-danger)] shrink-0" aria-hidden="true" />
+          <h3 className="text-lg md:text-xl font-extrabold text-fc-text flex items-center gap-2">
+            <Stethoscope className="w-5 h-5 text-[var(--fc-ui-error)] shrink-0" aria-hidden="true" />
             <span>Chặng 3 · Bác sĩ Bắt bệnh câu sai</span>
           </h3>
-          <p className="text-base text-slate-700 leading-relaxed">
+          <p className="text-base text-fc-text leading-relaxed">
             Chọn đúng vị trí gạch chân mắc lỗi (A, B, C hoặc D) và chỉ gõ cụm từ thay thế cho vị trí đó.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {errorFixes.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-800 text-xs sm:text-sm font-bold border border-indigo-200 tabular-nums">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-fc-selected text-fc-pressed text-xs sm:text-sm font-bold border border-fc-selected-border tabular-nums">
               Đã chữa {passedCount}/{errorFixes.length} câu
             </span>
           ) : null}
@@ -183,7 +183,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
       </div>
 
       {errorFixes.length === 0 ? (
-        <div className="p-6 text-center text-base text-slate-700 bg-[var(--ux-surface-2)] rounded-xl border border-[var(--ux-line)]">
+        <div className="p-6 text-center text-base text-fc-text bg-[var(--fc-ui-workspace)] rounded-xl border border-[var(--fc-ui-divider)]">
           Phiếu này không có câu sửa lỗi riêng — em chuyển thẳng sang Chặng 4 nhé!
         </div>
       ) : (
@@ -200,10 +200,10 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                   onClick={() => setActiveIdx(idx)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold border transition-all ${
                     isActive
-                      ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-xs'
+                      ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)] shadow-xs'
                       : isDone
-                        ? 'bg-[#F2FBF7] text-[#0D6E50] border-emerald-200 hover:bg-emerald-50'
-                        : 'bg-white text-slate-700 border-[var(--ux-line)] hover:border-slate-300'
+                        ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-fc-success/30 hover:bg-fc-success-bg'
+                        : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:border-fc-control'
                   }`}
                 >
                   {isDone ? (
@@ -226,17 +226,17 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                   const hintShown = Boolean(revealedHints[currentItem.id]);
                   const legacyHint = currentItem.subtle_hint_vi || currentItem.trap_hint_vi;
                   return (
-                    <div className="rounded-2xl border border-[var(--ux-line)] bg-[var(--ux-page)] p-4 md:p-5 space-y-4">
-                      <div className="rounded-xl bg-[#FFF5F5] border border-rose-200 p-4 space-y-2">
+                    <div className="rounded-2xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] p-4 md:p-5 space-y-4">
+                      <div className="rounded-xl bg-[var(--fc-study-error-bg)] border border-fc-error/30 p-4 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-sm font-extrabold text-rose-900">
+                          <div className="text-sm font-extrabold text-fc-error">
                             Câu bệnh #{safeIdx + 1}
                           </div>
                           {renderItemFeedbackButton
                             ? renderItemFeedbackButton(currentItem, safeIdx, typed)
                             : null}
                         </div>
-                        <div className="text-[18px] sm:text-[19px] font-semibold text-rose-950 leading-relaxed">
+                        <div className="text-[18px] sm:text-[19px] font-semibold text-fc-error leading-relaxed">
                           {currentItem.wrong_sentence}
                         </div>
                       </div>
@@ -251,13 +251,13 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                                 [currentItem.id]: !p[currentItem.id],
                               }))
                             }
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-fc-pending-bg text-fc-pending border border-fc-pending/30 hover:bg-fc-pending-bg"
                           >
                             <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>{hintShown ? 'Ẩn gợi ý tư duy' : 'Gợi ý tư duy'}</span>
                           </button>
                           {hintShown ? (
-                            <p className="mt-2 text-sm text-amber-950 bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+                            <p className="mt-2 text-sm text-fc-pending bg-fc-pending-bg/70 border border-fc-pending/30 rounded-xl p-3">
                               {legacyHint}
                             </p>
                           ) : null}
@@ -278,7 +278,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                           onChangeFixText(currentItem.id, e.target.value);
                         }}
                         placeholder="Gõ lại câu đã sửa vào đây..."
-                        className="w-full h-12 px-4 text-base bg-white border border-[var(--ux-line-2)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] text-slate-900"
+                        className="w-full h-12 px-4 text-base bg-white border border-[var(--fc-study-control)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-ui-primary)] text-fc-text"
                       />
 
                       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -299,7 +299,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                               tries: (res?.tries ?? 0) + 1,
                             });
                           }}
-                          className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-base font-bold hover:bg-slate-800"
+                          className="min-h-[48px] px-5 py-2.5 rounded-xl bg-fc-rail text-white text-base font-bold hover:bg-fc-rail"
                         >
                           Chẩn đoán &amp; Sửa lỗi
                         </button>
@@ -309,14 +309,14 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                         <div
                           className={`text-base leading-relaxed rounded-xl p-4 border flex items-start gap-2.5 ${
                             res.passed
-                              ? 'bg-[#F2FBF7] border-emerald-200 text-emerald-950'
-                              : 'bg-amber-50 border-amber-300 text-amber-950'
+                              ? 'bg-[var(--fc-study-success-bg)] border-fc-success/30 text-fc-success-ink'
+                              : 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending'
                           }`}
                         >
                           {res.passed ? (
-                            <CheckCircle2 className="w-5 h-5 text-[var(--ux-mint)] shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-5 h-5 text-[var(--fc-study-success)] shrink-0 mt-0.5" />
                           ) : (
-                            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                            <AlertTriangle className="w-5 h-5 text-fc-pending shrink-0 mt-0.5" />
                           )}
                           <span>{res.message_vi}</span>
                         </div>
@@ -344,10 +344,10 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                   : '';
 
                 return (
-                  <div className="rounded-2xl border border-[var(--ux-line)] bg-[var(--ux-page)] p-5 md:p-6 space-y-5">
+                  <div className="rounded-2xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] p-5 md:p-6 space-y-5">
                     {/* Top row: Câu badge + Hidden-by-default Subtle Hint toggle */}
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-50 text-[var(--ux-danger)] border border-rose-200">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-fc-error-bg text-[var(--fc-ui-error)] border border-fc-error/30">
                         <span>Câu bệnh #{safeIdx + 1} / {errorFixes.length}</span>
                       </span>
 
@@ -366,11 +366,11 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                           }
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                             hintVisible
-                              ? 'bg-amber-100 text-amber-950 border-amber-300'
-                              : 'bg-white text-amber-900 border-amber-200 hover:bg-amber-50'
+                              ? 'bg-fc-pending-bg text-fc-pending border-fc-pending/30'
+                              : 'bg-white text-fc-pending border-fc-pending/30 hover:bg-fc-pending-bg'
                           }`}
                         >
-                          <Lightbulb className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+                          <Lightbulb className="w-3.5 h-3.5 text-fc-pending" aria-hidden="true" />
                           <span>{hintVisible ? 'Ẩn gợi ý tư duy' : 'Gợi ý tư duy'}</span>
                         </button>
                       ) : null}
@@ -379,8 +379,8 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
 
                     {/* Subtle Hint Box (Hidden until toggled or first mistake; NEVER reveals answer) */}
                     {hintVisible && hintText && !isPassed ? (
-                      <div className="rounded-xl bg-amber-50/90 border border-amber-200 px-4 py-3 text-sm sm:text-base text-amber-950 leading-relaxed flex items-start gap-2.5">
-                        <Lightbulb className="w-4 h-4 text-amber-600 shrink-0 mt-1" aria-hidden="true" />
+                      <div className="rounded-xl bg-fc-pending-bg/90 border border-fc-pending/30 px-4 py-3 text-sm sm:text-base text-fc-pending leading-relaxed flex items-start gap-2.5">
+                        <Lightbulb className="w-4 h-4 text-fc-pending shrink-0 mt-1" aria-hidden="true" />
                         <div>
                           <span className="font-bold mr-1">Gợi ý tư duy:</span>
                           <span>{hintText}</span>
@@ -389,8 +389,8 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                     ) : null}
 
                     {/* Interactive Sentence with 4 Underlined Parts (A, B, C, D) */}
-                    <div className="rounded-2xl bg-white border border-[var(--ux-line)] p-4 sm:p-6 shadow-2xs">
-                      <div className="text-[18px] sm:text-[20px] leading-[2.25] font-medium text-slate-900 break-words">
+                    <div className="rounded-2xl bg-white border border-[var(--fc-ui-divider)] p-4 sm:p-6 shadow-2xs">
+                      <div className="text-[18px] sm:text-[20px] leading-[2.25] font-medium text-fc-text break-words">
                         {parts.map((part, pIdx) => {
                           if (!part.option) {
                             return <React.Fragment key={`txt-${pIdx}`}>{part.text}</React.Fragment>;
@@ -413,19 +413,19 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                               <span key={`opt-${opt}`} className="inline mx-0.5 align-baseline">
                                 <PedagogicalInkSpan
                                   style="strike"
-                                  color="var(--ux-danger)"
-                                  className="text-rose-900 font-semibold"
+                                  color="var(--fc-ui-error)"
+                                  className="text-fc-error font-semibold"
                                 >
                                   {part.text}
                                 </PedagogicalInkSpan>
                                 <PedagogicalInkSpan
                                   style="underline"
-                                  color="var(--ux-mint)"
-                                  className="ml-1.5 font-bold text-emerald-800"
+                                  color="var(--fc-study-success)"
+                                  className="ml-1.5 font-bold text-fc-success-ink"
                                 >
                                   {fixedPhrase}
                                 </PedagogicalInkSpan>
-                                <sup className="ml-1 text-[11px] font-extrabold text-[var(--ux-mint)]">
+                                <sup className="ml-1 text-[11px] font-extrabold text-[var(--fc-study-success)]">
                                   ({opt})
                                 </sup>
                               </span>
@@ -440,22 +440,22 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                               onClick={() => handleSelectOption(currentItem, opt)}
                               className={`inline-flex items-baseline gap-1 mx-0.5 px-1.5 py-0.5 rounded-t-md border-b-2 transition-all text-left leading-[1.4] ${
                                 isSelected
-                                  ? 'bg-[var(--ux-accent-soft)] border-[var(--ux-accent)] text-[var(--ux-accent)] font-bold shadow-2xs'
+                                  ? 'bg-[var(--fc-study-selected)] border-[var(--fc-ui-primary)] text-[var(--fc-ui-primary)] font-bold shadow-2xs'
                                   : isLockedCorrectSlot
-                                    ? 'bg-rose-50 border-[var(--ux-danger)] text-rose-950 font-bold'
+                                    ? 'bg-fc-error-bg border-[var(--fc-ui-error)] text-fc-error font-bold'
                                     : isLockedWrong
-                                      ? 'bg-emerald-50/40 border-emerald-300 text-slate-500 line-through decoration-emerald-400/50 opacity-70 cursor-not-allowed'
-                                      : 'bg-indigo-50/35 border-[var(--ux-accent)]/60 text-slate-900 hover:bg-[var(--ux-accent-soft)]/70 hover:border-[var(--ux-accent)]'
+                                      ? 'bg-fc-success-bg/40 border-fc-success/30 text-fc-muted line-through decoration-fc-success/50 opacity-70 cursor-not-allowed'
+                                      : 'bg-fc-selected/35 border-[var(--fc-ui-primary)]/60 text-fc-text hover:bg-[var(--fc-study-selected)]/70 hover:border-[var(--fc-ui-primary)]'
                               }`}
                             >
                               <span>{part.text}</span>
                               <span
                                 className={`inline-flex items-center justify-center rounded px-1 py-0 text-[11px] font-extrabold leading-tight ${
                                   isSelected
-                                    ? 'bg-[var(--ux-accent)] text-white'
+                                    ? 'bg-[var(--fc-ui-primary)] text-white'
                                     : isLockedWrong
-                                      ? 'bg-emerald-100 text-emerald-800 no-underline'
-                                      : 'bg-slate-200/80 text-slate-700'
+                                      ? 'bg-fc-success-bg text-fc-success-ink no-underline'
+                                      : 'bg-fc-divider/80 text-fc-text'
                                 }`}
                               >
                                 {opt}
@@ -481,24 +481,24 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                             onClick={() => handleSelectOption(currentItem, opt)}
                             className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left transition-all min-h-[48px] ${
                               isTrueErrorCompleted
-                                ? 'bg-[#F2FBF7] border-emerald-300 text-emerald-950 font-bold'
+                                ? 'bg-[var(--fc-study-success-bg)] border-fc-success/30 text-fc-success-ink font-bold'
                                 : isSelected
-                                  ? 'bg-[var(--ux-accent-soft)] border-[var(--ux-accent)] text-[var(--ux-accent)] font-bold shadow-2xs'
+                                  ? 'bg-[var(--fc-study-selected)] border-[var(--fc-ui-primary)] text-[var(--fc-ui-primary)] font-bold shadow-2xs'
                                   : isLockedWrong
-                                    ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                                    : 'bg-white border-[var(--ux-line)] text-slate-800 hover:border-[var(--ux-accent)]/60'
+                                    ? 'bg-fc-workspace border-fc-divider text-fc-muted cursor-not-allowed'
+                                    : 'bg-white border-[var(--fc-ui-divider)] text-fc-text hover:border-[var(--fc-ui-primary)]/60'
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span
                                 className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
                                   isTrueErrorCompleted
-                                    ? 'bg-emerald-600 text-white'
+                                    ? 'bg-fc-success text-white'
                                     : isSelected
-                                      ? 'bg-[var(--ux-accent)] text-white'
+                                      ? 'bg-[var(--fc-ui-primary)] text-white'
                                       : isLockedWrong
-                                        ? 'bg-slate-200 text-slate-500'
-                                        : 'bg-slate-100 text-slate-700'
+                                        ? 'bg-fc-divider text-fc-muted'
+                                        : 'bg-fc-workspace text-fc-text'
                                 }`}
                               >
                                 {opt}
@@ -509,11 +509,11 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                             </div>
 
                             {isLockedWrong ? (
-                              <span className="shrink-0 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                              <span className="shrink-0 text-[11px] font-bold text-fc-success-ink bg-fc-success-bg border border-fc-success/30 px-2 py-0.5 rounded-full">
                                 Đúng sẵn
                               </span>
                             ) : isTrueErrorCompleted ? (
-                              <span className="shrink-0 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                              <span className="shrink-0 text-[11px] font-bold text-fc-success-ink bg-fc-success-bg px-2 py-0.5 rounded-full">
                                 Đã sửa
                               </span>
                             ) : null}
@@ -524,12 +524,12 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
 
                     {/* "Phẫu thuật Cụm lỗi" 1-line compact bar */}
                     {selectedOpt && !isPassed ? (
-                      <div className="rounded-2xl border-2 border-[var(--ux-accent)]/30 bg-white p-4 sm:p-5 space-y-3.5 shadow-2xs">
-                        <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
-                          <Sparkles className="w-4 h-4 text-[var(--ux-accent)] shrink-0" aria-hidden="true" />
+                      <div className="rounded-2xl border-2 border-[var(--fc-ui-primary)]/30 bg-white p-4 sm:p-5 space-y-3.5 shadow-2xs">
+                        <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base font-bold text-fc-text">
+                          <Sparkles className="w-4 h-4 text-[var(--fc-ui-primary)] shrink-0" aria-hidden="true" />
                           <span>
-                            Sửa phần <b className="text-[var(--ux-accent)]">({selectedOpt})</b>{' '}
-                            <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200/80 font-semibold">
+                            Sửa phần <b className="text-[var(--fc-ui-primary)]">({selectedOpt})</b>{' '}
+                            <span className="px-2 py-0.5 rounded-md bg-fc-error-bg text-fc-error border border-fc-error/80 font-semibold">
                               &ldquo;{selectedPart?.text}&rdquo;
                             </span>{' '}
                             thành:
@@ -560,21 +560,21 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                               }
                             }}
                             placeholder="Chỉ gõ cụm từ ngắn (1–5 từ)..."
-                            className="flex-1 h-12 px-4 text-base font-medium bg-[var(--ux-page)] border border-[var(--ux-line-2)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] text-slate-900"
+                            className="flex-1 h-12 px-4 text-base font-medium bg-[var(--fc-ui-paper)] border border-[var(--fc-study-control)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-ui-primary)] text-fc-text"
                           />
                           <button
                             type="button"
                             disabled={!typed.trim()}
                             onClick={() => handleSubmitSpotAndFix(currentItem)}
-                            className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm sm:text-base font-bold transition-colors disabled:opacity-45 shrink-0"
+                            className="min-h-[48px] px-5 py-2.5 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-white text-sm sm:text-base font-bold transition-colors disabled:opacity-45 shrink-0"
                           >
                             Chẩn đoán &amp; Sửa lỗi
                           </button>
                         </div>
 
                         {/* Live Full-Sentence Preview */}
-                        <div className="rounded-xl bg-[#F8F7FC] border border-indigo-200/70 px-3.5 py-2.5 text-sm sm:text-base leading-relaxed text-slate-800">
-                          <span className="text-xs font-extrabold uppercase tracking-wide text-[var(--ux-accent)] block mb-0.5">
+                        <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-fc-selected-border/70 px-3.5 py-2.5 text-sm sm:text-base leading-relaxed text-fc-text">
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-[var(--fc-ui-primary)] block mb-0.5">
                             Xem trước câu hoàn chỉnh:
                           </span>
                           <span>
@@ -583,7 +583,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                                 return (
                                   <span
                                     key={`prev-${pIdx}`}
-                                    className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md bg-white border border-[var(--ux-accent)]/35 font-bold text-[var(--ux-accent)]"
+                                    className="inline-block px-1.5 py-0.5 mx-0.5 rounded-md bg-white border border-[var(--fc-ui-primary)]/35 font-bold text-[var(--fc-ui-primary)]"
                                   >
                                     {typed.trim() || '...'}
                                   </span>
@@ -596,7 +596,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                         </div>
                       </div>
                     ) : !isPassed ? (
-                      <div className="text-sm text-slate-600 font-medium px-1">
+                      <div className="text-sm text-fc-muted font-medium px-1">
                         Chạm vào 1 trong 4 phần gạch chân <b>(A), (B), (C), (D)</b> ở câu trên để mở thanh nhập cụm sửa.
                       </div>
                     ) : null}
@@ -606,19 +606,19 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                       <div
                         className={`rounded-xl p-4 border text-sm sm:text-base leading-relaxed space-y-2 ${
                           res.passed
-                            ? 'bg-[#F2FBF7] border-emerald-200 text-emerald-950'
-                            : 'bg-amber-50 border-amber-300 text-amber-950'
+                            ? 'bg-[var(--fc-study-success-bg)] border-fc-success/30 text-fc-success-ink'
+                            : 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending'
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
                           {res.passed ? (
                             <CheckCircle2
-                              className="w-5 h-5 text-[var(--ux-mint)] shrink-0 mt-0.5"
+                              className="w-5 h-5 text-[var(--fc-study-success)] shrink-0 mt-0.5"
                               aria-hidden="true"
                             />
                           ) : (
                             <AlertTriangle
-                              className="w-5 h-5 text-amber-700 shrink-0 mt-0.5"
+                              className="w-5 h-5 text-fc-pending shrink-0 mt-0.5"
                               aria-hidden="true"
                             />
                           )}
@@ -628,7 +628,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                             confirmedRightSlot &&
                             wrongFixAttemptsOnRight >= 2 &&
                             currentItem.accepted_replacements?.[0] ? (
-                              <p className="text-sm font-bold text-indigo-800">
+                              <p className="text-sm font-bold text-fc-pressed">
                                 Tham khảo cụm thay thế chuẩn: &ldquo;
                                 {currentItem.accepted_replacements[0]}&rdquo;
                               </p>
@@ -641,7 +641,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                             <button
                               type="button"
                               onClick={() => setActiveIdx(safeIdx + 1)}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-success hover:bg-fc-success-ink text-white text-sm font-bold"
                             >
                               <span>Sang Câu {safeIdx + 2}</span>
                               <ArrowRight className="w-4 h-4" aria-hidden="true" />

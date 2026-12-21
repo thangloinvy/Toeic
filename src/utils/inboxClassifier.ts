@@ -120,26 +120,26 @@ export const INBOX_REVIEW_STATE_META: Record<
   needs_manual_grading: {
     label: 'Cần chấm tay',
     shortLabel: 'Chưa chấm tay',
-    badgeClass: 'bg-rose-50 border-rose-200 text-rose-800',
-    dotClass: 'bg-rose-500',
+    badgeClass: 'bg-fc-error-bg border-fc-error/30 text-fc-error',
+    dotClass: 'bg-fc-error',
   },
   needs_homework_review: {
     label: 'Bài tập mới nộp · Chờ GV kiểm tra',
     shortLabel: 'Chờ GV kiểm tra',
-    badgeClass: 'bg-amber-50 border-amber-200 text-amber-800',
-    dotClass: 'bg-amber-500',
+    badgeClass: 'bg-fc-pending-bg border-fc-pending/30 text-fc-pending',
+    dotClass: 'bg-fc-pending',
   },
   waiting_student_redo: {
     label: 'Chờ HS sửa lại',
     shortLabel: 'Chờ HS làm lại',
-    badgeClass: 'bg-violet-50 border-violet-200 text-violet-800',
-    dotClass: 'bg-violet-500',
+    badgeClass: 'bg-fc-selected border-fc-selected-border text-fc-pressed',
+    dotClass: 'bg-fc-primary',
   },
   reviewed_completed: {
     label: 'Đã chấm & Duyệt',
     shortLabel: 'Đã duyệt',
-    badgeClass: 'bg-emerald-50 border-emerald-200 text-emerald-800',
-    dotClass: 'bg-emerald-500',
+    badgeClass: 'bg-fc-success-bg border-fc-success/30 text-fc-success-ink',
+    dotClass: 'bg-fc-success',
   },
 };
 

@@ -42,7 +42,7 @@
 @media (hover: hover) and (pointer: fine) {
   .fc-book-lift:hover {
     transform: translateY(-6px);
-    box-shadow: 0 18px 28px -12px rgb(7 29 38 / 0.34);
+    box-shadow: 0 18px 28px -12px color-mix(in srgb, var(--fc-explore-canvas) 34%, transparent);
   }
 }
 
@@ -55,7 +55,7 @@
   height: 22px;
   padding: 0;
   border-radius: 999px;
-  background: var(--atelier-control);
+  background: var(--fc-study-control);
   border: 1px solid transparent;
   flex-shrink: 0;
   transition: background-color var(--fc-motion-switch) var(--fc-ease-out);
@@ -77,7 +77,7 @@
   width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: #FFFFFF;
+  background: var(--fc-study-surface);
   transform: translateX(3px);
   box-shadow: 0 1px 2px rgb(16 37 50 / 0.25);
   transition: transform var(--fc-motion-switch) var(--fc-ease-reveal);
@@ -124,7 +124,7 @@
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(460px 260px at 78% 28%, rgba(255, 218, 121, 0.14), transparent 72%);
+  background: radial-gradient(460px 260px at 78% 28%, color-mix(in srgb, var(--fc-explore-gold) 14%, transparent), transparent 72%);
   animation: fc-ambient-glow 9s ease-in-out infinite;
 }
 .fc-explore-ambient > * {
@@ -132,7 +132,7 @@
   z-index: 1;
 }
 html.fc-explore-light .fc-explore-ambient::after {
-  background: radial-gradient(460px 260px at 78% 28%, rgba(79, 82, 200, 0.06), transparent 72%);
+  background: radial-gradient(460px 260px at 78% 28%, color-mix(in srgb, var(--fc-study-primary) 6%, transparent), transparent 72%);
   animation: none;
 }
 
@@ -173,7 +173,7 @@ html.fc-explore-light .fc-explore-ambient::after {
   inset: 8% 12% 16%;
   z-index: 0;
   border-radius: 999px;
-  background: radial-gradient(ellipse at center, rgba(255, 218, 121, 0.14) 0%, rgba(255, 218, 121, 0.05) 42%, transparent 72%);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--fc-explore-gold) 14%, transparent) 0%, color-mix(in srgb, var(--fc-explore-gold) 5%, transparent) 42%, transparent 72%);
   filter: blur(18px);
   animation: fc-scene-halo-breathe 6s ease-in-out infinite;
   pointer-events: none;
@@ -233,11 +233,11 @@ html.fc-explore-light .fc-explore-ambient::after {
 }
 
 html.fc-explore-light .fc-scene-halo {
-  background: radial-gradient(ellipse at center, rgba(79, 82, 200, 0.09) 0%, transparent 72%);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--fc-study-primary) 9%, transparent) 0%, transparent 72%);
   animation: none;
 }
 html.fc-explore-light .fc-scene-shadow {
-  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.16) 0%, transparent 72%);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--fc-study-text) 16%, transparent) 0%, transparent 72%);
 }
 html.fc-explore-light .fc-scene-layer--clouds,
 html.fc-explore-light .fc-scene-layer--front,
@@ -329,8 +329,8 @@ html.fc-reduce-motion .fc-radio-dot-active {
     display: grid;
     place-items: center;
     z-index: 2;
-    background: #102e3a;
-    color: #ffda79;
+    background: var(--fc-explore-surface);
+    color: var(--fc-explore-gold);
     border: 1px solid currentColor;
     transform: perspective(600px) rotateX(27deg) rotateZ(7deg);
     box-shadow: 0 5px 0 #f7dfae, 0 9px 0 #173950;
@@ -338,7 +338,7 @@ html.fc-reduce-motion .fc-radio-dot-active {
     overflow: hidden;
   }
   .fc-scene-waiting img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
-  .fc-scene-waiting span { padding: 8%; overflow-wrap: anywhere; font-family: var(--atelier-font-display); }
+  .fc-scene-waiting span { padding: 8%; overflow-wrap: anywhere; font-family: var(--fc-font-display); }
 }
 @keyframes fc-book-dissolve { from { opacity: 1; } to { opacity: 0; } }
 @keyframes fc-spine-glow {

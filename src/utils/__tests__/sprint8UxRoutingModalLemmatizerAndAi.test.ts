@@ -183,13 +183,13 @@ console.log('Running sprint8UxRoutingModalLemmatizerAndAi.test.ts...');
   assert.ok(modalSrc.includes('aria-modal="true"'), 'Modal must render aria-modal="true"');
   assert.ok(modalSrc.includes('activeModalStack'), 'Modal must maintain stack-safe Escape handling');
 
-  const atelierCss = fs.readFileSync(path.join(rootDir, 'src/styles/atelier.css'), 'utf8');
+  const surfacesCss = fs.readFileSync(path.join(rootDir, 'src/styles/surfaces.css'), 'utf8');
   assert.ok(
-    atelierCss.includes('.lucian-rail, .lucian-radial-overlay') &&
-      atelierCss.includes('--atelier-focus: var(--atelier-citrus)'),
-    'Dark rail/radial menu must use high-contrast Signal Citrus focus ring'
+    surfacesCss.includes('.fc-rail, .fc-radial-overlay') &&
+      surfacesCss.includes('--fc-focus: var(--fc-explore-gold)'),
+    'Dark rail/radial menu must use high-contrast Explore gold focus ring'
   );
-  console.log('✓ Test 5 passed: Modal stack-safe a11y & Atelier dark focus contrast verified');
+  console.log('✓ Test 5 passed: Modal stack-safe a11y & Fluency Coach dark focus contrast verified');
 }
 
 console.log('ALL sprint8UxRoutingModalLemmatizerAndAi TESTS PASSED!');

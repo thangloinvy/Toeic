@@ -20,25 +20,25 @@ export const STUDENT_ASSIGNMENT_TYPE_META: Record<
     iconName: 'zap',
     label: 'Luyện trúng đích',
     fullLabel: 'Luyện trúng đích',
-    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
+    badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border/80',
   },
   mini_test: {
     iconName: 'target',
     label: 'Kiểm tra ngắn',
     fullLabel: 'Kiểm tra ngắn',
-    badgeClass: 'bg-amber-50 text-amber-900 border-amber-200/80',
+    badgeClass: 'bg-fc-pending-bg text-fc-pending border-fc-pending/80',
   },
   full_test: {
     iconName: 'trophy',
     label: 'Đề thi chuẩn',
     fullLabel: 'Đề thi chuẩn',
-    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200/80',
+    badgeClass: 'bg-fc-error-bg text-fc-error border-fc-error/80',
   },
   micro_homework: {
     iconName: 'file-text',
     label: 'Luyện tập nhanh',
     fullLabel: 'Luyện tập nhanh',
-    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200/80',
+    badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border/80',
   },
 };
 

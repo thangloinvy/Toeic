@@ -106,13 +106,13 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-fc-text mb-1">
               Học sinh
             </label>
             <select
               value={mStudentId}
               onChange={(e) => setMStudentId(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               {(selectableStudents.length > 0 ? selectableStudents : students).map((s) => (
                 <option key={s.id} value={s.id}>
@@ -122,20 +122,20 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-fc-text mb-1">
               Nguồn đề
             </label>
             <input
               type="text"
               value={mSource}
               onChange={(e) => setMSource(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">
+          <label className="block text-xs font-medium text-fc-text mb-1">
             Part
           </label>
           <div className="grid grid-cols-7 gap-1">
@@ -146,8 +146,8 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
                 onClick={() => setMPart(p)}
                 className={`py-1.5 text-xs font-bold rounded border ${
                   mPart === p
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white border-[var(--atelier-rule)]'
+                    ? 'bg-fc-primary text-white border-fc-primary'
+                    : 'bg-white border-[var(--fc-ui-divider)]'
                 }`}
               >
                 P{p}
@@ -162,7 +162,7 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
           value={mQuestion}
           onChange={(e) => setMQuestion(e.target.value)}
           placeholder="Nội dung câu hỏi tiếng Anh *"
-          className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+          className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
         />
 
         <div
@@ -179,20 +179,20 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
                 setMOptions((p) => ({ ...p, [opt]: e.target.value }))
               }
               placeholder={`Đáp án ${opt}`}
-              className="px-2.5 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+              className="px-2.5 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
             />
           ))}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-fc-text mb-1">
               Đáp án đúng
             </label>
             <select
               value={mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect}
               onChange={(e) => setMCorrect(e.target.value as AnswerOption)}
-              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               {getChoicesForPart(mPart).map((c) => (
                 <option key={c} value={c}>
@@ -202,13 +202,13 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-fc-text mb-1">
               HS chọn
             </label>
             <select
               value={mPart === 2 && mSelected === 'D' ? 'A' : mSelected}
               onChange={(e) => setMSelected(e.target.value as AnswerOption)}
-              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-1.5 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               {getChoicesForPart(mPart).map((c) => (
                 <option key={c} value={c}>
@@ -220,7 +220,7 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">
+          <label className="block text-xs font-medium text-fc-text mb-1">
             Nhãn lỗi
           </label>
           <div className="flex flex-wrap gap-1.5">
@@ -239,8 +239,8 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
                   }
                   className={`px-2.5 py-1 rounded-full text-xs border ${
                     active
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
+                      ? 'bg-fc-primary text-white border-fc-primary'
+                      : 'bg-white text-fc-muted border-[var(--fc-ui-divider)]'
                   }`}
                 >
                   {getTagLabel(t)}
@@ -255,20 +255,20 @@ export const ManualAddErrorModal: React.FC<ManualAddErrorModalProps> = ({
           value={mNote}
           onChange={(e) => setMNote(e.target.value)}
           placeholder="Ghi chú quy tắc sửa..."
-          className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+          className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
         />
 
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
+            className="px-4 py-2 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg"
           >
             Hủy
           </button>
           <button
             type="submit"
-            className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+            className="px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover"
           >
             Lưu vào Error Bank
           </button>

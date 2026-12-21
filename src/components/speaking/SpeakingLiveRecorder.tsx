@@ -305,7 +305,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
     <section
       data-testid="speaking-live-recorder"
       aria-label="Phòng thu luyện tập tại chỗ"
-      className="exercise-section rounded-2xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-4 sm:p-5 space-y-3.5"
+      className="exercise-section rounded-2xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] p-4 sm:p-5 space-y-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -313,17 +313,17 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
             <Mic className="size-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
+            <h3 className="text-sm font-bold text-[var(--fc-ui-text)]">
               Thu âm luyện tập &amp; kiểm tra giọng nói (BP06)
             </h3>
-            <p className="text-xs text-[var(--atelier-muted)]">
+            <p className="text-xs text-[var(--fc-ui-muted)]">
               Bản thu chỉ lưu tạm trên máy để em tự nghe lại hoặc tải xuống.
             </p>
           </div>
         </div>
         <span
           data-testid="speaking-recorder-clock"
-          className="font-mono text-lg font-bold tabular-nums text-[var(--atelier-ink)]"
+          className="font-mono text-lg font-bold tabular-nums text-[var(--fc-ui-text)]"
         >
           {formatRecordingClock(elapsedSec)}
         </span>
@@ -337,7 +337,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
         aria-valuemax={100}
         aria-valuenow={meterPercent}
         aria-valuetext={`${SPEAKING_MIC_LEVEL_LABELS[inputLevel]} (${meterPercent}%)`}
-        className="rounded-xl border border-[var(--atelier-rule)] bg-white px-3 py-3 space-y-2"
+        className="rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3 py-3 space-y-2"
       >
         <div className="flex h-12 items-center justify-between gap-[3px]" aria-hidden="true">
           {bars.map((val, idx) => (
@@ -350,8 +350,8 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
                     ? 'bg-[var(--fc-study-error)]'
                     : inputLevel === 'good'
                       ? 'bg-[var(--fc-study-primary)]'
-                      : 'bg-[var(--atelier-control)]/60'
-                  : 'bg-[var(--atelier-rule)]'
+                      : 'bg-[var(--fc-study-control)]/60'
+                  : 'bg-[var(--fc-ui-divider)]'
               }`}
             />
           ))}
@@ -364,8 +364,8 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
                   ? 'text-[var(--fc-study-error)]'
                   : inputLevel === 'good'
                     ? 'text-[var(--fc-study-primary)]'
-                    : 'text-[var(--atelier-muted)]'
-                : 'text-[var(--atelier-muted)]'
+                    : 'text-[var(--fc-ui-muted)]'
+                : 'text-[var(--fc-ui-muted)]'
             }
           >
             {status === 'recording'
@@ -378,7 +378,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
                     ? 'Đã thu xong · Em có thể nghe lại hoặc tải xuống'
                     : 'Chưa thu · Bấm “Bắt đầu thu luyện tập” để bật Micro'}
           </span>
-          <span className="tabular-nums text-[var(--atelier-muted)]">
+          <span className="tabular-nums text-[var(--fc-ui-muted)]">
             {status === 'recording' ? `${meterPercent}%` : '—'}
           </span>
         </div>
@@ -387,7 +387,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-[#AF3047]/30 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--fc-study-error)]"
+          className="flex items-start gap-2 rounded-xl border border-[var(--fc-study-error)]/30 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--fc-study-error)]"
         >
           <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -417,7 +417,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
             <button
               type="button"
               onClick={handlePauseToggle}
-              className="fc-press-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--atelier-ink)] hover:bg-[var(--atelier-inset)]"
+              className="fc-press-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
             >
               {status === 'recording' ? (
                 <>
@@ -446,7 +446,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
           <button
             type="button"
             onClick={handleReset}
-            className="fc-press-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)]"
+            className="fc-press-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]"
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
             <span>Xóa bản nháp</span>
@@ -456,16 +456,16 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
 
       {/* Local Playback & Download */}
       {audioUrl ? (
-        <div className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3 space-y-2.5">
+        <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-white p-3 space-y-2.5">
           <audio controls src={audioUrl} className="w-full" />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-[var(--atelier-muted)]">
-              Thời lượng: <strong className="tabular-nums text-[var(--atelier-ink)]">{formatRecordingClock(elapsedSec)}</strong>
+            <span className="text-[11px] font-medium text-[var(--fc-ui-muted)]">
+              Thời lượng: <strong className="tabular-nums text-[var(--fc-ui-text)]">{formatRecordingClock(elapsedSec)}</strong>
             </span>
             <a
               href={audioUrl}
               download={downloadFilename}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] px-3 py-1.5 text-xs font-bold text-[var(--fc-study-primary)] hover:bg-[#e1dfff]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] px-3 py-1.5 text-xs font-bold text-[var(--fc-study-primary)] hover:bg-[#e1dfff]"
             >
               <Download className="size-3.5" aria-hidden="true" />
               <span>Tải file thu âm (.{ext})</span>

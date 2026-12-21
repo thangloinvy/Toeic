@@ -196,7 +196,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
     >
       <div className="space-y-4">
         {/* Tabs chuyển nhanh */}
-        <div className="inline-flex rounded-xl bg-slate-100 p-1 w-full">
+        <div className="inline-flex rounded-xl bg-fc-workspace p-1 w-full">
           <button
             type="button"
             onClick={() => {
@@ -205,8 +205,8 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
             }}
             className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
               tab === 'session'
-                ? 'bg-white text-indigo-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-fc-hover shadow-sm'
+                : 'text-fc-muted hover:text-fc-text'
             }`}
           >
             <CalendarCheck2 className="w-3.5 h-3.5" />
@@ -220,8 +220,8 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
             }}
             className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
               tab === 'config'
-                ? 'bg-white text-indigo-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-fc-hover shadow-sm'
+                : 'text-fc-muted hover:text-fc-text'
             }`}
           >
             <Settings2 className="w-3.5 h-3.5" />
@@ -230,7 +230,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
         </div>
 
         {errorMsg ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+          <div className="rounded-xl border border-fc-error/30 bg-fc-error-bg px-3.5 py-2.5 text-xs text-fc-error">
             {errorMsg}
           </div>
         ) : null}
@@ -238,12 +238,12 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
         {tab === 'session' ? (
           <form onSubmit={handleSubmitSessionTab} className="space-y-4">
             {/* Bộ đếm nhanh số buổi đã hoàn thành */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex items-center justify-between gap-4">
+            <div className="rounded-xl border border-fc-divider bg-fc-workspace/70 p-4 flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-xs font-bold uppercase tracking-wider text-fc-muted">
                   Số buổi đã hoàn thành
                 </p>
-                <p className="text-sm text-slate-700 mt-0.5">
+                <p className="text-sm text-fc-text mt-0.5">
                   Tổng lộ trình: <span className="font-semibold">{profile.total_sessions} buổi</span>
                 </p>
               </div>
@@ -251,7 +251,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setCompletedSessions((c) => Math.max(0, c - 1))}
-                  className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition-colors"
+                  className="w-9 h-9 rounded-lg border border-fc-divider bg-white text-fc-text hover:bg-fc-workspace inline-flex items-center justify-center transition-colors"
                   aria-label="Giảm 1 buổi"
                 >
                   <Minus className="w-4 h-4" />
@@ -262,12 +262,12 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   max={200}
                   value={completedSessions}
                   onChange={(e) => setCompletedSessions(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-16 text-center rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-base font-bold text-slate-900"
+                  className="w-16 text-center rounded-lg border border-fc-divider bg-white px-2 py-1.5 text-base font-bold text-fc-text"
                 />
                 <button
                   type="button"
                   onClick={() => setCompletedSessions((c) => Math.min(200, c + 1))}
-                  className="w-9 h-9 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 inline-flex items-center justify-center transition-colors"
+                  className="w-9 h-9 rounded-lg border border-fc-selected-border bg-fc-selected text-fc-hover hover:bg-fc-selected inline-flex items-center justify-center transition-colors"
                   aria-label="Tăng 1 buổi"
                 >
                   <Plus className="w-4 h-4" />
@@ -276,11 +276,11 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
             </div>
 
             {/* Toggle ghi nhận điểm kiểm tra mốc mới */}
-            <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="rounded-xl border border-fc-divider p-4 space-y-3">
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <div className="flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-amber-500" />
-                  <span className="text-sm font-semibold text-slate-800">
+                  <Trophy className="w-4 h-4 text-fc-pending" />
+                  <span className="text-sm font-semibold text-fc-text">
                     Ghi nhận điểm kiểm tra mốc mới
                   </span>
                 </div>
@@ -288,21 +288,21 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   type="checkbox"
                   checked={includeCheckpoint}
                   onChange={(e) => setIncludeCheckpoint(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-fc-control text-fc-primary focus:ring-fc-primary"
                 />
               </label>
 
               {includeCheckpoint ? (
-                <div className="pt-2 border-t border-slate-100 space-y-3">
+                <div className="pt-2 border-t border-fc-divider space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-fc-muted mb-1">
                         Loại bài kiểm tra
                       </label>
                       <select
                         value={checkpointType}
                         onChange={(e) => handleTypeChange(e.target.value as StudentScoreCheckpointType)}
-                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                        className="w-full rounded-lg border border-fc-divider bg-white px-3 py-2 text-sm text-fc-text"
                       >
                         {CHECKPOINT_TYPE_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -312,7 +312,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-fc-muted mb-1">
                         Tên mốc kiểm tra
                       </label>
                       <input
@@ -320,14 +320,14 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="VD: Mini-test Buổi 6"
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                        className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm text-fc-text"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-3 items-end">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-fc-muted mb-1">
                         Listening (5–495)
                       </label>
                       <input
@@ -337,11 +337,11 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                         step={5}
                         value={listeningScore}
                         onChange={(e) => setListeningScore(Number(e.target.value))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900"
+                        className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold text-fc-text"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-fc-muted mb-1">
                         Reading (5–495)
                       </label>
                       <input
@@ -351,14 +351,14 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                         step={5}
                         value={readingScore}
                         onChange={(e) => setReadingScore(Number(e.target.value))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900"
+                        className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold text-fc-text"
                       />
                     </div>
-                    <div className="rounded-lg bg-indigo-50 border border-indigo-100 px-3 py-2 text-center">
-                      <span className="block text-[10px] font-semibold uppercase text-indigo-600">
+                    <div className="rounded-lg bg-fc-selected border border-fc-selected-border px-3 py-2 text-center">
+                      <span className="block text-[10px] font-semibold uppercase text-fc-primary">
                         Tổng điểm
                       </span>
-                      <span className="text-base font-extrabold text-indigo-800">
+                      <span className="text-base font-extrabold text-fc-pressed">
                         {liveSumScore}đ
                       </span>
                     </div>
@@ -366,7 +366,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-fc-muted mb-1">
                         Tỷ lệ khoanh đại % (tùy chọn)
                       </label>
                       <input
@@ -377,16 +377,16 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                         value={luckyGuessRate}
                         onChange={(e) => setLuckyGuessRate(e.target.value)}
                         placeholder="VD: 8.5"
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                        className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm text-fc-text"
                       />
                     </div>
                     <div className="flex items-end pb-1">
-                      <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                      <label className="flex items-center gap-2 text-xs font-medium text-fc-text cursor-pointer">
                         <input
                           type="checkbox"
                           checked={syncCurrentScore}
                           onChange={(e) => setSyncCurrentScore(e.target.checked)}
-                          className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                          className="h-4 w-4 rounded border-fc-control text-fc-primary"
                         />
                         Cập nhật luôn điểm hiện tại của học sinh
                       </label>
@@ -394,7 +394,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    <label className="block text-xs font-semibold text-fc-muted mb-1">
                       Ghi chú ngắn (tùy chọn)
                     </label>
                     <input
@@ -402,7 +402,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
                       placeholder="VD: Vượt ngưỡng Part 2, cần giữ Part 5 ≤ 28s"
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                      className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm text-fc-text"
                     />
                   </div>
                 </div>
@@ -413,14 +413,14 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+                className="px-4 py-2 text-sm font-medium text-fc-text bg-white border border-fc-divider rounded-xl hover:bg-fc-workspace"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-semibold text-white bg-fc-primary rounded-xl hover:bg-fc-hover disabled:opacity-60"
               >
                 {saving
                   ? 'Đang lưu...'
@@ -434,7 +434,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
           <form onSubmit={handleSubmitConfigTab} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Đầu vào Listening
                 </label>
                 <input
@@ -444,11 +444,11 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   step={5}
                   value={baselineL}
                   onChange={(e) => setBaselineL(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Đầu vào Reading
                 </label>
                 <input
@@ -458,20 +458,20 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   step={5}
                   value={baselineR}
                   onChange={(e) => setBaselineR(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold"
                 />
               </div>
-              <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-center">
-                <span className="block text-[10px] font-semibold uppercase text-slate-500">
+              <div className="rounded-lg bg-fc-workspace border border-fc-divider px-3 py-2 text-center">
+                <span className="block text-[10px] font-semibold uppercase text-fc-muted">
                   Tổng Baseline
                 </span>
-                <span className="text-base font-bold text-slate-800">{liveBaselineTotal}đ</span>
+                <span className="text-base font-bold text-fc-text">{liveBaselineTotal}đ</span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Mục tiêu thi (Target)
                 </label>
                 <input
@@ -481,11 +481,11 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   step={5}
                   value={targetScore}
                   onChange={(e) => setTargetScore(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Vùng đệm an toàn
                 </label>
                 <input
@@ -495,11 +495,11 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   step={5}
                   value={bufferScore}
                   onChange={(e) => setBufferScore(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-indigo-700"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold text-fc-hover"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Đích Listening
                 </label>
                 <input
@@ -509,11 +509,11 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   step={5}
                   value={targetL}
                   onChange={(e) => setTargetL(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Đích Reading
                 </label>
                 <input
@@ -523,14 +523,14 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   step={5}
                   value={targetR}
                   onChange={(e) => setTargetR(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Tổng số buổi lộ trình
                 </label>
                 <input
@@ -539,11 +539,11 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   max={200}
                   value={totalSessions}
                   onChange={(e) => setTotalSessions(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fc-muted mb-1">
                   Mục tiêu từ vựng SRS (từ)
                 </label>
                 <input
@@ -553,7 +553,7 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
                   step={10}
                   value={vocabGoal}
                   onChange={(e) => setVocabGoal(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
+                  className="w-full rounded-lg border border-fc-divider px-3 py-2 text-sm font-semibold"
                 />
               </div>
             </div>
@@ -562,14 +562,14 @@ export const UpdateMilestoneModal: React.FC<UpdateMilestoneModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+                className="px-4 py-2 text-sm font-medium text-fc-text bg-white border border-fc-divider rounded-xl hover:bg-fc-workspace"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-semibold text-white bg-fc-primary rounded-xl hover:bg-fc-hover disabled:opacity-60"
               >
                 {saving ? 'Đang lưu...' : 'Lưu Cài đặt Mục tiêu'}
               </button>

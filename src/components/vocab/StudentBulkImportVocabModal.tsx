@@ -244,15 +244,15 @@ export const StudentBulkImportVocabModal: React.FC<
     >
       <div className="space-y-4">
         {onSwitchToSingle ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs">
-            <span className="text-indigo-950 font-medium">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-fc-selected/70 border border-fc-selected-border text-xs">
+            <span className="text-fc-pressed font-medium">
               Muốn tra từ điển IPA, câu ví dụ &amp; ảnh minh họa tự động cho 1 từ lẻ?
             </span>
             <button
               type="button"
               disabled={saving}
               onClick={onSwitchToSingle}
-              className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline disabled:opacity-50"
+              className="inline-flex items-center gap-1 font-bold text-fc-hover hover:underline disabled:opacity-50"
             >
               <span>Thêm từng từ</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -264,7 +264,7 @@ export const StudentBulkImportVocabModal: React.FC<
           {/* Cột trái: Ô dán & cấu hình */}
           <div className="lg:col-span-5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-xs font-bold text-fc-text">
                 1. Dán danh sách (1 dòng = 1 thẻ từ)
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -272,7 +272,7 @@ export const StudentBulkImportVocabModal: React.FC<
                   type="button"
                   disabled={saving}
                   onClick={() => handleTextChange(SAMPLE_STUDENT_VOCAB_BULK_TEXT)}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected disabled:opacity-50"
                 >
                   <ClipboardPaste className="w-3 h-3" />
                   <span>Dán mẫu thử</span>
@@ -281,7 +281,7 @@ export const StudentBulkImportVocabModal: React.FC<
                   type="button"
                   disabled={saving}
                   onClick={() => void handlePasteClipboard()}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-fc-text bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace disabled:opacity-50"
                 >
                   <Clipboard className="w-3 h-3" />
                   <span>Từ Clipboard</span>
@@ -291,7 +291,7 @@ export const StudentBulkImportVocabModal: React.FC<
                     type="button"
                     disabled={saving}
                     onClick={() => handleTextChange('')}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-rose-600 bg-white border border-slate-200 rounded-lg hover:bg-rose-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-fc-error bg-white border border-fc-divider rounded-lg hover:bg-fc-error-bg disabled:opacity-50"
                   >
                     <Eraser className="w-3 h-3" />
                     <span>Xóa</span>
@@ -300,7 +300,7 @@ export const StudentBulkImportVocabModal: React.FC<
               </div>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1 leading-relaxed">
+            <div className="p-2.5 rounded-xl bg-fc-workspace border border-fc-divider text-[11px] text-fc-muted space-y-1 leading-relaxed">
               <div>
                 <b>Định dạng hỗ trợ:</b> <code>|</code>, <code>Tab</code> (Excel/Quizlet),{' '}
                 <code>;</code>, <code>Từ - Nghĩa</code>, <code>Từ: Nghĩa</code>,{' '}
@@ -319,12 +319,12 @@ export const StudentBulkImportVocabModal: React.FC<
               value={rawText}
               onChange={(e) => handleTextChange(e.target.value)}
               placeholder={`VD:\n1. itinerary (n) | lịch trình | Check your itinerary.\nreimburse (v) - hoàn trả chi phí\nput off: trì hoãn`}
-              className="w-full px-3 py-2.5 text-xs font-mono border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50"
+              className="w-full px-3 py-2.5 text-xs font-mono border border-fc-control rounded-xl focus:outline-none focus:ring-2 focus:ring-fc-primary disabled:bg-fc-workspace"
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-fc-workspace p-2.5 rounded-xl border border-fc-divider">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                <label className="block text-[11px] font-semibold text-fc-text mb-1">
                   Nguồn / Chủ đề (tùy chọn)
                 </label>
                 <input
@@ -333,18 +333,18 @@ export const StudentBulkImportVocabModal: React.FC<
                   value={sourceLabel}
                   onChange={(e) => setSourceLabel(e.target.value)}
                   placeholder="VD: Robin Hood Ch.1, IELTS Reading..."
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-fc-divider rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                <label className="block text-[11px] font-semibold text-fc-text mb-1">
                   Khi gặp từ đã có
                 </label>
                 <select
                   disabled={saving}
                   value={duplicateMode}
                   onChange={(e) => setDuplicateMode(e.target.value as VocabBulkImportMode)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-fc-divider rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
                 >
                   <option value="skip">Bỏ qua từ đã có (Mặc định)</option>
                   <option value="overwrite">Đưa từ đã có vào lượt ôn hôm nay</option>
@@ -356,11 +356,11 @@ export const StudentBulkImportVocabModal: React.FC<
           {/* Cột phải: Bảng xem trước trực tiếp */}
           <div className="lg:col-span-7 space-y-2.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-xs font-bold text-fc-text">
                 2. Kiểm tra &amp; chỉnh sửa trước khi lưu ({rows.length} dòng)
               </span>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="px-2 py-0.5 rounded-full bg-fc-success-bg text-fc-success-ink border border-fc-success/30">
                   Hợp lệ: {stats.validCount}
                 </span>
                 {stats.invalidCount > 0 ? (
@@ -368,19 +368,19 @@ export const StudentBulkImportVocabModal: React.FC<
                     type="button"
                     disabled={saving}
                     onClick={removeInvalidRows}
-                    className="px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"
+                    className="px-2 py-0.5 rounded-full bg-fc-error-bg hover:bg-fc-error/15 text-fc-error border border-fc-error/30"
                     title="Bấm để xóa toàn bộ các dòng bị thiếu thông tin"
                   >
                     Thiếu thông tin: {stats.invalidCount} · Xóa dòng lỗi
                   </button>
                 ) : null}
                 {stats.existingDupCount > 0 ? (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="px-2 py-0.5 rounded-full bg-fc-pending-bg text-fc-pending border border-fc-pending/30">
                     Đã có: {stats.existingDupCount}
                   </span>
                 ) : null}
                 {stats.batchDupCount > 0 ? (
-                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                  <span className="px-2 py-0.5 rounded-full bg-fc-workspace text-fc-text border border-fc-divider">
                     Trùng danh sách: {stats.batchDupCount}
                   </span>
                 ) : null}
@@ -388,8 +388,8 @@ export const StudentBulkImportVocabModal: React.FC<
             </div>
 
             {stats.exceedsLimit ? (
-              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+              <div className="p-2.5 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-xs text-fc-pending font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-fc-pending" />
                 <span>
                   Mỗi lần nhập tối đa {MAX_STUDENT_BULK_VOCAB_ITEMS} từ (đang chọn{' '}
                   {stats.saveableCount} từ). Em hãy xóa bớt hoặc tách thành 2 lần nhé.
@@ -397,10 +397,10 @@ export const StudentBulkImportVocabModal: React.FC<
               </div>
             ) : null}
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[380px] overflow-y-auto clean-scroll bg-white">
+            <div className="border border-fc-divider rounded-xl overflow-hidden max-h-[380px] overflow-y-auto clean-scroll bg-white">
               {rows.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500 space-y-1.5">
-                  <p className="font-semibold text-slate-700">
+                <div className="p-8 text-center text-xs text-fc-muted space-y-1.5">
+                  <p className="font-semibold text-fc-text">
                     Chưa có từ nào trong bảng xem trước.
                   </p>
                   <p>
@@ -410,7 +410,7 @@ export const StudentBulkImportVocabModal: React.FC<
               ) : (
                 <>
                   {/* Mobile stacked cards (< sm): 0 horizontal overflow */}
-                  <div className="sm:hidden divide-y divide-slate-200">
+                  <div className="sm:hidden divide-y divide-fc-divider">
                     {rows.map((r, idx) => {
                       const st = rowStatuses[idx];
                       return (
@@ -418,23 +418,23 @@ export const StudentBulkImportVocabModal: React.FC<
                           key={r.id}
                           className={`p-3 space-y-2 ${
                             !r.isValid
-                              ? 'bg-rose-50/70'
+                              ? 'bg-fc-error-bg/70'
                               : st?.isBatchDup || st?.isExistingDup
-                                ? 'bg-amber-50/40'
+                                ? 'bg-fc-pending-bg/40'
                                 : 'bg-white'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-extrabold text-slate-500">
+                            <span className="text-[11px] font-extrabold text-fc-muted">
                               #{idx + 1}
                             </span>
                             <div className="flex items-center gap-1.5">
                               {st?.isBatchDup ? (
-                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-700 rounded">
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-fc-divider text-fc-text rounded">
                                   Trùng dòng trên
                                 </span>
                               ) : st?.isExistingDup ? (
-                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 rounded">
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-fc-pending-bg text-fc-pending rounded">
                                   Đã có
                                 </span>
                               ) : null}
@@ -442,7 +442,7 @@ export const StudentBulkImportVocabModal: React.FC<
                                 <button
                                   type="button"
                                   onClick={() => speakEnglishWord(r.word.trim())}
-                                  className="p-1 text-slate-500 hover:text-indigo-600 rounded"
+                                  className="p-1 text-fc-muted hover:text-fc-primary rounded"
                                   title="Nghe phát âm"
                                 >
                                   <Volume2 className="w-3.5 h-3.5" />
@@ -452,7 +452,7 @@ export const StudentBulkImportVocabModal: React.FC<
                                 type="button"
                                 disabled={saving}
                                 onClick={() => deleteRow(r.id)}
-                                className="p-1 text-slate-400 hover:text-rose-600 rounded disabled:opacity-40"
+                                className="p-1 text-fc-muted hover:text-fc-error rounded disabled:opacity-40"
                                 title="Xóa dòng này"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -469,8 +469,8 @@ export const StudentBulkImportVocabModal: React.FC<
                               placeholder="Từ tiếng Anh *"
                               className={`col-span-7 px-2 py-1.5 text-xs font-bold rounded border ${
                                 r.isMissingWord
-                                  ? 'border-rose-400 bg-rose-50'
-                                  : 'border-slate-200 bg-white'
+                                  ? 'border-fc-error bg-fc-error-bg'
+                                  : 'border-fc-divider bg-white'
                               }`}
                             />
                             <input
@@ -481,7 +481,7 @@ export const StudentBulkImportVocabModal: React.FC<
                                 updateRowField(r.id, 'part_of_speech', e.target.value)
                               }
                               placeholder="(n)/(v) IPA"
-                              className="col-span-5 px-2 py-1.5 text-xs rounded border border-slate-200 bg-white"
+                              className="col-span-5 px-2 py-1.5 text-xs rounded border border-fc-divider bg-white"
                             />
                           </div>
 
@@ -495,8 +495,8 @@ export const StudentBulkImportVocabModal: React.FC<
                             placeholder="Nghĩa tiếng Việt *"
                             className={`w-full px-2 py-1.5 text-xs rounded border ${
                               r.isMissingMeaning
-                                ? 'border-rose-400 bg-rose-50'
-                                : 'border-slate-200 bg-white'
+                                ? 'border-fc-error bg-fc-error-bg'
+                                : 'border-fc-divider bg-white'
                             }`}
                           />
 
@@ -508,7 +508,7 @@ export const StudentBulkImportVocabModal: React.FC<
                               updateRowField(r.id, 'example_sentence', e.target.value)
                             }
                             placeholder="Câu ví dụ (tùy chọn)"
-                            className="w-full px-2 py-1.5 text-xs rounded border border-slate-200 bg-white"
+                            className="w-full px-2 py-1.5 text-xs rounded border border-fc-divider bg-white"
                           />
                         </div>
                       );
@@ -517,7 +517,7 @@ export const StudentBulkImportVocabModal: React.FC<
 
                   {/* Desktop/tablet table (>= sm) */}
                   <table className="hidden sm:table w-full text-xs text-left border-collapse">
-                    <thead className="bg-slate-50 text-[11px] text-slate-600 uppercase sticky top-0 border-b border-slate-200 z-10">
+                    <thead className="bg-fc-workspace text-[11px] text-fc-muted uppercase sticky top-0 border-b border-fc-divider z-10">
                       <tr>
                         <th className="px-2.5 py-2">Từ tiếng Anh *</th>
                         <th className="px-2 py-2 w-28">Loại / IPA</th>
@@ -526,7 +526,7 @@ export const StudentBulkImportVocabModal: React.FC<
                         <th className="px-2 py-2 text-right w-14">Xóa</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-fc-divider">
                       {rows.map((r, idx) => {
                         const st = rowStatuses[idx];
                         return (
@@ -534,10 +534,10 @@ export const StudentBulkImportVocabModal: React.FC<
                             key={r.id}
                             className={
                               !r.isValid
-                                ? 'bg-rose-50/70'
+                                ? 'bg-fc-error-bg/70'
                                 : st?.isBatchDup || st?.isExistingDup
-                                  ? 'bg-amber-50/40'
-                                  : 'hover:bg-slate-50/60'
+                                  ? 'bg-fc-pending-bg/40'
+                                  : 'hover:bg-fc-workspace/60'
                             }
                           >
                             <td className="px-2 py-1.5 align-top">
@@ -550,15 +550,15 @@ export const StudentBulkImportVocabModal: React.FC<
                                   placeholder="Từ vựng..."
                                   className={`w-full px-2 py-1 text-xs font-semibold rounded border ${
                                     r.isMissingWord
-                                      ? 'border-rose-400 bg-rose-50'
-                                      : 'border-slate-200 bg-white'
+                                      ? 'border-fc-error bg-fc-error-bg'
+                                      : 'border-fc-divider bg-white'
                                   }`}
                                 />
                                 {r.word.trim() ? (
                                   <button
                                     type="button"
                                     onClick={() => speakEnglishWord(r.word.trim())}
-                                    className="p-1 text-slate-400 hover:text-indigo-600 rounded shrink-0"
+                                    className="p-1 text-fc-muted hover:text-fc-primary rounded shrink-0"
                                     title="Nghe phát âm"
                                   >
                                     <Volume2 className="w-3.5 h-3.5" />
@@ -566,11 +566,11 @@ export const StudentBulkImportVocabModal: React.FC<
                                 ) : null}
                               </div>
                               {st?.isBatchDup ? (
-                                <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-700 rounded">
+                                <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold bg-fc-divider text-fc-text rounded">
                                   Trùng dòng trên
                                 </span>
                               ) : st?.isExistingDup ? (
-                                <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 rounded">
+                                <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold bg-fc-pending-bg text-fc-pending rounded">
                                   Đã có
                                 </span>
                               ) : null}
@@ -584,7 +584,7 @@ export const StudentBulkImportVocabModal: React.FC<
                                   updateRowField(r.id, 'part_of_speech', e.target.value)
                                 }
                                 placeholder="(n)/(v)"
-                                className="w-full px-2 py-1 text-xs rounded border border-slate-200 bg-white"
+                                className="w-full px-2 py-1 text-xs rounded border border-fc-divider bg-white"
                               />
                             </td>
                             <td className="px-2 py-1.5 align-top">
@@ -598,8 +598,8 @@ export const StudentBulkImportVocabModal: React.FC<
                                 placeholder="Nghĩa ngắn gọn..."
                                 className={`w-full px-2 py-1 text-xs rounded border ${
                                   r.isMissingMeaning
-                                    ? 'border-rose-400 bg-rose-50'
-                                    : 'border-slate-200 bg-white'
+                                    ? 'border-fc-error bg-fc-error-bg'
+                                    : 'border-fc-divider bg-white'
                                 }`}
                               />
                             </td>
@@ -612,7 +612,7 @@ export const StudentBulkImportVocabModal: React.FC<
                                   updateRowField(r.id, 'example_sentence', e.target.value)
                                 }
                                 placeholder="(tùy chọn)"
-                                className="w-full px-2 py-1 text-xs rounded border border-slate-200 bg-white"
+                                className="w-full px-2 py-1 text-xs rounded border border-fc-divider bg-white"
                               />
                             </td>
                             <td className="px-2 py-1.5 align-top text-right">
@@ -620,7 +620,7 @@ export const StudentBulkImportVocabModal: React.FC<
                                 type="button"
                                 disabled={saving}
                                 onClick={() => deleteRow(r.id)}
-                                className="p-1 text-slate-400 hover:text-rose-600 rounded disabled:opacity-40"
+                                className="p-1 text-fc-muted hover:text-fc-error rounded disabled:opacity-40"
                                 title="Xóa dòng này"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -638,19 +638,19 @@ export const StudentBulkImportVocabModal: React.FC<
         </div>
 
         {saving ? (
-          <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-bold text-indigo-950">
+          <div className="p-3 rounded-xl bg-fc-selected border border-fc-selected-border space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-fc-pressed">
               <span className="inline-flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-fc-primary" />
                 <span>
                   Đang lưu {progress.done}/{progress.total} từ vào Kho chung &amp; SRS...
                 </span>
               </span>
               <span className="tabular-nums">{progressPct}%</span>
             </div>
-            <div className="h-2 rounded-full bg-indigo-100 overflow-hidden">
+            <div className="h-2 rounded-full bg-fc-selected overflow-hidden">
               <div
-                className="h-full bg-indigo-600 transition-all duration-150"
+                className="h-full bg-fc-primary transition-all duration-150"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -658,17 +658,17 @@ export const StudentBulkImportVocabModal: React.FC<
         ) : null}
 
         {error ? (
-          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+          <div className="p-2.5 rounded-xl bg-fc-error-bg border border-fc-error/30 text-xs text-fc-error font-semibold">
             {error}
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-fc-divider">
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="min-h-[42px] px-4 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl disabled:opacity-50"
+            className="min-h-[42px] px-4 py-2 text-xs font-bold text-fc-text bg-fc-workspace hover:bg-fc-divider rounded-xl disabled:opacity-50"
           >
             Hủy
           </button>
@@ -677,7 +677,7 @@ export const StudentBulkImportVocabModal: React.FC<
             data-testid="student-bulk-vocab-submit"
             disabled={saving || stats.saveableCount === 0 || stats.exceedsLimit}
             onClick={() => void handleSubmit()}
-            className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-50"
+            className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-fc-primary hover:bg-fc-hover rounded-xl disabled:opacity-50"
           >
             {saving ? (
               <>

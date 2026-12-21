@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export interface LucianElasticTabItem<T extends string = string> {
+export interface FcElasticTabItem<T extends string = string> {
   id: T;
   label: string;
   badge?: number | string | null;
   icon?: React.ComponentType<{ className?: string }>;
 }
 
-interface LucianElasticTabsProps<T extends string = string> {
-  items: readonly LucianElasticTabItem<T>[];
+interface FcElasticTabsProps<T extends string = string> {
+  items: readonly FcElasticTabItem<T>[];
   value: T;
   onChange: (id: T) => void;
   size?: 'sm' | 'md';
@@ -16,14 +16,14 @@ interface LucianElasticTabsProps<T extends string = string> {
   className?: string;
 }
 
-export function LucianElasticTabs<T extends string = string>({
+export function FcElasticTabs<T extends string = string>({
   items,
   value,
   onChange,
   size = 'md',
   mobileGrid = false,
   className = '',
-}: LucianElasticTabsProps<T>) {
+}: FcElasticTabsProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
   const prevIdxRef = useRef<number>(
@@ -98,11 +98,11 @@ export function LucianElasticTabs<T extends string = string>({
     <div
       ref={trackRef}
       role="tablist"
-      className={`lucian-elastic-track flex-nowrap overflow-x-auto no-scrollbar max-w-full ${className}`}
+      className={`fc-elastic-track flex-nowrap overflow-x-auto no-scrollbar max-w-full ${className}`}
     >
       <span
         aria-hidden="true"
-        className="lucian-elastic-thumb"
+        className="fc-elastic-thumb"
         style={
           {
             '--l': `${thumb.left}px`,
@@ -136,8 +136,8 @@ export function LucianElasticTabs<T extends string = string>({
             onClick={() => onChange(item.id)}
             className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-[10px] font-bold whitespace-nowrap transition-colors duration-200 ${btnHeightClass} ${
               active
-                ? 'text-[var(--ux-ink)]'
-                : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+                ? 'text-[var(--fc-ui-text)]'
+                : 'text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]'
             }`}
           >
             {Icon ? <Icon className="w-4 h-4 shrink-0" /> : null}
@@ -146,8 +146,8 @@ export function LucianElasticTabs<T extends string = string>({
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
                   active
-                    ? 'bg-[var(--ux-accent)] text-white'
-                    : 'bg-[var(--ux-surface-3)] text-[var(--ux-ink-2)]'
+                    ? 'bg-[var(--fc-ui-primary)] text-white'
+                    : 'bg-[var(--fc-study-workspace)] text-[var(--fc-ui-muted)]'
                 }`}
               >
                 {item.badge}
@@ -167,7 +167,7 @@ export function LucianElasticTabs<T extends string = string>({
     <>
       <div
         role="tablist"
-        className={`grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[var(--ux-surface-2)] border border-[var(--ux-line)] w-full md:hidden ${className}`}
+        className={`grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] w-full md:hidden ${className}`}
       >
         {items.map((item) => {
           const active = item.id === value;
@@ -187,13 +187,13 @@ export function LucianElasticTabs<T extends string = string>({
               onClick={() => onChange(item.id)}
               className={`min-h-[44px] px-2.5 py-2 rounded-[11px] inline-flex items-center justify-start gap-2 text-[13px] font-bold transition-all min-w-0 ${
                 active
-                  ? 'bg-[var(--ux-surface)] text-[var(--ux-ink)] shadow-[0_3px_10px_-4px_var(--ux-shadow),0_0_0_1px_var(--ux-line)]'
-                  : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+                  ? 'bg-[var(--fc-ui-surface)] text-[var(--fc-ui-text)] shadow-[0_3px_10px_-4px_var(--fc-shadow),0_0_0_1px_var(--fc-ui-divider)]'
+                  : 'text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]'
               }`}
             >
               {Icon ? (
                 <Icon
-                  className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--ux-accent)]' : ''}`}
+                  className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--fc-ui-primary)]' : ''}`}
                 />
               ) : null}
               <span className="truncate">{item.label}</span>
@@ -201,8 +201,8 @@ export function LucianElasticTabs<T extends string = string>({
                 <span
                   className={`ml-auto shrink-0 min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[11px] font-extrabold tabular-nums ${
                     active
-                      ? 'bg-[var(--ux-accent)] text-white'
-                      : 'bg-[var(--ux-surface-3)] text-[var(--ux-ink-2)]'
+                      ? 'bg-[var(--fc-ui-primary)] text-white'
+                      : 'bg-[var(--fc-study-workspace)] text-[var(--fc-ui-muted)]'
                   }`}
                 >
                   {item.badge}

@@ -108,17 +108,17 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
   }, [currentRelease, studentName, searchQuery]);
 
   return (
-    <div className="border border-slate-200 rounded-xl bg-slate-50/80 p-3.5 space-y-3">
+    <div className="border border-fc-divider rounded-xl bg-fc-workspace/80 p-3.5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-          <FolderGit2 className="w-4 h-4 text-indigo-600" />
+        <div className="flex items-center gap-2 text-xs font-bold text-fc-text">
+          <FolderGit2 className="w-4 h-4 text-fc-primary" />
           <span>Kho Audio GitHub Releases (.mp3, .m4a, .aac, .wav, .ogg, .webm)</span>
         </div>
         <button
           type="button"
           disabled={loading}
           onClick={() => void loadReleases(true)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-divider text-[11px] font-bold text-fc-text hover:bg-fc-workspace disabled:opacity-50"
         >
           <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
           <span>Làm mới danh sách Release</span>
@@ -131,13 +131,13 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
           value={repoInput}
           onChange={(e) => setRepoInput(e.target.value)}
           placeholder="VD: username/audio-repo hoặc https://github.com/username/repo"
-          className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+          className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-white border border-fc-divider rounded-lg"
         />
         <button
           type="button"
           disabled={loading}
           onClick={() => void loadReleases(false)}
-          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50"
+          className="px-3 py-1.5 rounded-lg bg-fc-primary text-white text-xs font-bold hover:bg-fc-hover disabled:opacity-50"
         >
           {loading ? 'Đang tải...' : 'Tải kho GitHub'}
         </button>
@@ -145,7 +145,7 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
 
       {/* Recommended Speaking Release Tag quick-select + fetched release tags */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-semibold text-slate-500">Tag gợi ý:</span>
+        <span className="text-[11px] font-semibold text-fc-muted">Tag gợi ý:</span>
         {SPEAKING_RECOMMENDED_RELEASE_TAGS.map((tag) => {
           const found = releases.find(
             (r) => r.tagName.toLowerCase() === tag.toLowerCase()
@@ -163,10 +163,10 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
               }
               className={`px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
                 found && activeTag === found.tagName
-                  ? 'bg-indigo-600 text-white border-indigo-600'
+                  ? 'bg-fc-primary text-white border-fc-primary'
                   : found
-                    ? 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
-                    : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                    ? 'bg-white text-fc-hover border-fc-selected-border hover:bg-fc-selected'
+                    : 'bg-fc-workspace text-fc-muted border-fc-divider cursor-not-allowed'
               }`}
             >
               {tag}
@@ -178,7 +178,7 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
           <select
             value={activeTag}
             onChange={(e) => setActiveTag(e.target.value)}
-            className="ml-auto px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg font-semibold text-slate-700"
+            className="ml-auto px-2.5 py-1 text-xs bg-white border border-fc-divider rounded-lg font-semibold text-fc-text"
           >
             {releases.map((rel) => (
               <option key={rel.tagName} value={rel.tagName}>
@@ -190,7 +190,7 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
       </div>
 
       {errorMsg ? (
-        <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+        <div className="text-xs text-fc-error bg-fc-error-bg border border-fc-error/30 rounded-lg px-3 py-2">
           {errorMsg}
         </div>
       ) : null}
@@ -198,7 +198,7 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
       {currentRelease ? (
         <div className="space-y-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
@@ -208,13 +208,13 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
                   ? `Tìm nhanh file hoặc khớp tên "${studentName}"...`
                   : 'Tìm theo tên file audio hoặc tên học sinh...'
               }
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-fc-divider rounded-lg"
             />
           </div>
 
           <div className="max-h-56 overflow-y-auto space-y-1.5 clean-scroll pr-1">
             {rankedAssets.length === 0 ? (
-              <div className="text-xs text-slate-500 text-center py-4 bg-white rounded-lg border border-slate-200">
+              <div className="text-xs text-fc-muted text-center py-4 bg-white rounded-lg border border-fc-divider">
                 Không có file audio nào khớp từ khóa trong Release "{currentRelease.tagName}".
               </div>
             ) : (
@@ -225,25 +225,25 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
                     key={asset.downloadUrl}
                     className={`p-2 rounded-lg border bg-white space-y-1.5 transition-colors ${
                       isSelected
-                        ? 'border-indigo-500 ring-1 ring-indigo-300'
+                        ? 'border-fc-primary ring-1 ring-fc-selected-border'
                         : asset.matchesStudent
-                          ? 'border-emerald-300 bg-emerald-50/30'
-                          : 'border-slate-200'
+                          ? 'border-fc-success/30 bg-fc-success-bg/30'
+                          : 'border-fc-divider'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <Music2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                        <span className="text-xs font-semibold text-slate-900 truncate">
+                        <Music2 className="w-3.5 h-3.5 text-fc-primary shrink-0" />
+                        <span className="text-xs font-semibold text-fc-text truncate">
                           {asset.name}
                         </span>
                         {asset.matchesStudent ? (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-fc-success-bg text-fc-success-ink text-[10px] font-bold shrink-0">
                             <Sparkles className="w-2.5 h-2.5" /> Khớp tên HS
                           </span>
                         ) : null}
                         {asset.sizeBytes > 0 ? (
-                          <span className="text-[10px] text-slate-400 shrink-0">
+                          <span className="text-[10px] text-fc-muted shrink-0">
                             {formatBytes(asset.sizeBytes)}
                           </span>
                         ) : null}
@@ -256,8 +256,8 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
                         }
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
                           isSelected
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                            ? 'bg-fc-success text-white'
+                            : 'bg-fc-primary text-white hover:bg-fc-hover'
                         }`}
                       >
                         <CheckCircle2 className="w-3 h-3" />

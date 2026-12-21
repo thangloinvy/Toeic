@@ -465,7 +465,7 @@ export const ReadingActivityEditorModal: React.FC<
       <div className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Số câu đúng tối đa (max_select)
             </label>
             <input
@@ -479,10 +479,10 @@ export const ReadingActivityEditorModal: React.FC<
                 })
               }
               placeholder="VD: 4"
-              className="w-full px-3 py-1.5 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-1.5 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
-          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
+          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-fc-text cursor-pointer">
             <input
               type="checkbox"
               checked={p.require_missed_evidence !== false}
@@ -492,14 +492,14 @@ export const ReadingActivityEditorModal: React.FC<
                   require_missed_evidence: e.target.checked,
                 })
               }
-              className="rounded border-slate-300 text-[var(--fc-study-primary)]"
+              className="rounded border-fc-control text-[var(--fc-study-primary)]"
             />
             <span>Bắt HS tìm bằng chứng cả cho câu bỏ sót</span>
           </label>
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Đoạn trích bài đọc (Passage — hỗ trợ bôi đen tìm bằng chứng)
           </label>
           <textarea
@@ -507,13 +507,13 @@ export const ReadingActivityEditorModal: React.FC<
             value={p.passage ?? ''}
             onChange={(e) => updatePayload({ ...p, passage: e.target.value })}
             placeholder="Dán đoạn văn đọc hiểu của chương này (nếu muốn HS chọn bằng chứng trực tiếp)..."
-            className="w-full min-h-[130px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--atelier-rule)] rounded-lg"
+            className="w-full min-h-[130px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--fc-ui-divider)] rounded-lg"
           />
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-extrabold text-slate-800">
+            <label className="text-xs font-extrabold text-fc-text">
               Danh sách câu lựa chọn ({items.length})
             </label>
             <button
@@ -525,7 +525,7 @@ export const ReadingActivityEditorModal: React.FC<
                   items: [...items, { id: nextId, text: '' }],
                 });
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold hover:bg-[var(--fc-study-selected)]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-bold hover:bg-[var(--fc-study-selected)]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm lựa chọn</span>
@@ -538,10 +538,10 @@ export const ReadingActivityEditorModal: React.FC<
               return (
                 <div
                   key={`${it.id}-${idx}`}
-                  className="p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 space-y-2"
+                  className="p-3 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 space-y-2"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-slate-500 w-6">
+                    <span className="text-xs font-extrabold text-fc-muted w-6">
                       #{idx + 1}
                     </span>
                     <input
@@ -549,17 +549,17 @@ export const ReadingActivityEditorModal: React.FC<
                       value={it.text}
                       onChange={(e) => updateItem(idx, { text: e.target.value })}
                       placeholder="Nội dung câu phát biểu..."
-                      className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     />
                     {gradingMode === 'auto' ? (
-                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[var(--atelier-rule)] text-xs font-bold cursor-pointer shrink-0">
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[var(--fc-ui-divider)] text-xs font-bold cursor-pointer shrink-0">
                         <input
                           type="checkbox"
                           checked={isTrue}
                           onChange={() => toggleCorrect(it.id)}
-                          className="rounded border-slate-300 text-[var(--fc-study-success)]"
+                          className="rounded border-fc-control text-[var(--fc-study-success)]"
                         />
-                        <span className={isTrue ? 'text-[var(--fc-study-success-ink)]' : 'text-slate-500'}>
+                        <span className={isTrue ? 'text-[var(--fc-study-success-ink)]' : 'text-fc-muted'}>
                           Đúng
                         </span>
                       </label>
@@ -575,7 +575,7 @@ export const ReadingActivityEditorModal: React.FC<
                           setAnswerKey(Array.from(nextSet));
                         }
                       }}
-                      className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)]"
+                      className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)]"
                       title="Xóa lựa chọn"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -592,7 +592,7 @@ export const ReadingActivityEditorModal: React.FC<
                           updateItem(idx, { correction: e.target.value || undefined })
                         }
                         placeholder="Đáp án sửa cho đúng (tuỳ chọn)"
-                        className="px-2.5 py-1 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                        className="px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                       />
                     ) : null}
                     <input
@@ -602,7 +602,7 @@ export const ReadingActivityEditorModal: React.FC<
                         updateItem(idx, { evidence: e.target.value || undefined })
                       }
                       placeholder="Bằng chứng trong bài đọc (tuỳ chọn)"
-                      className={`px-2.5 py-1 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg ${
+                      className={`px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg ${
                         isTrue ? 'md:col-span-2' : ''
                       }`}
                     />
@@ -619,7 +619,7 @@ export const ReadingActivityEditorModal: React.FC<
                         });
                       }}
                       placeholder="Từ khóa (VD: Angelina, angry)"
-                      className="px-2.5 py-1 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     />
                   </div>
                 </div>
@@ -642,7 +642,7 @@ export const ReadingActivityEditorModal: React.FC<
     return (
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-extrabold text-slate-800">
+          <label className="text-xs font-extrabold text-fc-text">
             Các câu True / False ({items.length})
           </label>
           <button
@@ -654,7 +654,7 @@ export const ReadingActivityEditorModal: React.FC<
                 items: [...items, { id: nextId, text: '' }],
               });
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-bold"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Thêm câu</span>
@@ -664,10 +664,10 @@ export const ReadingActivityEditorModal: React.FC<
         {items.map((it, idx) => (
           <div
             key={`${it.id}-${idx}`}
-            className="p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 space-y-2"
+            className="p-3 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 space-y-2"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-500 w-6">
+              <span className="text-xs font-bold text-fc-muted w-6">
                 {idx + 1}.
               </span>
               <input
@@ -682,10 +682,10 @@ export const ReadingActivityEditorModal: React.FC<
                   })
                 }
                 placeholder="Nội dung nhận định..."
-                className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               />
               {gradingMode === 'auto' ? (
-                <div className="inline-flex rounded-lg border border-[var(--atelier-rule)] overflow-hidden bg-white">
+                <div className="inline-flex rounded-lg border border-[var(--fc-ui-divider)] overflow-hidden bg-white">
                   {([true, false] as const).map((val) => {
                     const active = keyObj[it.id] === val;
                     return (
@@ -700,7 +700,7 @@ export const ReadingActivityEditorModal: React.FC<
                             ? val
                               ? 'bg-[var(--fc-study-success)] text-white'
                               : 'bg-[var(--fc-study-error)] text-white'
-                            : 'text-slate-600 hover:bg-[var(--fc-study-workspace)]'
+                            : 'text-fc-muted hover:bg-[var(--fc-study-workspace)]'
                         }`}
                       >
                         {val ? 'True' : 'False'}
@@ -715,7 +715,7 @@ export const ReadingActivityEditorModal: React.FC<
                   const nextItems = items.filter((_, i) => i !== idx);
                   updatePayload({ ...p, items: nextItems });
                 }}
-                className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)]"
+                className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)]"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -730,7 +730,7 @@ export const ReadingActivityEditorModal: React.FC<
                 }))
               }
               placeholder="Giải thích ngắn khi HS xem lại (tuỳ chọn)..."
-              className="w-full px-2.5 py-1 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
         ))}
@@ -749,7 +749,7 @@ export const ReadingActivityEditorModal: React.FC<
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="text-xs font-extrabold text-slate-800">
+          <label className="text-xs font-extrabold text-fc-text">
             Câu hỏi Trắc nghiệm ({items.length} câu)
           </label>
           <button
@@ -782,7 +782,7 @@ export const ReadingActivityEditorModal: React.FC<
           return (
             <div
               key={`${it.id}-${qIdx}`}
-              className="p-3 rounded-xl border border-[var(--atelier-rule)] bg-white space-y-2"
+              className="p-3 rounded-xl border border-[var(--fc-ui-divider)] bg-white space-y-2"
             >
               <div className="flex items-center gap-2">
                 <span className="text-xs font-extrabold text-[var(--fc-study-primary)] w-6 text-center shrink-0">
@@ -798,7 +798,7 @@ export const ReadingActivityEditorModal: React.FC<
                     updatePayload({ ...p, items: next });
                   }}
                   placeholder="Nội dung câu hỏi..."
-                  className="flex-1 px-2.5 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="flex-1 px-2.5 py-1.5 text-xs font-semibold bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 />
                 <button
                   type="button"
@@ -806,7 +806,7 @@ export const ReadingActivityEditorModal: React.FC<
                     const next = items.filter((_, i) => i !== qIdx);
                     updatePayload({ ...p, items: next });
                   }}
-                  className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)]"
+                  className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)]"
                   title="Xóa câu hỏi"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -828,7 +828,7 @@ export const ReadingActivityEditorModal: React.FC<
                         className={`w-7 h-7 rounded-lg text-[11px] font-extrabold border shrink-0 transition-colors ${
                           isCorrect
                             ? 'bg-[var(--fc-study-success)] border-[var(--fc-study-success)] text-white'
-                            : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-600 hover:border-[var(--fc-study-primary)]/45'
+                            : 'bg-[var(--fc-study-workspace)] border-[var(--fc-ui-divider)] text-fc-muted hover:border-[var(--fc-study-primary)]/45'
                         }`}
                       >
                         {optNorm.toUpperCase()}
@@ -850,7 +850,7 @@ export const ReadingActivityEditorModal: React.FC<
                           updatePayload({ ...p, items: next });
                         }}
                         placeholder={`Phương án ${optNorm.toUpperCase()}...`}
-                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                       />
                     </div>
                   );
@@ -884,7 +884,7 @@ export const ReadingActivityEditorModal: React.FC<
                   }))
                 }
                 placeholder="Giải thích ngắn khi HS xem lại (tuỳ chọn)..."
-                className="w-full px-2.5 py-1 text-xs bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-2.5 py-1 text-xs bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-lg"
               />
             </div>
           );
@@ -909,7 +909,7 @@ export const ReadingActivityEditorModal: React.FC<
       <div className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Kiểu điền từ (Variant)
             </label>
             <select
@@ -920,28 +920,28 @@ export const ReadingActivityEditorModal: React.FC<
                   variant: e.target.value as FillWordBankVariant,
                 })
               }
-              className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
+              className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg bg-white"
             >
               <option value="sentence_list">Danh sách câu đơn</option>
               <option value="replace_underlined">Thay cụm từ gạch chân</option>
               <option value="cloze_passage">Đoạn văn có ô trống {'{{1}}'}</option>
             </select>
           </div>
-          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
+          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-fc-text cursor-pointer">
             <input
               type="checkbox"
               checked={Boolean(p.reusable)}
               onChange={(e) =>
                 updatePayload({ ...p, reusable: e.target.checked })
               }
-              className="rounded border-slate-300 text-[var(--fc-study-primary)]"
+              className="rounded border-fc-control text-[var(--fc-study-primary)]"
             />
             <span>Cho phép dùng lặp lại từ trong Word Bank</span>
           </label>
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Ngân hàng từ (Word Bank — cách nhau dấu phẩy, để trống nếu cho HS tự gõ)
           </label>
           <input
@@ -957,12 +957,12 @@ export const ReadingActivityEditorModal: React.FC<
               })
             }
             placeholder="VD: steerage, sketchbook, ticket, harbor"
-            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg"
+            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Câu ví dụ mẫu — Câu 0 (không chấm điểm, dùng *từ* để tô đậm gạch chân)
           </label>
           <input
@@ -975,29 +975,29 @@ export const ReadingActivityEditorModal: React.FC<
               })
             }
             placeholder="VD: Robin Hood was an *outlaw* who lived in Sherwood Forest."
-            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/30 rounded-lg"
+            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/30 rounded-lg"
           />
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-[11px] text-fc-muted">
             Mẹo: Khi dán từ sách (có dòng <code>0. ...</code> hoặc <code>Example: ...</code>), hệ thống tự tách Câu 0 vào đây và chỉ chấm điểm từ Câu 1 trở đi.
           </p>
         </div>
 
         {p.variant === 'cloze_passage' ? (
           <div className="space-y-2">
-            <label className="block text-xs font-bold text-slate-700">
+            <label className="block text-xs font-bold text-fc-text">
               Đoạn văn Cloze (dùng {'{{1}}'}, {'{{2}}'}... cho vị trí điền)
             </label>
             <textarea
               rows={7}
               value={p.passage ?? ''}
               onChange={(e) => updatePayload({ ...p, passage: e.target.value })}
-              className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
         ) : (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-extrabold text-slate-800">
+              <label className="text-xs font-extrabold text-fc-text">
                 Các câu cần điền ({(p.items ?? []).length})
               </label>
               <button
@@ -1009,7 +1009,7 @@ export const ReadingActivityEditorModal: React.FC<
                     items: [...list, { id: String(list.length + 1), text: '' }],
                   });
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-bold"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Thêm câu</span>
@@ -1017,7 +1017,7 @@ export const ReadingActivityEditorModal: React.FC<
             </div>
             {(p.items ?? []).map((it, idx) => (
               <div key={`${it.id}-${idx}`} className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-500 w-6">
+                <span className="text-xs font-bold text-fc-muted w-6">
                   {idx + 1}.
                 </span>
                 <input
@@ -1032,7 +1032,7 @@ export const ReadingActivityEditorModal: React.FC<
                     })
                   }
                   placeholder="Câu có chỗ trống _________..."
-                  className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg"
+                  className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg"
                 />
                 <input
                   type="text"
@@ -1041,7 +1041,7 @@ export const ReadingActivityEditorModal: React.FC<
                     setAnswerKey({ ...keyObj, [it.id]: e.target.value })
                   }
                   placeholder="Đáp án đúng"
-                  className="w-36 px-2.5 py-1.5 text-xs font-bold border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/40 rounded-lg"
+                  className="w-36 px-2.5 py-1.5 text-xs font-bold border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]/40 rounded-lg"
                 />
                 <button
                   type="button"
@@ -1051,7 +1051,7 @@ export const ReadingActivityEditorModal: React.FC<
                       items: (p.items ?? []).filter((_, i) => i !== idx),
                     })
                   }
-                  className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)]"
+                  className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)]"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1144,7 +1144,7 @@ export const ReadingActivityEditorModal: React.FC<
       <div className="space-y-3">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="block text-xs font-bold text-slate-700">
+            <label className="block text-xs font-bold text-fc-text">
               Đoạn văn / Reading Box đính kèm (nhấn Enter xuống dòng hoặc chèn ảnh giữa đoạn)
             </label>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1161,7 +1161,7 @@ export const ReadingActivityEditorModal: React.FC<
                   })
                 }
                 placeholder="Tiêu đề hộp (VD: Read...)"
-                className="sm:w-44 px-2.5 py-1 text-xs border border-[var(--atelier-rule)] rounded-lg bg-white"
+                className="sm:w-44 px-2.5 py-1 text-xs border border-[var(--fc-ui-divider)] rounded-lg bg-white"
               />
               <input
                 ref={readingBoxImgInputRef}
@@ -1180,7 +1180,7 @@ export const ReadingActivityEditorModal: React.FC<
                 type="button"
                 disabled={uploadingBoxImg}
                 onClick={() => readingBoxImgInputRef.current?.click()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success-ink)] text-[11px] font-bold disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] text-[11px] font-bold disabled:opacity-50"
                 title="Đặt con trỏ vào giữa đoạn văn rồi bấm để chèn ảnh"
               >
                 {uploadingBoxImg ? (
@@ -1198,13 +1198,13 @@ export const ReadingActivityEditorModal: React.FC<
               value={readingBoxImgUrl}
               onChange={(e) => setReadingBoxImgUrl(e.target.value)}
               placeholder="Dán link ảnh GitHub (blob / raw / releases) hoặc URL ảnh để chèn tại con trỏ..."
-              className="flex-1 min-w-[200px] px-2.5 py-1 text-[11px] border border-[var(--atelier-rule)] rounded-lg bg-white"
+              className="flex-1 min-w-[200px] px-2.5 py-1 text-[11px] border border-[var(--fc-ui-divider)] rounded-lg bg-white"
             />
             <button
               type="button"
               disabled={!readingBoxImgUrl.trim()}
               onClick={handleInsertUrlIntoReadingBox}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] text-[11px] font-bold disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] text-[11px] font-bold disabled:opacity-50"
             >
               <Plus className="w-3 h-3" />
               <span>Chèn link ảnh tại con trỏ</span>
@@ -1244,13 +1244,13 @@ export const ReadingActivityEditorModal: React.FC<
               }
             }}
             placeholder="Nội dung đoạn đọc phụ (nhấn Enter để xuống dòng, hoặc dán/chèn ảnh ![alt](url) ngay giữa đoạn)..."
-            className="w-full min-h-[180px] resize-y px-3.5 py-2.5 text-sm leading-relaxed border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+            className="w-full min-h-[180px] resize-y px-3.5 py-2.5 text-sm leading-relaxed border border-fc-control rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
           />
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-extrabold text-slate-800">
+            <label className="text-xs font-extrabold text-fc-text">
               Danh sách câu hỏi mở ({questions.length})
             </label>
             <button
@@ -1268,7 +1268,7 @@ export const ReadingActivityEditorModal: React.FC<
                   ],
                 })
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-bold"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm câu hỏi</span>
@@ -1278,10 +1278,10 @@ export const ReadingActivityEditorModal: React.FC<
           {questions.map((q, idx) => (
             <div
               key={`${q.id}-${idx}`}
-              className="p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 space-y-2"
+              className="p-3 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 space-y-2"
             >
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-500 w-6">
+                <span className="text-xs font-bold text-fc-muted w-6">
                   {idx + 1}.
                 </span>
                 <input
@@ -1296,7 +1296,7 @@ export const ReadingActivityEditorModal: React.FC<
                     })
                   }
                   placeholder="Câu hỏi cho học sinh..."
-                  className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 />
                 <button
                   type="button"
@@ -1306,7 +1306,7 @@ export const ReadingActivityEditorModal: React.FC<
                       questions: questions.filter((_, i) => i !== idx),
                     })
                   }
-                  className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)]"
+                  className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)]"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1323,14 +1323,14 @@ export const ReadingActivityEditorModal: React.FC<
                   })
                 }
                 placeholder="Gợi ý đáp án tham khảo (Sample answer — tuỳ chọn)..."
-                className="w-full px-2.5 py-1 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               />
             </div>
           ))}
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Ghi chú gợi ý chung (Reference note — tuỳ chọn)
           </label>
           <input
@@ -1342,7 +1342,7 @@ export const ReadingActivityEditorModal: React.FC<
                 reference_note: e.target.value || undefined,
               })
             }
-            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg"
+            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg"
           />
         </div>
       </div>
@@ -1360,7 +1360,7 @@ export const ReadingActivityEditorModal: React.FC<
       return (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-extrabold text-slate-800">
+            <label className="text-xs font-extrabold text-fc-text">
               Các mục sắp xếp ({items.length})
             </label>
             <button
@@ -1374,7 +1374,7 @@ export const ReadingActivityEditorModal: React.FC<
                 updatePayload({ ...p, items: nextItems });
                 setAnswerKey([...orderKeys, nextChar]);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-xs font-bold"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-bold"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm câu</span>
@@ -1382,7 +1382,7 @@ export const ReadingActivityEditorModal: React.FC<
           </div>
           {items.map((it, idx) => (
             <div key={`${it.id}-${idx}`} className="flex items-center gap-2">
-              <span className="px-2 py-1 rounded bg-slate-100 text-xs font-mono font-bold text-slate-700">
+              <span className="px-2 py-1 rounded bg-fc-workspace text-xs font-mono font-bold text-fc-text">
                 {it.label || it.id}
               </span>
               <input
@@ -1396,7 +1396,7 @@ export const ReadingActivityEditorModal: React.FC<
                     ),
                   })
                 }
-                className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg"
+                className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg"
               />
               <button
                 type="button"
@@ -1406,14 +1406,14 @@ export const ReadingActivityEditorModal: React.FC<
                     items: items.filter((_, i) => i !== idx),
                   })
                 }
-                className="p-1.5 text-slate-400 hover:text-[var(--fc-study-error)]"
+                className="p-1.5 text-fc-muted hover:text-[var(--fc-study-error)]"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
           ))}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Thứ tự đáp án chuẩn (cách nhau dấu phẩy, VD: c, b, f, d, a, e)
             </label>
             <input
@@ -1427,7 +1427,7 @@ export const ReadingActivityEditorModal: React.FC<
                     .filter(Boolean)
                 )
               }
-              className="w-full px-3 py-1.5 text-xs font-bold border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/40 rounded-lg"
+              className="w-full px-3 py-1.5 text-xs font-bold border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]/40 rounded-lg"
             />
           </div>
         </div>
@@ -1510,7 +1510,7 @@ export const ReadingActivityEditorModal: React.FC<
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold text-slate-800">
+              <span className="text-xs font-extrabold text-fc-text">
                 Cột Trái ({lefts.length})
               </span>
               <button
@@ -1547,7 +1547,7 @@ export const ReadingActivityEditorModal: React.FC<
                     })
                   }
                   placeholder={`Nội dung mục ${li.id}...`}
-                  className="flex-1 min-w-0 px-2 py-1 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                  className="flex-1 min-w-0 px-2 py-1 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                 />
                 <select
                   value={normalizedKeyObj[li.id] ?? keyObj[li.id] ?? ''}
@@ -1558,7 +1558,7 @@ export const ReadingActivityEditorModal: React.FC<
                     else delete nextKey[li.id];
                     setAnswerKey(nextKey);
                   }}
-                  className="max-w-[130px] px-2 py-1 text-xs font-bold border border-[#168260]/25 bg-[var(--fc-study-success-bg)]/40 rounded-lg shrink-0"
+                  className="max-w-[130px] px-2 py-1 text-xs font-bold border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]/40 rounded-lg shrink-0"
                   title="Chọn đáp án đúng ở Cột Phải"
                 >
                   <option value="">—</option>
@@ -1575,7 +1575,7 @@ export const ReadingActivityEditorModal: React.FC<
                   type="button"
                   disabled={lefts.length <= 1}
                   onClick={() => removeLeftItem(idx)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] disabled:opacity-30 shrink-0"
+                  className="p-1 rounded-lg text-fc-muted hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] disabled:opacity-30 shrink-0"
                   title="Xóa mục này"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1586,7 +1586,7 @@ export const ReadingActivityEditorModal: React.FC<
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-slate-800">
+              <span className="text-xs font-extrabold text-fc-text">
                 Cột Phải ({rights.length})
               </span>
               <div className="flex items-center gap-2.5">
@@ -1638,13 +1638,13 @@ export const ReadingActivityEditorModal: React.FC<
                     })
                   }
                   placeholder={`Nội dung đáp án ${ri.id}...`}
-                  className="flex-1 min-w-0 px-2 py-1 text-xs border border-[var(--atelier-rule)] rounded-lg"
+                  className="flex-1 min-w-0 px-2 py-1 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
                 />
                 <button
                   type="button"
                   disabled={rights.length <= 1}
                   onClick={() => removeRightItem(idx)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] disabled:opacity-30 shrink-0"
+                  className="p-1 rounded-lg text-fc-muted hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] disabled:opacity-30 shrink-0"
                   title="Xóa mục này"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1667,7 +1667,7 @@ export const ReadingActivityEditorModal: React.FC<
       return (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-extrabold text-slate-800">
+            <label className="text-xs font-extrabold text-fc-text">
               Câu chọn từ trong câu ({items.length})
             </label>
             <button
@@ -1693,7 +1693,7 @@ export const ReadingActivityEditorModal: React.FC<
           {items.map((it, idx) => (
             <div
               key={`${it.id}-${idx}`}
-              className="p-2.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] space-y-2 text-xs"
+              className="p-2.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] space-y-2 text-xs"
             >
               <input
                 type="text"
@@ -1707,7 +1707,7 @@ export const ReadingActivityEditorModal: React.FC<
                   })
                 }
                 placeholder="Câu chứa {{Lựa chọn 1|Lựa chọn 2}}..."
-                className="w-full px-2.5 py-1.5 bg-white border border-[var(--atelier-rule)] rounded-lg"
+                className="w-full px-2.5 py-1.5 bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -1730,7 +1730,7 @@ export const ReadingActivityEditorModal: React.FC<
                     })
                   }
                   placeholder="Option A"
-                  className="px-2.5 py-1 bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="px-2.5 py-1 bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 />
                 <input
                   type="text"
@@ -1752,14 +1752,14 @@ export const ReadingActivityEditorModal: React.FC<
                     })
                   }
                   placeholder="Option B"
-                  className="px-2.5 py-1 bg-white border border-[var(--atelier-rule)] rounded-lg"
+                  className="px-2.5 py-1 bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 />
                 <select
                   value={keyObj[it.id] ?? ''}
                   onChange={(e) =>
                     setAnswerKey({ ...keyObj, [it.id]: e.target.value })
                   }
-                  className="px-2.5 py-1 font-bold bg-[var(--fc-study-success-bg)] border border-[#168260]/35 rounded-lg"
+                  className="px-2.5 py-1 font-bold bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 rounded-lg"
                 >
                   <option value="">Chọn đáp án đúng</option>
                   {it.options.map((opt) => (
@@ -1802,14 +1802,14 @@ export const ReadingActivityEditorModal: React.FC<
 
       return (
         <div className="space-y-3">
-          <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-[var(--atelier-rule)] text-xs">
+          <div className="inline-flex bg-fc-workspace p-0.5 rounded-xl border border-[var(--fc-ui-divider)] text-xs">
             <button
               type="button"
               onClick={() => updatePayload({ ...p, variant: 'decode' })}
               className={`px-3 py-1 rounded-lg font-bold transition-all ${
                 !isWs
                   ? 'bg-white text-[var(--fc-study-primary)] shadow-2xs'
-                  : 'text-slate-600 hover:text-[var(--atelier-ink)]'
+                  : 'text-fc-muted hover:text-[var(--fc-ui-text)]'
               }`}
             >
               Gạch chân từ trong đoạn (DECODE)
@@ -1828,7 +1828,7 @@ export const ReadingActivityEditorModal: React.FC<
               className={`px-3 py-1 rounded-lg font-bold transition-all ${
                 isWs
                   ? 'bg-white text-[var(--fc-study-success-ink)] shadow-2xs'
-                  : 'text-slate-600 hover:text-[var(--atelier-ink)]'
+                  : 'text-fc-muted hover:text-[var(--fc-ui-text)]'
               }`}
             >
               Ô chữ Truy tìm từ (Word Search)
@@ -1836,9 +1836,9 @@ export const ReadingActivityEditorModal: React.FC<
           </div>
 
           {isWs ? (
-            <div className="space-y-2.5 p-3 rounded-xl bg-[var(--fc-study-success-bg)]/40 border border-[#168260]/25">
+            <div className="space-y-2.5 p-3 rounded-xl bg-[var(--fc-study-success-bg)]/40 border border-[var(--fc-study-success)]/25">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-bold text-slate-800">
+                <label className="text-xs font-bold text-fc-text">
                   Danh sách từ cần tìm (mỗi dòng 1 từ, có thể thêm `| nghĩa gợi ý`):
                 </label>
                 <button
@@ -1856,10 +1856,10 @@ export const ReadingActivityEditorModal: React.FC<
                 value={wordSearchWordsDraft}
                 onChange={(e) => setWordSearchWordsDraft(e.target.value)}
                 placeholder={'outlaw | criminal\ngreedy\nearl\nmerchants\nstaff\nstream\ncave'}
-                className="w-full px-3 py-2 text-xs sm:text-sm font-mono bg-white border border-[#168260]/25 rounded-lg"
+                className="w-full px-3 py-2 text-xs sm:text-sm font-mono bg-white border border-[var(--fc-study-success)]/25 rounded-lg"
               />
               {p.word_search?.grid?.length ? (
-                <div className="text-[11px] text-[var(--fc-study-success-ink)] bg-white border border-[#168260]/25 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] text-[var(--fc-study-success-ink)] bg-white border border-[var(--fc-study-success)]/25 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     ✓ Đã tạo lưới <b>{p.word_search.size}×{p.word_search.size}</b> chứa{' '}
                     <b>{p.word_search.words.length}</b> từ:{' '}
@@ -1871,18 +1871,18 @@ export const ReadingActivityEditorModal: React.FC<
           ) : (
             <div className="space-y-2.5">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-fc-text mb-1">
                   Đoạn văn DECODE *
                 </label>
                 <textarea
                   rows={7}
                   value={p.text ?? ''}
                   onChange={(e) => updatePayload({ ...p, text: e.target.value })}
-                  className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--fc-ui-divider)] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-fc-text mb-1">
                   Gợi ý mục tiêu (target_hint)
                 </label>
                 <input
@@ -1891,7 +1891,7 @@ export const ReadingActivityEditorModal: React.FC<
                   onChange={(e) =>
                     updatePayload({ ...p, target_hint: e.target.value || undefined })
                   }
-                  className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg"
+                  className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg"
                 />
               </div>
             </div>
@@ -1904,7 +1904,7 @@ export const ReadingActivityEditorModal: React.FC<
     return (
       <div className="space-y-2.5">
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Gợi ý đề bài viết (prompt_hint)
           </label>
           <textarea
@@ -1913,11 +1913,11 @@ export const ReadingActivityEditorModal: React.FC<
             onChange={(e) =>
               updatePayload({ ...wp, prompt_hint: e.target.value || undefined })
             }
-            className="w-full min-h-[96px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--atelier-rule)] rounded-lg"
+            className="w-full min-h-[96px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--fc-ui-divider)] rounded-lg"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Bài mẫu tham khảo (Model Profile — tuỳ chọn)
           </label>
           <textarea
@@ -1934,7 +1934,7 @@ export const ReadingActivityEditorModal: React.FC<
                   : undefined,
               })
             }
-            className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--atelier-rule)] rounded-lg"
+            className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--fc-ui-divider)] rounded-lg"
           />
         </div>
       </div>
@@ -1955,7 +1955,7 @@ export const ReadingActivityEditorModal: React.FC<
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-4">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Tiêu đề bài tập
             </label>
             <input
@@ -1963,12 +1963,12 @@ export const ReadingActivityEditorModal: React.FC<
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="VD: Exercise 1, Chapter 4 Check"
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
 
           <div className="sm:col-span-4">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Dạng bài tập
             </label>
             <select
@@ -1976,7 +1976,7 @@ export const ReadingActivityEditorModal: React.FC<
               onChange={(e) =>
                 handleChangeActivityType(e.target.value as ReadingActivityType)
               }
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg bg-white"
             >
               {Object.entries(READING_ACTIVITY_TYPE_LABELS).map(([k, lbl]) => (
                 <option key={k} value={k}>
@@ -1987,7 +1987,7 @@ export const ReadingActivityEditorModal: React.FC<
           </div>
 
           <div className="sm:col-span-3">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Chế độ chấm
             </label>
             <select
@@ -1995,7 +1995,7 @@ export const ReadingActivityEditorModal: React.FC<
               onChange={(e) =>
                 setGradingMode(e.target.value as ReadingGradingMode)
               }
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg bg-white"
             >
               <option value="auto">Tự động chấm (Auto)</option>
               <option value="manual">GV tự chấm (Manual)</option>
@@ -2005,7 +2005,7 @@ export const ReadingActivityEditorModal: React.FC<
           </div>
 
           <div className="sm:col-span-1">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               STT
             </label>
             <input
@@ -2013,13 +2013,13 @@ export const ReadingActivityEditorModal: React.FC<
               min={1}
               value={sortOrder}
               onChange={(e) => setSortOrder(Number(e.target.value) || 1)}
-              className="w-full px-2 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg text-center"
+              className="w-full px-2 py-2 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg text-center"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label className="block text-xs font-bold text-fc-text mb-1">
             Yêu cầu / Đề bài (Instruction) *
           </label>
           <textarea
@@ -2028,11 +2028,11 @@ export const ReadingActivityEditorModal: React.FC<
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
             placeholder="Nhập hướng dẫn hoặc đề bài chi tiết cho học sinh..."
-            className="w-full min-h-[76px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--atelier-rule)] rounded-lg"
+            className="w-full min-h-[76px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--fc-ui-divider)] rounded-lg"
           />
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-[var(--fc-study-workspace)]/70 border border-[var(--atelier-rule)] space-y-3 max-h-[58vh] overflow-y-auto">
+        <div className="p-3.5 rounded-2xl bg-[var(--fc-study-workspace)]/70 border border-[var(--fc-ui-divider)] space-y-3 max-h-[58vh] overflow-y-auto">
           {activityType !== 'text_highlight' && activityType !== 'writing_project' ? (() => {
             const parsedBulk = bulkImportDraft.trim()
               ? parseBulkTypedActivityContent(activityType, bulkImportDraft, instruction)
@@ -2111,9 +2111,9 @@ export const ReadingActivityEditorModal: React.FC<
             };
 
             return (
-              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)]/90 bg-[var(--fc-study-selected)]/40 overflow-hidden">
-                <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-white/80 border-b border-indigo-100">
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--atelier-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-selected-border)]/90 bg-[var(--fc-study-selected)]/40 overflow-hidden">
+                <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-white/80 border-b border-fc-selected-border">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--fc-ui-text)]">
                     <Code2 className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                     <span>Nhập hàng loạt câu hỏi (Markdown / Text) — {READING_ACTIVITY_TYPE_LABELS[activityType]}</span>
                   </div>
@@ -2123,7 +2123,7 @@ export const ReadingActivityEditorModal: React.FC<
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                       bulkImportOpen
                         ? 'bg-[var(--fc-study-primary)] border-[var(--fc-study-primary)] text-white'
-                        : 'bg-[var(--fc-study-selected)] border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]'
+                        : 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]'
                     }`}
                   >
                     {bulkImportOpen ? 'Thu gọn khung dán' : 'Mở khung dán hàng loạt'}
@@ -2142,12 +2142,12 @@ export const ReadingActivityEditorModal: React.FC<
                       value={bulkImportDraft}
                       onChange={(e) => setBulkImportDraft(e.target.value)}
                       placeholder={guide?.example ?? 'Dán danh sách câu hỏi tại đây...'}
-                      className="w-full min-h-[120px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-[var(--atelier-border-indigo-soft)] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                      className="w-full min-h-[120px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-[var(--fc-study-selected-border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[11px] font-semibold">
                         {!bulkImportDraft.trim() ? (
-                          <span className="text-slate-500">
+                          <span className="text-fc-muted">
                             Dán nhiều dòng câu hỏi để tạo hoặc nối thêm trong 1 lần bấm.
                           </span>
                         ) : parsedBulk ? (
@@ -2288,8 +2288,8 @@ export const ReadingActivityEditorModal: React.FC<
             };
 
             return (
-              <div className="rounded-xl border border-[#168260]/25/90 bg-[var(--fc-study-success-bg)]/40 overflow-hidden">
-                <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-white/80 border-b border-emerald-100">
+              <div className="rounded-xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]/40 overflow-hidden">
+                <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-white/80 border-b border-fc-success/30">
                   <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--fc-study-success-ink)]">
                     <Key className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
                     <span>Cung cấp đáp án hàng loạt — {READING_ACTIVITY_TYPE_LABELS[activityType]}</span>
@@ -2300,7 +2300,7 @@ export const ReadingActivityEditorModal: React.FC<
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                       bulkKeyOpen
                         ? 'bg-[var(--fc-study-success)] border-[var(--fc-study-success)] text-white'
-                        : 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-study-success-bg)]'
+                        : 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-study-success-bg)]'
                     }`}
                   >
                     {bulkKeyOpen ? 'Thu gọn khung đáp án' : 'Mở khung dán đáp án'}
@@ -2319,12 +2319,12 @@ export const ReadingActivityEditorModal: React.FC<
                       value={bulkKeyDraft}
                       onChange={(e) => setBulkKeyDraft(e.target.value)}
                       placeholder={keyGuide?.example ?? 'Dán đáp án hàng loạt tại đây...'}
-                      className="w-full min-h-[100px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-[#168260]/25 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                      className="w-full min-h-[100px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-[var(--fc-study-success)]/25 rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-success"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[11px] font-semibold">
                         {!bulkKeyDraft.trim() ? (
-                          <span className="text-slate-500">
+                          <span className="text-fc-muted">
                             Dán nhanh đáp án cho các câu hỏi hiện có trong bài tập này.
                           </span>
                         ) : parsedBulkKey ? (
@@ -2361,9 +2361,9 @@ export const ReadingActivityEditorModal: React.FC<
           activityType !== 'text_highlight' &&
           activityType !== 'writing_project' &&
           payload?.example_text !== undefined ? (
-            <div className="p-2.5 rounded-xl bg-[var(--fc-study-selected)]/50 border border-[var(--atelier-border-indigo-soft)] space-y-1">
+            <div className="p-2.5 rounded-xl bg-[var(--fc-study-selected)]/50 border border-[var(--fc-study-selected-border)] space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-bold text-[var(--atelier-ink)]">
+                <label className="text-xs font-bold text-[var(--fc-ui-text)]">
                   Câu ví dụ mẫu — Câu 0 (không chấm điểm)
                 </label>
                 <button
@@ -2384,7 +2384,7 @@ export const ReadingActivityEditorModal: React.FC<
                   })
                 }
                 placeholder="VD: Robin Hood was an *outlaw*."
-                className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--atelier-border-indigo-soft)] bg-white rounded-lg"
+                className="w-full px-3 py-1.5 text-xs sm:text-sm border border-[var(--fc-study-selected-border)] bg-white rounded-lg"
               />
             </div>
           ) : null}
@@ -2403,7 +2403,7 @@ export const ReadingActivityEditorModal: React.FC<
         </div>
 
         {/* Optional Audio for Listening Exercises */}
-        <div className="rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]/40 p-3 space-y-2">
+        <div className="rounded-xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)]/40 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--fc-study-pending)]">
               <Headphones className="w-4 h-4 text-[var(--fc-study-pending)]" />
@@ -2419,7 +2419,7 @@ export const ReadingActivityEditorModal: React.FC<
                     audio_label: undefined,
                   })
                 }
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#AF3047]/25 text-[11px] font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[var(--fc-study-error)]/25 text-[11px] font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
               >
                 <Trash2 className="w-3 h-3" />
                 <span>Gỡ audio</span>
@@ -2437,7 +2437,7 @@ export const ReadingActivityEditorModal: React.FC<
                 })
               }
               placeholder="https://.../listening-exercise.mp3 (để trống nếu không cần)"
-              className="sm:col-span-8 px-3 py-1.5 text-xs border border-[#85520A]/25 rounded-lg bg-white"
+              className="sm:col-span-8 px-3 py-1.5 text-xs border border-[var(--fc-study-pending)]/25 rounded-lg bg-white"
             />
             <input
               type="text"
@@ -2449,7 +2449,7 @@ export const ReadingActivityEditorModal: React.FC<
                 })
               }
               placeholder="Nhãn hiển thị (VD: Track 03 - Listening)"
-              className="sm:col-span-4 px-3 py-1.5 text-xs border border-[#85520A]/25 rounded-lg bg-white"
+              className="sm:col-span-4 px-3 py-1.5 text-xs border border-[var(--fc-study-pending)]/25 rounded-lg bg-white"
             />
           </div>
           {payload?.audio_url?.trim() ? (
@@ -2465,7 +2465,7 @@ export const ReadingActivityEditorModal: React.FC<
         {/* Teacher reference + allow student ref */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start pt-1">
           <div className="md:col-span-8">
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-fc-text mb-1">
               Ghi chú / Đáp án tham khảo cho GV (tuỳ chọn)
             </label>
             <input
@@ -2473,22 +2473,22 @@ export const ReadingActivityEditorModal: React.FC<
               value={teacherReference}
               onChange={(e) => setTeacherReference(e.target.value)}
               placeholder="Ghi chú riêng cho giáo viên khi chấm hoặc đối chiếu..."
-              className="w-full px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
-          <label className="md:col-span-4 flex items-center gap-2 md:pt-6 text-xs font-semibold text-slate-700 cursor-pointer">
+          <label className="md:col-span-4 flex items-center gap-2 md:pt-6 text-xs font-semibold text-fc-text cursor-pointer">
             <input
               type="checkbox"
               checked={allowStudentReference}
               onChange={(e) => setAllowStudentReference(e.target.checked)}
-              className="rounded border-slate-300 text-[var(--fc-study-primary)]"
+              className="rounded border-fc-control text-[var(--fc-study-primary)]"
             />
             <span>Cho HS xem gợi ý đáp án sau khi nộp</span>
           </label>
         </div>
 
         {/* Advanced JSON Toggle */}
-        <div className="border-t border-[var(--atelier-rule)] pt-2">
+        <div className="border-t border-[var(--fc-ui-divider)] pt-2">
           <button
             type="button"
             onClick={() => {
@@ -2497,7 +2497,7 @@ export const ReadingActivityEditorModal: React.FC<
               }
               setShowRawJson((v) => !v);
             }}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[var(--fc-study-primary)]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-fc-muted hover:text-[var(--fc-study-primary)]"
           >
             <Code2 className="w-3.5 h-3.5" />
             <span>{showRawJson ? 'Ẩn JSON nâng cao' : 'Chỉnh JSON payload nâng cao'}</span>
@@ -2509,12 +2509,12 @@ export const ReadingActivityEditorModal: React.FC<
                 rows={6}
                 value={rawJsonText}
                 onChange={(e) => setRawJsonText(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-slate-900 text-emerald-300 rounded-xl"
+                className="w-full px-3 py-2 text-xs font-mono bg-fc-rail text-[var(--fc-explore-done)] rounded-xl"
               />
               <button
                 type="button"
                 onClick={handleApplyRawJson}
-                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                className="px-3 py-1 rounded-lg bg-fc-workspace hover:bg-fc-divider text-xs font-bold text-fc-text"
               >
                 Áp dụng JSON vào biểu mẫu
               </button>
@@ -2522,11 +2522,11 @@ export const ReadingActivityEditorModal: React.FC<
           ) : null}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-[var(--atelier-rule)]">
+        <div className="flex justify-end gap-2 pt-2 border-t border-[var(--fc-ui-divider)]">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-600 border border-[var(--atelier-rule)] rounded-xl hover:bg-[var(--fc-study-workspace)]"
+            className="px-4 py-2 text-xs font-semibold text-fc-muted border border-[var(--fc-ui-divider)] rounded-xl hover:bg-[var(--fc-study-workspace)]"
           >
             Hủy
           </button>

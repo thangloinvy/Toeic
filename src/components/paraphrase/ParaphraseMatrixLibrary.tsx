@@ -12,9 +12,9 @@ export const TECHNIQUES: Record<TransformationType, string> = {
   antonym_negation: 'Phủ định ngược', indirect_implication: 'Hàm ý gián tiếp', collocation_upgrade: 'Nâng cấp Collocation',
 };
 const COLOR = [
-  'bg-indigo-100 text-indigo-950 dark:bg-indigo-950 dark:text-indigo-100',
-  'bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100',
-  'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100',
+  'bg-fc-selected text-fc-pressed dark:bg-fc-pressed dark:text-fc-selected',
+  'bg-fc-success-bg text-fc-success-ink dark:bg-fc-success-ink dark:text-fc-success-bg',
+  'bg-fc-pending-bg text-fc-pending dark:bg-fc-pending dark:text-fc-pending-bg',
   'bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100',
 ];
 
@@ -96,11 +96,11 @@ export default function ParaphraseMatrixLibrary({
         onBlur={() => setHighlight(undefined)} onClick={() => setHighlight({ card: card.id, slot: segment.slot! })}>{segment.text}</button>
         : <span key={i}>{segment.text}</span>);
   }
-  return <section aria-label="Bản đồ Paraphrase" className="space-y-4 rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 text-[var(--atelier-ink)] sm:p-6">
+  return <section aria-label="Bản đồ Paraphrase" className="space-y-4 rounded-2xl border border-[var(--fc-ui-divider)] bg-white p-4 text-[var(--fc-ui-text)] sm:p-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="flex items-center gap-2 text-xl font-semibold" style={{ fontFamily: 'var(--atelier-font-display)' }}><GitCompareArrows size={20} className="text-[var(--fc-study-primary)]" /> Bản đồ Paraphrase</h2>
-        <p className="mt-1 text-sm text-[var(--atelier-muted)]">Đối chiếu hai cách diễn đạt cùng một ý.</p>
+        <h2 className="flex items-center gap-2 text-xl font-semibold" style={{ fontFamily: 'var(--fc-font-display)' }}><GitCompareArrows size={20} className="text-[var(--fc-study-primary)]" /> Bản đồ Paraphrase</h2>
+        <p className="mt-1 text-sm text-[var(--fc-ui-muted)]">Đối chiếu hai cách diễn đạt cùng một ý.</p>
       </div>
       {teacherMode && onCreate && <button type="button" className={PARAPHRASE_ACTION} onClick={onCreate}>Thêm cặp</button>}
     </header>
@@ -130,13 +130,13 @@ export default function ParaphraseMatrixLibrary({
     {loading ? <p role="status">Đang tải thư viện…</p> : !visible.length ? <p>Không có cặp nào phù hợp với bộ lọc này.</p> :
       <ol className="grid gap-3">{arranged.map((card, i) => <li key={card.id} className="grid gap-2">
         {group && (i === 0 || arranged[i - 1].concept_group !== card.concept_group) && <h3 className="font-bold">{card.concept_group || 'Chưa phân nhóm'}</h3>}
-        <article className="grid gap-3 rounded-xl border border-[var(--atelier-rule)] p-3 md:grid-cols-3">
-          <div><h4 className="text-xs font-bold text-[var(--atelier-muted)]">Vế gốc</h4><p className="mt-1 text-sm">{sentence(card,'source')}</p><p className="mt-1 text-xs text-[var(--atelier-muted)]">{card.source_exam_ref || card.topic_tag}</p></div>
-          <div><h4 className="text-xs font-bold text-[var(--atelier-muted)]">Vế biến đổi</h4><p className="mt-1 text-sm">{sentence(card,'target')}</p></div>
+        <article className="grid gap-3 rounded-xl border border-[var(--fc-ui-divider)] p-3 md:grid-cols-3">
+          <div><h4 className="text-xs font-bold text-[var(--fc-ui-muted)]">Vế gốc</h4><p className="mt-1 text-sm">{sentence(card,'source')}</p><p className="mt-1 text-xs text-[var(--fc-ui-muted)]">{card.source_exam_ref || card.topic_tag}</p></div>
+          <div><h4 className="text-xs font-bold text-[var(--fc-ui-muted)]">Vế biến đổi</h4><p className="mt-1 text-sm">{sentence(card,'target')}</p></div>
           <div className="space-y-2 text-sm"><h4 className="text-xs font-bold text-[var(--fc-study-primary)]">{TECHNIQUES[card.transformation_type]}</h4>
             {card.grammar_frame_note && <p>{card.grammar_frame_note}</p>}
             {card.register_note && <p>{card.register_note}</p>}
-            {card.distractor_trap_note && <p className="rounded-md bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 p-2 text-[var(--fc-study-pending)]">{card.distractor_trap_note}</p>}
+            {card.distractor_trap_note && <p className="rounded-md bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 p-2 text-[var(--fc-study-pending)]">{card.distractor_trap_note}</p>}
             {personal && <button type="button" disabled={pinsBusy.includes(card.id)} onClick={() => void toggle(card)} className={`${PARAPHRASE_ACTION} inline-flex gap-1`}>
               <BookmarkPlus size={16} /> {srs[card.id] ? due(card) ? 'Đã ghim · Đến hạn' : 'Đã ghim' : 'Đưa vào SRS'}</button>}
             {teacherMode && onEdit && <button type="button" className={PARAPHRASE_ACTION} onClick={() => onEdit(card)}>Sửa cặp</button>}

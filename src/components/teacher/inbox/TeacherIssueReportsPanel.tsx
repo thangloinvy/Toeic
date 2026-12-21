@@ -241,7 +241,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
   return (
     <div className="space-y-4">
       {/* Filter Toolbar */}
-      <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -257,8 +257,8 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
               onClick={() => setStatusFilter(chip.id)}
               className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                 statusFilter === chip.id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)] hover:bg-slate-100'
+                  ? 'bg-fc-rail text-white border-fc-rail'
+                  : 'bg-[var(--fc-study-workspace)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-fc-workspace'
               }`}
             >
               {chip.label}
@@ -272,7 +272,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
             onChange={(e) =>
               setModuleFilter(e.target.value as QuestionIssueModuleType | 'all')
             }
-            className="px-3 py-1.5 text-xs font-semibold bg-white border border-[var(--atelier-rule)] rounded-xl text-slate-700"
+            className="px-3 py-1.5 text-xs font-semibold bg-white border border-[var(--fc-ui-divider)] rounded-xl text-fc-text"
           >
             <option value="all">Tất cả phân hệ</option>
             {Object.entries(ISSUE_MODULE_LABELS).map(([k, label]) => (
@@ -286,7 +286,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
             type="button"
             onClick={() => void loadReports()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-bold text-slate-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-bold text-fc-text"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Làm mới</span>
@@ -296,20 +296,20 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
 
       {/* Reports List */}
       {loading ? (
-        <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-10 text-center text-xs text-slate-500">
+        <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-10 text-center text-xs text-fc-muted">
           Đang tải danh sách báo lỗi &amp; góp ý từ học viên...
         </div>
       ) : visibleReports.length === 0 ? (
-        <div className="bg-white border border-[var(--atelier-rule)]/80 rounded-2xl p-10 text-center space-y-2">
+        <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-10 text-center space-y-2">
           <div className="w-11 h-11 rounded-2xl bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success)] flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-6 h-6" />
           </div>
-          <div className="text-sm font-bold text-slate-800">
+          <div className="text-sm font-bold text-fc-text">
             {statusFilter === 'open'
               ? 'Tuyệt vời! Không còn báo lỗi nào đang chờ xử lý.'
               : 'Chưa có báo lỗi / góp ý nào ở bộ lọc này.'}
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-fc-muted">
             Khi học viên bấm nút &ldquo;Báo lỗi / Góp ý&rdquo; ở bất kỳ bài tập nào, hệ thống sẽ tự động gửi kèm ảnh chụp ngữ cảnh câu hỏi vào đây.
           </p>
         </div>
@@ -334,23 +334,23 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                 key={report.id}
                 className={`bg-white border rounded-2xl p-4 sm:p-5 space-y-3.5 transition-all ${
                   report.status === 'open'
-                    ? 'border-[#85520A]/30 shadow-xs'
-                    : 'border-[var(--atelier-rule)]/80 opacity-90'
+                    ? 'border-[var(--fc-study-pending)]/30 shadow-xs'
+                    : 'border-[var(--fc-ui-divider)]/80 opacity-90'
                 }`}
               >
                 {/* Header */}
                 <div className="flex flex-wrap items-start justify-between gap-2.5">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-extrabold text-[var(--atelier-ink)]">
+                      <span className="text-sm font-extrabold text-[var(--fc-ui-text)]">
                         {report.student_name || 'Học viên'}
                       </span>
                       {studentClasses.length > 0 ? (
-                        <span className="px-2 py-0.5 text-[11px] font-semibold bg-slate-100 text-slate-700 rounded-full">
+                        <span className="px-2 py-0.5 text-[11px] font-semibold bg-fc-workspace text-fc-text rounded-full">
                           {studentClasses.join(', ')}
                         </span>
                       ) : null}
-                      <span className="px-2 py-0.5 text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] rounded-full">
+                      <span className="px-2 py-0.5 text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] rounded-full">
                         {modLabel}
                       </span>
                       <span
@@ -369,16 +369,16 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                           Đã xử lý
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-slate-100 text-slate-600 rounded-full">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-fc-workspace text-fc-muted rounded-full">
                           <XCircle className="w-3 h-3" />
                           Đã đóng
                         </span>
                       )}
                     </div>
 
-                    <div className="text-xs text-slate-600">
+                    <div className="text-xs text-fc-muted">
                       <b>{report.container_title}</b> · {report.item_label} ·{' '}
-                      <span className="text-slate-400">
+                      <span className="text-fc-muted">
                         {formatDateVi(report.created_at)}
                       </span>
                     </div>
@@ -387,7 +387,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                   <button
                     type="button"
                     onClick={() => handleOpenSourceModule(report)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs font-bold text-fc-text shrink-0"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>Mở phân hệ gốc</span>
@@ -395,21 +395,21 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                 </div>
 
                 {/* Student Message */}
-                <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)]/70 border border-[#85520A]/25/80 text-sm text-[var(--atelier-ink)] leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)]/70 border border-[var(--fc-study-pending)]/25 text-sm text-[var(--fc-ui-text)] leading-relaxed">
                   &ldquo;{report.message}&rdquo;
                 </div>
 
                 {/* Context Snapshot */}
                 {snapshotRows.length > 0 ? (
-                  <details className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 px-3.5 py-2.5">
-                    <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none">
+                  <details className="rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 px-3.5 py-2.5">
+                    <summary className="cursor-pointer text-xs font-bold text-fc-text select-none">
                       Ngữ cảnh câu hỏi tự động đính kèm ({snapshotRows.length} trường)
                     </summary>
-                    <div className="mt-2.5 pt-2.5 border-t border-[var(--atelier-rule)]/80 grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                    <div className="mt-2.5 pt-2.5 border-t border-[var(--fc-ui-divider)]/80 grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
                       {snapshotRows.map((row) => (
                         <div key={row.key} className="space-y-0.5">
-                          <div className="font-bold text-slate-500">{row.label}:</div>
-                          <div className="text-slate-800 whitespace-pre-wrap break-words bg-white px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)]/70">
+                          <div className="font-bold text-fc-muted">{row.label}:</div>
+                          <div className="text-fc-text whitespace-pre-wrap break-words bg-white px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)]/70">
                             {row.value}
                           </div>
                         </div>
@@ -419,9 +419,9 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                 ) : null}
 
                 {/* Teacher Reply & Actions */}
-                <div className="pt-1 space-y-2.5 border-t border-slate-100">
+                <div className="pt-1 space-y-2.5 border-t border-fc-divider">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-500 inline-flex items-center gap-1 mr-1">
+                    <span className="text-[11px] font-bold text-fc-muted inline-flex items-center gap-1 mr-1">
                       <MessageSquareReply className="w-3.5 h-3.5" />
                       Trả lời nhanh 1 chạm:
                     </span>
@@ -433,7 +433,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                         onClick={() =>
                           setReplyDrafts((prev) => ({ ...prev, [report.id]: qr }))
                         }
-                        className="px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]/80 text-[11px] font-semibold text-left transition-colors"
+                        className="px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)]/80 text-[11px] font-semibold text-left transition-colors"
                       >
                         {qr}
                       </button>
@@ -451,7 +451,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                         }))
                       }
                       placeholder="Nhập lời nhắn phản hồi gửi lại Cổng Học sinh (học viên sẽ thấy ở mục Nhận xét mới từ Thầy/Cô)..."
-                      className="flex-1 rounded-xl border border-[var(--atelier-rule)] px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
+                      className="flex-1 rounded-xl border border-[var(--fc-ui-divider)] px-3 py-2 text-xs text-fc-text focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30"
                     />
                     <div className="flex sm:flex-col gap-1.5 shrink-0">
                       <button
@@ -473,7 +473,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                           type="button"
                           disabled={isSaving}
                           onClick={() => void handleUpdateStatus(report, 'dismissed')}
-                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-fc-text text-[11px] font-semibold"
                         >
                           <XCircle className="w-3 h-3" />
                           <span>Đóng</span>
@@ -483,7 +483,7 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
                           type="button"
                           disabled={isSaving}
                           onClick={() => void handleUpdateStatus(report, 'open')}
-                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 text-[11px] font-semibold"
+                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25 text-[11px] font-semibold"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Mở lại</span>

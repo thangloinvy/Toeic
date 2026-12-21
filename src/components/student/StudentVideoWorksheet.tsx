@@ -375,12 +375,12 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
 
     const badgeTone =
       qResult.status === 'correct'
-        ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+        ? 'border-fc-success/30 bg-fc-success-bg text-fc-success-ink'
         : qResult.status === 'partial'
-          ? 'border-amber-300 bg-amber-50 text-amber-900'
+          ? 'border-fc-pending/30 bg-fc-pending-bg text-fc-pending'
           : qResult.status === 'incorrect'
-            ? 'border-rose-300 bg-rose-50 text-rose-900'
-            : 'border-slate-300 bg-slate-100 text-slate-700';
+            ? 'border-fc-error/30 bg-fc-error-bg text-fc-error'
+            : 'border-fc-control bg-fc-workspace text-fc-text';
 
     return (
       <span className={compact ? 'inline-flex flex-wrap items-center gap-1 align-middle text-xs ml-1' : 'mt-1.5 block space-y-1 text-xs'}>
@@ -388,17 +388,17 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
           {badgeText}
         </span>
         {qResult.kind === 'mcq' && qResult.correct_answer && (
-          <span className={compact ? 'text-[var(--atelier-muted)]' : 'block text-[var(--atelier-ink)]'}>
+          <span className={compact ? 'text-[var(--fc-ui-muted)]' : 'block text-[var(--fc-ui-text)]'}>
             Đáp án đúng: <strong>{qResult.correct_answer}</strong>
           </span>
         )}
         {qResult.note && (
-          <span className={compact ? 'text-[var(--atelier-muted)]' : 'block text-[var(--atelier-ink)]'}>
+          <span className={compact ? 'text-[var(--fc-ui-muted)]' : 'block text-[var(--fc-ui-text)]'}>
             Ghi chú GV: {qResult.note}
           </span>
         )}
         {qResult.kind === 'open' && grading.confirmed_at && qResult.reference_answer && (
-          <span className={compact ? 'whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--atelier-muted)]' : 'block whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-950'}>
+          <span className={compact ? 'whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--fc-ui-muted)]' : 'block whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-fc-pending/30 bg-fc-pending-bg px-2 py-1 text-fc-pending'}>
             Đáp án tham khảo: {qResult.reference_answer}
           </span>
         )}
@@ -410,7 +410,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     const placement = slot?.placement;
     if (!item) return null;
     if (item.submission && !item.submission.answers[i]?.trim() && item.submission.hidden_answer_indexes?.includes(i)) {
-      return <p className="text-sm text-[var(--atelier-muted)]">Câu này được ẩn khi nộp, không có câu trả lời.</p>;
+      return <p className="text-sm text-[var(--fc-ui-muted)]">Câu này được ẩn khi nộp, không có câu trả lời.</p>;
     }
     if (!item.submission && hiddenIndexes.has(i)) return null;
     const field = (
@@ -421,8 +421,8 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         readOnly={Boolean(item.submission)} disabled={sending}
         placeholder={placement && !item.submission ? 'Nhập câu trả lời' : undefined}
         className={placement === 'blank'
-          ? 'atelier-field video-worksheet-inline-blank px-2 py-1 text-base'
-          : 'exercise-field atelier-field block w-full min-w-0 resize-y px-3 py-2 text-base' + (placement ? ' mt-2' : '')}
+          ? 'fc-field video-worksheet-inline-blank px-2 py-1 text-base'
+          : 'exercise-field fc-field block w-full min-w-0 resize-y px-3 py-2 text-base' + (placement ? ' mt-2' : '')}
         onChange={(event) => {
           const value = event.target.value;
           const next = answers.map((answer, idx) => idx === i ? value : answer);
@@ -451,33 +451,33 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     <section data-testid="student-video-worksheet" data-layout={media ? 'media' : 'single'}
       className={`exercise-sheet mx-auto min-w-0 space-y-4 ${media ? 'video-worksheet--with-media' : 'max-w-4xl'}`}
       aria-labelledby="video-task-title">
-      <button ref={exitTrigger} type="button" className="atelier-button inline-flex items-center gap-2 px-3"
+      <button ref={exitTrigger} type="button" className="fc-button inline-flex items-center gap-2 px-3"
         disabled={sending} onClick={() => { if (dirty && !draftInTab) setExitPrompt(true); else onExit(); }}>
         <ArrowLeft size={17} aria-hidden="true" /> Quay lại bài tập
       </button>
       {exitPrompt && (
-        <div className="atelier-panel space-y-3 p-4" aria-label="Rời phiếu chưa nộp">
+        <div className="fc-panel space-y-3 p-4" aria-label="Rời phiếu chưa nộp">
           <p role="status">Câu trả lời chưa nộp sẽ mất nếu em rời phiếu.</p>
           <div className="flex flex-wrap gap-2">
-            <button ref={continueAnswering} type="button" className="atelier-button px-3" onClick={() => {
+            <button ref={continueAnswering} type="button" className="fc-button px-3" onClick={() => {
               setExitPrompt(false);
               exitTrigger.current?.focus();
             }}>Tiếp tục làm</button>
-            <button type="button" className="atelier-button px-3" onClick={onExit}>Rời phiếu</button>
+            <button type="button" className="fc-button px-3" onClick={onExit}>Rời phiếu</button>
           </div>
         </div>
       )}
       <header className="exercise-mast space-y-2">
-        <p className="atelier-kicker inline-flex items-center gap-2"><PlayCircle size={16} aria-hidden="true" /> Xem video &amp; trả lời</p>
+        <p className="fc-kicker inline-flex items-center gap-2"><PlayCircle size={16} aria-hidden="true" /> Xem video &amp; trả lời</p>
         <h1 id="video-task-title" ref={heading} tabIndex={-1}
-          className="atelier-heading [overflow-wrap:anywhere]">{item?.assignment.title ?? 'Phiếu video'}</h1>
-        {item && <p data-testid="video-worksheet-display-version" role="status" className="text-sm text-[var(--atelier-muted)]">
+          className="fc-heading [overflow-wrap:anywhere]">{item?.assignment.title ?? 'Phiếu video'}</h1>
+        {item && <p data-testid="video-worksheet-display-version" role="status" className="text-sm text-[var(--fc-ui-muted)]">
           Nội dung đang xem: phiên bản {displayRevision}.
           {latest && (item.submission
             ? ' Biên nhận và câu trả lời đã nộp được giữ riêng, ở bên dưới.'
             : ' Nội dung đã cập nhật; các câu đã điền vẫn được giữ.')}
         </p>}
-        {item && !media && <p className="text-sm text-[var(--atelier-muted)]">
+        {item && !media && <p className="text-sm text-[var(--fc-ui-muted)]">
           {item.assignment.video_url?.trim()
             ? 'Liên kết video không hợp lệ. Em có thể báo giáo viên.'
             : 'Giáo viên chưa thêm liên kết video.'}
@@ -485,18 +485,18 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
       </header>
 
       {!item && (loadFailed ? (
-        <div className="atelier-panel space-y-2 p-4">
+        <div className="fc-panel space-y-2 p-4">
           <p role="alert">Không mở được phiếu. Hãy thử lại hoặc hỏi thầy/cô xem phiếu đã được giao cho lớp em chưa.</p>
-          <button type="button" className="atelier-button px-3" onClick={() => { setLoadFailed(false); setAttempt((value) => value + 1); }}>Thử tải lại</button>
+          <button type="button" className="fc-button px-3" onClick={() => { setLoadFailed(false); setAttempt((value) => value + 1); }}>Thử tải lại</button>
         </div>
-      ) : <p role="status" className="atelier-panel p-4">Đang mở phiếu bài tập…</p>)}
+      ) : <p role="status" className="fc-panel p-4">Đang mở phiếu bài tập…</p>)}
 
       {item && (publicationWarning || accessDenied) && (
-        <div className="atelier-panel flex flex-wrap items-center gap-2 p-3 text-sm">
+        <div className="fc-panel flex flex-wrap items-center gap-2 p-3 text-sm">
           <p role="status">{accessDenied
             ? 'Không còn quyền mở phiếu này. Hãy hỏi thầy/cô hoặc đăng nhập lại.'
             : 'Chưa kiểm tra được bản mới. Đang giữ bản gần nhất.'}</p>
-          <button type="button" className="atelier-button px-3" onClick={() => refreshPublication.current(true)}>Kiểm tra bản mới</button>
+          <button type="button" className="fc-button px-3" onClick={() => refreshPublication.current(true)}>Kiểm tra bản mới</button>
         </div>
       )}
       {item && !accessDenied && (
@@ -514,9 +514,9 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
             )}
             {separateReceipt && (
               <section data-testid="video-worksheet-current-copy" className="exercise-section min-w-0 space-y-3">
-                <h2 className="atelier-heading">Phiếu hiện tại · phiên bản {displayRevision}</h2>
+                <h2 className="fc-heading">Phiếu hiện tại · phiên bản {displayRevision}</h2>
                 <VideoWorksheetMarkdown source={displaySource} answers={displayLayout} hiddenAnswerIndexes={displayHidden}
-                  renderAnswer={slot => <span className="inline-block rounded border border-[var(--atelier-rule)] px-2 text-xs">Ô {slot.index + 1}</span>} />
+                  renderAnswer={slot => <span className="inline-block rounded border border-[var(--fc-ui-divider)] px-2 text-xs">Ô {slot.index + 1}</span>} />
               </section>
             )}
             {!separateReceipt && !displayLayout && (media ? (
@@ -535,16 +535,16 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
               {item.submission ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <h2 ref={receipt} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading inline-flex items-center gap-2">
+                    <h2 ref={receipt} tabIndex={-1} className="fc-heading video-worksheet-answer-heading inline-flex items-center gap-2">
                       <CheckCircle2 aria-hidden="true" size={20} /> Đã nộp cho giáo viên
                     </h2>
                     {cheerReceiptId === item.submission.id && <MascotSuccessCheer />}
                   </div>
-                  {separateReceipt && <p className="text-sm text-[var(--atelier-muted)]">
+                  {separateReceipt && <p className="text-sm text-[var(--fc-ui-muted)]">
                     Bản gắn với bài nộp: phiên bản {pinnedRevision}. Câu trả lời dưới đây là bản đã gửi, không đổi theo phiếu hiện tại.
                   </p>}
                   {item.submission.display_revision != null && item.submission.display_revision !== pinnedRevision &&
-                    <p className="text-sm text-[var(--atelier-muted)]">Phiên bản hiển thị lúc gửi: {item.submission.display_revision}.</p>}
+                    <p className="text-sm text-[var(--fc-ui-muted)]">Phiên bản hiển thị lúc gửi: {item.submission.display_revision}.</p>}
                   {recoveredEarlier && (
                     <p role="status">Máy chủ đã nhận bản trước đó. Các chỉnh sửa sau đó chưa được gửi.</p>
                   )}
@@ -556,14 +556,14 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                     const openPending = opens.filter(x => x.status === 'pending').length;
                     if (!mcqs.length && !opens.length) return null;
                     return (
-                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] p-3 text-sm">
                         {mcqs.length > 0 && (
-                          <span className="font-bold text-[var(--atelier-ink)]">
+                          <span className="font-bold text-[var(--fc-ui-text)]">
                             Trắc nghiệm (chấm nhanh): {mcqCorrect}/{mcqs.length} đúng
                           </span>
                         )}
                         {opens.length > 0 && (
-                          <span className={openPending > 0 ? 'text-amber-800 font-medium' : 'text-emerald-800 font-semibold'}>
+                          <span className={openPending > 0 ? 'text-fc-pending font-medium' : 'text-fc-success-ink font-semibold'}>
                             {openPending > 0
                               ? `· ${openPending} câu tự luận đang chờ giáo viên chấm & xác nhận`
                               : grading.confirmed_at
@@ -574,13 +574,13 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                       </div>
                     );
                   })()}
-                  <p className="whitespace-pre-wrap rounded-lg border border-[var(--atelier-rule)] p-3 [overflow-wrap:anywhere]">
+                  <p className="whitespace-pre-wrap rounded-lg border border-[var(--fc-ui-divider)] p-3 [overflow-wrap:anywhere]">
                     {item.submission.feedback
                       ? <><strong className="block">Nhận xét của giáo viên</strong>{item.submission.feedback}</>
                       : 'Chưa có nhận xét của giáo viên.'}
                   </p>
                 </div>
-              ) : <h2 ref={answersHeading} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading">Câu trả lời của em</h2>}
+              ) : <h2 ref={answersHeading} tabIndex={-1} className="fc-heading video-worksheet-answer-heading">Câu trả lời của em</h2>}
               {!separateReceipt && displayLayout ? (
                 <VideoWorksheetMarkdown source={displaySource} answers={displayLayout} hiddenAnswerIndexes={item.submission ? undefined : displayHidden}
                   renderAnswer={slot => answerField(slot.index, slot)} />
@@ -599,13 +599,13 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
               {!item.submission && (
                 <div className="space-y-3">
                   {submitFailed && !sending && (
-                    <p role="alert" className="text-[var(--atelier-danger)]">
+                    <p role="alert" className="text-[var(--fc-study-error)]">
                       {displayChanged
                         ? 'Phiếu vừa thay đổi nên bài chưa được gửi. Xem bản mới rồi nộp lại.'
                         : 'Chưa xác nhận được bài đã nộp. Câu trả lời vẫn ở đây. Hãy kiểm tra phiếu mới rồi thử nộp lại.'}
                     </p>
                   )}
-                  <p className="text-sm text-[var(--atelier-muted)]">
+                  <p className="text-sm text-[var(--fc-ui-muted)]">
                     {answeredCount}/{visibleCount} câu đã điền.{' '}
                     {hiddenIndexes.size > 0 && 'Câu đã ẩn không được gửi trong lượt này. ' }
                     {dirty && draftInTab ? 'Đã giữ bản nháp trong tab này, chưa nộp.'
@@ -614,7 +614,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                   </p>
                   {sending && <p role="status" className="text-sm">Đang chờ xác nhận nộp bài…</p>}
                   <button type="submit" data-variant="primary" disabled={sending || answeredCount !== visibleCount}
-                    className="atelier-button inline-flex min-h-[44px] px-4">
+                    className="fc-button inline-flex min-h-[44px] px-4">
                     {sending ? 'Đang nộp…' : submitFailed ? 'Thử nộp lại' : 'Nộp bài cho giáo viên'}
                   </button>
                 </div>

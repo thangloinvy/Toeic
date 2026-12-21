@@ -10,13 +10,38 @@
 @import "@fontsource/space-grotesk/700.css";
 @import "@fontsource-variable/lora/wght-italic.css";
 @import "./styles/tokens.css";
-@import "./styles/lucian-tokens.css";
-@import "./styles/atelier.css";
+@import "./styles/patterns.css";
+@import "./styles/surfaces.css";
 @import "./styles/exercise.css";
 @import "./styles/motion-v4.css";
 @import "./styles/audition-stage.css";
 
 @theme inline {
+  --font-sans: var(--fc-font-ui);
+  --font-serif: var(--fc-font-display);
+  --color-fc-rail-hover: var(--fc-study-rail-hover);
+  --color-fc-mark: var(--fc-study-mark);
+  --color-fc-surface: var(--fc-study-surface);
+  --color-fc-control: var(--fc-study-control);
+  --color-fc-disabled: var(--fc-study-disabled);
+  --color-fc-divider: var(--fc-ui-divider);
+  --color-fc-error: var(--fc-study-error);
+  --color-fc-error-bg: var(--fc-study-error-bg);
+  --color-fc-hover: var(--fc-study-hover);
+  --color-fc-muted: var(--fc-ui-muted);
+  --color-fc-on-primary: var(--fc-study-on-primary);
+  --color-fc-pending: var(--fc-study-pending);
+  --color-fc-pending-bg: var(--fc-study-pending-bg);
+  --color-fc-pressed: var(--fc-study-pressed);
+  --color-fc-primary: var(--fc-study-primary);
+  --color-fc-rail: var(--fc-study-rail);
+  --color-fc-selected: var(--fc-study-selected);
+  --color-fc-selected-border: var(--fc-study-selected-border);
+  --color-fc-success: var(--fc-study-success);
+  --color-fc-success-bg: var(--fc-study-success-bg);
+  --color-fc-success-ink: var(--fc-study-success-ink);
+  --color-fc-text: var(--fc-ui-text);
+  --color-fc-workspace: var(--fc-ui-workspace);
   --color-background: var(--fc-study-paper);
   --color-foreground: var(--fc-study-text);
   --color-card: var(--fc-study-surface);
@@ -44,9 +69,10 @@
 
 @layer base {
   html {
-    font-family: var(--atelier-font-ui);
-    background-color: var(--ux-page);
-    color: var(--ux-ink);
+    color-scheme: light;
+    font-family: var(--fc-font-ui);
+    background-color: var(--fc-ui-paper);
+    color: var(--fc-ui-text);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -58,7 +84,7 @@
 }
 
 .editorial-reading-prose {
-  font-family: var(--atelier-font-display);
+  font-family: var(--fc-font-display);
   line-height: 1.8;
 }
 
@@ -67,9 +93,9 @@
 }
 
 .clean-scroll {
-  --scrollbar-thumb: #64748b;
-  --scrollbar-thumb-hover: #475569;
-  --scrollbar-track: #f1f5f9;
+  --scrollbar-thumb: var(--fc-study-control);
+  --scrollbar-thumb-hover: var(--fc-study-muted);
+  --scrollbar-track: var(--fc-study-workspace);
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
@@ -134,8 +160,8 @@
   }
 
   body {
-    background: #ffffff !important;
-    color: #0f172a !important;
+    background: var(--fc-study-surface) !important;
+    color: var(--fc-study-text) !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -162,8 +188,8 @@
     display: block !important;
     padding: 0 !important;
     margin: 0 !important;
-    background: #ffffff !important;
-    color: #0f172a !important;
+    background: var(--fc-study-surface) !important;
+    color: var(--fc-study-text) !important;
   }
 }
 
@@ -183,14 +209,14 @@ html.student-scale-xl {
 
 /* High-contrast, spacious readability defaults for Student Portal workspaces */
 .student-portal-root {
-  color: #0f172a;
+  color: var(--fc-study-text);
   line-height: 1.65;
 }
 
 .student-portal-root .student-readable-text {
   font-size: 1rem;
   line-height: 1.7;
-  color: #0f172a;
+  color: var(--fc-study-text);
 }
 
 @media (min-width: 768px) {

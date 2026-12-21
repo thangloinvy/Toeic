@@ -203,7 +203,7 @@ export const ReadingSafeRollbackModal: React.FC<
     >
       <div className="space-y-4">
         {/* Strict Protection Banner */}
-        <div className="rounded-2xl border border-[#168260]/35 bg-[var(--fc-study-success-bg)] p-4 flex items-start gap-3">
+        <div className="rounded-2xl border border-[var(--fc-study-success)]/35 bg-[var(--fc-study-success-bg)] p-4 flex items-start gap-3">
           <ShieldCheck className="w-6 h-6 text-[var(--fc-study-success-ink)] shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs text-[var(--fc-study-success-ink)]">
             <div className="text-sm font-extrabold">
@@ -225,7 +225,7 @@ export const ReadingSafeRollbackModal: React.FC<
 
         {/* Optional Restore Book Title Bar */}
         {needsEllisMetaRestore ? (
-          <div className="rounded-xl border border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="rounded-xl border border-[var(--fc-study-pending)]/30 bg-[var(--fc-study-pending-bg)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 text-[var(--fc-study-pending)] font-semibold">
               <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0" />
               <span>
@@ -254,7 +254,7 @@ export const ReadingSafeRollbackModal: React.FC<
             <button
               type="button"
               onClick={() => setSelectedIds(new Set(extraIds))}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[#AF3047]/35 text-xs font-bold text-[var(--fc-study-error)]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-xs font-bold text-[var(--fc-study-error)]"
             >
               <span>
                 Chọn các mục ngoài 14 mục Ellis Island gốc ({extraIds.length})
@@ -265,7 +265,7 @@ export const ReadingSafeRollbackModal: React.FC<
             <button
               type="button"
               onClick={() => setSelectedIds(new Set(markdownIds))}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/45 text-xs font-bold text-[var(--atelier-ink)]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/45 text-xs font-bold text-[var(--fc-ui-text)]"
             >
               <span>
                 Chọn các mục có văn bản vừa nhập ({markdownIds.length})
@@ -275,23 +275,23 @@ export const ReadingSafeRollbackModal: React.FC<
           <button
             type="button"
             onClick={() => setSelectedIds(new Set())}
-            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+            className="px-3 py-1.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs font-bold text-fc-text"
           >
             Bỏ chọn tất cả
           </button>
         </div>
 
         {errorMsg ? (
-          <div className="rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--fc-study-error)]">
+          <div className="rounded-xl border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--fc-study-error)]">
             {errorMsg}
           </div>
         ) : null}
 
         {/* Section Audit Table */}
-        <div className="max-h-[320px] overflow-y-auto rounded-2xl border border-[var(--atelier-rule)] clean-scroll">
+        <div className="max-h-[320px] overflow-y-auto rounded-2xl border border-[var(--fc-ui-divider)] clean-scroll">
           <table className="w-full text-left border-collapse text-xs">
-            <thead className="sticky top-0 bg-[var(--fc-study-workspace)] border-b border-[var(--atelier-rule)] z-10">
-              <tr className="text-slate-600">
+            <thead className="sticky top-0 bg-[var(--fc-study-workspace)] border-b border-[var(--fc-ui-divider)] z-10">
+              <tr className="text-fc-muted">
                 <th className="px-3 py-2.5 w-10 text-center font-bold">Chọn</th>
                 <th className="px-3 py-2.5 w-12 font-bold">#</th>
                 <th className="px-3 py-2.5 font-bold">Tên chương / mục</th>
@@ -299,7 +299,7 @@ export const ReadingSafeRollbackModal: React.FC<
                 <th className="px-3 py-2.5 font-bold text-right">Trạng thái bài làm</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
+            <tbody className="divide-y divide-fc-divider bg-white">
               {audits.map((a) => {
                 const checked = !a.isProtected && selectedIds.has(a.section.id);
                 return (
@@ -328,14 +328,14 @@ export const ReadingSafeRollbackModal: React.FC<
                             toggleId(a.section.id, a.isProtected)
                           }
                           onClick={(e) => e.stopPropagation()}
-                          className="rounded border-slate-300 text-[var(--fc-study-error)]"
+                          className="rounded border-fc-control text-[var(--fc-study-error)]"
                         />
                       )}
                     </td>
-                    <td className="px-3 py-2 font-mono text-slate-500">
+                    <td className="px-3 py-2 font-mono text-fc-muted">
                       {a.section.sort_order}
                     </td>
-                    <td className="px-3 py-2 font-bold text-[var(--atelier-ink)]">
+                    <td className="px-3 py-2 font-bold text-[var(--fc-ui-text)]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span>{a.section.title}</span>
                         {a.isExtraBeyondEllisCanonical && !a.isProtected ? (
@@ -345,27 +345,27 @@ export const ReadingSafeRollbackModal: React.FC<
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-slate-600">
+                    <td className="px-3 py-2 text-fc-muted">
                       {a.hasMarkdownContent ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-[10px] font-bold">
                           Có văn bản ({a.section.word_count ?? 0} từ)
                         </span>
                       ) : (
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-[11px] text-fc-muted">
                           Chỉ bài tập
                         </span>
                       )}
                     </td>
                     <td className="px-3 py-2 text-right">
                       {a.isProtected ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/35 text-[10px] font-extrabold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/35 text-[10px] font-extrabold">
                           <CheckCircle2 className="w-3 h-3" />
                           <span>
                             Bảo vệ ({a.studentNames.join(', ')} • {a.submissionCount})
                           </span>
                         </span>
                       ) : (
-                        <span className="text-[11px] text-slate-500 font-semibold">
+                        <span className="text-[11px] text-fc-muted font-semibold">
                           0 bài làm (An toàn)
                         </span>
                       )}
@@ -378,9 +378,9 @@ export const ReadingSafeRollbackModal: React.FC<
         </div>
 
         {/* Recovery Actions */}
-        <div className="rounded-2xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] p-3.5 space-y-3">
+        <div className="rounded-2xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] p-3.5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="text-xs font-bold text-slate-800">
+            <div className="text-xs font-bold text-fc-text">
               Đã chọn <span className="text-[var(--fc-study-error)]">{safeSelectedIds.length}</span> mục chưa có bài làm để xử lý:
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -389,7 +389,7 @@ export const ReadingSafeRollbackModal: React.FC<
                 value={newBookTitle}
                 onChange={(e) => setNewBookTitle(e.target.value)}
                 placeholder="Tên sách mới để tách sang..."
-                className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[var(--atelier-ink)] w-52"
+                className="rounded-xl border border-fc-control bg-white px-3 py-1.5 text-xs font-semibold text-[var(--fc-ui-text)] w-52"
               />
               <button
                 type="button"

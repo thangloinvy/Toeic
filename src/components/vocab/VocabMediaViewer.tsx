@@ -158,8 +158,8 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
   const mediaClass =
     className ??
     (variant === 'thumbnail'
-      ? 'h-24 w-36 rounded-lg object-cover border border-slate-200 bg-slate-50'
-      : 'h-44 w-full max-w-sm rounded-xl object-contain border border-slate-200 bg-slate-50');
+      ? 'h-24 w-36 rounded-lg object-cover border border-fc-divider bg-fc-workspace'
+      : 'h-44 w-full max-w-sm rounded-xl object-contain border border-fc-divider bg-fc-workspace');
 
   const handleFallbackOrResolve = () => {
     const giphyId = extractGiphyId(activeUrl) ?? extractGiphyId(rawInput);
@@ -203,9 +203,9 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
   if (stage === 'resolving') {
     return (
       <div
-        className={`${boxSizeClass} rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center gap-2 px-3 text-xs text-slate-600 animate-pulse`}
+        className={`${boxSizeClass} rounded-xl bg-fc-workspace border border-fc-divider flex items-center justify-center gap-2 px-3 text-xs text-fc-muted animate-pulse`}
       >
-        <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
+        <Loader2 className="w-3.5 h-3.5 animate-spin text-fc-primary shrink-0" />
         <span>Đang tự động tìm link ảnh gốc...</span>
       </div>
     );
@@ -213,7 +213,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
 
   if (stage === 'failed') {
     return (
-      <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700 flex flex-wrap items-center justify-between gap-2">
+      <div className="p-2.5 rounded-lg bg-fc-error-bg border border-fc-error/30 text-[11px] text-fc-error flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-medium">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>Link ảnh/GIF không hợp lệ hoặc không phải link trực tiếp</span>
@@ -223,7 +223,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
             href={rawInput}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-semibold text-rose-800 underline hover:text-rose-950"
+            className="inline-flex items-center gap-1 font-semibold text-fc-error underline hover:text-fc-error"
           >
             <span>Mở link</span>
             <ExternalLink className="w-3 h-3" />
@@ -237,7 +237,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
     <div ref={wrapperRef} className={`relative overflow-hidden rounded-xl ${loadingAsset ? boxSizeClass : 'inline-block'}`}>
       {loadingAsset ? (
         <div
-          className={`absolute inset-0 ${boxSizeClass} rounded-xl bg-slate-200/80 animate-pulse flex items-center justify-center text-[11px] text-slate-500`}
+          className={`absolute inset-0 ${boxSizeClass} rounded-xl bg-fc-divider/80 animate-pulse flex items-center justify-center text-[11px] text-fc-muted`}
         >
           <span>Đang tải ảnh...</span>
         </div>
@@ -311,7 +311,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
         >
           {mediaEl}
           {!loadingAsset ? (
-            <span className="absolute bottom-1.5 right-1.5 p-1 rounded bg-slate-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+            <span className="absolute bottom-1.5 right-1.5 p-1 rounded bg-fc-rail/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
               <Maximize2 className="w-3 h-3" />
             </span>
           ) : null}
@@ -320,7 +320,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
 
       {zoomOpen ? (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-fc-rail/75 flex items-center justify-center p-4"
           onClick={() => setZoomOpen(false)}
         >
           <div
@@ -330,7 +330,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
             <button
               type="button"
               onClick={() => setZoomOpen(false)}
-              className="absolute top-3 right-3 p-1.5 rounded-full bg-slate-900/80 text-white hover:bg-slate-900"
+              className="absolute top-3 right-3 p-1.5 rounded-full bg-fc-rail/80 text-white hover:bg-fc-rail"
               aria-label="Đóng"
             >
               <X className="w-4 h-4" />

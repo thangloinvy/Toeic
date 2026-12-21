@@ -131,7 +131,7 @@ export function AssignmentRow({
               </>
             ) : <button type="button" onClick={copy}><Link2 />{copied ? 'Đã chép' : 'Chép link thử'}</button>}
           </div>
-          <div className="flex flex-wrap items-center gap-1 border-t border-[var(--atelier-rule)] pt-2">
+          <div className="flex flex-wrap items-center gap-1 border-t border-[var(--fc-ui-divider)] pt-2">
             {move && folders.length > 0 && (
               <label className="mr-auto inline-flex max-w-full items-center gap-2 font-semibold">
                 <Folder className="shrink-0" />

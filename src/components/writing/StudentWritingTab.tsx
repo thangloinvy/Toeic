@@ -244,7 +244,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
     return (
       <Suspense
         fallback={
-          <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+          <div className="bg-white border border-fc-divider rounded-2xl p-10 text-center text-sm text-fc-muted">
             Đang mở Phòng khám Cấu trúc 4 chặng...
           </div>
         }
@@ -265,19 +265,19 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <div className="w-11 h-11 rounded-xl bg-[var(--atelier-dark)] text-white flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-[var(--fc-study-rail)] text-white flex items-center justify-center shrink-0">
             <PenTool className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <h2
-              className="text-base sm:text-xl font-semibold text-slate-900 leading-snug"
-              style={{ fontFamily: 'var(--atelier-font-display)' }}
+              className="text-base sm:text-xl font-semibold text-fc-text leading-snug"
+              style={{ fontFamily: 'var(--fc-font-display)' }}
             >
               Phòng Luyện Viết IELTS Writing &amp; Phòng khám Cấu trúc
             </h2>
-            <p className="text-xs sm:text-sm text-[var(--atelier-muted)] mt-1 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] mt-1 leading-relaxed">
               Làm bài viết luận 2 bản và luyện Phiếu Củng Cố Cấu Trúc 4 chặng theo lộ trình cá nhân.
             </p>
           </div>
@@ -288,10 +288,10 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           onValueChange={(val) => setSection(val as 'essays' | 'clinic')}
           className="w-full lg:w-auto lg:shrink-0 min-w-0"
         >
-          <TabsList className="grid grid-cols-2 w-full lg:inline-flex lg:w-fit h-auto min-h-[44px] bg-[var(--atelier-inset)] border border-[var(--atelier-rule)] p-1 rounded-xl gap-1">
+          <TabsList className="grid grid-cols-2 w-full lg:inline-flex lg:w-fit h-auto min-h-[44px] bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] p-1 rounded-xl gap-1">
             <TabsTrigger
               value="essays"
-              className="h-auto min-h-[36px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-slate-900"
+              className="h-auto min-h-[36px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-fc-text"
             >
               <PenTool className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden truncate">Bài luận ({hub?.tasks.length ?? 0})</span>
@@ -299,7 +299,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
             </TabsTrigger>
             <TabsTrigger
               value="clinic"
-              className="h-auto min-h-[36px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-slate-900"
+              className="h-auto min-h-[36px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-fc-text"
             >
               <Stethoscope className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden truncate">Phòng khám ({clinics.length})</span>
@@ -316,16 +316,16 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
 
       {section === 'clinic' ? (
         loading ? (
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-[var(--atelier-muted)]">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-[var(--fc-ui-muted)]">
             Đang tải Phiếu Cấu trúc...
           </div>
         ) : clinics.length === 0 ? (
-          <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center space-y-2">
+          <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center space-y-2">
             <Stethoscope className="w-8 h-8 text-[var(--fc-study-primary)] mx-auto" />
-            <div className="text-sm font-bold text-[var(--atelier-ink)]">
+            <div className="text-sm font-bold text-[var(--fc-ui-text)]">
               Chưa có Phiếu Củng Cố Cấu Trúc nào được giao
             </div>
-            <p className="text-xs text-[var(--atelier-muted)]">
+            <p className="text-xs text-[var(--fc-ui-muted)]">
               Khi giáo viên giao phiếu ôn lại cấu trúc hay/câu dễ sai, phiếu sẽ xuất hiện ngay tại đây.
             </p>
           </div>
@@ -340,12 +340,12 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                 <div
                   key={clinic.id}
                   className={`bg-white border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 ${
-                    redo ? 'border-[#AF3047]/40 ring-1 ring-[#AF3047]/20' : 'border-[var(--atelier-rule)]'
+                    redo ? 'border-[var(--fc-study-error)]/40 ring-1 ring-[var(--fc-study-error)]/20' : 'border-[var(--fc-ui-divider)]'
                   }`}
                 >
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)]">
                         <Stethoscope className="w-3 h-3" /> {clinic.cefr_or_band}
                       </span>
                       <span
@@ -356,7 +356,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                     </div>
 
                     <div>
-                      <h3 className="text-base font-extrabold text-[var(--atelier-ink)]">
+                      <h3 className="text-base font-extrabold text-[var(--fc-ui-text)]">
                         {formatCleanClinicTitle(clinic)}
                       </h3>
                       {clinic.target_structure &&
@@ -369,12 +369,12 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                       ) : null}
                     </div>
 
-                    <p className="text-base text-[var(--atelier-ink)] leading-relaxed line-clamp-2">
+                    <p className="text-base text-[var(--fc-ui-text)] leading-relaxed line-clamp-2">
                       {clinic.theory_guide.core_meaning_vi}
                     </p>
 
                     {clinic.teacher_personal_note ? (
-                      <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-sm sm:text-base text-[var(--fc-study-pending)] flex items-start gap-2.5 leading-relaxed">
+                      <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-sm sm:text-base text-[var(--fc-study-pending)] flex items-start gap-2.5 leading-relaxed">
                         <MessageSquareHeart className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-1" />
                         <span className="line-clamp-2">
                           {clinic.teacher_personal_note}
@@ -383,7 +383,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                     ) : null}
                   </div>
 
-                  <div className="flex items-center justify-end pt-3 border-t border-[var(--atelier-rule)]">
+                  <div className="flex items-center justify-end pt-3 border-t border-[var(--fc-ui-divider)]">
                     <button
                       type="button"
                       onClick={() => setActiveClinic(clinic)}
@@ -392,7 +392,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                           ? 'bg-[var(--fc-study-error)] hover:opacity-90'
                           : status === 'not_started'
                             ? 'bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)]'
-                            : 'bg-[var(--atelier-dark)] hover:bg-[var(--atelier-dark-hover)]'
+                            : 'bg-[var(--fc-study-rail)] hover:bg-[var(--fc-study-rail-hover)]'
                       }`}
                     >
                       <Stethoscope className="w-4 h-4" />
@@ -411,16 +411,16 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           </div>
         )
       ) : loading ? (
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center text-sm text-[var(--atelier-muted)]">
+        <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-[var(--fc-ui-muted)]">
           Đang tải danh sách bài Writing...
         </div>
       ) : !hub || hub.tasks.length === 0 ? (
-        <div className="bg-white border border-[var(--atelier-rule)] rounded-2xl p-10 text-center space-y-2">
-          <PenTool className="w-8 h-8 text-[var(--atelier-muted)] mx-auto" />
-          <div className="text-sm font-bold text-[var(--atelier-ink)]">
+        <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center space-y-2">
+          <PenTool className="w-8 h-8 text-[var(--fc-ui-muted)] mx-auto" />
+          <div className="text-sm font-bold text-[var(--fc-ui-text)]">
             Chưa có bài Writing nào được giao
           </div>
-          <p className="text-xs text-[var(--atelier-muted)]">
+          <p className="text-xs text-[var(--fc-ui-muted)]">
             Giáo viên sẽ giao đề IELTS Task 1 / Task 2 tại đây.
           </p>
         </div>
@@ -437,12 +437,12 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
               <div
                 key={task.id}
                 className={`bg-white border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 ${
-                  redoNeeded ? 'border-[#85520A]/40 ring-1 ring-[#85520A]/20' : 'border-[var(--atelier-rule)]'
+                  redoNeeded ? 'border-[var(--fc-study-pending)]/40 ring-1 ring-[var(--fc-study-pending)]/20' : 'border-[var(--fc-ui-divider)]'
                 }`}
               >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)]">
                       {WRITING_TASK_TYPE_LABELS[task.task_type]}
                     </span>
                     <span
@@ -452,12 +452,12 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                     </span>
                   </div>
 
-                  <h3 className="text-base sm:text-lg font-extrabold text-[var(--atelier-ink)]">{task.title}</h3>
-                  <p className="text-base text-[var(--atelier-ink)] leading-relaxed line-clamp-3">
+                  <h3 className="text-base sm:text-lg font-extrabold text-[var(--fc-ui-text)]">{task.title}</h3>
+                  <p className="text-base text-[var(--fc-ui-text)] leading-relaxed line-clamp-3">
                     {task.prompt_text}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--atelier-muted)]">
+                  <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--fc-ui-muted)]">
                     <span className="inline-flex items-center gap-1.5">
                       <Edit3 className="w-4 h-4" /> Tối thiểu {task.min_words} từ
                     </span>
@@ -469,7 +469,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                   </div>
 
                   {redoNeeded ? (
-                    <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/25 text-sm sm:text-base text-[var(--fc-study-pending)] flex items-start gap-2.5 leading-relaxed">
+                    <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-sm sm:text-base text-[var(--fc-study-pending)] flex items-start gap-2.5 leading-relaxed">
                       <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[var(--fc-study-pending)]" />
                       <div>
                         <span className="font-bold">Cần sửa bài (Bản 2): </span>
@@ -480,14 +480,14 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                   ) : null}
 
                   {overallBand !== undefined ? (
-                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-sm sm:text-base font-bold text-[var(--fc-study-success-ink)]">
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-sm sm:text-base font-bold text-[var(--fc-study-success-ink)]">
                       <Sparkles className="w-4 h-4" />
                       <span>Band đánh giá: {overallBand.toFixed(1)}</span>
                     </div>
                   ) : null}
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--atelier-rule)]">
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--fc-ui-divider)]">
                   {!sub || status === 'not_started' ? (
                     <button
                       type="button"
@@ -510,7 +510,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveReviewTask(task)}
-                      className="fc-press-btn w-full sm:w-auto justify-center min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-[10px] bg-[var(--atelier-dark)] text-white text-base font-semibold hover:bg-[var(--atelier-dark-hover)]"
+                      className="fc-press-btn w-full sm:w-auto justify-center min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-[10px] bg-[var(--fc-study-rail)] text-white text-base font-semibold hover:bg-[var(--fc-study-rail-hover)]"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>

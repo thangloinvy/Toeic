@@ -117,23 +117,23 @@ export const LinguisticEquationCard: React.FC<LinguisticEquationCardProps> = ({
 
   return (
     <div
-      className={`relative rounded-3xl bg-white ring-1 ring-[var(--ux-line-2)] shadow-[0_20px_44px_-24px_var(--ux-shadow-strong)] overflow-hidden`}
+      className={`relative rounded-3xl bg-white ring-1 ring-[var(--fc-study-control)] shadow-[0_20px_44px_-24px_var(--fc-shadow-strong)] overflow-hidden`}
     >
-      {/* Top 3px Lucian gradient highlight bar */}
+      {/* Top 3px Fluency Coach gradient highlight bar */}
       <div
         aria-hidden="true"
         className="h-[3px] w-full"
-        style={{ background: 'var(--ux-grad)' }}
+        style={{ background: 'var(--fc-study-primary)' }}
       />
 
       <div className={compact ? 'p-4 sm:p-5 space-y-4' : 'p-5 sm:p-6 space-y-5'}>
         {/* Header Row */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] text-[11px] sm:text-xs font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-ui-primary)] text-[11px] sm:text-xs font-extrabold uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Phương trình nghĩa cốt lõi</span>
           </span>
-          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--ux-surface-2)] border border-[var(--ux-line)] text-[11px] font-semibold text-[var(--ux-ink-2)]">
+          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] text-[11px] font-semibold text-[var(--fc-ui-muted)]">
             Đồng nghĩa học thuật
           </span>
         </div>
@@ -143,15 +143,15 @@ export const LinguisticEquationCard: React.FC<LinguisticEquationCardProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-stretch gap-3 md:gap-4">
             {/* Left Side: Target Expression */}
             <div
-              className={`rounded-2xl bg-[#F7F5FF] border border-[#6A57F2]/20 flex flex-col justify-center gap-2 min-w-0 ${
+              className={`rounded-2xl bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/20 flex flex-col justify-center gap-2 min-w-0 ${
                 compact ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
               }`}
             >
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6A57F2]">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]">
                 Cấu trúc cần nắm
               </div>
               <div
-                className={`font-extrabold tracking-tight text-[#16151B] leading-snug break-words ${
+                className={`font-extrabold tracking-tight text-[var(--fc-study-text)] leading-snug break-words ${
                   compact ? 'text-[17px] sm:text-[18px]' : 'text-[19px] sm:text-[21px]'
                 }`}
               >
@@ -163,7 +163,7 @@ export const LinguisticEquationCard: React.FC<LinguisticEquationCardProps> = ({
             <div className="flex items-center justify-center">
               <div
                 aria-hidden="true"
-                className="w-[42px] h-[42px] rounded-full bg-[#16151B] text-white shadow-md flex items-center justify-center shrink-0 ring-4 ring-white"
+                className="w-[42px] h-[42px] rounded-full bg-[var(--fc-study-text)] text-white shadow-md flex items-center justify-center shrink-0 ring-4 ring-white"
               >
                 <Equal className="w-5 h-5 stroke-[2.75]" />
               </div>
@@ -171,15 +171,15 @@ export const LinguisticEquationCard: React.FC<LinguisticEquationCardProps> = ({
 
             {/* Right Side: Familiar Equivalent */}
             <div
-              className={`rounded-2xl bg-[#F4FBF8] border border-[#119C72]/20 flex flex-col justify-center gap-2 min-w-0 ${
+              className={`rounded-2xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/20 flex flex-col justify-center gap-2 min-w-0 ${
                 compact ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
               }`}
             >
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#119C72]">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-success)]">
                 Tương đương với
               </div>
               <div
-                className={`font-bold tracking-tight text-slate-800 leading-snug break-words ${
+                className={`font-bold tracking-tight text-fc-text leading-snug break-words ${
                   compact ? 'text-[17px] sm:text-[18px]' : 'text-[19px] sm:text-[21px]'
                 }`}
               >
@@ -189,15 +189,15 @@ export const LinguisticEquationCard: React.FC<LinguisticEquationCardProps> = ({
           </div>
         ) : (
           <div
-            className={`rounded-2xl bg-[#F7F5FF] border border-[#6A57F2]/20 space-y-2 ${
+            className={`rounded-2xl bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/20 space-y-2 ${
               compact ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
             }`}
           >
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6A57F2]">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]">
               Cấu trúc cần nắm
             </div>
             <div
-              className={`font-extrabold tracking-tight text-[#16151B] leading-snug break-words ${
+              className={`font-extrabold tracking-tight text-[var(--fc-study-text)] leading-snug break-words ${
                 compact ? 'text-[17px] sm:text-[18px]' : 'text-[19px] sm:text-[21px]'
               }`}
             >
@@ -209,14 +209,14 @@ export const LinguisticEquationCard: React.FC<LinguisticEquationCardProps> = ({
         {/* Core Vietnamese Meaning Pill */}
         {parsed.vietnameseMeaning ? (
           <div className="flex justify-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--ux-surface-2)] border border-[var(--ux-line)] text-sm sm:text-[15px] text-[var(--ux-ink-2)] text-center">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] text-sm sm:text-[15px] text-[var(--fc-ui-muted)] text-center">
               <Languages
-                className="w-4 h-4 text-[var(--ux-accent)] shrink-0"
+                className="w-4 h-4 text-[var(--fc-ui-primary)] shrink-0"
                 aria-hidden="true"
               />
               <span>
                 Nghĩa cốt lõi:{' '}
-                <strong className="text-[#16151B] font-extrabold">
+                <strong className="text-[var(--fc-study-text)] font-extrabold">
                   {parsed.vietnameseMeaning}
                 </strong>
               </span>
@@ -228,30 +228,30 @@ export const LinguisticEquationCard: React.FC<LinguisticEquationCardProps> = ({
         {hasUsageTip || hasRegisterNote ? (
           <div className={`grid ${ruleGridCols} gap-3.5`}>
             {hasUsageTip ? (
-              <div className="rounded-2xl bg-[#F4FBF8] border border-[#119C72]/25 p-4 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0E7F5D]">
+              <div className="rounded-2xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 p-4 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--fc-study-success)]">
                   <CheckCircle2
-                    className="w-4 h-4 text-[var(--ux-mint)] shrink-0"
+                    className="w-4 h-4 text-[var(--fc-study-success)] shrink-0"
                     aria-hidden="true"
                   />
                   <span>Mẹo dùng chuẩn</span>
                 </div>
-                <div className="text-sm sm:text-[15px] leading-relaxed text-slate-800">
+                <div className="text-sm sm:text-[15px] leading-relaxed text-fc-text">
                   <SyntaxTokenText text={parsed.usageTip ?? ''} mode="note" />
                 </div>
               </div>
             ) : null}
 
             {hasRegisterNote ? (
-              <div className="rounded-2xl bg-[#FFF8F6] border border-rose-200/80 p-4 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-rose-700">
+              <div className="rounded-2xl bg-[#FFF8F6] border border-fc-error/80 p-4 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-fc-error">
                   <ShieldAlert
-                    className="w-4 h-4 text-[var(--ux-danger)] shrink-0"
+                    className="w-4 h-4 text-[var(--fc-ui-error)] shrink-0"
                     aria-hidden="true"
                   />
                   <span>Quy tắc chống lặp nghĩa &amp; dư động từ</span>
                 </div>
-                <div className="text-sm sm:text-[15px] leading-relaxed text-slate-800">
+                <div className="text-sm sm:text-[15px] leading-relaxed text-fc-text">
                   <SyntaxTokenText text={registerNoteVi ?? ''} mode="note" />
                 </div>
               </div>

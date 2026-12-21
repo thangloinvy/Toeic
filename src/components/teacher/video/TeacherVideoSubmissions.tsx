@@ -38,10 +38,10 @@ function gradeBadgeLabel(status: VideoWorksheetGradeStatus, source: 'auto' | 'te
 }
 
 function gradeBadgeClass(status: VideoWorksheetGradeStatus): string {
-  if (status === 'correct') return 'border-[#168260]/35 bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]';
-  if (status === 'partial') return 'border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]';
-  if (status === 'incorrect') return 'border-[#AF3047]/35 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]';
-  return 'border-slate-300 bg-slate-100 text-slate-700';
+  if (status === 'correct') return 'border-[var(--fc-study-success)]/35 bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]';
+  if (status === 'partial') return 'border-[var(--fc-study-pending)]/30 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]';
+  if (status === 'incorrect') return 'border-[var(--fc-study-error)]/35 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]';
+  return 'border-fc-control bg-fc-workspace text-fc-text';
 }
 
 function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSubmission }) {
@@ -75,13 +75,13 @@ function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSub
       {open ? 'Ẩn nội dung phiếu' : 'Xem phiếu gắn với bài nộp'} · Phiên bản {submission.revision ?? 1}
     </button>
     {open && (busy ? <p role="status">Đang tải phiên bản…</p> : error ? <p role="alert">{error}</p>
-      : detail && <section aria-label="Phiếu gắn với bài nộp" className="min-w-0 space-y-3 rounded-xl border border-[var(--atelier-rule)] p-3">
-        <p className="text-sm text-[var(--atelier-muted)]">
+      : detail && <section aria-label="Phiếu gắn với bài nộp" className="min-w-0 space-y-3 rounded-xl border border-[var(--fc-ui-divider)] p-3">
+        <p className="text-sm text-[var(--fc-ui-muted)]">
           Đây là phiên bản được gắn với lượt làm. Phần Markdown học viên nhìn thấy có thể đã được cập nhật trong khi làm.
         </p>
         {detail.record.teacher_guidance && <VideoWorksheetMarkdown source={detail.record.teacher_guidance} />}
         <VideoWorksheetMarkdown source={detail.record.assignment.instructions} answers={detail.layout}
-          renderAnswer={slot => <span className="inline-block max-w-full whitespace-pre-wrap rounded border border-[var(--atelier-rule)] px-2 text-sm [overflow-wrap:anywhere]">
+          renderAnswer={slot => <span className="inline-block max-w-full whitespace-pre-wrap rounded border border-[var(--fc-ui-divider)] px-2 text-sm [overflow-wrap:anywhere]">
             <strong>Ô trả lời {slot.index + 1}: </strong>{submittedAnswer(submission, slot.index)}
           </span>} />
       </section>)}
@@ -283,36 +283,36 @@ function VideoFeedbackForm({
         : 'Chờ nhận xét';
 
   return (
-    <details className="rounded-xl border border-[var(--atelier-rule)] px-3 py-1">
-      <summary className="min-h-11 cursor-pointer content-center rounded text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--atelier-focus)]">
+    <details className="rounded-xl border border-[var(--fc-ui-divider)] px-3 py-1">
+      <summary className="min-h-11 cursor-pointer content-center rounded text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fc-focus)]">
         <span>{submission.student_name}</span>
         {summary.mcqTotal > 0 && (
-          <span className="ml-2 inline-block rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-900">
+          <span className="ml-2 inline-block rounded-full border border-fc-selected-border bg-fc-selected px-2 py-0.5 text-xs font-semibold text-fc-pressed">
             TN: {summary.mcqCorrect}/{summary.mcqTotal}
           </span>
         )}
         <span className={`ml-2 inline-block rounded-full border px-2 py-0.5 text-xs font-semibold ${
           gradeRecord?.confirmed_at
-            ? 'border-[#168260]/25 bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
+            ? 'border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
             : summary.openPending > 0
-              ? 'border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
-              : 'border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] text-slate-700'
+              ? 'border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)]'
+              : 'border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] text-fc-text'
         }`}>
           {summaryStatusText}
         </span>
       </summary>
       <div className="space-y-3 pb-3">
-        <p className="text-xs text-[var(--atelier-muted)]">
+        <p className="text-xs text-[var(--fc-ui-muted)]">
           Nộp lúc {new Date(submission.submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
         </p>
-        {submission.display_revision != null && <p className="text-xs text-[var(--atelier-muted)]">
+        {submission.display_revision != null && <p className="text-xs text-[var(--fc-ui-muted)]">
           Đề hiển thị khi nộp: phiên bản {submission.display_revision}.
         </p>}
 
         {(summary.mcqTotal > 0 || summary.openTotal > 0) && (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-3 py-2 text-xs">
             {summary.mcqTotal > 0 && (
-              <span className="font-semibold text-[var(--atelier-ink)]">
+              <span className="font-semibold text-[var(--fc-ui-text)]">
                 Trắc nghiệm (tự chấm): {summary.mcqCorrect}/{summary.mcqTotal} đúng
               </span>
             )}
@@ -331,7 +331,7 @@ function VideoFeedbackForm({
         )}
 
         <SubmittedVersion submission={submission} />
-        {(submission.revision ?? 1) > 1 && <p className="text-xs text-[var(--atelier-muted)]">
+        {(submission.revision ?? 1) > 1 && <p className="text-xs text-[var(--fc-ui-muted)]">
           Danh sách bên dưới giữ nhãn câu gốc. Mở phiếu để xem phiên bản gắn với lượt làm.
         </p>}
         <ol className="space-y-2.5">
@@ -344,22 +344,22 @@ function VideoFeedbackForm({
               : gradeBadgeLabel(qItem.status, qItem.source, qItem.kind);
 
             return (
-              <li key={index} className="break-words rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 text-sm space-y-2">
+              <li key={index} className="break-words rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] p-3 text-sm space-y-2">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="font-semibold min-w-0 flex-1">{index + 1}. {question}</p>
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <span className="rounded border border-[var(--atelier-rule)] bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[var(--atelier-muted)]">
+                    <span className="rounded border border-[var(--fc-ui-divider)] bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[var(--fc-ui-muted)]">
                       {isMcq ? 'Trắc nghiệm' : 'Tự luận'}
                     </span>
                     <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
-                      isHidden ? 'border-[var(--atelier-rule)] bg-white text-slate-600' : gradeBadgeClass(qItem.status)
+                      isHidden ? 'border-[var(--fc-ui-divider)] bg-white text-fc-muted' : gradeBadgeClass(qItem.status)
                     }`}>
                       {badgeText}
                     </span>
                   </div>
                 </div>
 
-                <p className="rounded border border-[var(--atelier-rule)] bg-white px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <p className="rounded border border-[var(--fc-ui-divider)] bg-white px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {submittedAnswer(submission, index)}
                 </p>
 
@@ -368,8 +368,8 @@ function VideoFeedbackForm({
                     {qItem.correctAnswer && (
                       <p className={`rounded px-2.5 py-1.5 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] ${
                         isMcq
-                          ? 'bg-sky-50 text-sky-950 border border-sky-200'
-                          : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25'
+                          ? 'bg-fc-selected text-fc-pressed border border-fc-selected-border'
+                          : 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25'
                       }`}>
                         <strong>{isMcq ? 'Đáp án chuẩn:' : 'Đáp án gợi ý cho giáo viên:'}</strong>{' '}
                         {qItem.correctAnswer}
@@ -377,7 +377,7 @@ function VideoFeedbackForm({
                     )}
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs text-[var(--atelier-muted)] mr-1">
+                      <span className="text-xs text-[var(--fc-ui-muted)] mr-1">
                         {isMcq ? 'Ghi đè:' : 'GV xác nhận:'}
                       </span>
                       <button
@@ -387,8 +387,8 @@ function VideoFeedbackForm({
                         onClick={() => setQuestionGrade(index, 'correct')}
                         className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
                           qItem.status === 'correct' && qItem.source === 'teacher'
-                            ? 'border-emerald-700 bg-emerald-700 text-white'
-                            : 'border-[#168260]/35 bg-white text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-study-success-bg)]'
+                            ? 'border-fc-success-ink bg-fc-success-ink text-white'
+                            : 'border-[var(--fc-study-success)]/35 bg-white text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-study-success-bg)]'
                         }`}>
                         <Check className="size-3.5" aria-hidden="true" /> Đúng
                       </button>
@@ -400,8 +400,8 @@ function VideoFeedbackForm({
                           onClick={() => setQuestionGrade(index, 'partial')}
                           className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
                             qItem.status === 'partial' && qItem.source === 'teacher'
-                              ? 'border-amber-700 bg-amber-700 text-white'
-                              : 'border-[#85520A]/30 bg-white text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]'
+                              ? 'border-fc-pending bg-fc-pending text-white'
+                              : 'border-[var(--fc-study-pending)]/30 bg-white text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]'
                           }`}>
                           <Minus className="size-3.5" aria-hidden="true" /> Một phần
                         </button>
@@ -413,8 +413,8 @@ function VideoFeedbackForm({
                         onClick={() => setQuestionGrade(index, 'incorrect')}
                         className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
                           qItem.status === 'incorrect' && qItem.source === 'teacher'
-                            ? 'border-rose-700 bg-rose-700 text-white'
-                            : 'border-[#AF3047]/35 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]'
+                            ? 'border-fc-error bg-fc-error text-white'
+                            : 'border-[var(--fc-study-error)]/35 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]'
                         }`}>
                         <X className="size-3.5" aria-hidden="true" /> Chưa đạt
                       </button>
@@ -428,7 +428,7 @@ function VideoFeedbackForm({
                       aria-label={`Ghi chú câu ${index + 1}`}
                       onChange={e => setQuestionNote(index, e.target.value)}
                       placeholder="Ghi chú nhanh cho câu này (tùy chọn)"
-                      className="block w-full rounded-md border border-[var(--atelier-control)] bg-white px-2.5 py-1.5 text-xs text-[var(--atelier-ink)]"
+                      className="block w-full rounded-md border border-[var(--fc-study-control)] bg-white px-2.5 py-1.5 text-xs text-[var(--fc-ui-text)]"
                     />
                   </div>
                 )}
@@ -437,7 +437,7 @@ function VideoFeedbackForm({
           })}
         </ol>
 
-        <div className="space-y-2 rounded-lg border border-[var(--atelier-rule)] bg-white p-3">
+        <div className="space-y-2 rounded-lg border border-[var(--fc-ui-divider)] bg-white p-3">
           <div className="flex flex-wrap items-center gap-2">
             {summary.openTotal > 0 ? (
               <button
@@ -473,7 +473,7 @@ function VideoFeedbackForm({
               Còn {summary.openPending} câu tự luận cần giáo viên chọn Đúng / Một phần / Chưa đạt để xác nhận hoàn tất.
             </p>
           )}
-          {gradingSavedMsg && <p role="status" className="text-xs font-semibold text-[var(--atelier-success)]">{gradingSavedMsg}</p>}
+          {gradingSavedMsg && <p role="status" className="text-xs font-semibold text-[var(--fc-study-success)]">{gradingSavedMsg}</p>}
         </div>
 
         <form onSubmit={submitFeedback} className="space-y-2">
@@ -490,9 +490,9 @@ function VideoFeedbackForm({
               disabled={busy || !draft.trim() || !feedbackDirty}>
               {savingThis ? 'Đang lưu…' : submission.feedback ? 'Cập nhật nhận xét' : 'Gửi nhận xét'}
             </button>
-            {acknowledged && <p role="status" className="text-sm text-[var(--atelier-success)]">Đã lưu nhận xét.</p>}
+            {acknowledged && <p role="status" className="text-sm text-[var(--fc-study-success)]">Đã lưu nhận xét.</p>}
           </div>
-          {error && <p role="alert" className="text-sm text-[var(--atelier-danger)]">{error}</p>}
+          {error && <p role="alert" className="text-sm text-[var(--fc-study-error)]">{error}</p>}
         </form>
       </div>
     </details>
@@ -615,8 +615,8 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
   return (
     <TeacherVideoDialog title="Bài nộp và nhận xét" description={assignment.title} onDismiss={close} busy={savingId !== null}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-3 py-2 text-xs">
-          <div className="text-[var(--atelier-ink)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-3 py-2 text-xs">
+          <div className="text-[var(--fc-ui-text)]">
             <strong>Bộ đáp án chấm nhanh:</strong>{' '}
             {keyStats.mcqCount} trắc nghiệm · {assignment.questions.length - keyStats.mcqCount} tự luận
           </div>
@@ -630,14 +630,14 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
           </button>
         </div>
 
-        {loading ? <p role="status" className="text-sm text-[var(--atelier-muted)]">Đang tải bài nộp…</p>
+        {loading ? <p role="status" className="text-sm text-[var(--fc-ui-muted)]">Đang tải bài nộp…</p>
           : error ? (
             <div className="space-y-2">
-              <p role="alert" className="text-sm text-[var(--atelier-danger)]">{error}</p>
+              <p role="alert" className="text-sm text-[var(--fc-study-error)]">{error}</p>
               <button type="button" className={videoTeacherButton} onClick={() => setReload(value => value + 1)}>Thử tải lại</button>
             </div>
           ) : rows.length === 0 ? (
-            <p role="status" className="text-sm text-[var(--atelier-muted)]">Chưa có học viên nào nộp bài.</p>
+            <p role="status" className="text-sm text-[var(--fc-ui-muted)]">Chưa có học viên nào nộp bài.</p>
           ) : (
             <fieldset disabled={discard} className="space-y-2">
               <legend className="mb-2 text-sm font-semibold">{rows.length} bài đã nộp</legend>
@@ -660,7 +660,7 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
             </fieldset>
           )}
       </div>
-      <footer className="shrink-0 space-y-2 border-t border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 sm:px-6">
+      <footer className="shrink-0 space-y-2 border-t border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-4 py-3 sm:px-6">
         {discard && <p role="status" className="text-sm">Có chấm bài hoặc nhận xét chưa lưu. Bỏ các thay đổi này?</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {discard ? (

@@ -88,7 +88,7 @@ export const MultiSelectRemediationPanel: React.FC<
     });
   }, [tasks, savedItems]);
 
-  // Accept highlighted text pushed from parent passage / LucianSelectionTooltip
+  // Accept highlighted text pushed from parent passage / FcSelectionTooltip
   useEffect(() => {
     if (!externalSelectedEvidence || !externalSelectedEvidence.text.trim()) return;
     const { itemId, text } = externalSelectedEvidence;
@@ -230,18 +230,18 @@ export const MultiSelectRemediationPanel: React.FC<
       id={`ms-remediation-${activity.id}`}
       className={`mt-4 rounded-2xl border-2 p-4 sm:p-5 space-y-4 transition-colors ${
         progress.allPassed
-          ? 'bg-emerald-50/40 border-emerald-300'
-          : 'bg-slate-50/80 border-indigo-200'
+          ? 'bg-fc-success-bg/40 border-fc-success/30'
+          : 'bg-fc-workspace/80 border-fc-selected-border'
       }`}
     >
       {/* Remediation Header + Progress Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-fc-divider/80">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-slate-900">
-            <RotateCcw className="w-4 h-4 text-indigo-600 shrink-0" />
+          <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-fc-text">
+            <RotateCcw className="w-4 h-4 text-fc-primary shrink-0" />
             <span>Làm lại: Sửa thông tin &amp; Tìm bằng chứng</span>
           </div>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-fc-muted">
             {readOnly
               ? 'Kết quả sửa lỗi sai và trích dẫn bằng chứng từ bài đọc của học sinh:'
               : 'Lịch sử chọn checkbox gốc đã được giữ nguyên. Hãy hoàn thành từng thẻ bên dưới để khắc phục hết lỗi sai và câu bỏ sót.'}
@@ -252,8 +252,8 @@ export const MultiSelectRemediationPanel: React.FC<
           <span
             className={`px-3 py-1 rounded-full text-xs font-extrabold border tabular-nums ${
               progress.allPassed
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                ? 'bg-fc-success text-white border-fc-success'
+                : 'bg-fc-selected text-fc-pressed border-fc-selected-border'
             }`}
           >
             {progress.allPassed
@@ -264,10 +264,10 @@ export const MultiSelectRemediationPanel: React.FC<
       </div>
 
       {/* Slim Progress Bar */}
-      <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+      <div className="w-full h-2 rounded-full bg-fc-divider overflow-hidden">
         <div
           className={`h-full transition-all duration-300 ${
-            progress.allPassed ? 'bg-emerald-500' : 'bg-indigo-600'
+            progress.allPassed ? 'bg-fc-success' : 'bg-fc-primary'
           }`}
           style={{ width: `${progressPct}%` }}
         />
@@ -275,14 +275,14 @@ export const MultiSelectRemediationPanel: React.FC<
 
       {/* Interactive Passage Box (if passage exists) */}
       {passage && passage.trim() ? (
-        <div className="rounded-xl bg-white border border-indigo-200 overflow-hidden">
+        <div className="rounded-xl bg-white border border-fc-selected-border overflow-hidden">
           <button
             type="button"
             onClick={() => setPassageOpen((v) => !v)}
-            className="w-full px-3.5 py-2.5 bg-indigo-50/60 hover:bg-indigo-50 flex items-center justify-between gap-2 text-xs font-bold text-indigo-950"
+            className="w-full px-3.5 py-2.5 bg-fc-selected/60 hover:bg-fc-selected flex items-center justify-between gap-2 text-xs font-bold text-fc-pressed"
           >
             <span className="inline-flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4 text-indigo-600" />
+              <BookOpen className="w-4 h-4 text-fc-primary" />
               <span>
                 Đoạn trích bài đọc đối chiếu{' '}
                 {!readOnly
@@ -294,14 +294,14 @@ export const MultiSelectRemediationPanel: React.FC<
                   : ''}
               </span>
             </span>
-            <span className="text-indigo-700">{passageOpen ? 'Thu gọn' : 'Mở bài đọc'}</span>
+            <span className="text-fc-hover">{passageOpen ? 'Thu gọn' : 'Mở bài đọc'}</span>
           </button>
 
           {passageOpen ? (
             <div className="p-3.5 space-y-2.5" onMouseUp={handlePassageMouseUp}>
               {!readOnly && pickingForItemId ? (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-bold text-indigo-700 flex items-center gap-1">
+                  <div className="text-[11px] font-bold text-fc-hover flex items-center gap-1">
                     <Highlighter className="w-3.5 h-3.5" />
                     <span>Bấm 1 câu dưới đây hoặc bôi đen đoạn văn để điền nhanh Bằng chứng:</span>
                   </div>
@@ -311,7 +311,7 @@ export const MultiSelectRemediationPanel: React.FC<
                         key={sIdx}
                         type="button"
                         onClick={() => applyPassageQuote(sent)}
-                        className="text-left text-xs px-2.5 py-1.5 rounded-lg bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 text-slate-800 transition-colors"
+                        className="text-left text-xs px-2.5 py-1.5 rounded-lg bg-fc-selected/70 hover:bg-fc-selected border border-fc-selected-border text-fc-text transition-colors"
                       >
                         {sent}
                       </button>
@@ -319,13 +319,13 @@ export const MultiSelectRemediationPanel: React.FC<
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-slate-800 leading-relaxed select-text whitespace-pre-line">
+                <p className="text-sm text-fc-text leading-relaxed select-text whitespace-pre-line">
                   {passage}
                 </p>
               )}
 
               {selectionNotice ? (
-                <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                <div className="px-3 py-1.5 rounded-lg bg-fc-success-bg border border-fc-success/30 text-xs font-bold text-fc-success-ink">
                   ✓ {selectionNotice}
                 </div>
               ) : null}
@@ -359,10 +359,10 @@ export const MultiSelectRemediationPanel: React.FC<
             : evVal.valid;
 
           const cardTheme = isPassed
-            ? 'bg-emerald-50/70 border-emerald-300'
+            ? 'bg-fc-success-bg/70 border-fc-success/30'
             : isWrongExtra
-              ? 'bg-rose-50/60 border-rose-200'
-              : 'bg-amber-50/70 border-amber-200';
+              ? 'bg-fc-error-bg/60 border-fc-error/30'
+              : 'bg-fc-pending-bg/70 border-fc-pending/30';
 
           const isTargetingThis = pickingForItemId === task.itemId;
 
@@ -378,10 +378,10 @@ export const MultiSelectRemediationPanel: React.FC<
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
                         isPassed
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-fc-success text-white'
                           : isWrongExtra
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-amber-600 text-white'
+                            ? 'bg-fc-error text-white'
+                            : 'bg-fc-pending text-white'
                       }`}
                     >
                       {isWrongExtra
@@ -389,13 +389,13 @@ export const MultiSelectRemediationPanel: React.FC<
                         : `Câu #${task.itemIndex} · Bỏ sót ("Đáp án đúng")`}
                     </span>
                     {isPassed ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-800">
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-fc-success-ink">
                         <CheckCircle2 className="w-4 h-4" />
                         <span>Đã khắc phục</span>
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-sm font-bold text-slate-900">
+                  <p className="text-sm font-bold text-fc-text">
                     &ldquo;{task.text}&rdquo;
                   </p>
                 </div>
@@ -405,31 +405,31 @@ export const MultiSelectRemediationPanel: React.FC<
                 /* Teacher Grading Inspection View */
                 <div className="space-y-2 text-xs sm:text-sm">
                   {!savedItem ? (
-                    <div className="px-3 py-2 rounded-xl bg-white/80 border border-slate-200 text-slate-500 italic">
+                    <div className="px-3 py-2 rounded-xl bg-white/80 border border-fc-divider text-fc-muted italic">
                       Học sinh chưa thực hiện sửa lỗi &amp; tìm bằng chứng cho câu này.
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-1.5">
-                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                      <div className="p-3 rounded-xl bg-white border border-fc-divider space-y-1.5">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-muted">
                           Bài sửa của học sinh
                         </div>
                         {isWrongExtra ? (
                           <div>
-                            <span className="font-bold text-slate-700">
+                            <span className="font-bold text-fc-text">
                               Sửa lại đúng:{' '}
                             </span>
-                            <span className="text-slate-900">
+                            <span className="text-fc-text">
                               {savedItem.correction_text || '—'}
                             </span>
                           </div>
                         ) : null}
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <span className="font-bold text-slate-700">
+                            <span className="font-bold text-fc-text">
                               Bằng chứng:{' '}
                             </span>
-                            <span className="text-slate-900 italic">
+                            <span className="text-fc-text italic">
                               &ldquo;{savedItem.evidence_text || '—'}&rdquo;
                             </span>
                           </div>
@@ -437,7 +437,7 @@ export const MultiSelectRemediationPanel: React.FC<
                             <button
                               type="button"
                               onClick={() => onJumpToEvidence(savedItem.evidence_text)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-bold text-indigo-700 shrink-0"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-[11px] font-bold text-fc-hover shrink-0"
                             >
                               <MapPin className="w-3 h-3" />
                               <span>Xem trong truyện</span>
@@ -447,8 +447,8 @@ export const MultiSelectRemediationPanel: React.FC<
                       </div>
 
                       {task.correction || task.evidence ? (
-                        <div className="p-3 rounded-xl bg-emerald-50/90 border border-emerald-200 space-y-1.5 text-emerald-950">
-                          <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                        <div className="p-3 rounded-xl bg-fc-success-bg/90 border border-fc-success/30 space-y-1.5 text-fc-success-ink">
+                          <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-success-ink">
                             Đáp án mẫu tham khảo
                           </div>
                           {isWrongExtra && task.correction ? (
@@ -467,7 +467,7 @@ export const MultiSelectRemediationPanel: React.FC<
                                 <button
                                   type="button"
                                   onClick={() => onJumpToEvidence(task.evidence!)}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-emerald-800 shrink-0"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-fc-success-bg border border-fc-success/30 text-[11px] font-bold text-fc-success-ink shrink-0"
                                 >
                                   <MapPin className="w-3 h-3" />
                                   <span>Xem trong truyện</span>
@@ -486,12 +486,12 @@ export const MultiSelectRemediationPanel: React.FC<
                   {isWrongExtra ? (
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="text-xs font-extrabold text-slate-800">
+                        <label className="text-xs font-extrabold text-fc-text">
                           1. Sửa lại thông tin cho đúng theo bài đọc:
                         </label>
                         <span
                           className={`text-[11px] font-semibold tabular-nums ${
-                            corrVal.valid ? 'text-emerald-700' : 'text-slate-500'
+                            corrVal.valid ? 'text-fc-success-ink' : 'text-fc-muted'
                           }`}
                         >
                           {corrVal.charCount}/{REMEDIATION_MIN_CHARS} ký tự ·{' '}
@@ -511,14 +511,14 @@ export const MultiSelectRemediationPanel: React.FC<
                           }))
                         }
                         placeholder="Viết lại sự thật đúng theo bài đọc (tránh chép nguyên câu sai)..."
-                        className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-fc-control rounded-xl focus:outline-none focus:ring-2 focus:ring-fc-primary"
                       />
                     </div>
                   ) : null}
 
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-xs font-extrabold text-slate-800">
+                      <label className="text-xs font-extrabold text-fc-text">
                         {isWrongExtra
                           ? '2. Bằng chứng trong bài đọc (chứng minh câu trên sai):'
                           : 'Bằng chứng trong bài đọc (chứng minh nhận định này đúng):'}
@@ -531,8 +531,8 @@ export const MultiSelectRemediationPanel: React.FC<
                           }
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                             isTargetingThis
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-50'
+                              ? 'bg-fc-primary text-white border-fc-primary'
+                              : 'bg-white text-fc-hover border-fc-selected-border hover:bg-fc-selected'
                           }`}
                         >
                           <Highlighter className="w-3 h-3" />
@@ -545,10 +545,10 @@ export const MultiSelectRemediationPanel: React.FC<
                         <span
                           className={`text-[11px] font-semibold tabular-nums ${
                             evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
-                              ? 'text-rose-700 font-bold'
+                              ? 'text-fc-error font-bold'
                               : evVal.valid
-                                ? 'text-emerald-700'
-                                : 'text-slate-500'
+                                ? 'text-fc-success-ink'
+                                : 'text-fc-muted'
                           }`}
                         >
                           {evVal.charCount}/{REMEDIATION_MAX_EVIDENCE_CHARS} ký tự ·{' '}
@@ -572,12 +572,12 @@ export const MultiSelectRemediationPanel: React.FC<
                       placeholder='Trích dẫn 1–2 câu chứng minh trong bài đọc (tối đa 250 ký tự)...'
                       className={`w-full px-3 py-2 text-xs sm:text-sm bg-white border rounded-xl focus:outline-none focus:ring-2 ${
                         evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
-                          ? 'border-rose-400 focus:ring-rose-500'
-                          : 'border-slate-300 focus:ring-indigo-500'
+                          ? 'border-fc-error focus:ring-fc-error'
+                          : 'border-fc-control focus:ring-fc-primary'
                       }`}
                     />
                     {evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS ? (
-                      <div className="text-[11px] font-bold text-rose-700">
+                      <div className="text-[11px] font-bold text-fc-error">
                         {evVal.message}
                       </div>
                     ) : null}
@@ -590,8 +590,8 @@ export const MultiSelectRemediationPanel: React.FC<
                         <span
                           className={
                             evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
-                              ? 'text-rose-700 font-semibold'
-                              : 'text-slate-500'
+                              ? 'text-fc-error font-semibold'
+                              : 'text-fc-muted'
                           }
                         >
                           {evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
@@ -601,7 +601,7 @@ export const MultiSelectRemediationPanel: React.FC<
                       ) : fb ? (
                         <span
                           className={`inline-flex items-center gap-1 font-bold ${
-                            fb.passed ? 'text-emerald-800' : 'text-rose-700'
+                            fb.passed ? 'text-fc-success-ink' : 'text-fc-error'
                           }`}
                         >
                           {fb.passed ? (
@@ -618,7 +618,7 @@ export const MultiSelectRemediationPanel: React.FC<
                       type="button"
                       disabled={!canSubmitItem || saving}
                       onClick={() => void handleCheckItem(task)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs disabled:opacity-45 transition-all shrink-0"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-xs font-extrabold shadow-xs disabled:opacity-45 transition-all shrink-0"
                     >
                       {saving ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -633,23 +633,23 @@ export const MultiSelectRemediationPanel: React.FC<
 
                   {/* Side-by-side Comparison Box after student passes */}
                   {isPassed && (task.correction || task.evidence) ? (
-                    <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs pt-2 border-t border-emerald-200">
-                      <div className="p-3 rounded-xl bg-white border border-emerald-200 space-y-1">
-                        <div className="font-extrabold text-slate-700">
+                    <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs pt-2 border-t border-fc-success/30">
+                      <div className="p-3 rounded-xl bg-white border border-fc-success/30 space-y-1">
+                        <div className="font-extrabold text-fc-text">
                           Bài sửa của em:
                         </div>
                         {isWrongExtra ? (
-                          <p className="text-slate-900">
+                          <p className="text-fc-text">
                             <b>Sửa lại:</b> {savedItem?.correction_text}
                           </p>
                         ) : null}
-                        <p className="text-slate-800 italic">
+                        <p className="text-fc-text italic">
                           <b>Bằng chứng:</b> &ldquo;{savedItem?.evidence_text}&rdquo;
                         </p>
                       </div>
 
-                      <div className="p-3 rounded-xl bg-emerald-100/70 border border-emerald-300 space-y-1 text-emerald-950">
-                        <div className="font-extrabold text-emerald-900 flex items-center gap-1">
+                      <div className="p-3 rounded-xl bg-fc-success-bg/70 border border-fc-success/30 space-y-1 text-fc-success-ink">
+                        <div className="font-extrabold text-fc-success-ink flex items-center gap-1">
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>Đáp án mẫu đối chiếu:</span>
                         </div>
@@ -667,7 +667,7 @@ export const MultiSelectRemediationPanel: React.FC<
                               <button
                                 type="button"
                                 onClick={() => onJumpToEvidence(task.evidence!)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-800 shrink-0"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-fc-success-bg border border-fc-success/30 text-[11px] font-bold text-fc-success-ink shrink-0"
                               >
                                 <MapPin className="w-3 h-3" />
                                 <span>Xem trong truyện</span>

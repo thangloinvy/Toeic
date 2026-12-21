@@ -110,14 +110,14 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
 
   return (
     <div
-      className={`rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5 ${
+      className={`rounded-xl border border-fc-divider bg-fc-workspace/70 space-y-2.5 ${
         compact ? 'p-2.5' : 'p-3'
       }`}
       onPaste={handlePaste}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-          <ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
+        <label className="inline-flex items-center gap-1.5 text-xs font-bold text-fc-text">
+          <ImageIcon className="w-3.5 h-3.5 text-fc-primary" />
           <span>🖼 Hình ảnh minh hoạ</span>
         </label>
 
@@ -140,7 +140,7 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
             type="button"
             disabled={compressing}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold disabled:opacity-50"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-fc-selected text-fc-hover border border-fc-selected-border text-[11px] font-semibold disabled:opacity-50"
             title="Chọn file ảnh từ máy (tự nén WebP ≤ 420px)"
           >
             {compressing ? (
@@ -155,7 +155,7 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
             type="button"
             disabled={suggestLoading || !word.trim()}
             onClick={() => void handleSuggestImages()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold disabled:opacity-45"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-primary hover:bg-fc-hover text-white text-[11px] font-semibold disabled:opacity-45"
             title="Tìm nhanh 4 ảnh minh họa từ Wikimedia Commons"
           >
             {suggestLoading ? (
@@ -171,7 +171,7 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
       {/* Vùng dán URL hoặc Ctrl+V trực tiếp ảnh chụp màn hình */}
       <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
-          <ClipboardPaste className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <ClipboardPaste className="w-3.5 h-3.5 text-fc-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={mediaUrl.startsWith('data:image/') ? '[Ảnh đã nén WebP sẵn sàng lưu]' : mediaUrl}
@@ -183,14 +183,14 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
               setStatusNote('');
             }}
             placeholder="Dán trực tiếp ảnh (Ctrl+V / Cmd+V) hoặc link Ảnh / GIF / Video..."
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-fc-divider rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
           />
         </div>
 
         <select
           value={mediaType}
           onChange={(e) => onChangeMedia(mediaUrl, e.target.value as VocabMediaType)}
-          className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+          className="px-2.5 py-1.5 text-xs border border-fc-divider rounded-lg bg-white"
         >
           <option value="image">Ảnh</option>
           <option value="gif">GIF</option>
@@ -204,7 +204,7 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
               onChangeMedia('', 'image');
               setStatusNote('');
             }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+            className="p-1.5 rounded-lg text-fc-muted hover:text-fc-error hover:bg-fc-error-bg"
             title="Xóa ảnh minh họa"
           >
             <X className="w-3.5 h-3.5" />
@@ -213,15 +213,15 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
       </div>
 
       {statusNote ? (
-        <div className="text-[11px] font-semibold text-emerald-700">{statusNote}</div>
+        <div className="text-[11px] font-semibold text-fc-success-ink">{statusNote}</div>
       ) : null}
 
       {mediaError ? (
-        <div className="text-[11px] font-medium text-rose-700">{mediaError}</div>
+        <div className="text-[11px] font-medium text-fc-error">{mediaError}</div>
       ) : null}
 
       {suggestMessage ? (
-        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+        <div className="text-[11px] text-fc-pending bg-fc-pending-bg border border-fc-pending/30 rounded-lg px-2.5 py-1.5">
           {suggestMessage}
         </div>
       ) : null}
@@ -229,12 +229,12 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
       {/* Grid 4 ảnh gợi ý Wikimedia Commons */}
       {suggestions.length > 0 ? (
         <div className="space-y-1.5 pt-1">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-fc-muted">
             <span>Chọn nhanh 1 ảnh minh họa cho &ldquo;{word.trim()}&rdquo;:</span>
             <button
               type="button"
               onClick={() => setSuggestions([])}
-              className="text-slate-400 hover:text-slate-700"
+              className="text-fc-muted hover:text-fc-text"
             >
               Đóng gợi ý
             </button>
@@ -252,8 +252,8 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
                   }}
                   className={`group relative rounded-lg overflow-hidden border-2 bg-white text-left transition-all ${
                     selected
-                      ? 'border-indigo-600 ring-2 ring-indigo-200'
-                      : 'border-slate-200 hover:border-indigo-400'
+                      ? 'border-fc-primary ring-2 ring-fc-selected-border'
+                      : 'border-fc-divider hover:border-fc-primary'
                   }`}
                   title={item.title}
                 >
@@ -262,10 +262,10 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
                     alt={item.title}
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="w-full h-20 object-cover bg-slate-100"
+                    className="w-full h-20 object-cover bg-fc-workspace"
                   />
                   {selected ? (
-                    <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow">
+                    <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-fc-primary text-white flex items-center justify-center shadow">
                       <Check className="w-3 h-3" />
                     </span>
                   ) : null}
@@ -282,7 +282,7 @@ export const VocabMediaInputField: React.FC<VocabMediaInputFieldProps> = ({
           mediaType={mediaType}
           alt={word || 'Minh họa từ vựng'}
           onResolvedUrl={(resolved, mt) => onChangeMedia(resolved, mt)}
-          className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain bg-white"
+          className="max-h-32 w-auto rounded-lg border border-fc-divider object-contain bg-white"
         />
       ) : null}
     </div>
@@ -339,18 +339,18 @@ export const ExampleLookupButton: React.FC<ExampleLookupButtonProps> = ({
         type="button"
         disabled={loading || !word.trim()}
         onClick={() => void handleLookup()}
-        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold disabled:opacity-45"
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-pending-bg hover:bg-fc-mark text-fc-pending border border-fc-pending/30 text-[11px] font-semibold disabled:opacity-45"
         title="Lấy nhanh câu ví dụ chuẩn + phiên âm IPA từ Free Dictionary API"
       >
         {loading ? (
           <Loader2 className="w-3 h-3 animate-spin" />
         ) : (
-          <Sparkles className="w-3 h-3 text-amber-600" />
+          <Sparkles className="w-3 h-3 text-fc-pending" />
         )}
         <span>✨ Gợi ý câu ví dụ chuẩn</span>
       </button>
       {feedback ? (
-        <span className="text-[11px] text-slate-600 font-medium">{feedback}</span>
+        <span className="text-[11px] text-fc-muted font-medium">{feedback}</span>
       ) : null}
     </div>
   );

@@ -15,7 +15,7 @@ interface AutoGrowFeedbackBoxProps {
 
 /**
  * AutoGrowFeedbackBox — Ô nhập phản hồi tự giãn chiều cao theo nội dung,
- * font Be Vietnam Pro 16px–16.5px rộng rãi, nền ấm dịu #FFFDF9 & focus tím --ux-accent.
+ * font Be Vietnam Pro 16px–16.5px rộng rãi, nền ấm dịu #FFFDF9 & focus tím --fc-ui-primary.
  */
 export const AutoGrowFeedbackBox: React.FC<AutoGrowFeedbackBoxProps> = ({
   value,
@@ -58,7 +58,7 @@ export const AutoGrowFeedbackBox: React.FC<AutoGrowFeedbackBoxProps> = ({
       onKeyDown={handleKeyDown}
       placeholder={placeholder}
       style={{ minHeight: `${minHeightPx}px` }}
-      className={`w-full resize-none overflow-hidden rounded-2xl bg-[#FFFDF9] border border-amber-300/80 px-4 py-3 text-[16px] sm:text-[16.5px] leading-[1.65] font-sans text-[#16151B] placeholder:text-slate-400 transition-colors focus:outline-none focus:border-[var(--ux-accent)] focus:ring-2 focus:ring-[var(--ux-accent)]/20 disabled:opacity-60 ${className}`}
+      className={`w-full resize-none overflow-hidden rounded-2xl bg-[var(--fc-study-paper)] border border-fc-pending/80 px-4 py-3 text-[16px] sm:text-[16.5px] leading-[1.65] font-sans text-[var(--fc-study-text)] placeholder:text-fc-muted transition-colors focus:outline-none focus:border-[var(--fc-ui-primary)] focus:ring-2 focus:ring-[var(--fc-ui-primary)]/20 disabled:opacity-60 ${className}`}
     />
   );
 };

@@ -79,32 +79,32 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   }
 
   return (
-    <div className="atelier-entry flex flex-col justify-between pb-4">
-      <div className="atelier-entry-grid w-full">
-        <div className="atelier-entry-brand">
+    <div className="fc-entry flex flex-col justify-between pb-4">
+      <div className="fc-entry-grid w-full">
+        <div className="fc-entry-brand">
           <div className="flex items-center gap-2.5">
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
           </div>
 
           {!isLive ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-slate-600 border-[var(--atelier-rule)]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-fc-muted border-[var(--fc-ui-divider)]">
               <Database className="w-3.5 h-3.5" />
               <span>Demo Mode</span>
             </span>
           ) : null}
         </div>
 
-        <div className="atelier-panel p-4 sm:p-6 lg:p-7 space-y-5 min-w-0">
+        <div className="fc-panel p-4 sm:p-6 lg:p-7 space-y-5 min-w-0">
           <div className="space-y-1.5">
-            <Badge variant="secondary" className="bg-[var(--atelier-action-soft)] text-[var(--atelier-accent)] font-bold uppercase tracking-wider text-[10px]">
+            <Badge variant="secondary" className="bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] font-bold uppercase tracking-wider text-[10px]">
               Cổng Giáo viên
             </Badge>
-            <h1 className="atelier-display" ref={headingRef} tabIndex={-1}>
+            <h1 className="fc-display" ref={headingRef} tabIndex={-1}>
               Đăng nhập Giáo viên
             </h1>
-            {isLive && <button type="button" className="atelier-link text-sm font-semibold" disabled={loading}
+            {isLive && <button type="button" className="fc-link text-sm font-semibold" disabled={loading}
               onClick={() => changeView(false)}>← Chọn lại vai trò</button>}
-            <p className="text-sm text-[var(--atelier-muted)] leading-relaxed">
+            <p className="text-sm text-[var(--fc-ui-muted)] leading-relaxed">
               {isLive
                 ? 'Đăng nhập để truy cập không gian giảng dạy, giao bài và theo dõi học viên 1-1 của bạn.'
                 : 'Dùng tài khoản Demo có sẵn bên dưới để kiểm thử ngay Dashboard, Báo cáo & Link học sinh.'}
@@ -112,7 +112,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           </div>
 
           {error ? (
-            <div role="alert" className="atelier-dialog-question !border-[var(--atelier-danger)] !bg-[var(--atelier-danger-soft)] !text-[var(--atelier-danger)] text-sm font-medium">
+            <div role="alert" className="fc-dialog-question !border-[var(--fc-study-error)] !bg-[var(--fc-study-error-bg)] !text-[var(--fc-study-error)] text-sm font-medium">
               {error}
             </div>
           ) : null}
@@ -121,12 +121,12 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             <div className="space-y-1.5">
               <Label
                 htmlFor="teacher-email"
-                className="text-xs font-semibold text-slate-700"
+                className="text-xs font-semibold text-fc-text"
               >
                 Email
               </Label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <Mail className="w-4 h-4 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 <Input
                   id="teacher-email"
                   name="email"
@@ -137,7 +137,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="giaovien@example.com"
-                  className="atelier-field h-11 w-full bg-white pl-9 pr-3 text-base"
+                  className="fc-field h-11 w-full bg-white pl-9 pr-3 text-base"
                 />
               </div>
             </div>
@@ -145,12 +145,12 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             <div className="space-y-1.5">
               <Label
                 htmlFor="teacher-password"
-                className="text-xs font-semibold text-slate-700"
+                className="text-xs font-semibold text-fc-text"
               >
                 Mật khẩu
               </Label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <Lock className="w-4 h-4 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 <Input
                   id="teacher-password"
                   name="password"
@@ -160,13 +160,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="atelier-field h-11 w-full bg-white pl-9 pr-11 text-base"
+                  className="fc-field h-11 w-full bg-white pl-9 pr-11 text-base"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-[var(--atelier-inset)] hover:text-[var(--atelier-ink)] transition-colors"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-fc-muted hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -177,7 +177,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
               type="submit"
               disabled={loading}
               aria-busy={loading}
-              className="atelier-button w-full h-11 text-sm font-semibold bg-[var(--atelier-action)] hover:bg-[var(--atelier-action-hover)] text-white"
+              className="fc-button w-full h-11 text-sm font-semibold bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white"
             >
               <UserCheck className="w-4 h-4" />
               <span>
@@ -187,13 +187,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           </form>
 
           {!isLive ? (
-            <div className="p-3.5 rounded-xl bg-[var(--atelier-sky-soft)] border border-[var(--atelier-rule)] space-y-2.5">
+            <div className="p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
-                <span className="font-semibold text-[var(--atelier-ink)] inline-flex items-center gap-1.5">
+                <span className="font-semibold text-[var(--fc-ui-text)] inline-flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                   Tài khoản Demo Giáo viên
                 </span>
-                <span className="text-[11px] font-mono text-[var(--atelier-muted)] break-all">
+                <span className="text-[11px] font-mono text-[var(--fc-ui-muted)] break-all">
                   {DEMO_TEACHER_EMAIL_HINT}
                 </span>
               </div>
@@ -202,13 +202,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                 variant="outline"
                 onClick={handleQuickDemoLogin}
                 disabled={loading}
-                className="w-full h-10 bg-white border-[var(--atelier-rule)] hover:bg-[var(--atelier-inset)] text-sm font-semibold"
+                className="w-full h-10 bg-white border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-workspace)] text-sm font-semibold"
               >
                 Vào ngay Cổng Giáo viên (Demo)
               </Button>
             </div>
           ) : (
-            <p className="text-center text-xs text-[var(--atelier-muted)]">
+            <p className="text-center text-xs text-[var(--fc-ui-muted)]">
               Cổng Giáo viên chỉ dành cho chủ sở hữu hệ thống.
             </p>
           )}
@@ -225,7 +225,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                 type="button"
                 onClick={onOpenStudentHub}
                 data-variant="accent"
-                className="atelier-button inline-flex items-center justify-center gap-2 px-4 text-sm"
+                className="fc-button inline-flex items-center justify-center gap-2 px-4 text-sm"
               >
                 <GraduationCap aria-hidden="true" className="size-4" />
                 Vào Cổng Học sinh
@@ -236,7 +236,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   type="button"
                   onClick={() => onOpenStudentDemo('DRILL-P5')}
                   data-variant="inverse"
-                  className="atelier-button px-3.5 text-xs"
+                  className="fc-button px-3.5 text-xs"
                 >
                   Trải nghiệm bài mẫu
                 </button>
@@ -244,13 +244,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             </div>
           }
         >
-          <div className="atelier-signal--entry">
+          <div className="fc-signal--entry">
             <ScoreSignal />
           </div>
         </SplitAuthBackdrop>
       </div>
 
-      <p className="mt-5 text-center text-xs text-[var(--atelier-muted)]">Fluency Coach · Không gian dạy &amp; học tiếng Anh đa mục tiêu</p>
+      <p className="mt-5 text-center text-xs text-[var(--fc-ui-muted)]">Fluency Coach · Không gian dạy &amp; học tiếng Anh đa mục tiêu</p>
     </div>
   );
 };

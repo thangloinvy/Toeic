@@ -63,9 +63,9 @@ function DelayedWait({ label }: { label: string }) {
   return (
     <div role="status" aria-atomic="true">
       {shown ? (
-        <div data-testid="mascot-loading-wait" className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-2 py-1">
+        <div data-testid="mascot-loading-wait" className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-2 py-1">
           <WaitArt />
-          <p className="min-w-0 text-xs font-semibold leading-relaxed text-[var(--atelier-ink)]">{label}</p>
+          <p className="min-w-0 text-xs font-semibold leading-relaxed text-[var(--fc-ui-text)]">{label}</p>
         </div>
       ) : null}
     </div>

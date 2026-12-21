@@ -281,7 +281,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
   return (
       <div className="space-y-4">
         {/* Step Indicator */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--atelier-rule)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--fc-ui-divider)]">
           <div className="flex items-center gap-2 text-xs font-bold">
             <span
               className={`px-2.5 py-1 rounded-full ${
@@ -292,12 +292,12 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
             >
               1. Dán Answer Key (Markdown / Word)
             </span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+            <ArrowRight className="w-3.5 h-3.5 text-fc-muted" />
             <span
               className={`px-2.5 py-1 rounded-full ${
                 step === 'preview'
                   ? 'bg-[var(--fc-study-primary)] text-white'
-                  : 'bg-slate-100 text-slate-500'
+                  : 'bg-fc-workspace text-fc-muted'
               }`}
             >
               2. Xem trước ánh xạ &amp; Auto-Scaffold
@@ -309,7 +309,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
               type="button"
               onClick={editSource}
               disabled={applying}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--atelier-rule)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-slate-700"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-study-workspace)] text-xs font-semibold text-fc-text"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Quay lại sửa văn bản</span>
@@ -320,7 +320,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
         {step === 'input' ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs sm:text-sm text-slate-600">
+              <p className="text-xs sm:text-sm text-fc-muted">
                 Dán nguyên văn Answer Key của sách Graded Readers (hỗ trợ{' '}
                 <code>#</code>, <code>##</code>, <code>**CHAPTER 1 ...**</code>,{' '}
                 <code>Students&rsquo; own answers</code>, <code>Possible answers:</code>,{' '}
@@ -331,7 +331,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                 <button
                   type="button"
                   onClick={() => setRawText(SAMPLE_READING_ANSWER_KEY)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-xs font-bold text-[var(--fc-study-pending)]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-xs font-bold text-[var(--fc-study-pending)]"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
                   <span>Chèn mẫu thử</span>
@@ -340,7 +340,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                   <button
                     type="button"
                     onClick={() => setRawText('')}
-                    className="px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] text-xs font-semibold text-slate-600 hover:bg-[var(--fc-study-workspace)]"
+                    className="px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-muted hover:bg-[var(--fc-study-workspace)]"
                   >
                     Xóa
                   </button>
@@ -354,7 +354,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               placeholder={`# BEYOND THE STORY\n\n**READ & RESEARCH** ...\nStudents’ own answers\n\n## Chapter Check\n**CHAPTER 1 Are the sentences true or false?**\n1 true\n2 false (She could not see ...) ...`}
-              className="w-full px-3.5 py-3 text-xs sm:text-sm font-mono bg-[var(--fc-study-workspace)] border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+              className="w-full px-3.5 py-3 text-xs sm:text-sm font-mono bg-[var(--fc-study-workspace)] border border-fc-control rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
             />
 
             {rawText.trim() && parsed.globalWarnings.length > 0 ? (
@@ -363,7 +363,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
               }))} />
             ) : null}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="text-xs text-slate-600 flex items-center gap-2">
+              <div className="text-xs text-fc-muted flex items-center gap-2">
                 <FileText className="w-4 h-4 text-[var(--fc-study-primary)]" />
                 {parsed.blocks.length > 0 ? (
                   <span>
@@ -389,7 +389,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                     type="button"
                     onClick={onClose}
                     disabled={applying}
-                    className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-semibold text-slate-600 hover:bg-[var(--fc-study-workspace)]"
+                    className="px-4 py-2 rounded-xl border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-muted hover:bg-[var(--fc-study-workspace)]"
                   >
                     Đóng
                   </button>
@@ -410,12 +410,12 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
           <div className="space-y-4">
             <fieldset disabled={applying} className="min-w-0 space-y-4">
             {/* Global stats + checkboxes */}
-            <div className="bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl p-3.5 space-y-2.5">
+            <div className="bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-xl p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-[var(--atelier-ink)] font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-fc-selected text-[var(--fc-ui-text)] font-bold">
                   Cập nhật bài có sẵn: {stats.updateCount}
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-fc-selected text-fc-pressed font-bold">
                   Auto-Scaffold bài mới: {stats.scaffoldCount}
                 </span>
                 <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] font-bold">
@@ -425,19 +425,19 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                   GV tự chấm (Manual): {stats.manualCount}
                 </span>
                 {stats.skipCount > 0 ? (
-                  <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-semibold">
+                  <span className="px-2.5 py-1 rounded-full bg-fc-divider text-fc-text font-semibold">
                     Bỏ qua: {stats.skipCount}
                   </span>
                 ) : null}
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 text-xs text-slate-700 pt-1">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 text-xs text-fc-text pt-1">
                 <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
                   <input
                     type="checkbox"
                     checked={regradeAuto}
                     onChange={(e) => setRegradeAuto(e.target.checked)}
-                    className="rounded border-slate-300 text-[var(--fc-study-primary)]"
+                    className="rounded border-fc-control text-[var(--fc-study-primary)]"
                   />
                   <span>
                     Chấm lại phần Tự động cho các bài học sinh đã nộp (giữ nguyên điểm/nhận xét GV đã chấm tự luận)
@@ -449,7 +449,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                     type="checkbox"
                     checked={globalAllowStudentRef}
                     onChange={(e) => setGlobalAllowStudentRef(e.target.checked)}
-                    className="rounded border-slate-300 text-[var(--fc-study-primary)]"
+                    className="rounded border-fc-control text-[var(--fc-study-primary)]"
                   />
                   <span>Cho HS xem gợi ý Possible answers ngay sau khi nộp</span>
                 </label>
@@ -476,22 +476,22 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                     key={m.block.id}
                     className={`rounded-xl border p-3.5 space-y-2.5 transition-all ${
                       action === 'skip'
-                        ? 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] opacity-60'
+                        ? 'bg-[var(--fc-study-workspace)] border-[var(--fc-ui-divider)] opacity-60'
                         : action === 'update_existing'
-                          ? 'bg-white border-[#168260]/25'
-                          : 'bg-sky-50/40 border-sky-200'
+                          ? 'bg-white border-[var(--fc-study-success)]/25'
+                          : 'bg-fc-selected/40 border-fc-selected-border'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-fc-workspace text-fc-text">
                             {m.block.sectionGroupTitle}
                           </span>
-                          <span className="text-xs font-extrabold text-[var(--atelier-ink)]">
+                          <span className="text-xs font-extrabold text-[var(--fc-ui-text)]">
                             {m.block.title}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)]">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)]">
                             {m.block.detectedPattern} →{' '}
                             {action === 'update_existing' && targetAct
                               ? targetAct.activity_type
@@ -503,7 +503,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                             </span>
                           ) : null}
                         </div>
-                        <p className="text-xs text-slate-600 line-clamp-2">
+                        <p className="text-xs text-fc-muted line-clamp-2">
                           {m.block.instruction}
                         </p>
                       </div>
@@ -525,8 +525,8 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                           }
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                             gMode === 'manual'
-                              ? 'bg-[var(--fc-study-pending-bg)] border-[#85520A]/30 text-[var(--fc-study-pending)]'
-                              : 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
+                              ? 'bg-[var(--fc-study-pending-bg)] border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)]'
+                              : 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/35 text-[var(--fc-study-success-ink)]'
                           } disabled:opacity-60`}
                         >
                           {gMode === 'manual'
@@ -538,17 +538,17 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                     </div>
 
                     {/* Extracted answer preview */}
-                    <div className="text-xs bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-lg px-2.5 py-1.5 text-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-lg px-2.5 py-1.5 text-fc-text flex flex-wrap items-center justify-between gap-2">
                       <span className="truncate font-medium">
                         <Key className="w-3.5 h-3.5 inline mr-1 text-[var(--fc-study-primary)]" />
                         {answerSummary}
                       </span>
-                      <span className="text-[11px] text-slate-500">{m.matchReason}</span>
+                      <span className="text-[11px] text-fc-muted">{m.matchReason}</span>
                     </div>
 
                     {action !== 'skip' ? (
                       <div className="min-w-0">
-                        <button type="button" className="atelier-link px-1 text-xs font-bold"
+                        <button type="button" className="fc-link px-1 text-xs font-bold"
                           aria-expanded={comparison === m.block.id} onClick={() => setComparison(value => value === m.block.id ? null : m.block.id)}>
                           {comparison === m.block.id ? 'Ẩn đối chiếu đáp án' : 'Đối chiếu đáp án với nguồn'}
                         </button>
@@ -571,7 +571,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                             const nextAction = e.target.value as PreviewRowOverride['action'];
                             updateRowOverride(m.block.id, { action: nextAction });
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white font-semibold text-slate-800"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)] bg-white font-semibold text-fc-text"
                         >
                           <option value="update_existing" disabled={bookActivities.length === 0}>
                             Mode A: Cập nhật bài có sẵn
@@ -597,7 +597,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                               targetActivityId: firstAct?.id ?? null,
                             });
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white text-slate-700"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-fc-text"
                         >
                           <option value="">
                             + Tạo chương mới: &ldquo;{m.block.sectionGroupTitle}&rdquo; (
@@ -621,7 +621,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                                 targetActivityId: e.target.value || null,
                               })
                             }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white text-slate-700"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-fc-text"
                           >
                             <option value="">— Chưa chọn activity (sẽ tạo mới) —</option>
                             {secActivities.map((act) => (
@@ -631,7 +631,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                             ))}
                           </select>
                         ) : (
-                          <div className="px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-medium flex items-center gap-1.5">
+                          <div className="px-2.5 py-1.5 rounded-lg bg-fc-selected border border-fc-selected-border text-fc-pressed font-medium flex items-center gap-1.5">
                             <Layers className="w-3.5 h-3.5 shrink-0" />
                             <span>
                               {action === 'skip'
@@ -649,8 +649,8 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
 
             </fieldset>
             {applyJob ? <ImportJobProgress id={jobId} job={applyJob} /> : null}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--atelier-rule)]">
-              <div className="text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--fc-ui-divider)]">
+              <div className="text-xs text-fc-muted">
                 Mode A giữ nguyên đề bài / đoạn văn gốc; chỉ cập nhật đáp án, giải thích &amp; chế độ chấm.
               </div>
               <div className="flex items-center gap-2">
@@ -659,7 +659,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                     type="button"
                     onClick={onClose}
                     disabled={applying}
-                    className="px-4 py-2 rounded-xl border border-[var(--atelier-rule)] text-xs font-semibold text-slate-600 hover:bg-[var(--fc-study-workspace)]"
+                    className="px-4 py-2 rounded-xl border border-[var(--fc-ui-divider)] text-xs font-semibold text-fc-muted hover:bg-[var(--fc-study-workspace)]"
                   >
                     Hủy
                   </button>

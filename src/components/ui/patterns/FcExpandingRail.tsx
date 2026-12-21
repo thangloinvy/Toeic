@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export interface LucianRailItem<T extends string = string> {
+export interface FcRailItem<T extends string = string> {
   id: T;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -9,13 +9,13 @@ export interface LucianRailItem<T extends string = string> {
   tooltip?: string;
 }
 
-export interface LucianRailGroup<T extends string = string> {
+export interface FcRailGroup<T extends string = string> {
   title: string;
-  items: LucianRailItem<T>[];
+  items: FcRailItem<T>[];
 }
 
-interface LucianExpandingRailProps<T extends string = string> {
-  groups: readonly LucianRailGroup<T>[];
+interface FcExpandingRailProps<T extends string = string> {
+  groups: readonly FcRailGroup<T>[];
   activeId: T;
   onSelect: (id: T) => void;
   collapsed: boolean;
@@ -24,7 +24,7 @@ interface LucianExpandingRailProps<T extends string = string> {
   className?: string;
 }
 
-export function LucianExpandingRail<T extends string = string>({
+export function FcExpandingRail<T extends string = string>({
   groups,
   activeId,
   onSelect,
@@ -32,7 +32,7 @@ export function LucianExpandingRail<T extends string = string>({
   headerSlot,
   footerSlot,
   className = '',
-}: LucianExpandingRailProps<T>) {
+}: FcExpandingRailProps<T>) {
   const navContainerRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
   const [hlY, setHlY] = useState<number>(0);
@@ -67,7 +67,7 @@ export function LucianExpandingRail<T extends string = string>({
   return (
     <aside
       style={{ width: collapsed ? '76px' : '260px' }}
-      className={`lucian-rail hidden lg:flex shrink-0 flex-col sticky top-0 h-[100dvh] select-none border-r border-white/10 overflow-visible z-30 ${className}`}
+      className={`fc-rail hidden lg:flex shrink-0 flex-col sticky top-0 h-[100dvh] select-none border-r border-white/10 overflow-visible z-30 ${className}`}
     >
       {headerSlot}
 
@@ -79,7 +79,7 @@ export function LucianExpandingRail<T extends string = string>({
         {/* Sliding highlight bar */}
         <div
           aria-hidden="true"
-          className="lucian-rail-hl"
+          className="fc-rail-hl"
           style={
             {
               '--y': `${hlY}px`,
@@ -91,7 +91,7 @@ export function LucianExpandingRail<T extends string = string>({
         {groups.map((grp) => (
           <div key={grp.title} className="space-y-1">
             {!collapsed ? (
-              <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+              <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fc-explore-muted)]">
                 {grp.title}
               </div>
             ) : (
@@ -116,7 +116,7 @@ export function LucianExpandingRail<T extends string = string>({
                     aria-current={active ? 'page' : undefined}
                     onClick={() => onSelect(item.id)}
                     title={item.tooltip || (collapsed ? item.label : undefined)}
-                    className={`relative z-10 group w-full h-[46px] flex items-center rounded-[15px] text-sm font-semibold transition-colors ${
+                    className={`relative z-10 group w-full h-[46px] flex items-center rounded-[var(--fc-radius-button)] text-sm font-semibold transition-colors ${
                       collapsed ? 'justify-center px-0' : 'gap-3 px-3.5'
                     } ${
                       active
@@ -144,20 +144,20 @@ export function LucianExpandingRail<T extends string = string>({
                         <span
                           className={`absolute top-1.5 right-2.5 w-2 h-2 rounded-full ${
                             item.badgeTone === 'mint'
-                              ? 'bg-emerald-400'
+                              ? 'bg-fc-success'
                               : item.badgeTone === 'warn'
-                                ? 'bg-amber-400'
-                                : 'bg-rose-500'
+                                ? 'bg-fc-pending'
+                                : 'bg-fc-error'
                           }`}
                         />
                       ) : (
                         <span
                           className={`ml-auto px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
                             item.badgeTone === 'mint'
-                              ? 'bg-emerald-500/25 text-emerald-200'
+                              ? 'bg-fc-success/25 text-fc-success-bg'
                               : item.badgeTone === 'warn'
-                                ? 'bg-amber-500/25 text-amber-200'
-                                : 'bg-rose-500 text-white'
+                                ? 'bg-fc-pending/25 text-fc-pending-bg'
+                                : 'bg-fc-error text-white'
                           }`}
                         >
                           {count}
@@ -166,7 +166,7 @@ export function LucianExpandingRail<T extends string = string>({
                     ) : null}
 
                     {collapsed ? (
-                      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-[var(--ux-ink)] text-white text-xs font-bold whitespace-nowrap shadow-lg border border-white/15 z-50">
+                      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-[var(--fc-ui-text)] text-white text-xs font-bold whitespace-nowrap shadow-lg border border-white/15 z-50">
                         {item.tooltip ? item.tooltip : `${item.label}${count > 0 ? ` (${count})` : ''}`}
                       </span>
                     ) : null}

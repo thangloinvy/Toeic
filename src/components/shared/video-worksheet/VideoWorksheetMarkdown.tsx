@@ -35,11 +35,11 @@ function Figure({ src, alt }: { src: string | null; alt: string }) {
   return src && failedSrc !== src ? (
     <figure className="mx-auto max-w-2xl">
       <img src={src} alt={alt} loading="lazy" decoding="async"
-        className="mx-auto max-h-[26rem] max-w-full rounded-xl border border-[var(--atelier-rule)] object-contain"
+        className="mx-auto max-h-[26rem] max-w-full rounded-xl border border-[var(--fc-ui-divider)] object-contain"
         onError={() => setFailedSrc(src)} />
     </figure>
   ) : (
-    <p className="rounded-lg border border-[var(--atelier-rule)] p-2 text-sm text-[var(--atelier-muted)]">
+    <p className="rounded-lg border border-[var(--fc-ui-divider)] p-2 text-sm text-[var(--fc-ui-muted)]">
       Không hiển thị được ảnh: {alt}.
     </p>
   );
@@ -55,7 +55,7 @@ interface VideoWorksheetMarkdownProps {
 export function VideoWorksheetMarkdown({ source, answers, hiddenAnswerIndexes, renderAnswer }: VideoWorksheetMarkdownProps) {
   const blocks = useMemo(() => parseVideoWorksheetMarkdown(source), [source]);
   if (blocks.length === 0) return (
-    <p className="text-sm text-[var(--atelier-muted)]">
+    <p className="text-sm text-[var(--fc-ui-muted)]">
       {source.trim() ? 'Phiếu này vượt kích thước hiển thị.' : 'Chưa có phiếu bài tập.'}
     </p>
   );
@@ -90,8 +90,8 @@ export function VideoWorksheetMarkdown({ source, answers, hiddenAnswerIndexes, r
           case 'heading': {
             const anchor = worksheetAnchor.heading(i);
             const heading = block.level === 1
-              ? <h2 key={i} className="atelier-heading text-xl">{textAt(block.text, anchor)}</h2>
-              : <h3 key={i} className="pt-2 text-base font-bold text-[var(--atelier-ink)]">{textAt(block.text, anchor)}</h3>;
+              ? <h2 key={i} className="fc-heading text-xl">{textAt(block.text, anchor)}</h2>
+              : <h3 key={i} className="pt-2 text-base font-bold text-[var(--fc-ui-text)]">{textAt(block.text, anchor)}</h3>;
             return at(anchor) ? <div key={i}>{heading}{after(anchor)}</div> : heading;
           }
           case 'paragraph': {
@@ -120,7 +120,7 @@ export function VideoWorksheetMarkdown({ source, answers, hiddenAnswerIndexes, r
               : <Figure key={i} src={block.src} alt={block.alt} />;
           }
           case 'rule':
-            return <hr key={i} className="border-[var(--atelier-rule)]" />;
+            return <hr key={i} className="border-[var(--fc-ui-divider)]" />;
           case 'list': {
             const Tag = block.ordered ? 'ol' : 'ul';
             return (
@@ -137,14 +137,14 @@ export function VideoWorksheetMarkdown({ source, answers, hiddenAnswerIndexes, r
           case 'table':
             return (
               <div key={i} role="region" aria-label="Bảng trong phiếu bài tập"
-                tabIndex={0} className="max-w-full overflow-x-auto rounded-xl border border-[var(--atelier-rule)] focus-visible:outline-2">
+                tabIndex={0} className="max-w-full overflow-x-auto rounded-xl border border-[var(--fc-ui-divider)] focus-visible:outline-2">
                 <table className="w-full min-w-[26rem] border-collapse text-sm">
-                  <thead className="bg-[var(--atelier-paper)] text-start">
+                  <thead className="bg-[var(--fc-ui-paper)] text-start">
                     <tr>{block.columns.map((header, j) =>
                       <th className="p-3 text-start font-semibold" key={j} scope="col"><InlineText text={header} /></th>)}</tr>
                   </thead>
                   <tbody>
-                    {block.rows.map((row, j) => <tr className="border-t border-[var(--atelier-rule)]" key={j}>
+                    {block.rows.map((row, j) => <tr className="border-t border-[var(--fc-ui-divider)]" key={j}>
                       {row.map((cell, k) => {
                         const anchor = worksheetAnchor.cell(i, j, k);
                         return <td className="p-3 align-top" key={k}>

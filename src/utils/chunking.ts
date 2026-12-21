@@ -13,31 +13,31 @@ export const CHUNK_PALETTE: Record<
   subject: {
     label: 'Chủ ngữ (S)',
     shortLabel: 'S',
-    badgeClass: 'bg-sky-50 text-sky-800 border-sky-300',
-    highlightClass: 'bg-sky-100 text-sky-950 border-b-2 border-sky-500 rounded-xs px-0.5',
-    dotColor: 'bg-sky-500',
+    badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
+    highlightClass: 'bg-fc-selected text-fc-pressed border-b-2 border-fc-primary rounded-xs px-0.5',
+    dotColor: 'bg-fc-primary',
   },
   verb: {
     label: 'Động từ chính (V)',
     shortLabel: 'V',
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-    highlightClass: 'bg-emerald-100 text-emerald-950 border-b-2 border-emerald-500 rounded-xs px-0.5',
-    dotColor: 'bg-emerald-500',
+    badgeClass: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
+    highlightClass: 'bg-fc-success-bg text-fc-success-ink border-b-2 border-fc-success rounded-xs px-0.5',
+    dotColor: 'bg-fc-success',
   },
   distractor: {
     label: 'Cụm giới từ nhiễu',
     shortLabel: 'Nhiễu',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
+    badgeClass: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     highlightClass:
-      'bg-amber-100/80 text-amber-900 border-b-2 border-dashed border-amber-500 rounded-xs px-0.5',
-    dotColor: 'bg-amber-500',
+      'bg-fc-pending-bg/80 text-fc-pending border-b-2 border-dashed border-fc-pending rounded-xs px-0.5',
+    dotColor: 'bg-fc-pending',
   },
   evidence: {
     label: 'Bằng chứng Part 7',
     shortLabel: 'Evidence',
-    badgeClass: 'bg-yellow-50 text-yellow-900 border-yellow-400',
-    highlightClass: 'bg-yellow-200/90 text-slate-950 border-b-2 border-yellow-600 rounded-xs px-0.5',
-    dotColor: 'bg-yellow-500',
+    badgeClass: 'bg-fc-pending-bg text-fc-pending border-fc-pending',
+    highlightClass: 'bg-fc-mark/90 text-fc-text border-b-2 border-fc-pending rounded-xs px-0.5',
+    dotColor: 'bg-fc-pending',
   },
 };
 

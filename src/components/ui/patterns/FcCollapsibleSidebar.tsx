@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import type { LucianRailGroup } from './LucianExpandingRail';
+import type { FcRailGroup } from './FcExpandingRail';
 
-interface LucianCollapsibleSidebarProps<T extends string = string> {
-  groups: readonly LucianRailGroup<T>[];
+interface FcCollapsibleSidebarProps<T extends string = string> {
+  groups: readonly FcRailGroup<T>[];
   activeId: T;
   onSelect: (id: T) => void;
   collapsed: boolean;
@@ -14,11 +14,11 @@ interface LucianCollapsibleSidebarProps<T extends string = string> {
 }
 
 /**
- * #417 LucianCollapsibleSidebar — Light Warm Paper collapsible navigation sidebar
+ * #417 FcCollapsibleSidebar — Light Warm Paper collapsible navigation sidebar
  * (256px <-> 68px, cubic-bezier(.3,1.3,.45,1)), border-straddling 26px collapse toggle,
  * sliding `.pl` pill indicator, and badge morphing to icon corner on collapse.
  */
-export function LucianCollapsibleSidebar<T extends string = string>({
+export function FcCollapsibleSidebar<T extends string = string>({
   groups,
   activeId,
   onSelect,
@@ -27,7 +27,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
   headerSlot,
   footerSlot,
   className = '',
-}: LucianCollapsibleSidebarProps<T>) {
+}: FcCollapsibleSidebarProps<T>) {
   const navRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
   const [pillY, setPillY] = useState(0);
@@ -60,7 +60,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
   return (
     <aside
       style={{ width: collapsed ? '68px' : '256px' }}
-      className={`lucian-light-sidebar hidden lg:flex shrink-0 flex-col sticky top-0 h-[100dvh] select-none overflow-visible z-30 ${className}`}
+      className={`fc-light-sidebar hidden lg:flex shrink-0 flex-col sticky top-0 h-[100dvh] select-none overflow-visible z-30 ${className}`}
     >
       {/* Border-straddling 26px round collapse toggle */}
       <button
@@ -68,7 +68,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
         onClick={onToggleCollapse}
         title={collapsed ? 'Mở rộng Sidebar (⌘B / Ctrl+B)' : 'Thu gọn Sidebar (⌘B / Ctrl+B)'}
         aria-label={collapsed ? 'Mở rộng Sidebar' : 'Thu gọn Sidebar'}
-        className="lucian-light-sidebar-toggle flex items-center justify-center text-[var(--ux-ink-2)] hover:text-[var(--ux-accent)]"
+        className="fc-light-sidebar-toggle flex items-center justify-center text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-primary)]"
       >
         <ChevronLeft
           className={`w-3.5 h-3.5 transition-transform duration-300 ${
@@ -87,7 +87,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
         {/* Sliding active pill */}
         <div
           aria-hidden="true"
-          className="lucian-light-pl"
+          className="fc-light-pl"
           style={
             {
               '--y': `${pillY}px`,
@@ -99,11 +99,11 @@ export function LucianCollapsibleSidebar<T extends string = string>({
         {groups.map((grp) => (
           <div key={grp.title} className="space-y-1">
             {!collapsed ? (
-              <div className="px-3 pb-1 text-[11.5px] font-bold uppercase tracking-wider text-[var(--ux-ink-3)] truncate">
+              <div className="px-3 pb-1 text-[11.5px] font-bold uppercase tracking-wider text-[var(--fc-study-control)] truncate">
                 {grp.title}
               </div>
             ) : (
-              <div className="mx-2.5 my-2 border-t border-[var(--ux-line)]" />
+              <div className="mx-2.5 my-2 border-t border-[var(--fc-ui-divider)]" />
             )}
 
             <div className="space-y-1">
@@ -114,10 +114,10 @@ export function LucianCollapsibleSidebar<T extends string = string>({
 
                 const badgeToneClass =
                   item.badgeTone === 'mint'
-                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                    ? 'bg-fc-success-bg text-fc-success-ink border-fc-success/30'
                     : item.badgeTone === 'warn'
-                      ? 'bg-amber-100 text-amber-900 border-amber-200'
-                      : 'bg-rose-600 text-white border-rose-600';
+                      ? 'bg-fc-pending-bg text-fc-pending border-fc-pending/30'
+                      : 'bg-fc-error text-white border-fc-error';
 
                 return (
                   <button
@@ -134,15 +134,15 @@ export function LucianCollapsibleSidebar<T extends string = string>({
                       collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
                     } ${
                       active
-                        ? 'text-[var(--ux-accent)] font-bold'
-                        : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)]/70 font-semibold'
+                        ? 'text-[var(--fc-ui-primary)] font-bold'
+                        : 'text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]/70 font-semibold'
                     }`}
                   >
                     <Icon
                       className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                         active
-                          ? 'text-[var(--ux-accent)] scale-105'
-                          : 'text-[var(--ux-ink-2)] group-hover:text-[var(--ux-ink)]'
+                          ? 'text-[var(--fc-ui-primary)] scale-105'
+                          : 'text-[var(--fc-ui-muted)] group-hover:text-[var(--fc-ui-text)]'
                       }`}
                     />
 
@@ -154,14 +154,14 @@ export function LucianCollapsibleSidebar<T extends string = string>({
                       collapsed ? (
                         <span
                           key={`c-${item.id}-${count}`}
-                          className={`lucian-light-bd-pop absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-extrabold border flex items-center justify-center tabular-nums ${badgeToneClass}`}
+                          className={`fc-light-bd-pop absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-extrabold border flex items-center justify-center tabular-nums ${badgeToneClass}`}
                         >
                           {count > 99 ? '99+' : count}
                         </span>
                       ) : (
                         <span
                           key={`e-${item.id}-${count}`}
-                          className={`lucian-light-bd-pop ml-auto px-2 py-0.5 rounded-full text-[12px] font-extrabold border tabular-nums ${badgeToneClass}`}
+                          className={`fc-light-bd-pop ml-auto px-2 py-0.5 rounded-full text-[12px] font-extrabold border tabular-nums ${badgeToneClass}`}
                         >
                           {count}
                         </span>
@@ -169,7 +169,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
                     ) : null}
 
                     {collapsed ? (
-                      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-[var(--ux-ink)] text-white text-[12.5px] font-bold whitespace-nowrap shadow-lg z-50">
+                      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-[var(--fc-ui-text)] text-white text-[12.5px] font-bold whitespace-nowrap shadow-lg z-50">
                         {item.tooltip ? item.tooltip : `${item.label}${count > 0 ? ` (${count})` : ''}`}
                       </span>
                     ) : null}

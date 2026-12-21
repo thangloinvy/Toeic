@@ -42,7 +42,7 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
   );
 
   return (
-    <div className="bg-white border border-[var(--atelier-rule)] rounded-xl overflow-hidden">
+    <div className="bg-white border border-[var(--fc-ui-divider)] rounded-xl overflow-hidden">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -50,10 +50,10 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
       >
         <div className="flex flex-wrap items-center gap-2">
           <Gamepad2 className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" />
-          <span className="text-sm font-bold text-[var(--atelier-ink)]">
+          <span className="text-sm font-bold text-[var(--fc-ui-text)]">
             Hoạt động tự học &amp; Trò chơi của Học sinh
           </span>
-          <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-[var(--fc-study-primary)] text-[11px] font-bold tabular-nums">
+          <span className="px-2 py-0.5 rounded-full bg-fc-selected text-[var(--fc-study-primary)] text-[11px] font-bold tabular-nums">
             {sessions.length} ván đã chơi
           </span>
           {topMissed.length > 0 ? (
@@ -63,22 +63,22 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
           ) : null}
         </div>
         {expanded ? (
-          <ChevronUp className="w-4 h-4 text-slate-500" />
+          <ChevronUp className="w-4 h-4 text-fc-muted" />
         ) : (
-          <ChevronDown className="w-4 h-4 text-slate-500" />
+          <ChevronDown className="w-4 h-4 text-fc-muted" />
         )}
       </button>
 
       {expanded ? (
-        <div className="p-4 border-t border-[var(--atelier-rule)] space-y-4">
+        <div className="p-4 border-t border-[var(--fc-ui-divider)] space-y-4">
           {sessions.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-3">
+            <p className="text-xs text-fc-muted text-center py-3">
               Học sinh chưa có lượt chơi game từ vựng nào trên Cổng Học sinh (<code>/student</code>).
             </p>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Top từ hay gõ sai / ghép nhầm */}
-              <div className="lg:col-span-5 p-3.5 rounded-xl bg-[var(--fc-study-error-bg)]/50 border border-[#AF3047]/25 space-y-2.5">
+              <div className="lg:col-span-5 p-3.5 rounded-xl bg-[var(--fc-study-error-bg)]/50 border border-[var(--fc-study-error)]/25 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--fc-study-error)]">
                   <AlertTriangle className="w-4 h-4 text-[var(--fc-study-error)] shrink-0" />
                   <span>Top từ học sinh hay gõ sai / ghép nhầm trong game</span>
@@ -93,18 +93,18 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
                     {topMissed.map((item) => (
                       <div
                         key={item.word}
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[#AF3047]/25 text-xs flex items-center gap-1.5 shadow-2xs"
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[var(--fc-study-error)]/25 text-xs flex items-center gap-1.5 shadow-2xs"
                         title={
                           item.card
                             ? `Nghĩa TOEIC: ${item.card.toeic_meaning}`
                             : undefined
                         }
                       >
-                        <span className="font-extrabold text-[var(--atelier-ink)]">
+                        <span className="font-extrabold text-[var(--fc-ui-text)]">
                           {item.word}
                         </span>
                         {item.card?.toeic_meaning ? (
-                          <span className="text-[11px] text-slate-500 max-w-[140px] truncate">
+                          <span className="text-[11px] text-fc-muted max-w-[140px] truncate">
                             ({item.card.toeic_meaning})
                           </span>
                         ) : null}
@@ -121,10 +121,10 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
               </div>
 
               {/* Bảng lịch sử các ván game */}
-              <div className="lg:col-span-7 border border-[var(--atelier-rule)] rounded-xl overflow-hidden">
+              <div className="lg:col-span-7 border border-[var(--fc-ui-divider)] rounded-xl overflow-hidden">
                 <div className="overflow-x-auto max-h-56">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-[var(--fc-study-workspace)] text-slate-500 border-b border-[var(--atelier-rule)]">
+                    <thead className="bg-[var(--fc-study-workspace)] text-fc-muted border-b border-[var(--fc-ui-divider)]">
                       <tr>
                         <th className="px-3 py-2 font-semibold">Thời gian</th>
                         <th className="px-3 py-2 font-semibold">Trò chơi</th>
@@ -133,10 +133,10 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
                         <th className="px-3 py-2 font-semibold">Từ nhầm</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-fc-divider">
                       {sessions.slice(0, 10).map((gs) => (
                         <tr key={gs.id} className="hover:bg-[var(--fc-study-workspace)]/70">
-                          <td className="px-3 py-2 text-slate-500 whitespace-nowrap tabular-nums">
+                          <td className="px-3 py-2 text-fc-muted whitespace-nowrap tabular-nums">
                             {new Date(gs.played_at).toLocaleString('vi-VN', {
                               day: '2-digit',
                               month: '2-digit',
@@ -144,13 +144,13 @@ export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
                               minute: '2-digit',
                             })}
                           </td>
-                          <td className="px-3 py-2 font-bold text-slate-800 whitespace-nowrap">
+                          <td className="px-3 py-2 font-bold text-fc-text whitespace-nowrap">
                             {GAME_LABELS[gs.game_type] ?? gs.game_type}
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap tabular-nums">
                             <span className="font-bold text-[var(--fc-study-primary)]">{gs.score} đ</span>
-                            <span className="text-slate-400 mx-1">•</span>
-                            <span className="inline-flex items-center gap-0.5 text-slate-600">
+                            <span className="text-fc-muted mx-1">•</span>
+                            <span className="inline-flex items-center gap-0.5 text-fc-muted">
                               <Clock className="w-3 h-3" />
                               {gs.duration_seconds}s
                             </span>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-interface LucianPaginationProps {
+interface FcPaginationProps {
   currentPage: number; // 1-indexed
   totalPages: number;
   onPageChange: (page: number) => void;
@@ -58,10 +58,10 @@ function buildPaginationSlots(current: number, total: number): PaginationSlot[] 
 }
 
 /**
- * #449 LucianPagination — Smart 7-slot pagination with sliding dark pill
+ * #449 FcPagination — Smart 7-slot pagination with sliding dark pill
  * squash animation and vertical digit odometer roll.
  */
-export const LucianPagination: React.FC<LucianPaginationProps> = ({
+export const FcPagination: React.FC<FcPaginationProps> = ({
   currentPage,
   totalPages,
   onPageChange,
@@ -129,7 +129,7 @@ export const LucianPagination: React.FC<LucianPaginationProps> = ({
         type="button"
         disabled={safeCurrent <= 1}
         onClick={() => onPageChange(Math.max(1, safeCurrent - 1))}
-        className="h-9 px-2.5 rounded-xl bg-[var(--ux-surface)] border border-[var(--ux-line)] text-xs font-bold text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)] disabled:opacity-40 inline-flex items-center gap-1"
+        className="h-9 px-2.5 rounded-xl bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-40 inline-flex items-center gap-1"
       >
         <ChevronLeft className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">Trước</span>
@@ -137,11 +137,11 @@ export const LucianPagination: React.FC<LucianPaginationProps> = ({
 
       <div
         ref={trackRef}
-        className="relative inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--ux-surface-2)] border border-[var(--ux-line)]"
+        className="relative inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)]"
       >
         <span
           aria-hidden="true"
-          className={`lucian-page-pill ${animating ? 'is-animating' : ''}`}
+          className={`fc-page-pill ${animating ? 'is-animating' : ''}`}
           style={
             {
               '--x': `${pillPos.x}px`,
@@ -155,7 +155,7 @@ export const LucianPagination: React.FC<LucianPaginationProps> = ({
             return (
               <span
                 key={slot.key}
-                className="relative z-10 w-7 text-center text-xs font-bold text-[var(--ux-ink-3)] select-none"
+                className="relative z-10 w-7 text-center text-xs font-bold text-[var(--fc-study-control)] select-none"
               >
                 …
               </span>
@@ -175,7 +175,7 @@ export const LucianPagination: React.FC<LucianPaginationProps> = ({
               className={`relative z-10 min-w-[34px] h-8 px-2 rounded-lg text-xs font-bold tabular-nums overflow-hidden flex items-center justify-center transition-colors ${
                 active
                   ? 'text-white'
-                  : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+                  : 'text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]'
               }`}
             >
               <span
@@ -183,8 +183,8 @@ export const LucianPagination: React.FC<LucianPaginationProps> = ({
                 className={
                   active
                     ? rollDir === 'up'
-                      ? 'lucian-page-roll-up'
-                      : 'lucian-page-roll-down'
+                      ? 'fc-page-roll-up'
+                      : 'fc-page-roll-down'
                     : ''
                 }
               >
@@ -199,7 +199,7 @@ export const LucianPagination: React.FC<LucianPaginationProps> = ({
         type="button"
         disabled={safeCurrent >= safeTotal}
         onClick={() => onPageChange(Math.min(safeTotal, safeCurrent + 1))}
-        className="h-9 px-2.5 rounded-xl bg-[var(--ux-surface)] border border-[var(--ux-line)] text-xs font-bold text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)] disabled:opacity-40 inline-flex items-center gap-1"
+        className="h-9 px-2.5 rounded-xl bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-40 inline-flex items-center gap-1"
       >
         <span className="hidden sm:inline">Sau</span>
         <ChevronRight className="w-3.5 h-3.5" />

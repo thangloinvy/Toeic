@@ -17,7 +17,7 @@ import {
   extractQuestionNumber,
   splitReadingPassages,
 } from '../../utils/questionGrouping';
-import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
+import { FcQuestionFeedbackButton, FcSentenceFocus } from '../ui/patterns';
 import { ExamReviewChoices } from './ExamReviewChoices';
 import { reviewAnswerText } from './examResultReview';
 
@@ -137,10 +137,10 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
 
   const clusterBadgeStyle =
     correctCount === unit.questions.length
-      ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+      ? 'bg-fc-success-bg text-fc-success-ink border-fc-success/30'
       : correctCount === 0
-        ? 'bg-rose-100 text-rose-900 border-rose-300'
-        : 'bg-amber-100 text-amber-900 border-amber-300';
+        ? 'bg-fc-error-bg text-fc-error border-fc-error/30'
+        : 'bg-fc-pending-bg text-fc-pending border-fc-pending/30';
 
   const clusterTitle =
     unit.startNumber === unit.endNumber
@@ -150,9 +150,9 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
   return (
     <div className="exercise-section space-y-4">
       {/* Cluster Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-fc-divider/80">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-extrabold tracking-wide">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-fc-primary text-white text-xs sm:text-sm font-extrabold tracking-wide">
             <BookOpen className="w-3.5 h-3.5" />
             <span>{clusterTitle}</span>
           </span>
@@ -162,7 +162,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
             Đúng {correctCount}/{unit.questions.length} câu
           </span>
           {passages.length > 1 ? (
-            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-600">
+            <span className="px-2 py-0.5 rounded-full bg-white border border-fc-divider text-xs font-semibold text-fc-muted">
               {passages.length === 2 ? 'Double Passage' : `${passages.length} Passages`}
             </span>
           ) : null}
@@ -171,7 +171,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
         {/* Quick Jump Anchor Bar when multiple questions in cluster */}
         {unit.questions.length > 1 ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-slate-500 mr-0.5 hidden sm:inline">
+            <span className="text-xs font-semibold text-fc-muted mr-0.5 hidden sm:inline">
               Nhảy nhanh:
             </span>
             {unit.questions.map((q, idx) => {
@@ -189,14 +189,14 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                   }}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border tabular-nums transition-colors ${
                     isHighlighted
-                      ? 'ring-2 ring-amber-400 '
+                      ? 'ring-2 ring-fc-pending '
                       : ''
                   }${
                     q.is_correct
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                      ? 'bg-fc-success-bg text-fc-success-ink border-fc-success/30 hover:bg-fc-success-bg'
                       : !reviewAnswerText(q)
-                        ? 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100'
-                        : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+                        ? 'bg-fc-pending-bg text-fc-pending border-fc-pending/30 hover:bg-fc-pending-bg'
+                        : 'bg-fc-error-bg text-fc-error border-fc-error/30 hover:bg-fc-error-bg'
                   }`}
                 >
                   <span>{qNum}</span>
@@ -213,13 +213,13 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
         {/* LEFT COLUMN: Sticky Independent-Scroll Passage */}
         <div className="lg:col-span-6 lg:sticky lg:top-20">
           <div className="exercise-prompt overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-2.5 bg-fc-workspace border-b border-fc-divider flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-fc-muted">
                   Đoạn văn Part {unit.part}
                 </span>
                 {activeEvidenceNum !== null && firstMatchedPassageIdx >= 0 ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-pending-bg text-fc-pending border border-fc-pending/30 text-[11px] font-bold">
                     <MapPin className="w-3 h-3" />
                     <span>Bằng chứng Câu {activeEvidenceNum}</span>
                   </span>
@@ -229,7 +229,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
               <button
                 type="button"
                 onClick={() => setMobilePassageCollapsed((v) => !v)}
-                className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700"
+                className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-divider text-xs font-semibold text-fc-text"
               >
                 {mobilePassageCollapsed ? (
                   <>
@@ -254,13 +254,13 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                   passages.map((pText, pIdx) => (
                     <div
                       key={pIdx}
-                      className="p-4 rounded-xl bg-slate-50/70 border border-slate-200 space-y-2"
+                      className="p-4 rounded-xl bg-fc-workspace/70 border border-fc-divider space-y-2"
                     >
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-fc-hover">
                         Đoạn văn {pIdx + 1}
                       </div>
-                      <div className="text-[1em] leading-relaxed text-slate-900">
-                        <LucianSentenceFocus
+                      <div className="text-[1em] leading-relaxed text-fc-text">
+                        <FcSentenceFocus
                           text={pText}
                           highlightSubstring={
                             pIdx === firstMatchedPassageIdx
@@ -277,8 +277,8 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                     </div>
                   ))
                 ) : (
-                  <div className="text-[1em] leading-relaxed text-slate-900">
-                    <LucianSentenceFocus
+                  <div className="text-[1em] leading-relaxed text-fc-text">
+                    <FcSentenceFocus
                       text={passages[0] ?? unit.sharedPassageText ?? ''}
                       highlightSubstring={
                         firstMatchedPassageIdx === 0
@@ -330,44 +330,44 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                 ref={(el) => {
                   questionCardRefs.current[item.question_id] = el;
                 }}
-                className={`exercise-question space-y-3 ${isEvidenceHighlighted ? 'ring-2 ring-amber-400/80' : ''}`}
+                className={`exercise-question space-y-3 ${isEvidenceHighlighted ? 'ring-2 ring-fc-pending/80' : ''}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[0.88em] font-bold text-slate-900">
+                    <span className="text-[0.88em] font-bold text-fc-text">
                       Câu {qNum} · Part {item.part}
                     </span>
-                    <span className="text-[0.75em] text-slate-500">
+                    <span className="text-[0.75em] text-fc-muted">
                       ({item.source_label})
                     </span>
                     {unanswered ? (
-                      <span className="px-2 py-0.5 text-[0.72em] font-bold bg-orange-100 text-orange-800 border border-orange-300 rounded-full">
+                      <span className="px-2 py-0.5 text-[0.72em] font-bold bg-fc-pending-bg text-fc-pending border border-fc-pending/30 rounded-full">
                         Chưa chọn đáp án
                       </span>
                     ) : null}
                     {item.is_lucky_guess ? (
-                      <span className="px-2 py-0.5 text-[0.72em] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-full">
+                      <span className="px-2 py-0.5 text-[0.72em] font-bold bg-fc-pending-bg text-fc-pending border border-fc-pending rounded-full">
                         Chưa chắc
                       </span>
                     ) : null}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[0.82em] font-bold">
-                    <span className="text-slate-500">
+                    <span className="text-fc-muted">
                       Trả lời: {answerText || '—'} → Đáp án: {item.accepted_answers?.join(' / ') || item.correct_option || '—'}
                     </span>
                     {item.is_correct ? (
-                      <span className="text-emerald-700 inline-flex items-center gap-1">
+                      <span className="text-fc-success-ink inline-flex items-center gap-1">
                         <CheckCircle2 className="w-4 h-4" /> Đúng
                       </span>
                     ) : unanswered ? (
-                      <span className="text-orange-700">Bỏ trống</span>
+                      <span className="text-fc-pending">Bỏ trống</span>
                     ) : (
-                      <span className="text-rose-700 inline-flex items-center gap-1">
+                      <span className="text-fc-error inline-flex items-center gap-1">
                         <XCircle className="w-4 h-4" /> Sai
                       </span>
                     )}
-                    <LucianQuestionFeedbackButton
+                    <FcQuestionFeedbackButton
                       compact
                       moduleType="exam"
                       containerId={assignmentId}
@@ -390,7 +390,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                   </div>
                 </div>
 
-                <p className="text-[1em] leading-relaxed text-slate-900 font-medium">
+                <p className="text-[1em] leading-relaxed text-fc-text font-medium">
                   {item.question_text}
                 </p>
 
@@ -404,8 +404,8 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                         onClick={() => handleToggleItemExplain(item, isExplainOpen)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
                           isExplainOpen
-                            ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
-                            : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                            ? 'bg-fc-workspace text-fc-text border-fc-control hover:bg-fc-divider'
+                            : 'bg-white text-fc-hover border-fc-selected-border hover:bg-fc-selected'
                         }`}
                       >
                         {isExplainOpen ? (
@@ -429,8 +429,8 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                           onClick={() => focusEvidenceForQuestion(item)}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
                             isEvidenceHighlighted
-                              ? 'bg-amber-200 text-amber-950 border-amber-400'
-                              : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                              ? 'bg-fc-pending-bg text-fc-pending border-fc-pending'
+                              : 'bg-fc-pending-bg text-fc-pending border-fc-pending/30 hover:bg-fc-pending-bg'
                           }`}
                         >
                           <MapPin className="w-3.5 h-3.5" />
@@ -442,13 +442,13 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                     {isExplainOpen ? (
                       <div className="space-y-2">
                         {item.explanation ? (
-                          <p className="text-[0.9em] leading-relaxed text-slate-800 bg-white p-3.5 rounded-lg border border-slate-200">
+                          <p className="text-[0.9em] leading-relaxed text-fc-text bg-white p-3.5 rounded-lg border border-fc-divider">
                             <b>Giải thích:</b> {item.explanation}
                           </p>
                         ) : null}
 
                         {item.evidence_sentence ? (
-                          <p className="text-[0.9em] leading-relaxed text-slate-800 italic bg-amber-50/80 px-3.5 py-2.5 rounded-lg border border-amber-200/80">
+                          <p className="text-[0.9em] leading-relaxed text-fc-text italic bg-fc-pending-bg/80 px-3.5 py-2.5 rounded-lg border border-fc-pending/80">
                             <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
                           </p>
                         ) : null}

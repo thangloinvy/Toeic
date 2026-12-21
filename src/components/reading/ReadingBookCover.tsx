@@ -82,15 +82,15 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
             <span aria-hidden="true" className={`${isCompact ? 'w-4' : 'w-7'} h-px shrink-0 bg-[var(--fc-explore-gold)]`} />
 
             <span
-              style={{ fontFamily: 'var(--atelier-font-display)' }}
-              className={`text-[#FFF8E9] font-semibold leading-snug line-clamp-3 ${isCompact ? 'text-[9px]' : isLarge ? 'text-base sm:text-lg' : 'text-[11px]'}`}
+              style={{ fontFamily: 'var(--fc-font-display)' }}
+              className={`text-[var(--fc-explore-text)] font-semibold leading-snug line-clamp-3 ${isCompact ? 'text-[9px]' : isLarge ? 'text-base sm:text-lg' : 'text-[11px]'}`}
             >
               {cleanTitle}
             </span>
 
             {!isCompact ? (
               <span
-                className={`text-[#B9CDD2] font-normal leading-tight line-clamp-2 ${isLarge ? 'text-xs' : 'text-[9px]'}`}
+                className={`text-[var(--fc-explore-muted)] font-normal leading-tight line-clamp-2 ${isLarge ? 'text-xs' : 'text-[9px]'}`}
               >
                 {cleanAuthor || cleanLevel}
               </span>
@@ -104,11 +104,11 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
       {/* Subtle book-spine shade */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-y-0 left-0 ${showImage ? 'w-[6px] bg-black/10' : 'w-[4px] bg-[#2B4854]'}`}
+        className={`pointer-events-none absolute inset-y-0 left-0 ${showImage ? 'w-[6px] bg-black/10' : 'w-[4px] bg-[var(--fc-explore-divider)]'}`}
       />
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ${showImage ? 'ring-black/10' : 'ring-[#2B4854]'}`}
+        className={`pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ${showImage ? 'ring-black/10' : 'ring-[var(--fc-explore-divider)]'}`}
       />
 
       {hasRibbon && (
@@ -121,7 +121,7 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
       {completedBadge ? (
         <span
           title="Đã hoàn thành 100%"
-          className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-600 text-white shadow-sm ring-2 ring-white"
+          className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-fc-success text-white shadow-sm ring-2 ring-white"
         >
           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
         </span>
@@ -129,7 +129,7 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
     </>
   );
 
-  const containerClass = `relative aspect-[2/3] ${SIZE_CLASSES[size]} rounded-xl overflow-hidden shrink-0 select-none ${showImage ? 'bg-[#102E3A]/60' : 'bg-[#102E3A] border border-[#2B4854]'} shadow-[0_8px_18px_-8px_rgba(7,29,38,0.42)] ${className}`;
+  const containerClass = `relative aspect-[2/3] ${SIZE_CLASSES[size]} rounded-xl overflow-hidden shrink-0 select-none ${showImage ? 'bg-[var(--fc-explore-surface)]/60' : 'bg-[var(--fc-explore-surface)] border border-[var(--fc-explore-divider)]'} shadow-[0_8px_18px_-8px_rgba(7,29,38,0.42)] ${className}`;
 
   if (onClick) {
     return (

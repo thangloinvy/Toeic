@@ -260,10 +260,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         : '';
 
     return (
-      <div className="bg-[var(--atelier-sheet)] border border-[var(--atelier-rule)] rounded-2xl px-4 py-3 space-y-2.5">
+      <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl px-4 py-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[var(--atelier-ink)] inline-flex items-center gap-1.5">
-            <Volume2 className="w-3.5 h-3.5 text-[var(--atelier-accent)]" />
+          <span className="font-semibold text-[var(--fc-ui-text)] inline-flex items-center gap-1.5">
+            <Volume2 className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
             <span>
               {isTts
                 ? 'Nghe lại Audio TOEIC (ETS Voice)'
@@ -271,7 +271,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </span>
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="inline-flex items-center rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-inset)] p-0.5" role="group" aria-label="Tốc độ phát">
+            <div className="inline-flex items-center rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-workspace)] p-0.5" role="group" aria-label="Tốc độ phát">
               {([0.75, 1, 1.25] as const).map((rate) => (
                 <button
                   key={rate}
@@ -280,8 +280,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   onClick={() => applyPlaybackRate(rate)}
                   className={`px-2 py-0.5 text-[11px] font-semibold rounded-md transition-colors ${
                     playbackRate === rate
-                      ? 'bg-[var(--atelier-sheet)] text-[var(--atelier-accent)] shadow-xs'
-                      : 'text-[var(--atelier-muted)] hover:text-[var(--atelier-ink)]'
+                      ? 'bg-[var(--fc-ui-surface)] text-[var(--fc-study-primary)] shadow-xs'
+                      : 'text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]'
                   }`}
                 >
                   {rate === 1 ? '1.0x' : `${rate}x`}
@@ -297,7 +297,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                     if (!el) return;
                     el.currentTime = Math.max(0, el.currentTime - 5);
                   }}
-                  className="px-2 py-0.5 text-[11px] font-semibold text-[var(--atelier-ink)] bg-white border border-[var(--atelier-rule)] rounded-md hover:bg-[var(--atelier-action-soft)] hover:text-[var(--atelier-accent)]"
+                  className="px-2 py-0.5 text-[11px] font-semibold text-[var(--fc-ui-text)] bg-white border border-[var(--fc-ui-divider)] rounded-md hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)]"
                   title="Tua lùi 5 giây"
                 >
                   ↺ -5s
@@ -310,7 +310,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                     const maxTime = Number.isFinite(el.duration) ? el.duration : el.currentTime + 5;
                     el.currentTime = Math.min(maxTime, el.currentTime + 5);
                   }}
-                  className="px-2 py-0.5 text-[11px] font-semibold text-[var(--atelier-ink)] bg-white border border-[var(--atelier-rule)] rounded-md hover:bg-[var(--atelier-action-soft)] hover:text-[var(--atelier-accent)]"
+                  className="px-2 py-0.5 text-[11px] font-semibold text-[var(--fc-ui-text)] bg-white border border-[var(--fc-ui-divider)] rounded-md hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)]"
                   title="Tua tới 5 giây"
                 >
                   +5s ↻
@@ -321,8 +321,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </div>
 
         {hasTimeline ? (
-          <div className="space-y-2 rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/60 px-3 py-2.5">
-            <div className="relative h-2.5 w-full rounded-full bg-[var(--atelier-rule)]/70">
+          <div className="space-y-2 rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/60 px-3 py-2.5">
+            <div className="relative h-2.5 w-full rounded-full bg-[var(--fc-ui-divider)]/70">
               {resolvedMarkers.map((m) => {
                 const leftPct = Math.min(96, Math.max(0, (m.startSec / maxTimelineSec) * 100));
                 const end = m.endSec ?? m.startSec + 4;
@@ -378,8 +378,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   onClick={() => seekAndPlay(m.startSec)}
                   className={`fc-press-btn rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                     m.isWrong
-                      ? 'border-[#AF3047]/30 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] hover:border-[var(--fc-study-error)]'
-                      : 'border-[var(--atelier-rule)] bg-white text-[var(--atelier-ink)] hover:border-[var(--fc-study-primary)]'
+                      ? 'border-[var(--fc-study-error)]/30 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] hover:border-[var(--fc-study-error)]'
+                      : 'border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)]'
                   }`}
                 >
                   {m.isWrong ? `Nghe lại ${m.label}` : m.label} · {formatAudioClock(m.startSec)}
@@ -414,7 +414,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   playTts(false);
                 }
               }}
-              className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--atelier-accent)] text-white hover:bg-[var(--ux-accent-hover)] shrink-0"
+              className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--fc-study-primary)] text-white hover:bg-[var(--fc-study-hover)] shrink-0"
               aria-label={playStatus === 'playing' ? 'Dừng audio' : 'Phát lại audio'}
             >
               {playStatus === 'playing' ? (
@@ -423,9 +423,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 <Play className="w-3.5 h-3.5 ml-0.5" />
               )}
             </button>
-            <div className="flex-1 h-2 bg-[var(--atelier-inset)] rounded-full overflow-hidden">
+            <div className="flex-1 h-2 bg-[var(--fc-ui-workspace)] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[var(--atelier-accent)] transition-all duration-200"
+                className="h-full bg-[var(--fc-study-primary)] transition-all duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -465,8 +465,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           onClick={handleInitialPlay}
           className={`exercise-play size-11 rounded-full flex items-center justify-center transition-colors shrink-0 ${
             isPlayDisabled
-              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-              : 'bg-blue-600 text-white hover:bg-blue-700'
+              ? 'bg-fc-divider text-fc-muted cursor-not-allowed'
+              : 'bg-fc-primary text-white hover:bg-fc-hover'
           }`}
           aria-label="Phát audio lần đầu"
           title={
@@ -486,13 +486,13 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
-            <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-              <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+            <span className="font-semibold text-fc-text inline-flex items-center gap-1.5">
+              <Volume2 className="w-3.5 h-3.5 text-fc-primary" />
               <span>{isTts ? 'Bài nghe TOEIC' : 'Bài nghe'}</span>
             </span>
             <span
               className={`text-[11px] font-medium tabular-nums ${
-                isReplayExhausted ? 'text-rose-600 font-semibold' : 'text-slate-500'
+                isReplayExhausted ? 'text-fc-error font-semibold' : 'text-fc-muted'
               }`}
             >
               {hasLimit ? (
@@ -500,12 +500,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   'Hết lượt nghe lại · Tốc độ cố định 1.0x'
                 ) : (
                   <>
-                    Còn lại: <b className="text-slate-800">{remainingReplays}</b>/{maxReplays} lượt · Tốc độ cố định 1.0x
+                    Còn lại: <b className="text-fc-text">{remainingReplays}</b>/{maxReplays} lượt · Tốc độ cố định 1.0x
                   </>
                 )
               ) : (
                 <>
-                  Nghe lại: <b className="text-slate-800">{replayCount}</b> lần
+                  Nghe lại: <b className="text-fc-text">{replayCount}</b> lần
                 </>
               )}
             </span>
@@ -513,7 +513,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           {/* Thanh tiến trình bị khóa tương tác (không thể kéo tua ngược) */}
           <div className="exercise-audio-track h-2 rounded-full overflow-hidden pointer-events-none select-none">
             <div
-              className="h-full bg-blue-600 transition-all duration-200"
+              className="h-full bg-fc-primary transition-all duration-200"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -525,8 +525,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           onClick={handleReplay}
           className={`exercise-replay inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border shrink-0 transition-colors ${
             isReplayDisabled
-              ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300'
+              ? 'bg-fc-workspace text-fc-muted border-fc-divider cursor-not-allowed'
+              : 'bg-white text-fc-text border-fc-divider hover:bg-fc-selected hover:text-fc-hover hover:border-fc-selected-border'
           }`}
           title={
             !hasStartedOnce
@@ -544,7 +544,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       {playStatus === 'ended' ? (
         <div
           className={`text-[11px] font-medium pl-12 ${
-            isReplayExhausted ? 'text-rose-600' : 'text-blue-700'
+            isReplayExhausted ? 'text-fc-error' : 'text-fc-hover'
           }`}
         >
           {isReplayExhausted

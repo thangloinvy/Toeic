@@ -237,7 +237,7 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
       <div className="space-y-4">
         {/* Scan Summary */}
         {occurrences.length === 0 ? (
-          <div className="rounded-2xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)] p-5 flex items-start gap-3">
+          <div className="rounded-2xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)] p-5 flex items-start gap-3">
             <CheckCircle2 className="w-6 h-6 text-[var(--fc-study-success)] shrink-0 mt-0.5" />
             <div>
               <h4 className="text-sm font-bold text-[var(--fc-study-success-ink)]">
@@ -250,7 +250,7 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
           </div>
         ) : (
           <>
-            <div className="rounded-2xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] p-4 flex items-start justify-between gap-4">
+            <div className="rounded-2xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] p-4 flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <ImageDown className="w-5 h-5 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                 <div>
@@ -265,14 +265,14 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
             </div>
 
             {progressText && (
-              <div className="flex items-center gap-2 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] px-3.5 py-2.5 text-xs font-bold text-[var(--fc-study-primary)]">
+              <div className="flex items-center gap-2 rounded-xl bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] px-3.5 py-2.5 text-xs font-bold text-[var(--fc-study-primary)]">
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>{progressText}</span>
               </div>
             )}
 
             {notConfiguredHint && (
-              <div className="rounded-xl border border-[#85520A]/30 bg-[var(--fc-study-pending-bg)] px-3.5 py-2.5 text-xs text-[var(--fc-study-pending)] flex items-start gap-2">
+              <div className="rounded-xl border border-[var(--fc-study-pending)]/30 bg-[var(--fc-study-pending-bg)] px-3.5 py-2.5 text-xs text-[var(--fc-study-pending)] flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">Chưa bật Auto-Upload 1 chạm:</span> {notConfiguredHint}{' '}
@@ -283,13 +283,13 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
             )}
 
             {/* Mode A: 1-Click Edge Function Upload */}
-            <div className="rounded-2xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/40 p-4 space-y-3">
+            <div className="rounded-2xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/40 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--atelier-ink)] uppercase tracking-wide">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--fc-ui-text)] uppercase tracking-wide">
                   <Rocket className="w-4 h-4 text-[var(--fc-study-primary)]" />
                   <span>Cách A • Tự động 1 chạm (Edge Function → GitHub Release)</span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-[var(--fc-study-primary)] text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-fc-selected text-[var(--fc-study-primary)] text-[10px] font-bold">
                   Nhanh nhất
                 </span>
               </div>
@@ -300,7 +300,7 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
                   value={releaseTag}
                   onChange={(e) => setReleaseTag(e.target.value)}
                   placeholder={`reading-${bookSlug}`}
-                  className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="flex-1 rounded-xl border border-fc-control bg-white px-3 py-2 text-xs font-mono text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
                 <button
                   type="button"
@@ -319,8 +319,8 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
             </div>
 
             {/* Mode B: Zero-Token ZIP Download + Manual Release Link */}
-            <div className="rounded-2xl border border-[var(--atelier-rule)] bg-white p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 uppercase tracking-wide">
+            <div className="rounded-2xl border border-[var(--fc-ui-divider)] bg-white p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-fc-text uppercase tracking-wide">
                 <Download className="w-4 h-4 text-[var(--fc-study-success)]" />
                 <span>Cách B • Thủ công 0 Token (Tải ZIP WebP → Dán link Release)</span>
               </div>
@@ -330,7 +330,7 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
                   type="button"
                   onClick={() => void handleDownloadWebpZip()}
                   disabled={busyMode !== null}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] border border-[#168260]/35 text-xs font-bold text-[var(--fc-study-success-ink)] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success-bg)] hover:bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 text-xs font-bold text-[var(--fc-study-success-ink)] disabled:opacity-50"
                 >
                   {busyMode === 'zip' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -339,33 +339,33 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
                   )}
                   <span>1. Nén WebP & Tải gói .zip</span>
                 </button>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-fc-muted">
                   Xuất sẵn {occurrences.length} file <code className="font-mono">.webp</code> đặt tên chuẩn.
                 </span>
               </div>
 
               {zipSummary && (
-                <div className="rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 px-3 py-2 text-xs text-[var(--fc-study-success-ink)]">
+                <div className="rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 px-3 py-2 text-xs text-[var(--fc-study-success-ink)]">
                   {zipSummary}
                 </div>
               )}
 
               <div className="flex flex-col sm:flex-row gap-2 pt-1">
                 <div className="relative flex-1">
-                  <Link2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Link2 className="w-4 h-4 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={manualReleaseUrl}
                     onChange={(e) => setManualReleaseUrl(e.target.value)}
                     placeholder={`https://github.com/owner/repo/releases/tag/reading-${bookSlug}`}
-                    className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                    className="w-full rounded-xl border border-fc-control pl-9 pr-3 py-2 text-xs text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleReplaceFromManualRelease()}
                   disabled={busyMode !== null}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-xs font-bold text-white disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-xs font-bold text-white disabled:opacity-50"
                 >
                   {busyMode === 'replace' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -377,11 +377,11 @@ export const ReadingMediaOptimizerModal: React.FC<ReadingMediaOptimizerModalProp
           </>
         )}
 
-        <div className="flex justify-end pt-2 border-t border-[var(--atelier-rule)]">
+        <div className="flex justify-end pt-2 border-t border-[var(--fc-ui-divider)]">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+            className="px-4 py-2 rounded-xl border border-fc-control text-xs font-bold text-fc-text hover:bg-[var(--fc-study-workspace)]"
           >
             Đóng
           </button>

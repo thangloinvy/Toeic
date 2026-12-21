@@ -36,22 +36,22 @@ const TONE_STYLES: Record<
   }
 > = {
   indigo: {
-    iconWrap: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+    iconWrap: 'bg-fc-selected text-fc-hover border-fc-selected-border/80',
     stroke: '#4F46E5',
     fillStart: 'rgb(79 70 229 / 0.22)',
   },
   emerald: {
-    iconWrap: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    iconWrap: 'bg-fc-success-bg text-fc-success-ink border-fc-success/80',
     stroke: '#15803D',
     fillStart: 'rgb(21 128 61 / 0.20)',
   },
   amber: {
-    iconWrap: 'bg-amber-50 text-amber-700 border-amber-200/80',
+    iconWrap: 'bg-fc-pending-bg text-fc-pending border-fc-pending/80',
     stroke: '#B45309',
     fillStart: 'rgb(180 83 9 / 0.20)',
   },
   rose: {
-    iconWrap: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    iconWrap: 'bg-fc-error-bg text-fc-error border-fc-error/80',
     stroke: '#BE123C',
     fillStart: 'rgb(190 18 60 / 0.18)',
   },
@@ -133,7 +133,7 @@ export function KpiBentoCard({
   return (
     <SpotlightCard tone={tone} className={cn('p-4 flex flex-col justify-between gap-2', className)}>
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--atelier-muted)] leading-snug">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)] leading-snug">
           {label}
         </span>
         {Icon ? (
@@ -151,11 +151,11 @@ export function KpiBentoCard({
 
       <div className="flex items-end justify-between gap-2">
         <div className="min-w-0 flex items-baseline gap-1.5 flex-wrap">
-          <span className="text-2xl font-bold tracking-tight text-[var(--atelier-ink)] tabular-nums">
+          <span className="text-2xl font-bold tracking-tight text-[var(--fc-ui-text)] tabular-nums">
             {typeof value === 'number' ? animatedValue : value}
           </span>
           {suffix ? (
-            <span className="text-xs font-medium text-[var(--atelier-muted)] tabular-nums">
+            <span className="text-xs font-medium text-[var(--fc-ui-muted)] tabular-nums">
               {suffix}
             </span>
           ) : null}
@@ -166,8 +166,8 @@ export function KpiBentoCard({
             className={cn(
               'inline-flex shrink-0 items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums',
               deltaIsGood
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-rose-200 bg-rose-50 text-rose-700'
+                ? 'border-fc-success/30 bg-fc-success-bg text-fc-success-ink'
+                : 'border-fc-error/30 bg-fc-error-bg text-fc-error'
             )}
           >
             {delta.value >= 0 ? (
@@ -209,11 +209,11 @@ export function KpiBentoCard({
       ) : null}
 
       {secondaryText ? (
-        <div className="text-xs font-medium text-slate-600 tabular-nums">{secondaryText}</div>
+        <div className="text-xs font-medium text-fc-muted tabular-nums">{secondaryText}</div>
       ) : null}
 
       {footer ? (
-        <div className="pt-1 border-t border-[var(--atelier-rule)]/70 text-xs text-[var(--atelier-muted)]">
+        <div className="pt-1 border-t border-[var(--fc-ui-divider)]/70 text-xs text-[var(--fc-ui-muted)]">
           {footer}
         </div>
       ) : null}

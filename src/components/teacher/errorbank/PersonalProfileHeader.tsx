@@ -28,11 +28,11 @@ const SEGMENTS: Array<{
   bar: string;
   chip: string;
 }> = [
-  { key: 'relapsed', label: 'Tái phát', bar: 'bg-rose-700', chip: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35' },
-  { key: 'newest', label: 'Mới sai', bar: 'bg-rose-400', chip: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25' },
-  { key: 'reviewing', label: 'Đang ôn', bar: 'bg-amber-400', chip: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25' },
-  { key: 'resolved', label: 'Đã xử lý câu cũ', bar: 'bg-sky-400', chip: 'bg-sky-50 text-sky-800 border-sky-200' },
-  { key: 'mastered', label: 'Đã làm chủ', bar: 'bg-[var(--fc-study-success)]', chip: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25' },
+  { key: 'relapsed', label: 'Tái phát', bar: 'bg-fc-error', chip: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/35' },
+  { key: 'newest', label: 'Mới sai', bar: 'bg-fc-error', chip: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25' },
+  { key: 'reviewing', label: 'Đang ôn', bar: 'bg-fc-pending', chip: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/25' },
+  { key: 'resolved', label: 'Đã xử lý câu cũ', bar: 'bg-fc-primary', chip: 'bg-fc-selected text-fc-pressed border-fc-selected-border' },
+  { key: 'mastered', label: 'Đã làm chủ', bar: 'bg-[var(--fc-study-success)]', chip: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25' },
 ];
 
 export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
@@ -54,27 +54,27 @@ export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           <span
-            className="w-11 h-11 rounded-2xl bg-[var(--ux-accent)] text-white flex items-center justify-center text-lg font-extrabold shrink-0"
+            className="w-11 h-11 rounded-2xl bg-[var(--fc-ui-primary)] text-white flex items-center justify-center text-lg font-extrabold shrink-0"
             aria-hidden="true"
           >
             {initial}
           </span>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-extrabold text-[var(--atelier-ink)] truncate">
+              <h2 className="text-base sm:text-lg font-extrabold text-[var(--fc-ui-text)] truncate">
                 Hồ sơ câu yếu · {student.name}
               </h2>
               {trackLabels.map((label) => (
                 <span
                   key={label}
-                  className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--ux-accent)] border border-[var(--atelier-border-indigo-soft)]"
+                  className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-ui-primary)] border border-[var(--fc-study-selected-border)]"
                 >
                   {label}
                 </span>
               ))}
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              <b className="text-[var(--atelier-ink)] tabular-nums">{stats.active}</b> câu đang tồn đọng
+            <p className="text-xs text-fc-muted leading-relaxed">
+              <b className="text-[var(--fc-ui-text)] tabular-nums">{stats.active}</b> câu đang tồn đọng
               {stats.active > 0 ? (
                 <>
                   {' '}
@@ -84,7 +84,7 @@ export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
               ) : null}
             </p>
             {priorityHint ? (
-              <p className="text-xs font-semibold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-indigo-100 rounded-lg px-2.5 py-1 inline-block">
+              <p className="text-xs font-semibold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-fc-selected-border rounded-lg px-2.5 py-1 inline-block">
                 🎯 Ưu tiên xử lý: {priorityHint}
               </p>
             ) : null}
@@ -96,7 +96,7 @@ export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
             type="button"
             disabled={listeningRedoCount === 0}
             onClick={onListeningRedo}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45 shadow-xs transition-opacity"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-[var(--fc-ui-primary)] hover:opacity-95 disabled:opacity-45 shadow-xs transition-opacity"
             title={
               listeningRedoCount === 0
                 ? 'Chưa có câu Listening yếu (Part 1-4) trong lựa chọn hiện tại'
@@ -122,7 +122,7 @@ export const PersonalProfileHeader: React.FC<PersonalProfileHeaderProps> = ({
       {total > 0 ? (
         <div className="space-y-1.5">
           <div
-            className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+            className="flex h-2.5 w-full overflow-hidden rounded-full bg-fc-workspace"
             role="img"
             aria-label={SEGMENTS.map((s) => `${s.label}: ${stats[s.key]}`).join(', ')}
           >

@@ -1,7 +1,7 @@
 // Lucian UX/UI Prompt #047 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#047
 import { useId, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
-import type { LucianBentoMiniBar } from '../ui/lucian';
+import type { FcBentoMiniBar } from '../ui/patterns';
 import {
   PROGRESS_ASSIGNMENT_LABELS,
   selectStudentProgressPeriod,
@@ -15,7 +15,7 @@ import './studentProgressPeriods.css';
 interface Props {
   cohort: StudentProgressCohort | null;
   today: string;
-  speedBars: readonly LucianBentoMiniBar[];
+  speedBars: readonly FcBentoMiniBar[];
   activeTracks?: readonly StudentTrackId[];
 }
 

@@ -276,16 +276,16 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     const hidden = content.hiddenIndexes.includes(index);
     const last = !hidden && content.hiddenIndexes.length >= assignment.questions.length - 1;
     return <span className="inline-flex max-w-full flex-wrap items-center gap-2 p-1" data-testid={`worksheet-slot-visibility-${index}`}>
-      {hidden && <span className="rounded bg-[var(--atelier-paper)] px-2 text-xs font-semibold">Đã ẩn trong đề</span>}
+      {hidden && <span className="rounded bg-[var(--fc-ui-paper)] px-2 text-xs font-semibold">Đã ẩn trong đề</span>}
       <button type="button" data-question-action className={videoTeacherButton} disabled={Boolean(busy) || discard || !editable || Boolean(unconfirmed.content) || last}
         aria-label={`${hidden ? 'Hiện lại' : 'Ẩn câu khỏi đề'} · Ô ${index + 1}: ${label.slice(0, 160)}`}
         onClick={() => toggleQuestion(index)}>{hidden ? 'Hiện lại' : 'Ẩn câu khỏi đề'}</button>
-      {last && <span className="text-xs text-[var(--atelier-muted)]">Giữ ít nhất một câu.</span>}
+      {last && <span className="text-xs text-[var(--fc-ui-muted)]">Giữ ít nhất một câu.</span>}
     </span>;
   }
 
   function previewSlot(slot: InlineAnswerSlot) {
-    return <span className="inline-flex max-w-full items-center rounded border border-[var(--atelier-rule)] p-1 text-xs">
+    return <span className="inline-flex max-w-full items-center rounded border border-[var(--fc-ui-divider)] p-1 text-xs">
       Ô trả lời {slot.index + 1}
     </span>;
   }
@@ -351,7 +351,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   const notice = notices[section];
   return (
     <TeacherVideoDialog title="Chỉnh sửa bài tập Video" description={savedMetadata.title} busy={discard} onDismiss={close}>
-      <div className="shrink-0 space-y-2 border-b border-[var(--atelier-rule)] px-4 py-3 sm:px-6">
+      <div className="shrink-0 space-y-2 border-b border-[var(--fc-ui-divider)] px-4 py-3 sm:px-6">
         <div role="tablist" aria-label="Các phần chỉnh sửa bài tập Video" className="grid grid-cols-2 gap-2"
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(section); }}>
           {sections.map(item => (
@@ -367,7 +367,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
             </button>
           ))}
         </div>
-        <p className="text-xs text-[var(--atelier-muted)]">Hai phần được lưu riêng. Đổi tab không mất nội dung đang sửa.</p>
+        <p className="text-xs text-[var(--fc-ui-muted)]">Hai phần được lưu riêng. Đổi tab không mất nội dung đang sửa.</p>
       </div>
 
       <section role="tabpanel" id={`${id}-metadata-panel`} aria-labelledby={`${id}-metadata-tab`}
@@ -383,7 +383,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
               <div className="min-w-0 space-y-1">
                 <label className="text-sm font-bold" htmlFor={`${id}-class`}>Lớp nhận bài</label>
                 <input id={`${id}-class`} value={groupName} disabled className={videoTeacherInput} />
-                <p className="text-xs text-[var(--atelier-muted)]">Không đổi lớp khi bài đã được giao.</p>
+                <p className="text-xs text-[var(--fc-ui-muted)]">Không đổi lớp khi bài đã được giao.</p>
               </div>
             </div>
             <div className="space-y-1">
@@ -391,7 +391,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
               <input ref={urlRef} id={`${id}-url`} name="video_url" readOnly={Boolean(unconfirmed.metadata)} inputMode="url" autoComplete="off" spellCheck={false}
                 value={video} onChange={event => { setVideo(event.target.value); announce('metadata'); }}
                 maxLength={VIDEO_WORKSHEET_LIMITS.videoUrl} placeholder="https://…" aria-describedby={`${id}-url-help`} className={videoTeacherInput} />
-              <p id={`${id}-url-help`} className="text-xs text-[var(--atelier-muted)]">
+              <p id={`${id}-url-help`} className="text-xs text-[var(--fc-ui-muted)]">
                 Dùng liên kết HTTPS của YouTube, Vimeo, Google Drive hoặc link tải file .mp4 trực tiếp từ GitHub Release của kho thangloinvy/toeic-vocabulary-gif.
               </p>
             </div>
@@ -401,9 +401,9 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
 
       <section role="tabpanel" id={`${id}-content-panel`} aria-labelledby={`${id}-content-tab`}
         tabIndex={discard ? -1 : 0} inert={discard} hidden={section !== 'content'} className={sectionStyle}>
-        {contentLoading && <p role="status" className="text-sm text-[var(--atelier-muted)]">Đang tải nội dung bài…</p>}
+        {contentLoading && <p role="status" className="text-sm text-[var(--fc-ui-muted)]">Đang tải nội dung bài…</p>}
         {loadError && <div className="space-y-2">
-          <p role="alert" className="text-sm text-[var(--atelier-danger)]">{loadError}</p>
+          <p role="alert" className="text-sm text-[var(--fc-study-error)]">{loadError}</p>
           <button type="button" disabled={discard} className={videoTeacherButton} onClick={() => { tabs.current.content?.focus(); void loadContent(); }}>Thử tải lại nội dung</button>
         </div>}
         {content && (
@@ -419,14 +419,14 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
                   onClick={() => { if (contentView !== 'questions') openContentView('questions'); }}>Ẩn hoặc hiện câu hỏi</button>
               </div>
             ) : <p role="status" className="text-sm">Chưa tải được công cụ ẩn hoặc hiện câu hỏi. Sao chép phần đang soạn trước khi tải lại trang.</p>}
-            <div className="space-y-2 rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
+            <div className="space-y-2 rounded-lg bg-[var(--fc-ui-paper)] p-3 text-sm">
               <p>Phiên bản {content.detail.revision}. {publisherPreview}</p>
             </div>
             <fieldset disabled={Boolean(busy) || discard} hidden={contentView !== 'markdown'} className={fieldsetStyle}>
               {content.detail.editable_source === null
                 ? <div className="space-y-2">
                   <p className="text-sm">Phiếu cũ dùng câu hỏi riêng. Cô có thể xem trước phiếu và sửa lời dặn bổ sung; các câu hỏi đã giao không thay đổi.</p>
-                  <details className="rounded-lg border border-[var(--atelier-rule)] px-3">
+                  <details className="rounded-lg border border-[var(--fc-ui-divider)] px-3">
                     <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2">Câu hỏi đã giao</summary>
                     <ol className="list-decimal space-y-1 pb-3 pl-5 text-sm [overflow-wrap:anywhere]">
                       {assignment.questions.map((question, index) => <li key={index}>{question}</li>)}
@@ -439,7 +439,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
                     readOnly={!editable || Boolean(unconfirmed.content)} maxLength={VIDEO_WORKSHEET_LIMITS.instructions} value={content.instructions}
                     aria-describedby={`${id}-markers`}
                     onChange={event => { setContent({ ...content, instructions: event.target.value }); announce('content'); }} />
-                  <span id={`${id}-markers`} className="mt-1 block text-xs font-normal text-[var(--atelier-muted)]">
+                  <span id={`${id}-markers`} className="mt-1 block text-xs font-normal text-[var(--fc-ui-muted)]">
                     Có thể sửa câu hỏi, tiêu đề, dòng trống và định dạng. Giữ nguyên từng mã (ví dụ [[answer:1]]) trên dòng câu hỏi, ô bảng hoặc ảnh đang gắn với mã. Nếu cần thêm hướng dẫn mới, dùng ô Lời dặn bổ sung.
                   </span>
                 </label>}
@@ -457,14 +457,14 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
             <section id={`${id}-questions`} ref={questionListRef} tabIndex={-1}
               hidden={contentView !== 'questions'} aria-label="Quản lý câu hỏi" className="min-w-0 space-y-3">
               {contentView === 'questions' && <>
-                <div className="space-y-2 rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
+                <div className="space-y-2 rounded-lg bg-[var(--fc-ui-paper)] p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p aria-live="polite"><strong>{content.hiddenIndexes.length} câu ẩn.</strong> Thay đổi chỉ áp dụng sau khi lưu.</p>
                     <button type="button" className={videoTeacherButton} disabled={Boolean(busy) || discard}
                       onClick={() => openContentView('student')}>Xem đề học viên</button>
                   </div>
                   <p>Chọn câu bằng nút bên cạnh, không xóa mã ô trong Markdown. Với bảng, ảnh hoặc câu có nhiều chỗ trống, phần chung và các ô còn lại vẫn hiện.</p>
-                  {markerIssue && <div role="alert" className="space-y-2 rounded-lg border border-[var(--atelier-rule)] bg-white p-3">
+                  {markerIssue && <div role="alert" className="space-y-2 rounded-lg border border-[var(--fc-ui-divider)] bg-white p-3">
                     <p><strong>Bản Markdown đang sửa có mã ô chưa hợp lệ.</strong> {markerIssue}</p>
                     <p>Danh sách bên dưới dùng đề đã lưu. Bạn vẫn có thể chọn ẩn hoặc hiện câu; hãy sửa mã trước khi lưu. Phần đang gõ được giữ nguyên.</p>
                     <button type="button" data-repair-markers className={videoTeacherButton} disabled={Boolean(busy) || discard}
@@ -473,9 +473,9 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
                 </div>
                 <ol className="space-y-2" aria-label="Câu hỏi và ô trả lời">
                   {assignment.questions.map((question, index) => (
-                    <li key={index} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--atelier-rule)] p-3 text-sm [overflow-wrap:anywhere]">
+                    <li key={index} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--fc-ui-divider)] p-3 text-sm [overflow-wrap:anywhere]">
                       <div className="min-w-0 flex-1 basis-48">
-                        <p className="text-xs font-semibold text-[var(--atelier-muted)]">Ô trả lời {index + 1}</p>
+                        <p className="text-xs font-semibold text-[var(--fc-ui-muted)]">Ô trả lời {index + 1}</p>
                         <p>{questionLabels?.[index] || question}</p>
                       </div>
                       {visibilityControl(index, questionLabels?.[index] || question)}
@@ -486,7 +486,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
             </section>
             <section id={`${id}-preview`} ref={studentPreviewRef} tabIndex={-1}
               hidden={contentView === 'questions' || (contentView === 'markdown' && !preview)}
-              className="min-w-0 space-y-4 rounded-xl border border-[var(--atelier-rule)] p-3" aria-label="Xem trước phiên bản">
+              className="min-w-0 space-y-4 rounded-xl border border-[var(--fc-ui-divider)] p-3" aria-label="Xem trước phiên bản">
               {contentView === 'student' && <div className="space-y-2">
                 <button type="button" className={videoTeacherButton} disabled={Boolean(busy) || discard}
                   onClick={() => openContentView('questions')}>Quay lại chỉnh câu hỏi</button>
@@ -501,7 +501,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
                 {!layout && previewDraft.detail.editable_source === null && contentView === 'student' &&
                   <ol className="space-y-2" aria-label="Các câu hỏi tách khỏi Markdown">
                     {assignment.questions.map((question, index) => !content.hiddenIndexes.includes(index) &&
-                      <li key={index} className="rounded-lg border border-[var(--atelier-rule)] p-2 text-sm [overflow-wrap:anywhere]">
+                      <li key={index} className="rounded-lg border border-[var(--fc-ui-divider)] p-2 text-sm [overflow-wrap:anywhere]">
                         <p>{index + 1}. {question}</p>
                       </li>)}
                   </ol>}
@@ -511,7 +511,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
         )}
       </section>
 
-      <footer className="shrink-0 space-y-2 border-t border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 sm:px-6">
+      <footer className="shrink-0 space-y-2 border-t border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-4 py-3 sm:px-6">
         {discard ? <>
           <p role="status" className="text-sm font-semibold">
             Chưa lưu: {sections.filter(item => dirtyBySection[item]).map(item => sectionLabels[item]).join(', ')}. Bỏ những thay đổi này?
@@ -522,12 +522,12 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
             <button type="button" className={videoTeacherPrimary} onClick={onDismiss}>Bỏ thay đổi</button>
           </div>
         </> : <>
-          {!editable && <p className="text-sm text-[var(--atelier-muted)]">Lớp không còn hoạt động. Không thể lưu thay đổi cho bài này.</p>}
+          {!editable && <p className="text-sm text-[var(--fc-ui-muted)]">Lớp không còn hoạt động. Không thể lưu thay đổi cho bài này.</p>}
           {notice && <p role={notice.kind === 'error' ? 'alert' : 'status'}
-            className={`text-sm font-semibold ${notice.kind === 'error' ? 'text-[var(--atelier-danger)]' : 'text-[var(--atelier-success)]'}`}>{notice.text}</p>}
+            className={`text-sm font-semibold ${notice.kind === 'error' ? 'text-[var(--fc-study-error)]' : 'text-[var(--fc-study-success)]'}`}>{notice.text}</p>}
           {busy && <p role="status" className="text-sm">Đang lưu {sectionLabels[busy].toLocaleLowerCase('vi')}. Dừng chờ không hủy thay đổi đã gửi.</p>}
           {!busy && !notice && editable && (section === 'metadata' || content) && !dirtyBySection[section] &&
-            <p className="text-xs text-[var(--atelier-muted)]">Chưa có thay đổi trong phần này để lưu.</p>}
+            <p className="text-xs text-[var(--fc-ui-muted)]">Chưa có thay đổi trong phần này để lưu.</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className={videoTeacherButton} onClick={busy ? () => stopSave.current?.() : close}>{busy ? 'Dừng chờ' : 'Đóng'}</button>
             <button type="submit" form={`${id}-${section}-form`} className={videoTeacherPrimary}

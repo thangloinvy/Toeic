@@ -76,21 +76,21 @@ export const ISSUE_CATEGORY_META: Record<
   answer_or_grading: {
     label: 'Đáp án / Chấm điểm chưa chuẩn',
     shortLabel: 'Sai đáp án / chấm điểm',
-    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+    badgeClass: 'bg-fc-error-bg text-fc-error border-fc-error/30',
   },
   typo_or_display: {
     label: 'Lỗi chính tả / Hiển thị câu hỏi',
     shortLabel: 'Lỗi chính tả / hiển thị',
-    badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
+    badgeClass: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
   },
   audio_or_media: {
     label: 'Lỗi Audio / Hình ảnh không tải',
     shortLabel: 'Lỗi Audio / Hình ảnh',
-    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+    badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
   },
   unclear_or_feedback: {
     label: 'Em chưa hiểu rõ / Góp ý cải thiện',
     shortLabel: 'Thắc mắc / Góp ý',
-    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
   },
 };

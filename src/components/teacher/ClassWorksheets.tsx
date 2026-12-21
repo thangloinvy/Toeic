@@ -15,9 +15,9 @@ interface Props {
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const field = 'w-full mt-1 rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-[var(--atelier-ink)]';
+const field = 'w-full mt-1 rounded-lg border border-fc-control bg-white p-2.5 text-sm text-[var(--fc-ui-text)]';
 const action = 'inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[var(--fc-study-hover)]';
-const secondary = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-sky-50';
+const secondary = 'rounded-lg border border-fc-control bg-white px-3 py-2 text-sm font-semibold hover:bg-fc-selected';
 
 export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload, open, notify }: Props) {
   const [mode, setMode] = useState<'create' | 'convert' | null>(null);
@@ -90,14 +90,14 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-bold"><ClipboardList className="size-5" />Phiếu bài tập</h2>
-          <p className="mt-1 text-sm text-slate-600">Điền từ, chọn đáp án, đọc hiểu và trả lời ngắn trong cùng một phiếu.</p>
+          <p className="mt-1 text-sm text-fc-muted">Điền từ, chọn đáp án, đọc hiểu và trả lời ngắn trong cùng một phiếu.</p>
         </div>
         {!mode && <div className="flex flex-wrap gap-2">
           <button type="button" className={secondary} onClick={() => reset('convert')}>Chuyển từ Đọc mở rộng</button>
           <button type="button" className={action} onClick={() => reset('create')}><Plus className="size-4" />Tạo phiếu bài tập</button>
         </div>}
       </div>
-      {mode && <fieldset disabled={busy} className="min-w-0 space-y-3 rounded-xl border border-sky-100 bg-white p-4 text-sm">
+      {mode && <fieldset disabled={busy} className="min-w-0 space-y-3 rounded-xl border border-fc-selected-border bg-white p-4 text-sm">
         <h3 className="font-bold">{mode === 'convert' ? 'Chuyển sang Phiếu bài tập' : 'Tạo phiếu bài tập'}</h3>
         <label className="block font-semibold">Lớp nhận phiếu
           <select className={field} value={classId} onChange={e => { setClassId(e.target.value); setError(''); }}>

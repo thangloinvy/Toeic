@@ -846,9 +846,9 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         {/* Left: Form gửi bài nhạc */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
+          className="lg:col-span-5 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
         >
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--atelier-ink)]">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--fc-ui-text)]">
             <Plus className="w-4 h-4 text-pink-600" />
             <span>Thêm bài nhạc gửi Học sinh</span>
           </div>
@@ -863,7 +863,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Ví dụ: APT. · ROSÉ & Bruno Mars"
-                className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--fc-ui-divider)] focus:outline-none focus:border-indigo-500"
               />
             </div>
 
@@ -877,7 +877,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   value={artist}
                   onChange={(e) => setArtist(e.target.value)}
                   placeholder="Ví dụ: Nhạc luyện phản xạ tuần 4"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--fc-ui-divider)] focus:outline-none focus:border-indigo-500"
                 />
               </div>
               <div>
@@ -889,13 +889,13 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   value={vibe}
                   onChange={(e) => setVibe(e.target.value)}
                   placeholder="K-Pop Dance / EDM"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--fc-ui-divider)] focus:outline-none focus:border-indigo-500"
                 />
               </div>
             </div>
 
             {/* Dual Upload or URL */}
-            <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 space-y-2.5">
+            <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-800">
                   Nguồn âm thanh <span className="text-rose-500">*</span>
@@ -932,7 +932,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   setUploadedFileName('');
                 }}
                 placeholder="Hoặc dán URL audio trực tiếp (https://.../song.mp3)"
-                className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--atelier-rule)] bg-white focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--fc-ui-divider)] bg-white focus:outline-none focus:border-indigo-500"
               />
 
             </div>
@@ -945,8 +945,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   autoSyncStatus === 'ready'
                     ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
                     : autoSyncStatus === 'analyzing'
-                      ? 'bg-[var(--fc-study-selected)] border-[var(--atelier-border-indigo-soft)] text-[var(--atelier-ink)]'
-                      : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)] text-slate-600'
+                      ? 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] text-[var(--fc-ui-text)]'
+                      : 'bg-[var(--fc-study-workspace)] border-[var(--fc-ui-divider)] text-slate-600'
                 }`}
               >
                 {autoSyncStatus === 'analyzing' ? (
@@ -1039,8 +1039,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     onClick={() => setThemeId(preset.id)}
                     className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
                       themeId === preset.id
-                        ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--atelier-ink)]'
-                        : 'border-[var(--atelier-rule)] bg-white text-slate-700 hover:bg-[var(--fc-study-workspace)]'
+                        ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-ui-text)]'
+                        : 'border-[var(--fc-ui-divider)] bg-white text-slate-700 hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     <span className="flex items-center -space-x-1">
@@ -1089,7 +1089,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
               </div>
 
               {!targetAll ? (
-                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
+                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)]">
                   {students.map((st) => {
                     const checked = selectedStudentIds.includes(st.id);
                     return (
@@ -1100,7 +1100,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                         className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
                           checked
                             ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                            : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:border-[var(--fc-study-primary)]/45'
+                            : 'bg-white text-slate-700 border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-primary)]/45'
                         }`}
                       >
                         {st.name} ({st.pin_code})
@@ -1123,9 +1123,9 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
         </form>
 
         {/* Right: Danh sách bài nhạc đã gửi */}
-        <div className="lg:col-span-7 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+        <div className="lg:col-span-7 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="text-sm font-extrabold text-[var(--atelier-ink)]">
+            <h4 className="text-sm font-extrabold text-[var(--fc-ui-text)]">
               Danh sách bài hát đang phát ({songs.length})
             </h4>
             <span className="text-[11px] text-slate-500">
@@ -1138,7 +1138,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
               Đang tải thư viện nhạc Audition...
             </div>
           ) : songs.length === 0 ? (
-            <div className="py-10 px-4 text-center rounded-xl border border-dashed border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 space-y-1.5">
+            <div className="py-10 px-4 text-center rounded-xl border border-dashed border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 space-y-1.5">
               <Music2 className="w-7 h-7 text-slate-400 mx-auto" />
               <div className="text-xs font-bold text-slate-700">
                 Chưa có bài nhạc riêng nào được gửi
@@ -1159,8 +1159,8 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     key={song.id}
                     className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
                       isActive
-                        ? 'bg-white border-[var(--atelier-rule)] hover:border-[var(--atelier-border-indigo-soft)]'
-                        : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)]/80 opacity-65'
+                        ? 'bg-white border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-selected-border)]'
+                        : 'bg-[var(--fc-study-workspace)] border-[var(--fc-ui-divider)]/80 opacity-65'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -1182,10 +1182,10 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
 
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-extrabold text-[var(--atelier-ink)] truncate">
+                          <span className="text-sm font-extrabold text-[var(--fc-ui-text)] truncate">
                             {song.title}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--atelier-border-indigo-soft)] text-[10.5px] font-extrabold tabular-nums">
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-[10.5px] font-extrabold tabular-nums">
                             {Number(song.bpm)} BPM
                           </span>
                           <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold border bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25 tabular-nums">
@@ -1220,7 +1220,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                         className={`p-2 rounded-lg border transition-colors ${
                           syncSongId === song.id
                             ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                            : 'bg-[var(--fc-study-workspace)] text-slate-500 border-[var(--atelier-rule)] hover:text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]'
+                            : 'bg-[var(--fc-study-workspace)] text-slate-500 border-[var(--fc-ui-divider)] hover:text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]'
                         }`}
                       >
                         <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1232,7 +1232,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
                           isActive
                             ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25 hover:bg-[var(--fc-study-success-bg)]'
-                            : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)] hover:bg-slate-200'
+                            : 'bg-slate-100 text-slate-600 border-[var(--fc-ui-divider)] hover:bg-slate-200'
                         }`}
                       >
                         {isActive ? (
@@ -1276,7 +1276,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                           <button
                             type="button"
                             onClick={() => setSyncSongId(null)}
-                            className="px-3 py-1.5 rounded-lg border border-[var(--atelier-rule)] bg-white text-xs font-bold text-slate-600 hover:bg-[var(--fc-study-workspace)]"
+                            className="px-3 py-1.5 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-xs font-bold text-slate-600 hover:bg-[var(--fc-study-workspace)]"
                           >
                             Hủy
                           </button>
@@ -1306,10 +1306,10 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
           {/* Form thêm Nhân vật / Trang phục (.vrm/.glb) */}
           <form
             onSubmit={handleSaveAvatar}
-            className="lg:col-span-5 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
+            className="lg:col-span-5 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--atelier-ink)]">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--fc-ui-text)]">
                 <Plus className="w-4 h-4 text-cyan-600" />
                 <span>Tải Nhân vật / Trang phục 3D</span>
               </div>
@@ -1365,7 +1365,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   value={avName}
                   onChange={(e) => setAvName(e.target.value)}
                   placeholder="Ví dụ: Áo khoác Idol hoặc Bộ Cánh Hoàng Gia"
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--fc-ui-divider)] focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
@@ -1378,11 +1378,11 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   value={avSubtitle}
                   onChange={(e) => setAvSubtitle(e.target.value)}
                   placeholder="Đồ cơ bản lớp học hoặc Đồ VIP có cánh..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--fc-ui-divider)] focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
-              <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 space-y-2">
+              <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-800">
                     File 3D (.vrm / .glb) <span className="text-rose-500">*</span>
@@ -1413,7 +1413,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     setAvFileName('');
                   }}
                   placeholder="Hoặc dán URL .vrm/.glb (hỗ trợ GitHub Release https://github.com/thangloinvy/.../releases/download/...)"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--atelier-rule)] bg-white focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--fc-ui-divider)] bg-white focus:outline-none focus:border-cyan-500"
                 />
                 <p className="text-[11px] text-slate-500">
                   Mẹo nhẹ máy: có thể upload .vrm / .glb / .vrma / .mp3 lên GitHub Release rồi dán link vào đây — web tự động đi qua proxy chống lỗi CORS và cache CDN 1 năm.
@@ -1432,7 +1432,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     className={`p-2.5 rounded-xl border text-left text-xs transition-all ${
                       avTier === 'basic'
                         ? 'border-emerald-500 bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] font-bold'
-                        : 'border-[var(--atelier-rule)] bg-white text-slate-600'
+                        : 'border-[var(--fc-ui-divider)] bg-white text-slate-600'
                     }`}
                   >
                     <div className="font-extrabold">Cơ bản · Miễn phí</div>
@@ -1444,7 +1444,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     className={`p-2.5 rounded-xl border text-left text-xs transition-all ${
                       avTier === 'shop_premium'
                         ? 'border-amber-500 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] font-bold'
-                        : 'border-[var(--atelier-rule)] bg-white text-slate-600'
+                        : 'border-[var(--fc-ui-divider)] bg-white text-slate-600'
                     }`}
                   >
                     <div className="font-extrabold">Đồ VIP / Cánh · Bán</div>
@@ -1466,7 +1466,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                       step={50}
                       value={avPriceCoins}
                       onChange={(e) => setAvPriceCoins(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[var(--atelier-rule)] tabular-nums"
+                      className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[var(--fc-ui-divider)] tabular-nums"
                     />
                   </div>
                   <div>
@@ -1496,7 +1496,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   <div className="text-xs font-bold text-slate-700">
                     Mở khóa sẵn cho học sinh đã mua ({avUnlockedStudentIds.length}):
                   </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)]">
                     {students.map((st) => {
                       const checked = avUnlockedStudentIds.includes(st.id);
                       return (
@@ -1513,7 +1513,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                           className={`px-2 py-1 rounded-full text-[11px] font-bold border transition-colors ${
                             checked
                               ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                              : 'bg-white text-slate-700 border-[var(--atelier-rule)]'
+                              : 'bg-white text-slate-700 border-[var(--fc-ui-divider)]'
                           }`}
                         >
                           {st.name}
@@ -1536,9 +1536,9 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
           </form>
 
           {/* Danh sách nhân vật & Mở khóa đồ bán cho HS */}
-          <div className="lg:col-span-7 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+          <div className="lg:col-span-7 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-extrabold text-[var(--atelier-ink)]">
+              <h4 className="text-sm font-extrabold text-[var(--fc-ui-text)]">
                 Kho Nhân vật &amp; Đồ VIP của Giáo viên ({avatars.length})
               </h4>
               <span className="text-[11px] text-slate-500">
@@ -1549,7 +1549,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
             {loading ? (
               <div className="py-10 text-center text-xs text-slate-500">Đang tải...</div>
             ) : avatars.length === 0 ? (
-              <div className="py-10 px-4 text-center rounded-xl border border-dashed border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 space-y-1.5">
+              <div className="py-10 px-4 text-center rounded-xl border border-dashed border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 space-y-1.5">
                 <UserCheck className="w-7 h-7 text-slate-400 mx-auto" />
                 <div className="text-xs font-bold text-slate-700">
                   Chưa có nhân vật riêng nào từ Giáo viên
@@ -1567,7 +1567,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     <div
                       key={av.id}
                       className={`rounded-xl border p-3.5 space-y-2.5 ${
-                        isActive ? 'bg-white border-[var(--atelier-rule)]' : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)]/80 opacity-65'
+                        isActive ? 'bg-white border-[var(--fc-ui-divider)]' : 'bg-[var(--fc-study-workspace)] border-[var(--fc-ui-divider)]/80 opacity-65'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1578,7 +1578,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                           />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-extrabold text-[var(--atelier-ink)] truncate">
+                              <span className="text-sm font-extrabold text-[var(--fc-ui-text)] truncate">
                                 {av.name}
                               </span>
                               {av.tier === 'basic' ? (
@@ -1603,7 +1603,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
                               isActive
                                 ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
-                                : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
+                                : 'bg-slate-100 text-slate-600 border-[var(--fc-ui-divider)]'
                             }`}
                           >
                             {isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -1637,7 +1637,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
                                     unlocked
                                       ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                                      : 'bg-[var(--fc-study-workspace)] text-slate-600 border-[var(--atelier-rule)] hover:border-[#85520A]/30'
+                                      : 'bg-[var(--fc-study-workspace)] text-slate-600 border-[var(--fc-ui-divider)] hover:border-[#85520A]/30'
                                   }`}
                                 >
                                   {unlocked ? <Unlock className="w-3 h-3" /> : <Check className="w-3 h-3 opacity-30" />}
@@ -1665,10 +1665,10 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
           {/* Form thêm Điệu nhảy MoCap (.vrma/.fbx) */}
           <form
             onSubmit={handleSaveDanceClip}
-            className="lg:col-span-5 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
+            className="lg:col-span-5 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--atelier-ink)]">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--fc-ui-text)]">
                 <Plus className="w-4 h-4 text-[var(--fc-study-pending)]" />
                 <span>Tải Điệu nhảy MoCap (.vrma / .fbx)</span>
               </div>
@@ -1685,7 +1685,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                   value={dcTitle}
                   onChange={(e) => setDcTitle(e.target.value)}
                   placeholder="Ví dụ: HipHop Wave K-Pop"
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--atelier-rule)] focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--fc-ui-divider)] focus:outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -1696,7 +1696,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                 <select
                   value={dcSlot}
                   onChange={(e) => setDcSlot(e.target.value as AuditionDanceSlot)}
-                  className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[var(--atelier-rule)] bg-white focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[var(--fc-ui-divider)] bg-white focus:outline-none focus:border-amber-500"
                 >
                   {DANCE_SLOT_OPTIONS.map((opt) => (
                     <option key={opt.slot} value={opt.slot}>
@@ -1709,7 +1709,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                 </p>
               </div>
 
-              <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 space-y-2">
+              <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-800">
                     File MoCap (.vrma / Mixamo .fbx) <span className="text-rose-500">*</span>
@@ -1740,7 +1740,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     setDcFileName('');
                   }}
                   placeholder="Hoặc dán URL .vrma/.fbx (https://...)"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--atelier-rule)] bg-white focus:outline-none focus:border-amber-500"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--fc-ui-divider)] bg-white focus:outline-none focus:border-amber-500"
                 />
               </div>
             </div>
@@ -1756,9 +1756,9 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
           </form>
 
           {/* Danh sách Điệu nhảy MoCap giáo viên quản lý */}
-          <div className="lg:col-span-7 bg-white border border-[var(--atelier-rule)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+          <div className="lg:col-span-7 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-extrabold text-[var(--atelier-ink)]">
+              <h4 className="text-sm font-extrabold text-[var(--fc-ui-text)]">
                 Điệu nhảy MoCap đang cấu hình ({danceClips.length})
               </h4>
               <span className="text-[11px] text-slate-500">
@@ -1769,7 +1769,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
             {loading ? (
               <div className="py-10 text-center text-xs text-slate-500">Đang tải...</div>
             ) : danceClips.length === 0 ? (
-              <div className="py-10 px-4 text-center rounded-xl border border-dashed border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 space-y-1.5">
+              <div className="py-10 px-4 text-center rounded-xl border border-dashed border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 space-y-1.5">
                 <Sparkles className="w-7 h-7 text-slate-400 mx-auto" />
                 <div className="text-xs font-bold text-slate-700">
                   Đang chạy trọn bộ 14 điệu MoCap (.vrma) tích hợp sẵn (6 cơ bản + 8 điệu mới trên GitHub Release)
@@ -1787,12 +1787,12 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                     <div
                       key={clip.id}
                       className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
-                        isActive ? 'bg-white border-[var(--atelier-rule)]' : 'bg-[var(--fc-study-workspace)] border-[var(--atelier-rule)]/80 opacity-65'
+                        isActive ? 'bg-white border-[var(--fc-ui-divider)]' : 'bg-[var(--fc-study-workspace)] border-[var(--fc-ui-divider)]/80 opacity-65'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-extrabold text-[var(--atelier-ink)] truncate">
+                          <span className="text-sm font-extrabold text-[var(--fc-ui-text)] truncate">
                             {clip.title}
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/25 text-[10.5px] font-extrabold uppercase">
@@ -1811,7 +1811,7 @@ export const TeacherAuditionSongsPanel: React.FC<TeacherAuditionSongsPanelProps>
                           className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
                             isActive
                               ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
-                              : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
+                              : 'bg-slate-100 text-slate-600 border-[var(--fc-ui-divider)]'
                           }`}
                         >
                           {isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}

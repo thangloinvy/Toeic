@@ -59,7 +59,7 @@ export function CheckBeforeSubmit({ missing, onReturn, onSubmit, disabled }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return <>
-    <button type="button" disabled={disabled} className="book-submit"
+    <button type="button" disabled={disabled} className="book-submit" data-incomplete={missing > 0}
       onClick={() => missing ? dialog.current?.showModal() : onSubmit()}>
       <span>{disabled ? 'Đang nộp...' : 'Nộp mục này'}</span><Send aria-hidden size={18} />
     </button>

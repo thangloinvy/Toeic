@@ -318,7 +318,7 @@ export function evaluateReadingFluency(params: {
       title: 'Tốc độ bất thường (> 600 WPM)',
       feedback:
         'Hệ thống phát hiện thời gian đọc quá nhanh so với độ dài bài. Hãy đọc nghiêm túc từng ý để đo WPM thực chất nhé.',
-      badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
+      badgeClass: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     };
   }
 
@@ -327,7 +327,7 @@ export function evaluateReadingFluency(params: {
       zone: 'slow_down',
       title: 'Hiểu bài < 60% — Cần giảm nhẹ tốc độ',
       feedback: `Em đang đọc ở ${wpm} WPM nhưng độ hiểu mới đạt ${comprehensionPct}%. Hãy giảm khoảng 20–30 WPM ở bài tới để nắm chắc ý chính hơn.`,
-      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
+      badgeClass: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     };
   }
 
@@ -336,7 +336,7 @@ export function evaluateReadingFluency(params: {
       zone: 'green',
       title: 'Đạt chuẩn Vùng Xanh (Nhanh & Chắc ý)',
       feedback: `Xuất sắc! Em đạt ${wpm} WPM (vượt mục tiêu ${targetWpm} WPM) với ${comprehensionPct}% hiểu bài. Có thể nâng target thêm +20 WPM ở buổi sau.`,
-      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      badgeClass: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
     };
   }
 
@@ -345,7 +345,7 @@ export function evaluateReadingFluency(params: {
       zone: 'speed_up',
       title: 'Hiểu rất chắc — Hãy đẩy tốc độ cao hơn!',
       feedback: `Em hiểu ${comprehensionPct}% rất vững nhưng tốc độ ${wpm} WPM vẫn dưới mốc ${targetWpm} WPM. Hãy dùng Guided Pacer để ép mắt lướt nhanh hơn nhé!`,
-      badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+      badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     };
   }
 
@@ -353,7 +353,7 @@ export function evaluateReadingFluency(params: {
     zone: 'keep_practicing',
     title: 'Đang tiến bộ ổn định',
     feedback: `Tốc độ hiện tại ${wpm} WPM với ${comprehensionPct}% hiểu bài. Hãy giữ độ hiểu >= 70% và tăng dần nhịp mắt thêm +15 WPM mỗi lượt.`,
-    badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
+    badgeClass: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
   };
 }
 

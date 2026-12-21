@@ -21,10 +21,10 @@ export function BookmarkRibbon({
   return (
     <span
       data-bookmark-context={context}
-      className={cn('atelier-bookmark-ribbon max-w-full', className)}
+      className={cn('fc-bookmark-ribbon max-w-full', className)}
     >
       <Bookmark
-        className="size-3.5 shrink-0 fill-[var(--atelier-bookmark-ribbon)] text-[var(--atelier-bookmark-ribbon)]"
+        className="size-3.5 shrink-0 fill-[var(--fc-explore-ribbon)] text-[var(--fc-explore-ribbon)]"
         aria-hidden="true"
       />
       <span className="truncate">{label}</span>

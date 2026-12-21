@@ -194,15 +194,15 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       >
         <div className="space-y-4">
           {/* Assignment selector + Zalo copy */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl p-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-xl p-3.5">
             <div className="w-full flex-1 min-w-0">
-              <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-fc-muted mb-1">
                 Chọn bài tập cần theo dõi
               </label>
               <select
                 value={selectedAssignment?.id ?? ''}
                 onChange={(e) => setFocusedAssignmentId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               >
                 {assignments.map((a) => {
                   const meta = TRACK_META[a.track ?? 'toeic'];
@@ -216,7 +216,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 px-2 py-1.5 bg-white border border-[var(--atelier-rule)] rounded-lg cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-xs text-fc-muted px-2 py-1.5 bg-white border border-[var(--fc-ui-divider)] rounded-lg cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeDemo}
@@ -241,25 +241,25 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
           {/* Summary KPI chips */}
           {selectedAssignment && (
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              <div className="p-2.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]">
-                <div className="text-[11px] text-slate-500">Chưa làm</div>
-                <div className="text-lg font-bold text-slate-800">{counts.not_started}</div>
+              <div className="p-2.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]">
+                <div className="text-[11px] text-fc-muted">Chưa làm</div>
+                <div className="text-lg font-bold text-fc-text">{counts.not_started}</div>
               </div>
-              <div className="p-2.5 rounded-xl border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)]">
+              <div className="p-2.5 rounded-xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)]">
                 <div className="text-[11px] text-[var(--fc-study-pending)]">Chờ chấm</div>
                 <div className="text-lg font-bold text-[var(--fc-study-pending)]">
                   {counts.submitted_pending}
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)]">
+              <div className="p-2.5 rounded-xl border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)]">
                 <div className="text-[11px] text-[var(--fc-study-error)]">Cần sửa (Redo)</div>
                 <div className="text-lg font-bold text-[var(--fc-study-error)]">{counts.needs_redo}</div>
               </div>
-              <div className="p-2.5 rounded-xl border border-[#168260]/25 bg-[var(--fc-study-success-bg)]">
+              <div className="p-2.5 rounded-xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)]">
                 <div className="text-[11px] text-[var(--fc-study-success-ink)]">Hoàn thành</div>
                 <div className="text-lg font-bold text-[var(--fc-study-success-ink)]">{counts.completed}</div>
               </div>
-              <div className="p-2.5 rounded-xl border border-[#AF3047]/35 bg-white">
+              <div className="p-2.5 rounded-xl border border-[var(--fc-study-error)]/35 bg-white">
                 <div className="text-[11px] text-[var(--fc-study-error)] font-medium">Quá hạn</div>
                 <div className="text-lg font-bold text-[var(--fc-study-error)]">{counts.overdue}</div>
               </div>
@@ -268,17 +268,17 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
 
           {/* Table */}
           {!selectedAssignment ? (
-            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-[var(--atelier-rule)] rounded-xl">
+            <div className="p-8 text-center text-sm text-fc-muted border border-dashed border-[var(--fc-ui-divider)] rounded-xl">
               Chưa có bài tập nào để hiển thị tiến độ.
             </div>
           ) : rows.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-[var(--atelier-rule)] rounded-xl">
+            <div className="p-8 text-center text-sm text-fc-muted border border-dashed border-[var(--fc-ui-divider)] rounded-xl">
               Không có học sinh mục tiêu nào khớp bộ lọc lớp hiện tại.
             </div>
           ) : (
-            <div className="border border-[var(--atelier-rule)] rounded-xl overflow-hidden">
+            <div className="border border-[var(--fc-ui-divider)] rounded-xl overflow-hidden">
               <table className="w-full text-left border-collapse">
-                <thead className="bg-[var(--fc-study-workspace)] text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-[var(--atelier-rule)]">
+                <thead className="bg-[var(--fc-study-workspace)] text-[11px] font-semibold uppercase tracking-wide text-fc-muted border-b border-[var(--fc-ui-divider)]">
                   <tr>
                     <th className="px-4 py-2.5">Học sinh</th>
                     <th className="px-4 py-2.5">Trạng thái</th>
@@ -287,7 +287,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                     <th className="px-4 py-2.5 text-right">Thao tác nhanh</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
+                <tbody className="divide-y divide-fc-divider text-xs">
                   {rows.map(({ student, status, latestSubmission, isOverdue }) => {
                     const meta = PROGRESS_STATUS_META[status];
                     const busy = latestSubmission
@@ -296,15 +296,15 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                     return (
                       <tr key={student.id} className="hover:bg-[var(--fc-study-workspace)]/70">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-[var(--atelier-ink)] flex items-center gap-1.5">
+                          <div className="font-semibold text-[var(--fc-ui-text)] flex items-center gap-1.5">
                             {student.name}
                             {isTestStudentAccount(student) && (
-                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-violet-100 text-violet-800 border border-violet-300">
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-fc-selected text-fc-pressed border border-fc-selected-border">
                                 TEST
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-400">
+                          <div className="text-[11px] font-mono text-fc-muted">
                             PIN: {student.pin_code}
                           </div>
                         </td>
@@ -326,10 +326,10 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                         <td className="px-4 py-3">
                           {latestSubmission ? (
                             <div>
-                              <span className="font-semibold text-[var(--atelier-ink)]">
+                              <span className="font-semibold text-[var(--fc-ui-text)]">
                                 {latestSubmission.score_correct}/{latestSubmission.score_total}
                               </span>
-                              <span className="text-slate-500 ml-1">
+                              <span className="text-fc-muted ml-1">
                                 (
                                 {latestSubmission.score_total > 0
                                   ? Math.round(
@@ -340,14 +340,14 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                                   : 0}
                                 %)
                               </span>
-                              <div className="text-[11px] text-slate-400">
+                              <div className="text-[11px] text-fc-muted">
                                 {new Date(latestSubmission.submitted_at).toLocaleString(
                                   'vi-VN'
                                 )}
                               </div>
                             </div>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-fc-muted">—</span>
                           )}
                         </td>
                         <td className="px-4 py-3 max-w-[220px]">
@@ -357,7 +357,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                               <span className="line-clamp-2">{latestSubmission.redo_note}</span>
                             </div>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-fc-muted">—</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -368,7 +368,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                                   type="button"
                                   disabled={busy}
                                   onClick={() => handleMarkCompleted(latestSubmission)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25 hover:bg-[var(--fc-study-success-bg)] disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/25 hover:bg-[var(--fc-study-success-bg)] disabled:opacity-50"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   Hoàn thành
@@ -386,7 +386,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                                     });
                                     setRedoNoteInput(latestSubmission.redo_note ?? '');
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 hover:bg-[var(--fc-study-error-bg)] disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25 hover:bg-[var(--fc-study-error-bg)] disabled:opacity-50"
                                 >
                                   <RotateCcw className="w-3.5 h-3.5" />
                                   Cần sửa (Redo)
@@ -394,7 +394,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                               )}
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-400 italic">
+                            <span className="text-[11px] text-fc-muted italic">
                               Đợi học sinh nộp
                             </span>
                           )}
@@ -423,7 +423,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       >
         <form onSubmit={handleConfirmNeedsRedo} className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-fc-text mb-1">
               Lời nhắn gửi học sinh (hiển thị ngay ở Cổng Học sinh)
             </label>
             <textarea
@@ -431,14 +431,14 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
               value={redoNoteInput}
               onChange={(e) => setRedoNoteInput(e.target.value)}
               placeholder="VD: Em xem lại các câu Part 5 thì quá khứ đơn (Q104, Q109) và làm lại lượt 2 nhé!"
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-error"
             />
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setRedoModalSubmission(null)}
-              className="px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
+              className="px-3.5 py-1.5 text-xs font-medium text-fc-text bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
             >
               Hủy
             </button>

@@ -9,7 +9,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { isTestStudentAccount, type StudentRecord, type TeacherTab } from '../../../types';
-import { LucianCommandPalette } from '../../ui/lucian';
+import { FcCommandPalette } from '../../ui/patterns';
 import { SIDEBAR_NAV_GROUPS } from './TeacherSidebar';
 
 interface TeacherCommandPaletteProps {
@@ -216,7 +216,7 @@ export const TeacherCommandPalette: React.FC<TeacherCommandPaletteProps> = ({
   }, [open, filteredEntries, activeIndex, onClose]);
 
   return (
-    <LucianCommandPalette
+    <FcCommandPalette
       open={open}
       onClose={onClose}
       query={query}

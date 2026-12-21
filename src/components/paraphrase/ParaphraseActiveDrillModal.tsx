@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Keyboard, Shuffle, X } from 'lucide-react'
 import { buildContextualClozePrompt, buildFirstLetterHint, evaluateParaphraseTyping, type ParaphraseMapping } from '../../utils/paraphraseAlignmentEngine';
 import { submitParaphraseSrsReview, type ParaphraseDirection, type ParaphraseReviewGrade } from '../../services/paraphraseService';
 
-export const PARAPHRASE_ACTION = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 enabled:hover:bg-sky-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-100 dark:enabled:hover:bg-slate-700';
+export const PARAPHRASE_ACTION = 'rounded-lg border border-fc-control px-3 py-2 text-sm font-semibold text-fc-text enabled:hover:bg-sky-50 disabled:opacity-50 dark:border-fc-muted dark:text-fc-on-primary dark:enabled:hover:bg-fc-muted';
 
 function shuffle<T>(input: readonly T[]): T[] {
   const copy = [...input];
@@ -144,7 +144,7 @@ export function ParaphraseActiveDrillModal({
 
   const done = mode === 'type' ? !current : remaining <= 0 || matched.length === matchCardById.size;
   return <dialog ref={dialog} onCancel={event => { event.preventDefault(); onClose(); }}
-    className="mx-auto my-auto max-h-[90dvh] w-[min(94vw,48rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    className="mx-auto my-auto max-h-[90dvh] w-[min(94vw,48rem)] overflow-y-auto rounded-2xl border border-fc-divider bg-white p-5 text-fc-text shadow-xl backdrop:bg-fc-rail/50 dark:border-fc-muted dark:bg-fc-rail dark:text-fc-on-primary">
     <header className="mb-5 flex items-center justify-between gap-4">
       <h2 className="flex items-center gap-2 text-lg font-bold">{mode === 'type' ? <><Keyboard size={19} /> Gõ tái tạo trong ngữ cảnh</> : <><Shuffle size={19} /> Nối cặp chống bẫy</>}</h2>
       <button type="button" aria-label="Đóng luyện tập" onClick={onClose} className={PARAPHRASE_ACTION}><X size={18} /></button>
@@ -154,17 +154,17 @@ export function ParaphraseActiveDrillModal({
       <button type="button" onClick={onClose} className={PARAPHRASE_ACTION}>Về Bản đồ Paraphrase</button>
     </div> : mode === 'type' && current && prompt ? <div className="grid gap-3">
       <p className="text-sm font-semibold">Cặp {index + 1}/{deck.length}</p>
-      <p className="rounded-lg bg-sky-50 p-3 dark:bg-slate-800">{flipped ? current.target_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || current.target_phrase : current.source_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || current.source_phrase}</p>
+      <p className="rounded-lg bg-sky-50 p-3 dark:bg-fc-rail">{flipped ? current.target_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || current.target_phrase : current.source_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || current.source_phrase}</p>
       <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void check(); }}>
         <label className="leading-loose">
           {prompt.beforeBlank}<input aria-label="Nhập cụm từ còn thiếu" ref={input} value={typed} maxLength={400} autoComplete="off" spellCheck={false}
             onChange={event => setTyped(event.target.value)} disabled={phase === 'reveal' || phase === 'correct' || saving}
             className="mx-1 inline-block max-w-full rounded-lg border border-sky-400 bg-transparent px-2 py-1" />{prompt.afterBlank}
         </label>
-        {phase === 'reveal' && <div role="status" className="rounded-lg border border-red-300 p-3">
+        {phase === 'reveal' && <div role="status" className="rounded-lg border border-fc-error/30 p-3">
           Hãy nhìn lại cụm đúng. Đáp án sẽ ẩn sau 3 giây.
-          <div className="mt-1 flex flex-wrap gap-1">{diff.map((part, i) => <span key={i} className={part.status === 'match' ? '' : 'font-bold text-red-700 dark:text-red-300'}>{part.word}</span>)}</div>
-          <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-200"><span className="block h-full bg-red-500 origin-left motion-safe:animate-[paraphrase-countdown_3s_linear_forwards]" /></div>
+          <div className="mt-1 flex flex-wrap gap-1">{diff.map((part, i) => <span key={i} className={part.status === 'match' ? '' : 'font-bold text-fc-error dark:text-fc-error'}>{part.word}</span>)}</div>
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-fc-divider"><span className="block h-full bg-fc-error origin-left motion-safe:animate-[paraphrase-countdown_3s_linear_forwards]" /></div>
         </div>}
         {phase === 'redo' && <p role="status" className="text-sm">Đáp án đã ẩn. Gõ lại cả cụm từ trí nhớ để qua câu.</p>}
         {phase === 'correct' ? <button type="button" className={PARAPHRASE_ACTION} onClick={() => {
@@ -187,8 +187,8 @@ export function ParaphraseActiveDrillModal({
         <div className="grid content-start gap-2">{choices.map(choice => <button key={choice.id} type="button"
           disabled={!selected || saving || matched.includes(choice.id)} onClick={() => void choose(choice)} className={`${PARAPHRASE_ACTION} text-left`}>{choice.text}</button>)}</div>
       </div>
-      {trap && <p role="status" className="flex items-start gap-2 rounded-lg bg-amber-100 p-3 text-amber-950"><AlertTriangle size={18} /> {trap}</p>}
+      {trap && <p role="status" className="flex items-start gap-2 rounded-lg bg-fc-pending-bg p-3 text-fc-pending"><AlertTriangle size={18} /> {trap}</p>}
     </div>}
-    {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+    {error && <p role="alert" className="mt-3 text-sm text-fc-error dark:text-fc-error">{error}</p>}
   </dialog>;
 }

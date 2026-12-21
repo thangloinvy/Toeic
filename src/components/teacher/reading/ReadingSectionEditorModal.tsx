@@ -54,13 +54,13 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
     >
       <form onSubmit={onSubmit} className="space-y-3.5">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
+          <label className="block text-xs font-semibold text-fc-text mb-1">
             Nhóm mục (Category)
           </label>
           <select
             value={category}
             onChange={(e) => onCategoryChange(e.target.value as ReadingSectionCategory)}
-            className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
+            className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg bg-white"
           >
             {Object.entries(READING_CATEGORY_LABELS).map(([k, lbl]) => (
               <option key={k} value={k}>
@@ -71,7 +71,7 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-9">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-fc-text mb-1">
               Tiêu đề chương / mục *
             </label>
             <input
@@ -80,11 +80,11 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
               value={title}
               onChange={(e) => onTitleChange(e.target.value)}
               placeholder="VD: Chapter 10"
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
           <div className="sm:col-span-3">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-fc-text mb-1">
               Thứ tự
             </label>
             <input
@@ -92,7 +92,7 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
               min={1}
               value={sortOrder}
               onChange={(e) => onSortOrderChange(Number(e.target.value) || 1)}
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg"
             />
           </div>
         </div>
@@ -100,7 +100,7 @@ export const ReadingSectionEditorModal: React.FC<ReadingSectionEditorModalProps>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-600 border border-[var(--atelier-rule)] rounded-lg"
+            className="px-4 py-2 text-xs font-medium text-fc-muted border border-[var(--fc-ui-divider)] rounded-lg"
           >
             Hủy
           </button>

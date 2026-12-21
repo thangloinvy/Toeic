@@ -79,7 +79,7 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
     const segments = splitTextWithLabeledMarks(plainText, marks);
 
     return (
-      <div className="text-[15px] leading-7 text-slate-800 whitespace-pre-line">
+      <div className="text-[15px] leading-7 text-fc-text whitespace-pre-line">
         {segments.map((seg, i) => {
           if (!seg.mark) {
             return <React.Fragment key={i}>{seg.text}</React.Fragment>;
@@ -105,11 +105,11 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-fc-workspace border border-fc-divider">
         <div className="flex flex-wrap items-center gap-1.5">
           {questionLabels.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1 mr-1">
-              <span className="text-[11px] font-bold text-slate-500">Gắn câu:</span>
+              <span className="text-[11px] font-bold text-fc-muted">Gắn câu:</span>
               <select
                 value={activeQuestionLabel}
                 onChange={(e) =>
@@ -119,7 +119,7 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
                   }))
                 }
                 aria-label="Chọn câu hỏi cho bằng chứng tô sáng"
-                className="px-2 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-300 text-slate-800"
+                className="px-2 py-1 rounded-lg text-[11px] font-bold bg-white border border-fc-control text-fc-text"
               >
                 {questionLabels.map((ql) => (
                   <option key={ql} value={ql}>
@@ -134,7 +134,7 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
           <button
             type="button"
             onClick={() => addHighlightFromSelection('yellow')}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-100 text-amber-950 border border-amber-300 hover:bg-amber-200"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-fc-pending-bg text-fc-pending border border-fc-pending/30 hover:bg-fc-pending-bg"
             title={`Bôi đen chữ trong bài rồi bấm để Highlight Vàng (${activeQuestionLabel})`}
           >
             <Highlighter className="w-3 h-3" />
@@ -143,7 +143,7 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
           <button
             type="button"
             onClick={() => addHighlightFromSelection('green')}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-emerald-100 text-emerald-950 border border-emerald-300 hover:bg-emerald-200"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-fc-success-bg text-fc-success-ink border border-fc-success/30 hover:bg-fc-success-bg"
             title={`Bôi đen chữ trong bài rồi bấm để Highlight Xanh (${activeQuestionLabel})`}
           >
             <Highlighter className="w-3 h-3" />
@@ -155,7 +155,7 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
               onClick={() =>
                 setMarksByGroup((prev) => ({ ...prev, [groupKey]: [] }))
               }
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-white text-slate-600 border border-slate-200 hover:text-rose-700"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-white text-fc-muted border border-fc-divider hover:text-fc-error"
             >
               <Eraser className="w-3 h-3" />
               <span>Xóa hết ({marks.length})</span>
@@ -168,8 +168,8 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
           onClick={() => setNoteOpen((o) => !o)}
           className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border ${
             noteOpen || note.trim()
-              ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
-              : 'bg-white text-slate-600 border-slate-200'
+              ? 'bg-fc-selected text-fc-pressed border-fc-selected-border'
+              : 'bg-white text-fc-muted border-fc-divider'
           }`}
         >
           <StickyNote className="w-3 h-3" />
@@ -198,7 +198,7 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
                       [groupKey]: (prev[groupKey] ?? []).filter((x) => x.id !== m.id),
                     }))
                   }
-                  className="text-slate-500 hover:text-rose-700 font-bold"
+                  className="text-fc-muted hover:text-fc-error font-bold"
                   aria-label="Xóa bằng chứng này"
                 >
                   ×
@@ -217,7 +217,7 @@ export const SplitReadingAnnotator: React.FC<SplitReadingAnnotatorProps> = ({
             setNotesByGroup((prev) => ({ ...prev, [groupKey]: e.target.value }))
           }
           placeholder="Ghi chú từ khóa / paraphrase nháp (chỉ lưu tạm trên màn hình làm bài)..."
-          className="w-full px-3 py-2 text-xs bg-amber-50/40 border border-amber-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-300"
+          className="w-full px-3 py-2 text-xs bg-fc-pending-bg/40 border border-fc-pending/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-fc-pending/30"
         />
       )}
 

@@ -158,7 +158,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part1',
     parts: [1],
     applicableParts: [1],
-    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.2,
   },
   p1_wrong_location_state: {
@@ -170,7 +170,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part1',
     parts: [1],
     applicableParts: [1],
-    colorToken: 'bg-blue-50 text-blue-900 border-blue-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.2,
   },
   p1_passive_being_confusion: {
@@ -182,7 +182,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part1',
     parts: [1],
     applicableParts: [1],
-    colorToken: 'bg-violet-50 text-violet-900 border-violet-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.3,
   },
   p1_key_vocab: {
@@ -206,7 +206,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part1',
     parts: [1],
     applicableParts: [1],
-    colorToken: 'bg-sky-50 text-sky-900 border-sky-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.2,
   },
   p1_trap_absent_object: {
@@ -218,7 +218,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part1',
     parts: [1],
     applicableParts: [1],
-    colorToken: 'bg-amber-50 text-amber-900 border-amber-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.2,
   },
   p1_trap_right_noun_wrong_verb: {
@@ -230,7 +230,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part1',
     parts: [1],
     applicableParts: [1],
-    colorToken: 'bg-rose-50 text-rose-900 border-rose-200',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.25,
   },
 
@@ -246,7 +246,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.3,
   },
   p2_speech_act_mismatch: {
@@ -258,7 +258,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-violet-50 text-violet-900 border-violet-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.4,
   },
   p2_complex_stem_type: {
@@ -282,7 +282,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-blue-50 text-blue-900 border-blue-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.4,
   },
   p2_key_vocab_phrasal: {
@@ -294,7 +294,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-teal-50 text-teal-900 border-teal-200',
+    colorToken: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
     severityWeight: 1.3,
   },
   trap_lexical_echo: {
@@ -306,7 +306,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-rose-50 text-rose-900 border-rose-200',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.3,
   },
   trap_similar_sound: {
@@ -318,7 +318,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-sky-50 text-sky-900 border-sky-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.3,
   },
   trap_topic_association: {
@@ -330,7 +330,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-cyan-50 text-cyan-900 border-cyan-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.2,
   },
   trap_tense_pronoun_shift: {
@@ -342,7 +342,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-amber-50 text-amber-900 border-amber-300',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.3,
   },
   trap_inappropriate_yes_no: {
@@ -354,7 +354,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-orange-50 text-orange-900 border-orange-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.35,
   },
   trap_polite_pleaser_rush: {
@@ -366,7 +366,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part2',
     parts: [2],
     applicableParts: [2],
-    colorToken: 'bg-rose-100 text-rose-900 border-rose-300',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.25,
   },
 
@@ -394,7 +394,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3, 4],
     applicableParts: [3, 4],
-    colorToken: 'bg-violet-50 text-violet-900 border-violet-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.3,
   },
   p34_lost_track_ending: {
@@ -406,7 +406,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3, 4],
     applicableParts: [3, 4],
-    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.25,
   },
   p34_wrong_speaker: {
@@ -418,7 +418,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3],
     applicableParts: [3],
-    colorToken: 'bg-fuchsia-50 text-fuchsia-900 border-fuchsia-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.35,
   },
   p34_weak_prereading: {
@@ -430,7 +430,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3, 4],
     applicableParts: [3, 4],
-    colorToken: 'bg-blue-50 text-blue-900 border-blue-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.25,
   },
   p34_graphic_or_implied: {
@@ -442,7 +442,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3, 4],
     applicableParts: [3, 4],
-    colorToken: 'bg-pink-50 text-pink-900 border-pink-200',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.3,
   },
   p34_trap_verbatim_word: {
@@ -454,7 +454,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3, 4],
     applicableParts: [3, 4],
-    colorToken: 'bg-rose-50 text-rose-900 border-rose-200',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.3,
   },
   p34_trap_contrast_pivot: {
@@ -466,7 +466,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3, 4],
     applicableParts: [3, 4],
-    colorToken: 'bg-amber-50 text-amber-900 border-amber-300',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.35,
   },
   p34_trap_cross_matching: {
@@ -478,7 +478,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'part34',
     parts: [3, 4],
     applicableParts: [3, 4],
-    colorToken: 'bg-orange-50 text-orange-900 border-orange-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.25,
   },
 
@@ -494,7 +494,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-blue-50 text-blue-900 border-blue-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.2,
   },
   p56_verb_tense_voice: {
@@ -506,7 +506,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+    colorToken: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
     severityWeight: 1.25,
   },
   p56_clause_participle: {
@@ -518,7 +518,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.35,
   },
   p56_conj_prep: {
@@ -530,7 +530,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-teal-50 text-teal-900 border-teal-200',
+    colorToken: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
     severityWeight: 1.25,
   },
   p56_pronoun_relative: {
@@ -542,7 +542,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-cyan-50 text-cyan-900 border-cyan-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.15,
   },
   p56_vocab_context: {
@@ -554,7 +554,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-amber-50 text-amber-900 border-amber-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.25,
   },
   p56_collocation_phrasal: {
@@ -566,7 +566,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-yellow-50 text-yellow-900 border-yellow-300',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.2,
   },
   p6_sentence_insert: {
@@ -578,7 +578,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [6],
     applicableParts: [6],
-    colorToken: 'bg-violet-50 text-violet-900 border-violet-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.3,
   },
   p56_trap_one_word_trick: {
@@ -590,7 +590,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-rose-50 text-rose-900 border-rose-300',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.5,
   },
   p56_trap_confusable_words: {
@@ -602,7 +602,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p56',
     parts: [5, 6],
     applicableParts: [5, 6],
-    colorToken: 'bg-orange-50 text-orange-900 border-orange-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.25,
   },
 
@@ -618,7 +618,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+    colorToken: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
     severityWeight: 1.2,
   },
   p7_scanning_miss: {
@@ -630,7 +630,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-sky-50 text-sky-900 border-sky-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.25,
   },
   p7_paraphrase_miss: {
@@ -654,7 +654,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-orange-50 text-orange-900 border-orange-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.3,
   },
   p7_inference_insert: {
@@ -666,7 +666,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.3,
   },
   p7_cross_passage_link: {
@@ -678,7 +678,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-violet-50 text-violet-900 border-violet-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.35,
   },
   p7_trap_verbatim_distortion: {
@@ -690,7 +690,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-rose-50 text-rose-900 border-rose-300',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.4,
   },
   p7_trap_over_inference: {
@@ -702,7 +702,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-amber-50 text-amber-900 border-amber-300',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.35,
   },
   p7_trap_half_true: {
@@ -714,7 +714,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'reading_p7',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-pink-50 text-pink-900 border-pink-200',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.3,
   },
 
@@ -730,7 +730,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'ielts',
     parts: [7],
     applicableParts: [7],
-    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.35,
   },
   ielts_gap_spelling_plural: {
@@ -742,7 +742,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'ielts',
     parts: [3, 4, 6, 7],
     applicableParts: [3, 4, 6, 7],
-    colorToken: 'bg-rose-50 text-rose-900 border-rose-200',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.3,
   },
   ielts_word_limit_exceeded: {
@@ -754,7 +754,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'ielts',
     parts: [3, 4, 6, 7],
     applicableParts: [3, 4, 6, 7],
-    colorToken: 'bg-orange-50 text-orange-900 border-orange-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.25,
   },
   thpt_arrangement_flow: {
@@ -766,7 +766,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'thptqg',
     parts: [6],
     applicableParts: [6],
-    colorToken: 'bg-cyan-50 text-cyan-900 border-cyan-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.25,
   },
 
@@ -782,7 +782,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'behavior',
     parts: [1, 2, 3, 4, 5, 6, 7],
     applicableParts: [1, 2, 3, 4, 5, 6, 7],
-    colorToken: 'bg-rose-50 text-rose-800 border-rose-200',
+    colorToken: 'bg-fc-error-bg text-fc-error border-fc-error/30',
     severityWeight: 1.3,
   },
   beh_lucky_guess: {
@@ -794,7 +794,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'behavior',
     parts: [1, 2, 3, 4, 5, 6, 7],
     applicableParts: [1, 2, 3, 4, 5, 6, 7],
-    colorToken: 'bg-amber-50 text-amber-900 border-amber-300',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.35,
   },
   beh_blank: {
@@ -806,7 +806,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'behavior',
     parts: [1, 2, 3, 4, 5, 6, 7],
     applicableParts: [1, 2, 3, 4, 5, 6, 7],
-    colorToken: 'bg-orange-50 text-orange-800 border-orange-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.25,
   },
   beh_multi_replay: {
@@ -818,7 +818,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'behavior',
     parts: [1, 2, 3, 4],
     applicableParts: [1, 2, 3, 4],
-    colorToken: 'bg-sky-50 text-sky-800 border-sky-200',
+    colorToken: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
     severityWeight: 1.15,
   },
   beh_slow_processing: {
@@ -830,7 +830,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'behavior',
     parts: [5, 6, 7],
     applicableParts: [5, 6, 7],
-    colorToken: 'bg-amber-50 text-amber-800 border-amber-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.2,
   },
   beh_rushed_reading: {
@@ -842,7 +842,7 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     category: 'behavior',
     parts: [5, 6, 7],
     applicableParts: [5, 6, 7],
-    colorToken: 'bg-orange-50 text-orange-800 border-orange-200',
+    colorToken: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
     severityWeight: 1.2,
   },
 };
@@ -1200,7 +1200,7 @@ export function getTagColorToken(tagIdOrCustom: string): string {
   if (isKnownErrorTagId(norm)) {
     return ERROR_TAXONOMY[norm].colorToken;
   }
-  return 'bg-slate-100 text-slate-700 border-slate-300';
+  return 'bg-fc-workspace text-fc-text border-fc-control';
 }
 
 /**

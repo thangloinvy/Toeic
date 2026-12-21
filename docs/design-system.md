@@ -5,7 +5,15 @@
 
 ---
 
-## 1. Hệ màu ngữ nghĩa (`src/styles/atelier.css`)
+## 1. Hệ màu ngữ nghĩa (`src/styles/tokens.css`)
+
+### Quy tắc dùng chung
+
+- `src/styles/tokens.css` là nơi duy nhất khai báo màu Explore và Study, phông chữ, khoảng cách, bo góc và vùng bấm. StoryScene v4.6 dùng chung nền tảng này với Page Blueprints v4.4.
+- Khai báo vai trò theo ngữ cảnh bằng `--fc-ui-*` trong phạm vi thành phần. Ví dụ, menu trên nền tối có thể đổi `--fc-ui-text` sang `var(--fc-explore-text)`. Không ghi đè biến nền tảng hoặc thay giao diện thanh bên từ CSS của một trang.
+- `src/index.css` ánh xạ các biến vào Tailwind. Dùng `bg-fc-primary text-fc-on-primary` cho nút chính Study, `bg-fc-selected text-fc-pressed` cho lựa chọn và `text-fc-muted` cho nhãn phụ.
+- Ưu tiên các thành phần trong `src/components/ui` và `src/components/ui/patterns`. Kiểu chung nằm ở `surfaces.css`, `patterns.css` và `exercise.css` trong `src/styles`.
+- Giữ màu riêng của tranh, bìa, sân khấu trò chơi và các nhóm dữ liệu cần phân biệt như cặp từ. Chỉ dùng các màu này trong nội dung tương ứng.
 
 ### Explore (Trang chủ, Tủ sách, Phân tích, Sảnh trò chơi)
 | Token CSS | Giá trị | Vai trò |
@@ -22,10 +30,10 @@
 ### Focus & Reflect (Đọc, Nghe, Nói, Viết, Phòng thi, Chữa bài, Quản lý)
 | Token CSS | Giá trị | Vai trò |
 |---|---|---|
-| `--fc-study-paper` / `--atelier-paper` | `#FAF9F6` | Cột bài đọc |
+| `--fc-study-paper` | `#FAF9F6` | Cột bài đọc |
 | `--fc-study-workspace` | `#F5F6FA` | Cột câu hỏi / khu thao tác |
 | `--fc-study-rail` | `#172B3A` | Sidebar rail `64px` (`.reading-siderail`, `.exam-siderail`) |
-| `--fc-study-primary` / `--atelier-action` | `#4F52C8` | CTA chính, số câu đang chọn, viền focus sáng |
+| `--fc-study-primary` | `#4F52C8` | CTA chính, số câu đang chọn, viền focus sáng |
 | `--fc-study-selected` | `#EEEDFF` | Nền đáp án đang chọn (dùng vòng radio, **không** dùng dấu ✓ trước khi chấm) |
 | `--fc-study-success` / ink / bg | `#168260` / `#116246` / `#E8F7F0` | Đáp án đúng & bằng chứng đọc/nghe |
 | `--fc-study-error` / bg | `#AF3047` / `#FFF1F3` | Cần sửa / lỗi |
@@ -77,6 +85,11 @@
 
 ```bash
 pnpm run typecheck && pnpm test && pnpm run build
-# Mức 2 (khi sửa luồng lõi như StudentHub, StudentReadingTab, StudentExamPortal):
-# chạy 1–2 Playwright smoke script trúng vùng vừa sửa trong scripts/
+# Dùng hai cửa sổ lệnh riêng cho máy chủ và Playwright
+pnpm run preview --host 127.0.0.1 --port 4277 --strictPort
+python3 scripts/figma_conformance_smoke.py --port 4277
+
+# Kiểm tra bài đọc với dữ liệu demo trên Vite
+pnpm run dev --host 127.0.0.1 --port 4726 --strictPort
+python3 scripts/student_reading_practice_smoke.py
 ```

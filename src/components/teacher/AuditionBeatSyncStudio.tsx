@@ -288,7 +288,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
   }
 
   return (
-    <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] p-3 space-y-3">
+    <div className="rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] p-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-bold text-slate-800">
           Căn nhịp với nhạc thật · <span className="text-[var(--fc-study-primary)]">{Number(bpm.toFixed(2))} BPM</span> · Beat 1 tại{' '}
@@ -347,7 +347,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
         <button
           type="button"
           onClick={resetTaps}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--atelier-rule)] bg-white text-slate-600 font-bold hover:bg-slate-100"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-slate-600 font-bold hover:bg-slate-100"
         >
           <RotateCcw className="w-3 h-3" />
           Làm lại
@@ -355,7 +355,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div className="rounded-lg bg-white border border-[var(--atelier-rule)] p-2 space-y-1.5">
+        <div className="rounded-lg bg-white border border-[var(--fc-ui-divider)] p-2 space-y-1.5">
           <div className="text-[11px] font-bold text-slate-700">Chỉnh tinh Beat 1 (ms)</div>
           <div className="flex flex-wrap items-center gap-1">
             {[-100, -10, -1].map((d) => (
@@ -363,7 +363,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
                 key={d}
                 type="button"
                 onClick={() => nudgeFirstBeat(d)}
-                className="px-1.5 py-0.5 rounded border border-[var(--atelier-rule)] text-[11px] font-bold text-slate-700 hover:bg-slate-100 tabular-nums"
+                className="px-1.5 py-0.5 rounded border border-[var(--fc-ui-divider)] text-[11px] font-bold text-slate-700 hover:bg-slate-100 tabular-nums"
               >
                 {d}
               </button>
@@ -376,14 +376,14 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
               onChange={(e) =>
                 onFirstBeatMsChange(Math.max(0, Math.min(120000, Number(e.target.value) || 0)))
               }
-              className="w-20 px-1.5 py-0.5 text-xs font-bold rounded border border-[var(--atelier-rule)] tabular-nums"
+              className="w-20 px-1.5 py-0.5 text-xs font-bold rounded border border-[var(--fc-ui-divider)] tabular-nums"
             />
             {[1, 10, 100].map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => nudgeFirstBeat(d)}
-                className="px-1.5 py-0.5 rounded border border-[var(--atelier-rule)] text-[11px] font-bold text-slate-700 hover:bg-slate-100 tabular-nums"
+                className="px-1.5 py-0.5 rounded border border-[var(--fc-ui-divider)] text-[11px] font-bold text-slate-700 hover:bg-slate-100 tabular-nums"
               >
                 +{d}
               </button>
@@ -401,7 +401,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
           </button>
         </div>
 
-        <div className="rounded-lg bg-white border border-[var(--atelier-rule)] p-2 space-y-1.5">
+        <div className="rounded-lg bg-white border border-[var(--fc-ui-divider)] p-2 space-y-1.5">
           <div className="text-[11px] font-bold text-slate-700">
             Điểm nghe thử cho học sinh:{' '}
             <span className="text-cyan-700">{formatSec(previewStartSec)}</span>
@@ -421,14 +421,14 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
           <button
             type="button"
             onClick={() => onPreviewStartSecChange(0)}
-            className="ml-1 px-2 py-1 rounded-lg border border-[var(--atelier-rule)] text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+            className="ml-1 px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] text-[11px] font-bold text-slate-600 hover:bg-slate-100"
           >
             Từ đầu
           </button>
         </div>
 
         {onPlayEndSecChange ? (
-          <div className="sm:col-span-2 rounded-lg bg-white border border-[var(--atelier-rule)] p-2.5 space-y-1.5">
+          <div className="sm:col-span-2 rounded-lg bg-white border border-[var(--fc-ui-divider)] p-2.5 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[var(--fc-study-pending)]" />
@@ -467,7 +467,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
                   onPlayEndSecChange(Number.isFinite(val) ? val : null);
                 }}
                 aria-label="Kết thúc bài tại giây"
-                className="w-28 px-2 py-1 text-xs font-bold rounded border border-[var(--atelier-rule)] tabular-nums"
+                className="w-28 px-2 py-1 text-xs font-bold rounded border border-[var(--fc-ui-divider)] tabular-nums"
               />
               <button
                 type="button"
@@ -483,7 +483,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
               <button
                 type="button"
                 onClick={() => onPlayEndSecChange(null)}
-                className="px-2 py-1 rounded-lg border border-[var(--atelier-rule)] text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+                className="px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] text-[11px] font-bold text-slate-600 hover:bg-slate-100"
               >
                 Hết file
               </button>
@@ -504,7 +504,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
               Math.round(Math.max(60, Math.min(200, Number(e.target.value) || 110)) * 100) / 100
             )
           }
-          className="w-24 px-2.5 py-1 text-xs font-bold rounded-lg border border-[var(--atelier-rule)] bg-white tabular-nums"
+          className="w-24 px-2.5 py-1 text-xs font-bold rounded-lg border border-[var(--fc-ui-divider)] bg-white tabular-nums"
           aria-label="BPM"
         />
         <div className="flex flex-wrap items-center gap-1">
@@ -516,7 +516,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
               className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                 bpm === val
                   ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                  : 'bg-white text-slate-600 border-[var(--atelier-rule)] hover:border-[var(--fc-study-primary)]/45'
+                  : 'bg-white text-slate-600 border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-primary)]/45'
               }`}
             >
               {val}

@@ -1,9 +1,9 @@
 .student-period-progress {
   display: grid;
   gap: 0.625rem;
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
 }
-.student-period-progress .today-side-title svg { color: var(--ux-accent); }
+.student-period-progress .today-side-title svg { color: var(--fc-ui-primary); }
 .student-period-switch { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .student-period-switch-track {
   position: relative;
@@ -11,8 +11,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 3px;
   border-radius: 0.92rem;
-  border: 1px solid var(--ux-line);
-  background: var(--ux-surface-2);
+  border: 1px solid var(--fc-ui-divider);
+  background: var(--fc-ui-workspace);
   isolation: isolate;
 }
 .student-period-switch-knob {
@@ -20,7 +20,7 @@
   z-index: -1;
   inset: 3px calc(50% + 1px) 3px 3px;
   border-radius: 0.72rem;
-  background: var(--atelier-ink);
+  background: var(--fc-ui-text);
   transition: left 300ms ease, right 425ms cubic-bezier(.23,.86,.36,1.12) 50ms;
 }
 .student-period-switch-track[data-range="30"] .student-period-switch-knob {
@@ -34,37 +34,37 @@
   display: grid;
   place-items: center;
   border-radius: 0.6rem;
-  color: var(--ux-ink-2);
+  color: var(--fc-ui-muted);
   font-size: 0.8125rem;
   font-weight: 700;
 }
-.student-period-switch-track label input:checked + span { color: white; }
-.student-period-switch-track label input:not(:checked):hover + span { color: var(--ux-ink); }
+.student-period-switch-track label input:checked + span { color: var(--fc-study-surface); }
+.student-period-switch-track label input:not(:checked):hover + span { color: var(--fc-ui-text); }
 .student-period-switch-track label input:focus-visible + span {
-  outline: 2px solid var(--ux-ink);
+  outline: 2px solid var(--fc-ui-text);
   outline-offset: 2px;
 }
 .student-period-count, .student-period-axis, .student-period-cohort, .student-period-note, .student-period-empty {
   font-size: 0.75rem;
   line-height: 1.45;
-  color: var(--ux-ink-2);
+  color: var(--fc-ui-muted);
 }
 .student-period-cohort, .student-period-count { font-weight: 700; }
-.student-period-cohort { color: var(--atelier-ink); }
+.student-period-cohort { color: var(--fc-ui-text); }
 .student-period-latest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.4rem; font-size: 0.75rem; }
-.student-period-latest strong { color: var(--atelier-ink); font-size: 1.55rem; font-variant-numeric: tabular-nums; }
+.student-period-latest strong { color: var(--fc-ui-text); font-size: 1.55rem; font-variant-numeric: tabular-nums; }
 .student-period-empty { margin-top: 0.35rem; }
 .student-period-line { width: 100%; height: auto; overflow: visible; margin-top: 0.25rem; }
-.student-period-line text { font: 9px system-ui, sans-serif; fill: var(--ux-ink-2); }
-.student-period-grid { stroke: var(--ux-line); fill: none; }
+.student-period-line text { font: 9px system-ui, sans-serif; fill: var(--fc-ui-muted); }
+.student-period-grid { stroke: var(--fc-ui-divider); fill: none; }
 .student-period-line polyline {
   fill: none;
-  stroke: var(--atelier-ink);
+  stroke: var(--fc-ui-text);
   stroke-width: 2.5px;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.student-period-line circle { fill: var(--atelier-sky); stroke: var(--atelier-ink); stroke-width: 1.5px; }
+.student-period-line circle { fill: var(--fc-study-primary); stroke: var(--fc-ui-text); stroke-width: 1.5px; }
 .student-period-axis { display: flex; align-items: baseline; justify-content: space-between; gap: 0.25rem; text-align: center; }
 .student-period-axis time, .student-period-detail strong { white-space: nowrap; }
 .student-period-detail summary {
@@ -72,23 +72,23 @@
   list-style-position: inside;
   align-content: center;
   min-height: 44px;
-  color: var(--ux-ink);
+  color: var(--fc-ui-text);
   cursor: pointer;
   font-size: 0.75rem;
   font-weight: 700;
 }
-.student-period-detail summary:focus-visible { outline: 2px solid var(--ux-ink); outline-offset: 2px; border-radius: 0.2rem; }
+.student-period-detail summary:focus-visible { outline: 2px solid var(--fc-ui-text); outline-offset: 2px; border-radius: 0.2rem; }
 .student-period-detail li {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.4rem 0;
-  border-top: 1px solid var(--atelier-rule);
+  border-top: 1px solid var(--fc-ui-divider);
   font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
-.student-period-speed { border-top: 1px solid var(--atelier-rule); }
+.student-period-speed { border-top: 1px solid var(--fc-ui-divider); }
 @media (prefers-reduced-motion: reduce) {
   .student-period-switch-track .student-period-switch-knob,
   .student-period-switch-track[data-range="30"] .student-period-switch-knob { transition: none; }

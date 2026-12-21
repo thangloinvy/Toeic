@@ -124,7 +124,7 @@ import { rankStudentWeaknesses } from '../../utils/recommendationEngine';
 import { Suspense } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ConfirmModal } from '../ui/ConfirmModal';
-import { LucianElasticTabs, LucianPagination } from '../ui/lucian';
+import { FcElasticTabs, FcPagination } from '../ui/patterns';
 import { ModalLoadingSkeleton } from '../ui/Skeleton';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
@@ -2259,12 +2259,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[var(--atelier-ink)] tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--fc-ui-text)] tracking-tight">
             Kho Câu yếu Cá nhân hóa &amp; Điểm nóng Lớp
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-sm text-fc-muted mt-0.5">
             Cô lập 100% theo từng học sinh ({scopedStudents.length} học viên trong phạm vi •{' '}
-            <b className="text-[var(--ux-accent)]">
+            <b className="text-[var(--fc-ui-primary)]">
               {scopedErrorBank.filter((e) => e.status !== 'mastered').length} câu chưa làm chủ
             </b>
             )
@@ -2279,7 +2279,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 disabled={studentStatusStats.active === 0}
                 onClick={() => setLiveAgendaOpen(true)}
                 data-testid="one-click-lesson-agenda-btn"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-950 bg-amber-300 hover:bg-amber-200 disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold text-fc-text bg-fc-mark hover:bg-fc-pending-bg disabled:opacity-50 transition-colors"
                 title="Tự động xếp hạng câu tái phát, đổi Đúng→Sai, khoanh đại & khựng thời gian thành giáo án dạy 1:1 kèm Smart Audio Loop"
               >
                 <Zap className="w-4 h-4" />
@@ -2299,7 +2299,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     }}
                     className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-colors disabled:opacity-45 ${
                       isSel
-                        ? 'bg-slate-950 text-amber-300'
+                        ? 'bg-fc-rail text-[var(--fc-explore-gold)]'
                         : 'text-white/95 hover:bg-white/20'
                     }`}
                   >
@@ -2316,8 +2316,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             aria-pressed={isCoSittingMode}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-colors ${
               isCoSittingMode
-                ? 'bg-[var(--fc-study-primary)] text-white border-violet-700 shadow-xs'
-                : 'bg-white text-slate-800 border-slate-300 hover:border-violet-400 hover:text-violet-800'
+                ? 'bg-[var(--fc-study-primary)] text-white border-fc-hover shadow-xs'
+                : 'bg-white text-fc-text border-fc-control hover:border-fc-primary hover:text-fc-pressed'
             }`}
             title="Ẩn đáp án đúng, bài làm cũ & gợi ý chữ cái để ngồi giảng 1:1 trực tiếp cạnh học sinh"
           >
@@ -2335,8 +2335,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               onClick={() => setShowDemoStudents((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                 showDemoStudents
-                  ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/30'
-                  : 'bg-white text-slate-600 border-[var(--ux-line)] hover:border-slate-300'
+                  ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/30'
+                  : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:border-fc-control'
               }`}
               title="Bật để kiểm tra các tài khoản Học sinh Thử nghiệm"
             >
@@ -2363,9 +2363,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 ? filtered.length === 0
                 : classHotspots.length === 0
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-[var(--atelier-ink)] bg-white border border-slate-300 hover:border-[var(--ux-accent)] hover:text-[var(--ux-accent)] rounded-xl shadow-2xs disabled:opacity-45 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-[var(--fc-ui-text)] bg-white border border-fc-control hover:border-[var(--fc-ui-primary)] hover:text-[var(--fc-ui-primary)] rounded-xl shadow-2xs disabled:opacity-45 transition-colors"
           >
-            <BarChart3 className="w-4 h-4 text-[var(--ux-accent)]" />
+            <BarChart3 className="w-4 h-4 text-[var(--fc-ui-primary)]" />
             <span>
               Xuất Báo cáo Câu yếu
               {viewMode === 'individual' && selectedIdList.length > 0
@@ -2377,7 +2377,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           <button
             type="button"
             onClick={() => setAddModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[var(--ux-accent)] rounded-xl hover:opacity-95 shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[var(--fc-ui-primary)] rounded-xl hover:opacity-95 shadow-2xs"
           >
             <Plus className="w-4 h-4" />
             <span>Thêm câu yếu</span>
@@ -2386,14 +2386,14 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       </div>
 
       {isCoSittingMode ? (
-        <div className="rounded-xl border border-violet-200 bg-violet-50/90 px-4 py-2.5 text-xs text-violet-950 flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-xl border border-fc-selected-border bg-fc-selected/90 px-4 py-2.5 text-xs text-fc-pressed flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold">
             🙈 <b>Chế độ Ngồi cạnh HS (1:1 Offline) đang bật:</b> Toàn bộ đáp án đúng, nút chọn đáp án và bẫy đã chọn đều được ẩn; trình nghe chỉ hiển thị nút <b>🔁 Lặp đoạn trọng tâm</b>.
           </span>
           <button
             type="button"
             onClick={() => setIsCoSittingMode(false)}
-            className="px-2.5 py-1 rounded-lg bg-white border border-violet-300 text-violet-800 font-bold hover:bg-violet-100"
+            className="px-2.5 py-1 rounded-lg bg-white border border-fc-selected-border text-fc-pressed font-bold hover:bg-fc-selected"
           >
             Thoát ẩn đáp án
           </button>
@@ -2422,7 +2422,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
       {/* Mode Switcher (Lucian #270 Elastic Tabs) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <LucianElasticTabs
+        <FcElasticTabs
           value={viewMode}
           onChange={setViewMode}
           items={[
@@ -2473,7 +2473,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               items: [row.source], part: row.source.part, skillTag: row.tag, deadline: row.deadline,
             }) : undefined} />
           {/* Personal Diagnostic Summary Banner + 1-Click Personal Drill */}
-          <div className="rounded-2xl border border-[var(--ux-line)] bg-gradient-to-br from-white via-[#FAF9F7] to-[#F3F1FC] p-4 sm:p-5 space-y-4 shadow-2xs">
+          <div className="rounded-2xl border border-[var(--fc-ui-divider)] bg-gradient-to-br from-white via-[var(--fc-study-paper)] to-[#F3F1FC] p-4 sm:p-5 space-y-4 shadow-2xs">
             <PersonalProfileHeader
               student={activeStudent}
               trackLabels={(activeStudent.active_tracks ?? ['toeic']).map(
@@ -2511,7 +2511,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             {/* Cụm Lỗi Trọng tâm (Error Cluster Cards) + Dual Remediation Buttons */}
             {errorClusters.length > 0 ? (
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-wide text-fc-muted">
                   <span>
                     Cụm lỗi trọng tâm của {activeStudent.name} · Chọn can thiệp kép
                   </span>
@@ -2534,30 +2534,30 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     return (
                       <div
                         key={cluster.key}
-                        className="rounded-xl bg-white border border-[var(--ux-line)] p-3.5 flex flex-col justify-between gap-3 shadow-2xs"
+                        className="rounded-xl bg-white border border-[var(--fc-ui-divider)] p-3.5 flex flex-col justify-between gap-3 shadow-2xs"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="text-[11px] font-extrabold text-[var(--ux-accent)] uppercase">
+                            <div className="text-[11px] font-extrabold text-[var(--fc-ui-primary)] uppercase">
                               Cụm #{idx + 1} · Part {cluster.part}
                             </div>
-                            <div className="text-xs sm:text-[13px] font-bold text-[var(--atelier-ink)] mt-0.5 break-words">
+                            <div className="text-xs sm:text-[13px] font-bold text-[var(--fc-ui-text)] mt-0.5 break-words">
                               {clusterTagLabel}
                             </div>
                           </div>
                           <div className="shrink-0 flex flex-col items-end gap-1">
-                            <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-[var(--fc-study-error)] text-[11px] font-extrabold tabular-nums">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)] text-[11px] font-extrabold tabular-nums">
                               {cluster.items.length} câu sai
                             </span>
                             {clusterPendingCount > 0 ? (
-                              <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] text-[10px] font-bold tabular-nums">
+                              <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] text-[10px] font-bold tabular-nums">
                                 {clusterPendingCount} đang chờ HS
                               </span>
                             ) : null}
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-fc-divider">
                           <button
                             type="button"
                             onClick={() => {
@@ -2570,7 +2570,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                   : cluster.items;
                               handleOpenClusterRedo(targetItems);
                             }}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] text-[11px] font-extrabold transition-colors"
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] text-[11px] font-extrabold transition-colors"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>
@@ -2602,22 +2602,22 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl bg-[#F2FBF7] border border-[#168260]/25 px-3.5 py-2.5 text-xs font-semibold text-[var(--fc-study-success-ink)]">
+              <div className="rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 px-3.5 py-2.5 text-xs font-semibold text-[var(--fc-study-success-ink)]">
                 {activeStudent.name} chưa có câu yếu nào cần xử lý trong bộ lọc hiện tại.
               </div>
             )}
           </div>
 
             {/* Chế độ xem 2 tầng cho Giáo viên: Theo Kỹ năng (mặc định) vs Theo Câu hỏi cũ */}
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[var(--ux-line)] rounded-2xl p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIndividualSubView('skills')}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
                     individualSubView === 'skills'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-fc-rail text-white'
+                      : 'bg-fc-workspace text-fc-text hover:bg-fc-divider'
                   }`}
                 >
                   <Target className="w-3.5 h-3.5" />
@@ -2628,23 +2628,23 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   onClick={() => setIndividualSubView('questions')}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
                     individualSubView === 'questions'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-fc-rail text-white'
+                      : 'bg-fc-workspace text-fc-text hover:bg-fc-divider'
                   }`}
                 >
                   <Clock className="w-3.5 h-3.5" />
                   <span>Theo Câu hỏi cũ · Resolved Queue ({activeStudentErrors.length})</span>
                 </button>
               </div>
-              <span className="text-[11px] text-slate-500 font-medium px-2">
+              <span className="text-[11px] text-fc-muted font-medium px-2">
                 Làm chủ thật (15%) chỉ tính khi vượt qua câu MỚI (Unseen) qua ≥ 2 ngày khác nhau
               </span>
             </div>
 
             {individualSubView === 'skills' ? (
-              <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+              <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-4 space-y-3">
                 {activeTagMasteries.length === 0 ? (
-                  <p className="text-sm text-slate-500 text-center py-6">
+                  <p className="text-sm text-fc-muted text-center py-6">
                     Học sinh {activeStudent.name} chưa có nhãn kỹ năng nào được theo dõi.
                   </p>
                 ) : (
@@ -2662,7 +2662,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         >
                           <div className="space-y-1.5">
                             <div className="flex items-start justify-between gap-2">
-                              <h4 className="text-xs sm:text-sm font-extrabold text-[var(--atelier-ink)]">
+                              <h4 className="text-xs sm:text-sm font-extrabold text-[var(--fc-ui-text)]">
                                 {getTagLabel(tm.tag_id)}
                               </h4>
                               <span
@@ -2671,7 +2671,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                 {style.label}
                               </span>
                             </div>
-                            <div className="flex flex-wrap gap-2 text-[11px] text-slate-700 font-semibold tabular-nums">
+                            <div className="flex flex-wrap gap-2 text-[11px] text-fc-text font-semibold tabular-nums">
                               <span>Câu cũ tồn: {oldErrCount}</span>
                               <span>· Câu MỚI đúng: {tm.unseen_correct_count}</span>
                               <span>· Số ngày: {tm.unseen_distinct_days}/2</span>
@@ -2735,7 +2735,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                 setStatusFilter('all');
                                 setIndividualSubView('questions');
                               }}
-                              className="px-2.5 py-1.5 rounded-xl bg-white border border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)] text-slate-700 text-[11px] font-bold"
+                              className="px-2.5 py-1.5 rounded-xl bg-white border border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)] text-fc-text text-[11px] font-bold"
                             >
                               Xem câu cũ
                             </button>
@@ -2779,7 +2779,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 }
               };
               return (
-                <div className="bg-[var(--fc-study-selected)]/50 border border-[var(--atelier-border-indigo-soft)] rounded-2xl overflow-hidden">
+                <div className="bg-[var(--fc-study-selected)]/50 border border-[var(--fc-study-selected-border)] rounded-2xl overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setRedoStripOpen((v) => !v)}
@@ -2787,7 +2787,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   >
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <RotateCcw className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
-                      <span className="font-extrabold text-[var(--atelier-ink)]">
+                      <span className="font-extrabold text-[var(--fc-ui-text)]">
                         Phiếu làm lại đang theo dõi ({trackedRedoTasksForStudent.length})
                       </span>
                       {pendingTasksCount > 0 ? (
@@ -2796,7 +2796,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         </span>
                       ) : null}
                       {inProgressTasksCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[11px] font-bold tabular-nums">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-selected text-fc-pressed text-[11px] font-bold tabular-nums">
                           Đang làm: {inProgressTasksCount}
                         </span>
                       ) : null}
@@ -2817,28 +2817,28 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   </button>
 
                   {redoStripOpen ? (
-                    <div className="border-t border-[var(--atelier-border-indigo-soft)]/70 bg-white divide-y divide-slate-100">
+                    <div className="border-t border-[var(--fc-study-selected-border)]/70 bg-white divide-y divide-fc-divider">
                       {trackedRedoTasksForStudent.map((t) => {
                         const isFiltered = activeRedoTaskFilterId === t.id;
                         const statusMeta =
                           t.workflowStatus === 'completed'
                             ? {
                                 label: t.scoreText ? `✓ Đã nộp (${t.scoreText})` : '✓ Đã hoàn thành',
-                                cls: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25',
+                                cls: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25',
                               }
                             : t.isOverdue
                               ? {
                                   label: '⚠ Quá hạn',
-                                  cls: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25',
+                                  cls: 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25',
                                 }
                               : t.workflowStatus === 'in_progress'
                                 ? {
                                     label: '◔ Đang làm',
-                                    cls: 'bg-sky-50 text-sky-800 border-sky-200',
+                                    cls: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
                                   }
                                 : {
                                     label: '⏳ Chờ HS làm',
-                                    cls: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25',
+                                    cls: 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/25',
                                   };
                         return (
                           <div
@@ -2849,15 +2849,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                <span className="px-1.5 py-0.5 rounded bg-fc-workspace text-fc-text text-[10px] font-bold">
                                   {t.kindLabel}
                                 </span>
-                                <span className="font-bold text-[var(--atelier-ink)] truncate">{t.title}</span>
+                                <span className="font-bold text-[var(--fc-ui-text)] truncate">{t.title}</span>
                                 <span className={`px-2 py-0.5 rounded-full border text-[10.5px] font-bold ${statusMeta.cls}`}>
                                   {statusMeta.label}
                                 </span>
                               </div>
-                              <div className="text-[11px] text-slate-500 tabular-nums">
+                              <div className="text-[11px] text-fc-muted tabular-nums">
                                 {t.itemCount} câu · Giao {formatShortDate(t.createdAt) || '—'}
                                 {t.dueAt ? ` · Hạn ${formatShortDate(t.dueAt)}` : ''}
                                 {t.completedAt ? ` · Nộp ${formatShortDate(t.completedAt)}` : ''}
@@ -2874,7 +2874,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
                                   isFiltered
                                     ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                                    : 'bg-white text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
+                                    : 'bg-white text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)]'
                                 }`}
                               >
                                 {isFiltered ? 'Đang lọc phiếu' : 'Lọc câu'}
@@ -2882,7 +2882,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               <button
                                 type="button"
                                 onClick={() => void copyRedoReminder(t)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)] text-slate-700 text-[11px] font-bold"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)] text-fc-text text-[11px] font-bold"
                                 title="Copy tin nhắn & link nhắc học sinh qua Zalo"
                               >
                                 <Copy className="w-3 h-3" />
@@ -2898,7 +2898,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                     itemCount: t.itemCount,
                                   })
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#AF3047]/25 hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-[11px] font-bold"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[var(--fc-study-error)]/25 hover:bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-[11px] font-bold"
                                 title="Thu hồi / Xóa phiếu này"
                               >
                                 <Trash2 className="w-3 h-3" />
@@ -2937,7 +2937,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   activeRedoTaskFilterId
               );
               return (
-            <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-3.5 sm:p-4 space-y-3">
+            <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-3.5 sm:p-4 space-y-3">
               {/* Row 1: Primary Redo Status Pills + Compact Search + Advanced Toggle */}
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -2956,13 +2956,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                         redoFilter === k
                           ? k === 'unassigned'
-                            ? 'bg-[var(--fc-study-error)] text-white border-rose-600'
+                            ? 'bg-[var(--fc-study-error)] text-white border-fc-error'
                             : k === 'pending'
                               ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
                               : k === 'completed'
-                                ? 'bg-[#119C72] text-white border-[#119C72]'
-                                : 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-[var(--fc-study-workspace)]'
+                                ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
+                                : 'bg-fc-rail text-white border-fc-rail'
+                          : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)]'
                       }`}
                     >
                       {lbl}
@@ -2972,7 +2972,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveRedoTaskFilterId(null)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 text-[var(--atelier-ink)] text-[11px] font-bold hover:bg-indigo-200"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-fc-selected text-[var(--fc-ui-text)] text-[11px] font-bold hover:bg-fc-selected-border"
                     >
                       <span>Phiếu: {activeRedoTaskFilter.title}</span>
                       <X className="w-3 h-3" />
@@ -2982,13 +2982,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end">
                   <div className="relative flex-1 sm:w-52 sm:flex-none">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-fc-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Tìm đề, câu hỏi..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-ui-primary)]"
                     />
                   </div>
                   <button
@@ -2998,7 +2998,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
                       advancedFiltersOpen || advancedFilterCount > 0
                         ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-primary)]/45'
-                        : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)]'
+                        : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -3022,16 +3022,16 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               </div>
 
               {/* Row 2: Part Chips + Quick Selection Actions */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-fc-divider">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-slate-500 mr-0.5">Part:</span>
+                  <span className="text-[11px] font-bold text-fc-muted mr-0.5">Part:</span>
                   <button
                     type="button"
                     onClick={() => setPartFilter('all')}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
                       partFilter === 'all'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-600 border-[var(--atelier-rule)] hover:border-slate-300'
+                        ? 'bg-fc-rail text-white border-fc-rail'
+                        : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:border-fc-control'
                     }`}
                   >
                     All
@@ -3043,8 +3043,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       onClick={() => setPartFilter(p)}
                       className={`px-2 py-1 rounded-lg text-xs font-bold border transition-colors ${
                         partFilter === p
-                          ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                          : 'bg-white text-slate-600 border-[var(--atelier-rule)] hover:border-[var(--ux-accent)]/50'
+                          ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)]'
+                          : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:border-[var(--fc-ui-primary)]/50'
                       }`}
                     >
                       P{p}
@@ -3069,7 +3069,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           });
                           setSelectedIds(next);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-[var(--fc-study-error)] text-xs font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)] text-xs font-bold transition-colors"
                       >
                         <CheckCheck className="w-3.5 h-3.5" />
                         <span>Chọn câu chưa giao ({unassignedVisibleCount})</span>
@@ -3083,7 +3083,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           });
                           setSelectedIds(next);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-fc-pressed text-xs font-bold transition-colors"
                       >
                         <span>Chọn tất cả ({filtered.length})</span>
                       </button>
@@ -3091,7 +3091,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         <button
                           type="button"
                           onClick={() => setSelectedIds({})}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-workspace hover:bg-fc-divider text-fc-text text-xs font-semibold transition-colors"
                         >
                           Bỏ chọn ({selectedIdList.length})
                         </button>
@@ -3111,7 +3111,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         setVerifyFilter('all');
                         setActiveRedoTaskFilterId(null);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-500 hover:text-[var(--atelier-ink)]"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-fc-muted hover:text-[var(--fc-ui-text)]"
                     >
                       <FilterX className="w-3.5 h-3.5" />
                       <span>Xóa lọc</span>
@@ -3122,9 +3122,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
               {/* Collapsible Advanced Filters & Bulk Maintenance Drawer */}
               {advancedFiltersOpen ? (
-                <div className="pt-3 border-t border-[var(--atelier-rule)] space-y-3 bg-[var(--fc-study-workspace)]/60 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 -mb-3.5 sm:-mb-4 pb-3.5 sm:pb-4 rounded-b-2xl">
+                <div className="pt-3 border-t border-[var(--fc-ui-divider)] space-y-3 bg-[var(--fc-study-workspace)]/60 -mx-3.5 sm:-mx-4 px-3.5 sm:px-4 -mb-3.5 sm:-mb-4 pb-3.5 sm:pb-4 rounded-b-2xl">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 mr-1">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-fc-muted mr-1">
                       Tiến độ giảng:
                     </span>
                     {(
@@ -3141,18 +3141,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
                           taughtFilter === k
                             ? k === 'untaught'
-                              ? 'bg-[var(--fc-study-pending)] text-white border-amber-500'
+                              ? 'bg-[var(--fc-study-pending)] text-white border-fc-pending'
                               : k === 'taught'
-                                ? 'bg-[#119C72] text-white border-[#119C72]'
-                                : 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-[var(--fc-study-workspace)]'
+                                ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
+                                : 'bg-fc-rail text-white border-fc-rail'
+                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)]'
                         }`}
                       >
                         {lbl}
                       </button>
                     ))}
 
-                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 ml-2 mr-1">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-fc-muted ml-2 mr-1">
                       Kiểm duyệt nhãn:
                     </span>
                     {(
@@ -3170,11 +3170,11 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
                           verifyFilter === k
                             ? k === 'low_confidence'
-                              ? 'bg-[var(--fc-study-pending)] text-white border-amber-500'
+                              ? 'bg-[var(--fc-study-pending)] text-white border-fc-pending'
                               : k === 'pending_review'
-                                ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                                : 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-white text-slate-700 border-[var(--atelier-rule)] hover:bg-slate-100'
+                                ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)]'
+                                : 'bg-fc-rail text-white border-fc-rail'
+                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:bg-fc-workspace'
                         }`}
                       >
                         {lbl}
@@ -3188,7 +3188,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       onChange={(e) =>
                         setStatusFilter(e.target.value as ErrorStatus | 'untagged' | 'all')
                       }
-                      className="px-3 py-2 text-xs font-medium bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="px-3 py-2 text-xs font-medium bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     >
                       <option value="all">Câu yếu đang hoạt động ({studentStatusStats.active})</option>
                       <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
@@ -3214,7 +3214,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         onNotify?.(`Đã đặt ngưỡng xoá lỗi: Đúng ${safe} lần liên tiếp (đã đồng bộ Cloud).`);
                       }}
                       title="Số lần học sinh làm đúng liên tiếp để tự động xoá khỏi Kho Câu yếu"
-                      className="px-3 py-2 text-xs font-medium bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="px-3 py-2 text-xs font-medium bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     >
                       <option value={1}>Ngưỡng xoá lỗi: 1 lần đúng</option>
                       <option value={2}>Ngưỡng xoá lỗi: 2 lần đúng (Mặc định)</option>
@@ -3224,7 +3224,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <select
                       value={tagFilter}
                       onChange={(e) => setTagFilter(e.target.value as ErrorTag | 'all')}
-                      className="px-3 py-2 text-xs font-medium bg-white border border-[var(--atelier-rule)] rounded-lg"
+                      className="px-3 py-2 text-xs font-medium bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                     >
                       <option value="all">Tất cả nhãn lỗi</option>
                       {ALL_ERROR_TAG_IDS.map((t) => (
@@ -3254,7 +3254,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       type="button"
                       disabled={bulkBusy}
                       onClick={() => void handleReanalyzeListeningScript()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-fc-pressed bg-fc-selected border border-fc-selected-border hover:bg-fc-selected disabled:opacity-50"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? 'animate-spin' : ''}`} />
                       <span>Chẩn đoán lại toàn bộ bằng Engine mới</span>
@@ -3264,7 +3264,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       type="button"
                       disabled={bulkBusy}
                       onClick={() => setBulkScriptModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-violet-800 bg-violet-50 border border-violet-200 hover:bg-violet-100 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-fc-pressed bg-fc-selected border border-fc-selected-border hover:bg-fc-selected disabled:opacity-50"
                     >
                       <ClipboardPaste className="w-3.5 h-3.5" />
                       <span>Dán Script hàng loạt theo mã đề</span>
@@ -3274,7 +3274,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       type="button"
                       disabled={bulkBusy}
                       onClick={() => void handleBackfillAutoTags()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)] disabled:opacity-50"
                     >
                       <Wand2 className="w-3.5 h-3.5" />
                       <span>Tự động gắn nhãn câu cũ</span>
@@ -3289,7 +3289,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                           statusFilter === 'mastered'
                             ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                            : 'bg-white hover:bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
+                            : 'bg-white hover:bg-fc-workspace text-fc-muted border-[var(--fc-ui-divider)]'
                         }`}
                         title="Xem hoặc thoát danh sách câu đã được học sinh làm đúng đủ ngưỡng và tự động xoá lỗi"
                       >
@@ -3310,7 +3310,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
           {/* Focus question filter banner (when jumping from SubmissionReportView) */}
           {activeFocusQuestionIdSet ? (
-            <div className="rounded-xl bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] px-4 py-2.5 text-xs text-[var(--atelier-ink)] flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] px-4 py-2.5 text-xs text-[var(--fc-ui-text)] flex flex-wrap items-center justify-between gap-2">
               <span>
                 Đang lọc đúng <strong>{filtered.length} câu sai</strong> từ bài nộp bạn vừa xem của{' '}
                 <strong>{activeStudent.name}</strong>.
@@ -3318,7 +3318,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               <button
                 type="button"
                 onClick={() => onClearFocusFilter?.()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] font-bold hover:bg-[var(--fc-study-selected)]"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] font-bold hover:bg-[var(--fc-study-selected)]"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>Xem toàn bộ Kho câu yếu của {activeStudent.name}</span>
@@ -3336,16 +3336,16 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             );
             const firstItem = selectedItems[0];
             return (
-              <div className="sticky top-3 z-20 rounded-2xl bg-[#16151B] text-white px-4 py-3 shadow-lg flex flex-col gap-2">
+              <div className="sticky top-3 z-20 rounded-2xl bg-[var(--fc-study-text)] text-white px-4 py-3 shadow-lg flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs sm:text-sm font-bold">
-                    Đã chọn <span className="text-amber-300">{selectedItems.length} câu yếu</span> của {activeStudent.name}
+                    Đã chọn <span className="text-fc-pending">{selectedItems.length} câu yếu</span> của {activeStudent.name}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setTargetedRedoItems(selectedItems)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-violet-500 text-white text-xs font-extrabold shadow-xs"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-fc-primary text-white text-xs font-extrabold shadow-xs"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>↺ Giao Làm lại {selectedItems.length} câu đã chọn</span>
@@ -3379,9 +3379,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   </div>
                 </div>
                 {selectedPendingItems.length > 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/15 text-[11.5px] text-amber-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/15 text-[11.5px] text-fc-pending-bg">
                     <span className="inline-flex items-center gap-1.5 font-semibold">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-fc-pending shrink-0" />
                       Có {selectedPendingItems.length} câu đang chờ HS làm lại (tránh giao trùng).
                     </span>
                     <button
@@ -3396,7 +3396,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           return next;
                         });
                       }}
-                      className="px-2.5 py-0.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-[#85520A]/30/40 text-amber-100 font-bold"
+                      className="px-2.5 py-0.5 rounded-lg bg-fc-pending/20 hover:bg-fc-pending/30 border border-[var(--fc-study-pending)]/30 text-fc-pending-bg font-bold"
                     >
                       Bỏ câu đang chờ
                     </button>
@@ -3416,7 +3416,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             className="space-y-3"
           >
             {pagedErrors.length === 0 ? (
-              <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center text-sm text-slate-500">
+              <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-fc-muted">
                 Không có câu yếu nào khớp bộ lọc cho <b>{activeStudent.name}</b>.
               </div>
             ) : (
@@ -3505,12 +3505,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     data-vocab-source={item.source_label}
                     className={`border rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs transition-colors ${
                       isJustAssigned
-                        ? 'bg-[var(--fc-study-selected)]/45 border-indigo-400 ring-2 ring-indigo-200'
+                        ? 'bg-[var(--fc-study-selected)]/45 border-fc-primary ring-2 ring-fc-selected-border'
                         : isPendingRedo
-                          ? 'bg-[var(--fc-study-workspace)]/85 border-[var(--atelier-border-indigo-soft)]/80 opacity-[0.88]'
+                          ? 'bg-[var(--fc-study-workspace)]/85 border-[var(--fc-study-selected-border)]/80 opacity-[0.88]'
                           : isCompletedRedo
-                            ? 'bg-[var(--fc-study-success-bg)]/20 border-[#168260]/25/75 opacity-[0.9]'
-                            : 'bg-white border-[var(--ux-line)]'
+                            ? 'bg-[var(--fc-study-success-bg)]/20 border-[var(--fc-study-success)]/25 opacity-[0.9]'
+                            : 'bg-white border-[var(--fc-ui-divider)]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3524,32 +3524,32 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               [item.id]: e.target.checked,
                             }))
                           }
-                          className="w-4 h-4 rounded border-slate-300 text-[var(--ux-accent)]"
+                          className="w-4 h-4 rounded border-fc-control text-[var(--fc-ui-primary)]"
                           title="Chọn câu này để tạo bài chữa riêng"
                         />
-                        <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded">
+                        <span className="px-2 py-0.5 text-xs font-bold bg-fc-rail text-white rounded">
                           Part {item.part}
                         </span>
-                        <span className="text-xs font-semibold text-slate-800">
+                        <span className="text-xs font-semibold text-fc-text">
                           {item.source_label}
                         </span>
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[#AF3047]/25 tabular-nums">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-[var(--fc-study-error)]/25 tabular-nums">
                           Sai {Math.max(1, item.wrong_count ?? 1)} lần
                         </span>
                         {item.part >= 5 &&
                         typeof item.last_time_spent_seconds === 'number' &&
                         item.last_time_spent_seconds > 0 ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 tabular-nums">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-fc-workspace text-fc-text tabular-nums">
                             <Clock className="w-3 h-3" />
                             {item.last_time_spent_seconds}s
                           </span>
                         ) : null}
                         {waitingTag ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-fc-selected text-fc-hover border border-fc-selected-border rounded-full">
                             <Sparkles className="w-3 h-3" /> Chờ gắn nhãn
                           </span>
                         ) : null}
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold tabular-nums">
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-fc-workspace text-fc-text font-semibold tabular-nums">
                           Đúng liên tiếp: {item.consecutive_correct_count}/2
                         </span>
 
@@ -3562,12 +3562,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           title={itemIv.detailLabel ?? undefined}
                           className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${
                             itemIv.status === 'mastered' || itemIv.filterBucket === 'completed'
-                              ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
+                              ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25'
                               : itemIv.isOverdue
-                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
+                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/35'
                                 : itemIv.status === 'assigned'
-                                  ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
-                                  : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
+                                  ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]'
+                                  : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25'
                           }`}
                         >
                           {itemIv.badgeLabel}
@@ -3578,10 +3578,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       <div
                         className={`w-full order-last rounded-xl px-3 py-2 text-[11.5px] flex flex-wrap items-center justify-between gap-2 border ${
                           itemIv.isOverdue
-                            ? 'bg-[var(--fc-study-error-bg)]/70 border-[#AF3047]/25 text-[var(--fc-study-error)]'
+                            ? 'bg-[var(--fc-study-error-bg)]/70 border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)]'
                             : itemIv.filterBucket === 'completed'
-                              ? 'bg-[var(--fc-study-success-bg)]/60 border-[#168260]/25 text-[var(--fc-study-success-ink)]'
-                              : 'bg-[var(--fc-study-selected)]/60 border-[var(--atelier-border-indigo-soft)] text-[var(--atelier-ink)]'
+                              ? 'bg-[var(--fc-study-success-bg)]/60 border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)]'
+                              : 'bg-[var(--fc-study-selected)]/60 border-[var(--fc-study-selected-border)] text-[var(--fc-ui-text)]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
@@ -3632,12 +3632,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               }
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold transition-colors ${
                                 taught
-                                  ? 'bg-[#EBFBF5] text-[#0D6E50] border border-[#119C72]/45 hover:bg-[#DCF7EC]'
-                                  : 'border border-dashed border-[#85520A]/30 bg-[var(--fc-study-pending-bg)]/60 text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]/70'
+                                  ? 'bg-[#EBFBF5] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/45 hover:bg-[#DCF7EC]'
+                                  : 'border border-dashed border-[var(--fc-study-pending)]/30 bg-[var(--fc-study-pending-bg)]/60 text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]/70'
                               }`}
                             >
                               {taught ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-[#119C72]" />
+                                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
                               ) : (
                                 <Circle className="w-3 h-3" />
                               )}
@@ -3656,8 +3656,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               title={`Học sinh cần làm đúng ${prog.threshold} lần liên tiếp để tự động xoá lỗi`}
                               className={`text-[11px] font-bold px-2.5 py-1 rounded-full border tabular-nums ${
                                 item.status === 'mastered' || prog.isMastered
-                                  ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[#168260]/25'
-                                  : 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)]'
+                                  ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25'
+                                  : 'bg-[var(--fc-study-workspace)] text-fc-text border-[var(--fc-ui-divider)]'
                               }`}
                             >
                               {prog.label}
@@ -3691,7 +3691,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               disabled={unlockBusyId === item.id}
                               onClick={() => void handleUnlockEarly(item)}
                               title={`Đang khóa giãn cách 24h (${lockState.countdownLabel}). Bấm để mở khóa cho HS làm lại ngay trên lớp.`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30 hover:bg-amber-200 disabled:opacity-50"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/30 hover:bg-fc-pending-bg disabled:opacity-50"
                             >
                               <Unlock className="w-3 h-3" />
                               <span>
@@ -3716,7 +3716,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
                               openKeyEditorById[item.id]
                                 ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                                : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
+                                : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)]'
                             }`}
                             title="Sửa đáp án chuẩn của câu hỏi này & tự động chấm lại điểm"
                           >
@@ -3737,7 +3737,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                 items: [item],
                               })
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-violet-50 text-violet-800 border border-violet-200 hover:bg-violet-100 transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-fc-selected text-fc-pressed border border-fc-selected-border hover:bg-fc-selected transition-colors"
                             title="Tạo 2–3 Câu hỏi Song sinh MỚI 100% cùng bẫy & skill_tag để kiểm chứng Tầng 3"
                           >
                             <Dna className="w-3.5 h-3.5" />
@@ -3745,12 +3745,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           </button>
                         ) : null}
 
-                        <span className="h-4 w-px bg-slate-200 mx-0.5" aria-hidden="true" />
+                        <span className="h-4 w-px bg-fc-divider mx-0.5" aria-hidden="true" />
 
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(item)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-500 hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] border border-transparent hover:border-[#AF3047]/25 rounded-lg transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-fc-muted hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] border border-transparent hover:border-[var(--fc-study-error)]/25 rounded-lg transition-colors"
                           title={`Gỡ khỏi danh sách câu yếu của ${activeStudent.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -3851,7 +3851,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     </div>
 
                     {item.teacher_note ? (
-                      <p className="text-xs text-slate-600 bg-[var(--fc-study-workspace)] border border-slate-100 rounded-lg px-3 py-2">
+                      <p className="text-xs text-fc-muted bg-[var(--fc-study-workspace)] border border-fc-divider rounded-lg px-3 py-2">
                         <b>Ghi chú GV:</b> {item.teacher_note}
                       </p>
                     ) : null}
@@ -3864,7 +3864,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
           {individualSubView === 'questions' && totalErrorPages > 1 ? (
             <div className="flex justify-center pt-2">
-              <LucianPagination
+              <FcPagination
                 currentPage={safeErrorPage}
                 totalPages={totalErrorPages}
                 onPageChange={setErrorPage}
@@ -3875,14 +3875,14 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       ) : (
         /* Mode B: Class Common Traps (Điểm nóng Câu sai theo Lớp) */
         <div className="space-y-4">
-          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+          <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
-                <h2 className="text-base font-extrabold text-[var(--atelier-ink)] inline-flex items-center gap-2">
+                <h2 className="text-base font-extrabold text-[var(--fc-ui-text)] inline-flex items-center gap-2">
                   <Flame className="w-4 h-4 text-[var(--fc-study-error)] shrink-0" />
                   <span>Điểm nóng theo lớp</span>
                 </h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-fc-muted leading-relaxed">
                   Gom các câu mà nhiều học viên cùng sai, cho biết các bạn đã chọn đáp án nào để
                   chữa chung đúng chỗ. Hiện có{' '}
                   <b className="tabular-nums">{classHotspots.length}</b> câu từ{' '}
@@ -3891,12 +3891,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   bạn cùng sai.
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-fc-text cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={hotspotMultiOnly}
                   onChange={(e) => setHotspotMultiOnly(e.target.checked)}
-                  className="rounded border-slate-300 text-[var(--ux-accent)]"
+                  className="rounded border-fc-control text-[var(--fc-ui-primary)]"
                 />
                 <span>Chỉ hiện câu từ 2 bạn trở lên cùng sai</span>
               </label>
@@ -3904,13 +3904,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-fc-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Tìm câu điểm nóng..."
-                  className="pl-8 pr-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-lg bg-white"
+                  className="pl-8 pr-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-lg bg-white"
                 />
               </div>
               <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Lọc theo Part">
@@ -3919,8 +3919,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   onClick={() => setPartFilter('all')}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                     partFilter === 'all'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
+                      ? 'bg-fc-rail text-white border-fc-rail'
+                      : 'bg-white text-fc-muted border-[var(--fc-ui-divider)]'
                   }`}
                 >
                   Tất cả Part
@@ -3932,8 +3932,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     onClick={() => setPartFilter(p)}
                     className={`px-2 py-1 rounded-lg text-xs font-bold border ${
                       partFilter === p
-                        ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                        : 'bg-white text-slate-600 border-[var(--atelier-rule)]'
+                        ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)]'
+                        : 'bg-white text-fc-muted border-[var(--fc-ui-divider)]'
                     }`}
                   >
                     P{p}
@@ -3944,8 +3944,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           </div>
 
           {visibleClassHotspots.length === 0 ? (
-            <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center text-sm text-slate-500 space-y-2">
-              <p className="font-semibold text-slate-700">
+            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-fc-muted space-y-2">
+              <p className="font-semibold text-fc-text">
                 {classHotspots.length === 0
                   ? 'Chưa ghi nhận điểm nóng câu sai chung nào trong lớp / hệ học đang chọn.'
                   : 'Không có câu nào có từ 2 bạn trở lên cùng sai.'}
@@ -3954,7 +3954,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setHotspotMultiOnly(false)}
-                  className="text-xs font-bold text-[var(--ux-accent)] hover:underline"
+                  className="text-xs font-bold text-[var(--fc-ui-primary)] hover:underline"
                 >
                   Hiện cả các câu mới 1 bạn sai ({classHotspots.length})
                 </button>

@@ -20,7 +20,7 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0 0 0.875rem;
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
 }
 
 .video-worksheet-media__heading h2 {
@@ -31,8 +31,8 @@
 .video-worksheet-media__heading > span {
   margin-inline-start: auto;
   border-radius: 999px;
-  background: var(--atelier-sky-soft);
-  color: var(--atelier-ink);
+  background: var(--fc-study-workspace);
+  color: var(--fc-ui-text);
   padding: 0.15rem 0.55rem;
   font-size: 0.75rem;
   font-weight: 700;
@@ -45,7 +45,7 @@
   min-height: 200px;
   overflow: hidden;
   border-radius: 0.75rem;
-  background: var(--atelier-ink);
+  background: var(--fc-ui-text);
 }
 
 .video-worksheet-media__embed {
@@ -60,12 +60,12 @@
 
 /* Keep the embedded player's explicit keyboard stop visible inside the stage. */
 iframe.video-worksheet-media__embed:focus-visible {
-  outline: 2px solid var(--atelier-citrus);
+  outline: 2px solid var(--fc-study-surface);
   outline-offset: -2px;
 }
 
 .video-worksheet-media__stage:focus-visible {
-  outline: 2px solid var(--atelier-citrus);
+  outline: 2px solid var(--fc-study-surface);
   outline-offset: -2px;
 }
 
@@ -84,20 +84,20 @@ iframe.video-worksheet-media__embed:focus-visible {
   block-size: 3.5rem;
   border: 0;
   border-radius: 50%;
-  background: var(--atelier-citrus);
-  color: var(--atelier-ink);
+  background: var(--fc-study-surface);
+  color: var(--fc-ui-text);
   cursor: pointer;
   pointer-events: auto;
 }
 
 .video-worksheet-media__play:hover {
-  background: var(--atelier-paper);
+  background: var(--fc-ui-paper);
 }
 
 .video-worksheet-media__play:focus-visible {
-  outline: 3px solid white;
+  outline: 3px solid var(--fc-study-surface);
   outline-offset: 3px;
-  box-shadow: 0 0 0 3px var(--atelier-ink);
+  box-shadow: 0 0 0 3px var(--fc-ui-text);
 }
 
 .video-worksheet-media__play > svg:not(.lucide-rotate-ccw) {
@@ -108,7 +108,7 @@ iframe.video-worksheet-media__embed:focus-visible {
   position: absolute;
   inset-inline: 0.75rem;
   inset-block-end: 0.875rem;
-  color: var(--atelier-on-dark-muted);
+  color: var(--fc-explore-muted);
   font-size: 0.8rem;
   line-height: 1.4;
   text-align: center;
@@ -136,7 +136,7 @@ iframe.video-worksheet-media__embed:focus-visible {
   margin: 0.65rem 0 0;
   font-size: 0.8125rem;
   line-height: 1.45;
-  color: var(--atelier-muted);
+  color: var(--fc-ui-muted);
 }
 
 .video-worksheet-media__external > .video-worksheet-media__action {
@@ -148,7 +148,7 @@ iframe.video-worksheet-media__embed:focus-visible {
   min-height: 44px;
   align-items: center;
   gap: 0.25rem;
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
   font-size: 0.8125rem;
   font-weight: 700;
   text-decoration: underline;
@@ -184,8 +184,8 @@ iframe.video-worksheet-media__embed:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background: rgba(13, 33, 67, 0.55);
-  color: #fff;
+  background: color-mix(in srgb, var(--fc-study-rail) 55%, transparent);
+  color: var(--fc-study-surface);
   font-size: 0.8125rem;
   font-weight: 600;
   border-radius: 0.75rem;
@@ -206,9 +206,9 @@ iframe.video-worksheet-media__embed:focus-visible {
   justify-content: center;
   gap: 0.25rem;
   border-radius: 0.5rem;
-  border: 1px solid var(--atelier-rule);
-  background: var(--atelier-paper);
-  color: var(--atelier-ink);
+  border: 1px solid var(--fc-ui-divider);
+  background: var(--fc-ui-paper);
+  color: var(--fc-ui-text);
   padding: 0.25rem 0.55rem;
   font-size: 0.75rem;
   font-weight: 650;
@@ -217,18 +217,18 @@ iframe.video-worksheet-media__embed:focus-visible {
 }
 
 .video-worksheet-media__chip:hover {
-  background: var(--atelier-inset);
+  background: var(--fc-ui-workspace);
 }
 
 .video-worksheet-media__chip:focus-visible {
-  outline: 2px solid var(--atelier-focus, var(--atelier-ink));
+  outline: 2px solid var(--fc-focus, var(--fc-ui-text));
   outline-offset: 2px;
 }
 
 .video-worksheet-media__chip[aria-pressed='true'] {
-  background: var(--atelier-ink);
-  border-color: var(--atelier-ink);
-  color: #fff;
+  background: var(--fc-ui-text);
+  border-color: var(--fc-ui-text);
+  color: var(--fc-study-surface);
 }
 
 @media (min-width: 1024px) {
@@ -243,7 +243,7 @@ iframe.video-worksheet-media__embed:focus-visible {
     position: sticky;
     top: 0.5rem;
     z-index: 20;
-    box-shadow: 0 10px 25px -12px rgba(15, 23, 42, 0.35);
+    box-shadow: 0 10px 25px -12px color-mix(in srgb, var(--fc-study-text) 35%, transparent);
   }
 
   .video-worksheet-media--pinned-mobile .video-worksheet-media__stage {
@@ -257,21 +257,21 @@ iframe.video-worksheet-media__embed:focus-visible {
   display: list-item;
   align-content: center;
   min-height: 44px;
-  color: var(--atelier-ink);
+  color: var(--fc-ui-text);
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 750;
 }
 
 .video-worksheet-instructions__summary:focus-visible {
-  outline: 2px solid var(--atelier-ink);
+  outline: 2px solid var(--fc-ui-text);
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
 
 .video-worksheet-media__native {
   object-fit: contain;
-  background: var(--atelier-ink);
+  background: var(--fc-ui-text);
 }
 
 .video-worksheet-inline-blank {

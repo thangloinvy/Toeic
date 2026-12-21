@@ -1,34 +1,34 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-export interface LucianSelectionContext {
+export interface FcSelectionContext {
   selectedText: string;
   contextSentence: string;
   range: Range;
 }
 
-export interface LucianSelectionAction {
+export interface FcSelectionAction {
   id: string;
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
   accentHex?: string;
-  onSelect: (ctx: LucianSelectionContext) => void;
+  onSelect: (ctx: FcSelectionContext) => void;
 }
 
-interface LucianSelectionTooltipProps {
+interface FcSelectionTooltipProps {
   enabled?: boolean;
-  actions: readonly LucianSelectionAction[];
+  actions: readonly FcSelectionAction[];
   toastMessage?: string | null;
   children: React.ReactNode;
   className?: string;
 }
 
 /**
- * #220 LucianSelectionTooltip — Selection highlighter & floating dark action toolbar.
+ * #220 FcSelectionTooltip — Selection highlighter & floating dark action toolbar.
  * Tracks `window.getSelection()` strictly inside its container, clamps horizontal
  * offset inside actual `getBoundingClientRect()` bounds, and displays a bottom `.toast`
- * confirmation pill. Pairs with `.lucian-hl-mark` gold marker sweep CSS.
+ * confirmation pill. Pairs with `.fc-hl-mark` gold marker sweep CSS.
  */
-export const LucianSelectionTooltip: React.FC<LucianSelectionTooltipProps> = ({
+export const FcSelectionTooltip: React.FC<FcSelectionTooltipProps> = ({
   enabled = true,
   actions,
   toastMessage = null,
@@ -41,7 +41,7 @@ export const LucianSelectionTooltip: React.FC<LucianSelectionTooltipProps> = ({
   const [popover, setPopover] = useState<{
     x: number;
     y: number;
-    ctx: LucianSelectionContext;
+    ctx: FcSelectionContext;
   } | null>(null);
 
   const hidePopover = useCallback(() => {
@@ -145,7 +145,7 @@ export const LucianSelectionTooltip: React.FC<LucianSelectionTooltipProps> = ({
             transform: 'translate(-50%, -100%)',
           }}
           onMouseDown={(e) => e.preventDefault()}
-          className="lucian-sel-tip absolute z-40 px-1.5 py-1.5 flex flex-wrap items-center gap-1 max-w-[92vw]"
+          className="fc-sel-tip absolute z-40 px-1.5 py-1.5 flex flex-wrap items-center gap-1 max-w-[92vw]"
         >
           {actions.map((act) => {
             const Icon = act.icon;
@@ -159,7 +159,7 @@ export const LucianSelectionTooltip: React.FC<LucianSelectionTooltipProps> = ({
                 }}
                 style={
                   act.accentHex
-                    ? { backgroundColor: act.accentHex, color: '#FFFFFF' }
+                    ? { backgroundColor: act.accentHex, color: 'var(--fc-study-surface)' }
                     : undefined
                 }
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-[12.5px] font-bold text-white hover:bg-white/15 transition-colors whitespace-nowrap"
@@ -175,7 +175,7 @@ export const LucianSelectionTooltip: React.FC<LucianSelectionTooltipProps> = ({
       {/* Bottom Confirmation Pill */}
       {toastMessage ? (
         <div className="sticky bottom-3 z-30 flex justify-center pointer-events-none mt-2">
-          <div className="lucian-sel-toast px-4 py-2 text-[13px] font-bold">
+          <div className="fc-sel-toast px-4 py-2 text-[13px] font-bold">
             {toastMessage}
           </div>
         </div>

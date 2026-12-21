@@ -1,21 +1,21 @@
 /* Banner and dashed queue indicator adapted from Lucian #091 for a single exam. */
 .exam-queue-status {
-  --queue-text: var(--atelier-ink);
-  --queue-muted: var(--atelier-muted);
+  --queue-text: var(--fc-ui-text);
+  --queue-muted: var(--fc-ui-muted);
   color: var(--queue-text);
 }
 
 .exam-queue-status[data-state='queued'] {
-  --queue-bg: var(--atelier-caution-soft);
-  --queue-text: var(--atelier-caution);
-  --queue-muted: var(--atelier-ink);
+  --queue-bg: var(--fc-study-pending-bg);
+  --queue-text: var(--fc-study-pending);
+  --queue-muted: var(--fc-ui-text);
 }
 
 .exam-queue-status[data-state='failed'],
 .exam-queue-status[data-state='unsaved'] {
-  --queue-bg: var(--atelier-danger-soft);
-  --queue-text: var(--atelier-danger);
-  --queue-muted: var(--atelier-ink);
+  --queue-bg: var(--fc-study-error-bg);
+  --queue-text: var(--fc-study-error);
+  --queue-muted: var(--fc-ui-text);
 }
 
 .exam-queue-status .exam-queue-banner {
@@ -47,8 +47,8 @@
 }
 
 .exam-queue-status[data-state='saved'] .exam-queue-icon {
-  color: var(--atelier-success);
-  background: var(--atelier-success-soft);
+  color: var(--fc-study-success);
+  background: var(--fc-study-success-bg);
 }
 
 .exam-queue-status .exam-queue-icon svg {

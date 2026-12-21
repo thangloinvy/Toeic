@@ -35,9 +35,9 @@ export function LessonCoachPanel(props: Props) {
   const total = recent.reduce((n, s) => n + s.score_total, 0);
   const correct = recent.reduce((n, s) => n + s.score_correct, 0);
   const next = checks.find(c => c.outcome === 'retry') ?? checks.find(c => c.outcome === 'waiting');
-  return <section className="rounded-2xl border border-[var(--atelier-border-indigo-soft)] bg-white p-4 space-y-3 text-sm text-slate-800">
+  return <section className="rounded-2xl border border-[var(--fc-study-selected-border)] bg-white p-4 space-y-3 text-sm text-fc-text">
     <div className="flex flex-wrap justify-between gap-2">
-      <h2 className="font-bold text-[var(--atelier-ink)]">Gợi ý cho buổi tới</h2>
+      <h2 className="font-bold text-[var(--fc-ui-text)]">Gợi ý cho buổi tới</h2>
       <span className="text-xs">{total ? '7 ngày qua · ' + correct + '/' + total + ' câu đúng' : 'Chưa có bài thi trong 7 ngày qua'}</span>
     </div>
     <ol className="grid sm:grid-cols-3 gap-2 text-xs leading-5">
@@ -55,7 +55,7 @@ export function LessonCoachPanel(props: Props) {
       <p className="text-xs my-3">Tính câu chưa gặp đầu tiên trong 7 ngày sau lần sửa gần nhất. Cần trả lời đúng, không đoán và trong giới hạn thời gian hoặc số lượt nghe.</p>
       {checks.map(row => <div key={row.tag} className="py-2 border-t flex flex-wrap gap-2 justify-between items-center">
         <div><b>{getTagLabel(row.tag)}</b> · {status[row.outcome]}
-          <p className="text-xs text-slate-600">Sửa {date(row.corrected)} · {row.attempt ?
+          <p className="text-xs text-fc-muted">Sửa {date(row.corrected)} · {row.attempt ?
             'Thử ' + date(Date.parse(row.attempt.created_at)) + ' · ' + row.attempt.time_spent_seconds + ' giây' +
               (row.attempt.is_lucky_guess ? ' · Đoán' : !row.attempt.is_correct ? ' · Sai' : !row.attempt.cbt_passed ? ' · Vượt thời gian hoặc số lượt nghe' : '')
             : 'Hạn ' + date(row.deadline)}</p></div>

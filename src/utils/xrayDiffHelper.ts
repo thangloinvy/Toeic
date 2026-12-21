@@ -1,4 +1,4 @@
-import type { PedagogicalInkStyle } from '../components/ui/lucian/PedagogicalInkSpan';
+import type { PedagogicalInkStyle } from '../components/ui/patterns/PedagogicalInkSpan';
 import type {
   ClinicXrayDiffPair,
   ClinicXrayMark,
@@ -193,7 +193,7 @@ export function buildWrongSentenceSegments(
       sentence,
       explicitMarks,
       teacherOverride,
-      'var(--ux-danger)'
+      'var(--fc-ui-error)'
     );
     if (segs) return segs;
   }
@@ -223,7 +223,7 @@ export function buildWrongSentenceSegments(
       segments.push({
         text: core,
         inkStyle: teacherOverride ?? autoStyle,
-        color: 'var(--ux-danger)',
+        color: 'var(--fc-ui-error)',
       });
     }
     if (trailing) segments.push({ text: trailing });
@@ -241,7 +241,7 @@ export function buildWrongSentenceSegments(
       sentence,
       [{ text: trap, style: trapStyle }],
       teacherOverride,
-      'var(--ux-danger)'
+      'var(--fc-ui-error)'
     );
     if (trapSegs) return trapSegs;
   }
@@ -269,7 +269,7 @@ export function buildFixedSentenceSegments(
         style: m.style === 'box' ? 'box' : 'underline',
       })),
       undefined,
-      'var(--ux-mint)'
+      'var(--fc-study-success)'
     );
     if (segs) return segs;
   }
@@ -293,7 +293,7 @@ export function buildFixedSentenceSegments(
       segments.push({
         text: core,
         inkStyle: 'underline',
-        color: 'var(--ux-mint)',
+        color: 'var(--fc-study-success)',
       });
     }
     if (trailing) segments.push({ text: trailing });

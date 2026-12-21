@@ -11,39 +11,39 @@ const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'ut
   assert.ok(css.includes('.no-scrollbar::-webkit-scrollbar'), 'Expected WebKit scrollbar hiding rule');
 }
 
-// 2. LucianElasticTabs supports mobileGrid, uses no-scrollbar, and hides desktop track via wrapper
+// 2. FcElasticTabs supports mobileGrid, uses no-scrollbar, and hides desktop track via wrapper
 {
-  const tsx = read('src/components/ui/lucian/LucianElasticTabs.tsx');
-  assert.ok(tsx.includes('mobileGrid?: boolean'), 'LucianElasticTabs must expose mobileGrid prop');
-  assert.ok(tsx.includes('overflow-x-auto no-scrollbar'), 'LucianElasticTabs desktop track must use no-scrollbar');
-  assert.ok(!tsx.includes('clean-scroll'), 'LucianElasticTabs must not render thick gray clean-scroll bar');
+  const tsx = read('src/components/ui/patterns/FcElasticTabs.tsx');
+  assert.ok(tsx.includes('mobileGrid?: boolean'), 'FcElasticTabs must expose mobileGrid prop');
+  assert.ok(tsx.includes('overflow-x-auto no-scrollbar'), 'FcElasticTabs desktop track must use no-scrollbar');
+  assert.ok(!tsx.includes('clean-scroll'), 'FcElasticTabs must not render thick gray clean-scroll bar');
   assert.ok(
     tsx.includes('hidden md:block max-w-full'),
-    'Desktop .lucian-elastic-track must be wrapped in hidden md:block so unlayered display:inline-flex does not defeat hidden'
+    'Desktop .fc-elastic-track must be wrapped in hidden md:block so unlayered display:inline-flex does not defeat hidden'
   );
   assert.ok(
     tsx.includes('grid grid-cols-2'),
-    'LucianElasticTabs mobileGrid must render a 2x2 grid on mobile'
+    'FcElasticTabs mobileGrid must render a 2x2 grid on mobile'
   );
 }
 
-// 3. LucianStepper line is position:absolute in unlayered CSS & centered dynamically
+// 3. FcStepper line is position:absolute in unlayered CSS & centered dynamically
 {
-  const tokens = read('src/styles/lucian-tokens.css');
-  const lineBlock = tokens.match(/\.lucian-stepper-line\s*\{[^}]*\}/)?.[0] ?? '';
-  assert.ok(lineBlock.includes('position: absolute;'), '.lucian-stepper-line must use position: absolute in lucian-tokens.css');
-  assert.ok(!lineBlock.includes('position: relative;'), '.lucian-stepper-line must not override Tailwind .absolute with position: relative');
+  const tokens = read('src/styles/patterns.css');
+  const lineBlock = tokens.match(/\.fc-stepper-line\s*\{[^}]*\}/)?.[0] ?? '';
+  assert.ok(lineBlock.includes('position: absolute;'), '.fc-stepper-line must use position: absolute in patterns.css');
+  assert.ok(!lineBlock.includes('position: relative;'), '.fc-stepper-line must not override Tailwind .absolute with position: relative');
 
-  const tsx = read('src/components/ui/lucian/LucianStepper.tsx');
-  assert.ok(tsx.includes('overflow-x-clip'), 'LucianStepper wrapper must clip any overflow');
-  assert.ok(tsx.includes('calc(100% /'), 'LucianStepper connector line must use dynamic center-to-center inset');
+  const tsx = read('src/components/ui/patterns/FcStepper.tsx');
+  assert.ok(tsx.includes('overflow-x-clip'), 'FcStepper wrapper must clip any overflow');
+  assert.ok(tsx.includes('calc(100% /'), 'FcStepper connector line must use dynamic center-to-center inset');
 }
 
 // 4. StudentHub passes mobileGrid and renders StudentWorkspaceNavBar outside keyed error boundary
 {
   const tsx = read('src/components/student/StudentHub.tsx');
   assert.ok(tsx.includes('mobileGrid'), 'StudentHub Skills switcher must enable mobileGrid');
-  const navIdx = tsx.indexOf('centerSlot={\n                  <LucianElasticTabs\n                    mobileGrid');
+  const navIdx = tsx.indexOf('centerSlot={\n                  <FcElasticTabs\n                    mobileGrid');
   const boundaryIdx = tsx.indexOf('<StudentErrorBoundary key={`skills-${activeTab}`}');
   assert.ok(navIdx > -1 && boundaryIdx > -1 && navIdx < boundaryIdx, 'StudentWorkspaceNavBar must stay mounted outside skills StudentErrorBoundary');
 }

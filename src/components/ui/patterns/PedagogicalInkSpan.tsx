@@ -18,11 +18,11 @@ function resolveDefaultColor(style: PedagogicalInkStyle): string {
     case 'strike':
     case 'wavy':
     case 'circle':
-      return 'var(--ux-danger)';
+      return 'var(--fc-ui-error)';
     case 'underline':
-      return 'var(--ux-mint)';
+      return 'var(--fc-study-success)';
     case 'box':
-      return 'var(--ux-accent)';
+      return 'var(--fc-ui-primary)';
   }
 }
 
@@ -48,7 +48,7 @@ function renderWrappableWordSvg(
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
           pathLength={1}
-          className="lucian-ink-path"
+          className="fc-ink-path"
           style={{ animationDelay: `${delayMs}ms` }}
         />
         <path
@@ -61,7 +61,7 @@ function renderWrappableWordSvg(
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
           pathLength={1}
-          className="lucian-ink-path"
+          className="fc-ink-path"
           style={{ animationDelay: `${delayMs + 90}ms` }}
         />
       </svg>
@@ -85,7 +85,7 @@ function renderWrappableWordSvg(
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
           pathLength={1}
-          className="lucian-ink-path"
+          className="fc-ink-path"
           style={{ animationDelay: `${delayMs}ms` }}
         />
         <path
@@ -98,7 +98,7 @@ function renderWrappableWordSvg(
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
           pathLength={1}
-          className="lucian-ink-path"
+          className="fc-ink-path"
           style={{ animationDelay: `${delayMs + 100}ms` }}
         />
       </svg>
@@ -121,7 +121,7 @@ function renderWrappableWordSvg(
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
         pathLength={1}
-        className="lucian-ink-path"
+        className="fc-ink-path"
         style={{ animationDelay: `${delayMs}ms` }}
       />
     </svg>
@@ -150,7 +150,7 @@ function renderShortEnclosureSvg(
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
           pathLength={1}
-          className="lucian-ink-path"
+          className="fc-ink-path"
           style={{ animationDelay: `${delayMs}ms` }}
         />
         <path
@@ -163,7 +163,7 @@ function renderShortEnclosureSvg(
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
           pathLength={1}
-          className="lucian-ink-path"
+          className="fc-ink-path"
           style={{ animationDelay: `${delayMs + 120}ms` }}
         />
       </svg>
@@ -186,7 +186,7 @@ function renderShortEnclosureSvg(
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
         pathLength={1}
-        className="lucian-ink-path"
+        className="fc-ink-path"
         style={{ animationDelay: `${delayMs}ms` }}
       />
       <path
@@ -199,7 +199,7 @@ function renderShortEnclosureSvg(
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
         pathLength={1}
-        className="lucian-ink-path"
+        className="fc-ink-path"
         style={{ animationDelay: `${delayMs + 110}ms` }}
       />
     </svg>
@@ -209,7 +209,7 @@ function renderShortEnclosureSvg(
 /**
  * PedagogicalInkSpan — Inline word-anchored SVG ink markings.
  * Zero getBoundingClientRect / ResizeObserver math so strokes stay pinned
- * through LucianStepper transitions, line wrapping, and A-/A+/A++ scaling.
+ * through FcStepper transitions, line wrapping, and A-/A+/A++ scaling.
  */
 export const PedagogicalInkSpan: React.FC<PedagogicalInkSpanProps> = ({
   style,
@@ -263,7 +263,7 @@ export const PedagogicalInkSpan: React.FC<PedagogicalInkSpanProps> = ({
         title={title}
         {...interactiveProps}
         className={`relative inline-block whitespace-nowrap leading-[1.35] pb-[2px] align-baseline ${
-          style === 'wavy' && bgTint ? 'bg-rose-500/[0.08] rounded-sm px-0.5' : ''
+          style === 'wavy' && bgTint ? 'bg-fc-error/[0.08] rounded-sm px-0.5' : ''
         } ${onClick ? 'cursor-pointer' : ''} ${className}`}
       >
         <span className="relative z-[1]">{children}</span>
@@ -286,7 +286,7 @@ export const PedagogicalInkSpan: React.FC<PedagogicalInkSpanProps> = ({
           border: `1.5px solid ${resolvedColor}`,
           backgroundColor: `color-mix(in srgb, ${resolvedColor} 9%, transparent)`,
         }}
-        className={`lucian-ink-box-multiline mx-0.5 ${onClick ? 'cursor-pointer' : ''} ${className}`}
+        className={`fc-ink-box-multiline mx-0.5 ${onClick ? 'cursor-pointer' : ''} ${className}`}
       >
         {text}
       </span>
@@ -331,7 +331,7 @@ export const PedagogicalInkSpan: React.FC<PedagogicalInkSpanProps> = ({
           <span
             key={`w-${idx}`}
             className={`relative inline-block whitespace-nowrap leading-[1.35] pb-[2px] align-baseline ${
-              wrappableStyle === 'wavy' && bgTint ? 'bg-rose-500/[0.08] rounded-sm px-0.5' : ''
+              wrappableStyle === 'wavy' && bgTint ? 'bg-fc-error/[0.08] rounded-sm px-0.5' : ''
             }`}
           >
             <span className="relative z-[1]">{token}</span>

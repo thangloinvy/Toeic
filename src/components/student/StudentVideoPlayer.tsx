@@ -359,7 +359,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
   const playLabel = retrying ? 'Phát lại' : 'Phát video';
   return (
     <section
-      className={`atelier-panel video-worksheet-media min-w-0${pinnedMobile && enabled ? ' video-worksheet-media--pinned-mobile' : ''}`}
+      className={`fc-panel video-worksheet-media min-w-0${pinnedMobile && enabled ? ' video-worksheet-media--pinned-mobile' : ''}`}
       aria-labelledby="video-worksheet-media-title"
       data-testid="video-worksheet-media">
       <div className="video-worksheet-media__heading">
@@ -477,11 +477,11 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
             <div className="video-worksheet-media__buttons">
               {enabled && (
                 <button type="button" aria-expanded onClick={hide} aria-controls="video-worksheet-player"
-                  className="atelier-button video-worksheet-media__action">Ẩn trình phát</button>
+                  className="fc-button video-worksheet-media__action">Ẩn trình phát</button>
               )}
               {!direct && (
                 <a href={media.externalUrl} target="_blank" rel="noopener noreferrer"
-                  className="atelier-button video-worksheet-media__action">
+                  className="fc-button video-worksheet-media__action">
                   Mở video (tab mới) <ExternalLink size={15} aria-hidden="true" />
                 </a>
               )}
@@ -492,7 +492,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
         <div className="video-worksheet-media__external">
           <p>Với liên kết này, em có thể mở video ở tab mới.</p>
           <a href={media.externalUrl} target="_blank" rel="noopener noreferrer"
-            className="atelier-button video-worksheet-media__action" data-variant="primary">
+            className="fc-button video-worksheet-media__action" data-variant="primary">
             Mở video (tab mới) <ExternalLink size={15} aria-hidden="true" />
           </a>
         </div>

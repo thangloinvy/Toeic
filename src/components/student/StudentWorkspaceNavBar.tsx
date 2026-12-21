@@ -36,7 +36,7 @@ export const StudentWorkspaceNavBar: React.FC<StudentWorkspaceNavBarProps> = ({
           type="button"
           data-testid="student-back-home-btn"
           onClick={onBackHome}
-          className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)] px-3 py-1.5 text-xs font-bold text-[var(--ux-ink)] shadow-2xs transition-colors hover:bg-[var(--atelier-inset)] shrink-0"
+          className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-3 py-1.5 text-xs font-bold text-[var(--fc-ui-text)] shadow-2xs transition-colors hover:bg-[var(--fc-ui-workspace)] shrink-0"
         >
           <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{backLabel}</span>
@@ -55,12 +55,12 @@ export const StudentWorkspaceNavBar: React.FC<StudentWorkspaceNavBarProps> = ({
                 type="button"
                 data-testid={`student-quick-jump-${link.id}`}
                 onClick={link.onClick}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--atelier-rule)] bg-white/85 px-2.5 py-1 text-xs font-semibold text-[var(--ux-ink-2)] transition-colors hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-[var(--ux-ink)]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white/85 px-2.5 py-1 text-xs font-semibold text-[var(--fc-ui-muted)] transition-colors hover:border-fc-selected-border hover:bg-fc-selected/60 hover:text-[var(--fc-ui-text)]"
               >
-                <Icon className="size-3.5 shrink-0 text-[var(--atelier-accent)]" aria-hidden="true" />
+                <Icon className="size-3.5 shrink-0 text-[var(--fc-study-primary)]" aria-hidden="true" />
                 <span>{link.label}</span>
                 {link.badge && link.badge > 0 ? (
-                  <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[var(--atelier-action-soft)] px-1 text-[10px] font-bold tabular-nums text-[var(--atelier-accent)]">
+                  <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[var(--fc-study-selected)] px-1 text-[10px] font-bold tabular-nums text-[var(--fc-study-primary)]">
                     {link.badge > 99 ? '99+' : link.badge}
                   </span>
                 ) : null}

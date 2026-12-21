@@ -43,7 +43,7 @@ export const StudyDirectionSelector: React.FC<StudyDirectionSelectorProps> = ({
 
   return (
     <div
-      className={`inline-flex flex-wrap items-center bg-slate-100 border border-slate-200 rounded-xl ${
+      className={`inline-flex flex-wrap items-center bg-fc-workspace border border-fc-divider rounded-xl ${
         isSm ? 'p-0.5 gap-0.5' : 'p-1 gap-1'
       }`}
       role="tablist"
@@ -66,8 +66,8 @@ export const StudyDirectionSelector: React.FC<StudyDirectionSelectorProps> = ({
               isSm ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
             } ${
               active
-                ? 'bg-white text-indigo-700 shadow-xs border border-indigo-200/80'
-                : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                ? 'bg-white text-fc-hover shadow-xs border border-fc-selected-border/80'
+                : 'text-fc-muted hover:text-fc-text border border-transparent'
             }`}
           >
             {opt.isMixed ? <Shuffle className={isSm ? 'w-3 h-3' : 'w-3.5 h-3.5'} /> : null}
@@ -75,7 +75,7 @@ export const StudyDirectionSelector: React.FC<StudyDirectionSelectorProps> = ({
             {showDescriptions && !isSm ? (
               <span
                 className={`hidden md:inline font-normal ${
-                  active ? 'text-indigo-500' : 'text-slate-400'
+                  active ? 'text-fc-primary' : 'text-fc-muted'
                 }`}
               >
                 • {opt.shortDesc}

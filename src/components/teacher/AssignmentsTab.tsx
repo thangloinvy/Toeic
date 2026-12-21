@@ -92,12 +92,12 @@ const QuickAnswerKeyAuditModal = lazyWithRetry(
 );
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import {
-  LucianBreadcrumb,
-  LucianBreadcrumbItem,
-  LucianKanbanBoard,
-  LucianKanbanCard,
-  LucianKanbanColumn,
-} from '../ui/lucian';
+  FcBreadcrumb,
+  FcBreadcrumbItem,
+  FcKanbanBoard,
+  FcKanbanCard,
+  FcKanbanColumn,
+} from '../ui/patterns';
 
 const PAGE_SIZE = 6;
 
@@ -661,21 +661,21 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   }}
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
                     folderDropTarget?.folderId === null
-                      ? 'bg-indigo-100 ring-2 ring-indigo-500 text-[var(--atelier-ink)]'
+                      ? 'bg-fc-selected ring-2 ring-fc-primary text-[var(--fc-ui-text)]'
                       : selectedFolderKey === 'all'
-                        ? 'bg-blue-50 text-blue-800 font-semibold'
-                        : 'text-slate-700 hover:bg-[var(--fc-study-workspace)]'
+                        ? 'bg-fc-selected text-fc-pressed font-semibold'
+                        : 'text-fc-text hover:bg-[var(--fc-study-workspace)]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 truncate">
-                    <FolderOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <FolderOpen className="w-3.5 h-3.5 text-fc-primary shrink-0" />
                     <span className="truncate">
                       {folderDropTarget?.folderId === null
                         ? 'Thả để đưa ra thư mục gốc'
                         : 'Tất cả đề'}
                     </span>
                   </span>
-                  <span className="text-xs text-[var(--atelier-muted)] tabular-nums">
+                  <span className="text-xs text-[var(--fc-ui-muted)] tabular-nums">
                     {scoped.length}
                   </span>
                 </button>
@@ -708,8 +708,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     }}
                     className={`px-2.5 py-1.5 rounded-lg border border-dashed text-[11px] font-semibold text-center transition-colors ${
                       folderDropTarget?.folderId === null
-                        ? 'border-indigo-500 bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
-                        : 'border-slate-300 bg-[var(--fc-study-workspace)] text-slate-600'
+                        ? 'border-fc-primary bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
+                        : 'border-fc-control bg-[var(--fc-study-workspace)] text-fc-muted'
                     }`}
                   >
                     ↑ Thả vào đây để tách ra Thư mục gốc (Cấp 1)
@@ -740,17 +740,17 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   }}
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
                     dragOverFolderKey === 'unassigned'
-                      ? 'bg-[var(--fc-study-pending-bg)] ring-2 ring-amber-400'
+                      ? 'bg-[var(--fc-study-pending-bg)] ring-2 ring-fc-pending'
                       : selectedFolderKey === 'unassigned'
-                        ? 'bg-blue-50 text-blue-800 font-semibold'
-                        : 'text-slate-700 hover:bg-[var(--fc-study-workspace)]'
+                        ? 'bg-fc-selected text-fc-pressed font-semibold'
+                        : 'text-fc-text hover:bg-[var(--fc-study-workspace)]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 truncate">
-                    <Folder className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <Folder className="w-3.5 h-3.5 text-fc-muted shrink-0" />
                     <span>Chưa phân loại</span>
                   </span>
-                  <span className="text-xs text-[var(--atelier-muted)] tabular-nums">
+                  <span className="text-xs text-[var(--fc-ui-muted)] tabular-nums">
                     {folderCounts.get('unassigned') ?? 0}
                   </span>
                 </button>
@@ -848,24 +848,24 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                         style={{ paddingLeft: `${4 + Math.min(depth, 5) * 13}px` }}
                         className={`group flex items-center justify-between pr-2 py-1.5 rounded-lg transition-colors ${
                           isDraggingSelf
-                            ? 'opacity-45 bg-slate-100 ring-1 ring-slate-300'
+                            ? 'opacity-45 bg-fc-workspace ring-1 ring-fc-control'
                             : isInsideDrop
                               ? isDropForThis?.valid
-                                ? 'bg-indigo-100 ring-2 ring-indigo-500 text-[var(--atelier-ink)]'
-                                : 'bg-[var(--fc-study-error-bg)] ring-2 ring-rose-400 text-[var(--fc-study-error)]'
+                                ? 'bg-fc-selected ring-2 ring-fc-primary text-[var(--fc-ui-text)]'
+                                : 'bg-[var(--fc-study-error-bg)] ring-2 ring-fc-error text-[var(--fc-study-error)]'
                               : dragOverFolderKey === folder.id
-                                ? 'bg-blue-100 ring-2 ring-blue-400'
+                                ? 'bg-fc-selected ring-2 ring-fc-primary'
                                 : selectedFolderKey === folder.id
-                                  ? 'bg-blue-50 text-blue-800 font-semibold'
+                                  ? 'bg-fc-selected text-fc-pressed font-semibold'
                                   : depth > 0
-                                    ? 'text-slate-600 hover:bg-[var(--fc-study-workspace)]'
-                                    : 'text-slate-700 hover:bg-[var(--fc-study-workspace)]'
+                                    ? 'text-fc-muted hover:bg-[var(--fc-study-workspace)]'
+                                    : 'text-fc-text hover:bg-[var(--fc-study-workspace)]'
                         }`}
                       >
                         <div className="flex-1 flex items-center gap-1 min-w-0">
                           {onUpsertFolder ? (
                             <GripVertical
-                              className="w-3 h-3 text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0"
+                              className="w-3 h-3 text-fc-selected-border group-hover:text-fc-muted cursor-grab active:cursor-grabbing shrink-0"
                               aria-hidden="true"
                             />
                           ) : null}
@@ -876,7 +876,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                                 e.stopPropagation();
                                 toggleCollapseFolder(folder.id);
                               }}
-                              className="p-0.5 text-slate-400 hover:text-slate-700 shrink-0"
+                              className="p-0.5 text-fc-muted hover:text-fc-text shrink-0"
                               title={isCollapsed ? 'Mở rộng thư mục con' : 'Thu gọn thư mục con'}
                             >
                               {isCollapsed ? (
@@ -894,7 +894,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   onClick={() => setSelectedFolderKey(folder.id)}
                             title={folder.name} className="flex-1 flex items-center gap-1.5 text-left truncate"
                           >
-                            <Folder className="shrink-0 text-[var(--atelier-control)]" size={15} />
+                            <Folder className="shrink-0 text-[var(--fc-study-control)]" size={15} />
                             <span className="truncate">{folder.name}</span>
                           </button>
                         </div>
@@ -911,7 +911,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                             </span>
                           ) : (
                             <>
-                              <span className="text-xs text-[var(--atelier-muted)] tabular-nums mr-1">
+                              <span className="text-xs text-[var(--fc-ui-muted)] tabular-nums mr-1">
                                 {folderCounts.get(folder.id) ?? 0}
                               </span>
                             </>
@@ -978,7 +978,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             <div className="bank-library">
               {/* #415 Hierarchical Folder Breadcrumb */}
               {selectedFolderKey !== 'all' && (() => {
-                const bcItems: LucianBreadcrumbItem[] = [
+                const bcItems: FcBreadcrumbItem[] = [
                   {
                     id: 'all',
                     label: 'Kho đề',
@@ -999,7 +999,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   });
                 }
                 return (
-                  <LucianBreadcrumb
+                  <FcBreadcrumb
                     homeLabel="Tất cả thư mục"
                     onHomeClick={() => chooseFolder('all')}
                     items={bcItems}
@@ -1014,7 +1014,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 ) : !scoped.length ? (
                   <div className="py-12 text-center text-sm">
                     <FileText className="mx-auto mb-3" /><p>Kho đề còn trống.</p>
-                    <button type="button" className="atelier-link font-semibold" onClick={create}>Tạo đề đầu tiên</button>
+                    <button type="button" className="fc-link font-semibold" onClick={create}>Tạo đề đầu tiên</button>
                   </div>
                 ) : (
                   <EmptySearch focusSearch={() => searchField.current?.focus()} suggestions={[
@@ -1028,12 +1028,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 )
               ) : layoutMode === 'kanban' ? (
                 (() => {
-                  const kanbanCols: LucianKanbanColumn<AssignmentStatus>[] = [
+                  const kanbanCols: FcKanbanColumn<AssignmentStatus>[] = [
                     { id: 'draft', title: 'Bản nháp', tone: 'amber' },
                     { id: 'published', title: 'Đang giao', tone: 'mint', isDoneColumn: true },
                     { id: 'archived', title: 'Lưu trữ', tone: 'slate' },
                   ];
-                  const kanbanCards: LucianKanbanCard<AssignmentStatus>[] = filteredAssignments
+                  const kanbanCards: FcKanbanCard<AssignmentStatus>[] = filteredAssignments
                     .map((assign) => ({
                       id: assign.id,
                       columnId: (assign.status ?? 'published') as AssignmentStatus,
@@ -1048,7 +1048,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     }));
 
                   return (
-                    <LucianKanbanBoard
+                    <FcKanbanBoard
                       columns={kanbanCols}
                       cards={kanbanCards}
                       className="p-3"
@@ -1224,7 +1224,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           className="space-y-4"
         >
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-fc-text mb-1">
               Tên thư mục
             </label>
             <input
@@ -1234,12 +1234,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               value={folderModal.name}
               onChange={(e) => setFolderModal((p) => ({ ...p, name: e.target.value }))}
               placeholder="VD: Giai đoạn 1 (Tuần 1–4) hoặc Tuần 1 · Buổi 1"
-              className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
             />
           </div>
           {folders.length > 0 ? (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-fc-text mb-1">
                 Thư mục cha (tuỳ chọn)
               </label>
               <select
@@ -1250,7 +1250,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     parentId: e.target.value ? e.target.value : null,
                   }))
                 }
-                className="w-full px-3 py-2 text-sm border border-[var(--atelier-rule)] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 text-sm border border-[var(--fc-ui-divider)] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-fc-primary"
               >
                 <option value="">Thư mục gốc (Cấp 1)</option>
                 {allFolderNodes
@@ -1273,13 +1273,13 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               onClick={() =>
                 setFolderModal({ open: false, editing: null, parentId: null, name: '' })
               }
-              className="px-3.5 py-2 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg"
+              className="px-3.5 py-2 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+              className="px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover"
             >
               {folderModal.editing ? 'Lưu thay đổi' : 'Tạo thư mục'}
             </button>
@@ -1301,7 +1301,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       >
         {publishModalTarget ? (
           <div className="space-y-4">
-            <div className="rounded-xl bg-[var(--atelier-sky-soft)] p-4 text-sm text-[var(--atelier-ink)] [overflow-wrap:anywhere]">
+            <div className="rounded-xl bg-[var(--fc-study-workspace)] p-4 text-sm text-[var(--fc-ui-text)] [overflow-wrap:anywhere]">
               <b>Giao cho {audiences.get(publishModalTarget.assignment.id)}</b>
               <p className="mt-1 text-sm">{recipients.get(publishModalTarget.assignment.id)?.length ?? 0} học sinh</p>
               <p className="mt-1 text-xs">
@@ -1317,7 +1317,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 }}>Chỉnh sửa đề và người nhận</button>
             </div>
             {publishModalTarget.issues.length > 0 ? (
-              <div className="p-4 rounded-xl bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 space-y-2">
+              <div className="p-4 rounded-xl bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-[var(--fc-study-error)]">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>Cần kiểm tra trước khi giao</span>
@@ -1329,21 +1329,21 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 </ul>
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 flex items-center gap-2 text-xs font-semibold text-[var(--fc-study-success-ink)]">
+              <div className="p-3.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 flex items-center gap-2 text-xs font-semibold text-[var(--fc-study-success-ink)]">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>Đã kiểm tra đáp án và âm thanh.</span>
               </div>
             )}
 
-            <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)]/70 border border-[#85520A]/25 cursor-pointer">
+            <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)]/70 border border-[var(--fc-study-pending)]/25 cursor-pointer">
               <input
                 type="checkbox"
                 checked={cleanDataOnPublish}
                 onChange={(e) => setCleanDataOnPublish(e.target.checked)}
-                className="mt-0.5 rounded border-amber-400 text-[var(--fc-study-success)] focus:ring-emerald-500"
+                className="mt-0.5 rounded border-fc-pending text-[var(--fc-study-success)] focus:ring-fc-success"
               />
-              <span className="text-xs text-slate-700 leading-relaxed">
-                <b className="text-[var(--atelier-ink)]">
+              <span className="text-xs text-fc-text leading-relaxed">
+                <b className="text-[var(--fc-ui-text)]">
                   Xóa dữ liệu làm bài cũ
                 </b>
                 <br />
@@ -1356,7 +1356,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 type="button"
                 disabled={publishing}
                 onClick={() => setPublishModalTarget(null)}
-                className="atelier-button px-4 text-sm" data-variant="ghost"
+                className="fc-button px-4 text-sm" data-variant="ghost"
               >
                 Hủy
               </button>
@@ -1364,7 +1364,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 type="button"
                 disabled={publishing}
                 onClick={() => void executePublish()}
-                className="atelier-button inline-flex items-center gap-1.5 px-4 text-sm" data-variant="primary"
+                className="fc-button inline-flex items-center gap-1.5 px-4 text-sm" data-variant="primary"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{publishing ? 'Đang giao…' : 'Xác nhận giao đề'}</span>
@@ -1388,9 +1388,9 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       >
         {resetTarget ? (
           <div className="space-y-3.5">
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-fc-muted">
               Chọn mức độ dọn dẹp cho bài tập này (key trình duyệt:{' '}
-              <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">
+              <code className="font-mono bg-fc-workspace px-1.5 py-0.5 rounded">
                 {getExamDraftStorageKey(resetTarget.code)}
               </code>
               ):
@@ -1409,12 +1409,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 );
                 setResetTarget(null);
               }}
-              className="w-full text-left p-4 rounded-xl border border-[var(--atelier-rule)] hover:border-blue-400 hover:bg-blue-50/40 transition-colors space-y-1"
+              className="w-full text-left p-4 rounded-xl border border-[var(--fc-ui-divider)] hover:border-fc-primary hover:bg-fc-selected/40 transition-colors space-y-1"
             >
-              <div className="text-xs font-bold text-[var(--atelier-ink)]">
+              <div className="text-xs font-bold text-[var(--fc-ui-text)]">
                 Tùy chọn A (Nhẹ) — Chỉ xóa bản nháp đang dở trên trình duyệt này
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-fc-muted">
                 Xóa đáp án &amp; lượt nghe lưu tạm trong localStorage, giữ nguyên các bài đã nộp trên hệ thống.
               </p>
             </button>
@@ -1439,7 +1439,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   setResetting(false);
                 }
               }}
-              className="w-full text-left p-4 rounded-xl border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)]/40 hover:border-rose-400 hover:bg-[var(--fc-study-error-bg)] transition-colors space-y-1"
+              className="w-full text-left p-4 rounded-xl border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)]/40 hover:border-fc-error hover:bg-[var(--fc-study-error-bg)] transition-colors space-y-1"
             >
               <div className="text-xs font-bold text-[var(--fc-study-error)]">
                 Tùy chọn B (Dọn sạch để giao lại) — Reset toàn bộ bài tập về trạng thái trắng
@@ -1454,7 +1454,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 type="button"
                 disabled={resetting}
                 onClick={() => setResetTarget(null)}
-                className="px-4 py-1.5 text-xs font-medium text-slate-600 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
+                className="px-4 py-1.5 text-xs font-medium text-fc-muted bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]"
               >
                 Đóng
               </button>

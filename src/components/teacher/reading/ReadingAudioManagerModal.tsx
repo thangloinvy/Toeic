@@ -1223,7 +1223,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     >
       <div className="space-y-4">
         {/* Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-rule)] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fc-ui-divider)] pb-3">
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -1231,7 +1231,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
                 tab === 'book'
                   ? 'bg-[var(--fc-study-primary)] text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'bg-fc-workspace text-fc-text hover:bg-fc-divider'
               }`}
             >
               <Volume2 className="w-4 h-4" />
@@ -1243,7 +1243,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
                 tab === 'per_section'
                   ? 'bg-[var(--fc-study-primary)] text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'bg-fc-workspace text-fc-text hover:bg-fc-divider'
               }`}
             >
               <Music className="w-4 h-4" />
@@ -1251,16 +1251,16 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             </button>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-bold text-[var(--fc-study-primary)]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[11px] font-bold text-[var(--fc-study-primary)]">
             <BookOpen className="w-3.5 h-3.5" />
             <span>Mặc định chỉ gắn cho chương truyện chính</span>
           </span>
         </div>
 
         {/* Optional GitHub Repo / Release Quick Picker */}
-        <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/80 p-3 space-y-2">
+        <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/80 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-fc-text">
               <FolderGit2 className="w-4 h-4 text-[var(--fc-study-primary)]" />
               <span>Lấy nhanh MP3 từ GitHub Repo hoặc Release (hỗ trợ repo chứa nhiều sách)</span>
             </div>
@@ -1303,7 +1303,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                           }))
                         )
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] text-[11px] font-bold"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] text-[11px] font-bold"
                     >
                       <Wand2 className="w-3 h-3" />
                       <span>Khớp quy tắc</span>
@@ -1322,7 +1322,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                         }))
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-extrabold shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-fc-rail hover:bg-fc-rail-hover text-white text-[11px] font-extrabold shadow-2xs"
                   >
                     <Link2 className="w-3.5 h-3.5" />
                     <span>Nạp {releaseAssets.length} file vào Kho để tự gắn</span>
@@ -1337,13 +1337,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               value={releaseInput}
               onChange={(e) => setReleaseInput(e.target.value)}
               placeholder="https://github.com/owner/repo (hoặc .../tree/main/thu-muc, hoặc .../releases/tag/v1)"
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+              className="flex-1 rounded-lg border border-fc-control bg-white px-3 py-1.5 text-xs text-fc-text focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
             />
             <button
               type="button"
               onClick={() => void handleLoadReleaseAssets(false)}
               disabled={loadingRelease}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-fc-control hover:bg-fc-workspace text-xs font-bold text-fc-text disabled:opacity-50"
             >
               {loadingRelease ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
               <span>Quét toàn bộ MP3</span>
@@ -1354,7 +1354,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             <button
               type="button"
               onClick={() => setGithubTokenOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1 text-slate-600 hover:text-[var(--fc-study-primary)] font-semibold"
+              className="inline-flex items-center gap-1 text-fc-muted hover:text-[var(--fc-study-primary)] font-semibold"
             >
               <KeyRound className="w-3 h-3" />
               <span>Cài GitHub Token (nếu gặp lỗi giới hạn 403 / repo riêng)</span>
@@ -1375,7 +1375,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 type="button"
                 disabled={loadingRelease}
                 onClick={() => void handleLoadReleaseAssets(true)}
-                className="inline-flex items-center gap-1 text-slate-500 hover:text-[var(--fc-study-primary)] font-semibold disabled:opacity-50"
+                className="inline-flex items-center gap-1 text-fc-muted hover:text-[var(--fc-study-primary)] font-semibold disabled:opacity-50"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Quét lại (bỏ cache)</span>
@@ -1384,8 +1384,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
           </div>
 
           {githubTokenOpen ? (
-            <div className="rounded-lg border border-[var(--atelier-rule)] bg-white p-2.5 space-y-1.5">
-              <p className="text-[11px] text-slate-600 leading-relaxed">
+            <div className="rounded-lg border border-[var(--fc-ui-divider)] bg-white p-2.5 space-y-1.5">
+              <p className="text-[11px] text-fc-muted leading-relaxed">
                 Hệ thống tự động quét qua máy chủ dự phòng khi GitHub API giới hạn IP (HTTP 403).
                 Nếu bạn chạy chế độ Demo hoặc muốn quét Repo riêng tư, hãy dán GitHub Personal Access
                 Token (chỉ lưu trong trình duyệt này).
@@ -1397,7 +1397,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   onChange={(e) => setGithubTokenInput(e.target.value)}
                   placeholder="ghp_... hoặc github_pat_..."
                   autoComplete="off"
-                  className="flex-1 rounded-lg border border-slate-300 bg-[var(--fc-study-workspace)] px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="flex-1 rounded-lg border border-fc-control bg-[var(--fc-study-workspace)] px-2.5 py-1 text-xs text-fc-text focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
                 <button
                   type="button"
@@ -1423,7 +1423,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                       saveGitHubApiToken('');
                       onNotify('info', 'Đã xóa GitHub Token khỏi trình duyệt.');
                     }}
-                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)] text-[11px] font-bold text-slate-600"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg border border-fc-control hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)] text-[11px] font-bold text-fc-muted"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Xóa</span>
@@ -1434,14 +1434,14 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
           ) : null}
 
           {releaseLoadError ? (
-            <div className="rounded-lg border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] px-3 py-2 text-[11px] text-[var(--fc-study-error)] font-medium">
+            <div className="rounded-lg border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)] px-3 py-2 text-[11px] text-[var(--fc-study-error)] font-medium">
               {releaseLoadError}
             </div>
           ) : null}
 
           {repoGroups.length > 1 ? (
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="text-[11px] font-bold text-slate-600">
+              <span className="text-[11px] font-bold text-fc-muted">
                 Thư mục / Bộ sách trong repo:
               </span>
               <button
@@ -1449,8 +1449,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 onClick={() => setSelectedRepoGroupFilter('all')}
                 className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
                   selectedRepoGroupFilter === 'all'
-                    ? 'bg-slate-800 text-white border-slate-800'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    ? 'bg-fc-rail text-white border-fc-rail'
+                    : 'bg-white text-fc-text border-fc-control hover:bg-fc-workspace'
                 }`}
               >
                 Tất cả ({releaseAssets.length})
@@ -1463,7 +1463,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
                     selectedRepoGroupFilter === g.label
                       ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
-                      : 'bg-white text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
+                      : 'bg-white text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)]'
                   }`}
                 >
                   {g.sourceKind === 'release' ? '🏷️' : '📁'} {g.label} ({g.count})
@@ -1487,7 +1487,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                       onNotify('info', `Đã copy URL: ${asset.name}`);
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-semibold text-[var(--fc-study-primary)]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[11px] font-semibold text-[var(--fc-study-primary)]"
                   title={`${asset.groupLabel ? `[${asset.groupLabel}] ` : ''}${
                     tab === 'book'
                       ? 'Bấm để chọn làm MP3 cả truyện'
@@ -1505,7 +1505,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         {tab === 'book' ? (
           <div className="space-y-4">
             {releaseAssets.length > 1 && audioPool.length > 1 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] px-3 py-2 text-xs text-[var(--atelier-ink)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] px-3 py-2 text-xs text-[var(--fc-ui-text)]">
                 <span>
                   Đã nạp <b>{audioPool.length}</b> file MP3 vào Kho track (Tab 2). Chuyển sang{' '}
                   <b>2. Nhiều file MP3</b> để xem kho &amp; gắn từng chương/bài tập.
@@ -1522,7 +1522,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             {/* Book MP3 URL + Intro/Outro + Auto-split controls */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
               <div className="md:col-span-5 space-y-1">
-                <label className="block text-xs font-bold text-slate-700">
+                <label className="block text-xs font-bold text-fc-text">
                   Link MP3 cả truyện
                 </label>
                 <input
@@ -1530,12 +1530,12 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   value={bookAudioUrl}
                   onChange={(e) => setBookAudioUrl(e.target.value)}
                   placeholder="https://github.com/.../releases/download/.../robin-hood.mp3"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="w-full rounded-xl border border-fc-control px-3 py-2 text-xs text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
               </div>
 
               <div className="md:col-span-2 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700">
+                <label className="block text-[11px] font-bold text-fc-text">
                   Tổng dài
                 </label>
                 <input
@@ -1543,13 +1543,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   value={totalDurationInput}
                   onChange={(e) => setTotalDurationInput(e.target.value)}
                   placeholder="32:10"
-                  className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs text-[var(--atelier-ink)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="w-full rounded-xl border border-fc-control px-2.5 py-2 text-xs text-[var(--fc-ui-text)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
               </div>
 
               <div className="md:col-span-1 space-y-1">
                 <label
-                  className="block text-[11px] font-bold text-slate-700"
+                  className="block text-[11px] font-bold text-fc-text"
                   title="Bỏ qua nhạc dạo hoặc lời giới thiệu đầu sách"
                 >
                   Intro
@@ -1559,13 +1559,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   value={introOffsetInput}
                   onChange={(e) => setIntroOffsetInput(e.target.value)}
                   placeholder="00:00"
-                  className="w-full rounded-xl border border-slate-300 px-2 py-2 text-xs text-[var(--atelier-ink)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="w-full rounded-xl border border-fc-control px-2 py-2 text-xs text-[var(--fc-ui-text)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
               </div>
 
               <div className="md:col-span-1 space-y-1">
                 <label
-                  className="block text-[11px] font-bold text-slate-700"
+                  className="block text-[11px] font-bold text-fc-text"
                   title="Cắt bớt nhạc kết hoặc lời cảm ơn cuối sách"
                 >
                   Outro
@@ -1575,7 +1575,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   value={outroTrimInput}
                   onChange={(e) => setOutroTrimInput(e.target.value)}
                   placeholder="00:00"
-                  className="w-full rounded-xl border border-slate-300 px-2 py-2 text-xs text-[var(--atelier-ink)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="w-full rounded-xl border border-fc-control px-2 py-2 text-xs text-[var(--fc-ui-text)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
               </div>
 
@@ -1584,7 +1584,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   type="button"
                   onClick={() => void handleAutoSplitChapters()}
                   disabled={analyzing || sortedSections.length === 0}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-xs font-bold text-[var(--fc-study-pending)] disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-xs font-bold text-[var(--fc-study-pending)] disabled:opacity-50"
                 >
                   {analyzing ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1598,7 +1598,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
 
             {/* Live Studio Audio Scrubber Bar (Tap-to-Mark) */}
             {resolvedStudioUrl ? (
-              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/70 p-3 space-y-2">
+              <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/70 p-3 space-y-2">
                 <audio
                   ref={studioAudioRef}
                   src={resolvedStudioUrl}
@@ -1649,7 +1649,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                         key={delta}
                         type="button"
                         onClick={() => seekStudioBy(delta)}
-                        className="px-2 py-1 rounded-lg bg-white border border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)] text-[11px] font-bold text-[var(--fc-study-primary)]"
+                        className="px-2 py-1 rounded-lg bg-white border border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)] text-[11px] font-bold text-[var(--fc-study-primary)]"
                       >
                         {delta > 0 ? `+${delta}s` : `${delta}s`}
                       </button>
@@ -1674,9 +1674,9 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                         setStudioCurrentSec(target);
                       }}
                       aria-label="Thanh dò giây audio cả truyện"
-                      className="flex-1 accent-indigo-600 cursor-pointer"
+                      className="flex-1 accent-fc-primary cursor-pointer"
                     />
-                    <span className="text-xs font-extrabold text-[var(--atelier-ink)] font-mono tabular-nums shrink-0">
+                    <span className="text-xs font-extrabold text-[var(--fc-ui-text)] font-mono tabular-nums shrink-0">
                       {formatAudioTimestamp(studioCurrentSec)}
                       {studioDurationSec > 0
                         ? ` / ${formatAudioTimestamp(studioDurationSec)}`
@@ -1684,7 +1684,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     </span>
                   </div>
 
-                  <div className="inline-flex items-center gap-0.5 bg-white p-0.5 rounded-lg border border-[var(--atelier-border-indigo-soft)] shrink-0">
+                  <div className="inline-flex items-center gap-0.5 bg-white p-0.5 rounded-lg border border-[var(--fc-study-selected-border)] shrink-0">
                     {[1, 1.5, 2].map((r) => (
                       <button
                         key={r}
@@ -1707,7 +1707,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--atelier-ink)]/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--fc-ui-text)]/80">
                   <span>
                     Mẹo: Bật tốc độ <strong>1.5x / 2x</strong> để rà tới đầu mỗi chương, rồi bấm{' '}
                     <strong>📍 Đặt bắt đầu</strong> ngay trên dòng chương đó!
@@ -1720,23 +1720,23 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             ) : null}
 
             {/* Toolbar: Filter story-only + Cascade toggle + Paste Timestamp toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)] rounded-xl px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-xl px-3 py-2">
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={handleSelectStoryChaptersOnly}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-[var(--fc-study-primary)]/45 text-[11px] font-bold text-slate-700"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-fc-control hover:border-[var(--fc-study-primary)]/45 text-[11px] font-bold text-fc-text"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
                   <span>Chỉ chọn {storyChapterCount} chương truyện</span>
                 </button>
 
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-fc-text cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={cascadeAdjacent}
                     onChange={(e) => setCascadeAdjacent(e.target.checked)}
-                    className="rounded border-slate-300 text-[var(--fc-study-primary)] focus:ring-[var(--fc-study-primary)]"
+                    className="rounded border-fc-control text-[var(--fc-study-primary)] focus:ring-[var(--fc-study-primary)]"
                   />
                   <span>Nối liền chương (End trước = Start sau)</span>
                 </label>
@@ -1748,7 +1748,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
                   timestampPasteOpen
                     ? 'bg-[var(--fc-study-primary)] border-[var(--fc-study-primary)] text-white'
-                    : 'bg-white border-slate-300 hover:border-[var(--fc-study-primary)]/45 text-slate-700'
+                    : 'bg-white border-fc-control hover:border-[var(--fc-study-primary)]/45 text-fc-text'
                 }`}
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
@@ -1757,22 +1757,22 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             </div>
 
             {timestampPasteOpen ? (
-              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-white p-3 space-y-2">
-                <div className="text-xs font-bold text-slate-800">
-                  Dán danh sách mốc thời gian (mỗi dòng 1 chương — VD: <code className="font-mono bg-slate-100 px-1 rounded">00:18 Chapter 1</code> hoặc <code className="font-mono bg-slate-100 px-1 rounded">Chapter 2: 03:45</code>)
+              <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-white p-3 space-y-2">
+                <div className="text-xs font-bold text-fc-text">
+                  Dán danh sách mốc thời gian (mỗi dòng 1 chương — VD: <code className="font-mono bg-fc-workspace px-1 rounded">00:18 Chapter 1</code> hoặc <code className="font-mono bg-fc-workspace px-1 rounded">Chapter 2: 03:45</code>)
                 </div>
                 <textarea
                   rows={4}
                   value={timestampPasteText}
                   onChange={(e) => setTimestampPasteText(e.target.value)}
                   placeholder={'00:15 Chapter 1\n03:42 Chapter 2\n07:10 Chapter 3'}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="w-full rounded-lg border border-fc-control px-3 py-2 text-xs font-mono text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setTimestampPasteOpen(false)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600"
+                    className="px-3 py-1.5 rounded-lg border border-fc-control text-xs font-bold text-fc-muted"
                   >
                     Đóng
                   </button>
@@ -1788,17 +1788,17 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             ) : null}
 
             {analysisNote && (
-              <div className="flex items-start gap-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 px-3 py-2 text-xs text-[var(--fc-study-success-ink)]">
+              <div className="flex items-start gap-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 px-3 py-2 text-xs text-[var(--fc-study-success-ink)]">
                 <Sparkles className="w-4 h-4 text-[var(--fc-study-success)] shrink-0 mt-0.5" />
                 <span>{analysisNote}</span>
               </div>
             )}
 
             {/* Chapter timestamps table */}
-            <div className="overflow-x-auto rounded-xl border border-[var(--atelier-rule)] max-h-[380px] overflow-y-auto">
+            <div className="overflow-x-auto rounded-xl border border-[var(--fc-ui-divider)] max-h-[380px] overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10">
-                  <tr className="bg-[var(--fc-study-workspace)] border-b border-[var(--atelier-rule)] text-slate-600">
+                  <tr className="bg-[var(--fc-study-workspace)] border-b border-[var(--fc-ui-divider)] text-fc-muted">
                     <th className="px-2.5 py-2.5 font-bold w-10 text-center">Áp dụng</th>
                     <th className="px-3 py-2.5 font-bold">Mục / Vai trò</th>
                     <th className="px-2.5 py-2.5 font-bold">Bắt đầu (mm:ss)</th>
@@ -1806,7 +1806,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     <th className="px-2.5 py-2.5 font-bold text-right">Đặt &amp; Nghe thử</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-fc-divider">
                   {segments.map((seg) => {
                     const draft = timeDrafts[seg.sectionId] ?? {
                       start: formatAudioTimestamp(seg.startSec),
@@ -1827,23 +1827,23 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                             onChange={(e) =>
                               handleToggleInclude(seg.sectionId, e.target.checked)
                             }
-                            className="rounded border-slate-300 text-[var(--fc-study-primary)] focus:ring-[var(--fc-study-primary)]"
+                            className="rounded border-fc-control text-[var(--fc-study-primary)] focus:ring-[var(--fc-study-primary)]"
                           />
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-slate-800">{seg.title}</span>
+                            <span className="font-bold text-fc-text">{seg.title}</span>
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                                 isStory
-                                  ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
-                                  : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
+                                  ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]'
+                                  : 'bg-fc-workspace text-fc-muted border-[var(--fc-ui-divider)]'
                               }`}
                             >
                               {isStory ? '📖 Chương truyện' : '📝 Phụ lục / BT'}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-fc-muted">
                             {seg.wordCount} từ • Thời lượng:{' '}
                             {seg.included && seg.endSec > seg.startSec
                               ? formatAudioTimestamp(seg.endSec - seg.startSec)
@@ -1858,7 +1858,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'startSec', -5)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Lùi 5 giây"
                             >
                               -5s
@@ -1867,7 +1867,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'startSec', -1)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Lùi 1 giây"
                             >
                               -1s
@@ -1888,13 +1888,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               onBlur={(e) =>
                                 handleTimeDraftBlur(seg.sectionId, 'startSec', e.target.value)
                               }
-                              className="w-14 text-center font-mono rounded-lg border border-slate-300 px-1 py-1 text-xs"
+                              className="w-14 text-center font-mono rounded-lg border border-fc-control px-1 py-1 text-xs"
                             />
                             <button
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'startSec', 1)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Tiến 1 giây"
                             >
                               +1s
@@ -1903,7 +1903,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'startSec', 5)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Tiến 5 giây"
                             >
                               +5s
@@ -1916,7 +1916,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'endSec', -5)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Lùi 5 giây"
                             >
                               -5s
@@ -1925,7 +1925,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'endSec', -1)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Lùi 1 giây"
                             >
                               -1s
@@ -1946,13 +1946,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               onBlur={(e) =>
                                 handleTimeDraftBlur(seg.sectionId, 'endSec', e.target.value)
                               }
-                              className="w-14 text-center font-mono rounded-lg border border-slate-300 px-1 py-1 text-xs"
+                              className="w-14 text-center font-mono rounded-lg border border-fc-control px-1 py-1 text-xs"
                             />
                             <button
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'endSec', 1)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Tiến 1 giây"
                             >
                               +1s
@@ -1961,7 +1961,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'endSec', 5)}
-                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-fc-workspace hover:bg-fc-divider text-[10px] font-bold text-fc-text disabled:opacity-40"
                               title="Tiến 5 giây"
                             >
                               +5s
@@ -1976,7 +1976,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                 disabled={!seg.included}
                                 onClick={() => handleStampFromStudioCursor(seg.sectionId)}
                                 title={`Gán mốc đang nghe (${formatAudioTimestamp(studioCurrentSec)}) làm Bắt đầu`}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 text-[10px] font-extrabold text-[var(--fc-study-pending)] disabled:opacity-40"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[10px] font-extrabold text-[var(--fc-study-pending)] disabled:opacity-40"
                               >
                                 <Crosshair className="w-3 h-3" />
                                 <span>Đặt bắt đầu</span>
@@ -1995,8 +1995,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               }
                               className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border disabled:opacity-40 ${
                                 isStartPlaying
-                                  ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
-                                  : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
+                                  ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/35'
+                                  : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)]'
                               }`}
                               title="Nghe 6 giây đầu chương"
                             >
@@ -2024,8 +2024,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               }
                               className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border disabled:opacity-40 ${
                                 isEndPlaying
-                                  ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
-                                  : 'bg-[var(--fc-study-workspace)] text-slate-700 border-[var(--atelier-rule)] hover:bg-slate-100'
+                                  ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/35'
+                                  : 'bg-[var(--fc-study-workspace)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-fc-workspace'
                               }`}
                               title="Nghe 6 giây cuối chương để kiểm tra điểm chuyển giao"
                             >
@@ -2045,8 +2045,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               </table>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--atelier-rule)]">
-              <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--fc-ui-divider)]">
+              <div className="inline-flex items-center gap-1.5 text-[11px] text-fc-muted">
                 <Clock className="w-3.5 h-3.5" />
                 <span>
                   Chỉ các mục được tick mới hiện Audio cho học sinh; mục bỏ tick sẽ tự động ẩn trình phát.
@@ -2056,7 +2056,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+                  className="px-3.5 py-2 rounded-xl border border-fc-control text-xs font-bold text-fc-text hover:bg-[var(--fc-study-workspace)]"
                 >
                   Đóng
                 </button>
@@ -2079,16 +2079,16 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         ) : (
           <div className="space-y-4">
             {/* 2-Mode Link Attachment Header (Auto 10s + Count Rules vs Manual) */}
-            <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/40 p-3 space-y-2.5">
+            <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/40 p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex flex-wrap gap-1 bg-white p-1 rounded-xl border border-[var(--atelier-border-indigo-soft)]">
+                <div className="inline-flex flex-wrap gap-1 bg-white p-1 rounded-xl border border-[var(--fc-study-selected-border)]">
                   <button
                     type="button"
                     onClick={() => setLinkAttachMode('auto')}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
                       linkAttachMode === 'auto'
                         ? 'bg-[var(--fc-study-primary)] text-white shadow-2xs'
-                        : 'text-slate-700 hover:bg-slate-100'
+                        : 'text-fc-text hover:bg-fc-workspace'
                     }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
@@ -2099,8 +2099,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     onClick={() => setLinkAttachMode('manual')}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
                       linkAttachMode === 'manual'
-                        ? 'bg-slate-900 text-white shadow-2xs'
-                        : 'text-slate-700 hover:bg-slate-100'
+                        ? 'bg-fc-rail text-white shadow-2xs'
+                        : 'text-fc-text hover:bg-fc-workspace'
                     }`}
                   >
                     <Link2 className="w-3.5 h-3.5" />
@@ -2109,12 +2109,12 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-fc-muted cursor-pointer">
                     <input
                       type="checkbox"
                       checked={showAllActivitiesForAudio}
                       onChange={(e) => setShowAllActivitiesForAudio(e.target.checked)}
-                      className="rounded border-slate-300 text-[var(--fc-study-primary)]"
+                      className="rounded border-fc-control text-[var(--fc-study-primary)]"
                     />
                     <span>Hiện cả bài tập không ghi Listening</span>
                   </label>
@@ -2124,7 +2124,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
                       bulkUrlsPasteOpen
                         ? 'bg-[var(--fc-study-primary)] border-[var(--fc-study-primary)] text-white'
-                        : 'bg-white border-slate-300 hover:border-[var(--fc-study-primary)]/45 text-slate-700'
+                        : 'bg-white border-fc-control hover:border-[var(--fc-study-primary)]/45 text-fc-text'
                     }`}
                   >
                     <ClipboardPaste className="w-3.5 h-3.5" />
@@ -2135,13 +2135,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
 
               {linkAttachMode === 'auto' ? (
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--atelier-ink)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--fc-ui-text)]">
                     <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
                       <input
                         type="checkbox"
                         checked={skipExtraIntroFile}
                         onChange={(e) => setSkipExtraIntroFile(e.target.checked)}
-                        className="rounded border-slate-300 text-[var(--fc-study-primary)]"
+                        className="rounded border-fc-control text-[var(--fc-study-primary)]"
                       />
                       <span>
                         Nếu số file = Số chương truyện + 1 (dư 1 file): tự bỏ qua File 1 (thường là Giới thiệu sách)
@@ -2152,28 +2152,28 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     </span>
                   </div>
                   {manualAnchorCount > 0 ? (
-                    <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[#168260]/25 rounded-lg px-2.5 py-1">
+                    <div className="text-[11px] font-semibold text-[var(--fc-study-success-ink)] bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 rounded-lg px-2.5 py-1">
                       🔒 Đang có <b>{manualAnchorCount}</b> link đã gắn thủ công — khi bấm Tự động, các link này được <b>giữ nguyên làm mỏ neo</b> để lọc đúng bộ sách &amp; suy ra các ô còn trống!
                     </div>
                   ) : null}
                 </div>
               ) : (
-                <p className="text-[11px] text-slate-600 font-medium">
+                <p className="text-[11px] text-fc-muted font-medium">
                   Chế độ thủ công: Bạn tự chọn track từ Kho hoặc dán trực tiếp URL MP3 vào từng Chương / Bài nghe bên dưới mà không tự động ghi đè.
                 </p>
               )}
             </div>
 
             {aiListeningProgress ? (
-              <div className="rounded-xl border border-[var(--fc-study-primary)]/45 bg-[var(--fc-study-selected)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-[var(--atelier-ink)]">
+              <div className="rounded-xl border border-[var(--fc-study-primary)]/45 bg-[var(--fc-study-selected)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-[var(--fc-ui-text)]">
                 <Loader2 className="w-4 h-4 animate-spin text-[var(--fc-study-primary)] shrink-0" />
                 <span>{aiListeningProgress}</span>
               </div>
             ) : null}
 
             {bulkUrlsPasteOpen ? (
-              <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-white p-3 space-y-2">
-                <div className="text-xs font-bold text-slate-800">
+              <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-white p-3 space-y-2">
+                <div className="text-xs font-bold text-fc-text">
                   Dán danh sách URL MP3 (mỗi dòng 1 link)
                   {linkAttachMode === 'auto'
                     ? ' — Tự động nghe 10 giây đầu + so sánh số chương/tên file:'
@@ -2186,13 +2186,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   placeholder={
                     'https://cdn.example.com/robin-hood-01-intro.mp3\nhttps://cdn.example.com/robin-hood-02-ch01.mp3\nhttps://cdn.example.com/robin-hood-03-ch02.mp3'
                   }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                  className="w-full rounded-lg border border-fc-control px-3 py-2 text-xs font-mono text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                 />
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setBulkUrlsPasteOpen(false)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600"
+                    className="px-3 py-1.5 rounded-lg border border-fc-control text-xs font-bold text-fc-muted"
                   >
                     Đóng
                   </button>
@@ -2221,7 +2221,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     <button
                       type="button"
                       onClick={() => handleApplyBulkPastedUrls('manual')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-fc-rail hover:bg-fc-rail-hover text-xs font-bold text-white"
                     >
                       <Link2 className="w-3.5 h-3.5" />
                       <span>Nạp vào Kho track để tự gắn</span>
@@ -2232,7 +2232,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             ) : null}
 
             {skippedIntroBanner ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[#85520A]/30 px-3 py-2 text-xs text-[var(--fc-study-pending)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 px-3 py-2 text-xs text-[var(--fc-study-pending)]">
                 <span>
                   <b>ℹ️ Đã bỏ qua File mở đầu:</b> {skippedIntroBanner.reason}
                 </span>
@@ -2252,7 +2252,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                         setSkippedIntroBanner(null);
                         onNotify('info', `Đã gắn "${skippedIntroBanner.name}" vào mục "${introSec.title}".`);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-pending-bg)] border border-amber-400 text-[11px] font-bold text-[var(--fc-study-pending)] shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-pending-bg)] border border-fc-pending text-[11px] font-bold text-[var(--fc-study-pending)] shrink-0"
                     >
                       Gắn vào &ldquo;{introSec.title}&rdquo; nếu muốn
                     </button>
@@ -2262,7 +2262,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             ) : null}
 
             {matchSummaryNote ? (
-              <div className="flex items-start gap-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[#168260]/25 px-3 py-2 text-xs text-[var(--fc-study-success-ink)]">
+              <div className="flex items-start gap-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 px-3 py-2 text-xs text-[var(--fc-study-success-ink)]">
                 <Sparkles className="w-4 h-4 text-[var(--fc-study-success)] shrink-0 mt-0.5" />
                 <span>{matchSummaryNote}</span>
               </div>
@@ -2292,8 +2292,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 (c) => !assignedSet.has(c.url.trim())
               ).length;
               return (
-                <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/40 overflow-hidden">
-                  <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[var(--atelier-ink)]">
+                <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/40 overflow-hidden">
+                  <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[var(--fc-ui-text)]">
                     <button
                       type="button"
                       onClick={() => setAudioPoolOpen((v) => !v)}
@@ -2319,7 +2319,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                         <button
                           type="button"
                           onClick={() => setSelectedRepoGroupFilter('all')}
-                          className="px-2 py-1 rounded-lg bg-[var(--fc-study-pending-bg)] hover:bg-amber-200 border border-[#85520A]/30 text-[11px] font-bold text-[var(--fc-study-pending)]"
+                          className="px-2 py-1 rounded-lg bg-[var(--fc-study-pending-bg)] hover:bg-fc-pending-bg border border-[var(--fc-study-pending)]/30 text-[11px] font-bold text-[var(--fc-study-pending)]"
                           title="Đang lọc theo 1 thư mục/bộ sách — bấm để hiện toàn bộ kho"
                         >
                           Đang lọc: {selectedRepoGroupFilter} (Hiện hết {audioPool.length})
@@ -2331,7 +2331,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                             type="button"
                             disabled={Boolean(aiListeningProgress)}
                             onClick={() => handleAutoMatchCandidates(audioPool)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] text-[11px] font-bold text-[var(--fc-study-primary)] disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[11px] font-bold text-[var(--fc-study-primary)] disabled:opacity-50"
                           >
                             <Wand2 className="w-3 h-3" />
                             <span>Khớp quy tắc</span>
@@ -2350,18 +2350,18 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     </div>
                   </div>
                   {audioPoolOpen ? (
-                    <div className="px-3 pb-2.5 pt-1.5 border-t border-indigo-100 space-y-2">
+                    <div className="px-3 pb-2.5 pt-1.5 border-t border-fc-selected-border space-y-2">
                       {audioPool.length > 8 ? (
                         <input
                           type="text"
                           value={poolSearchQuery}
                           onChange={(e) => setPoolSearchQuery(e.target.value)}
                           placeholder="Tìm nhanh file trong kho theo tên hoặc thư mục..."
-                          className="w-full rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-white px-2.5 py-1 text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                          className="w-full rounded-lg border border-[var(--fc-study-selected-border)] bg-white px-2.5 py-1 text-[11px] text-fc-text focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                         />
                       ) : null}
                       {visiblePool.length === 0 ? (
-                        <div className="text-[11px] text-slate-500 py-2 text-center">
+                        <div className="text-[11px] text-fc-muted py-2 text-center">
                           Không có file nào khớp bộ lọc hiện tại.{' '}
                           <button
                             type="button"
@@ -2385,8 +2385,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                 key={cand.url}
                                 className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
                                   isUsed
-                                    ? 'bg-[var(--fc-study-success-bg)]/70 border-[#168260]/25 text-[var(--fc-study-success-ink)]'
-                                    : 'bg-white border-[var(--atelier-rule)] text-slate-700'
+                                    ? 'bg-[var(--fc-study-success-bg)]/70 border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)]'
+                                    : 'bg-white border-[var(--fc-ui-divider)] text-fc-text'
                                 }`}
                               >
                                 <div className="min-w-0 flex-1">
@@ -2396,7 +2396,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                   </div>
                                   {cand.groupLabel ? (
                                     <div
-                                      className="truncate text-[10px] text-slate-500"
+                                      className="truncate text-[10px] text-fc-muted"
                                       title={cand.repoPath || cand.groupLabel}
                                     >
                                       📁 {cand.groupLabel}
@@ -2461,22 +2461,22 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     key={sec.id}
                     className={`rounded-xl border p-3 space-y-2 ${
                       isStory
-                        ? 'border-[var(--atelier-rule)] bg-white'
-                        : 'border-[var(--atelier-rule)]/80 bg-[var(--fc-study-workspace)]/70'
+                        ? 'border-[var(--fc-ui-divider)] bg-white'
+                        : 'border-[var(--fc-ui-divider)]/80 bg-[var(--fc-study-workspace)]/70'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xs font-bold text-slate-800 truncate">
+                        <span className="text-xs font-bold text-fc-text truncate">
                           #{idx + 1} • {sec.title}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
                             isStory
-                              ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)]'
+                              ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]'
                               : visibleActs.length > 0
-                                ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[#85520A]/25'
-                                : 'bg-slate-100 text-slate-600 border-[var(--atelier-rule)]'
+                                ? 'bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/25'
+                                : 'bg-fc-workspace text-fc-muted border-[var(--fc-ui-divider)]'
                           }`}
                         >
                           {isStory
@@ -2486,7 +2486,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               : '📝 Phụ lục / BT'}
                         </span>
                       </div>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[11px] text-fc-muted">
                         {sec.word_count ?? 0} từ
                       </span>
                     </div>
@@ -2502,7 +2502,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               [sec.id]: e.target.value,
                             }))
                           }
-                          className="max-w-[200px] rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)]/60 px-2 py-1.5 text-[11px] font-semibold text-[var(--atelier-ink)]"
+                          className="max-w-[200px] rounded-lg border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/60 px-2 py-1.5 text-[11px] font-semibold text-[var(--fc-ui-text)]"
                           title="Chọn nhanh từ kho track đã nạp"
                         >
                           <option value="">-- Chọn từ kho track --</option>
@@ -2529,7 +2529,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                             ? 'https://.../chapter-1.mp3'
                             : 'Để trống nếu mục này không có audio riêng'
                         }
-                        className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                        className="flex-1 min-w-[180px] rounded-lg border border-fc-control bg-white px-3 py-1.5 text-xs text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                       />
                       {curUrl.trim() ? (
                         <>
@@ -2540,8 +2540,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                             }
                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 ${
                               isPlaying
-                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
-                                : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--atelier-border-indigo-soft)] hover:bg-[var(--fc-study-selected)]'
+                                ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/35'
+                                : 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)]'
                             }`}
                           >
                             {isPlaying ? (
@@ -2573,7 +2573,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                 `Đã chuyển audio từ "${sec.title}" sang "${destSec?.title ?? 'mục khác'}". Nhớ bấm Lưu bên dưới.`
                               );
                             }}
-                            className="max-w-[140px] rounded-lg border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-2 py-1.5 text-[11px] font-semibold text-slate-700 shrink-0"
+                            className="max-w-[140px] rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] px-2 py-1.5 text-[11px] font-semibold text-fc-text shrink-0"
                             title="Di chuyển link audio này sang chương/mục khác"
                           >
                             <option value="">Chuyển sang mục...</option>
@@ -2594,7 +2594,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               }))
                             }
                             title="Gỡ audio khỏi mục này"
-                            className="p-1.5 rounded-lg border border-[#AF3047]/25 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] shrink-0"
+                            className="p-1.5 rounded-lg border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] shrink-0"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -2603,14 +2603,14 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     </div>
 
                     {visibleActs.length > 0 ? (
-                      <div className="pl-3 ml-1 border-l-2 border-[#85520A]/30 space-y-2 pt-1">
+                      <div className="pl-3 ml-1 border-l-2 border-[var(--fc-study-pending)]/30 space-y-2 pt-1">
                         {visibleActs.map((act) => {
                           const actUrl = perActivityUrls[act.id] ?? '';
                           const isActPlaying = previewKey === `act:${act.id}`;
                           return (
                             <div
                               key={act.id}
-                              className="rounded-lg bg-[var(--fc-study-pending-bg)]/50 border border-[#85520A]/25 p-2 space-y-1.5"
+                              className="rounded-lg bg-[var(--fc-study-pending-bg)]/50 border border-[var(--fc-study-pending)]/25 p-2 space-y-1.5"
                             >
                               <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--fc-study-pending)]">
                                 <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
@@ -2637,7 +2637,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                         [act.id]: e.target.value,
                                       }))
                                     }
-                                    className="max-w-[190px] rounded-lg border border-[#85520A]/30 bg-white px-2 py-1 text-[11px] font-semibold text-[var(--fc-study-pending)]"
+                                    className="max-w-[190px] rounded-lg border border-[var(--fc-study-pending)]/30 bg-white px-2 py-1 text-[11px] font-semibold text-[var(--fc-study-pending)]"
                                   >
                                     <option value="">-- Chọn track bài nghe --</option>
                                     {audioPool.map((c) => (
@@ -2659,7 +2659,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                     }))
                                   }
                                   placeholder="https://.../listening-exercise.mp3"
-                                  className="flex-1 min-w-[160px] rounded-lg border border-[#85520A]/30 bg-white px-2.5 py-1 text-[11px] text-[var(--atelier-ink)] focus:outline-none focus:ring-2 focus:ring-amber-500"
+                                  className="flex-1 min-w-[160px] rounded-lg border border-[var(--fc-study-pending)]/30 bg-white px-2.5 py-1 text-[11px] text-[var(--fc-ui-text)] focus:outline-none focus:ring-2 focus:ring-fc-pending"
                                 />
                                 {actUrl.trim() ? (
                                   <>
@@ -2670,8 +2670,8 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                       }
                                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border shrink-0 ${
                                         isActPlaying
-                                          ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/35'
-                                          : 'bg-white text-[var(--fc-study-pending)] border-[#85520A]/30 hover:bg-[var(--fc-study-pending-bg)]'
+                                          ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/35'
+                                          : 'bg-white text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/30 hover:bg-[var(--fc-study-pending-bg)]'
                                       }`}
                                     >
                                       {isActPlaying ? (
@@ -2695,7 +2695,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                         }))
                                       }
                                       title="Gỡ audio khỏi bài tập này"
-                                      className="p-1 rounded-lg border border-[#AF3047]/25 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] shrink-0"
+                                      className="p-1 rounded-lg border border-[var(--fc-study-error)]/25 bg-white text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] shrink-0"
                                     >
                                       <Trash2 className="w-2.5 h-2.5" />
                                     </button>
@@ -2712,11 +2712,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               })}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--atelier-rule)]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--fc-ui-divider)]">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-[var(--fc-study-workspace)]"
+                className="px-3.5 py-2 rounded-xl border border-fc-control text-xs font-bold text-fc-text hover:bg-[var(--fc-study-workspace)]"
               >
                 Đóng
               </button>

@@ -76,7 +76,7 @@ function renderSentenceWithSuspectHighlights(
     parts.push(
       <mark
         key={`hl-${m.index}`}
-        className="bg-amber-100/90 text-rose-900 font-bold underline decoration-wavy decoration-rose-500 decoration-2 underline-offset-4 px-1 rounded"
+        className="bg-fc-pending-bg/90 text-fc-error font-bold underline decoration-wavy decoration-fc-error decoration-2 underline-offset-4 px-1 rounded"
       >
         {m[0]}
       </mark>
@@ -142,17 +142,17 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
   const minWordsRequired = Math.max(8, trapRules.min_words || 8);
 
   return (
-    <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 md:p-7 space-y-6 shadow-xs">
+    <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-5 md:p-7 space-y-6 shadow-xs">
       {/* Pedagogical Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ux-line)] pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--fc-ui-divider)] pb-4">
         <div className="space-y-1.5 min-w-0 flex-1">
-          <h3 className="text-lg md:text-xl font-extrabold text-[var(--ux-ink)] flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[var(--ux-accent)]/10 text-[var(--ux-accent)] border border-[var(--ux-accent)]/20 inline-flex items-center justify-center shrink-0">
+          <h3 className="text-lg md:text-xl font-extrabold text-[var(--fc-ui-text)] flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-[var(--fc-ui-primary)]/10 text-[var(--fc-ui-primary)] border border-[var(--fc-ui-primary)]/20 inline-flex items-center justify-center shrink-0">
               <PenTool className="w-4 h-4" aria-hidden="true" />
             </span>
             <span>Chặng 4 · Viết câu thực chiến theo chủ đề</span>
           </h3>
-          <p className="text-base text-[var(--ux-ink-2)] leading-relaxed">
+          <p className="text-base text-[var(--fc-ui-muted)] leading-relaxed">
             Vận dụng cấu trúc vừa học để diễn đạt trọn vẹn ý tưởng của riêng em bằng tiếng Anh tự nhiên.
           </p>
         </div>
@@ -161,8 +161,8 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
           <span
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold border tabular-nums shrink-0 ${
               passedCount === prompts.length
-                ? 'bg-[#EAF8F2] text-[#0B7352] border-[#119C72]/35'
-                : 'bg-[var(--ux-accent)]/8 text-[var(--ux-accent)] border-[var(--ux-accent)]/20'
+                ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/35'
+                : 'bg-[var(--fc-ui-primary)]/8 text-[var(--fc-ui-primary)] border-[var(--fc-ui-primary)]/20'
             }`}
           >
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -174,7 +174,7 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
       </div>
 
       {prompts.length === 0 ? (
-        <div className="p-6 text-center text-base text-[var(--ux-ink-2)] bg-[var(--ux-page)] rounded-xl border border-[var(--ux-line)]">
+        <div className="p-6 text-center text-base text-[var(--fc-ui-muted)] bg-[var(--fc-ui-paper)] rounded-xl border border-[var(--fc-ui-divider)]">
           Phiếu cấu trúc này chưa có đề tự viết nào.
         </div>
       ) : (
@@ -223,22 +223,22 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
             return (
               <div
                 key={promptObj.id}
-                className="rounded-2xl border border-[var(--ux-line)] bg-[var(--ux-page)]/55 p-4 sm:p-6 space-y-4"
+                className="rounded-2xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)]/55 p-4 sm:p-6 space-y-4"
               >
                 {/* Clean Prompt Header + Feedback Button */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--ux-ink)] text-white text-xs font-extrabold tracking-wide tabular-nums shrink-0">
+                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--fc-ui-text)] text-white text-xs font-extrabold tracking-wide tabular-nums shrink-0">
                       Câu {idx + 1} / {prompts.length}
                     </span>
-                    <span className="text-sm sm:text-base font-extrabold text-[var(--ux-accent)] truncate">
+                    <span className="text-sm sm:text-base font-extrabold text-[var(--fc-ui-primary)] truncate">
                       {cleanedTopic}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     {trapRes?.isValid && !isVerbatimSampleCopy ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF8F2] text-[#0B7352] border border-[#119C72]/35 text-xs font-extrabold">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/35 text-xs font-extrabold">
                         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Đạt chuẩn cấu trúc</span>
                       </span>
@@ -250,15 +250,15 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                 </div>
 
                 {/* Context Prompt */}
-                <p className="text-base md:text-[17px] font-bold text-[var(--ux-ink)] leading-relaxed">
+                <p className="text-base md:text-[17px] font-bold text-[var(--fc-ui-text)] leading-relaxed">
                   {promptObj.context_vi}
                 </p>
 
                 {/* Syntax Hint */}
                 {promptObj.required_hint_en ? (
-                  <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-white border border-[var(--ux-line)] text-sm sm:text-[15px] text-[var(--ux-ink-2)] leading-relaxed">
+                  <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-white border border-[var(--fc-ui-divider)] text-sm sm:text-[15px] text-[var(--fc-ui-muted)] leading-relaxed">
                     <Lightbulb
-                      className="w-4 h-4 text-[var(--ux-accent)] shrink-0 mt-1"
+                      className="w-4 h-4 text-[var(--fc-ui-primary)] shrink-0 mt-1"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
@@ -270,9 +270,9 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                 {/* Active Recall Vocab Scaffolds (Vietnamese-first -> Click to reveal English, NO auto-insert, NO copy-drag) */}
                 {promptObj.vocab_scaffolds && promptObj.vocab_scaffolds.length > 0 ? (
                   <div className="space-y-2">
-                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-ink-2)]">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                       <Sparkles
-                        className="w-3.5 h-3.5 text-[var(--ux-accent)]"
+                        className="w-3.5 h-3.5 text-[var(--fc-ui-primary)]"
                         aria-hidden="true"
                       />
                       <span>
@@ -299,36 +299,36 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                                 onRevealScaffoldHint?.(promptObj.id, sc.en);
                               }
                             }}
-                            style={{ transitionTimingFunction: 'var(--ux-spring, cubic-bezier(0.22, 1, 0.36, 1))' }}
+                            style={{ transitionTimingFunction: 'var(--fc-spring, cubic-bezier(0.22, 1, 0.36, 1))' }}
                             className={`select-none inline-flex flex-wrap items-center gap-1.5 px-3.5 py-2 rounded-xl border text-left text-xs sm:text-[13px] transition-all duration-200 shadow-2xs ${
                               isOpen
-                                ? 'bg-[#F5F3FF] border-[var(--ux-accent)]/50 text-[var(--ux-ink)]'
-                                : 'bg-white hover:bg-slate-50 border-[var(--ux-line)] hover:border-[var(--ux-accent)]/40 text-[var(--ux-ink)]'
+                                ? 'bg-[#F5F3FF] border-[var(--fc-ui-primary)]/50 text-[var(--fc-ui-text)]'
+                                : 'bg-white hover:bg-fc-workspace border-[var(--fc-ui-divider)] hover:border-[var(--fc-ui-primary)]/40 text-[var(--fc-ui-text)]'
                             }`}
                           >
                             {isOpen ? (
                               <>
                                 <EyeOff
-                                  className="w-3.5 h-3.5 text-[var(--ux-accent)] shrink-0"
+                                  className="w-3.5 h-3.5 text-[var(--fc-ui-primary)] shrink-0"
                                   aria-hidden="true"
                                 />
-                                <span className="font-extrabold text-[var(--ux-accent)]">
+                                <span className="font-extrabold text-[var(--fc-ui-primary)]">
                                   {sc.en}
                                 </span>
-                                <span className="text-[var(--ux-ink-2)] font-medium">
+                                <span className="text-[var(--fc-ui-muted)] font-medium">
                                   — {sc.vi}
                                 </span>
                               </>
                             ) : (
                               <>
                                 <Sparkles
-                                  className="w-3.5 h-3.5 text-[var(--ux-accent)] shrink-0"
+                                  className="w-3.5 h-3.5 text-[var(--fc-ui-primary)] shrink-0"
                                   aria-hidden="true"
                                 />
-                                <span className="font-semibold text-[var(--ux-ink)]">
+                                <span className="font-semibold text-[var(--fc-ui-text)]">
                                   {sc.vi}
                                 </span>
-                                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--ux-accent)] pl-1 border-l border-slate-200">
+                                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--fc-ui-primary)] pl-1 border-l border-fc-divider">
                                   <Eye className="w-3 h-3" aria-hidden="true" />
                                   <span>Xem gợi ý</span>
                                 </span>
@@ -342,7 +342,7 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                 ) : null}
 
                 {/* Modern Academic Sentence Composer */}
-                <div className="rounded-2xl bg-white border-2 border-[var(--ux-line)] focus-within:border-[var(--ux-accent)] focus-within:ring-4 focus-within:ring-[var(--ux-accent)]/12 transition-all shadow-2xs overflow-hidden">
+                <div className="rounded-2xl bg-white border-2 border-[var(--fc-ui-divider)] focus-within:border-[var(--fc-ui-primary)] focus-within:ring-4 focus-within:ring-[var(--fc-ui-primary)]/12 transition-all shadow-2xs overflow-hidden">
                   <textarea
                     rows={3}
                     value={text}
@@ -355,11 +355,11 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                     }}
                     placeholder={`Tự gõ 1 câu hoàn chỉnh có chứa "${targetStructure}"...`}
                     aria-label={`Khung viết câu ${idx + 1}: ${cleanedTopic}`}
-                    className="w-full px-4 sm:px-5 pt-4 pb-3 bg-transparent text-[17px] sm:text-[18px] leading-[1.65] text-[var(--ux-ink)] placeholder:text-slate-400 resize-none focus:outline-none"
+                    className="w-full px-4 sm:px-5 pt-4 pb-3 bg-transparent text-[17px] sm:text-[18px] leading-[1.65] text-[var(--fc-ui-text)] placeholder:text-fc-muted resize-none focus:outline-none"
                   />
 
                   {/* Clean Composer Footer: ONLY 3 Live Self-Checks + Primary CTA */}
-                  <div className="px-4 sm:px-5 py-3 bg-[#FAF9FC] border-t border-[var(--ux-line)] flex flex-wrap items-center justify-between gap-3">
+                  <div className="px-4 sm:px-5 py-3 bg-[var(--fc-study-workspace)] border-t border-[var(--fc-ui-divider)] flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                       {[
                         {
@@ -379,13 +379,13 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                           key={chk.label}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
                             chk.ok
-                              ? 'bg-[#EAF8F2] text-[#0B7352] border-[#119C72]/30'
-                              : 'bg-white text-slate-500 border-slate-200'
+                              ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/30'
+                              : 'bg-white text-fc-muted border-fc-divider'
                           }`}
                         >
                           <CheckCircle2
                             className={`w-3.5 h-3.5 shrink-0 ${
-                              chk.ok ? 'text-[var(--ux-mint)]' : 'text-slate-300'
+                              chk.ok ? 'text-[var(--fc-study-success)]' : 'text-fc-selected-border'
                             }`}
                             aria-hidden="true"
                           />
@@ -397,7 +397,7 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                     <button
                       type="button"
                       onClick={() => onCheckPrompt(promptObj.id)}
-                      className="ml-auto min-h-[42px] inline-flex items-center gap-1.5 px-4 sm:px-5 py-2 rounded-xl bg-[var(--ux-ink)] hover:bg-[var(--ux-accent)] text-white text-sm font-bold transition-colors shadow-2xs"
+                      className="ml-auto min-h-[42px] inline-flex items-center gap-1.5 px-4 sm:px-5 py-2 rounded-xl bg-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-primary)] text-white text-sm font-bold transition-colors shadow-2xs"
                     >
                       <span>Duyệt câu viết</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -407,9 +407,9 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
 
                 {/* Anti-Copy Guard Warning if editing back to >85% overlap with Sample Answer */}
                 {isVerbatimSampleCopy ? (
-                  <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 text-sm sm:text-base text-amber-950 flex items-start gap-2.5">
+                  <div className="rounded-xl bg-fc-pending-bg border border-fc-pending/30 p-4 text-sm sm:text-base text-fc-pending flex items-start gap-2.5">
                     <AlertTriangle
-                      className="w-5 h-5 text-amber-700 shrink-0 mt-0.5"
+                      className="w-5 h-5 text-fc-pending shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
                     <div className="font-semibold">
@@ -422,9 +422,9 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                 {trapRes && !isVerbatimSampleCopy ? (
                   trapRes.isValid ? (
                     <div className="space-y-3">
-                      <div className="rounded-xl bg-[#EAF8F2] border border-[#119C72]/35 p-4 text-sm sm:text-base leading-relaxed text-[#0B5E43] flex items-start gap-2.5">
+                      <div className="rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 p-4 text-sm sm:text-base leading-relaxed text-[var(--fc-study-success-ink)] flex items-start gap-2.5">
                         <CheckCircle2
-                          className="w-5 h-5 text-[var(--ux-mint)] shrink-0 mt-0.5"
+                          className="w-5 h-5 text-[var(--fc-study-success)] shrink-0 mt-0.5"
                           aria-hidden="true"
                         />
                         <div>
@@ -438,17 +438,17 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-xl bg-[#FFFDF7] border border-amber-300 p-4 space-y-3 text-sm sm:text-base leading-relaxed text-amber-950">
+                    <div className="rounded-xl bg-[var(--fc-study-paper)] border border-fc-pending/30 p-4 space-y-3 text-sm sm:text-base leading-relaxed text-fc-pending">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-extrabold flex items-center gap-2 text-amber-950">
+                        <div className="font-extrabold flex items-center gap-2 text-fc-pending">
                           {showFullRuleTier ? (
                             <AlertTriangle
-                              className="w-5 h-5 text-amber-700 shrink-0"
+                              className="w-5 h-5 text-fc-pending shrink-0"
                               aria-hidden="true"
                             />
                           ) : (
                             <HelpCircle
-                              className="w-5 h-5 text-[var(--ux-accent)] shrink-0"
+                              className="w-5 h-5 text-[var(--fc-ui-primary)] shrink-0"
                               aria-hidden="true"
                             />
                           )}
@@ -458,13 +458,13 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                               : 'Câu hỏi gợi mở để em tự rà lỗi trước:'}
                           </span>
                         </div>
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-fc-pending-bg text-fc-pending border border-fc-pending/30">
                           {showFullRuleTier ? 'Nấc 2 · Quy tắc chi tiết' : 'Nấc 1 · Tự tư duy'}
                         </span>
                       </div>
 
                       {suspectPhrases.length > 0 && trimmed ? (
-                        <div className="rounded-xl bg-white border border-amber-200 px-4 py-3 text-[15px] sm:text-base text-slate-900 leading-relaxed">
+                        <div className="rounded-xl bg-white border border-fc-pending/30 px-4 py-3 text-[15px] sm:text-base text-fc-text leading-relaxed">
                           {renderSentenceWithSuspectHighlights(trimmed, suspectPhrases)}
                         </div>
                       ) : null}
@@ -476,19 +476,19 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                             className="flex items-start gap-2"
                           >
                             <ChevronRight
-                              className="w-4 h-4 text-amber-700 shrink-0 mt-1"
+                              className="w-4 h-4 text-fc-pending shrink-0 mt-1"
                               aria-hidden="true"
                             />
                             <div className="space-y-1">
-                              <div className="font-semibold text-slate-900">
+                              <div className="font-semibold text-fc-text">
                                 {showFullRuleTier
                                   ? issue.message_vi
                                   : issue.socratic_hint_vi || issue.message_vi}
                               </div>
                               {!showFullRuleTier && issue.matchedText ? (
-                                <div className="text-xs text-slate-600">
+                                <div className="text-xs text-fc-muted">
                                   Gợi ý kiểm tra cụm đang gạch gợn sóng:{' '}
-                                  <span className="font-bold text-rose-700">
+                                  <span className="font-bold text-fc-error">
                                     &ldquo;{issue.matchedText}&rdquo;
                                   </span>
                                 </div>
@@ -506,13 +506,13 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                   <div
                     draggable={false}
                     onDragStart={(e) => e.preventDefault()}
-                    className="select-none rounded-xl bg-white border border-[var(--ux-accent)]/25 p-4 space-y-2 shadow-2xs"
+                    className="select-none rounded-xl bg-white border border-[var(--fc-ui-primary)]/25 p-4 space-y-2 shadow-2xs"
                   >
-                    <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[var(--ux-accent)]">
+                    <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[var(--fc-ui-primary)]">
                       <Sparkles className="w-4 h-4" aria-hidden="true" />
                       <span>Câu mẫu Band 7.5+ tham khảo</span>
                     </div>
-                    <p className="text-[16px] sm:text-[17px] leading-relaxed font-semibold text-[var(--ux-ink)]">
+                    <p className="text-[16px] sm:text-[17px] leading-relaxed font-semibold text-[var(--fc-ui-text)]">
                       {promptObj.sample_answer_en}
                     </p>
                   </div>

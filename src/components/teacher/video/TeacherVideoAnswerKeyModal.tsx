@@ -248,13 +248,13 @@ export function TeacherVideoAnswerKeyModal({
       <form id={`${prefix}-form`} onSubmit={event => void handleSave(event)}
         className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
         {loading ? (
-          <p role="status" className="text-sm text-[var(--atelier-muted)]">Đang tải cấu hình đáp án…</p>
+          <p role="status" className="text-sm text-[var(--fc-ui-muted)]">Đang tải cấu hình đáp án…</p>
         ) : loadError ? (
-          <p role="alert" className="text-sm text-[var(--atelier-danger)]">{loadError}</p>
+          <p role="alert" className="text-sm text-[var(--fc-study-error)]">{loadError}</p>
         ) : (
           <>
-            <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 text-sm space-y-1.5">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold text-[var(--atelier-ink)]">
+            <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] p-3 text-sm space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold text-[var(--fc-ui-text)]">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckSquare className="size-4" aria-hidden="true" />
                   {stats.mcqCount} Chấm nhanh tự động (Trắc nghiệm / Điền ngắn)
@@ -264,12 +264,12 @@ export function TeacherVideoAnswerKeyModal({
                   {assignment.questions.length - stats.mcqCount} Tự luận (GV chấm &amp; xác nhận)
                 </span>
               </div>
-              <p className="text-xs text-[var(--atelier-muted)]">
+              <p className="text-xs text-[var(--fc-ui-muted)]">
                 Đáp án tuyệt đối không gửi về máy học sinh trước khi nộp bài. Chế độ Trắc nghiệm hỗ trợ cả A/B/C/D, True/False lẫn đáp án điền từ ngắn hoặc số (VD: 1/one, 40,000). Với câu Tự luận, đáp án gợi ý giúp đối chiếu nhanh nhưng kết quả luôn cần giáo viên xác nhận.
               </p>
             </div>
 
-            <div className="space-y-2 rounded-xl border border-[var(--atelier-rule)] p-3">
+            <div className="space-y-2 rounded-xl border border-[var(--fc-ui-divider)] p-3">
               <label htmlFor={`${prefix}-bulk`} className="flex items-center gap-1.5 text-sm font-bold">
                 <Sparkles className="size-4" aria-hidden="true" /> Nhập nhanh đáp án hàng loạt
               </label>
@@ -296,9 +296,9 @@ export function TeacherVideoAnswerKeyModal({
                   Xóa hết đáp án
                 </button>
               </div>
-              {bulkStatus && <p role="status" className="text-xs font-medium text-[var(--atelier-ink)]">{bulkStatus}</p>}
+              {bulkStatus && <p role="status" className="text-xs font-medium text-[var(--fc-ui-text)]">{bulkStatus}</p>}
               {bulkWarnings.length > 0 && (
-                <ul className="space-y-0.5 rounded-lg border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] px-2.5 py-2 text-xs text-[var(--fc-study-pending)]">
+                <ul className="space-y-0.5 rounded-lg border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] px-2.5 py-2 text-xs text-[var(--fc-study-pending)]">
                   {bulkWarnings.map((warning, wIdx) => (
                     <li key={wIdx}>• {warning}</li>
                   ))}
@@ -316,13 +316,13 @@ export function TeacherVideoAnswerKeyModal({
                 const sectionBadge = slotSections.bySlot.get(idx)?.label;
 
                 return (
-                  <li key={idx} className="space-y-2.5 rounded-xl border border-[var(--atelier-rule)] bg-white p-3">
+                  <li key={idx} className="space-y-2.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white p-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--atelier-muted)]">
-                          <span className="font-bold text-[var(--atelier-ink)]">Câu {idx + 1}</span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--fc-ui-muted)]">
+                          <span className="font-bold text-[var(--fc-ui-text)]">Câu {idx + 1}</span>
                           {sectionBadge && (
-                            <span className="rounded bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--atelier-ink)]">
+                            <span className="rounded bg-[var(--fc-ui-paper)] border border-[var(--fc-ui-divider)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--fc-ui-text)]">
                               Mục {sectionBadge}
                             </span>
                           )}
@@ -334,7 +334,7 @@ export function TeacherVideoAnswerKeyModal({
                         </div>
                         <p className="mt-0.5 break-words text-sm font-semibold [overflow-wrap:anywhere]">{label}</p>
                       </div>
-                      <div role="group" aria-label={`Loại câu ${idx + 1}`} className="inline-flex shrink-0 rounded-lg border border-[var(--atelier-rule)] p-0.5 bg-[var(--atelier-paper)]">
+                      <div role="group" aria-label={`Loại câu ${idx + 1}`} className="inline-flex shrink-0 rounded-lg border border-[var(--fc-ui-divider)] p-0.5 bg-[var(--fc-ui-paper)]">
                         <button
                           type="button"
                           aria-pressed={isMcq}
@@ -342,8 +342,8 @@ export function TeacherVideoAnswerKeyModal({
                           onClick={() => updateRow(idx, { kind: 'mcq' })}
                           className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                             isMcq
-                              ? 'bg-[var(--atelier-ink)] text-white'
-                              : 'text-[var(--atelier-ink)] hover:bg-white'
+                              ? 'bg-[var(--fc-ui-text)] text-white'
+                              : 'text-[var(--fc-ui-text)] hover:bg-white'
                           }`}>
                           Trắc nghiệm
                         </button>
@@ -354,8 +354,8 @@ export function TeacherVideoAnswerKeyModal({
                           onClick={() => updateRow(idx, { kind: 'open' })}
                           className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                             !isMcq
-                              ? 'bg-[var(--atelier-ink)] text-white'
-                              : 'text-[var(--atelier-ink)] hover:bg-white'
+                              ? 'bg-[var(--fc-ui-text)] text-white'
+                              : 'text-[var(--fc-ui-text)] hover:bg-white'
                           }`}>
                           Tự luận
                         </button>
@@ -365,7 +365,7 @@ export function TeacherVideoAnswerKeyModal({
                     {isMcq ? (
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-[var(--atelier-muted)] mr-1">Chọn nhanh:</span>
+                          <span className="text-xs text-[var(--fc-ui-muted)] mr-1">Chọn nhanh:</span>
                           {QUICK_MCQ_CHOICES.map(choice => {
                             const selected = row.answer.trim().toUpperCase() === choice.toUpperCase();
                             return (
@@ -377,8 +377,8 @@ export function TeacherVideoAnswerKeyModal({
                                 onClick={() => updateRow(idx, { answer: choice })}
                                 className={`min-h-8 min-w-8 rounded-md border px-2 text-xs font-bold ${
                                   selected
-                                    ? 'border-[var(--atelier-ink)] bg-[var(--atelier-ink)] text-white'
-                                    : 'border-[var(--atelier-rule)] bg-[var(--atelier-paper)] text-[var(--atelier-ink)] hover:bg-white'
+                                    ? 'border-[var(--fc-ui-text)] bg-[var(--fc-ui-text)] text-white'
+                                    : 'border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] text-[var(--fc-ui-text)] hover:bg-white'
                                 }`}>
                                 {choice}
                               </button>
@@ -393,10 +393,10 @@ export function TeacherVideoAnswerKeyModal({
                           aria-label={`Đáp án trắc nghiệm câu ${idx + 1}`}
                           onChange={e => updateRow(idx, { answer: e.target.value })}
                           placeholder="Nhập đáp án đúng (VD: A, True, give, 1/one, 40,000, hoặc A|C)"
-                          className={`${videoTeacherInput} ${missingMcq ? 'border-rose-400' : ''}`}
+                          className={`${videoTeacherInput} ${missingMcq ? 'border-fc-error' : ''}`}
                         />
                         {missingMcq && (
-                          <p className="text-xs font-medium text-[var(--atelier-danger)]">
+                          <p className="text-xs font-medium text-[var(--fc-study-error)]">
                             Nhập hoặc chọn đáp án đúng cho câu chấm nhanh này.
                           </p>
                         )}
@@ -423,7 +423,7 @@ export function TeacherVideoAnswerKeyModal({
         )}
       </form>
 
-      <footer className="shrink-0 space-y-2 border-t border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 sm:px-6">
+      <footer className="shrink-0 space-y-2 border-t border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-4 py-3 sm:px-6">
         {discard ? (
           <>
             <p role="status" className="text-sm font-semibold">Có thay đổi đáp án chưa lưu. Bỏ các thay đổi này?</p>
@@ -438,8 +438,8 @@ export function TeacherVideoAnswerKeyModal({
           </>
         ) : (
           <>
-            {error && <p role="alert" className="text-sm font-semibold text-[var(--atelier-danger)]">{error}</p>}
-            {savedMsg && <p role="status" className="text-sm font-semibold text-[var(--atelier-success)]">{savedMsg}</p>}
+            {error && <p role="alert" className="text-sm font-semibold text-[var(--fc-study-error)]">{error}</p>}
+            {savedMsg && <p role="status" className="text-sm font-semibold text-[var(--fc-study-success)]">{savedMsg}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className={videoTeacherButton} disabled={saving} onClick={requestClose}>
                 Đóng

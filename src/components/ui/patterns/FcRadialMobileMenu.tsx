@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import type { LucianRailGroup } from './LucianExpandingRail';
+import type { FcRailGroup } from './FcExpandingRail';
 
-interface LucianRadialMobileMenuProps<T extends string = string> {
+interface FcRadialMobileMenuProps<T extends string = string> {
   open: boolean;
   onClose: () => void;
-  groups: readonly LucianRailGroup<T>[];
+  groups: readonly FcRailGroup<T>[];
   activeId: T;
   onSelect: (id: T) => void;
   originCoords?: { x: number; y: number } | null;
@@ -14,11 +14,11 @@ interface LucianRadialMobileMenuProps<T extends string = string> {
 }
 
 /**
- * #045 LucianRadialMobileMenu — Full-screen dark radial navigation overlay
+ * #045 FcRadialMobileMenu — Full-screen dark radial navigation overlay
  * expanding smoothly from trigger center via `clip-path: circle(150vmax at var(--cx) var(--cy))`
  * for Teacher Portal on screens < 1024px.
  */
-export function LucianRadialMobileMenu<T extends string = string>({
+export function FcRadialMobileMenu<T extends string = string>({
   open,
   onClose,
   groups,
@@ -27,7 +27,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
   originCoords,
   brandTitle = 'Fluency Coach',
   footerSlot,
-}: LucianRadialMobileMenuProps<T>) {
+}: FcRadialMobileMenuProps<T>) {
   const [visible, setVisible] = useState(open);
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
           '--cy': `${cy}px`,
         } as React.CSSProperties
       }
-      className="lucian-radial-overlay lg:hidden fixed inset-0 z-50 text-white flex flex-col overflow-hidden"
+      className="fc-radial-overlay lg:hidden fixed inset-0 z-50 text-white flex flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5">
@@ -107,7 +107,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
                     style={
                       open
                         ? {
-                            animation: `lucian-item-stagger 0.36s var(--ux-ease) forwards`,
+                            animation: `fc-item-stagger 0.36s var(--fc-ease) forwards`,
                             animationDelay: `${120 + (grpIdx * 3 + idx) * 30}ms`,
                             opacity: 0,
                           }
@@ -115,7 +115,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
                     }
                     className={`min-h-[50px] px-4 py-3 rounded-2xl flex items-center justify-between gap-3 text-left transition-colors ${
                       active
-                        ? 'bg-white text-[var(--ux-ink)] font-extrabold shadow-lg'
+                        ? 'bg-white text-[var(--fc-ui-text)] font-extrabold shadow-lg'
                         : 'bg-white/8 text-white hover:bg-white/15 font-semibold'
                     }`}
                   >
@@ -129,8 +129,8 @@ export function LucianRadialMobileMenu<T extends string = string>({
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
                           active
-                            ? 'bg-[var(--ux-accent)] text-white'
-                            : 'bg-rose-500 text-white'
+                            ? 'bg-[var(--fc-ui-primary)] text-white'
+                            : 'bg-fc-error text-white'
                         }`}
                       >
                         {count}

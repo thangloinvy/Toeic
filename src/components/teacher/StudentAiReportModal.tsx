@@ -36,8 +36,8 @@ function downloadText(content: string, filename: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
-const inputCls = 'w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg';
-const areaCls = 'w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--atelier-rule)] rounded-lg resize-y';
+const inputCls = 'w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg';
+const areaCls = 'w-full px-2.5 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg resize-y';
 
 export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
   open,
@@ -188,7 +188,7 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
         <div className="lg:col-span-2 space-y-3 max-h-[68vh] overflow-y-auto pr-1 clean-scroll">
           <div className="grid grid-cols-2 gap-2">
             <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Học sinh</label>
+              <label className="block text-[11px] font-semibold text-fc-muted mb-1">Học sinh</label>
               <select
                 value={effectiveStudentId}
                 onChange={(e) => setStudentId(e.target.value)}
@@ -202,19 +202,19 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Sau buổi số</label>
+              <label className="block text-[11px] font-semibold text-fc-muted mb-1">Sau buổi số</label>
               <input className={inputCls} value={manual.sessionNumber} onChange={(e) => setField('sessionNumber', e.target.value)} placeholder="VD: 12" />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tổng số buổi</label>
+              <label className="block text-[11px] font-semibold text-fc-muted mb-1">Tổng số buổi</label>
               <input className={inputCls} value={manual.totalSessions} onChange={(e) => setField('totalSessions', e.target.value)} />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Thời lượng buổi tới (phút)</label>
+              <label className="block text-[11px] font-semibold text-fc-muted mb-1">Thời lượng buổi tới (phút)</label>
               <input className={inputCls} value={manual.nextSessionMinutes} onChange={(e) => setField('nextSessionMinutes', e.target.value)} />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">BTVN buổi trước</label>
+              <label className="block text-[11px] font-semibold text-fc-muted mb-1">BTVN buổi trước</label>
               <select className={inputCls} value={manual.homeworkStatus} onChange={(e) => setField('homeworkStatus', e.target.value as HomeworkStatus)}>
                 <option value="unknown">Chưa ghi nhận</option>
                 <option value="done_100">Hoàn thành 100%</option>
@@ -223,15 +223,15 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
               </select>
             </div>
             <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-fc-muted mb-1">
                 Chỉ tính dữ liệu từ ngày (để trống = toàn bộ lịch sử)
               </label>
               <input type="date" className={inputCls} value={manual.sinceDate} onChange={(e) => setField('sinceDate', e.target.value)} />
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[var(--atelier-rule)] space-y-2">
-            <div className="text-xs font-bold text-[var(--atelier-ink)]">Quan sát định tính của GV (quan trọng nhất)</div>
+          <div className="pt-2 border-t border-[var(--fc-ui-divider)] space-y-2">
+            <div className="text-xs font-bold text-[var(--fc-ui-text)]">Quan sát định tính của GV (quan trọng nhất)</div>
             <textarea rows={2} className={areaCls} value={manual.studentSelfExplanation} onChange={(e) => setField('studentSelfExplanation', e.target.value)} placeholder="Lý do HS tự giải thích khi chọn sai..." />
             <textarea rows={2} className={areaCls} value={manual.listenReadGap} onChange={(e) => setField('listenReadGap', e.target.value)} placeholder="Lỗi nghe-nhìn (nhìn script biết, nghe không ra): có/không, từ nào..." />
             <textarea rows={2} className={areaCls} value={manual.energyNotes} onChange={(e) => setField('energyNotes', e.target.value)} placeholder="Điểm tụt năng lượng / tâm lý..." />
@@ -242,57 +242,57 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
         {/* Preview */}
         <div className="lg:col-span-3 space-y-2.5 min-w-0">
           {error ? (
-            <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-[var(--fc-study-error)] text-xs">{error}</div>
+            <div className="p-2.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)] text-xs">{error}</div>
           ) : null}
 
           {report ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-[var(--atelier-rule)] text-xs">
-                  <button type="button" onClick={() => setTab('md')} className={`px-3 py-1 rounded-md font-medium ${tab === 'md' ? 'bg-white shadow-xs text-[var(--atelier-ink)]' : 'text-slate-600'}`}>
+                <div className="inline-flex bg-fc-workspace p-0.5 rounded-lg border border-[var(--fc-ui-divider)] text-xs">
+                  <button type="button" onClick={() => setTab('md')} className={`px-3 py-1 rounded-md font-medium ${tab === 'md' ? 'bg-white shadow-xs text-[var(--fc-ui-text)]' : 'text-fc-muted'}`}>
                     <FileText className="w-3.5 h-3.5 inline mr-1" />
                     Markdown (dán nhanh)
                   </button>
-                  <button type="button" onClick={() => setTab('json')} className={`px-3 py-1 rounded-md font-medium ${tab === 'json' ? 'bg-white shadow-xs text-[var(--atelier-ink)]' : 'text-slate-600'}`}>
+                  <button type="button" onClick={() => setTab('json')} className={`px-3 py-1 rounded-md font-medium ${tab === 'json' ? 'bg-white shadow-xs text-[var(--fc-ui-text)]' : 'text-fc-muted'}`}>
                     JSON đầy đủ
                   </button>
-                  <button type="button" onClick={() => setTab('ai')} className={`px-3 py-1 rounded-md font-medium ${tab === 'ai' ? 'bg-white shadow-xs text-[var(--fc-study-primary)] font-bold' : 'text-slate-600'}`}>
+                  <button type="button" onClick={() => setTab('ai')} className={`px-3 py-1 rounded-md font-medium ${tab === 'ai' ? 'bg-white shadow-xs text-[var(--fc-study-primary)] font-bold' : 'text-fc-muted'}`}>
                     <Sparkles className="w-3.5 h-3.5 inline mr-1" />
                     Nhận xét AI {aiGenerating ? '…' : ''}
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] border border-[var(--atelier-border-indigo-soft)] font-semibold text-[var(--fc-study-primary)]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-fc-muted">
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] font-semibold text-[var(--fc-study-primary)]">
                     <Sparkles className="w-3 h-3 inline mr-1" />
                     {report.stats.wrongActive} câu còn sai ({report.stats.verified} đã duyệt)
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-workspace)] border border-[var(--atelier-rule)]">
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)]">
                     {report.stats.vocabDue} từ quá hạn · {report.stats.gameSessions} lượt game
                   </span>
                 </div>
               </div>
 
               {tab === 'ai' ? (
-                <div className="p-4 rounded-xl bg-slate-950 text-slate-100 text-xs leading-relaxed overflow-auto max-h-[52vh] whitespace-pre-wrap break-words space-y-2">
+                <div className="p-4 rounded-xl bg-fc-rail text-fc-on-primary text-xs leading-relaxed overflow-auto max-h-[52vh] whitespace-pre-wrap break-words space-y-2">
                   {aiDraftMeta ? (
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-fc-selected-border">
                       AI Co-Pilot · {aiDraftMeta}
                     </div>
                   ) : null}
                   {aiDraftMarkdown ? (
                     <div>{aiDraftMarkdown}</div>
                   ) : aiGenerating ? (
-                    <div className="text-indigo-200 animate-pulse">
+                    <div className="text-fc-selected animate-pulse">
                       Đang phân tích dữ liệu đa kỹ năng và viết nhận xét trực tiếp...
                     </div>
                   ) : (
-                    <div className="text-slate-400">
+                    <div className="text-fc-muted">
                       Bấm nút &quot;Tạo nhận xét AI ngay trên web&quot; bên dưới để AI Co-Pilot đọc toàn bộ dữ liệu và tổng hợp nhận xét + giáo án buổi tới ngay tại đây.
                     </div>
                   )}
                 </div>
               ) : (
-                <pre className="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] leading-relaxed overflow-auto max-h-[52vh] whitespace-pre-wrap break-words">
+                <pre className="p-3 rounded-xl bg-fc-rail text-fc-on-primary text-[11px] leading-relaxed overflow-auto max-h-[52vh] whitespace-pre-wrap break-words">
                   {tab === 'md' ? report.markdown : jsonText}
                 </pre>
               )}
@@ -311,7 +311,7 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void copyAiSynthesis()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-violet-800 bg-violet-50 border border-violet-200 rounded-lg hover:bg-violet-100"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-fc-pressed bg-fc-selected border border-fc-selected-border rounded-lg hover:bg-fc-selected"
                   >
                     <ClipboardCopy className="w-3.5 h-3.5" />
                     Copy Nhận xét AI
@@ -321,11 +321,11 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
                   <ClipboardCopy className="w-3.5 h-3.5" />
                   Copy Markdown
                 </button>
-                <button type="button" onClick={() => { downloadText(report.markdown, `${report.fileBaseName}.md`, 'text/markdown'); onNotify('Đã tải file .md'); }} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]">
-                  <Download className="w-3.5 h-3.5 text-blue-600" />
+                <button type="button" onClick={() => { downloadText(report.markdown, `${report.fileBaseName}.md`, 'text/markdown'); onNotify('Đã tải file .md'); }} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-fc-text bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]">
+                  <Download className="w-3.5 h-3.5 text-fc-primary" />
                   Tải .md
                 </button>
-                <button type="button" onClick={() => { downloadText(jsonText, `${report.fileBaseName}.json`, 'application/json'); onNotify('Đã tải file .json'); }} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-[var(--atelier-rule)] rounded-lg hover:bg-[var(--fc-study-workspace)]">
+                <button type="button" onClick={() => { downloadText(jsonText, `${report.fileBaseName}.json`, 'application/json'); onNotify('Đã tải file .json'); }} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-fc-text bg-white border border-[var(--fc-ui-divider)] rounded-lg hover:bg-[var(--fc-study-workspace)]">
                   <Download className="w-3.5 h-3.5 text-[var(--fc-study-success)]" />
                   Tải .json
                 </button>

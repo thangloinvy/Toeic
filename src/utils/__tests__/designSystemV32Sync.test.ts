@@ -52,7 +52,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   console.log('✓ Test 1 passed: examReviewBreakdown isolates pending manual grading items');
 }
 
-// 2. Design System v4.x canonical tokens (tokens.css) + pure alias utilities (atelier.css)
+// 2. Design System v4.x canonical tokens (tokens.css) + shared utilities (surfaces.css)
 {
   const tokensCss = read('src/styles/tokens.css');
   for (const token of [
@@ -71,20 +71,20 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   ]) {
     assert.ok(tokensCss.includes(token), `Missing canonical v4.x token in tokens.css: ${token}`);
   }
-  const atelierCss = read('src/styles/atelier.css');
+  const surfacesCss = read('src/styles/surfaces.css');
   for (const util of [
-    '--atelier-action: var(--fc-study-primary);',
-    '--atelier-discovery-gold: var(--fc-explore-gold);',
-    '--atelier-bookmark-ribbon: var(--fc-explore-ribbon);',
-    '.atelier-reading-prose',
-    '.atelier-reading-quote',
-    '.atelier-bookmark-ribbon',
-    '.atelier-bookmark-ribbon--explore',
-    '.atelier-kbd',
+    '--fc-control-bg: var(--fc-study-primary);',
+    'var(--fc-explore-gold)',
+    'var(--fc-explore-ribbon)',
+    '.fc-reading-prose',
+    '.fc-reading-quote',
+    '.fc-bookmark-ribbon',
+    '.fc-bookmark-ribbon--explore',
+    '.fc-kbd',
   ]) {
-    assert.ok(atelierCss.includes(util), `Missing v4.x alias/utility in atelier.css: ${util}`);
+    assert.ok(surfacesCss.includes(util), `Missing v4.x utility in surfaces.css: ${util}`);
   }
-  console.log('✓ Test 2 passed: tokens.css holds canonical v4.x tokens and atelier.css aliases them');
+  console.log('✓ Test 2 passed: tokens.css holds canonical v4.x tokens and surfaces.css consumes them');
 }
 
 // 3. Button sizes aligned to v4.4 (44px min tap target / 48px lg, 10–12px radius) + explore/accent/caution variants
@@ -226,9 +226,9 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(migrationSql.includes('add column if not exists story_scene_layers jsonb'));
 
   // Design System v4.1–v4.4 compliance checks (dark Explore menu/switches, topbar cleanup, unclipped StoryScene, 56px reading header, exam rail)
-  const atelierCss = read('src/styles/atelier.css');
-  assert.ok(atelierCss.includes('.lucian-account-popover[data-fc-theme="explore"]'));
-  assert.ok(atelierCss.includes('--fc-explore-surface'));
+  const surfacesCss = read('src/styles/surfaces.css');
+  assert.ok(surfacesCss.includes('.fc-account-popover[data-fc-theme="explore"]'));
+  assert.ok(surfacesCss.includes('--fc-explore-surface'));
 
   const hubSrc = read('src/components/student/StudentHub.tsx');
   assert.ok(hubSrc.includes('fc-switch--explore'));
@@ -249,8 +249,8 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(examPortalSrc.includes('className="exam-siderail"'));
 
   // Wave 1 & Wave 2 full Student Portal v4.1–v4.3 token consistency checks
-  assert.ok(atelierCss.includes('--atelier-action: var(--fc-study-primary);'), 'Focus primary action must alias --fc-study-primary (#4F52C8)');
-  assert.ok(atelierCss.includes('.arcade-explore-card'), 'Vocab Arcade must support Explore surface styling');
+  assert.ok(surfacesCss.includes('--fc-control-press: var(--fc-study-pressed);'));
+  assert.ok(surfacesCss.includes('.arcade-explore-card'), 'Vocab Arcade must support Explore surface styling');
   assert.ok(hubSrc.includes("activeTab === 'arcade'"), 'Vocab Arcade lobby must render inside Explore mode');
   assert.ok(hubSrc.includes('today-vocab-count'), 'Today vocab reminder must use Explore-safe contrast class');
 
@@ -273,9 +273,9 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(!vocabPortalSrc.includes('bg-indigo-600'), 'VocabPortal must use v4.1 tokens');
 
   // Wave 3 & Wave 4 checks: Listening timeline markers, Insights 3-question synthesis, StudentEntry & Teacher v4.x alignment
-  assert.ok(atelierCss.includes('.atelier-exam {'));
-  const examSection = atelierCss.slice(atelierCss.indexOf('.atelier-exam {'), atelierCss.indexOf('.atelier-exam .atelier-priority'));
-  assert.ok(examSection.includes('--atelier-action: var(--fc-study-primary);'), '.atelier-exam must alias --fc-study-primary (#4F52C8)');
+  assert.ok(surfacesCss.includes('.fc-exam {'));
+  const examSection = surfacesCss.slice(surfacesCss.indexOf('.fc-exam {'), surfacesCss.indexOf('.fc-exam .fc-priority'));
+  assert.ok(examSection.includes('background: var(--fc-ui-paper);'), 'Exam uses the shared paper surface');
   assert.ok(examPortalSrc.includes('buildListeningReviewMarkers'), 'Listening review must wire timeline markers');
   assert.ok(hubSrc.includes('student-insights-three-questions'), 'Insights tab must include BP09 3-question strip');
   assert.ok(hubSrc.includes('{/* BP09: 3-question synthesis strip'), 'Insights strip comment must reference BP09 (not BP10)');

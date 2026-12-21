@@ -609,23 +609,23 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-fc-rail/75 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Phiên ôn tập · ${plan.budget} phút`}
     >
-      <div className="bg-[var(--ux-page,#f8fafc)] w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-4xl sm:rounded-[26px] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div className="bg-[var(--fc-ui-paper)] w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-4xl sm:rounded-[26px] shadow-2xl border border-fc-divider flex flex-col overflow-hidden">
         {/* Top Guided Stepper Bar */}
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <header className="bg-white border-b border-fc-divider px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-xs">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-sm font-extrabold text-slate-900">
+              <div className="text-sm font-extrabold text-fc-text">
                 Phiên học {plan.budget} phút Hôm nay
               </div>
-              <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-2 tabular-nums">
+              <div className="text-[11px] font-semibold text-fc-muted flex items-center gap-2 tabular-nums">
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3 h-3" />
                   {formatElapsedClock(elapsedSeconds)}
@@ -651,12 +651,12 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                   key={st.id}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${
                     st.status === 'skipped' && !isCurrent
-                      ? 'bg-slate-50 text-slate-400 border-slate-200 line-through'
+                      ? 'bg-fc-workspace text-fc-muted border-fc-divider line-through'
                       : isCurrent
-                        ? 'bg-violet-600 text-white border-violet-600 shadow-2xs'
+                        ? 'bg-fc-primary text-white border-fc-primary shadow-2xs'
                         : isDone
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : 'bg-white text-slate-600 border-slate-200'
+                          ? 'bg-fc-success-bg text-fc-success-ink border-fc-success/30'
+                          : 'bg-white text-fc-muted border-fc-divider'
                   }`}
                 >
                   <span>
@@ -670,7 +670,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-fc-divider bg-white hover:bg-fc-workspace text-xs font-bold text-fc-text"
           >
             {step === 'summary' ? (
               <>
@@ -679,7 +679,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
               </>
             ) : (
               <>
-                <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
+                <PauseCircle className="w-3.5 h-3.5 text-fc-pending" />
                 <span>Tạm dừng</span>
               </>
             )}
@@ -694,7 +694,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
           {step === 'vocab_warmup' && currentVocabItem ? (
             <div className="max-w-2xl mx-auto space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-extrabold text-indigo-800">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fc-selected border border-fc-selected-border text-xs font-extrabold text-fc-pressed">
                   <Layers className="w-3.5 h-3.5" />
                   <span>
                     Chặng 1/3 · Thẻ {vocabIdx + 1}/{vocabQueue.length}
@@ -703,8 +703,8 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-bold border ${
                     currentVocabItem.plannedDirection === 'vi_media_to_en'
-                      ? 'bg-violet-50 text-violet-800 border-violet-200'
-                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                      ? 'bg-fc-selected text-fc-pressed border-fc-selected-border'
+                      : 'bg-fc-workspace text-fc-text border-fc-divider'
                   }`}
                 >
                   {currentVocabItem.plannedDirection === 'vi_media_to_en'
@@ -713,27 +713,27 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                 </span>
               </div>
 
-              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+              <div className="bg-white rounded-3xl border border-fc-divider shadow-sm p-6 sm:p-8 space-y-5">
                 {currentVocabItem.plannedDirection === 'vi_media_to_en' ? (
                   <>
                     <div className="space-y-2 text-center">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-violet-600">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-fc-primary">
                         {currentVocabItem.isLaggingActiveRecall
                           ? 'Từ cần tăng phản xạ chủ động'
                           : 'Nhớ nhanh từ tiếng Anh tương ứng'}
                       </div>
-                      <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                      <h3 className="text-2xl sm:text-3xl font-extrabold text-fc-text">
                         {currentVocabItem.card.toeic_meaning}
                       </h3>
                       {currentVocabItem.card.part_of_speech ? (
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-fc-workspace text-fc-muted text-xs font-semibold">
                           {currentVocabItem.card.part_of_speech}
                         </span>
                       ) : null}
                     </div>
 
                     {currentVocabItem.card.example_sentence ? (
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-700 text-center leading-relaxed">
+                      <div className="p-3.5 rounded-2xl bg-fc-workspace border border-fc-divider text-sm text-fc-text text-center leading-relaxed">
                         “
                         {vocabFlipped
                           ? currentVocabItem.card.example_sentence
@@ -753,11 +753,11 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                             value={typedWord}
                             onChange={(e) => setTypedWord(e.target.value)}
                             placeholder="Gõ thử từ tiếng Anh (tùy chọn)..."
-                            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500"
+                            className="flex-1 px-4 py-2.5 rounded-xl border border-fc-divider text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-fc-primary"
                           />
                           <button
                             type="submit"
-                            className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                            className="px-4 py-2.5 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-white text-xs font-bold"
                           >
                             Kiểm tra
                           </button>
@@ -772,7 +772,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                                 setVocabTipRequested(!vocabLetterHintOpen);
                                 setVocabLetterHintOpen(!vocabLetterHintOpen);
                               }}
-                              className="text-left text-xs font-bold text-violet-700 hover:underline"
+                              className="text-left text-xs font-bold text-fc-hover hover:underline"
                             >
                               {vocabLetterHintOpen
                                 ? `Gợi ý chữ cái: ${buildLetterMaskHint(currentVocabItem.card.word)}`
@@ -785,7 +785,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                               setVocabFlipped(true);
                               speakEnglishWord(currentVocabItem.card.word);
                             }}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-xs font-extrabold"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Lật đáp án (Space)</span>
@@ -798,25 +798,25 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                   <>
                     <div className="space-y-2 text-center">
                       <div className="flex items-center justify-center gap-2.5">
-                        <h3 className="text-3xl font-extrabold text-slate-900">
+                        <h3 className="text-3xl font-extrabold text-fc-text">
                           {currentVocabItem.card.word}
                         </h3>
                         <button
                           type="button"
                           onClick={() => speakEnglishWord(currentVocabItem.card.word)}
-                          className="w-9 h-9 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center"
+                          className="w-9 h-9 rounded-full bg-fc-selected hover:bg-fc-selected-border text-fc-hover inline-flex items-center justify-center"
                           aria-label="Nghe phát âm"
                         >
                           <Volume2 className="w-4 h-4" />
                         </button>
                       </div>
                       {currentVocabItem.card.part_of_speech ? (
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-fc-workspace text-fc-muted text-xs font-semibold">
                           {currentVocabItem.card.part_of_speech}
                         </span>
                       ) : null}
                       {currentVocabItem.card.example_sentence ? (
-                        <p className="text-sm text-slate-600 italic pt-1">
+                        <p className="text-sm text-fc-muted italic pt-1">
                           “{currentVocabItem.card.example_sentence}”
                         </p>
                       ) : null}
@@ -830,7 +830,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                             setVocabFlipped(true);
                             speakEnglishWord(currentVocabItem.card.word);
                           }}
-                          className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold"
+                          className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-fc-primary hover:bg-fc-hover text-white text-sm font-extrabold"
                         >
                           <Eye className="w-4 h-4" />
                           <span>Lật xem nghĩa TOEIC (Space)</span>
@@ -841,17 +841,17 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                 )}
 
                 {vocabFlipped ? (
-                  <div className="pt-4 border-t border-slate-100 space-y-4">
-                    <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200 p-4 space-y-1.5">
+                  <div className="pt-4 border-t border-fc-divider space-y-4">
+                    <div className="rounded-2xl bg-fc-selected/70 border border-fc-selected-border p-4 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-xl font-extrabold text-indigo-950">
+                          <span className="text-xl font-extrabold text-fc-pressed">
                             {currentVocabItem.card.word}
                           </span>
                           <button
                             type="button"
                             onClick={() => speakEnglishWord(currentVocabItem.card.word)}
-                            className="p-1.5 rounded-lg bg-white text-indigo-700 border border-indigo-200"
+                            className="p-1.5 rounded-lg bg-white text-fc-hover border border-fc-selected-border"
                             aria-label="Phát âm lại"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
@@ -861,8 +861,8 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                               typedStatus === 'correct'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800'
+                                ? 'bg-fc-success-bg text-fc-success-ink'
+                                : 'bg-fc-error-bg text-fc-error'
                             }`}
                           >
                             {typedStatus === 'correct'
@@ -871,11 +871,11 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                           </span>
                         ) : null}
                       </div>
-                      <div className="text-sm font-bold text-slate-900">
+                      <div className="text-sm font-bold text-fc-text">
                         Nghĩa TOEIC: {currentVocabItem.card.toeic_meaning}
                       </div>
                       {currentVocabItem.card.common_trap_meaning ? (
-                        <div className="text-xs text-amber-800 font-medium">
+                        <div className="text-xs text-fc-pending font-medium">
                           Bẫy thường nhầm: {currentVocabItem.card.common_trap_meaning}
                         </div>
                       ) : null}
@@ -884,10 +884,10 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(
                         [
-                          { id: 'forgot', label: 'Quên (1)', sub: '5 phút', cls: 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-900' },
-                          { id: 'hard', label: 'Khó (2)', sub: '1 ngày', cls: 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900' },
-                          { id: 'good', label: 'Nhớ được (3)', sub: '3 ngày', cls: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-900' },
-                          { id: 'easy', label: 'Rất chắc (4)', sub: '7–14 ngày', cls: 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-900' },
+                          { id: 'forgot', label: 'Quên (1)', sub: '5 phút', cls: 'bg-fc-error-bg hover:bg-fc-error/15 border-fc-error/30 text-fc-error' },
+                          { id: 'hard', label: 'Khó (2)', sub: '1 ngày', cls: 'bg-fc-pending-bg hover:bg-fc-mark border-fc-pending/30 text-fc-pending' },
+                          { id: 'good', label: 'Nhớ được (3)', sub: '3 ngày', cls: 'bg-fc-success-bg hover:bg-fc-success/15 border-fc-success/30 text-fc-success-ink' },
+                          { id: 'easy', label: 'Rất chắc (4)', sub: '7–14 ngày', cls: 'bg-fc-selected hover:bg-fc-selected-border border-fc-selected-border text-fc-pressed' },
                         ] as const
                       ).map((btn) => (
                         <button
@@ -915,14 +915,14 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
             snapshot.stage2Payload.mode === 'error_redo' ? (
               <div className="space-y-3">
                 {stage2RedoDone ? (
-                  <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="text-sm font-bold text-emerald-900">
+                  <div className="rounded-2xl bg-fc-success-bg border border-fc-success/30 p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-sm font-bold text-fc-success-ink">
                       ✓ Đã hoàn thành gói làm lại câu yếu!
                     </div>
                     <button
                       type="button"
                       onClick={() => advanceToNextStageOrSummary('error_lock')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-success hover:bg-fc-success-ink text-white text-xs font-extrabold"
                     >
                       <span>Sang chặng tiếp theo</span>
                       <ArrowRight className="w-4 h-4" />
@@ -956,25 +956,25 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
             ) : currentErrorItem && currentErrorShuffleMap ? (
               <div className="max-w-3xl mx-auto space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-800">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fc-error-bg border border-fc-error/30 text-xs font-extrabold text-fc-error">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>
                       Chặng 2/3 · Câu {errorIdx + 1}/{stage2BankItems.length} · Part {currentErrorItem.part}
                     </span>
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">
+                  <span className="text-xs font-semibold text-fc-muted">
                     Đáp án đã tự động đảo chống nhớ vẹt vị trí
                   </span>
                 </div>
 
                 {plan.level === 'guided' && errorPhase === 'answering' && (
-                  <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900">
+                  <p className="rounded-xl bg-fc-selected p-3 text-sm text-fc-pressed">
                     {currentErrorItem.part <= 4 ? 'Nghe ý chính rồi loại đáp án lặp từ gây nhiễu.' :
                       currentErrorItem.part === 7 ? 'Tìm câu có bằng chứng trong đoạn văn trước khi chọn.' :
                       'Xác định từ loại và thì của động từ ở hai bên chỗ trống.'}
                   </p>
                 )}
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-4">
+                <div className="bg-white rounded-3xl border border-fc-divider shadow-sm p-5 sm:p-7 space-y-4">
                   {currentErrorItem.audio_url && isRealHttpAudioUrl(currentErrorItem.audio_url) ? (
                     <InlineDiagnosticAudioPlayer
                       src={currentErrorItem.audio_url}
@@ -983,13 +983,13 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                   ) : null}
 
                   {currentErrorItem.passage_text ? (
-                    <div className="max-h-56 overflow-y-auto p-4 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
+                    <div className="max-h-56 overflow-y-auto p-4 rounded-2xl bg-fc-workspace border border-fc-divider text-sm text-fc-text leading-relaxed whitespace-pre-wrap">
                       {currentErrorItem.passage_text}
                     </div>
                   ) : null}
 
                   {currentErrorItem.question_text ? (
-                    <div className="text-base font-bold text-slate-900 leading-relaxed">
+                    <div className="text-base font-bold text-fc-text leading-relaxed">
                       {currentErrorItem.question_text}
                     </div>
                   ) : null}
@@ -1016,16 +1016,16 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                           className={`w-full text-left px-4 py-3 rounded-2xl border text-sm font-semibold transition-all flex items-start gap-3 ${
                             isChecked
                               ? isOrigCorrect
-                                ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                                ? 'bg-fc-success-bg border-fc-success text-fc-success-ink'
                                 : isPicked
-                                  ? 'bg-rose-50 border-rose-400 text-rose-950'
-                                  : 'bg-white border-slate-200 text-slate-500'
+                                  ? 'bg-fc-error-bg border-fc-error text-fc-error'
+                                  : 'bg-white border-fc-divider text-fc-muted'
                               : isPicked
-                                ? 'bg-violet-50 border-violet-500 text-violet-950 ring-2 ring-violet-200'
-                                : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                                ? 'bg-fc-selected border-fc-primary text-fc-pressed ring-2 ring-fc-selected-border'
+                                : 'bg-white hover:bg-fc-workspace border-fc-divider text-fc-text'
                           }`}
                         >
-                          <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-800 text-xs font-extrabold inline-flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="w-6 h-6 rounded-full bg-fc-workspace text-fc-text text-xs font-extrabold inline-flex items-center justify-center shrink-0 mt-0.5">
                             {entry.displayLetter}
                           </span>
                           <span className="flex-1">{labelText}</span>
@@ -1040,7 +1040,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                         type="button"
                         disabled={!selectedDisplayOpt || savingErrorAttempt}
                         onClick={() => void handleSubmitErrorOption()}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-extrabold"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fc-rail hover:bg-fc-rail-hover disabled:opacity-40 text-white text-xs font-extrabold"
                       >
                         <span>Kiểm tra đáp án</span>
                         <ArrowRight className="w-4 h-4" />
@@ -1049,12 +1049,12 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                   ) : null}
 
                   {errorPhase === 'confirm_reason' && currentReasonPrompt ? (
-                    <div className="rounded-2xl bg-emerald-50/70 border border-emerald-300 p-4 space-y-3">
-                      <div className="text-xs font-extrabold text-emerald-900">
+                    <div className="rounded-2xl bg-fc-success-bg/70 border border-fc-success/30 p-4 space-y-3">
+                      <div className="text-xs font-extrabold text-fc-success-ink">
                         ✓ Chọn đúng đáp án! {currentReasonPrompt.promptTitle}
                       </div>
                       {reasonHint ? (
-                        <div className="text-xs font-bold text-rose-700">{reasonHint}</div>
+                        <div className="text-xs font-bold text-fc-error">{reasonHint}</div>
                       ) : null}
                       <div className="space-y-2">
                         {currentReasonPrompt.options.map((opt) => (
@@ -1063,7 +1063,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                             type="button"
                             disabled={savingErrorAttempt}
                             onClick={() => void handleConfirmErrorReason(opt)}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border border-emerald-200 text-xs font-semibold text-slate-800"
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl bg-white hover:bg-fc-success-bg/60 border border-fc-success/30 text-xs font-semibold text-fc-text"
                           >
                             {opt.label}
                           </button>
@@ -1076,29 +1076,29 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                     <div
                       className={`rounded-2xl p-4 border space-y-2.5 ${
                         errorPhase === 'checked_correct'
-                          ? 'bg-emerald-50 border-emerald-200'
-                          : 'bg-rose-50 border-rose-200'
+                          ? 'bg-fc-success-bg border-fc-success/30'
+                          : 'bg-fc-error-bg border-fc-error/30'
                       }`}
                     >
                       <div className="flex items-center gap-2 text-xs font-extrabold">
                         {errorPhase === 'checked_correct' ? (
                           <>
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            <span className="text-emerald-900">
+                            <CheckCircle2 className="w-4 h-4 text-fc-success" />
+                            <span className="text-fc-success-ink">
                               Đã khóa câu lỗi cũ (Resolved)!
                             </span>
                           </>
                         ) : (
                           <>
-                            <XCircle className="w-4 h-4 text-rose-600" />
-                            <span className="text-rose-900">
+                            <XCircle className="w-4 h-4 text-fc-error" />
+                            <span className="text-fc-error">
                               Chưa chính xác — câu này giữ lại để ôn tiếp sau 24h.
                             </span>
                           </>
                         )}
                       </div>
                       {currentErrorItem.explanation ? (
-                        <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                        <p className="text-xs text-fc-text leading-relaxed whitespace-pre-wrap">
                           {currentErrorItem.explanation}
                         </p>
                       ) : null}
@@ -1106,7 +1106,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                         <button
                           type="button"
                           onClick={handleNextErrorQuestion}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-white text-xs font-extrabold"
                         >
                           <span>
                             {errorIdx + 1 < stage2BankItems.length
@@ -1130,8 +1130,8 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
             <div className="space-y-3">
               {snapshot.stage3Payload.mode === 'listening_redo' ? (
                 <>
-                  <div className="rounded-2xl bg-indigo-50 border border-indigo-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs font-bold text-indigo-950">
+                  <div className="rounded-2xl bg-fc-selected border border-fc-selected-border px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-fc-pressed">
                       Chặng 3/3 · Mục tiêu gọn nhẹ hôm nay: hoàn thành{' '}
                       <b>{snapshot.stage3Payload.targetQuestionIds.length} câu Nghe 2 bước</b>{' '}
                       (em có thể dừng sang Tổng kết ngay khi xong mục tiêu).
@@ -1140,7 +1140,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                       <button
                         type="button"
                         onClick={() => advanceToNextStageOrSummary('reflex_boost')}
-                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-fc-success hover:bg-fc-success-ink text-white text-xs font-extrabold"
                       >
                         <span>Hoàn tất &amp; Xem Tổng kết</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -1271,15 +1271,15 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                               hint: 'Mở phòng Luyện Nói để thu âm bổ sung theo góp ý của giáo viên.',
                             };
                   return (
-                    <div className="max-w-xl mx-auto rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-4">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                    <div className="max-w-xl mx-auto rounded-2xl bg-white border border-fc-divider p-6 shadow-xs space-y-4">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-fc-selected text-fc-pressed border border-fc-selected-border">
                         Chặng 3/3 · {meta.badge}
                       </span>
                       <div className="space-y-1">
-                        <h3 className="text-lg font-extrabold text-slate-900">
+                        <h3 className="text-lg font-extrabold text-fc-text">
                           {meta.title}
                         </h3>
-                        <p className="text-xs text-slate-600 leading-relaxed">
+                        <p className="text-xs text-fc-muted leading-relaxed">
                           {meta.hint}
                         </p>
                       </div>
@@ -1302,7 +1302,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                               onSessionProgressChanged?.();
                               onOpenExternalStage3Module(extPayload);
                             }}
-                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-white text-xs font-extrabold"
                           >
                             <span>Mở bài ngay &amp; Ghi nhận Chặng 3</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -1321,7 +1321,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                             onSessionProgressChanged?.();
                             advanceToNextStageOrSummary('reflex_boost', false);
                           }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-fc-divider bg-white hover:bg-fc-workspace text-fc-text text-xs font-bold"
                         >
                           <span>Đánh dấu đã xem &amp; Sang Tổng kết</span>
                         </button>
@@ -1344,39 +1344,39 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                 </div>
               )}
               <div className="space-y-1.5">
-                <h3 className="text-2xl font-extrabold text-slate-900">
+                <h3 className="text-2xl font-extrabold text-fc-text">
                   Hoàn thành xuất sắc phiên học hôm nay!
                 </h3>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-fc-muted">
                   Những từ chưa nhớ sẽ trở lại theo lịch ôn. Em có thể nghỉ hoặc chọn học thêm.
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-3 text-left">
-                <div className="rounded-2xl bg-white border border-slate-200 p-4">
-                  <div className="text-[11px] font-bold text-slate-500">Từ vựng SRS đã ôn</div>
-                  <div className="mt-1 text-2xl font-extrabold text-indigo-700 tabular-nums">
+                <div className="rounded-2xl bg-white border border-fc-divider p-4">
+                  <div className="text-[11px] font-bold text-fc-muted">Từ vựng SRS đã ôn</div>
+                  <div className="mt-1 text-2xl font-extrabold text-fc-hover tabular-nums">
                     {persistedStats.vocabReviewedCount} từ
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  <div className="text-[11px] text-fc-muted mt-0.5 tabular-nums">
                     {persistedStats.vocabActiveRecallCount} từ bật Việt→Anh
                   </div>
                 </div>
-                <div className="rounded-2xl bg-white border border-slate-200 p-4">
-                  <div className="text-[11px] font-bold text-slate-500">Câu lỗi đã khóa</div>
-                  <div className="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">
+                <div className="rounded-2xl bg-white border border-fc-divider p-4">
+                  <div className="text-[11px] font-bold text-fc-muted">Câu lỗi đã khóa</div>
+                  <div className="mt-1 text-2xl font-extrabold text-fc-success-ink tabular-nums">
                     {persistedStats.errorsLockedCount} câu
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
+                  <div className="text-[11px] text-fc-muted mt-0.5">
                     Đã chốt quy tắc
                   </div>
                 </div>
-                <div className="rounded-2xl bg-white border border-slate-200 p-4">
-                  <div className="text-[11px] font-bold text-slate-500">Chặng phản xạ</div>
-                  <div className="mt-1 text-2xl font-extrabold text-violet-700 tabular-nums">
+                <div className="rounded-2xl bg-white border border-fc-divider p-4">
+                  <div className="text-[11px] font-bold text-fc-muted">Chặng phản xạ</div>
+                  <div className="mt-1 text-2xl font-extrabold text-fc-hover tabular-nums">
                     {persistedStats.reflexCompletedCount} mục
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  <div className="text-[11px] text-fc-muted mt-0.5 tabular-nums">
                     Thời gian {formatElapsedClock(elapsedSeconds)}
                   </div>
                 </div>
@@ -1385,9 +1385,9 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold shadow-sm"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-fc-rail hover:bg-fc-rail-hover text-white text-sm font-extrabold shadow-sm"
               >
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 text-fc-success" />
                 <span>Hoàn tất &amp; Về Cổng Học sinh</span>
               </button>
             </div>

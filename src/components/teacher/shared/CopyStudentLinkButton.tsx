@@ -111,8 +111,8 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
         onClick={(e) => void handleCopy(e, 'link')}
         className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors ${
           done
-            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/25 text-[var(--fc-study-success-ink)]'
-            : 'bg-white border-[var(--atelier-rule)] text-slate-600 hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] hover:border-[var(--atelier-border-indigo-soft)]'
+            ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)]'
+            : 'bg-white border-[var(--fc-ui-divider)] text-fc-muted hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] hover:border-[var(--fc-study-selected-border)]'
         } ${className}`}
       >
         {done ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
@@ -141,8 +141,8 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
         onClick={(e) => void handleCopy(e, 'link')}
         className={`inline-flex items-center gap-1.5 border font-semibold transition-colors whitespace-nowrap ${paddingClass} ${
           linkDone
-            ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
-            : 'bg-[var(--fc-study-selected)] border-[var(--atelier-border-indigo-soft)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]'
+            ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/35 text-[var(--fc-study-success-ink)]'
+            : 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]'
         }`}
       >
         {linkDone ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Link2 className="w-3.5 h-3.5 shrink-0" />}
@@ -158,8 +158,8 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
           onClick={(e) => void handleCopy(e, 'invite')}
           className={`inline-flex items-center gap-1 border font-semibold transition-colors whitespace-nowrap ${paddingClass} ${
             inviteDone
-              ? 'bg-[var(--fc-study-success-bg)] border-[#168260]/35 text-[var(--fc-study-success-ink)]'
-              : 'bg-white border-[var(--atelier-rule)] text-slate-700 hover:bg-[var(--fc-study-success-bg)] hover:text-[var(--fc-study-success-ink)] hover:border-[#168260]/25'
+              ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/35 text-[var(--fc-study-success-ink)]'
+              : 'bg-white border-[var(--fc-ui-divider)] text-fc-text hover:bg-[var(--fc-study-success-bg)] hover:text-[var(--fc-study-success-ink)] hover:border-[var(--fc-study-success)]/25'
           }`}
         >
           {inviteDone ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}

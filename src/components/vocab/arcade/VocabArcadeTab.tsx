@@ -35,7 +35,7 @@ import {
   mergeDemoTestArcadeCards,
   selectVocabPoolForGame,
 } from '../../../utils/vocabGames';
-import { LucianQuestionFeedbackButton } from '../../ui/lucian';
+import { FcQuestionFeedbackButton } from '../../ui/patterns';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { SpotlightCard, type SpotlightTone } from '../../ui/magic';
@@ -319,7 +319,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <LucianQuestionFeedbackButton
+          <FcQuestionFeedbackButton
             compact
             moduleType="vocab_srs"
             containerId={activeGame ?? 'vocab-arcade'}
@@ -508,7 +508,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
                       </div>
 
                       <div>
-                        <h3 className="arcade-explore-title text-lg font-semibold" style={{ fontFamily: 'var(--atelier-font-display)' }}>
+                        <h3 className="arcade-explore-title text-lg font-semibold" style={{ fontFamily: 'var(--fc-font-display)' }}>
                           {meta.title}
                         </h3>
                         <p className="arcade-explore-muted text-xs mt-1.5 leading-relaxed">

@@ -112,9 +112,9 @@ export function QuickParaphraseExtractorDrawer({
       setError('Không lưu được thay đổi. Hãy kiểm tra kết nối và quyền sửa cặp này.');
     } finally { setBusy(false); }
   }
-  const field = 'block w-full rounded-lg border border-slate-300 bg-transparent p-2 dark:border-slate-700';
+  const field = 'block w-full rounded-lg border border-fc-control bg-transparent p-2 dark:border-fc-muted';
   return <dialog ref={root} onCancel={event => {event.preventDefault();onClose();}}
-    className="fixed inset-y-0 left-auto right-0 m-0 h-[100dvh] max-h-none w-[min(100vw,520px)] max-w-none overflow-y-auto bg-white p-5 shadow-xl backdrop:bg-slate-950/40 dark:bg-slate-900 dark:text-slate-100">
+    className="fixed inset-y-0 left-auto right-0 m-0 h-[100dvh] max-h-none w-[min(100vw,520px)] max-w-none overflow-y-auto bg-white p-5 shadow-xl backdrop:bg-fc-rail/40 dark:bg-fc-rail dark:text-fc-on-primary">
     <header className="mb-4 flex items-center justify-between gap-3">
       <h2 className="text-lg font-bold">{editing ? 'Sửa cặp Paraphrase' : 'Trích Paraphrase'}</h2>
       <button type="button" className={PARAPHRASE_ACTION} aria-label="Đóng trình trích" onClick={onClose}><X size={17} /></button>
@@ -155,7 +155,7 @@ export function QuickParaphraseExtractorDrawer({
       <label>Giải thích bẫy<textarea className={field} value={trap} onChange={event => setTrap(event.target.value)} /></label>
       <label><input type="checkbox" checked={includeContext} onChange={event => setIncludeContext(event.target.checked)} /> Lưu cả câu ngữ cảnh trong thư viện</label>
       {learnerWork && <label><input type="checkbox" checked={privacyReviewed} onChange={event => setPrivacyReviewed(event.target.checked)} /> Tôi đã kiểm tra và bỏ chi tiết có thể nhận ra học sinh</label>}
-      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+      {error && <p role="alert" className="text-fc-error dark:text-fc-error">{error}</p>}
       {isDeleting && <p role="alert">Xóa cặp này sẽ xóa cả thẻ ôn gắn với nó.</p>}
       <div className="flex flex-wrap gap-2">
         {editing && !isDeleting && <button type="button" className={PARAPHRASE_ACTION} onClick={() => setIsDeleting(true)}>Xóa cặp…</button>}

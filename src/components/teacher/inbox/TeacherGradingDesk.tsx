@@ -118,59 +118,59 @@ export function TeacherGradingDesk({
   return (
     <section ref={shell} role="dialog" aria-modal="true" aria-labelledby={title} onKeyDown={keys}
       inert={suspended || undefined} data-testid="teacher-grading-desk"
-      className="fixed inset-0 z-50 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-white text-[var(--atelier-ink)]">
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 bg-[var(--atelier-ink)] px-3 py-2.5 text-white sm:px-6">
+      className="fixed inset-0 z-50 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-white text-[var(--fc-ui-text)]">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 bg-[var(--fc-ui-text)] px-3 py-2.5 text-white sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <span className="hidden shrink-0 items-center gap-2 border-r border-white/35 pr-4 lg:inline-flex" aria-hidden="true">
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={609} height={440} alt="" aria-hidden="true" className="h-11 w-[4.25rem] shrink-0 object-contain brightness-0 invert" />
             <span className="text-xs font-bold">Fluency Coach</span>
           </span>
           <h2 id={title} ref={heading} tabIndex={-1} className="text-base font-semibold sm:text-xl">Bàn chấm bài</h2>
-          <span className="hidden min-w-0 truncate text-xs text-[var(--atelier-on-dark-muted)] md:inline" title={scopeLabel}>{scopeLabel}</span>
+          <span className="hidden min-w-0 truncate text-xs text-[var(--fc-explore-muted)] md:inline" title={scopeLabel}>{scopeLabel}</span>
         </div>
         <button type="button" disabled={busy} onClick={onBack}
-          className="atelier-button inline-flex items-center gap-2 px-3 text-xs" aria-label={`Quay lại ${returnLabel.toLocaleLowerCase('vi')}`}>
+          className="fc-button inline-flex items-center gap-2 px-3 text-xs" aria-label={`Quay lại ${returnLabel.toLocaleLowerCase('vi')}`}>
           <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" /> {returnLabel}
         </button>
       </header>
       <div ref={splitRef}
         style={{ '--teacher-rail-width': splitWidth ? `${renderedWidth}px` : '27%' } as CSSProperties}
         className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[var(--teacher-rail-width)_1rem_minmax(0,1fr)]">
-        <aside id={railId} className="hidden min-h-0 min-w-0 overflow-auto bg-[var(--atelier-sky-soft)] px-4 py-5 lg:block xl:px-6"
+        <aside id={railId} className="hidden min-h-0 min-w-0 overflow-auto bg-[var(--fc-study-workspace)] px-4 py-5 lg:block xl:px-6"
           aria-label="Hàng đợi đang lọc" data-testid="teacher-grading-rail">
-          <h3 className="atelier-heading">Hàng đợi</h3>
-          <p className="mb-2 mt-1 text-sm text-[var(--atelier-muted)]">{queueLabel}</p>
+          <h3 className="fc-heading">Hàng đợi</h3>
+          <p className="mb-2 mt-1 text-sm text-[var(--fc-ui-muted)]">{queueLabel}</p>
           <div className="mb-3 inline-flex max-w-full flex-wrap gap-1" role="group" aria-label="Điều chỉnh khung hàng đợi">
-            <button type="button" className="atelier-button grid min-w-11 place-items-center"
+            <button type="button" className="fc-button grid min-w-11 place-items-center"
               aria-label="Thu hẹp hàng đợi" title="Thu hẹp hàng đợi"
               onClick={() => setRailPixels(renderedWidth - KEY_STEP)} disabled={renderedWidth <= RAIL_MIN}>
               <Minus aria-hidden="true" className="h-4 w-4" />
             </button>
-            <button type="button" className="atelier-button grid min-w-11 place-items-center"
+            <button type="button" className="fc-button grid min-w-11 place-items-center"
               aria-label="Mở rộng hàng đợi" title="Mở rộng hàng đợi"
               onClick={() => setRailPixels(renderedWidth + KEY_STEP)} disabled={renderedWidth >= maximumWidth}>
               <Plus aria-hidden="true" className="h-4 w-4" />
             </button>
-            <button type="button" className="atelier-button grid min-w-11 place-items-center"
+            <button type="button" className="fc-button grid min-w-11 place-items-center"
               aria-label="Khôi phục độ rộng hàng đợi" title="Khôi phục độ rộng hàng đợi"
               onClick={() => setRailRatio(RAIL_DEFAULT)}>
               <RotateCcw aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
           {queue.length > 0 ? (
-            <ul className="divide-y divide-[var(--atelier-rule)] border-y border-[var(--atelier-rule)]">
+            <ul className="divide-y divide-[var(--fc-ui-divider)] border-y border-[var(--fc-ui-divider)]">
               {queue.map(item => {
                 const current = item.id === currentKey;
                 return (
                   <li key={item.id}>
                     <button type="button" disabled={busy} onClick={() => { if (!current) onPick(item); }}
                       aria-current={current ? 'true' : undefined}
-                      className={`flex min-h-14 w-full min-w-0 items-center gap-2 border-l-4 px-2 py-2.5 text-left hover:bg-[var(--atelier-action-soft)] disabled:opacity-60 ${current ? 'border-[var(--atelier-ink)] bg-[var(--atelier-action-soft)]' : 'border-transparent'}`}>
+                      className={`flex min-h-14 w-full min-w-0 items-center gap-2 border-l-4 px-2 py-2.5 text-left hover:bg-[var(--fc-study-selected)] disabled:opacity-60 ${current ? 'border-[var(--fc-ui-text)] bg-[var(--fc-study-selected)]' : 'border-transparent'}`}>
                       <FileCheck2 aria-hidden="true" className="h-5 w-5 shrink-0" />
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-sm" title={item.studentName}>{item.studentName}{item.isDemoStudent || item.isTestStudent ? ' (Test)' : ''}</strong>
-                        <span className="block truncate text-xs text-[var(--atelier-muted)]">{resolveSkill(item)} · {resolveStatus(item)}</span>
-                        <span className="block truncate text-xs text-[var(--atelier-ink)]" title={item.title}>{item.title}</span>
+                        <span className="block truncate text-xs text-[var(--fc-ui-muted)]">{resolveSkill(item)} · {resolveStatus(item)}</span>
+                        <span className="block truncate text-xs text-[var(--fc-ui-text)]" title={item.title}>{item.title}</span>
                       </span>
                       <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                     </button>
@@ -178,7 +178,7 @@ export function TeacherGradingDesk({
                 );
               })}
             </ul>
-          ) : <p className="text-sm text-[var(--atelier-muted)]">Không có bài khác trên trang này.</p>}
+          ) : <p className="text-sm text-[var(--fc-ui-muted)]">Không có bài khác trên trang này.</p>}
         </aside>
         <div role="separator" aria-orientation="vertical" tabIndex={0} aria-controls={railId}
           aria-label="Điều chỉnh độ rộng hàng đợi"
@@ -187,7 +187,7 @@ export function TeacherGradingDesk({
           title="Kéo để đổi độ rộng. Dùng phím mũi tên, Home/End, Enter để đặt lại."
           onKeyDown={resizeKeys} onPointerDown={startResize} onPointerMove={moveResize}
           onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}
-          className="group hidden min-h-0 touch-none select-none cursor-col-resize items-center justify-center border-x border-[var(--atelier-rule)] bg-[var(--atelier-sheet)] text-[var(--atelier-muted)] hover:bg-[var(--atelier-action-soft)] focus-visible:-outline-offset-2 lg:flex">
+          className="group hidden min-h-0 touch-none select-none cursor-col-resize items-center justify-center border-x border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] text-[var(--fc-ui-muted)] hover:bg-[var(--fc-study-selected)] focus-visible:-outline-offset-2 lg:flex">
           <GripVertical aria-hidden="true" className="h-5 w-3.5 shrink-0" />
         </div>
         <div className="min-h-0 min-w-0 overflow-auto overscroll-contain" data-testid="teacher-grading-content">{children}</div>

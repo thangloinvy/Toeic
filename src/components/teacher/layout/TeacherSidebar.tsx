@@ -16,11 +16,11 @@ import {
 } from 'lucide-react';
 import type { TeacherProfile, TeacherTab } from '../../../types';
 import {
-  LucianCollapsibleSidebar,
-  LucianExpandingRail,
-  LucianRadialMobileMenu,
-  LucianRailGroup,
-} from '../../ui/lucian';
+  FcCollapsibleSidebar,
+  FcExpandingRail,
+  FcRadialMobileMenu,
+  FcRailGroup,
+} from '../../ui/patterns';
 
 const BRAND_NAME_KEY = 'teacher_studio_brand_name_v1';
 const DEFAULT_BRAND_NAME = 'Fluency Coach';
@@ -188,7 +188,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
     }
   };
 
-  const railGroups: LucianRailGroup<TeacherTab>[] = SIDEBAR_NAV_GROUPS.map(
+  const railGroups: FcRailGroup<TeacherTab>[] = SIDEBAR_NAV_GROUPS.map(
     (grp) => ({
       title: grp.title,
       items: grp.items.map((item) => {
@@ -217,8 +217,8 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
 
   const railHeaderSlot = (
     <div
-      className={`atelier-sidebar-head h-14 px-3 border-b flex items-center shrink-0 ${
-        isLightRail ? 'border-[var(--ux-line)]' : 'border-white/10'
+      className={`fc-sidebar-head h-14 px-3 border-b flex items-center shrink-0 ${
+        isLightRail ? 'border-[var(--fc-ui-divider)]' : 'border-white/10'
       } ${collapsed ? 'justify-center' : 'justify-between gap-2'}`}
     >
       {!collapsed ? (
@@ -249,7 +249,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
                 }
               }}
               maxLength={36}
-              className="w-full px-1.5 py-0.5 text-xs font-semibold text-[var(--atelier-ink)] bg-white border border-[var(--fc-study-primary)]/45 rounded focus:outline-none"
+              className="w-full px-1.5 py-0.5 text-xs font-semibold text-[var(--fc-study-text)] bg-white border border-[var(--fc-study-primary)]/45 rounded focus:outline-none"
             />
           ) : (
             <div
@@ -262,7 +262,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             >
               <div className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-bold tracking-tight">{brandName}</span>
-                <span aria-hidden="true" className="atelier-sidebar-secondary block">Studio Giảng dạy</span>
+                <span aria-hidden="true" className="fc-sidebar-secondary block">Studio Giảng dạy</span>
               </div>
               <button
                 type="button"
@@ -270,7 +270,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
                   setBrandDraft(brandName);
                   setEditingBrand(true);
                 }}
-                className="atelier-sidebar-edit opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 transition-opacity"
+                className="fc-sidebar-edit opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 transition-opacity"
                 aria-label="Đổi tên Studio"
               >
                 <Pencil className="w-3 h-3" />
@@ -317,7 +317,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
     <div
       className={`px-2.5 pt-2.5 pb-3 border-t shrink-0 ${
         isLightRail
-          ? 'border-[var(--ux-line)] bg-[var(--ux-surface-2)]/70'
+          ? 'border-[var(--fc-ui-divider)] bg-[var(--fc-ui-workspace)]/70'
           : 'border-white/10 bg-black/15'
       }`}
     >
@@ -335,7 +335,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             />
             <span
               className={`truncate font-semibold ${
-                isLightRail ? 'text-[var(--ux-ink-2)]' : 'text-white/80'
+                isLightRail ? 'text-[var(--fc-ui-muted)]' : 'text-white/80'
               }`}
             >
               {isLiveSupabase ? 'Supabase Live' : 'Demo Sandbox'} · v{__APP_VERSION__}
@@ -369,7 +369,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             onCloseMobile();
             onSignOut();
           }}
-          className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-error)]/20 hover:bg-[var(--fc-study-error)]/35 text-rose-200 font-semibold"
+          className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-error)]/20 hover:bg-[var(--fc-study-error)]/35 text-fc-error-bg font-semibold"
         >
           Đăng xuất
         </button>
@@ -381,7 +381,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
     <>
       {/* Desktop Sticky Sidebar (#417 Light Collapsible mặc định, có tùy chọn đổi sang #040 Tối) */}
       {isLightRail ? (
-        <LucianCollapsibleSidebar
+        <FcCollapsibleSidebar
           groups={railGroups}
           activeId={activeTab}
           onSelect={onSelectTab}
@@ -389,10 +389,10 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           onToggleCollapse={onToggleCollapse}
           headerSlot={railHeaderSlot}
           footerSlot={railFooterSlot}
-          className="atelier-sidebar-light no-print z-40"
+          className="fc-sidebar-light no-print z-40"
         />
       ) : (
-        <LucianExpandingRail
+        <FcExpandingRail
           groups={railGroups}
           activeId={activeTab}
           onSelect={onSelectTab}
@@ -403,8 +403,8 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
         />
       )}
 
-      {/* Mobile / Tablet Lucian Radial Full-Screen Overlay (#045) */}
-      <LucianRadialMobileMenu
+      {/* Mobile / Tablet Fluency Coach Radial Full-Screen Overlay (#045) */}
+      <FcRadialMobileMenu
         open={mobileOpen}
         onClose={onCloseMobile}
         groups={railGroups}

@@ -35,20 +35,20 @@ export function ExamSubmitDialog({
       aria-describedby={descriptionId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      className="atelier-dialog m-auto w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain p-0"
+      className="fc-dialog m-auto w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain p-0"
     >
       <div className="p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
-          <h2 id={titleId} className="atelier-heading">Xác nhận nộp bài?</h2>
+          <h2 id={titleId} className="fc-heading">Xác nhận nộp bài?</h2>
           <button type="button" aria-label="Đóng" onClick={onClose}
-            data-variant="ghost" className="atelier-button grid min-w-[44px] place-items-center">
+            data-variant="ghost" className="fc-button grid min-w-[44px] place-items-center">
             <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
-        <div id={descriptionId} className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--atelier-muted)]">
+        <div id={descriptionId} className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--fc-ui-muted)]">
           {remaining > 0 ? (
             <>
-              <strong className="atelier-dialog-question block">Còn {remaining} câu chưa làm.</strong>
+              <strong className="fc-dialog-question block">Còn {remaining} câu chưa làm.</strong>
               Em đã làm {answered}/{total} câu. Em có thể quay lại kiểm tra hoặc nộp bài ngay.
             </>
           ) : (
@@ -63,11 +63,11 @@ export function ExamSubmitDialog({
         </div>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
           <button ref={safeAction} type="button" onClick={remaining > 0 ? onReview : onClose}
-            className="atelier-button px-3 py-2 text-sm">
+            className="fc-button px-3 py-2 text-sm">
             {remaining > 0 ? 'Quay lại câu chưa làm' : 'Quay lại kiểm tra'}
           </button>
           <button type="button" onClick={onSubmit}
-            data-variant="success" className="atelier-button px-4 py-2 text-sm">
+            data-variant="success" className="fc-button px-4 py-2 text-sm">
             Nộp bài ngay
           </button>
         </div>

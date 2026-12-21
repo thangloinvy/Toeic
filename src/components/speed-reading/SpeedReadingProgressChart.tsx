@@ -126,26 +126,26 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
   }, [attempts, readingWpmPoints]);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+    <div className="bg-white border border-fc-divider rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-start gap-2">
-            <Zap className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+          <h3 className="text-sm font-bold text-fc-text flex items-start gap-2">
+            <Zap className="w-4 h-4 text-fc-primary shrink-0 mt-0.5" />
             <span>{title}</span>
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+          <p className="text-xs text-fc-muted mt-0.5">{subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-selected border border-fc-selected-border text-fc-pressed font-semibold tabular-nums">
             <Gauge className="w-3.5 h-3.5" />
             Gần nhất: {stats.latestWpm !== null ? `${stats.latestWpm} WPM` : '—'}
           </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-success-bg border border-fc-success/30 text-fc-success-ink font-semibold tabular-nums">
             <Target className="w-3.5 h-3.5" />
             Hiểu TB: {stats.avgComp !== null ? `${stats.avgComp}%` : '—'}
           </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-semibold tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-pending-bg border border-fc-pending/30 text-fc-pending font-semibold tabular-nums">
             <Timer className="w-3.5 h-3.5" />
             Scan TB: {stats.avgScan !== null ? `${stats.avgScan}s/câu` : '—'}
           </span>
@@ -154,7 +154,7 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
       </div>
 
       {chartData.length === 0 ? (
-        <div className="h-[180px] flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500 px-4 text-center">
+        <div className="h-[180px] flex items-center justify-center rounded-xl border border-dashed border-fc-divider bg-fc-workspace/70 text-xs text-fc-muted px-4 text-center">
           {emptyHint || 'Chưa có lượt luyện Đọc nhanh nào để vẽ biểu đồ WPM & % Hiểu bài.'}
         </div>
       ) : (
@@ -164,29 +164,29 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
               data={chartData}
               margin={{ top: 10, right: 16, left: -8, bottom: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--fc-study-divider)" />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 11, fill: '#64748b' }}
+                tick={{ fontSize: 11, fill: 'var(--fc-study-muted)' }}
               />
               <YAxis
                 yAxisId="wpm"
                 orientation="left"
                 domain={[0, (max: number) => Math.max(300, Math.ceil((max + 40) / 50) * 50)]}
-                tick={{ fontSize: 11, fill: '#4f46e5' }}
+                tick={{ fontSize: 11, fill: 'var(--fc-study-primary)' }}
                 unit=" wpm"
               />
               <YAxis
                 yAxisId="pct"
                 orientation="right"
                 domain={[0, 100]}
-                tick={{ fontSize: 11, fill: '#059669' }}
+                tick={{ fontSize: 11, fill: 'var(--fc-study-success)' }}
                 unit="%"
               />
               <Tooltip
                 contentStyle={{
                   borderRadius: '10px',
-                  borderColor: '#e2e8f0',
+                  borderColor: 'var(--fc-study-divider)',
                   fontSize: '12px',
                 }}
                 formatter={(value: unknown, name: unknown) => {
@@ -209,12 +209,12 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
               <ReferenceLine
                 yAxisId="pct"
                 y={70}
-                stroke="#10b981"
+                stroke="var(--fc-study-success)"
                 strokeDasharray="4 4"
                 label={{
                   value: 'Chuẩn hiểu bài 70%',
                   position: 'insideTopRight',
-                  fill: '#047857',
+                  fill: 'var(--fc-study-success-ink)',
                   fontSize: 11,
                 }}
               />
@@ -223,9 +223,9 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
                 type="monotone"
                 dataKey="wpm"
                 name="Tốc độ WPM"
-                stroke="#4f46e5"
+                stroke="var(--fc-study-primary)"
                 strokeWidth={2.5}
-                dot={{ r: 4, fill: '#4f46e5' }}
+                dot={{ r: 4, fill: 'var(--fc-study-primary)' }}
                 connectNulls
               />
               <Line
@@ -233,9 +233,9 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
                 type="monotone"
                 dataKey="comprehensionPct"
                 name="% Hiểu bài"
-                stroke="#059669"
+                stroke="var(--fc-study-success)"
                 strokeWidth={2.5}
-                dot={{ r: 4, fill: '#059669' }}
+                dot={{ r: 4, fill: 'var(--fc-study-success)' }}
                 connectNulls
               />
             </ComposedChart>
@@ -244,8 +244,8 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
       )}
 
       {attempts.some((a) => a.is_suspicious_wpm) && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
-          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-fc-error-bg border border-fc-error/30 text-xs text-fc-error">
+          <AlertTriangle className="w-4 h-4 text-fc-error shrink-0" />
           <span>
             Lưu ý: Có lượt đọc bị gắn cờ WPM &gt; 600 (nghi ngờ bấm lướt nhanh); các lượt này đã được loại khỏi chỉ số kỷ lục.
           </span>

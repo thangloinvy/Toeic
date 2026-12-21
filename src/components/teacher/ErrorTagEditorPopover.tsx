@@ -411,30 +411,30 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                 ? 'Giáo viên đã chỉnh và chốt nhãn lỗi'
                 : 'Giáo viên đã xác nhận chốt nhãn lỗi'
             }
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[#168260]/25"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border border-[var(--fc-study-success)]/25"
           >
             <CheckCircle2 className="w-3 h-3" />
             <span>Đã chốt nhãn</span>
           </span>
         ) : isAutoUnverified && linguisticTags.length > 0 ? (
           conf >= 0.85 ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-fc-selected text-fc-pressed border border-fc-selected-border">
               <Sparkles className="w-3 h-3" />
               <span>Máy gợi ý nhãn · Tin cậy cao ({Math.round(conf * 100)}%)</span>
             </span>
           ) : conf >= 0.65 ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 text-violet-800 border border-violet-200">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-fc-selected text-fc-pressed border border-fc-selected-border">
               <Sparkles className="w-3 h-3" />
               <span>Máy gợi ý nhãn · Nên kiểm tra ({Math.round(conf * 100)}%)</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[#85520A]/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/30">
               <AlertTriangle className="w-3 h-3" />
               <span>Máy gợi ý nhãn · Cần GV kiểm tra</span>
             </span>
           )
         ) : (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-[var(--atelier-rule)]">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-fc-workspace text-fc-muted border border-[var(--fc-ui-divider)]">
             Chưa gắn nhãn
           </span>
         )}
@@ -473,7 +473,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
         <button
           type="button"
           onClick={openEditor}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-700 bg-white border border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)] transition-colors"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-fc-text bg-white border border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)] transition-colors"
         >
           <Pencil className="w-3 h-3" />
           <span>{item.tag_verified ? 'Sửa nhãn' : 'Chẩn đoán & Sửa nhãn'}</span>
@@ -482,8 +482,8 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
 
       {/* Auto-tag reason hint */}
       {isAutoUnverified && item.auto_tag_reason ? (
-        <p className="text-[11px] text-slate-500 leading-relaxed">
-          <span className="font-semibold text-slate-600">Lý do máy gắn:</span>{' '}
+        <p className="text-[11px] text-fc-muted leading-relaxed">
+          <span className="font-semibold text-fc-muted">Lý do máy gắn:</span>{' '}
           {item.auto_tag_reason}
         </p>
       ) : null}
@@ -498,10 +498,10 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
         bodyClassName="px-6 py-4 space-y-4"
         footer={
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-fc-muted">
               {draftTags.length > 0 ? (
                 <span>
-                  Đã chọn <strong className="text-slate-800">{draftTags.length}</strong> nhãn
+                  Đã chọn <strong className="text-fc-text">{draftTags.length}</strong> nhãn
                   {draftPrimary ? (
                     <>
                       {' · '}Chính:{' '}
@@ -519,7 +519,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
               <button
                 type="button"
                 onClick={() => setEditorOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-[var(--atelier-rule)] hover:bg-[var(--fc-study-workspace)] rounded-xl transition-colors"
+                className="px-4 py-2 text-xs font-semibold text-fc-muted bg-white border border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)] rounded-xl transition-colors"
               >
                 Hủy
               </button>
@@ -537,14 +537,14 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
         }
       >
         {/* 1. Compact Context Strip: Câu hỏi + Đúng / HS chọn */}
-        <div className="rounded-xl border border-[var(--atelier-rule)]/90 bg-[var(--fc-study-workspace)]/80 px-3.5 py-2.5 space-y-2">
+        <div className="rounded-xl border border-[var(--fc-ui-divider)]/90 bg-[var(--fc-study-workspace)]/80 px-3.5 py-2.5 space-y-2">
           {questionContext.stem ? (
-            <div className="text-xs font-semibold text-slate-800 leading-relaxed line-clamp-2">
+            <div className="text-xs font-semibold text-fc-text leading-relaxed line-clamp-2">
               {questionContext.stem}
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--fc-study-success-bg)] border border-[#168260]/25 text-[var(--fc-study-success-ink)] font-semibold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] font-semibold">
               <Check className="w-3 h-3 shrink-0" />
               <span>
                 Đúng:{' '}
@@ -554,7 +554,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                 {questionContext.corText ? ` ${questionContext.corText}` : ''}
               </span>
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--fc-study-error-bg)] border border-[#AF3047]/25 text-[var(--fc-study-error)] font-semibold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)] font-semibold">
               <span>
                 ✕ HS chọn:{' '}
                 <strong>
@@ -568,8 +568,8 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
 
         {/* 2. Dải Tín hiệu hành vi tự động (CHỈ đọc — chỉ hiện khi có tín hiệu thật) */}
         {behaviorSignals.length > 0 ? (
-          <div className="rounded-xl border border-[#85520A]/25/80 bg-[var(--fc-study-pending-bg)]/50 px-3.5 py-2 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 mr-1">
+          <div className="rounded-xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)]/50 px-3.5 py-2 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-fc-muted mr-1">
               <Activity className="w-3.5 h-3.5 text-[var(--fc-study-pending)]" />
               <span>Tín hiệu hành vi ghi nhận tự động (chỉ đọc):</span>
             </span>
@@ -578,10 +578,10 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                 key={sig.id}
                 className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                   sig.tone === 'rose'
-                    ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[#AF3047]/25'
+                    ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25'
                     : sig.tone === 'sky'
-                    ? 'bg-sky-50 text-sky-800 border-sky-200'
-                    : 'bg-[var(--fc-study-pending-bg)]/80 text-[var(--fc-study-pending)] border-[#85520A]/30'
+                    ? 'bg-fc-selected text-fc-pressed border-fc-selected-border'
+                    : 'bg-[var(--fc-study-pending-bg)]/80 text-[var(--fc-study-pending)] border-[var(--fc-study-pending)]/30'
                 }`}
               >
                 {sig.label}
@@ -591,18 +591,18 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
         ) : null}
 
         {/* 3. Khu vực Nhãn đang gắn cho câu này (trọn vẹn, không cắt xén) */}
-        <div className="rounded-xl border border-[var(--atelier-rule)] bg-white p-3.5 space-y-2 shadow-2xs">
+        <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-white p-3.5 space-y-2 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-800">
+            <span className="text-xs font-bold text-fc-text">
               Nhãn đang gắn cho câu này ({draftTags.length})
             </span>
-            <span className="text-[11px] text-slate-500">
-              Bấm <Star className="w-3 h-3 inline text-amber-500 fill-amber-500 -mt-0.5" /> để đặt làm Nguyên nhân chính
+            <span className="text-[11px] text-fc-muted">
+              Bấm <Star className="w-3 h-3 inline text-fc-pending fill-amber-500 -mt-0.5" /> để đặt làm Nguyên nhân chính
             </span>
           </div>
 
           {draftTags.length === 0 ? (
-            <div className="text-xs text-slate-400 italic py-1">
+            <div className="text-xs text-fc-muted italic py-1">
               Chưa chọn nhãn nào — hãy chọn từ Gợi ý hoặc 2 nhóm bên dưới.
             </div>
           ) : (
@@ -615,7 +615,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                     key={t}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
                       isPrimary
-                        ? 'ring-2 ring-amber-400/70 ' + getTagColorToken(t)
+                        ? 'ring-2 ring-fc-pending/70 ' + getTagColorToken(t)
                         : getTagColorToken(t)
                     }`}
                   >
@@ -656,8 +656,8 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
 
         {/* 4. Gợi ý thông minh cho riêng câu này (2–4 thẻ sát nhất + giải thích) */}
         {smartSuggestions.length > 0 ? (
-          <div className="rounded-xl border border-[var(--atelier-border-indigo-soft)]/80 bg-[var(--fc-study-selected)]/45 p-3.5 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-ink)]">
+          <div className="rounded-xl border border-[var(--fc-study-selected-border)]/80 bg-[var(--fc-study-selected)]/45 p-3.5 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--fc-ui-text)]">
               <Zap className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
               <span>Gợi ý thông minh cho riêng câu này</span>
             </div>
@@ -672,7 +672,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                     className={`text-left rounded-xl border px-3 py-2 transition-all ${
                       active
                         ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-primary)] text-white shadow-2xs'
-                        : 'border-[var(--atelier-border-indigo-soft)]/80 bg-white text-slate-800 hover:border-indigo-400 hover:bg-[var(--fc-study-selected)]/60'
+                        : 'border-[var(--fc-study-selected-border)]/80 bg-white text-fc-text hover:border-fc-primary hover:bg-[var(--fc-study-selected)]/60'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1.5">
@@ -685,7 +685,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                           active
                             ? 'bg-white/20 text-white'
                             : sug.dimension === 'root_cause'
-                            ? 'bg-indigo-100 text-[var(--fc-study-primary)]'
+                            ? 'bg-fc-selected text-[var(--fc-study-primary)]'
                             : 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)]'
                         }`}
                       >
@@ -695,7 +695,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                     {sug.rationale ? (
                       <div
                         className={`text-[11px] mt-1 line-clamp-1 ${
-                          active ? 'text-indigo-100' : 'text-slate-500'
+                          active ? 'text-fc-selected' : 'text-fc-muted'
                         }`}
                       >
                         {sug.rationale}
@@ -713,7 +713,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
           {/* Nhóm 1: Nguyên nhân gốc */}
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-fc-pending" />
               <span>Nguyên nhân gốc ({partTagGroups.rootCauseHeading})</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -727,8 +727,8 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                     onClick={() => toggleDraftTag(meta.id)}
                     className={`text-left rounded-xl border px-3 py-2.5 transition-all ${
                       active
-                        ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--atelier-ink)] ring-1 ring-indigo-500 shadow-2xs'
-                        : 'border-[var(--atelier-rule)] bg-white text-slate-800 hover:border-[var(--fc-study-primary)]/45 hover:bg-[var(--fc-study-workspace)]'
+                        ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-ui-text)] ring-1 ring-fc-primary shadow-2xs'
+                        : 'border-[var(--fc-ui-divider)] bg-white text-fc-text hover:border-[var(--fc-study-primary)]/45 hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -743,7 +743,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                         </span>
                       ) : null}
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    <div className="text-[11px] text-fc-muted mt-0.5 leading-snug">
                       {meta.hint}
                     </div>
                   </button>
@@ -769,8 +769,8 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                     onClick={() => toggleDraftTag(meta.id)}
                     className={`text-left rounded-xl border px-3 py-2.5 transition-all ${
                       active
-                        ? 'border-rose-500 bg-[var(--fc-study-error-bg)]/85 text-[var(--fc-study-error)] ring-1 ring-rose-400 shadow-2xs'
-                        : 'border-[var(--atelier-rule)] bg-white text-slate-800 hover:border-[#AF3047]/35 hover:bg-[var(--fc-study-workspace)]'
+                        ? 'border-fc-error bg-[var(--fc-study-error-bg)]/85 text-[var(--fc-study-error)] ring-1 ring-fc-error shadow-2xs'
+                        : 'border-[var(--fc-ui-divider)] bg-white text-fc-text hover:border-[var(--fc-study-error)]/35 hover:bg-[var(--fc-study-workspace)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -785,7 +785,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                         </span>
                       ) : null}
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    <div className="text-[11px] text-fc-muted mt-0.5 leading-snug">
                       {meta.hint}
                     </div>
                   </button>
@@ -796,7 +796,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
         </div>
 
         {/* 6. Tạo nhãn tùy chỉnh nhanh + Mở rộng danh mục khác (mặc định ĐÓNG) */}
-        <div className="pt-2 border-t border-slate-100 space-y-3">
+        <div className="pt-2 border-t border-fc-divider space-y-3">
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -812,12 +812,12 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                 }
               }}
               placeholder="+ Tạo nhãn tùy chỉnh nhanh cho câu này..."
-              className="flex-1 px-3 py-1.5 text-xs border border-[var(--atelier-rule)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30 focus:border-indigo-400"
+              className="flex-1 px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]/30 focus:border-fc-primary"
             />
             <button
               type="button"
               onClick={handleAddCustomTag}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-fc-text bg-fc-workspace hover:bg-fc-divider rounded-xl transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm</span>
@@ -828,7 +828,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
             <button
               type="button"
               onClick={() => setShowOtherCatalogs((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-fc-muted hover:text-fc-text transition-colors"
             >
               {showOtherCatalogs ? (
                 <ChevronDown className="w-3.5 h-3.5" />
@@ -839,10 +839,10 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
             </button>
 
             {showOtherCatalogs ? (
-              <div className="mt-2.5 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/70 p-3 space-y-3">
+              <div className="mt-2.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)]/70 p-3 space-y-3">
                 {otherTagsByCategory.map(([cat, list]) => (
                   <div key={cat} className="space-y-1.5">
-                    <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-fc-muted">
                       {ERROR_CATEGORY_META[cat].label}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -856,8 +856,8 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                             title={meta.hint}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
                               active
-                                ? 'bg-slate-900 text-white border-slate-900'
-                                : 'bg-white text-slate-600 border-[var(--atelier-rule)] hover:bg-slate-100'
+                                ? 'bg-fc-rail text-white border-fc-rail'
+                                : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:bg-fc-workspace'
                             }`}
                           >
                             {active ? '✓ ' : '+ '}

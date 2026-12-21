@@ -116,7 +116,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-fc-rail/45 backdrop-blur-[2px] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -128,15 +128,15 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={titleId}
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
-        className={`bg-white border border-slate-200 rounded-2xl shadow-2xl w-full ${maxWidthClass} max-h-[90vh] flex flex-col overflow-hidden focus:outline-none`}
+        className={`bg-white border border-fc-divider rounded-2xl shadow-2xl w-full ${maxWidthClass} max-h-[90vh] flex flex-col overflow-hidden focus:outline-none`}
       >
-        <div className="shrink-0 flex items-start justify-between gap-3 px-6 py-4 border-b border-slate-100 bg-white">
+        <div className="shrink-0 flex items-start justify-between gap-3 px-6 py-4 border-b border-fc-divider bg-white">
           <div className="min-w-0">
-            <h3 id={titleId} className="text-base font-bold text-slate-900 leading-snug">
+            <h3 id={titleId} className="text-base font-bold text-fc-text leading-snug">
               {title}
             </h3>
             {subtitle ? (
-              <p id={subtitleId} className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+              <p id={subtitleId} className="text-xs text-fc-muted mt-0.5 leading-relaxed">
                 {subtitle}
               </p>
             ) : null}
@@ -144,7 +144,7 @@ export const Modal: React.FC<ModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] -mr-2 -mt-1.5 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+            className="min-h-[44px] min-w-[44px] -mr-2 -mt-1.5 inline-flex items-center justify-center rounded-xl text-fc-muted hover:text-fc-text hover:bg-fc-workspace transition-colors shrink-0"
             aria-label="Đóng"
           >
             <X className="w-4 h-4" />
@@ -154,7 +154,7 @@ export const Modal: React.FC<ModalProps> = ({
           {children}
         </div>
         {footer ? (
-          <div className="shrink-0 border-t border-slate-100 bg-slate-50/80 px-6 py-3.5">
+          <div className="shrink-0 border-t border-fc-divider bg-fc-workspace/80 px-6 py-3.5">
             {footer}
           </div>
         ) : null}

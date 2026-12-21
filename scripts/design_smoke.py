@@ -1,4 +1,4 @@
-"""Check the TOEIC Signal design roles in an isolated local demo Chrome profile."""
+"""Check the Fluency Coach design roles in an isolated local demo Chrome profile."""
 import argparse
 import re
 from pathlib import Path
@@ -13,31 +13,28 @@ def contrast(foreground, background):
     return (light + .05) / (dark + .05)
 
 def check_contrast():
-    root = Path('src/styles/atelier.css').read_text().split(':root {', 1)[1].split('}', 1)[0]
-    tokens = dict(re.findall(r'--atelier-([\w-]+): ([^;]+);', root))
+    root = Path('src/styles/tokens.css').read_text().split(':root {', 1)[1].split('}', 1)[0]
+    tokens = dict(re.findall(r'--fc-([\w-]+): ([^;]+);', root))
 
     def color(role):
         value = tokens[role]
-        if value.startswith('var(--atelier-') and value.endswith(')'):
-            return color(value[len('var(--atelier-'):-1])
+        if value.startswith('var(--fc-') and value.endswith(')'):
+            return color(value[len('var(--fc-'):-1])
         assert re.fullmatch(r'#[0-9a-fA-F]{6}', value), (role, value)
         return value.lower()
 
-    for role, requested in [('sky', '#80b4e3'), ('ink', '#0d2143'), ('citrus', '#fedf17')]:
-        assert color(role) == requested, (role, color(role))
     normal = [
-        ('ink', 'paper'), ('ink', 'sheet'), ('ink', 'sky'), ('ink', 'citrus'),
-        ('ink', 'citrus-hover'), ('ink', 'citrus-press'),
-        ('muted', 'sheet'), ('muted', 'paper'), ('muted', 'inset'),
-        ('on-dark', 'dark'), ('on-dark-muted', 'dark'), ('citrus', 'dark'),
-        ('on-dark', 'action'), ('on-dark', 'action-hover'), ('on-dark', 'action-press'),
-        ('action', 'action-soft'), ('success', 'success-soft'), ('on-dark', 'success'),
-        ('caution', 'caution-soft'), ('danger', 'danger-soft'), ('on-dark','danger'),
-        ('sky-edge', 'sky-soft'), ('sky-edge', 'sheet'), ('ink', 'art-field'),
-        ('art-chalk', 'art-night'),
+        ('study-text', 'study-paper'), ('study-text', 'study-surface'),
+        ('study-muted', 'study-paper'), ('study-muted', 'study-workspace'),
+        ('study-primary', 'study-selected'), ('study-on-primary', 'study-primary'),
+        ('study-on-primary', 'study-hover'), ('study-on-primary', 'study-pressed'),
+        ('study-success-ink', 'study-success-bg'), ('study-error', 'study-error-bg'),
+        ('study-pending', 'study-pending-bg'), ('explore-text', 'explore-surface'),
+        ('explore-muted', 'explore-canvas'), ('explore-muted', 'explore-surface'),
+        ('explore-on-gold', 'explore-gold'), ('explore-gold', 'explore-surface'),
     ]
-    nontext = [('control', 'sheet'), ('control', 'paper'), ('focus', 'sheet'),
-               ('focus', 'action-soft'), ('focus', 'sky'), ('citrus', 'dark')]
+    nontext = [('study-control', 'study-surface'), ('study-control', 'study-paper'),
+               ('study-primary', 'study-paper'), ('explore-gold', 'study-rail')]
     for pairs, minimum in ((normal, 4.5), (nontext, 3)):
         for a, b in pairs:
             ratio = contrast(color(a), color(b))
@@ -85,7 +82,7 @@ def check_app(origin, captures):
                 page.mouse.move(0, 0)
                 page.mouse.up()
             if width == 1440:
-                index = page.locator('.atelier-masthead .atelier-entry-index')
+                index = page.locator('.fc-masthead .fc-entry-index')
                 expect(index).to_be_visible()
                 assert index.evaluate("el => getComputedStyle(el).color") == 'rgb(13, 33, 67)'
                 if captures:
@@ -96,7 +93,7 @@ def check_app(origin, captures):
             expect(hero.get_by_role('heading', name=re.compile(r'^Chào .+!$'))).to_be_visible()
             masthead = hero.locator('.today-masthead')
             expect(masthead.get_by_text('Việc tiếp theo', exact=True)).to_be_visible()
-            expect(hero.locator('.atelier-signal')).to_have_count(0)
+            expect(hero.locator('.fc-signal')).to_have_count(0)
             next_task = masthead.get_by_test_id('recommended-task')
             expect(page.get_by_test_id('recommended-task')).to_have_count(1)
             assert next_task.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(30, 37, 69)'
@@ -114,7 +111,7 @@ def check_app(origin, captures):
             if width < 768:
                 dock = page.get_by_role('navigation', name='Điều hướng di động')
                 expect(dock.get_by_role('button', name=re.compile(r'^Hôm nay(?:, \d+ mục)?$'))).to_have_attribute('aria-current', 'page')
-                assert not page.locator('.lucian-notched-orb').count()
+                assert not page.locator('.fc-notched-orb').count()
                 toggle = page.get_by_role('button', name='Mở bảng tùy chọn')
                 drawer = page.locator('[inert][aria-hidden="true"]')
                 assert drawer.count() >= 1
@@ -127,7 +124,7 @@ def check_app(origin, captures):
             if width == 390:
                 page.goto(origin + '/exam/DRILL-P5')
                 page.get_by_role('button', name='Bắt đầu làm bài', exact=True).click()
-                assert not page.locator('.atelier-signal').count()
+                assert not page.locator('.fc-signal').count()
                 expect(page.get_by_role('heading', name=re.compile('Luyện tập|Drill|Part|TOEIC', re.I)).first).to_be_visible()
                 page.get_by_role('button', name='Nộp bài', exact=True).first.click()
                 dialog = page.get_by_role('dialog', name='Xác nhận nộp bài?')
@@ -152,7 +149,7 @@ def check_app(origin, captures):
         assert action.bounding_box()['height'] >= 44
         assert band.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(13, 33, 67)'
         assert action.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(254, 223, 23)'
-        marker = band.get_by_role('list', name='Tiến trình chấm bài').locator('.atelier-marker').first
+        marker = band.get_by_role('list', name='Tiến trình chấm bài').locator('.fc-marker').first
         assert marker.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(128, 180, 227)'
         expect(page.get_by_text('2 bài cần chấm tay · 6 bài cần kiểm tra', exact=True)).to_be_visible()
         assert_no_overflow(page, 1440)

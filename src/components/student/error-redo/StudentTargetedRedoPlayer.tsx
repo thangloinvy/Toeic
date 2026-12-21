@@ -44,9 +44,9 @@ import {
 import { splitReadingPassages } from '../../../utils/questionGrouping';
 import { AudioPlayer } from '../AudioPlayer';
 import {
-  LucianQuestionFeedbackButton,
-  LucianSentenceFocus,
-} from '../../ui/lucian';
+  FcQuestionFeedbackButton,
+  FcSentenceFocus,
+} from '../../ui/patterns';
 
 interface StudentTargetedRedoPlayerProps {
   task: ErrorRedoTaskRecord;
@@ -304,20 +304,20 @@ export const StudentTargetedRedoPlayer: React.FC<
     const activeEvidence = activeEvidenceByGroup[group.groupKey] ?? null;
 
     return (
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden lg:sticky lg:top-4">
-        <div className="px-4 py-3 bg-violet-50/90 border-b border-violet-200 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-violet-950">
+      <div className="bg-white border border-fc-divider rounded-2xl shadow-xs overflow-hidden lg:sticky lg:top-4">
+        <div className="px-4 py-3 bg-fc-selected/90 border-b border-fc-selected-border flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-extrabold text-fc-pressed">
             {group.audioUrl ? (
-              <Headphones className="w-4 h-4 text-violet-700 shrink-0" />
+              <Headphones className="w-4 h-4 text-fc-hover shrink-0" />
             ) : (
-              <BookOpen className="w-4 h-4 text-violet-700 shrink-0" />
+              <BookOpen className="w-4 h-4 text-fc-hover shrink-0" />
             )}
             <span>
               Đoạn văn tham chiếu · Chỉ làm lại {group.items.length} câu được giao
             </span>
           </div>
           {group.groupRangeLabel ? (
-            <span className="px-2 py-0.5 rounded-full bg-white border border-violet-200 text-[11px] font-bold text-violet-700">
+            <span className="px-2 py-0.5 rounded-full bg-white border border-fc-selected-border text-[11px] font-bold text-fc-hover">
               Ngữ cảnh gốc: {group.groupRangeLabel}
             </span>
           ) : null}
@@ -341,7 +341,7 @@ export const StudentTargetedRedoPlayer: React.FC<
           ) : null}
 
           {group.imageUrl ? (
-            <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
+            <div className="rounded-xl border border-fc-divider overflow-hidden bg-fc-workspace">
               <img
                 src={group.imageUrl}
                 alt="Minh họa câu hỏi"
@@ -351,7 +351,7 @@ export const StudentTargetedRedoPlayer: React.FC<
           ) : null}
 
           {hasPart6NonTargetBlanks ? (
-            <div className="text-[15px] leading-relaxed text-slate-900 whitespace-pre-wrap font-normal">
+            <div className="text-[15px] leading-relaxed text-fc-text whitespace-pre-wrap font-normal">
               {buildPart6ClozeSegments(
                 rawPassageText,
                 targetNums,
@@ -361,7 +361,7 @@ export const StudentTargetedRedoPlayer: React.FC<
                   return (
                     <span
                       key={sIdx}
-                      className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-md bg-violet-100 text-violet-900 border border-violet-300 font-extrabold text-[13px]"
+                      className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-md bg-fc-selected text-fc-pressed border border-fc-selected-border font-extrabold text-[13px]"
                     >
                       [{seg.questionNumber}] ______
                     </span>
@@ -372,12 +372,12 @@ export const StudentTargetedRedoPlayer: React.FC<
                     <span
                       key={sIdx}
                       title={`Ô [${seg.questionNumber}] không nằm trong bài làm lại — đã điền sẵn từ đúng để giữ mạch văn`}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 text-[13px]"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded bg-fc-workspace text-fc-muted border border-fc-divider text-[13px]"
                     >
-                      <span className="font-bold text-slate-400">
+                      <span className="font-bold text-fc-muted">
                         [{seg.questionNumber}]
                       </span>
-                      <span className="font-semibold text-slate-600">
+                      <span className="font-semibold text-fc-muted">
                         {seg.content}
                       </span>
                     </span>
@@ -385,8 +385,8 @@ export const StudentTargetedRedoPlayer: React.FC<
                 }
                 return <React.Fragment key={sIdx}>{seg.content}</React.Fragment>;
               })}
-              <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+              <div className="mt-3 pt-2.5 border-t border-fc-divider text-[11px] text-fc-muted flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-fc-primary shrink-0" />
                 <span>
                   Các chỗ trống màu xám là câu bạn đã làm đúng / không giao lại, được điền sẵn để giữ nguyên mạch văn.
                 </span>
@@ -400,13 +400,13 @@ export const StudentTargetedRedoPlayer: React.FC<
                   {passages.map((pText, pIdx) => (
                     <div
                       key={pIdx}
-                      className="p-3.5 rounded-xl bg-slate-50/75 border border-slate-200 space-y-1.5"
+                      className="p-3.5 rounded-xl bg-fc-workspace/75 border border-fc-divider space-y-1.5"
                     >
-                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-violet-700">
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-hover">
                         Đoạn văn {pIdx + 1}
                       </div>
-                      <div className="text-[15px] leading-relaxed text-slate-900">
-                        <LucianSentenceFocus
+                      <div className="text-[15px] leading-relaxed text-fc-text">
+                        <FcSentenceFocus
                           text={pText}
                           highlightSubstring={activeEvidence}
                           fontSize="15px"
@@ -417,8 +417,8 @@ export const StudentTargetedRedoPlayer: React.FC<
                   ))}
                 </div>
               ) : (
-                <div className="text-[15px] leading-relaxed text-slate-900">
-                  <LucianSentenceFocus
+                <div className="text-[15px] leading-relaxed text-fc-text">
+                  <FcSentenceFocus
                     text={passages[0] ?? rawPassageText}
                     highlightSubstring={activeEvidence}
                     fontSize="15px"
@@ -430,7 +430,7 @@ export const StudentTargetedRedoPlayer: React.FC<
           ) : null}
 
           {isReviewMode && group.audioScript ? (
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="border border-fc-divider rounded-xl overflow-hidden">
               <button
                 type="button"
                 onClick={() =>
@@ -439,10 +439,10 @@ export const StudentTargetedRedoPlayer: React.FC<
                     [group.groupKey]: !prev[group.groupKey],
                   }))
                 }
-                className="w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-700"
+                className="w-full px-3 py-2 bg-fc-workspace hover:bg-fc-divider flex items-center justify-between text-xs font-bold text-fc-text"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                  <Eye className="w-3.5 h-3.5 text-fc-primary" />
                   Audio Script (Xem lại sau khi nộp)
                 </span>
                 {openScriptsByGroup[group.groupKey] ? (
@@ -452,7 +452,7 @@ export const StudentTargetedRedoPlayer: React.FC<
                 )}
               </button>
               {openScriptsByGroup[group.groupKey] ? (
-                <div className="p-3 text-xs leading-relaxed text-slate-700 bg-white whitespace-pre-wrap border-t border-slate-100">
+                <div className="p-3 text-xs leading-relaxed text-fc-text bg-white whitespace-pre-wrap border-t border-fc-divider">
                   {group.audioScript}
                 </div>
               ) : null}
@@ -492,11 +492,11 @@ export const StudentTargetedRedoPlayer: React.FC<
 
     const cardBorder = isReviewMode
       ? savedAnswer?.is_correct || pickedDisplay === correctDisplayLetter
-        ? 'border-emerald-300 bg-emerald-50/20'
-        : 'border-rose-300 bg-rose-50/20'
+        ? 'border-fc-success/30 bg-fc-success-bg/20'
+        : 'border-fc-error/30 bg-fc-error-bg/20'
       : pickedDisplay
-        ? 'border-violet-300 bg-white'
-        : 'border-slate-200 bg-white';
+        ? 'border-fc-selected-border bg-white'
+        : 'border-fc-divider bg-white';
 
     return (
       <div
@@ -505,25 +505,25 @@ export const StudentTargetedRedoPlayer: React.FC<
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-xs font-extrabold tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-fc-rail text-white text-xs font-extrabold tabular-nums">
               {qNum ? `Câu ${qNum}` : `Câu #${globalIdx + 1}`}
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+            <span className="px-2 py-0.5 rounded-full bg-fc-workspace text-fc-text text-[11px] font-bold">
               Part {item.part}
             </span>
             {item.source_label ? (
-              <span className="text-[11px] text-slate-500 font-medium">
+              <span className="text-[11px] text-fc-muted font-medium">
                 {item.source_label}
               </span>
             ) : null}
             {map.wasShuffled ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected border border-fc-selected-border text-fc-hover text-[10px] font-bold">
                 <Shuffle className="w-2.5 h-2.5" /> Đã xáo trộn A–D
               </span>
             ) : map.lockReason ? (
               <span
                 title={map.lockReason}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-pending-bg border border-fc-pending/30 text-fc-pending text-[10px] font-bold"
               >
                 <Lock className="w-2.5 h-2.5" /> Giữ thứ tự gốc
               </span>
@@ -540,7 +540,7 @@ export const StudentTargetedRedoPlayer: React.FC<
                     [itemKey]: maskState.maskStem,
                   }))
                 }
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-fc-selected-border bg-fc-selected text-fc-pressed text-[11px] font-bold hover:bg-fc-selected"
               >
                 {maskState.maskStem ? (
                   <>
@@ -555,7 +555,7 @@ export const StudentTargetedRedoPlayer: React.FC<
                 )}
               </button>
             ) : null}
-            <LucianQuestionFeedbackButton
+            <FcQuestionFeedbackButton
             moduleType="weakness_drill"
             containerId={task.id}
             containerTitle={task.title}
@@ -576,16 +576,16 @@ export const StudentTargetedRedoPlayer: React.FC<
         </div>
 
         {maskState.maskStem && !isReviewMode ? (
-          <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950 font-semibold">
+          <div className="rounded-xl border border-fc-selected-border bg-fc-selected/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-fc-pressed font-semibold">
             <span className="inline-flex items-center gap-1.5">
-              <Headphones className="w-4 h-4 text-indigo-600 shrink-0" />
+              <Headphones className="w-4 h-4 text-fc-primary shrink-0" />
               <span>
                 Đang che chữ câu hỏi để luyện tai — Nghe audio &amp; bấm chọn phương án bên dưới.
               </span>
             </span>
           </div>
         ) : (
-          <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
+          <p className="text-sm sm:text-[15px] font-semibold text-fc-text leading-relaxed whitespace-pre-wrap">
             {item.question_text || `Câu hỏi Part ${item.part}`}
           </p>
         )}
@@ -616,9 +616,9 @@ export const StudentTargetedRedoPlayer: React.FC<
 
         {(task.require_evidence || evidenceByKey[itemKey]) && (
           <div className="pt-1">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-[11px] font-bold text-fc-muted mb-1">
               <span className="inline-flex items-center gap-1">
-                <FileSearch className="w-3.5 h-3.5 text-violet-600" />
+                <FileSearch className="w-3.5 h-3.5 text-fc-primary" />
                 {task.require_evidence
                   ? 'Bằng chứng / từ khóa trong đoạn văn (Bắt buộc hoặc khuyến khích):'
                   : 'Ghi chú bằng chứng của bạn:'}
@@ -635,16 +635,16 @@ export const StudentTargetedRedoPlayer: React.FC<
                 }))
               }
               placeholder="Gõ từ khóa hoặc câu bằng chứng giúp chọn đáp án..."
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/70 focus:bg-white focus:border-violet-400 outline-none"
+              className="w-full px-3 py-2 text-xs border border-fc-divider rounded-xl bg-fc-workspace/70 focus:bg-white focus:border-fc-primary outline-none"
             />
           </div>
         )}
 
         {isReviewMode ? (
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2 text-xs">
+          <div className="rounded-xl bg-fc-workspace border border-fc-divider p-3.5 space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 font-bold">
-                <span className="text-emerald-700">
+                <span className="text-fc-success-ink">
                   Đáp án đúng trên màn hình: (
                   {correctDisplayLetter ?? item.correct_option})
                 </span>
@@ -652,8 +652,8 @@ export const StudentTargetedRedoPlayer: React.FC<
                   <span
                     className={
                       pickedDisplay === correctDisplayLetter
-                        ? 'text-emerald-700'
-                        : 'text-rose-700'
+                        ? 'text-fc-success-ink'
+                        : 'text-fc-error'
                     }
                   >
                     · Bạn chọn: ({pickedDisplay})
@@ -672,7 +672,7 @@ export const StudentTargetedRedoPlayer: React.FC<
                           : item.evidence_sentence ?? null,
                     }))
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-fc-pending-bg hover:bg-fc-mark text-fc-pending font-bold"
                 >
                   <Sparkles className="w-3 h-3" /> Soi câu bằng chứng
                 </button>
@@ -680,17 +680,17 @@ export const StudentTargetedRedoPlayer: React.FC<
             </div>
 
             {item.explanation ? (
-              <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">
+              <p className="text-fc-text leading-relaxed whitespace-pre-wrap">
                 {item.explanation}
               </p>
             ) : (
-              <p className="text-slate-500 italic">
+              <p className="text-fc-muted italic">
                 Chưa có giải thích chi tiết từ giáo viên cho câu này.
               </p>
             )}
 
             {item.evidence_sentence ? (
-              <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950">
+              <div className="px-2.5 py-1.5 rounded-lg bg-fc-pending-bg border border-fc-pending/30 text-fc-pending">
                 <strong>Bằng chứng chuẩn:</strong> “{item.evidence_sentence}”
               </div>
             ) : null}
@@ -710,32 +710,32 @@ export const StudentTargetedRedoPlayer: React.FC<
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-fc-muted hover:text-fc-text"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Quay lại Nhiệm vụ học tập</span>
           </button>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-base sm:text-lg font-extrabold text-slate-900">
+            <h1 className="text-base sm:text-lg font-extrabold text-fc-text">
               {task.title}
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-800 text-xs font-extrabold">
+            <span className="px-2.5 py-0.5 rounded-full bg-fc-selected text-fc-pressed text-xs font-extrabold">
               Làm lại chọn lọc · {task.items.length} câu
             </span>
           </div>
           {task.teacher_note ? (
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-fc-muted">
               <strong>Lời nhắn của Giáo viên:</strong> {task.teacher_note}
             </p>
           ) : null}
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-right">
-            <div className="text-[11px] font-semibold text-slate-500">
+          <div className="px-3.5 py-2 rounded-xl bg-fc-workspace border border-fc-divider text-right">
+            <div className="text-[11px] font-semibold text-fc-muted">
               Tiến độ câu hỏi
             </div>
-            <div className="text-sm font-extrabold text-slate-900 tabular-nums">
+            <div className="text-sm font-extrabold text-fc-text tabular-nums">
               {answeredCount} / {task.items.length} câu
             </div>
           </div>
@@ -744,9 +744,9 @@ export const StudentTargetedRedoPlayer: React.FC<
 
       {/* The mascot accompanies intentional practice, never grades an answer as it is typed. */}
       {(!isReviewMode || (effectiveTask.score_total ?? 0) > (effectiveTask.score_correct ?? 0)) && (
-        <div className="flex items-center gap-3 rounded-2xl border border-amber-100 bg-amber-50/70 px-3 sm:px-4">
+        <div className="flex items-center gap-3 rounded-2xl border border-fc-pending/30 bg-fc-pending-bg/70 px-3 sm:px-4">
           <SunCoachMascot key={isReviewMode ? 'result' : task.id} pose="retry" still={alreadyCompleted && task.workflow_status === 'completed'} className="size-24 sm:size-28" />
-          <p className="min-w-0 py-2 text-sm leading-snug text-slate-700">
+          <p className="min-w-0 py-2 text-sm leading-snug text-fc-text">
             {isReviewMode
               ? 'Chỗ nào còn vướng, em xem lại phần giải thích rồi thử từng câu nhé.'
               : 'Mình làm lại từng câu nhé. Em cứ đọc kỹ đề rồi chọn đáp án.'}
@@ -756,13 +756,13 @@ export const StudentTargetedRedoPlayer: React.FC<
 
       {/* Result Banner */}
       {submitResult ? (
-        <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-2xl border border-fc-success/30 bg-gradient-to-r from-emerald-50 to-teal-50 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-11 h-11 rounded-2xl bg-fc-success text-white flex items-center justify-center shrink-0 shadow-xs">
               <Award className="w-6 h-6" />
             </div>
             <div>
-              <div className="text-sm sm:text-base font-extrabold text-emerald-950">
+              <div className="text-sm sm:text-base font-extrabold text-fc-success-ink">
                 Kết quả Làm lại chọn lọc: Đúng {effectiveTask.score_correct}/
                 {effectiveTask.score_total || task.items.length} câu (
                 {Math.round(
@@ -775,7 +775,7 @@ export const StudentTargetedRedoPlayer: React.FC<
                 )}
                 %)
               </div>
-              <div className="text-xs text-emerald-800 mt-0.5">
+              <div className="text-xs text-fc-success-ink mt-0.5">
                 {submitResult.upgradedCount > 0
                   ? `Đã ghi nhận +1 lượt đúng liên tiếp cho ${submitResult.upgradedCount} câu yếu.`
                   : 'Hãy kiểm tra lại đáp án chuẩn và giải thích chi tiết bên dưới.'}
@@ -789,7 +789,7 @@ export const StudentTargetedRedoPlayer: React.FC<
           <button
             type="button"
             onClick={onExit}
-            className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-xs"
+            className="px-4 py-2 rounded-xl bg-fc-success-ink hover:bg-fc-success text-white text-xs font-extrabold shadow-xs"
           >
             ← Hoàn tất & Quay lại danh sách
           </button>
@@ -845,9 +845,9 @@ export const StudentTargetedRedoPlayer: React.FC<
 
       {/* Bottom Submit Action */}
       {!isReviewMode ? (
-        <div className="sticky bottom-3 z-10 bg-white/95 backdrop-blur border border-slate-200 rounded-2xl px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <HelpCircle className="w-4 h-4 text-violet-600 shrink-0" />
+        <div className="sticky bottom-3 z-10 bg-white/95 backdrop-blur border border-fc-divider rounded-2xl px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-fc-muted">
+            <HelpCircle className="w-4 h-4 text-fc-primary shrink-0" />
             <span>
               {allAnswered
                 ? 'Bạn đã chọn đủ tất cả câu hỏi. Bấm Nộp bài để chấm điểm & cập nhật Kho câu yếu!'
@@ -858,7 +858,7 @@ export const StudentTargetedRedoPlayer: React.FC<
             type="button"
             disabled={!allAnswered || submitting}
             onClick={() => void handleSubmit()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-45 text-white text-sm font-extrabold shadow-xs transition-colors"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover disabled:opacity-45 text-white text-sm font-extrabold shadow-xs transition-colors"
           >
             {submitting ? (
               <RotateCcw className="w-4 h-4 animate-spin" />

@@ -35,11 +35,11 @@ export interface ClassHotspotGroup {
 }
 
 export const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
-  new: { label: 'Mới sai', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  reviewing: { label: 'Đang ôn tập', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  resolved: { label: 'Đã xử lý câu cũ', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
-  mastered: { label: 'Đã làm chủ', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  relapsed: { label: 'Tái phát cần vá', cls: 'bg-rose-100 text-rose-900 border-rose-300' },
+  new: { label: 'Mới sai', cls: 'bg-fc-error-bg text-fc-error border-fc-error/30' },
+  reviewing: { label: 'Đang ôn tập', cls: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30' },
+  resolved: { label: 'Đã xử lý câu cũ', cls: 'bg-fc-selected text-fc-pressed border-fc-selected-border' },
+  mastered: { label: 'Đã làm chủ', cls: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30' },
+  relapsed: { label: 'Tái phát cần vá', cls: 'bg-fc-error-bg text-fc-error border-fc-error/30' },
 };
 
 export const TAG_MASTERY_STYLE: Record<
@@ -48,28 +48,28 @@ export const TAG_MASTERY_STYLE: Record<
 > = {
   relapsed: {
     label: 'Tái phát · Vá gấp',
-    cardCls: 'border-rose-300 bg-rose-50/70',
-    badgeCls: 'bg-rose-600 text-white border-rose-700',
+    cardCls: 'border-fc-error/30 bg-fc-error-bg/70',
+    badgeCls: 'bg-fc-error text-white border-fc-error',
   },
   weak: {
     label: 'Còn yếu',
-    cardCls: 'border-slate-200 bg-white',
-    badgeCls: 'bg-rose-50 text-rose-700 border-rose-200',
+    cardCls: 'border-fc-divider bg-white',
+    badgeCls: 'bg-fc-error-bg text-fc-error border-fc-error/30',
   },
   resolved_only: {
     label: 'Mới sửa câu cũ (chưa Transfer)',
-    cardCls: 'border-sky-200 bg-sky-50/50',
-    badgeCls: 'bg-sky-100 text-sky-900 border-sky-200',
+    cardCls: 'border-fc-selected-border bg-fc-selected/50',
+    badgeCls: 'bg-fc-selected text-fc-pressed border-fc-selected-border',
   },
   in_transfer: {
     label: 'Đang chuyển giao câu MỚI',
-    cardCls: 'border-amber-200 bg-amber-50/50',
-    badgeCls: 'bg-amber-100 text-amber-900 border-amber-200',
+    cardCls: 'border-fc-pending/30 bg-fc-pending-bg/50',
+    badgeCls: 'bg-fc-pending-bg text-fc-pending border-fc-pending/30',
   },
   mastered: {
     label: 'Đã làm chủ (Transfer-Verified)',
-    cardCls: 'border-emerald-200 bg-emerald-50/50',
-    badgeCls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    cardCls: 'border-fc-success/30 bg-fc-success-bg/50',
+    badgeCls: 'bg-fc-success-bg text-fc-success-ink border-fc-success/30',
   },
 };
 

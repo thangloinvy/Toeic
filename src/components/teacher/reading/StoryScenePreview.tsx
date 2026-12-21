@@ -34,14 +34,14 @@ export function StoryScenePreview({ onMode, ...scene }: Props) {
 
   return (
     <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex min-w-0 items-center rounded-xl bg-[#071D26] px-3 py-2">
+      <div className="flex min-w-0 items-center rounded-xl bg-[var(--fc-explore-canvas)] px-3 py-2">
         <StoryScene key={run} {...scene} size="preview" onPreview={run ? setStatus : undefined} />
       </div>
       <div className="min-w-0 space-y-2">
-        <label className="block text-xs font-semibold text-slate-700">
+        <label className="block text-xs font-semibold text-fc-text">
           Chế độ hiển thị
           <select
-            className="mt-1 w-full rounded-lg border border-[var(--atelier-rule)] bg-white px-2 py-2.5 text-sm"
+            className="mt-1 w-full rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2 py-2.5 text-sm"
             value={mode}
             onChange={e => {
               setRun(0);
@@ -52,7 +52,7 @@ export function StoryScenePreview({ onMode, ...scene }: Props) {
             {Object.entries(choices).map(([key, [label]]) => <option value={key} key={key}>{label}</option>)}
           </select>
         </label>
-        <p className="text-xs leading-relaxed text-slate-600">
+        <p className="text-xs leading-relaxed text-fc-muted">
           {choices[mode][1]} {multi && (custom ? 'Đang dùng bộ ảnh của bạn.' : 'Đang dùng cảnh mẫu Hải đăng. Thêm lớp 3 bên dưới để dùng cảnh riêng.')}
         </p>
         {play && (
@@ -64,7 +64,7 @@ export function StoryScenePreview({ onMode, ...scene }: Props) {
             >
               <Icon className="h-4 w-4" /> {run ? 'Phát lại' : 'Xem trước 3D'}
             </button>
-            <p role="status" className="text-xs leading-relaxed text-slate-600">
+            <p role="status" className="text-xs leading-relaxed text-fc-muted">
               {status ? messages[status] : 'Học sinh dùng màn hình nhỏ hoặc bật Giảm chuyển động sẽ thấy ảnh tĩnh.'}
             </p>
           </>

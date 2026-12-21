@@ -29,12 +29,12 @@ const DARK_SPOT_GLOW: Record<SpotlightTone, string> = {
 };
 
 const LIGHT_HOVER_BORDER: Record<SpotlightTone, string> = {
-  indigo: 'hover:border-indigo-300/80',
-  emerald: 'hover:border-emerald-300/80',
-  teal: 'hover:border-teal-300/80',
-  amber: 'hover:border-amber-300/80',
-  rose: 'hover:border-rose-300/80',
-  ink: 'hover:border-[var(--atelier-control)]',
+  indigo: 'hover:border-fc-selected-border/80',
+  emerald: 'hover:border-fc-success/80',
+  teal: 'hover:border-fc-success/80',
+  amber: 'hover:border-fc-pending/80',
+  rose: 'hover:border-fc-error/80',
+  ink: 'hover:border-[var(--fc-study-control)]',
 };
 
 /**
@@ -84,9 +84,9 @@ export function SpotlightCard({
       className={cn(
         'group/spot relative overflow-hidden rounded-2xl border transition-[border-color,box-shadow,transform] duration-200 motion-reduce:transition-none',
         surface === 'dark'
-          ? 'border-white/12 bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#1E1B4B] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_18px_42px_-24px_rgb(15_23_42/0.55)]'
+          ? 'border-white/12 bg-gradient-to-br from-[var(--fc-study-text)] via-[var(--fc-study-text)] to-[var(--fc-study-pressed)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_18px_42px_-24px_rgb(15_23_42/0.55)]'
           : cn(
-              'border-[var(--atelier-rule)] bg-white text-[var(--atelier-ink)] shadow-[var(--atelier-shadow-panel)]',
+              'border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-text)] shadow-[var(--fc-shadow-panel)]',
               LIGHT_HOVER_BORDER[tone]
             ),
         interactive &&

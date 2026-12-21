@@ -2,15 +2,15 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
-export type LucianPastelTone = 'violet' | 'sky' | 'amber' | 'mint';
+export type FcPastelTone = 'violet' | 'sky' | 'amber' | 'mint';
 
-export interface LucianRichDropdownItem {
+export interface FcRichDropdownItem {
   id: string;
   label: string;
   description?: string;
   badge?: string | number;
   icon: React.ComponentType<{ className?: string }>;
-  pastel?: LucianPastelTone;
+  pastel?: FcPastelTone;
   tone?: 'default' | 'danger';
   active?: boolean;
   disabled?: boolean;
@@ -18,10 +18,10 @@ export interface LucianRichDropdownItem {
   onSelect: () => void;
 }
 
-interface LucianRichDropdownProps {
+interface FcRichDropdownProps {
   label: React.ReactNode;
   icon?: React.ComponentType<{ className?: string }>;
-  items: readonly LucianRichDropdownItem[];
+  items: readonly FcRichDropdownItem[];
   footerSlot?: React.ReactNode;
   align?: 'left' | 'right' | 'auto';
   className?: string;
@@ -29,23 +29,23 @@ interface LucianRichDropdownProps {
 }
 
 const PASTEL_STYLE: Record<
-  LucianPastelTone,
+  FcPastelTone,
   { bg: string; fg: string }
 > = {
-  violet: { bg: '#EEEBFF', fg: '#6A57F2' },
-  sky: { bg: '#E3F1FF', fg: '#2F7FD8' },
-  amber: { bg: '#FFF1DE', fg: '#D6731E' },
-  mint: { bg: '#DFF7EE', fg: '#119C72' },
+  violet: { bg: 'var(--fc-study-selected)', fg: 'var(--fc-study-primary)' },
+  sky: { bg: 'var(--fc-study-selected)', fg: 'var(--fc-study-pressed)' },
+  amber: { bg: 'var(--fc-study-pending-bg)', fg: 'var(--fc-study-pending)' },
+  mint: { bg: 'var(--fc-study-success-bg)', fg: 'var(--fc-study-success)' },
 };
 
-const PASTEL_CYCLE: LucianPastelTone[] = ['violet', 'sky', 'amber', 'mint'];
+const PASTEL_CYCLE: FcPastelTone[] = ['violet', 'sky', 'amber', 'mint'];
 
 /**
- * #413 LucianRichDropdown — Portaled viewport-safe dropdown with spring chevron
+ * #413 FcRichDropdown — Portaled viewport-safe dropdown with spring chevron
  * rotation, hover intent (120ms open / 240ms close) + mobile click toggle, 12px
  * invisible bridge, keyboard arrow nav, sliding `.hl` highlight, and pastel tilt.
  */
-export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
+export const FcRichDropdown: React.FC<FcRichDropdownProps> = ({
   label,
   icon: TriggerIcon,
   items,
@@ -265,7 +265,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
               zIndex: 9999,
               transformOrigin: coords.flipUp ? 'bottom center' : 'top center',
             }}
-            className="lucian-rich-menu p-1.5"
+            className="fc-rich-menu p-1.5"
           >
             <div
               ref={listRef}
@@ -274,7 +274,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
             >
               <div
                 aria-hidden="true"
-                className="lucian-rich-hl"
+                className="fc-rich-hl"
                 style={
                   {
                     '--hy': `${hlBox.y}px`,
@@ -289,14 +289,14 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
                 const toneKey = item.pastel ?? PASTEL_CYCLE[idx % PASTEL_CYCLE.length];
                 const pStyle =
                   item.tone === 'danger'
-                    ? { bg: '#FFE8EC', fg: '#D93A55' }
+                    ? { bg: 'var(--fc-study-error-bg)', fg: 'var(--fc-study-error)' }
                     : PASTEL_STYLE[toneKey];
                 const isHighlighted = idx === focusIdx || Boolean(item.active);
 
                 return (
                   <React.Fragment key={item.id}>
                     {item.dividerBefore ? (
-                      <div className="my-1.5 mx-2 border-t border-[var(--ux-line)]" />
+                      <div className="my-1.5 mx-2 border-t border-[var(--fc-ui-divider)]" />
                     ) : null}
                     <button
                       ref={(el) => {
@@ -317,15 +317,15 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
                       style={{
                         animationDelay: `${Math.min(60 + idx * 35, 320)}ms`,
                       }}
-                      className={`lucian-rich-item relative z-10 w-full flex items-center gap-3 px-2.5 py-2.5 rounded-[12px] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                      className={`fc-rich-item relative z-10 w-full flex items-center gap-3 px-2.5 py-2.5 rounded-[12px] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                         item.tone === 'danger'
-                          ? 'text-[var(--ux-danger)]'
-                          : 'text-[var(--ux-ink)]'
+                          ? 'text-[var(--fc-ui-error)]'
+                          : 'text-[var(--fc-ui-text)]'
                       }`}
                     >
                       <span
                         style={{ backgroundColor: pStyle.bg, color: pStyle.fg }}
-                        className="lucian-rich-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                        className="fc-rich-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                       >
                         <Icon className="w-4 h-4" />
                       </span>
@@ -334,19 +334,19 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
                         <span className="flex items-center justify-between gap-2">
                           <span
                             className={`text-[13.5px] leading-snug truncate ${
-                              item.active ? 'font-bold text-[var(--ux-accent)]' : 'font-semibold'
+                              item.active ? 'font-bold text-[var(--fc-ui-primary)]' : 'font-semibold'
                             }`}
                           >
                             {item.label}
                           </span>
                           {item.badge !== undefined && item.badge !== null ? (
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--ux-surface-2)] text-[12px] font-bold text-[var(--ux-ink-2)] tabular-nums shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--fc-ui-workspace)] text-[12px] font-bold text-[var(--fc-ui-muted)] tabular-nums shrink-0">
                               {item.badge}
                             </span>
                           ) : null}
                         </span>
                         {item.description ? (
-                          <span className="block text-[12px] text-[var(--ux-ink-2)] leading-snug mt-0.5 truncate">
+                          <span className="block text-[12px] text-[var(--fc-ui-muted)] leading-snug mt-0.5 truncate">
                             {item.description}
                           </span>
                         ) : null}
@@ -358,7 +358,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
             </div>
 
             {footerSlot ? (
-              <div className="mt-1.5 pt-1.5 border-t border-[var(--ux-line)] px-1">
+              <div className="mt-1.5 pt-1.5 border-t border-[var(--fc-ui-divider)] px-1">
                 {footerSlot}
               </div>
             ) : null}
@@ -385,13 +385,13 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
           updatePosition();
           setOpen((v) => !v);
         }}
-        className={`lucian-rich-trigger inline-flex items-center gap-2 px-3.5 text-[13px] font-semibold text-[var(--ux-ink)] max-w-full ${triggerClassName}`}
+        className={`fc-rich-trigger inline-flex items-center gap-2 px-3.5 text-[13px] font-semibold text-[var(--fc-ui-text)] max-w-full ${triggerClassName}`}
       >
         {TriggerIcon ? (
-          <TriggerIcon className="w-4 h-4 text-[var(--ux-accent)] shrink-0" />
+          <TriggerIcon className="w-4 h-4 text-[var(--fc-ui-primary)] shrink-0" />
         ) : null}
         <span className="truncate">{label}</span>
-        <ChevronDown className="lucian-rich-chevron w-3.5 h-3.5 text-[var(--ux-ink-2)] shrink-0" />
+        <ChevronDown className="fc-rich-chevron w-3.5 h-3.5 text-[var(--fc-ui-muted)] shrink-0" />
       </button>
 
       {portalMenu}
