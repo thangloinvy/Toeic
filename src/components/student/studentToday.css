@@ -1101,7 +1101,9 @@ html.fc-explore-light .today-review [data-slot='progress'] {
 @media (min-width: 1024px) and (max-width: 1366px), (min-width: 1024px) and (max-height: 780px) {
   .student-topbar-inner,
   .student-topbar--today .student-topbar-inner {
+    height: 56px;
     min-height: 56px;
+    max-height: 56px;
     padding-block: 0;
   }
   .today-explore-stage {

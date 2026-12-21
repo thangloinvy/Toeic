@@ -1252,13 +1252,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       );
     }
 
-    const isSingleBook = books.length === 1;
+    const uniqueBooks = Array.from(
+      new Map(books.map((item) => [item.book.id, item])).values()
+    );
+    const isSingleBook = uniqueBooks.length === 1;
     const featuredBook = !isSingleBook
-      ? books.find((b) => b.completed_sections > 0 && b.completed_sections < b.total_sections) ?? books[0]
+      ? uniqueBooks.find((b) => b.completed_sections > 0 && b.completed_sections < b.total_sections) ?? uniqueBooks[0] ?? null
       : null;
     const shelfBooks = featuredBook
-      ? books.filter((b) => b.book.id !== featuredBook.book.id)
-      : books;
+      ? uniqueBooks.filter((b) => b.book.id !== featuredBook.book.id)
+      : uniqueBooks;
 
     const renderBookCard = (item: StudentReadingBookSummary, featured: boolean) => {
       const pct =
@@ -1299,9 +1302,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </span>
               ) : null}
             </div>
-            <div className="space-y-1 min-w-0 w-full">
+            <div className="space-y-0.5 min-w-0 w-full">
               <h3
-                className="reading-shelf-title text-base sm:text-lg font-semibold leading-snug line-clamp-2"
+                className="reading-shelf-title text-sm sm:text-[15px] font-semibold leading-snug line-clamp-2"
                 style={{ fontFamily: 'var(--fc-font-display)' }}
               >
                 {item.book.title}
@@ -1311,7 +1314,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   {item.book.author || item.book.level}
                 </p>
               ) : null}
-              <div className="pt-1 space-y-1">
+              <div className="pt-0.5 space-y-1">
                 <div className="h-1 rounded-full overflow-hidden reading-shelf-track">
                   <div
                     style={{ width: `${pct}%` }}
@@ -1327,19 +1330,27 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         );
       }
 
+      const continueLabel = (() => {
+        const nextTitle = item.next_section_title?.trim();
+        if (item.completed_sections > 0 || item.in_progress_sections > 0) {
+          return nextTitle ? `Tiếp tục · ${nextTitle}` : 'Tiếp tục làm bài đọc';
+        }
+        return nextTitle ? `Bắt đầu · ${nextTitle}` : 'Mở sách bắt đầu học';
+      })();
+
       return (
         <div
           key={item.book.id}
-          className="group rounded-2xl p-4 sm:p-6 reading-featured-explore fc-explore-ambient md:p-4 md:grid md:grid-cols-[auto_1fr] md:gap-8 md:items-center transition-all flex flex-col gap-4"
+          className="group rounded-2xl p-3 sm:p-4 reading-featured-explore fc-explore-ambient md:grid md:grid-cols-[auto_minmax(0,1fr)] md:gap-5 md:items-center transition-all flex flex-col gap-3"
         >
-          <div className={featured ? 'flex items-start gap-4 md:justify-start' : 'flex items-start gap-4'}>
+          <div className="flex items-start gap-3 md:justify-start">
             <ReadingBookCover
               title={item.book.title}
               author={item.book.author}
               coverUrl={item.book.cover_url}
               level={item.book.level}
               size={featured ? 'featured' : 'shelf'}
-              className={featured ? 'w-24 sm:w-32 md:w-32' : undefined}
+              className={featured ? 'w-20 sm:w-24 md:w-[96px]' : undefined}
               hasRibbon={featured || isReadingInProgress}
               completedBadge={pct >= 100}
               onClick={() => setActiveBookId(item.book.id)}
@@ -1428,62 +1439,62 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   ) : null}
                 </div>
                 <h3
-                  className="reading-featured-title text-2xl sm:text-3xl font-semibold tracking-tight"
+                  className="reading-featured-title text-xl sm:text-2xl font-semibold tracking-tight leading-tight"
                   style={{ fontFamily: 'var(--fc-font-display)' }}
                 >
                   {item.book.title}
                 </h3>
                 {item.book.description ? (
-                  <p className="reading-featured-desc text-sm italic leading-relaxed max-w-2xl line-clamp-2">
+                  <p className="reading-featured-desc text-sm italic leading-snug max-w-2xl line-clamp-1">
                     “{item.book.description}”
                   </p>
                 ) : null}
               </div>
             ) : null}
 
-            <div className={`space-y-2 pt-2 border-t ${featured ? 'reading-featured-divider' : 'reading-shelf-divider'}`}>
-              <div className="space-y-1.5 max-w-sm">
-                <div className="flex items-center justify-between text-sm">
-                  <span className={`font-semibold ${featured ? 'reading-featured-title' : 'reading-shelf-title'}`}>
-                    Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
+            <div className={`flex flex-wrap items-center justify-between gap-3 pt-2 border-t ${featured ? 'reading-featured-divider' : 'reading-shelf-divider'}`}>
+              <div className="space-y-1 w-full sm:w-64 lg:w-72 shrink-0">
+                <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                  <span className={`font-semibold tabular-nums ${featured ? 'reading-featured-title' : 'reading-shelf-title'}`}>
+                    {item.completed_sections}/{item.total_sections} mục
                   </span>
                   <span className={`font-bold tabular-nums ${featured ? 'reading-featured-pct' : 'reading-shelf-pct'}`}>
                     {pct}%
                   </span>
                 </div>
-                <div className={`h-2 rounded-full overflow-hidden ${featured ? 'reading-featured-track' : 'reading-shelf-track'}`}>
+                <div className={`h-1.5 rounded-full overflow-hidden ${featured ? 'reading-featured-track' : 'reading-shelf-track'}`}>
                   <div
                     style={{ width: `${pct}%` }}
                     className={`h-full rounded-full transition-all ${featured ? 'reading-featured-fill' : 'reading-shelf-fill'}`}
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-3 pt-0.5">
-                  {item.reviewed_sections > 0 ? (
-                    <span className={`text-xs font-semibold ${featured ? 'reading-featured-pct' : 'reading-shelf-pct'}`}>
-                      Giáo viên đã nhận xét {item.reviewed_sections} mục
-                    </span>
-                  ) : null}
-                  {avgWpm > 0 ? (
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums ${featured ? 'reading-featured-level' : 'reading-shelf-badge'}`}>
-                      <Gauge className="w-3.5 h-3.5" />
-                      <span>Tốc độ đọc TB: {avgWpm} WPM</span>
-                    </span>
-                  ) : null}
-                </div>
+                {(item.reviewed_sections > 0 || avgWpm > 0) ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {item.reviewed_sections > 0 ? (
+                      <span className={`text-[11px] font-semibold ${featured ? 'reading-featured-pct' : 'reading-shelf-pct'}`}>
+                        GV đã nhận xét {item.reviewed_sections} mục
+                      </span>
+                    ) : null}
+                    {avgWpm > 0 ? (
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${featured ? 'reading-featured-level' : 'reading-shelf-badge'}`}>
+                        <Gauge className="w-3 h-3" />
+                        <span>{avgWpm} WPM</span>
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <button
                 type="button"
                 onClick={() => setActiveBookId(item.book.id)}
-                className={`fc-press-btn min-h-[46px] ${
-                  featured ? 'reading-featured-cta w-full sm:w-auto px-6' : 'reading-shelf-cta w-full px-4'
-                } py-2.5 rounded-xl text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors`}
+                className={`fc-press-btn min-h-[44px] ${
+                  featured ? 'reading-featured-cta w-full sm:w-auto px-5' : 'reading-shelf-cta w-full px-4'
+                } py-2 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors max-w-full`}
               >
-                <BookOpen className="w-4 h-4" />
-                <span>
-                  {item.completed_sections > 0 ? 'Tiếp tục làm bài đọc' : 'Mở sách bắt đầu học'}
-                </span>
-                <ArrowRight className="w-4 h-4" />
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span className="truncate">{continueLabel}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           </div>
@@ -1492,7 +1503,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     };
 
     return (
-      <div className="reading-bookshelf-explore space-y-5 sm:space-y-6 pb-6 md:pb-0">
+      <div className="reading-bookshelf-explore space-y-3 sm:space-y-3.5 pb-6 md:pb-0">
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3" data-testid="reading-bookshelf-heading">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <BookshelfFirefly />
@@ -1501,36 +1512,43 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <p className="reading-shelf-kicker mb-0">Thư viện cá nhân</p>
                 <span className="reading-shelf-count inline-flex md:hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold">
                   <BookOpen className="w-3 h-3" />
-                  <span>{books.length} cuốn</span>
+                  <span>{uniqueBooks.length} cuốn</span>
                 </span>
               </div>
               <h2
-                className="reading-shelf-heading text-xl font-semibold tracking-tight sm:text-3xl"
+                className="reading-shelf-heading text-xl font-semibold tracking-tight sm:text-2xl leading-tight"
                 style={{ fontFamily: 'var(--fc-font-display)' }}
               >
                 Tủ sách Đọc mở rộng
               </h2>
-              <p className="reading-shelf-meta hidden sm:block text-sm mt-0.5">Chọn sách để đọc tiếp từ phần em đang học.</p>
+              <p className="reading-shelf-meta reading-shelf-subtitle hidden sm:block text-xs mt-0.5">Chọn sách để đọc tiếp từ phần em đang học.</p>
             </div>
           </div>
-          <span className="reading-shelf-count hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold">
+          <span className="reading-shelf-count hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tabular-nums">
             <BookOpen className="w-3.5 h-3.5" />
-            <span>{books.length} cuốn đang mở</span>
+            <span>{uniqueBooks.length} cuốn đang mở</span>
           </span>
         </div>
 
         {featuredBook ? renderBookCard(featuredBook, true) : null}
 
         {shelfBooks.length > 0 ? (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {featuredBook ? (
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="reading-shelf-kicker text-xs font-bold">
                   Sách khác ({shelfBooks.length})
                 </h3>
               </div>
             ) : null}
-            <div className={isSingleBook ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 min-[1440px]:grid-cols-6 gap-5 sm:gap-6'}>
+            <div
+              data-testid="reading-shelf-grid"
+              className={
+                isSingleBook
+                  ? 'grid grid-cols-1 gap-4'
+                  : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 min-[1440px]:grid-cols-6 gap-3.5 sm:gap-4'
+              }
+            >
               {shelfBooks.map((item) => renderBookCard(item, isSingleBook))}
             </div>
           </div>
