@@ -676,7 +676,7 @@ export const ReadingChapterStoryPanel: React.FC<
                   <span
                     data-evidence-label={nonCopyableEvidenceLabels ? piece.mark.questionLabel : undefined}
                     aria-hidden={nonCopyableEvidenceLabels || undefined}
-                    className={`inline-flex items-center px-1.5 py-0 mr-1 rounded text-[10px] font-extrabold leading-tight align-baseline select-none ${nonCopyableEvidenceLabels ? 'before:content-[attr(data-evidence-label)]' : ''} ${style.badgeClass}`}
+                    className={`inline-flex items-center px-1.5 py-0 mr-1 rounded text-xs font-extrabold leading-tight align-baseline select-none ${nonCopyableEvidenceLabels ? 'before:content-[attr(data-evidence-label)]' : ''} ${style.badgeClass}`}
                   >
                     {nonCopyableEvidenceLabels ? null : piece.mark.questionLabel}
                   </span>
@@ -721,7 +721,7 @@ export const ReadingChapterStoryPanel: React.FC<
             } rounded-xs px-0.5`}
           >
             {seg.displayWord}
-            <sup className="ml-0.5 inline-flex items-center px-1 rounded bg-fc-selected text-[10px] font-extrabold text-fc-pressed leading-tight align-super select-none">
+            <sup className="ml-0.5 inline-flex items-center px-1 rounded bg-fc-selected text-xs font-extrabold text-fc-pressed leading-tight align-super select-none">
               {seg.marker}
             </sup>
           </span>
@@ -839,7 +839,7 @@ export const ReadingChapterStoryPanel: React.FC<
         return (
           <sup
             key={idx}
-            className="ml-0.5 mr-0.5 inline-flex items-center px-1 rounded bg-fc-selected border border-fc-selected-border/80 text-[10px] font-extrabold text-fc-hover leading-tight align-super select-none"
+            className="ml-0.5 mr-0.5 inline-flex items-center px-1 rounded bg-fc-selected border border-fc-selected-border/80 text-xs font-extrabold text-fc-hover leading-tight align-super select-none"
           >
             {seg.text}
           </sup>
@@ -847,7 +847,7 @@ export const ReadingChapterStoryPanel: React.FC<
       }
       if (seg.kind === 'sub') {
         return (
-          <sub key={idx} className="text-[11px] align-sub select-none">
+          <sub key={idx} className="text-xs align-sub select-none">
             {seg.text}
           </sub>
         );
@@ -929,7 +929,7 @@ export const ReadingChapterStoryPanel: React.FC<
           </span>
 
           {wordCount > 0 ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected border border-fc-selected-border text-[11px] font-bold text-fc-pressed tabular-nums">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected border border-fc-selected-border text-xs font-bold text-fc-pressed tabular-nums">
               <FileText className="w-3 h-3" />
               <span>{wordCount.toLocaleString('vi-VN')} từ</span>
             </span>
@@ -940,7 +940,7 @@ export const ReadingChapterStoryPanel: React.FC<
             <button
               type="button"
               onClick={() => setCharacterDrawerOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-selected-border hover:bg-fc-selected text-[11px] font-bold text-fc-hover"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-selected-border hover:bg-fc-selected text-xs font-bold text-fc-hover"
               title="Mở nhanh trang Giới thiệu nhân vật"
             >
               <Users className="w-3.5 h-3.5" />
@@ -954,7 +954,7 @@ export const ReadingChapterStoryPanel: React.FC<
               type="button"
               aria-pressed={themeMode === 'light'}
               onClick={() => changeThemeMode('light')}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+              className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
                 themeMode === 'light'
                   ? 'bg-fc-primary text-white'
                   : 'text-fc-muted hover:text-fc-text'
@@ -968,7 +968,7 @@ export const ReadingChapterStoryPanel: React.FC<
               type="button"
               aria-pressed={themeMode === 'sepia'}
               onClick={() => changeThemeMode('sepia')}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+              className={`px-2 py-0.5 rounded text-xs font-bold ${
                 themeMode === 'sepia'
                   ? 'bg-fc-pending text-white'
                   : 'text-fc-pending/80 hover:text-fc-pending'
@@ -981,7 +981,7 @@ export const ReadingChapterStoryPanel: React.FC<
               type="button"
               aria-pressed={themeMode === 'dark'}
               onClick={() => changeThemeMode('dark')}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+              className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
                 themeMode === 'dark'
                   ? 'bg-fc-rail text-white'
                   : 'text-fc-muted hover:text-fc-text'
@@ -999,7 +999,7 @@ export const ReadingChapterStoryPanel: React.FC<
                 type="button"
                 aria-pressed={splitLayoutChoice === 'balanced'}
                 onClick={() => onChangeSplitLayoutChoice('balanced')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+                className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
                   splitLayoutChoice === 'balanced'
                     ? 'bg-fc-primary text-white'
                     : 'text-fc-muted hover:text-fc-text'
@@ -1013,7 +1013,7 @@ export const ReadingChapterStoryPanel: React.FC<
                 type="button"
                 aria-pressed={splitLayoutChoice === 'story_wide'}
                 onClick={() => onChangeSplitLayoutChoice('story_wide')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                className={`px-2 py-0.5 rounded text-xs font-bold ${
                   splitLayoutChoice === 'story_wide'
                     ? 'bg-fc-primary text-white'
                     : 'text-fc-muted hover:text-fc-text'
@@ -1026,7 +1026,7 @@ export const ReadingChapterStoryPanel: React.FC<
                 type="button"
                 aria-pressed={splitLayoutChoice === 'story_full'}
                 onClick={() => onChangeSplitLayoutChoice('story_full')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+                className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
                   splitLayoutChoice === 'story_full'
                     ? 'bg-fc-primary text-white'
                     : 'text-fc-muted hover:text-fc-text'
@@ -1045,7 +1045,7 @@ export const ReadingChapterStoryPanel: React.FC<
               aria-expanded={storyExpanded}
               aria-label={storyExpanded ? 'Thu gọn bài đọc' : 'Mở bài đọc'}
               onClick={() => setStoryExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-fc-divider hover:bg-fc-workspace text-[11px] font-bold text-fc-text"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-fc-divider hover:bg-fc-workspace text-xs font-bold text-fc-text"
             >
               {storyExpanded ? (
                 <>
@@ -1080,7 +1080,7 @@ export const ReadingChapterStoryPanel: React.FC<
                   <button
                     type="button"
                     onClick={handleRestartTimer}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-divider hover:bg-fc-workspace text-[11px] font-bold text-fc-muted"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-divider hover:bg-fc-workspace text-xs font-bold text-fc-muted"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>Đo lại</span>
@@ -1260,7 +1260,7 @@ export const ReadingChapterStoryPanel: React.FC<
           <button
             type="button"
             onClick={rewindAudio5s}
-            className="px-2 py-1 rounded-lg bg-white border border-fc-selected-border hover:bg-fc-selected text-[11px] font-bold text-fc-pressed shrink-0"
+            className="px-2 py-1 rounded-lg bg-white border border-fc-selected-border hover:bg-fc-selected text-xs font-bold text-fc-pressed shrink-0"
             title="Tua lùi 5 giây"
           >
             -5s
@@ -1268,7 +1268,7 @@ export const ReadingChapterStoryPanel: React.FC<
           <button
             type="button"
             onClick={forwardAudio5s}
-            className="px-2 py-1 rounded-lg bg-white border border-fc-selected-border hover:bg-fc-selected text-[11px] font-bold text-fc-pressed shrink-0"
+            className="px-2 py-1 rounded-lg bg-white border border-fc-selected-border hover:bg-fc-selected text-xs font-bold text-fc-pressed shrink-0"
             title="Tua tiến 5 giây"
           >
             +5s
@@ -1292,7 +1292,7 @@ export const ReadingChapterStoryPanel: React.FC<
               aria-label="Thanh tua audio chương truyện"
               className="w-full min-w-0 flex-1 accent-fc-primary cursor-pointer"
             />
-            <span className="text-[11px] font-bold text-fc-pressed tabular-nums whitespace-nowrap min-w-[84px] text-right shrink-0">
+            <span className="text-xs font-bold text-fc-pressed tabular-nums whitespace-nowrap min-w-[84px] text-right shrink-0">
               {formatAudioTimestamp(chapterElapsedSec)}
               {segmentLength > 0 ? ` / ${formatAudioTimestamp(segmentLength)}` : ''}
             </span>
@@ -1310,7 +1310,7 @@ export const ReadingChapterStoryPanel: React.FC<
                 key={r}
                 type="button"
                 onClick={() => changeAudioRate(r)}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
+                className={`px-1.5 py-0.5 rounded text-xs font-extrabold tabular-nums ${
                   audioRate === r
                     ? 'bg-fc-primary text-white'
                     : 'text-fc-pressed hover:bg-fc-selected'
@@ -1323,17 +1323,17 @@ export const ReadingChapterStoryPanel: React.FC<
 
           )}
           {segEndSec !== null ? (
-            <span className="text-[10px] font-bold text-fc-hover bg-white px-2 py-0.5 rounded-full border border-fc-selected-border tabular-nums">
+            <span className="text-xs font-bold text-fc-hover bg-white px-2 py-0.5 rounded-full border border-fc-selected-border tabular-nums">
               Mốc {formatAudioTimestamp(segStartSec)}–{formatAudioTimestamp(segEndSec)}
             </span>
           ) : null}
 
           {recoveringAudio ? (
-            <div className="w-full text-[11px] font-semibold text-fc-hover">
+            <div className="w-full text-xs font-semibold text-fc-hover">
               Đang tối ưu luồng phát audio để nghe trực tiếp...
             </div>
           ) : audioError ? (
-            <div className="w-full space-y-2 pt-1 text-[11px] font-semibold text-fc-error">
+            <div className="w-full space-y-2 pt-1 text-xs font-semibold text-fc-error">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>{audioError}</span>
                 <button
@@ -1538,12 +1538,12 @@ export const ReadingChapterStoryPanel: React.FC<
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-fc-primary">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-fc-primary">
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>{blk.label}</span>
                     </div>
                     {isHighlighted ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-pending text-white text-[10px] font-extrabold">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-pending text-white text-xs font-extrabold">
                         <MapPin className="w-3 h-3" />
                         <span>Bằng chứng trong truyện</span>
                       </span>
@@ -1576,7 +1576,7 @@ export const ReadingChapterStoryPanel: React.FC<
                         [idx]: !isExpanded,
                       }))
                     }
-                    className={`w-full px-4 py-2 flex items-center justify-between gap-2 text-left text-[11px] font-extrabold uppercase tracking-wider ${
+                    className={`w-full px-4 py-2 flex items-center justify-between gap-2 text-left text-xs font-extrabold uppercase tracking-wider ${
                       themeMode === 'dark'
                         ? 'text-fc-pending hover:bg-fc-pending/50'
                         : 'text-fc-pending hover:bg-fc-pending-bg/60'
@@ -1602,7 +1602,7 @@ export const ReadingChapterStoryPanel: React.FC<
                           }`}
                         >
                           {note.marker ? (
-                            <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-fc-pending-bg/80 text-fc-pending text-[11px] font-extrabold shrink-0">
+                            <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-fc-pending-bg/80 text-fc-pending text-xs font-extrabold shrink-0">
                               {note.marker}
                             </span>
                           ) : (
@@ -1632,7 +1632,7 @@ export const ReadingChapterStoryPanel: React.FC<
                 } font-normal`}
               >
                 {isHighlighted ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 mr-2 rounded-full bg-fc-pending text-white text-[10px] font-extrabold align-middle select-none">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 mr-2 rounded-full bg-fc-pending text-white text-xs font-extrabold align-middle select-none">
                     <MapPin className="w-3 h-3" />
                     <span>Bằng chứng</span>
                   </span>

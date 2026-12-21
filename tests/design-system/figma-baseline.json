@@ -111,6 +111,11 @@
     "readingSurfaceBg": "#FAF9F6",
     "questionSurfaceBg": "#F5F6FA"
   },
+  "bars": {
+    "headerPx": 56,
+    "mapPx": 48,
+    "footerPx": 64
+  },
   "frames": {
     "BP01": {
       "desktop1440ColumnsPx": [224, 248],

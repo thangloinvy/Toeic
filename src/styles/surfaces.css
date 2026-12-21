@@ -1045,3 +1045,9 @@ html.fc-explore-light .arcade-explore-done {
 html.fc-explore-light .arcade-explore-divider {
   border-color: var(--fc-ui-divider);
 }
+
+/* Flat editorial separation helper: whitespace + hairline instead of nested cards */
+.fc-flat-section {
+  border-top: 1px solid var(--fc-ui-divider);
+  padding-top: var(--fc-space-4);
+}

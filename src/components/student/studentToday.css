@@ -1140,9 +1140,9 @@ html.fc-explore-light .today-review [data-slot='progress'] {
   .student-topbar--today,
   .student-topbar-inner,
   .student-topbar--today .student-topbar-inner {
-    height: 56px;
-    min-height: 56px;
-    max-height: 56px;
+    height: var(--fc-bar-header);
+    min-height: var(--fc-bar-header);
+    max-height: var(--fc-bar-header);
     padding-block: 0;
   }
   .student-topbar--today .student-topbar-nav,

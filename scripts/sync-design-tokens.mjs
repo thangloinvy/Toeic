@@ -70,6 +70,15 @@ export function buildTokensCss(baseline) {
     '  --fc-radius-panel: 16px;',
     '  --fc-radius-feature: 20px;',
     `  --fc-tap-min: ${baseline.components.minTapTargetPx}px;`,
+    ...(baseline.bars
+      ? [
+          '',
+          '  /* ── Desktop Bar Heights (56px / 48px / 64px) ───────────────────────────── */',
+          `  --fc-bar-header: ${baseline.bars.headerPx}px;`,
+          `  --fc-bar-map: ${baseline.bars.mapPx}px;`,
+          `  --fc-bar-footer: ${baseline.bars.footerPx}px;`,
+        ]
+      : []),
     '',
     '  /* ── Motion tokens (Figma FC / Motion v4.3) ─────────────────────────────── */',
     `  --fc-ease: ${baseline.motionCurves.ease};`,

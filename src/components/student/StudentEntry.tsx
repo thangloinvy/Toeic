@@ -10,6 +10,7 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { hasStudentDeepLinkTarget, parseStudentDeepLink } from '../../utils/studentAssignmentLinks';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { FcErrorAlert } from '../ui/FcErrorAlert';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import type { StudentHubProps } from './StudentHub';
@@ -181,7 +182,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
             ) : (
               <>
                 <div className="space-y-1.5">
-                  <Badge variant="secondary" className="bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] font-bold uppercase tracking-wider text-[10px]">
+                  <Badge variant="secondary" className="bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] font-bold uppercase tracking-wider text-xs">
                     Cổng Học sinh
                   </Badge>
                   <h1 className="fc-display">
@@ -202,12 +203,14 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 ) : null}
 
                 {loginError ? (
-                  <div role="alert" className={recoveryKind
-                    ? 'flex items-center gap-3 rounded-xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] p-3 text-sm text-[var(--fc-study-pending)]'
-                    : 'fc-dialog-question !border-[var(--fc-study-error)] !bg-[var(--fc-study-error-bg)] !text-[var(--fc-study-error)] text-sm'}>
-                    {recoveryKind && <RecoveryFirefly kind={recoveryKind} />}
-                    <p className="min-w-0">{loginError}</p>
-                  </div>
+                  recoveryKind ? (
+                    <div role="alert" className="flex items-center gap-3 rounded-xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] p-3 text-sm text-[var(--fc-study-pending)]">
+                      <RecoveryFirefly kind={recoveryKind} />
+                      <p className="min-w-0">{loginError}</p>
+                    </div>
+                  ) : (
+                    <FcErrorAlert message={loginError} compact />
+                  )
                 ) : null}
 
                 <div className="space-y-2">
@@ -239,7 +242,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                       type="button"
                       onClick={() => setShowPin((v) => !v)}
                       aria-label={showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] transition-colors"
+                      className="absolute right-0.5 top-1/2 -translate-y-1/2 inline-flex size-11 items-center justify-center rounded-lg text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] transition-colors"
                     >
                       {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -269,7 +272,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                     <div className="mt-2 space-y-2 pt-1">
                       {isForceDemoEnabled() && isSupabaseConfigured() ? (
                         <div className="p-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-[var(--fc-study-pending)]">
+                          <span className="text-xs font-medium text-[var(--fc-study-pending)]">
                             Trình duyệt đang giữ Chế độ Demo cũ nên chưa đăng nhập tài khoản thật.
                           </span>
                           <button
@@ -279,21 +282,21 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
                               window.location.reload();
                             }}
-                            className="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--fc-study-pending)] hover:opacity-90 text-white text-[11px] font-bold"
+                            className="shrink-0 min-h-11 px-3 py-1.5 rounded-lg bg-[var(--fc-study-pending)] hover:opacity-90 text-white text-xs font-bold"
                           >
                             Chuyển về chế độ trực tuyến
                           </button>
                         </div>
                       ) : null}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-paper)] px-3 py-2">
-                        <span className="text-[11px] text-[var(--fc-ui-muted)]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--fc-ui-divider)] pt-2.5">
+                        <span className="text-xs text-[var(--fc-ui-muted)]">
                           PIN Demo nhanh:
                         </span>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Button
                             type="button"
                             variant="outline"
-                            size="xs"
+                            size="sm"
                             onClick={() => setPinInput('4601')}
                             className="bg-white border-[var(--fc-ui-divider)] text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] font-bold"
                           >
@@ -302,7 +305,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                           <Button
                             type="button"
                             variant="outline"
-                            size="xs"
+                            size="sm"
                             onClick={() => setPinInput('5678')}
                             className="bg-white border-[var(--fc-ui-divider)] text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-study-success-bg)] font-bold"
                           >

@@ -13,6 +13,7 @@ import {
   Target,
   UserRound,
 } from 'lucide-react';
+import { FcErrorAlert } from '../ui/FcErrorAlert';
 import {
   loadStudentFontScale,
   StudentFontScaleControl,
@@ -413,7 +414,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
       className="fixed inset-0 z-50 flex flex-col bg-[var(--fc-study-paper)] text-[var(--fc-ui-text)] focus:outline-none"
     >
       {/* 01 · Sticky Header */}
-      <header className="shrink-0 min-h-[56px] border-b border-[var(--fc-ui-divider)] bg-[var(--fc-study-surface)]">
+      <header className="shrink-0 min-h-[var(--fc-bar-header)] border-b border-[var(--fc-ui-divider)] bg-[var(--fc-study-surface)]">
         <div className="mx-auto flex w-full max-w-[1366px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
           <div className="min-w-0">
             <h2
@@ -444,30 +445,15 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
         <div className="mx-auto flex w-full max-w-[1366px] flex-col gap-4 px-4 py-4 sm:px-6 lg:h-full lg:px-8 lg:py-6">
           {/* Save Error Recovery Banner */}
           {saveError ? (
-            <div
-              role="alert"
-              data-testid="settings-save-error-banner"
-              className="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--fc-study-error)]/40 bg-[var(--fc-study-error-bg)] px-4 py-3 text-[var(--fc-study-error)]"
-            >
-              <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                <AlertCircle className="size-5 shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-sm font-bold leading-snug">{saveError}</p>
-                  <p className="text-xs leading-relaxed opacity-90">
-                    Hãy thử lưu lại khi bộ nhớ trình duyệt sẵn sàng.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                data-testid="settings-retry-save-btn"
-                onClick={handleRetryFailedAction}
-                className="fc-press-btn inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--fc-study-error)] px-4 py-2 text-sm font-bold text-white hover:opacity-95 transition-opacity"
-              >
-                <RotateCcw className="size-4" aria-hidden="true" />
-                <span>Thử lưu lại</span>
-              </button>
-            </div>
+            <FcErrorAlert
+              testId="settings-save-error-banner"
+              message={saveError}
+              detail="Hãy thử lưu lại khi bộ nhớ trình duyệt sẵn sàng."
+              actionLabel="Thử lưu lại"
+              actionTestId="settings-retry-save-btn"
+              onAction={handleRetryFailedAction}
+              className="shrink-0"
+            />
           ) : null}
 
           {/* Mobile / Tablet Group Switcher (< lg) */}
@@ -725,7 +711,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
                           : 'Theo thiết lập tại đây'}
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--fc-ui-divider)] bg-white px-2.5 py-1 font-semibold text-[var(--fc-ui-text)]">
-                        {effectiveDraftReduceMotion ? 'Trạng thái dự kiến: Tắt (Instant)' : 'Trạng thái dự kiến: Mượt'}
+                        {effectiveDraftReduceMotion ? 'Trạng thái dự kiến: Tắt (Tức thì)' : 'Trạng thái dự kiến: Mượt'}
                       </span>
                     </div>
 
@@ -907,7 +893,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
                     }`}
                   />
                   <span>
-                    Chuyển động: {effectiveDraftReduceMotion ? 'Tắt (Instant)' : 'Mượt'}
+                    Chuyển động: {effectiveDraftReduceMotion ? 'Tắt (Tức thì)' : 'Mượt'}
                   </span>
                 </span>
                 <span className="rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] px-2.5 py-1 tabular-nums">
@@ -925,7 +911,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
       {/* 04 · Sticky Bottom Settings Action Bar (NO logout here) */}
       <footer
         data-testid="settings-footer-bar"
-        className="shrink-0 border-t border-[var(--fc-ui-divider)] bg-[var(--fc-study-surface)]"
+        className="shrink-0 min-h-[var(--fc-bar-footer)] border-t border-[var(--fc-ui-divider)] bg-[var(--fc-study-surface)] flex items-center"
       >
         <div className="mx-auto flex w-full max-w-[1366px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <button

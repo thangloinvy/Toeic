@@ -3,7 +3,6 @@ import { isLiveSupabaseMode } from '../../services/supabaseClient';
 import { ExamDebrief } from './StudyCoach';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -102,6 +101,7 @@ import { AudioPlayer } from './AudioPlayer';
 import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { ExamIndex } from '../exam/ExamIndex';
+import { FcErrorAlert } from '../ui/FcErrorAlert';
 import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionFormatRenderer';
 import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnotator';
 import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
@@ -1562,7 +1562,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
                 {!dataService.isLiveSupabase() ? (
                   <div className="pt-2 border-t border-fc-divider">
-                    <div className="text-[11px] font-medium text-fc-muted mb-2">
+                    <div className="text-xs font-medium text-fc-muted mb-2">
                       Bài tập mẫu sẵn sàng kiểm thử (PIN: <b>4601</b>):
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1586,14 +1586,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
             ) : infoError || !publicInfo ? (
               <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-fc-error-bg border border-fc-error/30 text-sm text-fc-error flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{infoError || 'Mã bài tập không tồn tại.'}</span>
-                </div>
+                <FcErrorAlert
+                  message={infoError || 'Mã bài tập không tồn tại.'}
+                />
                 <button
                   type="button"
                   onClick={() => onSelectAssignmentCode('')}
-                  className="text-xs font-semibold text-fc-primary hover:underline"
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-fc-primary hover:underline"
                 >
                   ← Nhập mã bài tập khác
                 </button>
@@ -1666,36 +1665,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 ) : null}
 
                 {savedSession?.pin && autoStartError ? (
-                  <div className="p-3.5 rounded-xl bg-fc-pending-bg border border-fc-pending/30 space-y-2.5 text-xs">
-                    <div className="font-bold text-fc-pending">
-                      Không thể tự mở đề bằng phiên hiện tại ({savedSession.name || 'Học sinh'})
-                    </div>
-                    <p className="text-fc-pending leading-relaxed">{autoStartError}</p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setReloadNonce((n) => n + 1)}
-                        className="px-3 py-1.5 rounded-lg bg-fc-primary hover:bg-fc-hover text-white font-bold"
-                      >
-                        Thử tải lại đề
-                      </button>
-                      {onGoToStudentHub ? (
-                        <button
-                          type="button"
-                          onClick={onGoToStudentHub}
-                          className="px-3 py-1.5 rounded-lg bg-white border border-fc-pending/30 text-fc-pending font-semibold"
-                        >
-                          Về Cổng Học sinh
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
+                  <FcErrorAlert
+                    tone="warning"
+                    title={`Không thể tự mở đề bằng phiên hiện tại (${savedSession.name || 'Học sinh'})`}
+                    message={autoStartError}
+                    actionLabel="Thử tải lại đề"
+                    onAction={() => setReloadNonce((n) => n + 1)}
+                    secondaryActionLabel={onGoToStudentHub ? 'Về Cổng Học sinh' : undefined}
+                    onSecondaryAction={onGoToStudentHub}
+                    compact
+                  />
                 ) : null}
 
                 {startError ? (
-                  <div className="p-3 rounded-xl bg-fc-error-bg border border-fc-error/30 text-xs font-medium text-fc-error">
-                    {startError}
-                  </div>
+                  <FcErrorAlert message={startError} compact />
                 ) : null}
 
                 <div>
@@ -1725,13 +1708,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   </div>
                   {!dataService.isLiveSupabase() ? (
                     <div className="flex items-center justify-between mt-2">
-                      <span className="text-[11px] text-fc-muted">
+                      <span className="text-xs text-fc-muted">
                         Gợi ý Demo PIN học sinh Minh Khôi: <b>4601</b>
                       </span>
                       <button
                         type="button"
                         onClick={() => setPin('4601')}
-                        className="text-[11px] font-semibold text-fc-primary hover:underline"
+                        className="text-xs font-semibold text-fc-primary hover:underline"
                       >
                         Điền PIN mẫu
                       </button>
@@ -1830,7 +1813,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
 
         <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-5 pb-5 pt-6">
-          <p className="text-[11px] font-bold uppercase leading-4 tracking-[0.09em] text-fc-hover">
+          <p className="text-xs font-bold uppercase leading-4 tracking-[0.09em] text-fc-hover">
             Trước khi làm bài
           </p>
           <section
@@ -1883,7 +1866,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         <span>Nhận xét &amp; Lời nhắn của Thầy/Cô</span>
                       </div>
                       {fn.requires_redo ? (
-                        <span className="px-2 py-0.5 rounded-full bg-fc-error-bg border border-fc-error/30 text-fc-error text-[10px] font-extrabold">
+                        <span className="px-2 py-0.5 rounded-full bg-fc-error-bg border border-fc-error/30 text-fc-error text-xs font-extrabold">
                           Cần làm lại theo góp ý
                         </span>
                       ) : null}
@@ -2379,7 +2362,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 <div className="max-w-lg mx-auto space-y-2 pt-1">
                   {scaledLabel ? (
                     <div className="p-3.5 rounded-xl bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)]">
-                      <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--fc-ui-muted)]">
+                      <div className="text-xs font-bold uppercase tracking-wide text-[var(--fc-ui-muted)]">
                         {submitResult.score_scale_type === 'ielts_band'
                           ? 'Quy đổi IELTS Band 9.0'
                           : 'Quy đổi Thang điểm 10 THPT QG'}
@@ -2388,7 +2371,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         {scaledLabel}
                       </div>
                       {submitResult.is_estimated_band ? (
-                        <div className="text-[11px] text-[var(--fc-ui-muted)] mt-0.5">
+                        <div className="text-xs text-[var(--fc-ui-muted)] mt-0.5">
                           (Band ước lượng quy đổi theo tỷ lệ từ {submitResult.score_total}/40 câu)
                         </div>
                       ) : null}
@@ -2404,7 +2387,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         return (
                           <span
                             key={fmtKey}
-                            className="px-2.5 py-1 rounded-full bg-fc-workspace border border-fc-divider text-[11px] font-semibold text-fc-text"
+                            className="px-2.5 py-1 rounded-full bg-fc-workspace border border-fc-divider text-xs font-semibold text-fc-text"
                           >
                             {meta?.shortLabel ?? fmtKey}: {stat.correct}/{stat.total}
                           </span>
@@ -2773,7 +2756,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-fc-pressed">{audioRangeLabel}</span>
-          <span className="text-[11px] text-fc-muted">
+          <span className="text-xs text-fc-muted">
             Dùng chung cho {groupQuestions.length} câu bên dưới
           </span>
         </div>
@@ -2977,7 +2960,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       setListeningRevealMap((prev) => ({ ...prev, [q.id]: true }));
                       if (preReadExpired) sendPreRead({ type: 'REVEAL' });
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-selected-border text-fc-pressed text-[11px] font-bold hover:bg-fc-selected shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-fc-selected-border text-fc-pressed text-xs font-bold hover:bg-fc-selected shrink-0"
                   >
                     <Eye className="w-3 h-3" />
                     <span>Hiện chữ câu hỏi</span>
@@ -3504,7 +3487,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                               key={pIdx}
                               className="exercise-paragraph space-y-1.5"
                             >
-                              <div className="text-[11px] font-bold uppercase tracking-wider text-fc-hover">
+                              <div className="text-xs font-bold uppercase tracking-wider text-fc-hover">
                                 Đoạn văn {pIdx + 1}
                               </div>
                               <div className="exercise-reading-text whitespace-pre-line">

@@ -12,7 +12,7 @@
   align-items: center;
   gap: .625rem;
 }
-.exercise-toolbar { max-width: 81rem; min-height: 3.5rem; margin-inline: auto; flex-wrap: wrap; gap: .25rem clamp(.35rem, 1.35vw, 1.5rem); }
+.exercise-toolbar { max-width: 81rem; min-height: var(--fc-bar-header); margin-inline: auto; flex-wrap: wrap; gap: .25rem clamp(.35rem, 1.35vw, 1.5rem); }
 .exercise-brand { margin-right: auto; font-weight: 600; font-size: .9rem; gap: 1.5rem; }
 .exercise-brand span { padding-left: 1.5rem; border-left: 1px solid var(--fc-ui-divider); }
 .exercise-brand img { width: 4.5rem; }
@@ -117,7 +117,7 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
   overflow-x: auto; scrollbar-width: none; flex: none;
 }
 .exam-drawer-parts-nav button {
-  flex: none; min-height: 36px; padding: 0 .65rem; border-radius: 999px;
+  flex: none; min-height: var(--fc-tap-min); padding: 0 .65rem; border-radius: 999px;
   border: 1px solid var(--fc-ui-divider); background: var(--fc-ui-surface);
   color: var(--fc-ui-muted); font-size: .75rem; font-weight: 600; white-space: nowrap;
 }
@@ -234,9 +234,10 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
   .exercise-workspace[data-split=false] .exercise-index {
     grid-row: auto;
     grid-column: 1;
-    min-height: 48px;
-    max-height: 56px;
-    padding: 0.25rem 0;
+    height: var(--fc-bar-map);
+    min-height: var(--fc-bar-map);
+    max-height: var(--fc-bar-map);
+    padding: 0;
     border-left: 0;
     border-bottom: 1px solid var(--fc-ui-divider);
     display: flex;
@@ -253,7 +254,7 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
     white-space: nowrap;
   }
   .exercise-workspace[data-split=false] .exercise-progress button {
-    min-height: 38px;
+    min-height: var(--fc-tap-min);
     padding-inline: 0.6rem;
     font-size: 0.8125rem;
   }
@@ -279,8 +280,8 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
   }
   .exercise-workspace[data-split=false] .exercise-map-inline button {
     flex: none;
-    min-width: 38px;
-    min-height: 38px;
+    min-width: var(--fc-tap-min);
+    min-height: var(--fc-tap-min);
     padding-inline: 0.45rem;
     font-size: 0.85rem;
   }
@@ -288,7 +289,7 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
     gap: 0.5rem;
   }
   .exercise-workspace[data-split=false] .exercise-index-tools button {
-    min-height: 38px;
+    min-height: var(--fc-tap-min);
     padding: 0.25rem 0.65rem;
     border-radius: 0.5rem;
   }
@@ -311,7 +312,7 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
+  min-height: var(--fc-tap-min);
   padding: 0.15rem 0.55rem;
   border-radius: 0.5rem;
   border: 1px solid var(--fc-ui-divider);
@@ -420,8 +421,8 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
     outline-offset: 2px;
   }
   .exam-siderail-avatar {
-    width: 38px;
-    height: 38px;
+    width: var(--fc-tap-min);
+    height: var(--fc-tap-min);
     border-radius: 999px;
     background: var(--fc-study-rail-active);
     color: var(--fc-explore-text);
@@ -480,11 +481,11 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
   .exercise-workspace[data-split=false] .exercise-title img { width: 64px; }
   .exercise-workspace[data-split=false] .exercise-index { padding-block: 0.35rem 0.5rem; }
   .exercise-workspace[data-split=false] .exercise-map { max-height: 5.5rem; gap: 0.4rem; margin-block: 0.35rem 0.2rem; }
-  .exercise-workspace[data-split=false] .exercise-map button { min-width: 44px; min-height: 40px; font-size: 0.85rem; }
+  .exercise-workspace[data-split=false] .exercise-map button { min-width: 44px; min-height: 44px; font-size: 0.85rem; }
   .exercise-workspace[data-split=false] .exercise-question { padding-block: 0.65rem; }
   .exercise-workspace[data-split=false] .exercise-choice { min-height: 48px; padding: 0.55rem 0.875rem; font-size: 1rem; }
   .exercise-workspace[data-split=false] .exercise-options { gap: 0.45rem 0.75rem; }
-  .exercise-workspace .fc-exam-nav { padding-block: 0.5rem; min-height: 56px; }
+  .exercise-workspace .fc-exam-nav { padding-block: 0.5rem; min-height: var(--fc-bar-footer); }
 }
 .exercise-review .exercise-choice { flex-wrap: wrap; border: 0; font-size: 1em; }
 .exercise-review .exercise-choice > span:nth-child(2) { flex-basis: min(9em,55%); }
@@ -604,7 +605,7 @@ html.fc-reduce-motion .exam-drawer-panel { animation: none; }
 /* BP05 keeps the prompt and guidance at reading width. Only the editor grows. */
 .writing-room .exercise-mast { min-height: 52px; padding-block: 0.25rem; }
 @media (min-width: 64rem) {
-  .writing-room .exercise-mast { height: 56px; min-height: 56px; max-height: 56px; padding-block: 0; }
+  .writing-room .exercise-mast { height: var(--fc-bar-header); min-height: var(--fc-bar-header); max-height: var(--fc-bar-header); padding-block: 0; }
 }
 .writing-room .exercise-mast h2 { font-size: 1.25rem; text-align: left; }
 .writing-room textarea.exercise-field { font-size: 1.0625rem; line-height: 1.65; }

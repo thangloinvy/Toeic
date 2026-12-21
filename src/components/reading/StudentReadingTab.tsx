@@ -1626,7 +1626,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 completedBadge={pct >= 100}
               />
               {hasNewFeedback ? (
-                <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[10px] font-semibold shadow-sm">
+                <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-xs font-semibold shadow-sm">
                   Nhận xét mới
                 </span>
               ) : null}
@@ -1650,7 +1650,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     className="h-full rounded-full reading-shelf-fill transition-all"
                   />
                 </div>
-                <p className="reading-shelf-meta text-[11px] font-medium tabular-nums">
+                <p className="reading-shelf-meta text-xs font-medium tabular-nums">
                   {item.completed_sections}/{item.total_sections} mục · {pct}%
                 </p>
               </div>
@@ -1686,12 +1686,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <div className="space-y-1.5 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {item.book.level ? (
-                    <span className="reading-shelf-badge inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                    <span className="reading-shelf-badge inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold">
                       {item.book.level}
                     </span>
                   ) : null}
                   {hasNewFeedback ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-xs font-semibold">
                       Nhận xét mới
                     </span>
                   ) : null}
@@ -1715,12 +1715,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <div className="space-y-1.5 min-w-0 flex-1 md:hidden">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {item.book.level ? (
-                    <span className="reading-featured-level inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                    <span className="reading-featured-level inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold">
                       {item.book.level}
                     </span>
                   ) : null}
                   {hasNewFeedback ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-xs font-semibold">
                       Nhận xét mới
                     </span>
                   ) : null}
@@ -1759,12 +1759,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     }
                   />
                   {item.book.level ? (
-                    <span className="reading-featured-level inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                    <span className="reading-featured-level inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold">
                       {item.book.level}
                     </span>
                   ) : null}
                   {hasNewFeedback ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--fc-explore-ribbon)] text-white text-xs font-semibold">
                       Nhận xét mới từ thầy/cô
                     </span>
                   ) : null}
@@ -1805,7 +1805,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   />
                 </div>
                 {item.reviewed_sections > 0 ? (
-                  <p className={`text-[11px] font-semibold pt-0.5 ${featured ? 'reading-featured-pct' : 'reading-shelf-pct'}`}>
+                  <p className={`text-xs font-semibold pt-0.5 ${featured ? 'reading-featured-pct' : 'reading-shelf-pct'}`}>
                     GV đã nhận xét {item.reviewed_sections} mục
                   </p>
                 ) : null}
@@ -1859,7 +1859,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <p className="reading-shelf-kicker mb-0">Thư viện cá nhân</p>
-                <span className="reading-shelf-count inline-flex md:hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                <span className="reading-shelf-count inline-flex md:hidden items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold">
                   <BookOpen className="w-3 h-3" />
                   <span>{uniqueBooks.length} cuốn</span>
                 </span>
@@ -2238,7 +2238,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 >
                   {bookDetail.book.title}
                 </div>
-                <div className="text-[11px] text-[var(--fc-ui-muted)]">
+                <div className="text-xs text-[var(--fc-ui-muted)]">
                   Hoàn thành <b>{completedCount}</b>/{totalSectionsCount} mục
                   {lastAutoSavedAt ? ` • Tự động lưu nháp lúc ${lastAutoSavedAt}` : ''}
                 </div>
@@ -2366,7 +2366,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 }`}
               >
                 <span
-                  className={`text-[10px] font-extrabold tabular-nums shrink-0 ${
+                  className={`text-xs font-extrabold tabular-nums shrink-0 ${
                     active ? 'text-fc-selected' : 'text-fc-muted'
                   }`}
                 >
@@ -2412,7 +2412,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
                 {sub?.reading_wpm && sub.reading_wpm > 0 ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-extrabold tabular-nums shrink-0 ${
                       active
                         ? 'bg-fc-success/25 text-fc-success-bg'
                         : 'bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
@@ -2425,7 +2425,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
                 {hasUnreadFeedback ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded-full text-xs font-extrabold shrink-0 ${
                       active ? 'bg-fc-primary text-white' : 'bg-fc-primary text-white'
                     }`}
                   >
@@ -2435,7 +2435,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
                 {isSubmissionRedoPendingForStudent(sub) ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-bold shrink-0 ${
                       active
                         ? 'bg-fc-pending/30 text-fc-pending-bg'
                         : 'bg-fc-pending-bg text-fc-pending'
@@ -2445,7 +2445,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </span>
                 ) : isSubmissionRedoResubmitted(sub) ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-bold shrink-0 ${
                       active
                         ? 'bg-fc-error/30 text-fc-error-bg'
                         : 'bg-fc-error-bg text-fc-error'
@@ -2455,7 +2455,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </span>
                 ) : sub?.status === 'reviewed' ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-bold shrink-0 ${
                       active
                         ? 'bg-fc-success/25 text-fc-success-bg'
                         : 'bg-fc-success-bg text-fc-success-ink'
@@ -2465,7 +2465,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </span>
                 ) : sub?.status === 'submitted' ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-bold shrink-0 tabular-nums ${
                       active
                         ? 'bg-white/20 text-white'
                         : sub.grading_status === 'pending_review'
@@ -2483,7 +2483,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </span>
                 ) : sub?.status === 'in_progress' ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-semibold shrink-0 ${
                       active
                         ? 'bg-fc-pending/25 text-fc-pending-bg'
                         : 'bg-fc-pending-bg text-fc-pending'
@@ -2735,7 +2735,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           : 'Nhận xét từ Thầy/Cô cho bài làm này'}
                       </span>
                       {activeNotif && !activeNotif.seen_at ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-primary)] text-white text-[10px] font-extrabold shrink-0">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-primary)] text-white text-xs font-extrabold shrink-0">
                           Mới
                         </span>
                       ) : null}
@@ -3062,7 +3062,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           </label>
                         ) : (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-bold text-fc-muted shrink-0">
+                            <span className="text-xs font-bold text-fc-muted shrink-0">
                               Tô sáng cho:
                             </span>
                             {qLabels.slice(0, 12).map((lbl) => {
@@ -3073,7 +3073,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   key={lbl}
                                   type="button"
                                   onClick={() => chooseEvidenceQuestion(lbl)}
-                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold border transition-all ${
+                                  className={`px-2 py-0.5 rounded-full text-xs font-bold border transition-all ${
                                     selected
                                       ? `${st.badgeClass} border-transparent shadow-2xs ring-2 ring-offset-1 ring-fc-selected-border`
                                       : `${st.chipClass} opacity-80 hover:opacity-100`
@@ -3098,7 +3098,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             return (
                               <div
                                 key={mark.id}
-                                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-semibold max-w-full ${st.chipClass}`}
+                                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-semibold max-w-full ${st.chipClass}`}
                               >
                                 {qLabels.length > 0 ? (
                                   <select
@@ -3115,7 +3115,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                       }));
                                     }}
                                     aria-label="Đổi câu hỏi của bằng chứng"
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border-0 cursor-pointer ${st.badgeClass}`}
+                                    className={`px-1.5 py-0.5 rounded text-xs font-extrabold border-0 cursor-pointer ${st.badgeClass}`}
                                   >
                                     {qLabels.map((ql) => (
                                       <option key={ql} value={ql} className="bg-white text-fc-text">
@@ -3127,7 +3127,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                     </option>
                                   </select>
                                 ) : (
-                                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${st.badgeClass}`}>
+                                  <span className={`px-1.5 py-0.5 rounded text-xs font-extrabold ${st.badgeClass}`}>
                                     {mark.questionLabel}
                                   </span>
                                 )}
@@ -3507,7 +3507,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 >
                   {isWorksheet && (
                     <div>
-                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-primary">Phiếu bài tập</div>
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-fc-primary">Phiếu bài tập</div>
                       <h2 className="text-lg font-extrabold text-fc-text">{activeSection.title}</h2>
                     </div>
                   )}
@@ -3582,7 +3582,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                               type="button"
                               aria-pressed={reviewFont === k}
                               onClick={() => changeReviewFont(k)}
-                              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                              className={`px-2 py-0.5 rounded text-xs font-bold ${
                                 reviewFont === k
                                   ? 'bg-white text-fc-hover shadow-xs'
                                   : 'text-fc-muted'
@@ -3618,7 +3618,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                               type="button"
                               aria-pressed={reviewFont === k}
                               onClick={() => changeReviewFont(k)}
-                              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                              className={`px-2 py-0.5 rounded text-xs font-bold ${
                                 reviewFont === k
                                   ? 'bg-white text-fc-hover shadow-xs'
                                   : 'text-fc-muted'

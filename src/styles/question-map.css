@@ -1,0 +1,95 @@
+/* Shared Question Map primitive styles across Practice, Review, and Exam (BP03/BP04/BP07/BP08).
+ * Uses strictly --fc-* tokens so zero raw hex colors live here. */
+
+[data-fc-question-tile] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--fc-tap-min);
+  min-height: var(--fc-tap-min);
+  padding-inline: 0.45rem;
+  border-radius: var(--fc-radius-button);
+  border: 1px solid var(--fc-study-divider);
+  background: var(--fc-ui-surface);
+  color: var(--fc-study-muted);
+  font-family: var(--fc-font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+}
+
+[data-fc-question-tile]:focus-visible {
+  outline: 2px solid var(--fc-focus);
+  outline-offset: 3px;
+}
+
+[data-fc-question-tile][data-status="answered"] {
+  background: var(--fc-study-selected);
+  border-color: var(--fc-study-selected-border);
+  color: var(--fc-study-primary);
+}
+
+[data-fc-question-tile][data-status="flagged"] {
+  background: var(--fc-study-pending-bg);
+  border-color: color-mix(in srgb, var(--fc-study-pending) 35%, transparent);
+  color: var(--fc-study-pending);
+}
+
+[data-fc-question-tile][data-status="correct"] {
+  background: var(--fc-study-success-bg);
+  border-color: color-mix(in srgb, var(--fc-study-success) 35%, transparent);
+  color: var(--fc-study-success-ink);
+}
+
+[data-fc-question-tile][data-status="needs_fix"] {
+  background: var(--fc-study-error-bg);
+  border-color: color-mix(in srgb, var(--fc-study-error) 35%, transparent);
+  color: var(--fc-study-error);
+}
+
+[data-fc-question-tile][data-status="pending"] {
+  background: var(--fc-study-pending-bg);
+  border-color: color-mix(in srgb, var(--fc-study-pending) 35%, transparent);
+  color: var(--fc-study-pending);
+}
+
+[data-fc-question-tile][aria-current] {
+  background: var(--fc-study-primary);
+  border-color: transparent;
+  color: var(--fc-study-on-primary);
+}
+
+[data-fc-question-tile][data-variant="review"][aria-current] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+[data-fc-question-tile][data-variant="review"][data-status="correct"][aria-current] {
+  background: var(--fc-study-success-bg);
+  color: var(--fc-study-success-ink);
+}
+
+[data-fc-question-tile][data-variant="review"][data-status="needs_fix"][aria-current] {
+  background: var(--fc-study-error-bg);
+  color: var(--fc-study-error);
+}
+
+[data-fc-question-tile][data-variant="review"][data-status="pending"][aria-current] {
+  background: var(--fc-study-pending-bg);
+  color: var(--fc-study-pending);
+}
+
+@media (hover: hover) {
+  [data-fc-question-tile]:hover:not([aria-current]) {
+    border-color: var(--fc-study-primary);
+    background: var(--fc-study-workspace);
+  }
+}
+
+.fc-question-map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--fc-tap-min), 1fr));
+  gap: var(--fc-space-2);
+}

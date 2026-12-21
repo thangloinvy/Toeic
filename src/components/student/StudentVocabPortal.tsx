@@ -742,13 +742,13 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               </div>
               {!dataService.isLiveSupabase() ? (
                 <div className="flex items-center justify-between mt-2">
-                  <span className="text-[11px] text-fc-muted">
+                  <span className="text-xs text-fc-muted">
                     Demo PIN Minh Khôi: <b>4601</b>
                   </span>
                   <button
                     type="button"
                     onClick={() => setPin('4601')}
-                    className="text-[11px] font-semibold text-[var(--fc-study-primary)] hover:underline"
+                    className="text-xs font-semibold text-[var(--fc-study-primary)] hover:underline"
                   >
                     Điền PIN mẫu
                   </button>
@@ -924,7 +924,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                               {pc.word}
                             </span>
                             {pc.source_label ? (
-                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-fc-workspace text-fc-muted">
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-fc-workspace text-fc-muted">
                                 {pc.source_label}
                               </span>
                             ) : null}
@@ -935,12 +935,12 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                             </p>
                           ) : null}
                           {pc.student_note ? (
-                            <p className="text-[11px] text-[var(--fc-study-primary)]">
+                            <p className="text-xs text-[var(--fc-study-primary)]">
                               Ghi chú: {pc.student_note}
                             </p>
                           ) : null}
                         </div>
-                        <span className="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25 text-[11px] font-semibold">
+                        <span className="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] border border-[var(--fc-study-pending)]/25 text-xs font-semibold">
                           Chờ giáo viên duyệt
                         </span>
                       </div>
@@ -1097,12 +1097,12 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     className="p-3 rounded-xl border border-[var(--fc-study-error)]/25 bg-[var(--fc-study-error-bg)] text-fc-error hover:bg-fc-error-bg text-xs font-bold text-left sm:text-center transition-all"
                   >
                     <span className="inline-flex items-center gap-1.5">
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-[var(--fc-study-error)]/25 rounded">
+                      <kbd className="px-1.5 py-0.5 text-xs font-mono bg-white/80 border border-[var(--fc-study-error)]/25 rounded">
                         1
                       </kbd>
                       <span>Quên</span>
                     </span>
-                    <div className="text-[11px] font-normal text-[var(--fc-study-error)] mt-0.5">
+                    <div className="text-xs font-normal text-[var(--fc-study-error)] mt-0.5">
                       Ôn lại sau 10 phút
                     </div>
                   </button>
@@ -1118,19 +1118,19 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     }`}
                   >
                     {hintsUsed >= 1 ? (
-                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending)] text-white text-[10px] font-extrabold uppercase tracking-wide">
+                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-[var(--fc-study-pending)] text-white text-xs font-extrabold uppercase tracking-wide">
                         Đề xuất ({hintsUsed} gợi ý)
                       </span>
                     ) : null}
                     <div className="inline-flex items-center gap-1.5">
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-[var(--fc-study-pending)]/25 rounded">
+                      <kbd className="px-1.5 py-0.5 text-xs font-mono bg-white/80 border border-[var(--fc-study-pending)]/25 rounded">
                         2
                       </kbd>
                       <span>
                         {hintsUsed >= 1 ? 'Nhớ nhờ gợi ý / Hơi khó' : 'Hơi khó'}
                       </span>
                     </div>
-                    <div className="text-[11px] font-normal text-[var(--fc-study-pending)] mt-0.5">
+                    <div className="text-xs font-normal text-[var(--fc-study-pending)] mt-0.5">
                       1 ngày sau
                     </div>
                   </button>
@@ -1146,17 +1146,17 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     }`}
                   >
                     {hintsUsed === 0 ? (
-                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-fc-primary text-white text-[10px] font-extrabold uppercase tracking-wide">
+                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-fc-primary text-white text-xs font-extrabold uppercase tracking-wide">
                         Đề xuất · Nhớ ngay
                       </span>
                     ) : null}
                     <div className="inline-flex items-center gap-1.5">
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-fc-selected-border rounded">
+                      <kbd className="px-1.5 py-0.5 text-xs font-mono bg-white/80 border border-fc-selected-border rounded">
                         3
                       </kbd>
                       <span>Nhớ tốt / Nhớ ngay</span>
                     </div>
-                    <div className="text-[11px] font-normal text-fc-pressed mt-0.5">
+                    <div className="text-xs font-normal text-fc-pressed mt-0.5">
                       3 ngày sau
                     </div>
                   </button>
@@ -1168,12 +1168,12 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     className="p-3 rounded-xl border border-[var(--fc-study-success)]/25 bg-[var(--fc-study-success-bg)] text-fc-success-ink hover:bg-[var(--fc-study-success-bg)] text-xs font-bold text-left sm:text-center transition-all"
                   >
                     <span className="inline-flex items-center gap-1.5">
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-[var(--fc-study-success)]/25 rounded">
+                      <kbd className="px-1.5 py-0.5 text-xs font-mono bg-white/80 border border-[var(--fc-study-success)]/25 rounded">
                         4
                       </kbd>
                       <span>Rất dễ</span>
                     </span>
-                    <div className="text-[11px] font-normal text-[var(--fc-study-success-ink)] mt-0.5">
+                    <div className="text-xs font-normal text-[var(--fc-study-success-ink)] mt-0.5">
                       {currentCard.mastery_level >= 3 ? '14 ngày sau' : '7 ngày sau'}
                     </div>
                   </button>

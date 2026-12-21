@@ -21,6 +21,11 @@ interface FigmaBaseline {
     readingSurfaceBg: string;
     questionSurfaceBg: string;
   };
+  bars?: {
+    headerPx: number;
+    mapPx: number;
+    footerPx: number;
+  };
   frames: {
     BP01: { desktop1440ColumnsPx: [number, number]; laptop1280ColumnsPx: [number, number] };
     BP03: { defaultSplitPct: number; railWidthPx: number; headerMinHeightPx: number; maxIllustrationHeightAt720Px: number };
@@ -70,6 +75,11 @@ assert.equal(tokenMap.get('--fc-text-ui-lg'), `${baseline.typography.uiSizeRange
 assert.equal(tokenMap.get('--fc-radius-button'), `${baseline.components.buttonRadiusRangePx[0]}PX`);
 assert.equal(tokenMap.get('--fc-radius-option'), `${baseline.components.buttonRadiusRangePx[1]}PX`);
 assert.equal(tokenMap.get('--fc-tap-min'), `${baseline.components.minTapTargetPx}PX`);
+if (baseline.bars) {
+  assert.equal(tokenMap.get('--fc-bar-header'), `${baseline.bars.headerPx}PX`);
+  assert.equal(tokenMap.get('--fc-bar-map'), `${baseline.bars.mapPx}PX`);
+  assert.equal(tokenMap.get('--fc-bar-footer'), `${baseline.bars.footerPx}PX`);
+}
 console.log('✓ Test 2 passed: spacing scale, typography, button radius & 44px tap target match Figma baseline');
 
 // 3. Check the entire client, including lazy routes and the entry HTML.
@@ -97,7 +107,7 @@ for (const rel of [...files('src'), 'index.html']) {
   if (rel !== 'src/styles/audition-stage.css') {
     assert.doesNotMatch(source, /\.(?:bg|text|border|ring)-(?:slate|indigo|violet|amber|emerald|rose)-\d+/, 'Palette-specific selector in ' + rel);
   }
-  if (['src/index.css', 'src/styles/patterns.css', 'src/styles/surfaces.css', 'src/styles/exercise.css'].includes(rel)) {
+  if (['src/index.css', 'src/styles/patterns.css', 'src/styles/surfaces.css', 'src/styles/exercise.css', 'src/styles/question-map.css'].includes(rel)) {
     assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\//g, ''), /#[a-f0-9]{3,8}\b|\brgba?\(\s*\d/i, 'Use tokens for shared colors in ' + rel);
   }
   for (const m of source.matchAll(/(--fc-[\w-]+)\s*:\s*([^;{}]+)/g)) {

@@ -85,7 +85,24 @@
 
 Dùng chung khung 16∶9 cho cảnh tĩnh, cảnh nhiều lớp và sách 3D, kể cả khi chuyển sang Giảm chuyển động. Đo phần hình bên trong StoryScene theo các khung [1440](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-615), [1280](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-699) và [390](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-811). Ảnh có kích thước 736 × 414 px trên desktop, khoảng 586 × 330 px trên laptop và tablet dọc, 390 × 219 px trên điện thoại rộng 390 px. Giữ nguyên tỷ lệ ảnh và hiển thị trọn nút chính ở 1280 × 720. Đo cả vùng điểm ảnh có nội dung trên canvas sau khi mở sách.
 
-## 4. Kiểm chứng
+## 4. 10 quy chuẩn xuyên suốt Design System
+
+| # | Quy chuẩn | Thực thi trong mã nguồn |
+|---|---|---|
+| 1 | **Không lồng khung thừa** | Một vùng nội dung chính; dùng khoảng trắng và `.fc-flat-section` (`border-top` mảnh) thay vì bọc thêm card. |
+| 2 | **Một tiêu đề chính (`<h1>`)** | Mỗi màn hình chỉ có một `<h1>` chính (`StudentEntry`, `DailyGuidedSessionHeroCard`, `StudentUnifiedProgressPanel`, ...). |
+| 3 | **Chiều cao thanh cố định trên desktop** | Token sinh từ `figma-baseline.json`: `--fc-bar-header: 56px`, `--fc-bar-map: 48px`, `--fc-bar-footer: 64px`. |
+| 4 | **Một hành động chính mỗi vùng** | Các hành động phụ dùng viền/ghost; hành động chính dùng `--fc-study-primary` hoặc `--fc-explore-gold` (`settings-save-btn`, `today-main-action`). |
+| 5 | **Sàn cỡ chữ `≥ 12px`** | Giao diện ưu tiên `14–16px`; các màn học sinh cốt lõi không còn `text-[8..11px]`. |
+| 6 | **Vùng chạm tối thiểu `44×44px`** | Mọi biến thể `Button`, `QuestionMapTile`, thanh công cụ và nút đóng/lưu/thử lại đều đạt `--fc-tap-min: 44px`. |
+| 7 | **Ngôn ngữ tiếng Việt nhất quán** | Chỉ giữ tiếng Anh cho nội dung học; thống nhất nhãn giao diện (`Tắt (Tức thì)`, `Bản nháp 1`, `Toàn màn`). |
+| 8 | **Mẫu báo lỗi kèm phục hồi** | Dùng chung `src/components/ui/FcErrorAlert.tsx` (`role="alert"`, biểu tượng `AlertCircle`, nút **Thử lưu lại / Thử tải lại** giữ nguyên dữ liệu). |
+| 9 | **Bản đồ câu hỏi dùng chung** | `src/components/ui/QuestionMap.tsx` + `src/styles/question-map.css` hỗ trợ 3 biến thể `practice` · `review` · `exam`, tái sử dụng ở `ReadingQuestionNavigator` và `ExamIndex`. |
+| 10 | **Motion Spec & Giảm chuyển động 100%** | Đủ 10 token chuyển động trong `src/styles/motion-v4.css`; mọi file CSS có `@keyframes` đều kèm guard `prefers-reduced-motion` / `html.fc-reduce-motion`. |
+
+---
+
+## 5. Kiểm chứng
 
 ```bash
 # Mức 1 (mặc định — chạy nhanh, đã gồm design:check + figmaConformance.test.ts)

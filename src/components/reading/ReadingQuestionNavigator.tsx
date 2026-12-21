@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, List, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, List, X } from 'lucide-react';
+import { QuestionMapTile, type QuestionMapItemStatus } from '../ui/QuestionMap';
 import { nextNeedsFix, nextUnanswered, readingNavKey, type ReadingNavGroup, type ReadingNavRow } from './readingQuestionNavModel';
 import './readingQuestionNavigator.css';
 
@@ -80,18 +81,32 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, reviewMode
         ? `Câu ${row.label}, ${statusLabelFor(row)}`
         : `${g.label}, Câu ${row.label}, ${statusLabelFor(row)}`
       : `${g.label}, ${row.label}, ${row.answered ? 'đã trả lời' : 'chưa trả lời'}`;
-    return <button key={readingNavKey(row)} type="button" data-reading-nav-tile
-      data-mobile-window={inMobileWindow || undefined}
-      data-answered={(!reviewMode && row.answered) || undefined}
-      data-review-status={reviewMode ? row.reviewStatus : undefined}
-      aria-current={active ? 'true' : undefined}
-      aria-label={ariaLabel}
-      onClick={() => select(row)}>
-      <span>{row.label}</span>
-      {reviewMode && row.reviewStatus === 'correct' && <Check size={12} aria-hidden />}
-      {reviewMode && row.reviewStatus === 'needs_fix' && <X size={12} aria-hidden />}
-      {reviewMode && row.reviewStatus === 'pending' && <Clock size={12} aria-hidden />}
-    </button>;
+    const tileStatus: QuestionMapItemStatus = reviewMode
+      ? (row.reviewStatus ?? 'neutral')
+      : row.answered
+        ? 'answered'
+        : 'unanswered';
+    return (
+      <QuestionMapTile
+        key={readingNavKey(row)}
+        variant={reviewMode ? 'review' : 'practice'}
+        item={{
+          key: readingNavKey(row),
+          label: row.label,
+          status: tileStatus,
+          current: active,
+          ariaLabel,
+        }}
+        ariaCurrentValue="true"
+        onSelect={() => select(row)}
+        dataAttributes={{
+          'data-reading-nav-tile': true,
+          'data-mobile-window': inMobileWindow || undefined,
+          'data-answered': (!reviewMode && row.answered) || undefined,
+          'data-review-status': reviewMode ? row.reviewStatus : undefined,
+        }}
+      />
+    );
   };
 
   return <nav className="reading-nav reading-question-map" aria-label="Điều hướng câu hỏi">

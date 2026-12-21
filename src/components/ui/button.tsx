@@ -28,11 +28,11 @@ const buttonVariants = cva(
       },
       size: {
         default: "min-h-[var(--fc-tap-min)] h-11 px-4 py-2 rounded-[var(--fc-radius-button)] has-[>svg]:px-3.5",
-        xs: "h-7 pointer-coarse:min-h-[var(--fc-tap-min)] pointer-coarse:min-w-[var(--fc-tap-min)] gap-1 rounded-[var(--fc-radius-button)] px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        xs: "min-h-[var(--fc-tap-min)] h-11 gap-1 rounded-[var(--fc-radius-button)] px-3 text-xs has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
         sm: "min-h-[var(--fc-tap-min)] h-11 gap-1.5 rounded-[var(--fc-radius-button)] px-3.5 has-[>svg]:px-3",
         lg: "min-h-12 h-12 rounded-[var(--fc-radius-option)] px-6 text-[15px] has-[>svg]:px-4",
         icon: "min-h-[var(--fc-tap-min)] min-w-[var(--fc-tap-min)] size-11 rounded-[var(--fc-radius-button)]",
-        "icon-xs": "size-7 pointer-coarse:min-h-[var(--fc-tap-min)] pointer-coarse:min-w-[var(--fc-tap-min)] rounded-[var(--fc-radius-button)] [&_svg:not([class*='size-'])]:size-3",
+        "icon-xs": "min-h-[var(--fc-tap-min)] min-w-[var(--fc-tap-min)] size-11 rounded-[var(--fc-radius-button)] [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "min-h-[var(--fc-tap-min)] min-w-[var(--fc-tap-min)] size-11 rounded-[var(--fc-radius-button)]",
         "icon-lg": "size-12 rounded-[var(--fc-radius-option)]",
       },

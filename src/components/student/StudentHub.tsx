@@ -2536,7 +2536,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           return (
             <span
               key={tr}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${meta.badgeClass}`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border ${meta.badgeClass}`}
             >
               {meta.label}
             </span>
@@ -2547,7 +2547,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           return (
             <span
               key={`goal-${goal.track}`}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${meta.badgeClass}`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs font-bold tabular-nums ${meta.badgeClass}`}
             >
               <Target className="w-3 h-3 shrink-0" />
               {goal.currentLabel
@@ -2564,7 +2564,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--fc-ui-text)]">Không gian khám phá sáng</p>
-            <p className="text-[11px] text-[var(--fc-ui-muted)]">Đổi nền trang Hôm nay &amp; kệ sách nổi bật</p>
+            <p className="text-xs text-[var(--fc-ui-muted)]">Đổi nền trang Hôm nay &amp; kệ sách nổi bật</p>
           </div>
           <button
             type="button"
@@ -2585,7 +2585,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--fc-ui-text)]">Giảm chuyển động</p>
-            <p className="text-[11px] text-[var(--fc-ui-muted)]">Chuyển trạng thái tức thì, giữ tĩnh trang đọc</p>
+            <p className="text-xs text-[var(--fc-ui-muted)]">Chuyển trạng thái tức thì, giữ tĩnh trang đọc</p>
           </div>
           <button
             type="button"
@@ -2632,7 +2632,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               type="button"
               onClick={handleRefreshHub}
               disabled={loading}
-              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
               aria-label="Làm mới dữ liệu"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -2673,7 +2673,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             aria-label="Fluency Coach: Hôm nay"
           >
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-8 w-10 shrink-0 object-contain sm:h-9 sm:w-[3.15rem]" />
-            <span className="hidden 2xl:block text-[11px] font-medium text-[var(--fc-ui-muted)]">Không gian Tự học</span>
+            <span className="hidden 2xl:block text-xs font-medium text-[var(--fc-ui-muted)]">Không gian Tự học</span>
           </button>
 
           {/* Center: Single-row 4-Tab Pill Switcher */}
@@ -2925,7 +2925,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 className="rounded-2xl border border-[var(--fc-ui-divider)] bg-white overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--fc-ui-divider)]"
               >
                 <div className="p-4 sm:p-5 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-success-ink)]">
+                  <p className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-study-success-ink)]">
                     1. Em đã tiến bộ ở đâu?
                   </p>
                   <p
@@ -2941,7 +2941,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </p>
                 </div>
                 <div className="p-4 sm:p-5 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-error)]">
+                  <p className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-study-error)]">
                     2. Em đang gặp khó khăn gì?
                   </p>
                   <p
@@ -2958,7 +2958,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </div>
                 <div className="p-4 sm:p-5 flex flex-col justify-between gap-3">
                   <div className="space-y-1">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-primary)]">
+                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-study-primary)]">
                       3. Hôm nay nên luyện gì tiếp?
                     </p>
                     <p
@@ -3362,10 +3362,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                       data-tone={task.status === 'needs_redo' ? 'attention' : undefined}
                                       className={
                                         task.status === 'needs_redo'
-                                          ? 'h-5 px-2 text-[10px] font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30'
+                                          ? 'h-5 px-2 text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30'
                                           : task.status === 'completed'
-                                            ? 'h-5 px-2 text-[10px] font-bold bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
-                                            : 'h-5 px-2 text-[10px] font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-fc-selected-border/70'
+                                            ? 'h-5 px-2 text-xs font-bold bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
+                                            : 'h-5 px-2 text-xs font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-fc-selected-border/70'
                                       }
                                     >
                                       {status}
@@ -3375,7 +3375,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                     <Badge
                                       variant="destructive"
                                       data-tone="attention"
-                                      className="h-5 px-2 text-[10px] font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30"
+                                      className="h-5 px-2 text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30"
                                     >
                                       Nhận xét mới
                                     </Badge>
@@ -3469,7 +3469,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         {unreadWrittenCount > 0 ? (
                           <Badge
                             variant="destructive"
-                            className="today-feedback-badge h-5 px-2 text-[10px] font-bold tabular-nums"
+                            className="today-feedback-badge h-5 px-2 text-xs font-bold tabular-nums"
                           >
                             {unreadWrittenCount} mới
                           </Badge>

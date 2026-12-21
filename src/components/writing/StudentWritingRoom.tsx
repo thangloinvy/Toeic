@@ -11,7 +11,6 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  RotateCcw,
   Send,
   X,
   ZoomIn,
@@ -29,6 +28,7 @@ import {
   isBlockedBeforeInputType,
 } from '../../utils/writingAntiCheat';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { FcErrorAlert } from '../ui/FcErrorAlert';
 import { Modal } from '../ui/Modal';
 import { FcQuestionFeedbackButton } from '../ui/patterns';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
@@ -368,7 +368,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
       }
 
       onNotify?.(
-        'Đã nộp bài Writing (Draft 1) thành công! Chờ giáo viên chấm 7 mã màu nhé.',
+        'Đã nộp bài viết (Bản nháp 1) thành công! Chờ giáo viên chấm 7 mã màu nhé.',
         'success'
       );
       onSubmitted(saved);
@@ -427,7 +427,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                 type="button"
                 data-testid="writing-save-retry"
                 onClick={handleRetrySaveDraft}
-                className="shrink-0 inline-flex min-h-[36px] items-center gap-1 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-error)]/40 bg-[var(--fc-study-error-bg)] px-2 text-[11px] font-semibold text-[var(--fc-study-error)]"
+                className="shrink-0 inline-flex min-h-[var(--fc-tap-min)] items-center gap-1 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-error)]/40 bg-[var(--fc-study-error-bg)] px-2.5 text-xs font-semibold text-[var(--fc-study-error)]"
               >
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Chưa lưu · Thử lại</span>
@@ -435,7 +435,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             ) : (
               <span
                 data-testid="writing-save-status"
-                className="truncate text-[11px] sm:text-xs text-[var(--fc-ui-muted)] font-medium leading-tight tabular-nums"
+                className="truncate text-xs sm:text-xs text-[var(--fc-ui-muted)] font-medium leading-tight tabular-nums"
                 role="status"
               >
                 {lastSavedTime ? `Đã lưu ${lastSavedTime}` : 'Tự động lưu'}
@@ -594,7 +594,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
 
               {!promptCollapsed && task.chart_image_url && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-fc-muted">
+                  <div className="flex items-center justify-between text-xs font-semibold text-fc-muted">
                     <span>Biểu đồ / Hình minh họa Task 1</span>
                     <button
                       type="button"
@@ -649,7 +649,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                           <div>
                             <div className="font-bold">{item.phrase}</div>
                             {item.hint && (
-                              <div className="text-[11px] opacity-80">{item.hint}</div>
+                              <div className="text-xs opacity-80">{item.hint}</div>
                             )}
                           </div>
                         </div>
@@ -665,24 +665,13 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         {/* Center: Anti-Cheat Writing Area (single word count & save status live in sticky topbar) */}
         <div className="exercise-response space-y-2.5">
           {draftSaveError && (
-            <div
-              role="alert"
-              data-testid="writing-save-error-banner"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--fc-study-error)]/35 bg-[var(--fc-study-error-bg)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--fc-study-error)]"
-            >
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Không thể lưu nháp cục bộ — toàn bộ nội dung vẫn được giữ trên màn hình.</span>
-              </span>
-              <button
-                type="button"
-                onClick={handleRetrySaveDraft}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-error)]/40 bg-white px-3 text-xs font-semibold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Thử lại</span>
-              </button>
-            </div>
+            <FcErrorAlert
+              testId="writing-save-error-banner"
+              message="Không thể lưu nháp tự động vào trình duyệt — bài viết trên màn hình vẫn được giữ nguyên."
+              actionLabel="Thử lưu lại"
+              onAction={handleRetrySaveDraft}
+              compact
+            />
           )}
 
           {activeCommentHighlight && (
@@ -767,7 +756,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                 Góp ý theo đoạn &amp; Checklist
               </span>
               {unreadCommentCount > 0 && (
-                <span className="rounded-full bg-[var(--fc-explore-ribbon)] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                <span className="rounded-full bg-[var(--fc-explore-ribbon)] px-2 py-0.5 text-xs font-bold text-white tabular-nums">
                   {unreadCommentCount} mới
                 </span>
               )}
@@ -791,14 +780,14 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                             : 'bg-[var(--fc-study-selected)] border-[var(--fc-study-selected-border)] hover:border-[var(--fc-study-primary)]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[var(--fc-study-primary)]">
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--fc-study-primary)]">
                         <span>Đoạn {comment.paragraph_idx + 1}</span>
                         {!isRead && (
-                          <span className="text-[10px] text-[var(--fc-explore-ribbon)]">Chưa đọc</span>
+                          <span className="text-xs text-[var(--fc-explore-ribbon)]">Chưa đọc</span>
                         )}
                       </div>
                       {comment.selected_text ? (
-                        <p className="mt-1 text-[11px] italic text-[var(--fc-ui-muted)] line-clamp-1">
+                        <p className="mt-1 text-xs italic text-[var(--fc-ui-muted)] line-clamp-1">
                           “{comment.selected_text}”
                         </p>
                       ) : null}
@@ -806,7 +795,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                         {comment.comment}
                       </p>
                       {comment.better_suggestion ? (
-                        <p className="mt-1 text-[11px] font-semibold text-[var(--fc-study-success-ink)]">
+                        <p className="mt-1 text-xs font-semibold text-[var(--fc-study-success-ink)]">
                           Gợi ý: {comment.better_suggestion}
                         </p>
                       ) : null}
@@ -857,7 +846,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                         <div>
                           <div className="font-bold">{item.phrase}</div>
                           {item.hint ? (
-                            <div className="text-[11px] opacity-80">{item.hint}</div>
+                            <div className="text-xs opacity-80">{item.hint}</div>
                           ) : null}
                         </div>
                       </div>
@@ -884,7 +873,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             {unreadCommentCount > 0 && (
               <span
                 data-testid="writing-mobile-unread-badge"
-                className="inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-[var(--fc-explore-ribbon)] px-1.5 text-[11px] font-bold text-white tabular-nums"
+                className="inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-[var(--fc-explore-ribbon)] px-1.5 text-xs font-bold text-white tabular-nums"
               >
                 {unreadCommentCount}
               </span>
@@ -909,7 +898,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                       Góp ý theo đoạn
                     </h3>
                     {unreadCommentCount > 0 && (
-                      <span className="rounded-full bg-[var(--fc-explore-ribbon)] px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                      <span className="rounded-full bg-[var(--fc-explore-ribbon)] px-2 py-0.5 text-xs font-bold text-white tabular-nums">
                         {unreadCommentCount} chưa đọc
                       </span>
                     )}
@@ -942,7 +931,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                           <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--fc-study-primary)]">
                             <span>Đoạn {comment.paragraph_idx + 1}</span>
                             {!isRead && (
-                              <span className="text-[11px] text-[var(--fc-explore-ribbon)]">Chưa đọc</span>
+                              <span className="text-xs text-[var(--fc-explore-ribbon)]">Chưa đọc</span>
                             )}
                           </div>
                           {comment.selected_text ? (

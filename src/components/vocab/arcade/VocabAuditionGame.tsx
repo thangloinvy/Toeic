@@ -4141,7 +4141,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-2xl bg-[var(--fc-audition-surface-2)] hover:bg-[var(--fc-audition-surface-hover)] border border-white/[0.10] text-slate-100 text-xs font-extrabold transition-colors disabled:opacity-50 shrink-0"
                     >
                       <Maximize2 className="w-4 h-4" />
-                      <span className="hidden sm:inline">Full</span>
+                      <span className="hidden sm:inline">Toàn màn</span>
                     </button>
                   ) : null}
                 </div>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudentQuestionPayload } from '../../types';
 import type { AssignmentTrack } from '../../types/classTrack';
 import { shouldReduceMotion } from '../../utils/studentDisplayPrefs';
+import { QuestionMapTile } from '../ui/QuestionMap';
 import {
   buildExamIndexSummary,
   type ExamIndexFilter,
@@ -164,18 +165,24 @@ export function ExamIndex({
               aria-label={currentPartGroup ? `Câu hỏi ${currentPartGroup.shortLabel}` : 'Các câu hỏi'}
             >
               {inlineItems.map((item) => (
-                <button
-                  type="button"
+                <QuestionMapTile
                   key={item.question.id}
-                  aria-current={item.current ? 'step' : undefined}
-                  aria-label={getItemAriaLabel(item)}
-                  data-done={item.done}
-                  data-flag={item.flagged}
-                  onClick={() => onJump(item.index)}
-                >
-                  {item.flagged && <Flag size={12} aria-hidden="true" />}
-                  {item.number}
-                </button>
+                  variant="exam"
+                  item={{
+                    key: item.question.id,
+                    label: String(item.number),
+                    status: item.flagged ? 'flagged' : item.done ? 'answered' : 'unanswered',
+                    flagged: item.flagged,
+                    current: item.current,
+                    ariaLabel: getItemAriaLabel(item),
+                  }}
+                  ariaCurrentValue="step"
+                  onSelect={() => onJump(item.index)}
+                  dataAttributes={{
+                    'data-done': item.done,
+                    'data-flag': item.flagged,
+                  }}
+                />
               ))}
             </div>
           )}
@@ -306,18 +313,24 @@ export function ExamIndex({
                     </div>
                     <div className="exam-drawer-grid">
                       {group.items.map((item) => (
-                        <button
-                          type="button"
+                        <QuestionMapTile
                           key={item.question.id}
-                          aria-current={item.current ? 'step' : undefined}
-                          aria-label={getItemAriaLabel(item)}
-                          data-done={item.done}
-                          data-flag={item.flagged}
-                          onClick={() => handleSelectTile(item.index)}
-                        >
-                          {item.flagged && <Flag size={12} aria-hidden="true" />}
-                          <span>{item.number}</span>
-                        </button>
+                          variant="exam"
+                          item={{
+                            key: item.question.id,
+                            label: String(item.number),
+                            status: item.flagged ? 'flagged' : item.done ? 'answered' : 'unanswered',
+                            flagged: item.flagged,
+                            current: item.current,
+                            ariaLabel: getItemAriaLabel(item),
+                          }}
+                          ariaCurrentValue="step"
+                          onSelect={() => handleSelectTile(item.index)}
+                          dataAttributes={{
+                            'data-done': item.done,
+                            'data-flag': item.flagged,
+                          }}
+                        />
                       ))}
                     </div>
                   </section>

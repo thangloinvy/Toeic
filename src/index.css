@@ -13,6 +13,7 @@
 @import "./styles/patterns.css";
 @import "./styles/surfaces.css";
 @import "./styles/exercise.css";
+@import "./styles/question-map.css";
 @import "./styles/motion-v4.css";
 @import "./styles/audition-stage.css";
 
@@ -228,4 +229,13 @@ html.student-scale-xl {
 @keyframes paraphrase-countdown {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[paraphrase-countdown\] {
+    animation: none !important;
+  }
+}
+html.fc-reduce-motion .animate-\[paraphrase-countdown\] {
+  animation: none !important;
 }
