@@ -67,7 +67,9 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const [zoomChartOpen, setZoomChartOpen] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [promptCollapsed, setPromptCollapsed] = useState(false);
+  const [promptCollapsed, setPromptCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(width < 40rem)').matches
+  );
   const [focusMode, setFocusMode] = useState(false);
   const [marginOpen, setMarginOpen] = useState(
     Boolean(task.rubric_notes || (task.required_items && task.required_items.length > 0))
@@ -261,7 +263,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const wordTargetReached = wordCount >= task.min_words;
 
   return (
-    <div className="student-portal-root exercise-sheet space-y-5">
+    <div className="student-portal-root exercise-sheet writing-room space-y-4">
       {/* Top Bar */}
       <div className="exercise-mast flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -283,15 +285,15 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {!focusMode && <StudentFontScaleControl compact />}
+        <div className="flex flex-wrap items-center gap-2">
+          {!focusMode && <StudentFontScaleControl stepperOnly />}
 
           <button
             type="button"
             data-testid="writing-focus-mode-toggle"
             aria-pressed={focusMode}
             onClick={() => setFocusMode((prev) => !prev)}
-            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
               focusMode
                 ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
                 : 'border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)]'
@@ -316,7 +318,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               data-testid="writing-margin-toggle"
               aria-pressed={marginOpen}
               onClick={() => setMarginOpen((prev) => !prev)}
-              className="hidden xl:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)] transition-colors"
+              className="hidden xl:inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)] transition-colors"
             >
               {marginOpen ? (
                 <>
@@ -362,33 +364,25 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         className={
           focusMode
             ? 'mx-auto w-full max-w-4xl'
-            : 'grid grid-cols-1 lg:grid-cols-12 exercise-spread items-start gap-5'
+            : 'grid grid-cols-1 exercise-spread writing-columns items-start'
         }
+        data-prompt-collapsed={promptCollapsed}
       >
         {/* Left: Prompt + Chart Image (collapsible when writing, hidden in Focus mode) */}
         {!focusMode && (
-          <div
-            className={`${
-              promptCollapsed
-                ? marginOpen
-                  ? 'lg:col-span-3 xl:col-span-2'
-                  : 'lg:col-span-3'
-                : marginOpen
-                  ? 'lg:col-span-5 xl:col-span-3'
-                  : 'lg:col-span-5'
-            } space-y-4 lg:sticky lg:top-[80px]`}
-          >
+          <div className="min-w-0 space-y-4 lg:sticky lg:top-[80px]">
             <div className="exercise-prompt space-y-4 lg:max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
-                    {promptCollapsed ? 'Đề bài (Thu gọn)' : 'Đề bài (Prompt)'}
+                    Đề bài
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setPromptCollapsed((prev) => !prev)}
-                      className="hidden lg:inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2.5 text-xs font-semibold text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)]"
+                      aria-expanded={!promptCollapsed}
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2.5 text-xs font-semibold text-[var(--fc-ui-text)] hover:border-[var(--fc-study-primary)]"
                     >
                       {promptCollapsed ? (
                         <>
@@ -398,7 +392,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                       ) : (
                         <>
                           <PanelLeftClose className="size-3.5" aria-hidden="true" />
-                          <span>Thu gọn đề khi viết</span>
+                          <span>Thu gọn</span>
                         </>
                       )}
                     </button>
@@ -420,11 +414,11 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                     ) : null}
                   </div>
                 </div>
-                <div className={`${promptCollapsed ? 'text-sm line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--fc-ui-text)] leading-relaxed font-medium`}>
+                <div className={`${promptCollapsed ? 'text-sm line-clamp-2 lg:line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--fc-ui-text)] leading-relaxed font-medium`}>
                   {task.prompt_text}
                 </div>
                 {!promptCollapsed && task.rubric_notes && (
-                  <div className="xl:hidden p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-sm sm:text-base text-[var(--fc-study-pending)] leading-relaxed">
+                  <div className={`${marginOpen ? 'xl:hidden' : ''} p-3.5 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-sm sm:text-base text-fc-pending leading-relaxed`}>
                     <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
                   </div>
                 )}
@@ -459,8 +453,8 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               )}
 
               {/* Required Items Live Checklist (mobile/tablet & when right margin is closed) */}
-              {!marginOpen && task.required_items && task.required_items.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[var(--fc-ui-divider)]">
+              {!promptCollapsed && task.required_items && task.required_items.length > 0 && (
+                <div className={`${marginOpen ? 'xl:hidden' : ''} space-y-2 pt-2 border-t border-[var(--fc-ui-divider)]`}>
                   <div className="flex items-center justify-between text-xs font-bold text-fc-text">
                     <span>Checklist Từ vựng / Cấu trúc mục tiêu</span>
                     <span className="text-[var(--fc-study-success-ink)] tabular-nums">
@@ -501,19 +495,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         )}
 
         {/* Center: Anti-Cheat Writing Area */}
-        <div
-          className={`${
-            focusMode
-              ? 'w-full'
-              : promptCollapsed
-                ? marginOpen
-                  ? 'lg:col-span-9 xl:col-span-7'
-                  : 'lg:col-span-9'
-                : marginOpen
-                  ? 'lg:col-span-7 xl:col-span-6'
-                  : 'lg:col-span-7'
-          } exercise-response space-y-3`}
-        >
+        <div className="exercise-response space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--fc-ui-divider)]">
             <div className="flex flex-wrap items-center gap-2">
               <BookmarkRibbon
@@ -600,7 +582,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           <aside
             data-testid="writing-right-margin"
             aria-label="Lề góp ý và checklist bài viết"
-            className="hidden xl:block xl:col-span-3 space-y-4 border-l border-[var(--fc-ui-divider)] pl-5 lg:sticky lg:top-[80px]"
+            className="hidden xl:block min-w-0 max-h-[calc(100dvh-100px)] overflow-y-auto space-y-4 border-l border-[var(--fc-ui-divider)] pl-5 lg:sticky lg:top-[80px]"
           >
             <div className="text-xs font-extrabold uppercase tracking-[0.08em] text-[var(--fc-study-primary)]">
               Lề hướng dẫn &amp; Checklist

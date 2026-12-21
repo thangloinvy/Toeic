@@ -71,7 +71,7 @@
 |---|---|
 | `1440×900` | Header Explore `64px` (3 cột `224 / 1fr / 248`); Study rail `64`, header `56`, map `52`. |
 | `1366×768` | Chuẩn thiết kế chính cho laptop; `StudySplit` mặc định `54/46`. |
-| `1280×720` | Header Explore `56px` (3 cột `196 / 1fr / 216`); `StoryScene` `≤330px / 42dvh`; ảnh minh họa BP03 `≤156px`. |
+| `1280×720` | Header Explore `56px` (3 cột `196 / 1fr / 216`); `StoryScene` `586 × 330px`; ảnh minh họa BP03 `≤156px`. |
 | `1024×768` | Kiểm tra min-width hai cột, thu gọn công cụ phụ khi hẹp. |
 | `768×1024` | Tablet dọc, mỗi nửa cuộn độc lập hoặc sheet gọn. |
 | `390×844` / `360px` | 1 cột, tab `Đọc bài / Câu hỏi`, mục lục & công cụ mở dạng bottom sheet, vùng chạm `≥44×44px`, không tràn ngang. |
@@ -80,6 +80,10 @@
 - Mọi trạng thái đúng / sai / chờ chấm / đã lưu luôn kèm chữ hoặc biểu tượng, không chỉ dựa vào màu.
 
 ---
+
+### Vùng minh họa Hôm nay (BP01)
+
+Dùng chung khung 16∶9 cho cảnh tĩnh, cảnh nhiều lớp và sách 3D, kể cả khi chuyển sang Giảm chuyển động. Đo phần hình bên trong StoryScene theo các khung [1440](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-615), [1280](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-699) và [390](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-811). Ảnh có kích thước 736 × 414 px trên desktop, khoảng 586 × 330 px trên laptop và tablet dọc, 390 × 219 px trên điện thoại rộng 390 px. Giữ nguyên tỷ lệ ảnh và hiển thị trọn nút chính ở 1280 × 720. Đo cả vùng điểm ảnh có nội dung trên canvas sau khi mở sách.
 
 ## 4. Kiểm chứng
 

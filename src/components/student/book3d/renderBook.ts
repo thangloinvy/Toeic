@@ -188,7 +188,7 @@ export async function openBook(host: HTMLElement, title: string, cover: string |
     const ctx = halo.getContext('2d')!;
     const glow = ctx.createRadialGradient(80, 80, 0, 80, 80, 80);
     glow.addColorStop(0, 'rgba(255,193,86,.64)');
-    glow.addColorStop(1, 'rgba(255,193,86,0)');
+    glow.addColorStop(.78, 'rgba(255,193,86,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, 160, 160);
     const moon = cutouts.getObjectByName('Moon');
@@ -219,9 +219,12 @@ export async function openBook(host: HTMLElement, title: string, cover: string |
       boards.forEach(update => update(t));
       const up = ease(t, .42, 1);
       const angle = .92 - .39 * up;
-      const distance = 12.3 + 2.65 * sin(t * PI) + .45 * up;
-      const y = .02 + .78 * ease(t, .53, .97) + 1.11 * sin(ease(t, .04, .76) * PI);
-      const x = 1.8 * (1 - ease(t, .03, .53));
+      // Dolly in only after the cover has cleared the frame. Keep the hybrid
+      // hand-off aligned with the independently authored paper layers.
+      const settle = hybrid ? 0 : ease(t, .78, 1);
+      const distance = 12.3 + 2.65 * sin(t * PI) + .45 * up - 1.05 * settle;
+      const y = .02 + .78 * ease(t, .53, .97) + 1.11 * sin(ease(t, .04, .76) * PI) - .24 * settle;
+      const x = 1.8 * (1 - ease(t, .03, .53)) - .15 * settle;
       const yaw = -.16 + .28 * ease(t, 0, 1);
       cam.position.set(x + distance * cos(angle) * sin(yaw), y + distance * sin(angle),
         distance * cos(angle) * cos(yaw));

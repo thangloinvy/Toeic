@@ -2602,7 +2602,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       onClick={() => setSettingsPopoverOpen((open) => !open)}
                       aria-label="Cài đặt sân khấu & âm thanh"
                       aria-expanded={settingsPopoverOpen}
-                      className={`p-2 rounded-xl backdrop-blur-md border transition-colors ${
+                      className={`inline-flex items-center justify-center min-h-11 min-w-11 p-2 rounded-xl backdrop-blur-md border transition-colors ${
                         settingsPopoverOpen
                           ? 'bg-[#7357FF]/25 border-[#7357FF]/60 text-white'
                           : 'bg-[#080B18]/75 border-white/[0.10] text-slate-200 hover:bg-[#151C38] hover:text-white'
@@ -2721,7 +2721,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     disabled={isOutro}
                     onClick={handleTogglePause}
                     aria-label={paused ? 'Tiếp tục' : 'Tạm dừng'}
-                    className="p-2 rounded-xl bg-[#080B18]/75 backdrop-blur-md border border-white/[0.10] text-slate-200 hover:bg-[#151C38] hover:text-white disabled:opacity-45"
+                    className="min-h-11 min-w-11 justify-center inline-flex items-center p-2 rounded-xl bg-[#080B18]/75 backdrop-blur-md border border-white/[0.10] text-slate-200 hover:bg-[#151C38] hover:text-white disabled:opacity-45"
                   >
                     {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
                   </button>
@@ -2730,7 +2730,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     type="button"
                     onClick={toggleFullscreen}
                     aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-[#080B18]/75 hover:bg-[#151C38] backdrop-blur-md border border-white/[0.10] text-xs font-bold text-slate-200 hover:text-white transition-colors"
+                    className="min-h-11 min-w-11 justify-center inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-[#080B18]/75 hover:bg-[#151C38] backdrop-blur-md border border-white/[0.10] text-xs font-bold text-slate-200 hover:text-white transition-colors"
                   >
                     {isFullscreen ? (
                       <>
@@ -2750,7 +2750,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     disabled={isOutro}
                     onClick={handleRequestExitMidSong}
                     aria-label="Thoát giữa bài hát"
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-[#080B18]/75 hover:bg-[#FF5277]/20 backdrop-blur-md border border-white/[0.10] hover:border-[#FF5277]/50 text-xs font-bold text-slate-200 hover:text-[#FFB3C4] transition-colors disabled:opacity-45"
+                    className="inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-[#080B18]/75 hover:bg-[#FF5277]/20 backdrop-blur-md border border-white/[0.10] hover:border-[#FF5277]/50 text-xs font-bold text-slate-200 hover:text-[#FFB3C4] transition-colors disabled:opacity-45"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Thoát</span>

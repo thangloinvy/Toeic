@@ -3221,7 +3221,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
       </aside>
       {/* Sticky CBT Header */}
-      <header ref={examHeader} className="fc-shellbar sticky top-0 z-30 px-3 py-1.5 sm:px-6 sm:py-3">
+      <header ref={examHeader} className="fc-shellbar sticky top-0 z-30 px-3 py-1.5 sm:px-6 lg:py-0">
         <div className="exercise-toolbar">
           <div className="exercise-brand">
             <img src="/icons/fluency-wordmark.webp" alt="Fluency Coach" width="72" height="52" />
@@ -3243,7 +3243,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   setToolsOpen(false);
                   setPart5Layout((m) => (m === 'single' ? 'list' : 'single'));
                 }}
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-fc-text bg-fc-workspace rounded-xl hover:bg-fc-divider"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-fc-text bg-fc-workspace rounded-xl hover:bg-fc-divider"
               >
                 {part5Layout === 'single' ? (
                   <>

@@ -34,7 +34,7 @@ export interface StorySceneProps {
 }
 
 const SIZE_MAX_WIDTH: Record<StorySceneSize, string> = {
-  desktop: 'max-w-[680px]',
+  desktop: 'max-w-[736px]',
   laptop: 'max-w-[586px]',
   mobile: 'max-w-full',
   preview: 'max-w-[440px]',
@@ -231,7 +231,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         <div className="fc-scene-halo fc-scene-halo--cover" />
         <div className="fc-scene-shadow fc-scene-shadow--cover" />
         <div
-          className={`relative z-[2] ${coverSizeClass} overflow-hidden rounded-[8px] border border-[var(--fc-explore-divider)] bg-[var(--fc-explore-surface)] shadow-[0_14px_26px_-10px_rgb(0_0_0/0.45)]`}
+          className={`fc-story-cover relative z-[2] ${coverSizeClass} overflow-hidden rounded-[8px] border border-[var(--fc-explore-divider)] bg-[var(--fc-explore-surface)] shadow-[0_14px_26px_-10px_rgb(0_0_0/0.45)]`}
         >
           <img
             src={validCoverUrl}
@@ -259,7 +259,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         <div className="fc-scene-halo fc-scene-halo--cover" />
         <div className="fc-scene-shadow fc-scene-shadow--cover" />
         <div
-          className={`relative z-[2] ${coverSizeClass} rounded-[8px] border border-[var(--fc-explore-divider)] bg-[var(--fc-explore-surface)] shadow-[0_14px_26px_-10px_rgb(0_0_0/0.45)]`}
+          className={`fc-story-cover relative z-[2] ${coverSizeClass} rounded-[8px] border border-[var(--fc-explore-divider)] bg-[var(--fc-explore-surface)] shadow-[0_14px_26px_-10px_rgb(0_0_0/0.45)]`}
         >
           <span
             aria-hidden="true"

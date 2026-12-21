@@ -87,13 +87,13 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
       title="Cá nhân & Cài đặt"
       subtitle="Áp dụng ngay và tự lưu trên thiết bị này — không cần bấm nút Lưu riêng"
       maxWidthClass="max-w-xl"
-      bodyClassName="p-5 sm:p-6 space-y-6"
+      bodyClassName="p-4 sm:p-5 space-y-4"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2 w-full">
           <button
             type="button"
             onClick={handleReset}
-            className="fc-press-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+            className="fc-press-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
           >
             <RotateCcw className="size-4" aria-hidden="true" />
             <span>Đặt lại mặc định</span>
@@ -105,7 +105,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
                 onClose();
                 onLogout();
               }}
-              className="fc-press-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--fc-study-error)]/30 bg-[var(--fc-study-error-bg)] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[var(--fc-study-error)] hover:opacity-90"
+              className="fc-press-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--fc-study-error)]/30 bg-[var(--fc-study-error-bg)] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[var(--fc-study-error)] hover:opacity-90"
             >
               <LogOut className="size-4" aria-hidden="true" />
               <span>Đăng xuất mã PIN</span>
@@ -113,7 +113,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="fc-press-btn inline-flex min-h-[42px] items-center rounded-xl bg-[var(--fc-study-primary)] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[var(--fc-study-hover)]"
+              className="fc-press-btn inline-flex min-h-11 items-center rounded-xl bg-[var(--fc-study-primary)] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[var(--fc-study-hover)]"
             >
               Xong
             </button>
@@ -121,59 +121,6 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
         </div>
       }
     >
-      {/* 1. Hồ sơ học sinh */}
-      <section className="space-y-3" aria-labelledby="bp12-profile-heading">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-ui-muted)]">
-          <UserRound className="size-3.5 text-[var(--fc-study-primary)]" aria-hidden="true" />
-          <h3 id="bp12-profile-heading">Hồ sơ học sinh</h3>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--fc-ui-divider)] pb-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-lg font-bold text-[var(--fc-ui-text)] truncate">
-                {studentName}
-              </p>
-              {isTestStudent ? (
-                <span className="inline-flex items-center rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 px-2.5 py-0.5 text-[11px] font-bold text-[var(--fc-study-pending)]">
-                  Tài khoản Học sinh Test
-                </span>
-              ) : null}
-            </div>
-            <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)]">
-              {classNames.length > 0 ? classNames.join(' · ') : 'Cổng tự học 1-1'}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {activeTracks.map((tr) => {
-              const meta = TRACK_META[tr];
-              return (
-                <span
-                  key={tr}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${meta.badgeClass}`}
-                >
-                  {meta.label}
-                </span>
-              );
-            })}
-            {trackGoals.map((goal) => {
-              const meta = TRACK_META[goal.track];
-              return (
-                <span
-                  key={`goal-${goal.track}`}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${meta.badgeClass}`}
-                >
-                  <Target className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  {goal.currentLabel
-                    ? `${goal.label} ${goal.currentLabel} → ${goal.targetLabel}`
-                    : goal.shortBadge}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Cỡ chữ đọc (sm / md / lg / xl) + xem trước */}
       <section className="space-y-3 border-b border-[var(--fc-ui-divider)] pb-5" aria-labelledby="bp12-font-heading">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="bp12-font-heading" className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-ui-muted)]">
@@ -212,7 +159,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
         </div>
       </section>
 
-      {/* 3. Hiển thị & Chuyển động */}
+      {/* Hiển thị & Chuyển động */}
       <section className="space-y-3 border-b border-[var(--fc-ui-divider)] pb-5" aria-labelledby="bp12-display-heading">
         <h3 id="bp12-display-heading" className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-ui-muted)]">
           Hiển thị &amp; chuyển động
@@ -269,7 +216,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
         </div>
       </section>
 
-      {/* 4. Mặc định khi đọc sách */}
+      {/* Mặc định khi đọc sách */}
       <section className="space-y-3" aria-labelledby="bp12-reading-heading">
         <h3 id="bp12-reading-heading" className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-ui-muted)]">
           Mặc định khi đọc sách
@@ -312,7 +259,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
                   title={preset.hint}
                   aria-pressed={active}
                   onClick={() => onUpdatePrefs({ splitRatioPct: preset.value })}
-                  className={`min-h-[34px] rounded-lg px-2.5 text-xs font-bold tabular-nums transition-colors ${
+                  className={`min-h-11 min-w-11 rounded-lg px-2.5 text-xs font-bold tabular-nums transition-colors ${
                     active
                       ? 'bg-[var(--fc-study-primary)] text-white shadow-2xs'
                       : 'text-[var(--fc-ui-muted)] hover:bg-white hover:text-[var(--fc-ui-text)]'
@@ -320,6 +267,56 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
                 >
                   {preset.label}
                 </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+      <section className="space-y-3 border-t border-fc-divider pt-4" aria-labelledby="bp12-profile-heading">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-ui-muted)]">
+          <UserRound className="size-3.5 text-[var(--fc-study-primary)]" aria-hidden="true" />
+          <h3 id="bp12-profile-heading">Hồ sơ học sinh</h3>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--fc-ui-divider)] pb-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-lg font-bold text-[var(--fc-ui-text)] truncate">
+                {studentName}
+              </p>
+              {isTestStudent ? (
+                <span className="inline-flex items-center rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 px-2.5 py-0.5 text-[11px] font-bold text-[var(--fc-study-pending)]">
+                  Tài khoản Học sinh Test
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)]">
+              {classNames.length > 0 ? classNames.join(' · ') : 'Cổng tự học 1-1'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {activeTracks.map((tr) => {
+              const meta = TRACK_META[tr];
+              return (
+                <span
+                  key={tr}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${meta.badgeClass}`}
+                >
+                  {meta.label}
+                </span>
+              );
+            })}
+            {trackGoals.map((goal) => {
+              const meta = TRACK_META[goal.track];
+              return (
+                <span
+                  key={`goal-${goal.track}`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${meta.badgeClass}`}
+                >
+                  <Target className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  {goal.currentLabel
+                    ? `${goal.label} ${goal.currentLabel} → ${goal.targetLabel}`
+                    : goal.shortBadge}
+                </span>
               );
             })}
           </div>

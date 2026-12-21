@@ -253,16 +253,12 @@ export function DailyGuidedSessionHeroCard({
             size="desktop"
           />
 
-          {(resume || heroReadingCover?.nextSectionTitle) && (
+          {resume && !heroReadingCover?.nextSectionTitle && (
             <div className="mt-1">
               <BookmarkRibbon
                 context="reading"
                 className="fc-bookmark-ribbon--explore"
-                label={
-                  heroReadingCover?.nextSectionTitle
-                    ? `Đang dừng · ${heroReadingCover.nextSectionTitle}`
-                    : 'Đang làm dở · Mở lại đúng chỗ đang học'
-                }
+                label="Đang làm dở · Mở lại đúng chỗ đang học"
               />
             </div>
           )}
@@ -277,7 +273,7 @@ export function DailyGuidedSessionHeroCard({
           {primary ? (
             <>
               <h1 className="today-masthead-title">{primary.title}</h1>
-              {'detail' in primary && primary.detail && (
+              {('detail' in primary && (primary.detail || heroReadingCover?.nextSectionTitle)) && (
                 <p className="today-masthead-detail">
                   {heroReadingCover?.nextSectionTitle
                     ? `${heroReadingCover.nextSectionTitle} · ${heroReadingCover.completed}/${heroReadingCover.total} mục`

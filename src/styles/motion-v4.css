@@ -60,6 +60,12 @@
   flex-shrink: 0;
   transition: background-color var(--fc-motion-switch) var(--fc-ease-out);
 }
+/* Extend the pointer target without enlarging the 40 × 22 track. */
+.fc-switch::before {
+  content: "";
+  position: absolute;
+  inset: -12px -3px;
+}
 .fc-switch[aria-checked="true"] {
   background: var(--fc-study-primary);
 }

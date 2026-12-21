@@ -2823,7 +2823,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       else if (fallbackPractice) fallbackPractice.onOpen();
                       else setActiveTab('srs');
                     }}
-                    className="fc-press-btn self-start inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white"
+                    className="fc-press-btn self-start inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white"
                   >
                     <span>
                       {recommendation.task
@@ -2844,7 +2844,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <button
                     type="button"
                     onClick={() => setInsightsTrackFilter('all')}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                    aria-pressed={insightsTrackFilter === 'all'}
+                    className={`min-h-11 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                       insightsTrackFilter === 'all'
                         ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
                         : 'bg-[var(--fc-ui-paper)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-workspace)]'
@@ -2857,7 +2858,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       key={tr}
                       type="button"
                       onClick={() => setInsightsTrackFilter(tr)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                      aria-pressed={insightsTrackFilter === tr}
+                      className={`min-h-11 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                         insightsTrackFilter === tr
                           ? 'bg-[var(--fc-study-primary)] text-white border-[var(--fc-study-primary)]'
                           : 'bg-[var(--fc-ui-paper)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-workspace)]'

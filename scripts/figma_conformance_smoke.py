@@ -11,7 +11,7 @@ import argparse
 import json
 import pathlib
 import sys
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASELINE = json.loads((ROOT / "tests/design-system/figma-baseline.json").read_text(encoding="utf-8"))
@@ -72,9 +72,22 @@ def main() -> int:
         page.locator(".today-explore-stage").wait_for()
         page.evaluate("document.fonts.ready")
 
-        # 3. Audit Explore BP01 at 1440×900 and 1280×720
+        # 3. Measure the painted 16:9 stage independently from the grid columns.
+        def check_art(vw, vh):
+            scene = page.locator(".today-center-cluster .fc-story-scene")
+            box = scene.bounding_box()
+            target = BASELINE["frames"]["BP01"]["artworkPx"][f"{vw}x{vh}"]
+            assert abs(box["width"] - target[0]) <= 1 and abs(box["height"] - target[1]) <= 1, (vw, box, target)
+            assert box["x"] >= -1 and box["x"] + box["width"] <= vw + 1, box
+            cta = page.locator(".today-main-action").bounding_box()
+            assert box["y"] + box["height"] <= cta["y"] and cta["y"] + cta["height"] <= vh, (vw, box, cta)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            print(f"PASS BP01 artwork {vw}x{vh}: {box['width']:.1f}x{box['height']:.1f}, CTA bottom {cta['y'] + cta['height']:.1f}")
+
+
         for vw, vh, expected_cols in [
             (1440, 900, BASELINE["frames"]["BP01"]["desktop1440ColumnsPx"]),
+            (1366, 768, BASELINE["frames"]["BP01"]["laptop1280ColumnsPx"]),
             (1280, 720, BASELINE["frames"]["BP01"]["laptop1280ColumnsPx"]),
         ]:
             page.set_viewport_size({"width": vw, "height": vh})
@@ -100,7 +113,7 @@ def main() -> int:
             )
             assert metrics["overflowX"] <= 1, f"Horizontal overflow at {vw}x{vh}: {metrics['overflowX']}px"
             assert "Be Vietnam Pro" in metrics["uiFont"], f"Unexpected UI font: {metrics['uiFont']}"
-            assert metrics["header"] == (56 if vw == 1280 else 64), metrics
+            assert metrics["header"] == (56 if vw <= 1366 else 64), metrics
             assert metrics["gridCols"] and metrics["ctaBg"], metrics
             if metrics["gridCols"]:
                 parts = metrics["gridCols"].split()
@@ -113,6 +126,7 @@ def main() -> int:
                 assert metrics["ctaHeight"] >= 44, f"Explore CTA height < 44px: {metrics['ctaHeight']}"
             print(f"PASS BP01 Explore {vw}x{vh}: cols={metrics['gridCols']} overflowX={metrics['overflowX']}")
 
+            check_art(vw, vh)
             if vw == 1280 and args.screenshots:
                 page.screenshot(path=args.screenshots / "home.png", animations="disabled")
 
@@ -123,12 +137,25 @@ def main() -> int:
             .backgroundColor === bg""", arg=hex_to_rgb(BASELINE["tokens"]["--fc-explore-gold-hover"]))
         page.mouse.move(0, 0)
 
-        # 4. Check mobile 390×844 no horizontal overflow
-        page.set_viewport_size({"width": 390, "height": 844})
-        page.wait_for_timeout(200)
-        ov390 = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
-        assert ov390 <= 1, f"Horizontal overflow at 390x844: {ov390}px"
-        print(f"PASS mobile 390x844 overflowX={ov390}")
+        # BP12. The motion switch and font preview must be visible together.
+        page.locator(".student-topbar .fc-avatar-btn").click()
+        page.locator(".fc-account-popover").get_by_text("Cá nhân & Cài đặt", exact=True).click()
+        preview = page.get_by_test_id("settings-live-preview")
+        switch = page.get_by_test_id("settings-toggle-reduce-motion")
+        switch.wait_for()
+        expect(preview).to_be_in_viewport(ratio=1)
+        expect(switch).to_be_in_viewport(ratio=1)
+        switch.click()
+        page.wait_for_function("document.documentElement.classList.contains('fc-reduce-motion')")
+        page.get_by_role("button", name="Xong", exact=True).click()
+        check_art(1280, 720)
+        print("PASS BP12 settings and reduced motion")
+
+        # 4. Portrait tablet and phone layouts.
+        for vw, vh in [(768, 1024), (390, 844)]:
+            page.set_viewport_size({"width": vw, "height": vh})
+            page.wait_for_timeout(200)
+            check_art(vw, vh)
 
         # 5. Use a separate local demo session for the teacher workspace.
         teacher = browser.new_page(viewport={"width": 1280, "height": 720})

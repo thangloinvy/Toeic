@@ -97,13 +97,30 @@ def run(build, screenshots, check_3d=False):
             if check_3d and width == 1440:
                 opened = hero.locator('.fc-book-opening[data-phase="open"] canvas')
                 expect(opened).to_be_visible(timeout=15000)
-                assert opened.evaluate('el => !!el.getContext("2d")')
+                # Transparent padding must not make a large canvas look like a small book.
+                art = opened.evaluate('''el => {
+                    const {width, height} = el;
+                    const data = el.getContext('2d').getImageData(0, 0, width, height).data;
+                    let left = width, top = height, right = 0, bottom = 0;
+                    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+                        if (data[(y * width + x) * 4 + 3] < 200) continue;
+                        left = Math.min(left, x); right = Math.max(right, x);
+                        top = Math.min(top, y); bottom = Math.max(bottom, y);
+                    }
+                    const scale = Math.min(el.clientWidth / width, el.clientHeight / height);
+                    return {w: (right - left + 1) * scale, h: (bottom - top + 1) * scale,
+                        inset: Math.min(left, top, width - right - 1, height - bottom - 1)};
+                }''')
+                assert art['w'] >= 490 and art['h'] >= 300 and art['inset'] > 0, art
+                print('PASS visible open 3D book', art)
                 expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
                 assert len([url for url in resources if url.endswith('.glb')]) == 1
                 assert not any('audition-vrm-' in url for url in resources)
                 page.emulate_media(reduced_motion='reduce')
                 expect(opened).to_have_count(0)
                 expect(hero.locator('.today-hero-art')).to_be_visible()
+                cover_box = hero.locator('.fc-story-cover').bounding_box()
+                assert abs(cover_box['width'] / cover_box['height'] - 2/3) < .01, cover_box
                 page.emulate_media(reduced_motion='no-preference')
                 expect(opened).to_be_visible(timeout=10000)
                 page.evaluate("document.documentElement.classList.add('fc-reduce-motion')")
@@ -174,6 +191,23 @@ def run(build, screenshots, check_3d=False):
 
             shelf.get_by_role('button',name='Mở tủ sách',exact=True).click()
             expect(page).to_have_url(re.compile(r'tab=reading'))
+            search = page.get_by_role('searchbox', name='Tìm sách')
+            grid = page.get_by_test_id('reading-shelf-grid')
+            expected = 6 if width >= 1440 else 5 if width >= 1024 else 3 if width >= 768 else 2
+            columns = grid.evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
+            assert columns == expected, (width, columns, expected)
+            print(f'PASS BP02 {width}px: {columns} columns')
+            search.fill('chưa có bìa')
+            tiles = page.locator('.reading-shelf-tile')
+            expect(tiles).to_have_count(1)
+            expect(tiles.first).to_contain_text('Sách chưa có bìa')
+            search.fill('không có kết quả')
+            expect(page.get_by_text('Không tìm thấy sách phù hợp.')).to_be_visible()
+            page.get_by_role('button', name='Xóa bộ lọc').click()
+            expect(tiles).to_have_count(2)
+            page.get_by_label('Trạng thái đọc', exact=True).select_option('reading')
+            expect(tiles).to_have_count(3)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors
             print(f'PASS Today {width}px: task counts, duration + deadline, named actions, filter on return, teacher covers and bookshelf')
             ctx.close()

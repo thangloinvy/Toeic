@@ -85,7 +85,7 @@ export const StudentFontScaleControl: React.FC<{
     const canIncrease = curIdx < SCALE_CLASSES.length - 1;
     return (
       <div
-        className="inline-flex items-center h-9 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] p-0.5 shadow-2xs"
+        className="inline-flex items-center rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] p-0.5 shadow-2xs"
         role="group"
         aria-label="Điều chỉnh cỡ chữ học sinh"
       >
@@ -94,7 +94,7 @@ export const StudentFontScaleControl: React.FC<{
           disabled={!canDecrease}
           onClick={() => canDecrease && handleSelect(SCALE_CLASSES[curIdx - 1])}
           title="Thu nhỏ cỡ chữ"
-          className="h-8 px-2.5 rounded-lg text-xs font-extrabold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-35 disabled:pointer-events-none transition-colors"
+          className="size-11 rounded-lg text-xs font-extrabold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-35 disabled:pointer-events-none transition-colors"
         >
           A-
         </button>
@@ -104,7 +104,7 @@ export const StudentFontScaleControl: React.FC<{
           disabled={!canIncrease}
           onClick={() => canIncrease && handleSelect(SCALE_CLASSES[curIdx + 1])}
           title="Phóng to cỡ chữ"
-          className="h-8 px-2.5 rounded-lg text-xs font-extrabold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-35 disabled:pointer-events-none transition-colors"
+          className="size-11 rounded-lg text-xs font-extrabold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-35 disabled:pointer-events-none transition-colors"
         >
           A+
         </button>
@@ -114,7 +114,7 @@ export const StudentFontScaleControl: React.FC<{
 
   return (
     <div
-      className="inline-flex items-center gap-1 bg-fc-workspace border border-fc-divider rounded-xl p-1"
+      className="inline-flex flex-wrap max-w-full items-center gap-1 bg-fc-workspace border border-fc-divider rounded-xl p-1"
       role="group"
       aria-label="Điều chỉnh cỡ chữ học sinh"
     >
@@ -131,8 +131,9 @@ export const StudentFontScaleControl: React.FC<{
             key={opt.id}
             type="button"
             title={opt.hint}
+            aria-pressed={active}
             onClick={() => handleSelect(opt.id)}
-            className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+            className={`min-h-11 min-w-11 px-2 py-1 rounded-lg text-xs sm:text-sm font-bold transition-all ${
               active
                 ? 'bg-fc-primary text-white shadow-2xs'
                 : 'text-fc-text hover:bg-white hover:text-fc-text'

@@ -401,7 +401,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
             type="button"
             disabled={status === 'requesting'}
             onClick={() => void handleStart()}
-            className="fc-press-btn inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--fc-study-primary)] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[var(--fc-study-hover)] disabled:opacity-55"
+            className="fc-press-btn inline-flex min-h-14 min-w-14 justify-center items-center gap-2 rounded-xl bg-[var(--fc-study-primary)] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[var(--fc-study-hover)] disabled:opacity-55"
           >
             <Mic className="size-4" aria-hidden="true" />
             <span>
@@ -434,7 +434,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
             <button
               type="button"
               onClick={handleStop}
-              className="fc-press-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--fc-study-error)] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:opacity-90"
+              className="fc-press-btn inline-flex min-h-14 min-w-14 justify-center items-center gap-1.5 rounded-xl bg-[var(--fc-study-error)] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:opacity-90"
             >
               <Square className="size-3.5 fill-current" aria-hidden="true" />
               <span>Dừng thu</span>

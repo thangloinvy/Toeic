@@ -37,7 +37,11 @@ export function ReadingJudgmentReview({ items, answers, answerKey, explanations,
             const targetQuote = rowMarks[0]?.quote ?? explanations?.[row.id];
             if (targetQuote?.trim()) onFind(targetQuote);
           }
-        }}>{row.number}</button>)}
+        }}>
+        {row.number}
+        {row.hasKey && (row.isCorrect ? <Check size={14} aria-hidden /> :
+          row.status === 'unanswered' ? <span aria-hidden>–</span> : <X size={14} aria-hidden />)}
+      </button>)}
     </nav>
     <section aria-live="polite">
       <p className="book-verdict" data-status={current.status}>Câu {current.number}

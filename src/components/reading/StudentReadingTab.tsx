@@ -173,6 +173,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 }) => {
   const [books, setBooks] = useState<StudentReadingBookSummary[]>([]);
   const [loadingBooks, setLoadingBooks] = useState(true);
+  const [shelfQuery, setShelfQuery] = useState('');
+  const [shelfFilter, setShelfFilter] = useState<'all' | 'reading' | 'new' | 'done'>('all');
+  const shelfReturn = useRef<{ id: string; top: number } | null>(null);
   const [activeBookId, setActiveBookId] = useState<string | null>(initialBookId);
   const [bookDetail, setBookDetail] = useState<StudentReadingBookDetailPayload | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -1227,6 +1230,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     return () => window.cancelAnimationFrame(frame);
   }, [activeSectionId, sectionDestination]);
 
+  const openFromShelf = (id: string) => {
+    shelfReturn.current = { id, top: window.scrollY };
+    setActiveBookId(id);
+  };
+
+  useEffect(() => {
+    if (activeBookId || loadingBooks || !shelfReturn.current) return;
+    const { id, top } = shelfReturn.current;
+    const frame = requestAnimationFrame(() => {
+      const book = document.querySelector<HTMLElement>(`[data-shelf-book="${CSS.escape(id)}"]`);
+      const opener = book instanceof HTMLButtonElement ? book : book?.querySelector('button');
+      opener?.focus({ preventScroll: true });
+      window.scrollTo({ top, behavior: 'instant' });
+      shelfReturn.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeBookId, loadingBooks]);
+
   // ==========================================================================
   // VIEW 1: BOOKSHELF LIST
   // ==========================================================================
@@ -1257,12 +1278,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       new Map(books.map((item) => [item.book.id, item])).values()
     );
     const isSingleBook = uniqueBooks.length === 1;
-    const featuredBook = !isSingleBook
-      ? uniqueBooks.find((b) => b.completed_sections > 0 && b.completed_sections < b.total_sections) ?? uniqueBooks[0] ?? null
+    const query = shelfQuery.trim().toLocaleLowerCase('vi');
+    const filtering = !!query || shelfFilter !== 'all';
+    const matches = uniqueBooks.filter(({ book, completed_sections, total_sections, in_progress_sections }) => {
+      if (query && ![book.title, book.author, book.level].some(value => value?.toLocaleLowerCase('vi').includes(query))) return false;
+      const done = total_sections > 0 && completed_sections >= total_sections;
+      const started = completed_sections > 0 || in_progress_sections > 0;
+      return shelfFilter === 'all' || (shelfFilter === 'done' ? done : shelfFilter === 'reading' ? started && !done : !started);
+    });
+    const featuredBook = !isSingleBook && !filtering
+      ? uniqueBooks.find((b) => (b.completed_sections > 0 || b.in_progress_sections > 0) && b.completed_sections < b.total_sections) ?? uniqueBooks[0] ?? null
       : null;
     const shelfBooks = featuredBook
       ? uniqueBooks.filter((b) => b.book.id !== featuredBook.book.id)
-      : uniqueBooks;
+      : matches;
 
     const renderBookCard = (item: StudentReadingBookSummary, featured: boolean) => {
       const pct =
@@ -1276,24 +1305,25 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           !n.seen_at &&
           n.container_id === item.book.id
       );
-      const isReadingInProgress = item.completed_sections > 0 && item.completed_sections < item.total_sections;
+      const isReadingInProgress = (item.in_progress_sections > 0 || item.completed_sections > 0) && item.completed_sections < item.total_sections;
 
       if (!featured) {
         return (
           <button
             key={item.book.id}
             type="button"
-            onClick={() => setActiveBookId(item.book.id)}
+            onClick={() => openFromShelf(item.book.id)}
+            data-shelf-book={item.book.id}
             className="reading-shelf-tile group"
           >
-            <div className="relative w-full">
+            <div className="reading-tile-cover relative w-full fc-book-lift">
               <ReadingBookCover
                 title={item.book.title}
                 author={item.book.author}
                 coverUrl={item.book.cover_url}
                 level={item.book.level}
                 size="shelf"
-                className="w-full"
+                className="w-full sm:w-full"
                 hasRibbon={isReadingInProgress}
                 completedBadge={pct >= 100}
               />
@@ -1342,6 +1372,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       return (
         <div
           key={item.book.id}
+          data-shelf-book={item.book.id}
           className="group rounded-2xl p-3 sm:p-4 reading-featured-explore fc-explore-ambient md:grid md:grid-cols-[auto_minmax(0,1fr)] md:gap-5 md:items-center transition-all flex flex-col gap-3"
         >
           <div className="flex items-start gap-3 md:justify-start">
@@ -1351,10 +1382,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               coverUrl={item.book.cover_url}
               level={item.book.level}
               size={featured ? 'featured' : 'shelf'}
-              className={featured ? 'w-20 sm:w-24 md:w-[96px]' : undefined}
-              hasRibbon={featured || isReadingInProgress}
+              className={featured ? 'w-20 sm:w-24 md:w-36' : undefined}
+              hasRibbon={isReadingInProgress}
               completedBadge={pct >= 100}
-              onClick={() => setActiveBookId(item.book.id)}
+              onClick={() => openFromShelf(item.book.id)}
             />
 
             {!featured ? (
@@ -1488,7 +1519,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
               <button
                 type="button"
-                onClick={() => setActiveBookId(item.book.id)}
+                onClick={() => openFromShelf(item.book.id)}
                 className={`fc-press-btn min-h-[44px] ${
                   featured ? 'reading-featured-cta w-full sm:w-auto px-5' : 'reading-shelf-cta w-full px-4'
                 } py-2 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors max-w-full`}
@@ -1525,13 +1556,31 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <p className="reading-shelf-meta reading-shelf-subtitle hidden sm:block text-xs mt-0.5">Chọn sách để đọc tiếp từ phần em đang học.</p>
             </div>
           </div>
-          <span className="reading-shelf-count hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tabular-nums">
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{uniqueBooks.length} cuốn đang mở</span>
-          </span>
+          {!isSingleBook && (
+            <div role="search" aria-label="Tìm trong tủ sách" className="reading-library-tools">
+              <input type="search" aria-label="Tìm sách" placeholder="Tên sách, tác giả, cấp độ"
+                value={shelfQuery} onChange={e => setShelfQuery(e.target.value)} />
+              <select aria-label="Trạng thái đọc" value={shelfFilter}
+                onChange={e => setShelfFilter(e.target.value as typeof shelfFilter)}>
+                <option value="all">Tất cả ({uniqueBooks.length})</option>
+                <option value="reading">Đang đọc</option>
+                <option value="new">Chưa đọc</option>
+                <option value="done">Đã xong</option>
+              </select>
+            </div>
+          )}
         </div>
 
         {featuredBook ? renderBookCard(featuredBook, true) : null}
+        {filtering && (
+          <div className="flex items-center justify-between gap-3 reading-shelf-meta text-sm">
+            <span role="status">{matches.length ? `Tìm thấy ${matches.length} cuốn` : 'Không tìm thấy sách phù hợp.'}</span>
+            <button type="button" className="min-h-11 shrink-0 font-semibold underline underline-offset-4"
+              onClick={() => { setShelfQuery(''); setShelfFilter('all'); }}>
+              Xóa bộ lọc
+            </button>
+          </div>
+        )}
 
         {shelfBooks.length > 0 ? (
           <div className="space-y-2.5">
@@ -1547,7 +1596,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               className={
                 isSingleBook
                   ? 'grid grid-cols-1 gap-4'
-                  : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 min-[1440px]:grid-cols-6 gap-3.5 sm:gap-4'
+                  : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 min-[90rem]:grid-cols-6 gap-3.5 sm:gap-4'
               }
             >
               {shelfBooks.map((item) => renderBookCard(item, isSingleBook))}

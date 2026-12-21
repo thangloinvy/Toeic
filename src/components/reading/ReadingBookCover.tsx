@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { cn } from '@/lib/utils';
 import { CheckCircle2 } from 'lucide-react';
 import { normalizeCoverUrl } from '../../utils/readingCoverHelpers';
 
@@ -129,7 +130,7 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
     </>
   );
 
-  const containerClass = `relative aspect-[2/3] ${SIZE_CLASSES[size]} rounded-xl overflow-hidden shrink-0 select-none ${showImage ? 'bg-[var(--fc-explore-surface)]/60' : 'bg-[var(--fc-explore-surface)] border border-[var(--fc-explore-divider)]'} shadow-[0_8px_18px_-8px_rgba(7,29,38,0.42)] ${className}`;
+  const containerClass = cn(`relative aspect-[2/3] ${SIZE_CLASSES[size]} rounded-xl overflow-hidden shrink-0 select-none ${showImage ? 'bg-[var(--fc-explore-surface)]/60' : 'bg-[var(--fc-explore-surface)] border border-[var(--fc-explore-divider)]'} shadow-[0_8px_18px_-8px_rgba(7,29,38,0.42)]`, className);
 
   if (onClick) {
     return (
