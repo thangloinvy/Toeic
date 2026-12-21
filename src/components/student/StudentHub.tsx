@@ -39,7 +39,6 @@ import {
   type ProgressTimePreset,
   type UnifiedProgressActionKind,
 } from '../../utils/unifiedStudentProgress';
-import { StudentUnifiedProgressPanel } from './StudentUnifiedProgressPanel';
 import {
   buildStudentTrackGoals,
   formatStudentGoalsHeadline,
@@ -174,6 +173,13 @@ const MultiTrackRoadmapSection = lazyWithRetry(
       default: m.MultiTrackRoadmapSection,
     })),
   'MultiTrackRoadmapSection',
+);
+const StudentUnifiedProgressPanel = lazyWithRetry(
+  () =>
+    import('./StudentUnifiedProgressPanel').then((m) => ({
+      default: m.StudentUnifiedProgressPanel,
+    })),
+  'StudentUnifiedProgressPanel',
 );
 const StudentSpeedReadingTab = lazyWithRetry(
   () =>
@@ -2899,17 +2905,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           ) : (
             <div className="space-y-5">
-              <StudentUnifiedProgressPanel
-                result={unifiedProgress}
-                range={progressTimeRange}
-                onPresetChange={(preset) => setProgressTimePreset(preset)}
-                onCustomChange={(start, end) => {
-                  setProgressCustomStart(start);
-                  setProgressCustomEnd(end);
-                  setProgressTimePreset('custom');
-                }}
-                onAction={handleUnifiedProgressAction}
-              />
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Phân tích tiến bộ..." />}>
+                <StudentUnifiedProgressPanel
+                  result={unifiedProgress}
+                  range={progressTimeRange}
+                  onPresetChange={(preset) => setProgressTimePreset(preset)}
+                  onCustomChange={(start, end) => {
+                    setProgressCustomStart(start);
+                    setProgressCustomEnd(end);
+                    setProgressTimePreset('custom');
+                  }}
+                  onAction={handleUnifiedProgressAction}
+                />
+              </Suspense>
               {/* BP09: 3-question synthesis strip (flat surface divided by 1px rules) */}
               <section
                 data-testid="student-insights-three-questions"
