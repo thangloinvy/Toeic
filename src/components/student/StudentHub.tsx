@@ -4069,7 +4069,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             trackGoals={studentTrackGoals}
             isTestStudent={isTestStudentAccount(hubData.student)}
             displayPrefs={displayPrefs}
-            onUpdatePrefs={updateDisplayPref}
+            onUpdatePrefs={(next) => setDisplayPrefs((prev) => ({ ...prev, ...next }))}
             onLogout={handleLogout}
             onNotify={onNotify}
           />

@@ -61,7 +61,7 @@
 | **Explore** | **BP09** | Tiến độ / Analytics (tách WPM, tỷ lệ hiểu, mức hoàn thành + dải 3 câu hỏi tổng hợp) | `StudentProgressPeriods.tsx`, `StudentHub.tsx` (`student-insights-three-questions`) |
 | **Immersive** | **BP10** | Trò chơi học tập / Vocab Audition (HUD gọn, Fullscreen/Exit, báo cáo sau bài hát) | `VocabAuditionGame.tsx`, `AuditionPostDanceReport.tsx` |
 | **Manage** | **BP11** | Không gian giáo viên / Teacher Workspace (xem trước qua `is_test_student = true`, không dùng `?mode=preview`) | `AssignmentsTab.tsx`, `AssignmentPreviewPane.tsx`, `AssignmentBuilderModal.tsx` |
-| **Manage** | **BP12** | Cá nhân & Cài đặt / Settings (mẫu chữ trực tiếp phản ánh cỡ đọc & giảm chuyển động, ghi rõ áp dụng ngay) | `StudentSettingsModal.tsx`, `StudentFontScaleControl.tsx`, `src/utils/studentDisplayPrefs.ts` |
+| **Manage** | **BP12** | Cá nhân & Cài đặt / Settings (không gian cài đặt 3 nhóm **Hiển thị / Trợ năng / Mục tiêu**, mẫu xem trực tiếp, quy trình **Lưu thay đổi** thống nhất, xác nhận khi đặt lại mặc định, khu vực **Tài khoản** tách riêng đăng xuất, banner lỗi lưu + **Thử lưu lại** giữ nguyên lựa chọn) | `StudentSettingsModal.tsx`, `StudentFontScaleControl.tsx`, `src/utils/studentDisplayPrefs.ts` |
 
 ---
 

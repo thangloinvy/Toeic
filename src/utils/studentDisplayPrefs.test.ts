@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import {
   DEFAULT_STUDENT_DISPLAY_PREFS,
+  DEFAULT_STUDENT_SETTINGS_SNAPSHOT,
   applyStudentDisplayPrefsToDocument,
+  areStudentSettingsEqual,
   clampReadingSplitRatio,
+  countStudentSettingsChanges,
   loadStudentDisplayPrefs,
+  loadStudentSettingsSnapshot,
+  persistResetStudentSettings,
+  persistStudentSettingsSnapshot,
   resetStudentDisplayAndReadingPrefs,
   saveStudentDisplayPrefs,
   shouldReduceMotion,
@@ -99,6 +105,69 @@ try {
   assert.deepEqual(reset, DEFAULT_STUDENT_DISPLAY_PREFS);
   assert.deepEqual(loadStudentDisplayPrefs(), DEFAULT_STUDENT_DISPLAY_PREFS);
   assert.equal(storage.getItem('student_portal_font_scale'), 'md');
+
+  // Unified BP12 snapshot load, dirty counting & fallible save/retry
+  const baseSnap = loadStudentSettingsSnapshot();
+  assert.deepEqual(baseSnap, DEFAULT_STUDENT_SETTINGS_SNAPSHOT);
+  assert.equal(areStudentSettingsEqual(baseSnap, DEFAULT_STUDENT_SETTINGS_SNAPSHOT), true);
+  assert.equal(countStudentSettingsChanges(baseSnap, DEFAULT_STUDENT_SETTINGS_SNAPSHOT), 0);
+
+  const draftSnap = {
+    prefs: {
+      reduceMotion: true,
+      exploreSurface: 'light' as const,
+      hideIllustrations: true,
+      splitRatioPct: 99,
+    },
+    fontScale: 'lg' as const,
+  };
+  assert.equal(countStudentSettingsChanges(draftSnap, baseSnap), 5);
+  assert.equal(areStudentSettingsEqual(draftSnap, baseSnap), false);
+
+  const saveOk = persistStudentSettingsSnapshot(draftSnap);
+  assert.equal(saveOk.ok, true);
+  if (saveOk.ok) {
+    assert.equal(saveOk.snapshot.prefs.splitRatioPct, 68);
+    assert.equal(saveOk.snapshot.fontScale, 'lg');
+  }
+  assert.equal(classList.contains('fc-reduce-motion'), true);
+  assert.equal(classList.contains('fc-explore-light'), true);
+  assert.equal(classList.contains('student-scale-lg'), true);
+
+  // Storage failure preserves DOM state and lets caller retry with intact draft
+  const failingStorage = {
+    ...storage,
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+  };
+  (globalThis as { window: { localStorage: unknown } }).window.localStorage = failingStorage;
+  const retryDraft = {
+    prefs: {
+      reduceMotion: false,
+      exploreSurface: 'night' as const,
+      hideIllustrations: false,
+      splitRatioPct: 50,
+    },
+    fontScale: 'xl' as const,
+  };
+  const saveFail = persistStudentSettingsSnapshot(retryDraft);
+  assert.equal(saveFail.ok, false);
+  // Previous DOM classes remain untouched on error
+  assert.equal(classList.contains('fc-reduce-motion'), true);
+  assert.equal(classList.contains('student-scale-lg'), true);
+
+  // Once storage recovers, retrying the same draft succeeds cleanly
+  (globalThis as { window: { localStorage: unknown } }).window.localStorage = storage;
+  const retryOk = persistStudentSettingsSnapshot(retryDraft);
+  assert.equal(retryOk.ok, true);
+  assert.equal(classList.contains('fc-reduce-motion'), false);
+  assert.equal(classList.contains('student-scale-xl'), true);
+
+  const resetOk = persistResetStudentSettings();
+  assert.equal(resetOk.ok, true);
+  assert.deepEqual(loadStudentSettingsSnapshot(), DEFAULT_STUDENT_SETTINGS_SNAPSHOT);
+  assert.equal(classList.contains('student-scale-md'), true);
 
   console.log('PASS studentDisplayPrefs');
 } finally {

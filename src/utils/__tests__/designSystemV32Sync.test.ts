@@ -295,8 +295,32 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(writingRoomSrc.includes('writing-right-margin'), 'BP05 writing room must include parallel right margin');
 
   const settingsSrc = read('src/components/student/StudentSettingsModal.tsx');
-  assert.ok(settingsSrc.includes('settings-live-preview'), 'BP12 settings modal must include live preview');
-  assert.ok(settingsSrc.includes('Áp dụng ngay'), 'BP12 settings modal must state changes apply immediately');
+  assert.ok(settingsSrc.includes('student-settings-workspace'), 'BP12 must render dedicated full settings workspace');
+  assert.ok(!settingsSrc.includes('maxWidthClass="max-w-xl"'), 'BP12 must not use narrow 576px modal');
+  for (const token of [
+    'settings-tab-display',
+    'settings-tab-accessibility',
+    'settings-tab-goals',
+    'settings-live-preview',
+    'Áp dụng ngay',
+    'settings-reset-confirm-dialog',
+    'Khôi phục cài đặt mặc định?',
+    'settings-account-section',
+    'settings-account-logout-btn',
+    'settings-save-btn',
+    'Lưu thay đổi',
+    'settings-unsaved-confirm-dialog',
+    'settings-save-error-banner',
+    'settings-retry-save-btn',
+    'Thử lưu lại',
+  ]) {
+    assert.ok(settingsSrc.includes(token), `BP12 settings workspace missing ${token}`);
+  }
+  const footerStart = settingsSrc.indexOf('data-testid="settings-footer-bar"');
+  const footerEnd = settingsSrc.indexOf('</footer>', footerStart);
+  assert.ok(footerStart > 0 && footerEnd > footerStart, 'BP12 footer bar must exist');
+  const footerSlice = settingsSrc.slice(footerStart, footerEnd);
+  assert.ok(!footerSlice.includes('Đăng xuất'), 'BP12 logout must be separated into Account section, not footer bar');
 
   const designDoc = read('docs/design-system.md');
   assert.ok(designDoc.includes('Design System v4.4 & Page Blueprints'), 'docs/design-system.md must reflect v4.4 / BP01–BP12');

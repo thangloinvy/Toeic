@@ -130,6 +130,125 @@ export function subscribeStudentDisplayPrefs(
   };
 }
 
+export interface StudentSettingsSnapshot {
+  prefs: StudentDisplayPrefs;
+  fontScale: StudentFontScale;
+}
+
+export type StudentSettingsPersistResult =
+  | { ok: true; snapshot: StudentSettingsSnapshot }
+  | { ok: false; error: string };
+
+export const DEFAULT_STUDENT_SETTINGS_SNAPSHOT: StudentSettingsSnapshot = {
+  prefs: DEFAULT_STUDENT_DISPLAY_PREFS,
+  fontScale: 'md',
+};
+
+export function loadStudentSettingsSnapshot(): StudentSettingsSnapshot {
+  return {
+    prefs: loadStudentDisplayPrefs(),
+    fontScale: getActiveStudentFontScale(),
+  };
+}
+
+export function countStudentSettingsChanges(
+  draft: StudentSettingsSnapshot,
+  saved: StudentSettingsSnapshot
+): number {
+  let count = 0;
+  if (draft.prefs.reduceMotion !== saved.prefs.reduceMotion) count += 1;
+  if (draft.prefs.exploreSurface !== saved.prefs.exploreSurface) count += 1;
+  if (draft.prefs.hideIllustrations !== saved.prefs.hideIllustrations) count += 1;
+  if (
+    clampReadingSplitRatio(draft.prefs.splitRatioPct) !==
+    clampReadingSplitRatio(saved.prefs.splitRatioPct)
+  ) {
+    count += 1;
+  }
+  if (draft.fontScale !== saved.fontScale) count += 1;
+  return count;
+}
+
+export function areStudentSettingsEqual(
+  a: StudentSettingsSnapshot,
+  b: StudentSettingsSnapshot
+): boolean {
+  return countStudentSettingsChanges(a, b) === 0;
+}
+
+export function applyStudentFontScaleClass(fontScale: StudentFontScale): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  for (const s of ['sm', 'md', 'lg', 'xl'] as const) {
+    root.classList.remove(`student-scale-${s}`);
+  }
+  root.classList.add(`student-scale-${fontScale}`);
+}
+
+export function persistStudentSettingsSnapshot(
+  snapshot: StudentSettingsSnapshot
+): StudentSettingsPersistResult {
+  const normalized: StudentSettingsSnapshot = {
+    prefs: {
+      reduceMotion: Boolean(snapshot.prefs.reduceMotion),
+      exploreSurface: snapshot.prefs.exploreSurface === 'light' ? 'light' : 'night',
+      hideIllustrations: Boolean(snapshot.prefs.hideIllustrations),
+      splitRatioPct: clampReadingSplitRatio(snapshot.prefs.splitRatioPct),
+    },
+    fontScale: snapshot.fontScale,
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        REDUCE_MOTION_STORAGE_KEY,
+        normalized.prefs.reduceMotion ? '1' : '0'
+      );
+      window.localStorage.setItem(
+        EXPLORE_SURFACE_STORAGE_KEY,
+        normalized.prefs.exploreSurface
+      );
+      window.localStorage.setItem(
+        HIDE_IMAGES_STORAGE_KEY,
+        normalized.prefs.hideIllustrations ? '1' : '0'
+      );
+      window.localStorage.setItem(
+        SPLIT_RATIO_STORAGE_KEY,
+        String(normalized.prefs.splitRatioPct)
+      );
+      window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, normalized.fontScale);
+    } catch {
+      return {
+        ok: false,
+        error:
+          'Chưa lưu được thay đổi cài đặt. Các lựa chọn trên màn hình vẫn được giữ nguyên.',
+      };
+    }
+    applyStudentDisplayPrefsToDocument(normalized.prefs);
+    applyStudentFontScaleClass(normalized.fontScale);
+    window.dispatchEvent(
+      new CustomEvent<StudentDisplayPrefs>(CHANGE_EVENT, { detail: normalized.prefs })
+    );
+    window.dispatchEvent(
+      new CustomEvent<StudentFontScale>(FONT_SCALE_EVENT, {
+        detail: normalized.fontScale,
+      })
+    );
+  } else {
+    applyStudentDisplayPrefsToDocument(normalized.prefs);
+    applyStudentFontScaleClass(normalized.fontScale);
+  }
+
+  return { ok: true, snapshot: normalized };
+}
+
+export function persistResetStudentSettings(): StudentSettingsPersistResult {
+  return persistStudentSettingsSnapshot({
+    prefs: { ...DEFAULT_STUDENT_DISPLAY_PREFS },
+    fontScale: 'md',
+  });
+}
+
 export function shouldReduceMotion(): boolean {
   if (typeof document !== 'undefined' && document.documentElement.classList.contains('fc-reduce-motion')) {
     return true;

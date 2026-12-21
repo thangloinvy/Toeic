@@ -137,17 +137,19 @@ def main() -> int:
             .backgroundColor === bg""", arg=hex_to_rgb(BASELINE["tokens"]["--fc-explore-gold-hover"]))
         page.mouse.move(0, 0)
 
-        # BP12. The motion switch and font preview must be visible together.
+        # BP12. Grouped settings workspace with live preview, explicit save and separated account area.
         page.locator(".student-topbar .fc-avatar-btn").click()
         page.locator(".fc-account-popover").get_by_text("Cá nhân & Cài đặt", exact=True).click()
         preview = page.get_by_test_id("settings-live-preview")
+        page.get_by_test_id("settings-tab-accessibility").click()
         switch = page.get_by_test_id("settings-toggle-reduce-motion")
         switch.wait_for()
         expect(preview).to_be_in_viewport(ratio=1)
         expect(switch).to_be_in_viewport(ratio=1)
         switch.click()
+        page.get_by_test_id("settings-save-btn").click()
         page.wait_for_function("document.documentElement.classList.contains('fc-reduce-motion')")
-        page.get_by_role("button", name="Xong", exact=True).click()
+        page.get_by_test_id("settings-back-btn").click()
         check_art(1280, 720)
         print("PASS BP12 settings and reduced motion")
 

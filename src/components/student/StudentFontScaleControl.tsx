@@ -51,10 +51,15 @@ const SCALE_OPTIONS: Array<{
 export const StudentFontScaleControl: React.FC<{
   compact?: boolean;
   stepperOnly?: boolean;
-}> = ({ compact = false, stepperOnly = false }) => {
+  value?: StudentFontScale;
+  onChange?: (next: StudentFontScale) => void;
+}> = ({ compact = false, stepperOnly = false, value, onChange }) => {
+  const isControlled = value !== undefined && typeof onChange === 'function';
   const [scale, setScale] = useState<StudentFontScale>(() => loadStudentFontScale());
+  const activeScale = isControlled ? value : scale;
 
   useEffect(() => {
+    if (isControlled) return;
     applyStudentFontScaleToDocument(scale);
     const onSync = (e: Event) => {
       const next = (e as CustomEvent<StudentFontScale>).detail;
@@ -66,9 +71,13 @@ export const StudentFontScaleControl: React.FC<{
     return () => {
       window.removeEventListener(CHANGE_EVENT, onSync);
     };
-  }, [scale]);
+  }, [isControlled, scale]);
 
   const handleSelect = (next: StudentFontScale) => {
+    if (isControlled) {
+      onChange(next);
+      return;
+    }
     setScale(next);
     applyStudentFontScaleToDocument(next);
     try {
@@ -80,7 +89,7 @@ export const StudentFontScaleControl: React.FC<{
   };
 
   if (stepperOnly) {
-    const curIdx = SCALE_CLASSES.indexOf(scale);
+    const curIdx = SCALE_CLASSES.indexOf(activeScale);
     const canDecrease = curIdx > 0;
     const canIncrease = curIdx < SCALE_CLASSES.length - 1;
     return (
@@ -125,7 +134,7 @@ export const StudentFontScaleControl: React.FC<{
         </span>
       ) : null}
       {SCALE_OPTIONS.map((opt) => {
-        const active = scale === opt.id;
+        const active = activeScale === opt.id;
         return (
           <button
             key={opt.id}
