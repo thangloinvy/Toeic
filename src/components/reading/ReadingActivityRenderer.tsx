@@ -2186,8 +2186,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : ''
       }`}
     >
-      <div data-activity-instruction className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-fc-divider">
-        <div className="space-y-1">
+      <div data-activity-instruction className="flex flex-col items-start gap-2 pb-3 border-b border-fc-divider">
+        <div className="w-full space-y-1">
           {activity.title ? (
             <div className={presentation === 'paper' && /^(?:reading comprehension|chapter \d+ check)$/iu.test(activity.title.trim())
               ? 'sr-only' : 'text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]'}>

@@ -269,6 +269,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     () => loadStudentDisplayPrefs().hideIllustrations
   );
   const [teacherFeedbackOpen, setTeacherFeedbackOpen] = useState<boolean>(true);
+  const [reviewConfirmedBySection, setReviewConfirmedBySection] = useState<Record<string, boolean>>({});
   const [isReadingFullscreen, setIsReadingFullscreen] = useState<boolean>(false);
   const readingRootRef = useRef<HTMLDivElement | null>(null);
   const spreadGridRef = useRef<HTMLDivElement | null>(null);
@@ -2571,12 +2572,32 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               />
             );
 
+            const currentRowIndex = selectedRow
+              ? navigationRows.findIndex((r) => readingNavKey(r) === readingNavKey(selectedRow))
+              : -1;
+            const prevNavRow = currentRowIndex > 0 ? navigationRows[currentRowIndex - 1] : undefined;
+            const nextNavRow =
+              currentRowIndex >= 0 && currentRowIndex < navigationRows.length - 1
+                ? navigationRows[currentRowIndex + 1]
+                : undefined;
+            const isSectionReviewConfirmed = Boolean(reviewConfirmedBySection[activeSection.id]);
+
             const actionFooterNode = (
-              <div className="bg-white border border-fc-divider rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" data-paper-footer={!isWorksheet || undefined}>
-                {canJump && blanks.length > 0 && <button className="book-missing" type="button"
-                  onClick={() => selectNavigationRow(blanks[0])}>
-                  {navigationRows.every(row => row.itemId !== null) ? `Còn ${blanks.length} câu chưa làm` : `Còn ${blanks.length} mục chưa làm`}
-                </button>}
+              <div
+                className="bg-white border border-fc-divider rounded-2xl p-3 sm:px-4 flex flex-wrap items-center justify-between gap-2.5"
+                data-paper-footer={!isWorksheet || undefined}
+                data-cta-state={
+                  isSubmittedView
+                    ? 'submitted'
+                    : blanks.length === 0
+                      ? isSectionReviewConfirmed
+                        ? 'checked'
+                        : 'complete'
+                      : nextNavRow
+                        ? 'in_progress'
+                        : 'has_blank'
+                }
+              >
                 {!hasActivities ? (
                   !isSubmittedView ? (
                     <>
@@ -2635,29 +2656,115 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   )
                 ) : !isSubmittedView ? (
                   <>
-                    <button
-                      type="button"
-                      disabled={savingDraft || submitting}
-                      onClick={() => void handleSaveDraftManual()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs sm:text-sm font-bold text-fc-text disabled:opacity-50"
-                    >
-                      <Save className="w-4 h-4" />
-                      <span>{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canJump && (
+                        <button
+                          type="button"
+                          disabled={!prevNavRow}
+                          onClick={() => prevNavRow && selectNavigationRow(prevNavRow)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 rounded-[var(--fc-radius-button)] border border-fc-divider bg-white hover:bg-fc-workspace text-sm font-semibold text-fc-text disabled:opacity-45"
+                        >
+                          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                          <span>Câu trước</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={savingDraft || submitting}
+                        onClick={() => void handleSaveDraftManual()}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 rounded-[var(--fc-radius-button)] bg-fc-workspace hover:bg-fc-divider text-sm font-semibold text-fc-text disabled:opacity-50"
+                      >
+                        <Save className="w-4 h-4" aria-hidden="true" />
+                        <span>{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
+                      </button>
+                      {canJump && blanks.length > 0 && (
+                        <CheckBeforeSubmit
+                          missing={blanks.length}
+                          disabled={submitting}
+                          subtle
+                          label={`Còn ${blanks.length} chưa làm`}
+                          onReturn={() => selectNavigationRow(blanks[0])}
+                          onSubmit={() => void handleSubmitSection()}
+                        />
+                      )}
+                    </div>
 
-                    {canJump ? <CheckBeforeSubmit missing={blanks.length} disabled={submitting}
-                      onReturn={() => selectNavigationRow(blanks[0])} onSubmit={() => void handleSubmitSection()} /> : <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleSubmitSection()}
-                      className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
-                    >
-                      <Send className="w-4 h-4" />
-                      <span>{submitting ? 'Đang nộp...' : 'Nộp mục này'}</span>
-                    </button>}
+                    <div className="flex items-center gap-2 ml-auto">
+                      {canJump && blanks.length > 0 ? (
+                        nextNavRow ? (
+                          <button
+                            type="button"
+                            data-testid="reading-primary-cta"
+                            onClick={() => selectNavigationRow(nextNavRow)}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap"
+                          >
+                            <span>Câu tiếp theo</span>
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid="reading-primary-cta"
+                            onClick={() => selectNavigationRow(blanks[0])}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap"
+                          >
+                            <span>Đến câu chưa làm</span>
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        )
+                      ) : canJump && !isSectionReviewConfirmed ? (
+                        <button
+                          type="button"
+                          data-testid="reading-primary-cta"
+                          onClick={() => {
+                            setReviewConfirmedBySection((prev) => ({
+                              ...prev,
+                              [activeSection.id]: true,
+                            }));
+                            if (navigationRows[0]) selectNavigationRow(navigationRows[0]);
+                          }}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap"
+                        >
+                          <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                          <span>Kiểm tra bài</span>
+                        </button>
+                      ) : canJump ? (
+                        <CheckBeforeSubmit
+                          missing={blanks.length}
+                          disabled={submitting}
+                          label="Nộp bài"
+                          onReturn={() => blanks[0] && selectNavigationRow(blanks[0])}
+                          onSubmit={() => void handleSubmitSection()}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void handleSubmitSection()}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap disabled:opacity-50"
+                        >
+                          <Send className="w-4 h-4" aria-hidden="true" />
+                          <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
+                        </button>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>
+                    {!isActiveRedoPending && (
+                      <button
+                        type="button"
+                        data-testid="reading-primary-cta"
+                        onClick={() => {
+                          const reviewEl = document.querySelector('.book-review') ?? navWorkspace.current;
+                          reviewEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap order-last ml-auto"
+                      >
+                        <span>Xem kết quả</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
                     {multiSelectRemediationInfo.hasAnyRemediation ? (
                       multiSelectRemediationInfo.allRemediationCompleted ? (
                         <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-success-bg border border-fc-success/30 text-xs font-extrabold text-fc-success-ink">

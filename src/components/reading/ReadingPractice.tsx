@@ -54,14 +54,20 @@ export function PracticeHeading({ section, title, rows, review, score, manual }:
   </div>;
 }
 
-export function CheckBeforeSubmit({ missing, onReturn, onSubmit, disabled }: {
-  missing: number; onReturn: () => void; onSubmit: () => void; disabled: boolean;
+export function CheckBeforeSubmit({ missing, onReturn, onSubmit, disabled, label, subtle = false }: {
+  missing: number; onReturn: () => void; onSubmit: () => void; disabled: boolean; label?: string; subtle?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return <>
-    <button type="button" disabled={disabled} className="book-submit" data-incomplete={missing > 0}
-      onClick={() => missing ? dialog.current?.showModal() : onSubmit()}>
-      <span>{disabled ? 'Đang nộp...' : 'Nộp mục này'}</span><Send aria-hidden size={18} />
+    <button
+      type="button"
+      disabled={disabled}
+      className={subtle ? 'book-submit book-submit--subtle' : 'book-submit'}
+      data-incomplete={missing > 0}
+      onClick={() => missing ? dialog.current?.showModal() : onSubmit()}
+    >
+      <span>{disabled ? 'Đang nộp...' : label ?? (missing > 0 ? 'Nộp mục này' : 'Nộp bài')}</span>
+      {!subtle && <Send aria-hidden size={18} />}
     </button>
     <dialog className="book-submit-check" ref={dialog} aria-label="Kiểm tra trước khi nộp">
       <ListChecks aria-hidden size={24} />

@@ -194,6 +194,7 @@ def check(page, images):
     page.get_by_role('button', name='Bài tập', exact=True).click()
     expect(rows.last.locator('button[aria-pressed]').first).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('.book-practice-heading progress')).to_have_attribute('value', '6')
+    page.get_by_test_id('reading-primary-cta').click()
     page.locator('.book-submit').first.click()
     expect(page.locator('.book-practice-heading')).to_contain_text('Đã nộp')
     review = page.locator('.book-review')
