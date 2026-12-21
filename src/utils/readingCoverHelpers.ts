@@ -127,7 +127,7 @@ export function extractBookCoverCandidatesFromSections(
 
 /**
  * Sanitize optional Banana 3 / Motion v4.3 StoryScene layer URLs.
- * Returns null if none of the 5 slots contain a valid URL.
+ * Mode shares the existing JSONB column. A mode alone is valid without custom art.
  */
 export function normalizeStorySceneLayers(
   raw: StorySceneLayers | null | undefined
@@ -138,10 +138,12 @@ export function normalizeStorySceneLayers(
   const clouds_url = normalizeCoverUrl(raw.clouds_url);
   const foreground_url = normalizeCoverUrl(raw.foreground_url);
   const light_url = normalizeCoverUrl(raw.light_url);
-  if (!base_url && !midground_url && !clouds_url && !foreground_url && !light_url) {
+  const mode = raw.mode === 'static' || raw.mode === 'layered' ||
+    raw.mode === 'book3d' || raw.mode === 'hybrid' ? raw.mode : undefined;
+  if (!mode && !base_url && !midground_url && !clouds_url && !foreground_url && !light_url) {
     return null;
   }
-  return { base_url, midground_url, clouds_url, foreground_url, light_url };
+  return { ...(mode && { mode }), base_url, midground_url, clouds_url, foreground_url, light_url };
 }
 
 /**

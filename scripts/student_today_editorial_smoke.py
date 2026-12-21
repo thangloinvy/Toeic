@@ -39,7 +39,11 @@ def run(build, screenshots, check_3d=False):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True,
             args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] if check_3d else [])
-        for width, height in [(1440, 1024), (820, 1000), (390, 850), (320, 740)]:
+        sizes = [(1440, 1024), (820, 1000), (390, 850), (320, 740)]
+        if check_3d: sizes.insert(1, (1280, 800))
+        for width, height in sizes:
+            if check_3d and width != 1440:
+                book['book']['story_scene_layers'] = {'mode': 'hybrid'}
             ctx = browser.new_context(viewport={'width': width, 'height': height},
                                       locale='vi-VN', service_workers='block')
             page = ctx.new_page()
@@ -105,6 +109,18 @@ def run(build, screenshots, check_3d=False):
                 page.evaluate("document.documentElement.classList.add('fc-reduce-motion')")
                 expect(opened).to_have_count(0)
                 page.evaluate("document.documentElement.classList.remove('fc-reduce-motion')")
+            if check_3d and width == 1280:
+                scene = hero.locator('[data-hybrid]')
+                expect(scene.locator('[data-phase="opening"] canvas')).to_be_visible()
+                expect(scene.locator('[data-phase="settled"]')).to_have_count(1)
+                expect(scene.locator('canvas')).to_have_count(0)
+                expect(scene.locator('.fc-scene-layer')).to_have_count(5)
+                assert scene.locator('.fc-scene-layer').evaluate_all('els => els.every(el => el.naturalWidth > 0)')
+                assert not any(url.endswith('.glb') for url in resources)
+                page.emulate_media(reduced_motion='reduce')
+                expect(scene.locator('.fc-scene-layer--clouds')).to_have_css('animation-name', 'none')
+                page.emulate_media(reduced_motion='no-preference')
+                expect(scene.locator('[data-phase="settled"]')).to_have_count(1)
             if width < 960:
                 assert not any('renderBook-' in url or url.endswith('.glb') for url in resources)
             filters = page.get_by_role('group', name='Lọc bài tập theo trạng thái')

@@ -142,16 +142,18 @@ async function readCover(url: string, signal: AbortSignal) {
 // The animation is decorative. On any network, GPU or decoding failure the
 // caller leaves the original, immediately usable StoryScene in place.
 export async function openBook(host: HTMLElement, title: string, cover: string | null,
-  canvas: HTMLCanvasElement, context: WebGL2RenderingContext, signal: AbortSignal) {
+  canvas: HTMLCanvasElement, context: WebGL2RenderingContext, signal: AbortSignal, hybrid: boolean) {
   const [bytes, image] = await Promise.all([
-    fetch(models[sceneForTitle(title)], { signal }).then(response => {
+    hybrid ? null : fetch(models[sceneForTitle(title)], { signal }).then(response => {
       if (!response.ok) throw Error('Missing popup');
       return response.arrayBuffer();
     }),
-    cover ? readCover(cover, signal) : null,
+    // Some external covers allow <img> but refuse WebGL textures. Keep the title legible.
+    cover ? readCover(cover, signal).catch(() => null) : null,
   ]);
   signal.throwIfAborted();
-  const { scene: cutouts } = await new GLTFLoader().parseAsync(bytes, '');
+  // In hybrid mode the teacher’s layers take the place of the Blender cutouts.
+  const cutouts = bytes ? (await new GLTFLoader().parseAsync(bytes, '')).scene : new T.Group();
   const scene = new T.Scene();
   scene.add(cutouts);
   let renderer: T.WebGLRenderer | undefined;
@@ -212,7 +214,7 @@ export async function openBook(host: HTMLElement, title: string, cover: string |
     const paint = (t: number) => {
       if (context.isContextLost()) throw Error('Lost graphics context');
       turn(t);
-      ground.visible = t > .67;
+      ground.visible = !hybrid && t > .67;
       ground.scale.x = ease(t, .67, .82);
       boards.forEach(update => update(t));
       const up = ease(t, .42, 1);

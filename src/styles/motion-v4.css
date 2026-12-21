@@ -304,9 +304,74 @@ html.fc-reduce-motion .fc-radio-dot-active {
   height: 100%;
   object-fit: contain;
 }
-.fc-story-scene:has(> .fc-book-opening[data-phase]) > :not(.fc-book-opening, .fc-scene-shadow, .fc-scene-halo) {
+.fc-story-scene:not(.fc-scene-hybrid):has(> .fc-book-opening[data-phase]) > :not(.fc-book-opening, .fc-scene-shadow, .fc-scene-halo) {
   visibility: hidden;
 }
 .fc-story-scene:has(> .fc-book-opening) .fc-scene-halo {
   animation: none;
+}
+
+/* StoryScene v4.6 — the 3D frame gives way to five independent paper planes.
+   Individual transforms leave the ambient drift/rock keyframes intact. */
+.fc-scene-still :is(.fc-scene-layer, .fc-scene-halo),
+.fc-scene-hybrid:not(:has([data-phase="settled"])) :is(.fc-scene-layer, .fc-scene-halo) {
+  animation: none;
+}
+.fc-scene-waiting { display: none; }
+.fc-scene-hybrid:has([data-phase="waiting"]) {
+  .fc-scene-layer { visibility: hidden; }
+  .fc-scene-waiting {
+    position: absolute;
+    inset: 14% auto;
+    left: 50%;
+    translate: -50% 0;
+    aspect-ratio: 3/4;
+    display: grid;
+    place-items: center;
+    z-index: 2;
+    background: #102e3a;
+    color: #ffda79;
+    border: 1px solid currentColor;
+    transform: perspective(600px) rotateX(27deg) rotateZ(7deg);
+    box-shadow: 0 5px 0 #f7dfae, 0 9px 0 #173950;
+    text-align: center;
+    overflow: hidden;
+  }
+  .fc-scene-waiting img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
+  .fc-scene-waiting span { padding: 8%; overflow-wrap: anywhere; font-family: var(--atelier-font-display); }
+}
+@keyframes fc-book-dissolve { from { opacity: 1; } to { opacity: 0; } }
+@keyframes fc-spine-glow {
+  0%, 100% { opacity: 0; }
+  28% { opacity: 1; scale: 1.18; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fc-reduce-motion) .fc-scene-hybrid {
+    &:has([data-phase="opening"]) .fc-scene-layer { opacity: 0; }
+    &:has([data-phase="opening"]) :is(.fc-scene-layer--midground, .fc-scene-layer--front) {
+      scale: 1 .12;
+      translate: 0 5%;
+    }
+    .fc-scene-layer--midground { transform-origin: 50% 65%; }
+    .fc-scene-layer--front { transform-origin: 50% 74%; }
+    .fc-scene-layer--clouds { --enter: 100ms; }
+    .fc-scene-layer--midground { --enter: 190ms; }
+    .fc-scene-layer--front { --enter: 310ms; }
+    &:has([data-phase="reveal"]) .fc-scene-layer {
+      transition: opacity 290ms ease-out var(--enter, 0ms),
+        scale 570ms cubic-bezier(.2, .85, .31, 1.09) var(--enter, 0ms),
+        translate 510ms ease-out var(--enter, 0ms);
+    }
+    [data-phase="reveal"] canvas {
+      animation: fc-book-dissolve 250ms ease-in both;
+    }
+    [data-phase="reveal"]::after {
+      content: "";
+      position: absolute;
+      inset: 8% 10% 5%;
+      opacity: 0;
+      background: radial-gradient(ellipse at 50% 66%, #fff0baeb, #ffc55865 25%, transparent 60%);
+      animation: fc-spine-glow 710ms ease-out;
+    }
+  }
 }

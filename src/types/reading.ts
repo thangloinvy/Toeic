@@ -67,7 +67,11 @@ export function isManualReadingGradingMode(
   return mode === 'manual' || mode === 'teacher_review';
 }
 
+export type StorySceneMode = 'static' | 'layered' | 'book3d' | 'hybrid';
+
 export interface StorySceneLayers {
+  /** Absent on legacy books. Automatic selection keeps their original artwork priority. */
+  mode?: StorySceneMode;
   base_url?: string | null;
   midground_url?: string | null;
   clouds_url?: string | null;

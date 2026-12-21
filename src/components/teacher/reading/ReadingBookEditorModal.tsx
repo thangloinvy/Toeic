@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
 import { ReadingBookCover } from '../../reading/ReadingBookCover';
-import { StoryScene } from '../../student/StoryScene';
+import { StoryScenePreview } from './StoryScenePreview';
 import { dataService } from '../../../services/dataService';
 import {
   assertNoBase64MediaUrl,
@@ -255,7 +255,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
 
   const handleUploadStorySceneAsset = async (
     file: File,
-    slot: 'scene' | keyof StorySceneLayers
+    slot: 'scene' | Exclude<keyof StorySceneLayers, 'mode'>
   ) => {
     if (!file.type.startsWith('image/')) {
       onNotify('Vui lòng chọn tệp hình ảnh (PNG nền trong suốt, WebP...).', 'error');
@@ -761,181 +761,177 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
               </div>
             </div>
 
-            {/* Dynamic Explore StoryScene (16:9 + optional Banana 3 Motion v4.3 layers) */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                StoryScene Trang chủ Explore (16:9 · Tự đổi theo từng học sinh)
-              </label>
-              <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-3.5 p-3 rounded-xl border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)]/60">
-                <div className="rounded-xl bg-[#071D26] border border-[#2B4854] p-2.5 flex items-center justify-center overflow-hidden min-h-[146px]">
-                  <StoryScene
-                    bookTitle={title.trim() || 'Tên sách'}
-                    author={author.trim() || null}
-                    level={level.trim() || null}
-                    storySceneUrl={storySceneUrl}
-                    storySceneLayers={normalizeStorySceneLayers(storySceneLayers)}
-                    coverUrl={coverUrl}
-                    size="preview"
+            <section aria-label="StoryScene" className="space-y-3 border-y border-[var(--atelier-rule)] py-4">
+              <h3 className="text-sm font-bold text-slate-800">StoryScene · Trang chủ học sinh</h3>
+              <StoryScenePreview
+                key={JSON.stringify([title, coverUrl, storySceneUrl, { ...storySceneLayers, mode: undefined }])}
+                bookTitle={title.trim() || 'Tên sách'}
+                author={author.trim() || null}
+                level={level.trim() || null}
+                storySceneUrl={storySceneUrl}
+                storySceneLayers={normalizeStorySceneLayers(storySceneLayers)}
+                coverUrl={coverUrl}
+                onMode={mode => setStorySceneLayers(prev => ({ ...prev, mode }))}
+              />
+              <details className="space-y-2 rounded-lg border border-[var(--atelier-rule)] bg-white px-3 py-2">
+                <summary className="cursor-pointer text-xs font-bold text-slate-700">Ảnh đơn · 16:9</summary>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={storySceneUrl}
+                    onChange={(e) => setStorySceneUrl(e.target.value)}
+                    aria-label="Liên kết ảnh đơn" placeholder="https://… (PNG hoặc WebP)"
+                    className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
                   />
-                </div>
-                <div className="space-y-2 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={storySceneUrl}
-                      onChange={(e) => setStorySceneUrl(e.target.value)}
-                      placeholder="https://... (ảnh pop-up 16:9 PNG/WebP — để trống sẽ tự fallback sang ảnh bìa)"
-                      className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--atelier-rule)] rounded-lg bg-white"
-                    />
-                    {storySceneUrl.trim() ? (
-                      <button
-                        type="button"
-                        onClick={() => setStorySceneUrl('')}
-                        title="Xóa ảnh StoryScene"
-                        className="p-2 rounded-lg border border-[var(--atelier-rule)] bg-white text-slate-500 hover:text-[var(--fc-study-error)] hover:border-[#AF3047]/25 transition-colors shrink-0"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={sceneFileInputRef}
-                      type="file"
-                      accept="image/png,image/webp,image/jpeg"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (file) void handleUploadStorySceneAsset(file, 'scene');
-                      }}
-                    />
+                  {storySceneUrl.trim() ? (
                     <button
                       type="button"
-                      disabled={uploadingSceneSlot === 'scene'}
-                      onClick={() => sceneFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-xs font-bold text-[var(--fc-study-primary)] transition-colors disabled:opacity-60"
+                      onClick={() => setStorySceneUrl('')}
+                      title="Xóa ảnh StoryScene"
+                      className="p-2 rounded-lg border border-[var(--atelier-rule)] bg-white text-slate-500 hover:text-[var(--fc-study-error)] hover:border-[#AF3047]/25 transition-colors shrink-0"
                     >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>
-                        {uploadingSceneSlot === 'scene'
-                          ? 'Đang nén & tải lên...'
-                          : 'Tải StoryScene 16:9 (giữ nền trong suốt)'}
-                      </span>
+                      <X className="w-4 h-4" />
                     </button>
-                    <span className="text-[11px] text-slate-500">
-                      Ưu tiên PNG/WebP nền trong suốt hoặc #071D26 • 1600×900
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={sceneFileInputRef}
+                    type="file"
+                    accept="image/png,image/webp,image/jpeg"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) void handleUploadStorySceneAsset(file, 'scene');
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingSceneSlot === 'scene'}
+                    onClick={() => sceneFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--atelier-border-indigo-soft)] bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] text-xs font-bold text-[var(--fc-study-primary)] transition-colors disabled:opacity-60"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {uploadingSceneSlot === 'scene'
+                        ? 'Đang nén & tải lên...'
+                        : 'Tải StoryScene 16:9 (giữ nền trong suốt)'}
+                    </span>
+                  </button>
+                  <span className="text-[11px] text-slate-500">
+                    Ưu tiên PNG/WebP nền trong suốt hoặc #071D26 • 1600×900
+                  </span>
+                </div>
+
+              </details>
+              <details className="rounded-lg border border-[var(--atelier-rule)] bg-white px-3 py-2">
+                <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none">
+                  Bộ ảnh nhiều lớp · Tối đa 5 ảnh
+                </summary>
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Dùng PNG hoặc WebP nền trong suốt cùng kích thước 1600 × 900. Bắt đầu với lớp 3, sau đó thêm từng lớp từ xa đến gần.
+                </p>
+                {!(storySceneLayers.base_url ?? '').trim() &&
+                Boolean(
+                  (storySceneLayers.light_url ?? '').trim() ||
+                    (storySceneLayers.clouds_url ?? '').trim() ||
+                    (storySceneLayers.midground_url ?? '').trim() ||
+                    (storySceneLayers.foreground_url ?? '').trim()
+                ) ? (
+                  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] px-2.5 py-1.5 text-[11px] text-[var(--fc-study-pending)]">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Cần điền thêm Lớp 3 (Sách mở &amp; nền cảnh chính) để bật hiển thị ghép lớp.
                     </span>
                   </div>
-
-                  <details className="rounded-lg border border-[var(--atelier-rule)] bg-white px-3 py-2">
-                    <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none">
-                      Lớp tách chuyển động (Motion v4.3 · Banana 3 — tối đa 5 lớp, tùy chọn)
-                    </summary>
-                    <p className="mt-1.5 text-[11px] text-slate-500">
-                      Thứ tự chồng lớp từ sau ra trước (Lớp 1 xa nhất → Lớp 5 gần nhất). Lớp 3 là nền bắt buộc để bật chế độ ghép lớp.
-                    </p>
-                    {!(storySceneLayers.base_url ?? '').trim() &&
-                    Boolean(
-                      (storySceneLayers.light_url ?? '').trim() ||
-                        (storySceneLayers.clouds_url ?? '').trim() ||
-                        (storySceneLayers.midground_url ?? '').trim() ||
-                        (storySceneLayers.foreground_url ?? '').trim()
-                    ) ? (
-                      <div className="mt-2 flex items-start gap-1.5 rounded-md border border-[#85520A]/25 bg-[var(--fc-study-pending-bg)] px-2.5 py-1.5 text-[11px] text-[var(--fc-study-pending)]">
-                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>
-                          Cần điền thêm Lớp 3 (Sách mở &amp; nền cảnh chính) để bật hiển thị ghép lớp.
-                        </span>
+                ) : null}
+                <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      {
+                        key: 'light_url',
+                        label: 'Lớp 1 (xa nhất) · Nguồn sáng vàng / mặt trăng (thở ≤8%/6s)',
+                        fullWidth: false,
+                      },
+                      {
+                        key: 'clouds_url',
+                        label: 'Lớp 2 · Mây / sương hậu cảnh (trôi ±8px/20s)',
+                        fullWidth: false,
+                      },
+                      {
+                        key: 'base_url',
+                        label: 'Lớp 3 (bắt buộc) · Sách mở & nền cảnh chính (đứng yên)',
+                        fullWidth: true,
+                      },
+                      {
+                        key: 'midground_url',
+                        label: 'Lớp 4 · Trung cảnh / công trình / chủ thể nổi (đứng yên)',
+                        fullWidth: false,
+                      },
+                      {
+                        key: 'foreground_url',
+                        label: 'Lớp 5 (gần nhất) · Sóng / tán lá tiền cảnh (nhún ±2px/8s)',
+                        fullWidth: false,
+                      },
+                    ] as const
+                  ).map(({ key, label, fullWidth }) => {
+                    const val = storySceneLayers[key] ?? '';
+                    return (
+                      <div
+                        key={key}
+                        className={`space-y-1 ${fullWidth ? 'sm:col-span-2' : ''}`}
+                      >
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          {label}
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            aria-label={label}
+                            value={val}
+                            onChange={(e) =>
+                              setStorySceneLayers((prev) => ({
+                                ...prev,
+                                [key]: e.target.value,
+                              }))
+                            }
+                            placeholder="URL PNG/WebP trong suốt"
+                            className="min-w-0 flex-1 px-2 py-1.5 text-[11px] border border-[var(--atelier-rule)] rounded-md"
+                          />
+                          <label className="inline-flex cursor-pointer items-center justify-center rounded-md border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] shrink-0">
+                            {uploadingSceneSlot === key ? '…' : 'Tải'}
+                            <input
+                              type="file"
+                              accept="image/png,image/webp"
+                              className="hidden"
+                              disabled={uploadingSceneSlot === key}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (file) void handleUploadStorySceneAsset(file, key);
+                              }}
+                            />
+                          </label>
+                          {val.trim() ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setStorySceneLayers((prev) => ({ ...prev, [key]: '' }))
+                              }
+                              aria-label={`Xóa ${label}`}
+                              className="p-1.5 rounded-md border border-[var(--atelier-rule)] text-slate-500 hover:text-[var(--fc-study-error)] shrink-0"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
-                    ) : null}
-                    <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {(
-                        [
-                          {
-                            key: 'light_url',
-                            label: 'Lớp 1 (xa nhất) · Nguồn sáng vàng / mặt trăng (thở ≤8%/6s)',
-                            fullWidth: false,
-                          },
-                          {
-                            key: 'clouds_url',
-                            label: 'Lớp 2 · Mây / sương hậu cảnh (trôi ±8px/20s)',
-                            fullWidth: false,
-                          },
-                          {
-                            key: 'base_url',
-                            label: 'Lớp 3 (bắt buộc) · Sách mở & nền cảnh chính (đứng yên)',
-                            fullWidth: true,
-                          },
-                          {
-                            key: 'midground_url',
-                            label: 'Lớp 4 · Trung cảnh / công trình / chủ thể nổi (đứng yên)',
-                            fullWidth: false,
-                          },
-                          {
-                            key: 'foreground_url',
-                            label: 'Lớp 5 (gần nhất) · Sóng / tán lá tiền cảnh (nhún ±2px/8s)',
-                            fullWidth: false,
-                          },
-                        ] as const
-                      ).map(({ key, label, fullWidth }) => {
-                        const val = storySceneLayers[key] ?? '';
-                        return (
-                          <div
-                            key={key}
-                            className={`space-y-1 ${fullWidth ? 'sm:col-span-2' : ''}`}
-                          >
-                            <label className="block text-[11px] font-semibold text-slate-600">
-                              {label}
-                            </label>
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="text"
-                                value={val}
-                                onChange={(e) =>
-                                  setStorySceneLayers((prev) => ({
-                                    ...prev,
-                                    [key]: e.target.value,
-                                  }))
-                                }
-                                placeholder="URL PNG/WebP trong suốt"
-                                className="min-w-0 flex-1 px-2 py-1.5 text-[11px] border border-[var(--atelier-rule)] rounded-md"
-                              />
-                              <label className="inline-flex cursor-pointer items-center justify-center rounded-md border border-[var(--atelier-rule)] bg-[var(--fc-study-workspace)] px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] shrink-0">
-                                {uploadingSceneSlot === key ? '…' : 'Tải'}
-                                <input
-                                  type="file"
-                                  accept="image/png,image/webp"
-                                  className="hidden"
-                                  disabled={uploadingSceneSlot === key}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    e.target.value = '';
-                                    if (file) void handleUploadStorySceneAsset(file, key);
-                                  }}
-                                />
-                              </label>
-                              {val.trim() ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setStorySceneLayers((prev) => ({ ...prev, [key]: '' }))
-                                  }
-                                  aria-label={`Xóa ${label}`}
-                                  className="p-1.5 rounded-md border border-[var(--atelier-rule)] text-slate-500 hover:text-[var(--fc-study-error)] shrink-0"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              ) : null}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </details>
+                    );
+                  })}
                 </div>
-              </div>
-            </div>
+              </details>
+            </section>
 
             {isEditing ? (
               <>
@@ -1024,7 +1020,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={savingGeneral}
+                disabled={savingGeneral || !!uploadingSceneSlot}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] rounded-lg disabled:opacity-50"
               >
                 {savingGeneral ? (

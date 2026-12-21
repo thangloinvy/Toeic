@@ -146,6 +146,13 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   const swSrc = read('public/sw.js');
   assert.ok(!swSrc.includes("v2026-12-18-mam-bat-r1"), 'SW cache version must be bumped for v4 design system');
 
+  for (const mode of ['static', 'layered', 'hybrid', 'book3d'] as const) {
+    const modeOnly = normalizeStorySceneLayers({ mode });
+    assert.equal(modeOnly?.mode, mode);
+    assert.deepEqual(normalizeStorySceneLayers(modeOnly), modeOnly);
+    assert.equal(normalizeStorySceneLayers({ mode, base_url: '/custom.webp' })?.base_url, '/custom.webp');
+  }
+  assert.equal(normalizeStorySceneLayers({ mode: 'unknown' as never }), null);
   const sanitized = normalizeStorySceneLayers({
     base_url: 'https://example.com/base.webp',
     midground_url: 'https://example.com/mid.webp',

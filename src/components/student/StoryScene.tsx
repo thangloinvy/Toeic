@@ -4,9 +4,19 @@ import {
   normalizeCoverUrl,
   normalizeStorySceneLayers,
 } from '../../utils/readingCoverHelpers';
-import { BookOpening } from './book3d/BookOpening';
+import { BookOpening, type PreviewStatus } from './book3d/BookOpening';
 import ellisExplorePopupArt from './art/ellis-explore-popup.webp';
 import todaySunArt from './art/sun.webp';
+import light from './art/beacon/light.svg?no-inline';
+import clouds from './art/beacon/clouds.svg?no-inline';
+import base from './art/beacon/base.svg?no-inline';
+import midground from './art/beacon/midground.svg?no-inline';
+import foreground from './art/beacon/front.svg?no-inline';
+
+const beacon = {
+  light_url: light, clouds_url: clouds, base_url: base,
+  midground_url: midground, foreground_url: foreground,
+};
 
 export type StorySceneSize = 'desktop' | 'laptop' | 'mobile' | 'preview';
 
@@ -20,6 +30,7 @@ export interface StorySceneProps {
   fallbackArtSrc?: string;
   size?: StorySceneSize;
   className?: string;
+  onPreview?: (status: PreviewStatus) => void;
 }
 
 const SIZE_MAX_WIDTH: Record<StorySceneSize, string> = {
@@ -58,9 +69,11 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   fallbackArtSrc = todaySunArt,
   size = 'desktop',
   className = '',
+  onPreview,
 }) => {
   const [failedUrls, setFailedUrls] = useState<Record<string, true>>({});
   const markFailed = (url: string) => {
+    onPreview?.('image-error');
     setFailedUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
   };
 
@@ -68,7 +81,10 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const cleanAuthor = String(author ?? '').trim();
   const cleanLevel = String(level ?? '').trim();
 
-  const layers = normalizeStorySceneLayers(storySceneLayers);
+  const saved = normalizeStorySceneLayers(storySceneLayers);
+  const mode = saved?.mode;
+  const multi = mode === 'hybrid' || mode === 'layered';
+  const layers = multi && !saved?.base_url ? beacon : saved;
   const validLayerBase =
     layers?.base_url && !failedUrls[layers.base_url] ? layers.base_url : null;
   const validLayerMidground =
@@ -89,7 +105,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
     customSceneUrl && !failedUrls[customSceneUrl] ? customSceneUrl : null;
   const builtInEllisScene =
     !validCustomScene && isEllisBook(cleanTitle) ? ellisExplorePopupArt : null;
-  const singleSceneUrl = validCustomScene ?? builtInEllisScene;
+  const singleSceneUrl = mode === 'book3d' ? null : validCustomScene ?? builtInEllisScene;
 
   const normalizedCover = normalizeCoverUrl(coverUrl);
   const validCoverUrl =
@@ -98,17 +114,21 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const widthClass = SIZE_MAX_WIDTH[size];
   const coverSizeClass = COVER_FRAME_HEIGHT[size];
 
-  // Teachers' custom artwork is authoritative, including in the editor preview.
-  const opening = size === 'desktop' && cleanTitle && !validCustomScene && !validLayerBase
-    ? <BookOpening title={cleanTitle} cover={validCoverUrl} />
+  const showLayers = mode !== 'book3d' && !(mode === 'static' && validCustomScene);
+  const hybrid = mode === 'hybrid' && !!validLayerBase;
+  const wants3d = hybrid || mode === 'book3d' || (!mode && !validCustomScene && !validLayerBase);
+  const opening = (size === 'desktop' || onPreview) && cleanTitle && wants3d
+    ? <BookOpening title={cleanTitle} cover={validCoverUrl} onPreview={onPreview}
+        hybridId={hybrid ? JSON.stringify([cleanTitle, validCoverUrl, layers]) : undefined} />
     : null;
+  const motion = mode === 'static' ? 'fc-scene-still' : hybrid ? 'fc-scene-hybrid' : '';
 
-  // Tier 1A: Multi-layer Banana 3 diorama (Motion v4.3 ambient drift/rock/glow)
-  if (validLayerBase) {
+  if (showLayers && validLayerBase) {
     return (
       <div
-        className={`fc-story-scene fc-story-scene--layered relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${className}`}
+        className={`fc-story-scene fc-story-scene--layered relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${motion} ${className}`}
         data-story-scene-mode="layered"
+        data-hybrid={hybrid || undefined}
         aria-hidden="true"
       >
         <div className="fc-scene-halo" />
@@ -162,6 +182,14 @@ export const StoryScene: React.FC<StorySceneProps> = ({
             className="fc-scene-layer fc-scene-layer--front"
           />
         ) : null}
+        {hybrid && opening && (
+          <div className="fc-scene-waiting">
+            {validCoverUrl
+              ? <img alt="" src={validCoverUrl} referrerPolicy="no-referrer" onError={() => markFailed(validCoverUrl)} />
+              : <span>{cleanTitle}</span>}
+          </div>
+        )}
+        {opening}
       </div>
     );
   }
@@ -170,7 +198,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   if (singleSceneUrl) {
     return (
       <div
-        className={`fc-story-scene fc-story-scene--scene relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${className}`}
+        className={`fc-story-scene fc-story-scene--scene relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${motion} ${className}`}
         data-story-scene-mode="teacher-scene"
         aria-hidden="true"
       >
@@ -196,7 +224,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   if (cleanTitle && validCoverUrl) {
     return (
       <div
-        className={`fc-story-scene fc-story-scene--cover relative mx-auto flex w-full ${widthClass} items-center justify-center py-4 sm:py-6 select-none ${className}`}
+        className={`fc-story-scene fc-story-scene--cover relative mx-auto flex w-full ${widthClass} items-center justify-center py-4 sm:py-6 select-none ${motion} ${className}`}
         data-story-scene-mode="fallback-cover"
         aria-hidden="true"
       >
@@ -224,7 +252,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   if (cleanTitle) {
     return (
       <div
-        className={`fc-story-scene fc-story-scene--title relative mx-auto flex w-full ${widthClass} items-center justify-center py-4 sm:py-6 select-none ${className}`}
+        className={`fc-story-scene fc-story-scene--title relative mx-auto flex w-full ${widthClass} items-center justify-center py-4 sm:py-6 select-none ${motion} ${className}`}
         data-story-scene-mode="fallback-title"
         aria-hidden="true"
       >
@@ -258,7 +286,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   // Non-reading fallback (e.g. student has no books assigned yet)
   return (
     <div
-      className={`fc-story-scene fc-story-scene--mascot relative mx-auto flex w-full ${widthClass} items-center justify-center py-2 select-none ${className}`}
+      className={`fc-story-scene fc-story-scene--mascot relative mx-auto flex w-full ${widthClass} items-center justify-center py-2 select-none ${motion} ${className}`}
       data-story-scene-mode="fallback-art"
       aria-hidden="true"
     >
