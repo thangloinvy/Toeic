@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node scripts/run-tests.mjs",
     "test:figma": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/figma_conformance_smoke.py",
+    "design:sync": "node scripts/sync-design-tokens.mjs",
+    "design:check": "node scripts/sync-design-tokens.mjs --check",
     "typecheck": "tsc --noEmit",
     "dev": "vite",
     "build": "tsc -b && vite build",

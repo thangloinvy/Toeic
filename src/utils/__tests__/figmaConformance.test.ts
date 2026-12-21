@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+// @ts-expect-error ESM helper script without .d.ts
+import { buildTokensCss } from '../../../scripts/sync-design-tokens.mjs';
 
 interface FigmaBaseline {
   tokens: Record<string, string>;
@@ -133,5 +135,13 @@ assert.ok(readingCss.includes('width: 64px;'));
 assert.ok(readingCss.includes('min-height: 56px;'));
 assert.ok(readingCss.includes('max-width: 48.75rem;'));
 console.log('✓ Test 4 passed: blueprint frame dimensions match Figma 55:2 baseline');
+
+// 5. tokens.css is strictly generated from tests/design-system/figma-baseline.json
+assert.equal(
+  tokensCss,
+  buildTokensCss(baseline),
+  'src/styles/tokens.css drifted from figma-baseline.json — run `pnpm run design:sync`'
+);
+console.log('✓ Test 5 passed: tokens.css matches sync-design-tokens.mjs output byte-for-byte');
 
 console.log('ALL figmaConformance TESTS PASSED!');

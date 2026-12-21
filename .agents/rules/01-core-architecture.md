@@ -48,3 +48,11 @@ description: Core architecture, routing, Thin Demo Adapter Dual-Mode policy, and
 ## 4. Chính sách Tài nguyên Nặng (3D / Audio / Video)
 - **KHÔNG commit file nhị phân lớn** (`.vrm`, `.glb`, `.vrma`, file âm thanh/video thô) vào `public/` của git repo.
 - Upload tài nguyên 3D/điệu nhảy/vật phẩm cửa hàng lên GitHub Releases (`thangloinvy/toeic-vocabulary-gif`) và phục vụ qua proxy CORS-safe (`/api/audition-asset`) có allowlist chặt chẽ.
+
+---
+
+## 5. Design System & Single-Source Tokens (Figma v4.4)
+- **Nguồn duy nhất:** `tests/design-system/figma-baseline.json` (đồng bộ từ Figma `3p9HuoatyEjQ1GN3MGvqXs` · `Student Web v4.1` & `13 · Page Blueprints v4.4`).
+- **Sinh tự động CSS:** `src/styles/tokens.css` được sinh từ `figma-baseline.json` qua `pnpm run design:sync` (kiểm tra lệch bằng `pnpm run design:check`). **KHÔNG sửa tay** giá trị token trực tiếp trong `tokens.css` khi chưa cập nhật `figma-baseline.json`.
+- **Quy ước khi viết code mới:** Chỉ dùng biến `--fc-*` (`--fc-explore-*`, `--fc-study-*`, `--fc-ui-*`, `--fc-space-*`, `--fc-radius-*`, `--fc-tap-min`). **Cấm** thêm lại hệ tên cũ (`--atelier-*`, `--ux-*`, `--folio-*`, `--journey-*`, `--bank-*`, `--portal-*`, `--before-*`) hay mã màu cũ bị chặn.
+- **Kiểm thử tự động:** `src/utils/__tests__/figmaConformance.test.ts` (chạy tự động trong `pnpm test`) kiểm tra khớp 1:1 giữa `figma-baseline.json` và `tokens.css` trên toàn repo; `pnpm run test:figma` chạy Playwright đối chiếu computed styles trên trình duyệt thật.
