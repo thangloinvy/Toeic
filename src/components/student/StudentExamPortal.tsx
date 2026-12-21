@@ -102,8 +102,6 @@ import { AudioPlayer } from './AudioPlayer';
 import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { ExamIndex } from '../exam/ExamIndex';
-import { TRACK_META } from '../../types/classTrack';
-import readingArt from './art/reading.webp';
 import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionFormatRenderer';
 import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnotator';
 import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
@@ -3238,13 +3236,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         <div className="exercise-toolbar">
           <div className="exercise-brand">
             <img src="/icons/fluency-wordmark.webp" alt="Fluency Coach" width="72" height="52" />
-            <div className="exercise-topbar-title">
-              <h1>{examTitle}</h1>
-              {showPart && (
-                <span className="exercise-topbar-part">
-                  {TRACK_META[assignment.track ?? 'toeic']?.shortLabel ?? 'Tiếng Anh'} · Part {currentQuestion.part}
+            <div className="exercise-topbar-title" data-testid="exam-topbar-identity">
+              <h1 title={examTitle}>{examTitle}</h1>
+              {currentQuestion.part ? (
+                <span className="exercise-topbar-part" data-testid="exam-topbar-part">
+                  Part {currentQuestion.part}
                 </span>
-              )}
+              ) : null}
             </div>
           </div>
           <button type="button" aria-expanded={toolsOpen} aria-controls="exam-tools"
@@ -3253,9 +3251,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             {toolsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>
           <div id="exam-tools" data-open={toolsOpen}>
-            <span className="exercise-hint">{examPayload.student.name}</span>
-            <StudentFontScaleControl compact stepperOnly />
-            <StudentFontScaleControl compact />
+            <span className="exercise-hint">
+              {examPayload.student.name} · {questions.length} câu · {assignment.time_limit_minutes} phút
+            </span>
+            <StudentFontScaleControl />
             {canShowList ? (
               <button
                 type="button"
@@ -3390,21 +3389,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
         <div inert={isClockPaused} className={isClockPaused ? 'opacity-60' : 'pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0'}>
         <div ref={unitStart} tabIndex={-1} className="exercise-workspace" data-split={hasPassage && !inList}>
-          <div className="exercise-title">
-            <div>
-              <p className="exercise-kicker">
-                {TRACK_META[assignment.track ?? 'toeic']?.shortLabel ?? 'Tiếng Anh'}
-                {showPart && `   /   Part ${currentQuestion.part}`}
-              </p>
-              <h2 className="exercise-heading">{examTitle}</h2>
-              <p className="exercise-meta">{questions.length} câu   ·   {assignment.time_limit_minutes} phút</p>
-            </div>
-            {assignment.track === 'toeic' && showPart && currentQuestion.part >= 5 &&
-              <img src={readingArt} alt="" width="112" height="112" />}
-          </div>
-          <ExamIndex questions={questions} answered={answeredCount} current={currentIndex}
-            flags={luckyGuesses} isDone={isQuestionDone} onJump={focusQuestion}
-            onReview={() => setConfirmSubmitOpen(true)} />
+          <ExamIndex
+            questions={questions}
+            answered={answeredCount}
+            current={currentIndex}
+            flags={luckyGuesses}
+            isDone={isQuestionDone}
+            onJump={focusQuestion}
+            onReview={() => setConfirmSubmitOpen(true)}
+            track={assignment.track}
+            examTitle={examTitle}
+            timeSummary={`${questions.length} câu · ${assignment.time_limit_minutes} phút`}
+          />
           <div className="exercise-content">
         {/* Content Area */}
         {inList ? (

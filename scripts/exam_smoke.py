@@ -167,7 +167,7 @@ def serve_configured_build(page, root):
 
     def local_files(route):
         path = urlparse(route.request.url).path
-        file = (root / ('index.html' if path in ('/student', '/exam/EXAM39') else path.lstrip('/'))).resolve()
+        file = (root / ('index.html' if path == '/student' or path.startswith('/exam/') else path.lstrip('/'))).resolve()
         if route.request.url.startswith(ORIGIN + '/') and root in file.parents and file.is_file():
             route.fulfill(path=file)
         else:
