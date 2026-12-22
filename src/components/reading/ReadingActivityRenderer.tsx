@@ -6,6 +6,8 @@ import { MascotGuideTip } from '../mascots/MascotGuideTip';
 import React, { useId, useEffect, useMemo, useRef, useState } from 'react';
 import { ReadingPaperDisclosure } from './ReadingPaper';
 import { FcQuestionFeedbackButton, FcSentenceFocus } from '../ui/patterns';
+import { WorksheetInlineLinks } from '../shared/WorksheetInlineLinks';
+import { splitWorksheetLinks } from '../../utils/worksheetLinks';
 import {
   ArrowDown,
   ArrowUp,
@@ -317,7 +319,7 @@ export function renderRichTextWithInlineImages(
         if (!cleaned) return null;
         return (
           <p key={idx} className={textClassName}>
-            {cleaned}
+            <WorksheetInlineLinks text={cleaned} />
           </p>
         );
       })}
@@ -2333,6 +2335,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
   const isCompactPaperReview =
     mode === 'review' && presentation === 'paper' && !showTeacherSamples;
+  const instructionHasLinks = splitWorksheetLinks(activity.instruction).some(part => part.kind === 'link');
   const hideCompactReviewHeader =
     isCompactPaperReview &&
     activity.activity_type === 'true_false' &&
@@ -2364,7 +2367,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               {activity.title}
             </div>
           ) : null}
-          {activity.instruction.length >= 160 ? (
+          {instructionHasLinks ? (
+            <div className="text-sm sm:text-base text-[var(--fc-ui-text)] leading-relaxed whitespace-pre-wrap break-words">
+              <WorksheetInlineLinks text={activity.instruction} />
+            </div>
+          ) : activity.instruction.length >= 160 ? (
             <div className="mt-1">
               <FcSentenceFocus
                 text={activity.instruction}
