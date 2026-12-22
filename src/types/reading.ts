@@ -69,6 +69,23 @@ export function isManualReadingGradingMode(
 
 export type StorySceneMode = 'static' | 'layered' | 'book3d' | 'hybrid';
 
+export interface ResponsiveImageVariant {
+  url: string;
+  width: number;
+}
+
+export type StorySceneVariantSlot =
+  | 'scene'
+  | 'base'
+  | 'midground'
+  | 'clouds'
+  | 'foreground'
+  | 'light';
+
+export type StorySceneLayerVariants = Partial<
+  Record<StorySceneVariantSlot, ResponsiveImageVariant[]>
+>;
+
 export interface StorySceneLayers {
   /** Absent on legacy books. Automatic selection keeps their original artwork priority. */
   mode?: StorySceneMode;
@@ -77,6 +94,8 @@ export interface StorySceneLayers {
   clouds_url?: string | null;
   foreground_url?: string | null;
   light_url?: string | null;
+  /** Optional responsive WebP variants per slot for multi-size device loading. */
+  variants?: StorySceneLayerVariants;
 }
 
 export interface ReadingBookRecord {

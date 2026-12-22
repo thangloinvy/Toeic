@@ -237,9 +237,11 @@ const StudentSettingsModal = lazyWithRetry(
 import { buildDailyGuidedSessionPlan, startDailySession } from '../../utils/dailySessionPlanner';
 import { DailyGuidedSessionHeroCard } from './DailyGuidedSessionHeroCard';
 import {
-  pickTodayScenePreloadUrls,
+  clearTodaySceneCache,
+  pickTodayScenePreloadEntries,
   preloadTodaySceneImages,
   readTodaySceneCache,
+  toCachedShelfBookPreview,
   writeTodaySceneCache,
 } from '../../utils/studentTodaySceneCache';
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
@@ -557,7 +559,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return () => window.clearInterval(timer);
   }, []);
   const [extrasState, setExtrasState] = useState<'loading'|'ready'|'partial'>('loading');
+  const [readingBooksState, setReadingBooksState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const extrasRequest = useRef(0);
+  const readingBooksRequest = useRef(0);
   const [dailySessionNonce, setDailySessionNonce] = useState(0);
 
   // A live session intentionally does not retain the student's PIN.
@@ -566,6 +570,32 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     if (session && studentId && session.studentId !== studentId) return false;
     return Boolean(pin.trim() || (studentId && session?.sessionToken));
   }, []);
+
+  // Independent fast lane for books & StoryScene artwork — decoupled from the 8-request extras batch.
+  const loadReadingBooks = useCallback(
+    async (pinToUse: string, stuId?: string | null) => {
+      if (!canLoadStudentData(pinToUse, stuId)) return;
+      const request = ++readingBooksRequest.current;
+      setReadingBooksState('loading');
+      try {
+        const books = await dataService.getStudentReadingBooks(pinToUse, {
+          onSummary: (summaries) => {
+            if (request !== readingBooksRequest.current) return;
+            setReadingBooks(Array.isArray(summaries) ? summaries : []);
+          },
+        });
+        if (request !== readingBooksRequest.current) return;
+        setReadingBooks(Array.isArray(books) ? books : []);
+        setReadingBooksState('ready');
+      } catch (err) {
+        if (request !== readingBooksRequest.current) return;
+        console.warn('[StudentHub] Reading books fallback:', err);
+        setReadingBooks([]);
+        setReadingBooksState('error');
+      }
+    },
+    [canLoadStudentData]
+  );
 
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
@@ -603,7 +633,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         speedReadingService.getStudentSpeedReadingHub(pinToUse, {
           studentId: stuId,
         }),
-        dataService.getStudentReadingBooks(pinToUse),
         stuId ? issueReportService.listStudentReports(stuId) : Promise.resolve([]),
         stuId ? listeningRedoService.fetchStudentRedos(stuId) : Promise.resolve([]),
         stuId ? errorRedoService.fetchStudentTasks(stuId) : Promise.resolve([]),
@@ -614,7 +643,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
       if (request !== extrasRequest.current) return;
       setExtrasState(results.some(r => r.status === 'rejected') ? 'partial' : 'ready');
-      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes, lrRes, erRes, notifRes] = results;
+      const [writingRes, clinicRes, speakingRes, speedRes, issueRes, lrRes, erRes, notifRes] = results;
 
       if (writingRes.status === 'fulfilled' && writingRes.value) {
         setWritingTasks(Array.isArray(writingRes.value.tasks) ? writingRes.value.tasks : []);
@@ -660,15 +689,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }
         setSpeedTasks([]);
         setSpeedAttempts([]);
-      }
-
-      if (readingRes.status === 'fulfilled' && Array.isArray(readingRes.value)) {
-        setReadingBooks(readingRes.value);
-      } else {
-        if (readingRes.status === 'rejected') {
-          console.warn('[StudentHub] Reading books fallback:', readingRes.reason);
-        }
-        setReadingBooks([]);
       }
 
       if (issueRes.status === 'fulfilled' && Array.isArray(issueRes.value)) {
@@ -876,6 +896,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             .fetchStudentPedagogySettings(persistedPin, data.student.id)
             .catch(() => undefined);
         }
+        void loadReadingBooks(persistedPin, data.student.id);
         void loadWeaknessProfile(persistedPin, data.student.id);
         void loadUnifiedExtras(persistedPin, data.student.id);
         if (activeTabRef.current !== 'assignments' || activeStudentRef.current === data.student.id) {
@@ -896,13 +917,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setLoading(false);
       }
     },
-    [loadWeaknessProfile, loadUnifiedExtras, loadMilestoneProgress]
+    [loadReadingBooks, loadWeaknessProfile, loadUnifiedExtras, loadMilestoneProgress]
   );
 
   useEffect(() => {
     return subscribeStudentSession((nextSess) => {
       setSavedSession(nextSess);
       if (!nextSess) {
+        readingBooksRequest.current++;
+        setReadingBooks([]);
+        setReadingBooksState('idle');
         setOpenVideoWorksheet(null);
         setVideoWorksheets(null);
         setVideoWorksheetError(null);
@@ -915,6 +939,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         return;
       }
       if (activeStudentRef.current && activeStudentRef.current !== nextSess.studentId) {
+        readingBooksRequest.current++;
+        setReadingBooks([]);
+        setReadingBooksState('idle');
         clearVideoWorksheetDrafts(activeStudentRef.current);
         setOpenVideoWorksheet(null);
         setVideoWorksheets(null);
@@ -969,8 +996,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handleLogout = () => {
     extrasRequest.current++;
+    readingBooksRequest.current++;
     weaknessRequest.current++;
     milestoneRequest.current++;
+    setReadingBooksState('idle');
     setBudget(15);
     setWeaknessProfile(null);
     setWritingTasks([]); setStructureClinics([]); setSpeakingTasks([]);
@@ -1372,23 +1401,41 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [scopedReadingBooks, feedbackNotifications]
   );
 
-  // Preload returning student's active StoryScene URLs immediately (parallel to 9-RPC fetch).
-  const preloadStudentId = savedSession?.studentId ?? hubData?.student.id;
+  // Preload returning/authenticated student's priority StoryScene image immediately in parallel to data fetches.
+  const preloadStudentId = hubData?.student.id ?? savedSession?.studentId;
   useEffect(() => {
     if (!preloadStudentId) return;
-    preloadTodaySceneImages(pickTodayScenePreloadUrls(readTodaySceneCache(preloadStudentId)));
+    preloadTodaySceneImages(pickTodayScenePreloadEntries(readTodaySceneCache(preloadStudentId)));
   }, [preloadStudentId]);
+
+  // Display saved StoryScene preview strictly scoped to the authenticated student while reading books load.
+  const cachedShelfBookPreview = useMemo(() => {
+    const stuId = hubData?.student.id;
+    if (!stuId) return null;
+    return toCachedShelfBookPreview(readTodaySceneCache(stuId));
+  }, [hubData?.student.id]);
 
   useEffect(() => {
     const stuId = hubData?.student.id;
+    if (!stuId || readingBooksState !== 'ready') return;
     const topBook = readingShelf.activeBooks[0] ?? readingShelf.allBooks[0];
-    if (!stuId || !topBook) return;
+    if (!topBook) {
+      clearTodaySceneCache(stuId);
+      return;
+    }
     writeTodaySceneCache(stuId, {
+      bookId: topBook.bookId,
+      title: topBook.title,
+      author: topBook.author,
+      level: topBook.level,
       storySceneUrl: topBook.storySceneUrl,
       storySceneLayers: topBook.storySceneLayers,
       coverUrl: topBook.coverUrl,
+      completedSections: topBook.completedSections,
+      totalSections: topBook.totalSections,
+      nextSectionTitle: topBook.nextSectionTitle,
     });
-  }, [hubData?.student.id, readingShelf]);
+  }, [hubData?.student.id, readingBooksState, readingShelf]);
   const todayTaskGroups = useMemo(() => {
     const groups: Record<AssignmentFilter, UnifiedStudentTask[]> = { todo: [], redo: [], completed: [] };
     for (const task of unifiedSummary.tasks) {
@@ -2333,6 +2380,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       if (inWorksheet) {
         setReadingFocusBookId(null);
         setReadingFocusSectionId(null);
+        void loadReadingBooks(activePin, hubData.student.id);
         void loadUnifiedExtras(activePin, hubData.student.id);
       }
       setActiveTab('assignments');
@@ -3220,19 +3268,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   fallbackPractice={fallbackPractice}
                   activeShelfBook={(() => {
                     const topBook = readingShelf.activeBooks[0] ?? readingShelf.allBooks[0];
-                    if (!topBook) return null;
-                    return {
-                      bookId: topBook.bookId,
-                      title: topBook.title,
-                      author: topBook.author,
-                      level: topBook.level,
-                      coverUrl: topBook.coverUrl,
-                      storySceneUrl: topBook.storySceneUrl,
-                      storySceneLayers: topBook.storySceneLayers,
-                      completedSections: topBook.completedSections,
-                      totalSections: topBook.totalSections,
-                      nextSectionTitle: topBook.nextSectionTitle,
-                    };
+                    if (topBook) {
+                      return {
+                        bookId: topBook.bookId,
+                        title: topBook.title,
+                        author: topBook.author,
+                        level: topBook.level,
+                        coverUrl: topBook.coverUrl,
+                        storySceneUrl: topBook.storySceneUrl,
+                        storySceneLayers: topBook.storySceneLayers,
+                        completedSections: topBook.completedSections,
+                        totalSections: topBook.totalSections,
+                        nextSectionTitle: topBook.nextSectionTitle,
+                      };
+                    }
+                    // Immediately show the authenticated student's cached StoryScene preview while books load.
+                    return readingBooksState === 'idle' || readingBooksState === 'loading'
+                      ? cachedShelfBookPreview
+                      : null;
                   })()}
                   dueVocabCount={dueVocabCount}
                   onOpenVocab={() => setActiveTab('srs')}
@@ -3812,7 +3865,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     setReadingFocusSectionId(null);
                     handlePrimaryTabChange('assignments');
                   }}
-                  onWorksheetSubmitted={() => void loadUnifiedExtras(activePin, hubData.student.id)}
+                  onWorksheetSubmitted={() => {
+                    void loadReadingBooks(activePin, hubData.student.id);
+                    void loadUnifiedExtras(activePin, hubData.student.id);
+                  }}
                   onNavigateTab={(tab) => {
                     setReadingFocusBookId(null);
                     setReadingFocusSectionId(null);

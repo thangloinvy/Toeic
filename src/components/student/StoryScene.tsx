@@ -4,6 +4,11 @@ import {
   normalizeCoverUrl,
   normalizeStorySceneLayers,
 } from '../../utils/readingCoverHelpers';
+import {
+  BOOK_COVER_SIZES,
+  STORY_SCENE_SIZES,
+  buildResponsiveSrcSet,
+} from '../../utils/responsiveWebp';
 import { BookOpening, type PreviewStatus } from './book3d/BookOpening';
 import ellisExplorePopupArt from './art/ellis-explore-popup.webp';
 import todaySunArt from './art/sun.webp';
@@ -17,6 +22,10 @@ const beacon = {
   light_url: light, clouds_url: clouds, base_url: base,
   midground_url: midground, foreground_url: foreground,
 };
+
+// Remember images already decoded in this session so returning to the "Hôm nay" tab
+// renders the artwork immediately without opacity fade-in or flicker.
+const loadedSceneUrlCache = new Set<string>();
 
 export type StorySceneSize = 'desktop' | 'laptop' | 'mobile' | 'preview';
 
@@ -53,8 +62,9 @@ function isEllisBook(title?: string | null): boolean {
 
 /**
  * Dynamic Explore StoryScene (Figma v4.1–v4.3 `StoryScene (22:225)`):
- * Tier 1: TeacherScene — layered Banana 3 WebPs OR single 16:9 `story_scene_url`
- *         (or built-in Ellis Island pop-up diorama for Ellis Island books).
+ * Tier 1: TeacherScene — layered Banana 3 WebPs (base loaded FIRST with high priority,
+ *         decorative layers deferred with low priority until base is ready) OR single 16:9
+ *         `story_scene_url` (or built-in Ellis Island pop-up diorama for Ellis Island books).
  * Tier 2: FallbackCover — book's 2:3 `cover_url` centered inside the golden halo.
  * Tier 3: FallbackTitle — editorial dark cover (`#102E3A` + gold frame + Lora title + author),
  *         with ZERO technical stamps or broken image placeholders.
@@ -73,15 +83,18 @@ export const StoryScene: React.FC<StorySceneProps> = ({
 }) => {
   const [failedUrls, setFailedUrls] = useState<Record<string, true>>({});
   const [loadedUrls, setLoadedUrls] = useState<Record<string, true>>({});
+  const isUrlReady = (url: string) => Boolean(loadedUrls[url] || loadedSceneUrlCache.has(url));
   const markFailed = (url: string) => {
+    loadedSceneUrlCache.delete(url);
     onPreview?.('image-error');
     setFailedUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
   };
   const markLoaded = (url: string) => {
+    loadedSceneUrlCache.add(url);
     setLoadedUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
   };
   const bindReadyRef = (url: string) => (el: HTMLImageElement | null) => {
-    if (el?.complete && el.naturalWidth > 0 && !loadedUrls[url]) {
+    if (el?.complete && el.naturalWidth > 0 && !isUrlReady(url)) {
       markLoaded(url);
     }
   };
@@ -91,6 +104,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const cleanLevel = String(level ?? '').trim();
 
   const saved = normalizeStorySceneLayers(storySceneLayers);
+  const variants = saved?.variants;
   const mode = saved?.mode;
   const multi = mode === 'hybrid' || mode === 'layered';
   const layers = multi && !saved?.base_url ? beacon : saved;
@@ -133,38 +147,29 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const motion = mode === 'static' ? 'fc-scene-still' : hybrid ? 'fc-scene-hybrid' : '';
 
   if (showLayers && validLayerBase) {
+    const baseReady = isUrlReady(validLayerBase);
+    const baseSrcSet = buildResponsiveSrcSet(variants?.base);
+    const lightSrcSet = buildResponsiveSrcSet(variants?.light);
+    const cloudsSrcSet = buildResponsiveSrcSet(variants?.clouds);
+    const midSrcSet = buildResponsiveSrcSet(variants?.midground);
+    const frontSrcSet = buildResponsiveSrcSet(variants?.foreground);
+
     return (
       <div
         className={`fc-story-scene fc-story-scene--layered relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${motion} ${className}`}
         data-story-scene-mode="layered"
         data-hybrid={hybrid || undefined}
+        data-base-ready={baseReady ? 'true' : 'false'}
         aria-hidden="true"
       >
         <div className="fc-scene-halo" />
         <div className="fc-scene-shadow" />
-        {validLayerLight ? (
-          <img
-            src={validLayerLight}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => markFailed(validLayerLight)}
-            className="fc-scene-layer fc-scene-layer--light"
-          />
-        ) : null}
-        {validLayerClouds ? (
-          <img
-            src={validLayerClouds}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => markFailed(validLayerClouds)}
-            className="fc-scene-layer fc-scene-layer--clouds"
-          />
-        ) : null}
+        {/* Primary background/base layer loads FIRST with high priority */}
         <img
           ref={bindReadyRef(validLayerBase)}
           src={validLayerBase}
+          srcSet={baseSrcSet}
+          sizes={baseSrcSet ? STORY_SCENE_SIZES : undefined}
           alt=""
           width={960}
           height={540}
@@ -172,38 +177,64 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           decoding="async"
           fetchPriority="high"
           referrerPolicy="no-referrer"
-          data-scene-ready={!hybrid && !loadedUrls[validLayerBase] ? 'false' : 'true'}
+          data-scene-ready={!hybrid && !baseReady ? 'false' : 'true'}
           onLoad={() => markLoaded(validLayerBase)}
           onError={() => markFailed(validLayerBase)}
           className="fc-scene-layer fc-scene-layer--base today-hero-art"
         />
-        {validLayerMidground ? (
+        {/* Decorative layers mount AFTER base is ready with low fetch priority */}
+        {baseReady && validLayerLight ? (
           <img
-            src={validLayerMidground}
+            src={validLayerLight}
+            srcSet={lightSrcSet}
+            sizes={lightSrcSet ? STORY_SCENE_SIZES : undefined}
             alt=""
             decoding="async"
+            fetchPriority="low"
+            referrerPolicy="no-referrer"
+            onError={() => markFailed(validLayerLight)}
+            className="fc-scene-layer fc-scene-layer--light"
+          />
+        ) : null}
+        {baseReady && validLayerClouds ? (
+          <img
+            src={validLayerClouds}
+            srcSet={cloudsSrcSet}
+            sizes={cloudsSrcSet ? STORY_SCENE_SIZES : undefined}
+            alt=""
+            decoding="async"
+            fetchPriority="low"
+            referrerPolicy="no-referrer"
+            onError={() => markFailed(validLayerClouds)}
+            className="fc-scene-layer fc-scene-layer--clouds"
+          />
+        ) : null}
+        {baseReady && validLayerMidground ? (
+          <img
+            src={validLayerMidground}
+            srcSet={midSrcSet}
+            sizes={midSrcSet ? STORY_SCENE_SIZES : undefined}
+            alt=""
+            decoding="async"
+            fetchPriority="low"
             referrerPolicy="no-referrer"
             onError={() => markFailed(validLayerMidground)}
             className="fc-scene-layer fc-scene-layer--midground"
           />
         ) : null}
-        {validLayerFront ? (
+        {baseReady && validLayerFront ? (
           <img
             src={validLayerFront}
+            srcSet={frontSrcSet}
+            sizes={frontSrcSet ? STORY_SCENE_SIZES : undefined}
             alt=""
             decoding="async"
+            fetchPriority="low"
             referrerPolicy="no-referrer"
             onError={() => markFailed(validLayerFront)}
             className="fc-scene-layer fc-scene-layer--front"
           />
         ) : null}
-        {hybrid && opening && (
-          <div className="fc-scene-waiting">
-            {validCoverUrl
-              ? <img alt="" src={validCoverUrl} referrerPolicy="no-referrer" onError={() => markFailed(validCoverUrl)} />
-              : <span>{cleanTitle}</span>}
-          </div>
-        )}
         {opening}
       </div>
     );
@@ -211,6 +242,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
 
   // Tier 1B: Single flat 16:9 TeacherScene (custom URL or built-in Ellis Island pop-up)
   if (singleSceneUrl) {
+    const sceneSrcSet = validCustomScene ? buildResponsiveSrcSet(variants?.scene) : undefined;
     return (
       <div
         className={`fc-story-scene fc-story-scene--scene relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${motion} ${className}`}
@@ -222,6 +254,8 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         <img
           ref={bindReadyRef(singleSceneUrl)}
           src={singleSceneUrl}
+          srcSet={sceneSrcSet}
+          sizes={sceneSrcSet ? STORY_SCENE_SIZES : undefined}
           alt=""
           width={960}
           height={540}
@@ -229,7 +263,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           decoding="async"
           fetchPriority="high"
           referrerPolicy="no-referrer"
-          data-scene-ready={loadedUrls[singleSceneUrl] ? 'true' : 'false'}
+          data-scene-ready={isUrlReady(singleSceneUrl) ? 'true' : 'false'}
           onLoad={() => markLoaded(singleSceneUrl)}
           onError={() => markFailed(singleSceneUrl)}
           className="fc-scene-layer fc-scene-layer--base today-hero-art"
@@ -255,12 +289,13 @@ export const StoryScene: React.FC<StorySceneProps> = ({
           <img
             ref={bindReadyRef(validCoverUrl)}
             src={validCoverUrl}
+            sizes={BOOK_COVER_SIZES}
             alt=""
             loading="eager"
             decoding="async"
             fetchPriority="high"
             referrerPolicy="no-referrer"
-            data-scene-ready={loadedUrls[validCoverUrl] ? 'true' : 'false'}
+            data-scene-ready={isUrlReady(validCoverUrl) ? 'true' : 'false'}
             onLoad={() => markLoaded(validCoverUrl)}
             onError={() => markFailed(validCoverUrl)}
             className="today-hero-art h-full w-full object-contain"

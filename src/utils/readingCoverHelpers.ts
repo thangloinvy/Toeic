@@ -1,4 +1,10 @@
-import type { ReadingSectionRecord, StorySceneLayers } from '../types';
+import type {
+  ReadingSectionRecord,
+  StorySceneLayerVariants,
+  StorySceneLayers,
+  StorySceneVariantSlot,
+} from '../types';
+import { normalizeResponsiveVariants } from './responsiveWebp';
 
 export interface BookCoverCandidate {
   url: string;
@@ -140,10 +146,43 @@ export function normalizeStorySceneLayers(
   const light_url = normalizeCoverUrl(raw.light_url);
   const mode = raw.mode === 'static' || raw.mode === 'layered' ||
     raw.mode === 'book3d' || raw.mode === 'hybrid' ? raw.mode : undefined;
-  if (!mode && !base_url && !midground_url && !clouds_url && !foreground_url && !light_url) {
+  let variants: StorySceneLayerVariants | undefined;
+  if (raw.variants && typeof raw.variants === 'object') {
+    const slots: StorySceneVariantSlot[] = [
+      'scene',
+      'base',
+      'midground',
+      'clouds',
+      'foreground',
+      'light',
+    ];
+    const next: StorySceneLayerVariants = {};
+    for (const slot of slots) {
+      const normalized = normalizeResponsiveVariants(raw.variants[slot], normalizeCoverUrl);
+      if (normalized) next[slot] = normalized;
+    }
+    if (Object.keys(next).length > 0) variants = next;
+  }
+  if (
+    !mode &&
+    !base_url &&
+    !midground_url &&
+    !clouds_url &&
+    !foreground_url &&
+    !light_url &&
+    !variants
+  ) {
     return null;
   }
-  return { ...(mode && { mode }), base_url, midground_url, clouds_url, foreground_url, light_url };
+  return {
+    ...(mode && { mode }),
+    base_url,
+    midground_url,
+    clouds_url,
+    foreground_url,
+    light_url,
+    ...(variants && { variants }),
+  };
 }
 
 /**

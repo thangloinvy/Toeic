@@ -101,47 +101,28 @@ export const readingDomain = {
   // --------------------------------------------------------------------------
   // EXTENSIVE READING (STUDENT RPCs + TEACHER MANAGEMENT)
   // --------------------------------------------------------------------------
-  async getStudentReadingBooks(pin: string): Promise<StudentReadingBookSummary[]> {
+  async getStudentReadingBooks(pin: string, options?: { onSummary?: (s: StudentReadingBookSummary[]) => void }): Promise<StudentReadingBookSummary[]> {
     const effectivePin = resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
       const { demoGetStudentReadingBooks } = await loadDemoStore();
-      return demoGetStudentReadingBooks(effectivePin);
+      const demoBooks = await demoGetStudentReadingBooks(effectivePin);
+      options?.onSummary?.(demoBooks);
+      return demoBooks;
     }
-
     const sb = getSupabaseClient()!;
-    const { data, error } = await sb.rpc('get_student_reading_books', {
-      p_pin: effectivePin || null,
-    });
+    const { data, error } = await sb.rpc('get_student_reading_books', { p_pin: effectivePin || null });
     if (error) {
-      if (isMissingRpcError(error.message)) {
-        return [];
-      }
+      if (isMissingRpcError(error.message)) return [];
       throw new Error(error.message);
     }
-
     const summaries = ((data ?? []) as unknown as StudentReadingBookSummary[]).map((s) => ({
-      ...s,
-      redo_sections: s.redo_sections ?? 0,
-      redo_section_titles: s.redo_section_titles ?? [],
-      latest_teacher_note: s.latest_teacher_note ?? null,
+      ...s, redo_sections: s.redo_sections ?? 0, redo_section_titles: s.redo_section_titles ?? [], latest_teacher_note: s.latest_teacher_note ?? null,
     }));
-
-    const booksToInspect = summaries.filter(
-      (b) =>
-        b.total_sections > 0 &&
-        (b as unknown as Record<string, unknown>).redo_sections_count === undefined
-    );
-    if (booksToInspect.length === 0) {
-      return summaries;
-    }
-
+    options?.onSummary?.(summaries);
+    const booksToInspect = summaries.filter((b) => b.total_sections > 0 && (b as unknown as Record<string, unknown>).redo_sections_count === undefined);
+    if (booksToInspect.length === 0) return summaries;
     const detailResults = await Promise.allSettled(
-      booksToInspect.map((b) =>
-        sb.rpc('get_reading_book_detail', {
-          p_pin: effectivePin || null,
-          p_book_id: b.book.id,
-        })
-      )
+      booksToInspect.map((b) => sb.rpc('get_reading_book_detail', { p_pin: effectivePin || null, p_book_id: b.book.id }))
     );
 
       const enrichedMap = new Map<

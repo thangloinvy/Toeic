@@ -1,11 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { sceneForTitle } from './policy';
-import harbor from './harbor.glb?url';
-import forest from './forest.glb?url';
-import mountains from './mountains.glb?url';
-
-const models = { harbor, forest, mountains };
+import { prefetchBookModel } from './assets';
 const { PI, sin, cos } = Math;
 function ease(t: number, start: number, end: number) {
   const x = Math.min(1, Math.max(0, (t - start) / (end - start)));
@@ -141,13 +137,18 @@ async function readCover(url: string, signal: AbortSignal) {
 
 // The animation is decorative. On any network, GPU or decoding failure the
 // caller leaves the original, immediately usable StoryScene in place.
-export async function openBook(host: HTMLElement, title: string, cover: string | null,
-  canvas: HTMLCanvasElement, context: WebGL2RenderingContext, signal: AbortSignal, hybrid: boolean) {
+export async function openBook(
+  host: HTMLElement,
+  title: string,
+  cover: string | null,
+  canvas: HTMLCanvasElement,
+  context: WebGL2RenderingContext,
+  signal: AbortSignal,
+  hybrid: boolean,
+  prefetchedModel?: Promise<ArrayBuffer> | null
+) {
   const [bytes, image] = await Promise.all([
-    hybrid ? null : fetch(models[sceneForTitle(title)], { signal }).then(response => {
-      if (!response.ok) throw Error('Missing popup');
-      return response.arrayBuffer();
-    }),
+    hybrid ? null : prefetchedModel ?? prefetchBookModel(title),
     // Some external covers allow <img> but refuse WebGL textures. Keep the title legible.
     cover ? readCover(cover, signal).catch(() => null) : null,
   ]);

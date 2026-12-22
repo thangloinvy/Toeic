@@ -44,7 +44,26 @@ import {
   extractBookCoverCandidatesFromSections,
   normalizeStorySceneLayers,
 } from '../../../utils/readingCoverHelpers';
+import type {
+  StorySceneVariantSlot,
+} from '../../../types/reading';
 import { compressReadingIllustrationToWebp } from '../../../utils/readingMinerUImporter';
+import {
+  STORY_SCENE_WIDTHS,
+  generateResponsiveWebpVariants,
+} from '../../../utils/responsiveWebp';
+
+const SCENE_URL_KEY_TO_VARIANT_SLOT: Record<
+  'scene' | 'base_url' | 'midground_url' | 'clouds_url' | 'foreground_url' | 'light_url',
+  StorySceneVariantSlot
+> = {
+  scene: 'scene',
+  base_url: 'base',
+  midground_url: 'midground',
+  clouds_url: 'clouds',
+  foreground_url: 'foreground',
+  light_url: 'light',
+};
 import { formatAudioTimestamp } from '../../../utils/readingAudioSegmenter';
 import { ReadingBulkAnswerKeyPanel } from './ReadingBulkAnswerKeyModal';
 
@@ -256,7 +275,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
 
   const handleUploadStorySceneAsset = async (
     file: File,
-    slot: 'scene' | Exclude<keyof StorySceneLayers, 'mode'>
+    slot: 'scene' | 'base_url' | 'midground_url' | 'clouds_url' | 'foreground_url' | 'light_url'
   ) => {
     if (!file.type.startsWith('image/')) {
       onNotify('Vui lòng chọn tệp hình ảnh (PNG nền trong suốt, WebP...).', 'error');
@@ -264,26 +283,55 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
     }
     setUploadingSceneSlot(slot);
     try {
-      const compressed = await compressReadingIllustrationToWebp(file, {
-        maxWidth: 1120,
+      const ts = Date.now();
+      const variants = await generateResponsiveWebpVariants(file, {
+        widths: STORY_SCENE_WIDTHS,
         quality: 0.8,
         preserveAlpha: true,
       });
-      const safeName = `scene_${slot}_${Date.now()}.webp`;
-      const uploadedUrl = await dataService.uploadReadingMediaImage(
-        book?.id || 'book-scene',
-        safeName,
-        compressed.blob,
-        compressed.dataUrl,
-        { strict: true }
+      const uploadedVariants = await Promise.all(
+        variants.map(async (v) => {
+          const safeName = `scene_${slot}_${v.width}w_${ts}.webp`;
+          const url = await dataService.uploadReadingMediaImage(
+            book?.id || 'book-scene',
+            safeName,
+            v.blob,
+            v.dataUrl,
+            { strict: true }
+          );
+          return { width: v.width, url };
+        })
       );
+      const uploadedUrl = uploadedVariants[uploadedVariants.length - 1]!.url;
+      const persistVariants = uploadedVariants.length >= 2 ? uploadedVariants : undefined;
+      const variantSlot = SCENE_URL_KEY_TO_VARIANT_SLOT[slot];
       if (slot === 'scene') {
         setStorySceneUrl(uploadedUrl);
+        setStorySceneLayers((prev) => {
+          const nextVariants = { ...(prev.variants ?? {}) };
+          if (persistVariants) nextVariants.scene = persistVariants;
+          else delete nextVariants.scene;
+          return {
+            ...prev,
+            variants: Object.keys(nextVariants).length > 0 ? nextVariants : undefined,
+          };
+        });
       } else {
-        setStorySceneLayers((prev) => ({ ...prev, [slot]: uploadedUrl }));
+        setStorySceneLayers((prev) => {
+          const nextVariants = { ...(prev.variants ?? {}) };
+          if (persistVariants) nextVariants[variantSlot] = persistVariants;
+          else delete nextVariants[variantSlot];
+          return {
+            ...prev,
+            [slot]: uploadedUrl,
+            variants: Object.keys(nextVariants).length > 0 ? nextVariants : undefined,
+          };
+        });
       }
       onNotify(
-        'Đã tối ưu & tải ảnh StoryScene (.webp giữ nền trong suốt)! Bấm Lưu thay đổi để hoàn tất.',
+        uploadedVariants.length >= 2
+          ? `Đã tạo ${uploadedVariants.length} bản WebP (${uploadedVariants.map((v) => `${v.width}w`).join(', ')}) giữ nền trong suốt! Bấm Lưu thay đổi để hoàn tất.`
+          : 'Đã tối ưu & tải ảnh StoryScene (.webp giữ nền trong suốt)! Bấm Lưu thay đổi để hoàn tất.',
         'success'
       );
     } catch (err) {
@@ -781,14 +829,37 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   <input
                     type="text"
                     value={storySceneUrl}
-                    onChange={(e) => setStorySceneUrl(e.target.value)}
+                    onChange={(e) => {
+                      const nextUrl = e.target.value;
+                      setStorySceneUrl(nextUrl);
+                      setStorySceneLayers((prev) => {
+                        if (!prev.variants?.scene) return prev;
+                        const nextVariants = { ...prev.variants };
+                        delete nextVariants.scene;
+                        return {
+                          ...prev,
+                          variants: Object.keys(nextVariants).length > 0 ? nextVariants : undefined,
+                        };
+                      });
+                    }}
                     aria-label="Liên kết ảnh đơn" placeholder="https://… (PNG hoặc WebP)"
                     className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg bg-white"
                   />
                   {storySceneUrl.trim() ? (
                     <button
                       type="button"
-                      onClick={() => setStorySceneUrl('')}
+                      onClick={() => {
+                        setStorySceneUrl('');
+                        setStorySceneLayers((prev) => {
+                          if (!prev.variants?.scene) return prev;
+                          const nextVariants = { ...prev.variants };
+                          delete nextVariants.scene;
+                          return {
+                            ...prev,
+                            variants: Object.keys(nextVariants).length > 0 ? nextVariants : undefined,
+                          };
+                        });
+                      }}
                       title="Xóa ảnh StoryScene"
                       className="p-2 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-fc-muted hover:text-[var(--fc-study-error)] hover:border-[var(--fc-study-error)]/25 transition-colors shrink-0"
                     >
@@ -893,10 +964,21 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             aria-label={label}
                             value={val}
                             onChange={(e) =>
-                              setStorySceneLayers((prev) => ({
-                                ...prev,
-                                [key]: e.target.value,
-                              }))
+                              setStorySceneLayers((prev) => {
+                                const variantSlot = SCENE_URL_KEY_TO_VARIANT_SLOT[key];
+                                const nextVariants = prev.variants ? { ...prev.variants } : undefined;
+                                if (nextVariants) delete nextVariants[variantSlot];
+                                return {
+                                  ...prev,
+                                  [key]: e.target.value,
+                                  ...(prev.variants && {
+                                    variants:
+                                      nextVariants && Object.keys(nextVariants).length > 0
+                                        ? nextVariants
+                                        : undefined,
+                                  }),
+                                };
+                              })
                             }
                             placeholder="URL PNG/WebP trong suốt"
                             className="min-w-0 flex-1 px-2 py-1.5 text-[11px] border border-[var(--fc-ui-divider)] rounded-md"
@@ -919,7 +1001,21 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             <button
                               type="button"
                               onClick={() =>
-                                setStorySceneLayers((prev) => ({ ...prev, [key]: '' }))
+                                setStorySceneLayers((prev) => {
+                                  const variantSlot = SCENE_URL_KEY_TO_VARIANT_SLOT[key];
+                                  const nextVariants = prev.variants ? { ...prev.variants } : undefined;
+                                  if (nextVariants) delete nextVariants[variantSlot];
+                                  return {
+                                    ...prev,
+                                    [key]: '',
+                                    ...(prev.variants && {
+                                      variants:
+                                        nextVariants && Object.keys(nextVariants).length > 0
+                                          ? nextVariants
+                                          : undefined,
+                                    }),
+                                  };
+                                })
                               }
                               aria-label={`Xóa ${label}`}
                               className="p-1.5 rounded-md border border-[var(--fc-ui-divider)] text-fc-muted hover:text-[var(--fc-study-error)] shrink-0"

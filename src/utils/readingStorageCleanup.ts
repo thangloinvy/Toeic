@@ -22,6 +22,14 @@ function collectStorySceneUrlsFromFields(
     push(layers.clouds_url);
     push(layers.foreground_url);
     push(layers.light_url);
+    if (layers.variants && typeof layers.variants === 'object') {
+      for (const slotList of Object.values(layers.variants)) {
+        if (!Array.isArray(slotList)) continue;
+        for (const variant of slotList) {
+          push(variant?.url);
+        }
+      }
+    }
   }
   return out;
 }
