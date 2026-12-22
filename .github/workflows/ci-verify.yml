@@ -158,6 +158,7 @@ jobs:
       - name: Verify student Today layout, real cover URLs and old assignment visibility
         run: |
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_today_editorial_smoke.py "$RUNNER_TEMP/configured-signin"
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_today_editorial_smoke.py "$RUNNER_TEMP/configured-signin" --check-ripple
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_assignment_session_smoke.py --build "$RUNNER_TEMP/configured-signin"
 
       - name: Stop local Supabase stack

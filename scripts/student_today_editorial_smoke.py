@@ -29,7 +29,7 @@ def summary(number, title, cover):
                           status='published', level='B1', cover_url=cover, assigned_student_ids=[SID]),
                 total_sections=3, completed_sections=1, in_progress_sections=0)
 
-def run(build, screenshots, check_3d=False):
+def run(build, screenshots, check_3d=False, check_ripple=False):
     build = build.resolve()
     headers = {'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': '*',
                'access-control-allow-methods': 'GET,POST,OPTIONS,HEAD'}
@@ -40,13 +40,17 @@ def run(build, screenshots, check_3d=False):
         browser = pw.chromium.launch(channel='chrome', headless=True,
             args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] if check_3d else [])
         sizes = [(1440, 1024), (820, 1000), (390, 850), (320, 740)]
-        if check_3d: sizes.insert(1, (1280, 800))
+        if check_3d or check_ripple: sizes.insert(1, (1280, 800))
         for width, height in sizes:
             if check_3d and width != 1440:
                 book['book']['story_scene_layers'] = {'mode': 'hybrid'}
             ctx = browser.new_context(viewport={'width': width, 'height': height},
                                       locale='vi-VN', service_workers='block')
             page = ctx.new_page()
+            if check_ripple:
+                # A synthetic draft only; never touch a real student's saved work.
+                page.add_init_script(f"localStorage.setItem('toeic_exam_draft_DESIGN-2', JSON.stringify({{studentId:'{SID}', updatedAt:Date.now()}}))")
+
             errors = []
             resources = []
             page.on('request', lambda request: resources.append(request.url))
@@ -92,6 +96,56 @@ def run(build, screenshots, check_3d=False):
             expect(hero.get_by_role('heading', level=1, name='Bẫy lặp từ', exact=True)).to_be_visible()
             expect(hero.get_by_test_id('recommended-task')).to_have_count(1)
             expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
+            cta = hero.get_by_test_id('recommended-task')
+            if check_ripple:
+                expect(cta).to_have_text('Tiếp tục làm bài')
+                box = cta.bounding_box()
+                expect(cta).to_have_attribute('data-cta-ripple', 'active', timeout=20000)
+                assert hero.locator('[data-opening-pending="true"]').count() == 0
+                if check_3d and width == 1440:
+                    expect(hero.locator('.fc-book-opening[data-phase="open"]')).to_have_count(1)
+                elif check_3d and width == 1280:
+                    expect(hero.locator('.fc-book-opening[data-phase="settled"]')).to_have_count(1)
+                assert cta.evaluate("el => getComputedStyle(el, '::after').animationName") == 'fc-cta-ripple'
+                assert cta.evaluate("el => getComputedStyle(el, '::after').animationIterationCount") == '2'
+                assert cta.evaluate("el => getComputedStyle(el, '::after').animationDuration") == '1.5s'
+                assert cta.evaluate("el => getComputedStyle(el, '::after').pointerEvents") == 'none'
+                assert cta.evaluate("el => getComputedStyle(el).minHeight") == '48px'
+                if width == 1440:
+                    page.evaluate("document.documentElement.classList.remove('fc-explore-light')")
+                    assert cta.evaluate("el => getComputedStyle(el).getPropertyValue('--fc-cta-ripple-color').trim().toUpperCase()") == '#FFDA79'
+                    page.evaluate("document.documentElement.classList.add('fc-explore-light')")
+                    assert cta.evaluate("el => getComputedStyle(el).getPropertyValue('--fc-cta-ripple-color').trim().toUpperCase()") == '#4F52C8'
+                    page.evaluate("document.documentElement.classList.remove('fc-explore-light')")
+                elif width == 1280:
+                    # A shorter viewport simulates the CTA leaving the visible area.
+                    page.set_viewport_size({'width': width, 'height': 100})
+                    page.evaluate('window.scrollTo(0,0)')
+                    expect(cta).not_to_be_in_viewport(ratio=0.95)
+                elif width == 820:
+                    page.emulate_media(reduced_motion='reduce')
+                elif width == 390:
+                    page.evaluate("document.documentElement.classList.add('fc-reduce-motion')")
+                elif width == 320:
+                    cta.focus()
+                    expect(cta).to_be_focused()
+                expect(cta).not_to_have_attribute('data-cta-ripple', 'active', timeout=5000)
+                assert cta.evaluate("el => getComputedStyle(el, '::after').animationName") == 'none'
+                if width == 1280:
+                    page.set_viewport_size({'width': width, 'height': height})
+                    cta.scroll_into_view_if_needed()
+                    expect(cta).not_to_have_attribute('data-cta-ripple', 'active')
+                new_box = cta.bounding_box()
+                assert (new_box['width'], new_box['height']) == (box['width'], box['height']), (width, box, new_box)
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert not errors, errors
+                cta.click()
+                expect(page).to_have_url(re.compile(r'/exam/DESIGN-2'))
+                print(f'PASS Resume CTA {width}px: finite ring, stable geometry, cancellation, routing')
+                ctx.close()
+                continue
+            assert cta.evaluate("el => getComputedStyle(el, '::after').animationName") != 'fc-cta-ripple'
+
             expect(page.get_by_role('heading', name='Bài tập của em', exact=True)).to_be_visible()
             expect(page.get_by_role('heading', name='Đọc mở rộng', exact=True)).to_be_visible()
             if check_3d and width == 1440:
@@ -217,7 +271,8 @@ if __name__ == '__main__':
     parser.add_argument('build', type=Path)
     parser.add_argument('--screenshots',type=Path)
     parser.add_argument('--check-3d', action='store_true', help='Exercise WebGL via the Chrome software renderer')
+    parser.add_argument('--check-ripple', action='store_true', help='Exercise the resume CTA cue with synthetic saved draft')
     args = parser.parse_args()
     if args.screenshots: args.screenshots.mkdir(parents=True,exist_ok=True)
-    run(args.build, args.screenshots, args.check_3d)
+    run(args.build, args.screenshots, args.check_3d, args.check_ripple)
 
