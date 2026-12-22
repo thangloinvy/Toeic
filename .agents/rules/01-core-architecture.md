@@ -8,6 +8,7 @@ description: Core architecture, routing, Thin Demo Adapter Dual-Mode policy, and
 ## 1. Tech Stack & Routing Baseline
 - **Frontend:** React 19, TypeScript (`strict: true`, `noUnusedLocals`, `noUnusedParameters`), Vite 8, Tailwind CSS v4, `lucide-react`, `recharts`.
 - **Backend:** Supabase (PostgreSQL, Teacher Auth `authenticated`, `SECURITY DEFINER` RPCs, Realtime, Edge Function `resolve-media-url`).
+- **Bản đồ mã nguồn nhanh:** Xem [docs/repo-map.md](file:///Users/nguyenthangloi/Documents/antigravity/Toeic/docs/repo-map.md) trước khi tìm file trên repo lớn (~300k dòng); với các file > 3.000 dòng, luôn `grep -n` lấy số dòng rồi đọc đúng lát cắt thay vì đọc toàn bộ file.
 - **Routes ([routing.ts](file:///Users/nguyenthangloi/Documents/antigravity/Toeic/src/utils/routing.ts)):**
   - `/`: Cổng Giáo viên (`TeacherShell`, Supabase Auth).
   - `/student`: Cổng Học sinh (`StudentHub`, xác thực PIN + `x-student-token`).
@@ -35,8 +36,10 @@ description: Core architecture, routing, Thin Demo Adapter Dual-Mode policy, and
   - `pnpm test` (toàn bộ test suites qua `jiti`)
   - `pnpm run typecheck` (`tsc --noEmit`)
   - `pnpm run build` (`tsc -b && vite build`)
+- **Vòng lặp kiểm thử tiết kiệm token:** Trong lúc đang sửa/debug một module, chỉ chạy đúng 1 file test mục tiêu (`npx jiti <path-to-test>`) để phản hồi nhanh (~0.2s); chỉ chạy full `pnpm run verify` **1 lần chốt cuối** trước khi commit/push.
 - **Cổng hồi quy Playwright Smoke & Chụp ảnh màn hình (chính sách 3 mức tiết kiệm thời gian & token):**
-  - **Mức 1 (Sửa nhỏ / Logic / DB / Component có sẵn):** chỉ chạy `pnpm run design:check && pnpm run typecheck && pnpm test && pnpm run build` (`pnpm run verify`); **không** chạy Playwright smoke local, **không** chạy `test:figma` và **không** chụp ảnh (để GitHub Actions `ci-verify.yml` tự chạy đủ 7 smoke sau khi push).
+  - **Mặc định không chạy `smoke.py` local** trừ khi người dùng yêu cầu rõ ràng; để GitHub Actions `ci-verify.yml` tự chạy sau khi push.
+  - **Mức 1 (Sửa nhỏ / Logic / DB / Component có sẵn — mặc định):** chỉ chạy `pnpm run design:check && pnpm run typecheck && pnpm test && pnpm run build` (`pnpm run verify`); **không** chạy Playwright smoke local, **không** chạy `test:figma` và **không** chụp ảnh.
   - **Mức 2 (Sửa luồng lõi):** khi thay đổi `StudentHub`, `DailyGuidedSessionHeroCard`, `StudentExamPortal`, `StudentReadingTab` / `ReadingPractice`, `VideoWorksheet`, `UnifiedGradingInbox`, `RecoveryFirefly`, hoặc thêm truy vấn `.from('<table>')` mới chạy lúc mở `StudentHub`: chạy `verify` và chỉ **1–2 Playwright smoke script trúng vùng vừa sửa** trong `scripts/` (kích hoạt skill `ci-playwright-smoke-verify` khi cần — **không** chạy hết cả 7 bài khi không liên quan, **không** cần chạy `test:figma` trừ khi đổi CSS/layout lớn); **không** chụp ảnh.
   - **Mức 3 (Đại tu UI / CSS lớn, layout mới, Story Scene):** chạy 1–2 smoke liên quan như Mức 2 + `pnpm run test:figma` (kiểm computed styles & khung `BP01` trên trình duyệt thật) + chỉ chụp tối đa **1–2 ảnh** (desktop/mobile) ở màn vừa làm (hoặc chỉ chụp khi người dùng yêu cầu).
   - Giữ ngân sách bundle màn hình đăng nhập học sinh (`Student sign-in JS (configured)`) luôn **`< 250,000` gzip bytes**.
