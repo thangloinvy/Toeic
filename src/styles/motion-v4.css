@@ -33,6 +33,36 @@
   transition-timing-function: var(--fc-ease-press);
 }
 
+/* Explore BP01 — finite resume CTA attention cue. Only the ring moves. */
+@keyframes fc-cta-ripple {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fc-cta-ripple-color) 35%, transparent); }
+  to { box-shadow: 0 0 0 8px transparent; }
+}
+.today-main-action[data-cta-ripple="active"] {
+  --fc-cta-ripple-color: var(--fc-explore-gold);
+  position: relative;
+}
+html.fc-explore-light .today-main-action[data-cta-ripple="active"] {
+  --fc-cta-ripple-color: var(--fc-study-primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fc-reduce-motion) .today-main-action[data-cta-ripple="active"]:not(:disabled):not(:focus):not(:active)::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    animation: fc-cta-ripple 1.5s var(--fc-ease-out) 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .today-main-action[data-cta-ripple="active"]::after { animation: none; content: none; }
+}
+html.fc-reduce-motion .today-main-action[data-cta-ripple="active"]::after {
+  animation: none;
+  content: none;
+}
+
 /* Explore bookshelf cover lift — pointer-fine hover only */
 .fc-book-lift {
   transform-origin: center bottom;

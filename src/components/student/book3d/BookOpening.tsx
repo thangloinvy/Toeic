@@ -78,6 +78,7 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
       cancelIdle();
       run?.abort();
       run = null;
+      delete node?.dataset.openingPending;
     }
 
     function fallback(status: PreviewStatus) {
@@ -94,6 +95,7 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
       if (hybridId) {
         if (!onPreview && completedHybrids.has(hybridId)) {
           node.dataset.phase = 'settled';
+          delete node.dataset.openingPending;
           completed = true;
           run = null;
           return;
@@ -109,6 +111,7 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
             ctx.drawImage(cachedPoster, 0, 0);
             node.replaceChildren(copy);
             node.dataset.phase = 'open';
+            delete node.dataset.openingPending;
             completed = true;
             run = null;
             return;
@@ -180,6 +183,7 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
           revealTimer = window.setTimeout(() => {
             node.replaceChildren();
             node.dataset.phase = 'settled';
+            delete node.dataset.openingPending;
             if (!onPreview) completedHybrids.add(hybridId);
             completed = true;
             run = null;
@@ -187,6 +191,7 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
           }, 920);
         } else {
           node.dataset.phase = 'open';
+          delete node.dataset.openingPending;
           completed = true;
           if (!onPreview) rememberPoster(title, poster);
           run = null;
@@ -218,6 +223,8 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
         return;
       }
       if (run) return;
+      // Expose the idle/load/open/reveal window to adjacent attention motion.
+      node.dataset.openingPending = 'true';
       run = new AbortController();
       const { signal } = run;
       if (onPreview) {
@@ -239,6 +246,7 @@ export function BookOpening({ title, cover, hybridId, onPreview }: Props) {
       { threshold: 0.4 }
     );
     const settings = new MutationObserver(sync);
+    if (!disabled()) node.dataset.openingPending = 'true';
     observer.observe(node);
     settings.observe(html, { attributeFilter: ['class'] });
     motion.addEventListener('change', sync);

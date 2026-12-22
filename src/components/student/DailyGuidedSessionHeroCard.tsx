@@ -15,6 +15,7 @@ import type { StorySceneLayers } from '../../types/reading';
 import { BookmarkRibbon } from '../ui/BookmarkRibbon';
 import { Progress } from '../ui/progress';
 import { StoryScene } from './StoryScene';
+import { useResumeCtaRipple } from './useResumeCtaRipple';
 import todaySunArt from './art/sun.webp';
 
 export interface ActiveShelfBookScene {
@@ -104,6 +105,7 @@ export function DailyGuidedSessionHeroCard({
   const [noticeCollapsed, setNoticeCollapsed] = useState(false);
 
   const { task, reason, resume } = recommendation;
+  const resumeCtaRef = useResumeCtaRipple(resume ? task?.id ?? null : null);
   const canReview = ready && !plan.isAllClearToday;
   const reviewLabel = plan.completedTodayTotal ? 'Tiếp tục ôn' : 'Bắt đầu ôn';
   const heroReadingCover = task?.kind === 'reading' ? task.readingProgress : undefined;
@@ -305,6 +307,7 @@ export function DailyGuidedSessionHeroCard({
             {primary && (
               <button
                 type="button"
+                ref={resumeCtaRef}
                 data-testid="recommended-task"
                 onClick={primary.onOpen}
                 className="today-main-action fc-press-btn"

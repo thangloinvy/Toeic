@@ -43,6 +43,7 @@
 - **Hiển thị & đọc dài:** `Lora` (bài đọc `20–21px`, line-height `1.65–1.7`, `55–75` ký tự/dòng).
 - **UI & điều hướng:** `Be Vietnam Pro` (`14–16px`, số tiến độ dùng `tabular-nums`).
 - **Motion (`src/styles/motion-v4.css`):** Tôn trọng `html.fc-reduce-motion` → `Instant` (`0ms`); chỉ phần tử nhỏ vừa thao tác mới nảy nhẹ (`press` 70ms, `tint` 120ms, `release` 180ms, `select` 200ms).
+- **Resume CTA Ripple (BP01 / Hôm nay):** chỉ dùng với nút chính `Tiếp tục làm bài` khi có bản nháp đang làm; sau khi chuyển động mở sách (nếu có) kết thúc và nút vào vùng nhìn ≥95%, lan vòng sáng 8px từ độ đậm 35% về 0, 1.5s × 2 (không lặp vô hạn), easing `--fc-ease-out`. Màu `--fc-explore-gold` trên Explore tối, `--fc-study-primary` trên nền sáng. Chữ, icon, khung và hành vi nhấn giữ nguyên. Không áp dụng nút phụ/nút bắt đầu; dừng khi rời vùng nhìn, tab ẩn, focus/nhấn hoặc bật giảm chuyển động (OS hoặc `html.fc-reduce-motion`). Dùng `fc-cta-ripple` riêng, không ghi đè `animate-pulse` của Tailwind. Đây là ngoại lệ hữu hạn để điều hướng, không phải hiệu ứng mặc định của mọi nút.
 
 ---
 
