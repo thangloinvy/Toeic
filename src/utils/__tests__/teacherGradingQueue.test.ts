@@ -3,6 +3,10 @@ import {
   decodeTeacherQueue,
   isMissingOrIncompatibleQueueRpcError,
 } from '../../services/modules/teacherGradingQueue';
+import {
+  formatCompactWaitDurationVi,
+  normalizeInboxSearchText,
+} from '../inboxClassifier';
 
 const workspace = {
   assignments: [], readingSections: [{ id: 'section', book_id: 'book' }], readingActivities: [],
@@ -62,5 +66,43 @@ if (safeQueue.page.length !== 2 || safeQueue.next.length !== 0) {
 }
 if (!isMissingOrIncompatibleQueueRpcError({ code: 'PGRST202' }) || !isMissingOrIncompatibleQueueRpcError({ status: 404 })) {
   throw new Error('Missing RPC detection must handle PGRST202 and 404');
+}
+
+// Partial reading flag, counts.partially_graded, supportsSearch & helpers
+const partialQueue = decodeTeacherQueue(
+  {
+    ...fixture,
+    supportsSearch: true,
+    counts: {
+      all: 34,
+      needs_action: 16,
+      needs_manual_grading: 5,
+      needs_homework_review: 11,
+      partially_graded: 1,
+      waiting_student_redo: 0,
+      reviewed_completed: 18,
+    },
+    items: [
+      fixture.items[0],
+      { ...fixture.items[1], partial: true },
+    ],
+  } as unknown as Parameters<typeof decodeTeacherQueue>[0],
+  workspace,
+  new Map(),
+  {}
+);
+if (!partialQueue.supportsSearch || partialQueue.counts.partially_graded !== 1) {
+  throw new Error('Queue must expose supportsSearch and counts.partially_graded');
+}
+if (!partialQueue.next[0].isPartial) {
+  throw new Error('Reading row flagged partial must set isPartial = true');
+}
+if (normalizeInboxSearchText('  Đặng Minh Khôi  ') !== 'dang minh khoi') {
+  throw new Error('normalizeInboxSearchText must strip Vietnamese diacritics and đ');
+}
+const eighteenDaysAgo = new Date(Date.now() - 18 * 86_400_000 - 3600_000).toISOString();
+const compactWait = formatCompactWaitDurationVi(eighteenDaysAgo);
+if (compactWait.label !== '18 ngày' || !compactWait.isUrgent) {
+  throw new Error(`Expected "18 ngày" urgent, got ${JSON.stringify(compactWait)}`);
 }
 console.log('Server teacher queue pages, bell groups and advance candidates passed.');

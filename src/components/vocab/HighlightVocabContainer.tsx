@@ -1,14 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookPlus } from 'lucide-react';
+import { BookPlus, Check, MessageSquarePlus, PenLine, X } from 'lucide-react';
 import { ChunkHighlightColor, QuestionChunkHighlight } from '../../types';
 import { CHUNK_PALETTE } from '../../utils/chunking';
 import { cleanSelectedWord, extractContainingSentence } from '../../utils/vocabSelection';
 import { QuickAddVocabDraft } from './QuickAddVocabModal';
 
+export interface ReadingAnswerSelectionAction {
+  activityId: string;
+  itemKey: string;
+  selectedText: string;
+  startOffset: number;
+  endOffset: number;
+  mode: 'replace' | 'open_editor' | 'comment';
+  replacement?: string;
+}
+
 interface HighlightVocabContainerProps {
   enabled: boolean;
   children: React.ReactNode;
   onRequestQuickAdd: (draft: QuickAddVocabDraft) => void;
+  onReadingAnswerSelection?: (action: ReadingAnswerSelectionAction) => void;
   onAddChunkHighlight?: (
     questionId: string,
     highlight: Omit<QuestionChunkHighlight, 'id'>
@@ -21,8 +32,15 @@ interface FloatingPopoverState {
   top: number;
   left: number;
   word: string;
+  rawSelectedText: string;
   exampleSentence: string;
   sourceLabel?: string;
+  answerTarget?: {
+    activityId: string;
+    itemKey: string;
+    startOffset: number;
+    endOffset: number;
+  };
   chunkTarget?: {
     questionId: string;
     targetField: 'question_text' | 'passage_text';
@@ -65,16 +83,25 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
   enabled,
   children,
   onRequestQuickAdd,
+  onReadingAnswerSelection,
   onAddChunkHighlight,
   buttonLabel = '+ Lưu từ vựng',
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [popover, setPopover] = useState<FloatingPopoverState | null>(null);
+  const [editingPhrase, setEditingPhrase] = useState(false);
+  const [replacementDraft, setReplacementDraft] = useState('');
+
+  const dismiss = () => {
+    setPopover(null);
+    setEditingPhrase(false);
+    setReplacementDraft('');
+  };
 
   useEffect(() => {
     if (!enabled) {
-      setPopover(null);
+      dismiss();
       return;
     }
 
@@ -82,33 +109,48 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       const target = e.target as HTMLElement | null;
       if (target?.closest('[data-vocab-floating-btn="true"]')) return;
       if (containerRef.current && !containerRef.current.contains(target)) {
-        setPopover(null);
+        dismiss();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && popover) {
+        e.preventDefault();
+        dismiss();
+        window.getSelection()?.removeAllRanges();
       }
     };
 
     const handleScroll = () => {
-      setPopover(null);
+      if (!editingPhrase) {
+        dismiss();
+      }
     };
 
     document.addEventListener('mousedown', handleDocMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
       document.removeEventListener('mousedown', handleDocMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [enabled]);
+  }, [enabled, popover, editingPhrase]);
 
   if (!enabled) {
     return <div className={className}>{children}</div>;
   }
 
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-vocab-floating-btn="true"]')) return;
+
     const container = containerRef.current;
     if (!container) return;
 
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-      setPopover(null);
+      if (!editingPhrase) dismiss();
       return;
     }
 
@@ -117,7 +159,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       !container.contains(range.startContainer) ||
       !container.contains(range.endContainer)
     ) {
-      setPopover(null);
+      dismiss();
       return;
     }
 
@@ -126,24 +168,48 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
         ? (range.startContainer as HTMLElement)
         : range.startContainer.parentElement;
     if (startEl?.closest('input, textarea, select, button')) {
-      setPopover(null);
       return;
     }
 
-    const cleanedWord = cleanSelectedWord(selection.toString());
-    if (cleanedWord.length < 2 || cleanedWord.length > 80) {
-      setPopover(null);
+    const rawSelectedText = selection.toString();
+    const cleanedWord = cleanSelectedWord(rawSelectedText);
+    if (rawSelectedText.trim().length < 1 || rawSelectedText.length > 160) {
+      dismiss();
       return;
     }
 
     const rect = range.getBoundingClientRect();
     if (!rect || (rect.width === 0 && rect.height === 0)) {
-      setPopover(null);
+      dismiss();
+      return;
+    }
+
+    let answerTarget: FloatingPopoverState['answerTarget'];
+    if (onReadingAnswerSelection) {
+      const answerEl = startEl?.closest('[data-reading-answer="true"]') as HTMLElement | null;
+      const activityId = answerEl?.getAttribute('data-activity-id');
+      const itemKey = answerEl?.getAttribute('data-item-key');
+      if (answerEl && activityId && itemKey && answerEl.contains(range.endContainer)) {
+        const offsets = computeSelectionOffsets(answerEl, range);
+        if (offsets) {
+          answerTarget = {
+            activityId,
+            itemKey,
+            startOffset: offsets.startOffset,
+            endOffset: offsets.endOffset,
+          };
+        }
+      }
+    }
+
+    // Without a reading answer target, preserve existing minimum word length for vocab popovers.
+    if (!answerTarget && (cleanedWord.length < 2 || cleanedWord.length > 80)) {
+      dismiss();
       return;
     }
 
     const blockEl =
-      startEl?.closest('[data-vocab-context], p, div, li, span') ?? startEl;
+      startEl?.closest('[data-vocab-context], [data-reading-answer], p, div, li, span') ?? startEl;
     const surroundingText =
       blockEl?.getAttribute('data-vocab-context') ||
       blockEl?.textContent ||
@@ -173,21 +239,41 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       }
     }
 
-    const exampleSentence = extractContainingSentence(surroundingText, cleanedWord);
-    const clampedLeft = Math.min(
-      Math.max(150, rect.left + rect.width / 2),
-      window.innerWidth - 150
+    const exampleSentence = extractContainingSentence(
+      surroundingText,
+      cleanedWord || rawSelectedText.trim()
     );
-    const top = Math.max(12, rect.top - 46);
+    const halfMargin = answerTarget ? 190 : 150;
+    const clampedLeft = Math.min(
+      Math.max(halfMargin, rect.left + rect.width / 2),
+      window.innerWidth - halfMargin
+    );
+    const top = Math.max(12, rect.top - (answerTarget ? 52 : 46));
 
+    setEditingPhrase(false);
+    setReplacementDraft(rawSelectedText.trim());
     setPopover({
       top,
       left: clampedLeft,
-      word: cleanedWord,
+      word: cleanedWord || rawSelectedText.trim(),
+      rawSelectedText: rawSelectedText.trim(),
       exampleSentence,
       sourceLabel,
+      answerTarget,
       chunkTarget,
     });
+  };
+
+  const applyPhraseReplace = () => {
+    if (!popover?.answerTarget || !onReadingAnswerSelection) return;
+    onReadingAnswerSelection({
+      ...popover.answerTarget,
+      selectedText: popover.rawSelectedText,
+      mode: 'replace',
+      replacement: replacementDraft,
+    });
+    dismiss();
+    window.getSelection()?.removeAllRanges();
   };
 
   const CHUNK_BUTTONS: Array<{ type: ChunkHighlightColor; label: string }> = [
@@ -208,6 +294,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       {popover ? (
         <div
           data-vocab-floating-btn="true"
+          data-testid="reading-selection-bar"
           style={{
             position: 'fixed',
             top: `${popover.top}px`,
@@ -215,62 +302,180 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
             transform: 'translateX(-50%)',
             zIndex: 60,
           }}
-          className="bg-fc-rail text-white rounded-xl shadow-xl border border-fc-muted px-1.5 py-1 flex flex-wrap items-center gap-1 max-w-[95vw]"
+          className="bg-fc-rail text-white rounded-xl shadow-xl border border-fc-muted px-2 py-1.5 flex flex-wrap items-center gap-1.5 max-w-[min(96vw,440px)]"
         >
-          {popover.chunkTarget && onAddChunkHighlight ? (
-            <>
-              {CHUNK_BUTTONS.map((btn) => {
-                const meta = CHUNK_PALETTE[btn.type];
-                return (
+          {popover.answerTarget && onReadingAnswerSelection ? (
+            editingPhrase ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  applyPhraseReplace();
+                }}
+                className="flex flex-wrap items-center gap-1.5 w-full"
+              >
+                <span className="max-w-[110px] truncate text-xs line-through opacity-75 px-1">
+                  {popover.rawSelectedText}
+                </span>
+                <span aria-hidden="true" className="text-xs opacity-60">→</span>
+                <input
+                  type="text"
+                  autoFocus
+                  value={replacementDraft}
+                  onChange={(e) => setReplacementDraft(e.target.value)}
+                  placeholder="Sửa thành..."
+                  aria-label="Cụm từ sửa lại"
+                  className="min-w-[130px] flex-1 h-9 rounded-lg bg-white px-2.5 text-xs font-medium text-[var(--fc-study-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fc-explore-gold)]"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex h-9 items-center gap-1 rounded-lg bg-fc-success px-2.5 text-xs font-bold text-white hover:brightness-110"
+                >
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Áp dụng</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onReadingAnswerSelection({
+                      ...popover.answerTarget!,
+                      selectedText: popover.rawSelectedText,
+                      mode: 'open_editor',
+                    });
+                    dismiss();
+                    window.getSelection()?.removeAllRanges();
+                  }}
+                  className="inline-flex h-9 items-center rounded-lg bg-white/15 px-2 text-xs font-semibold text-white hover:bg-white/25"
+                >
+                  Sửa cả câu
+                </button>
+                <button
+                  type="button"
+                  aria-label="Đóng thanh sửa"
+                  onClick={() => {
+                    dismiss();
+                    window.getSelection()?.removeAllRanges();
+                  }}
+                  className="inline-flex h-9 w-8 items-center justify-center rounded-lg text-white/75 hover:bg-white/15 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </form>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onClick={() => setEditingPhrase(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-fc-primary px-2.5 text-xs font-bold text-white hover:bg-fc-hover transition-colors"
+                >
+                  <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sửa lỗi</span>
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onClick={() => {
+                    onReadingAnswerSelection({
+                      ...popover.answerTarget!,
+                      selectedText: popover.rawSelectedText,
+                      mode: 'comment',
+                    });
+                    dismiss();
+                    window.getSelection()?.removeAllRanges();
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Nhận xét</span>
+                </button>
+                {popover.word.length >= 2 && popover.word.length <= 80 ? (
                   <button
-                    key={btn.type}
                     type="button"
                     onMouseDown={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
                     }}
                     onClick={() => {
-                      onAddChunkHighlight(popover.chunkTarget!.questionId, {
-                        startOffset: popover.chunkTarget!.startOffset,
-                        endOffset: popover.chunkTarget!.endOffset,
-                        colorType: btn.type,
-                        targetField: popover.chunkTarget!.targetField,
+                      onRequestQuickAdd({
+                        word: popover.word,
+                        example_sentence: popover.exampleSentence,
+                        source_label: popover.sourceLabel,
                       });
-                      setPopover(null);
+                      dismiss();
                       window.getSelection()?.removeAllRanges();
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-fc-rail hover:bg-fc-muted text-fc-on-primary rounded-lg transition-colors"
-                    title={`Tô màu ${btn.label}`}
+                    className="inline-flex h-9 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
                   >
-                    <span className={`w-2 h-2 rounded-full ${meta.dotColor}`} />
-                    <span>{btn.label}</span>
+                    <BookPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>+ Từ vựng</span>
                   </button>
-                );
-              })}
-              <div className="h-4 w-px bg-fc-muted mx-0.5" />
-            </>
-          ) : null}
+                ) : null}
+              </>
+            )
+          ) : (
+            <>
+              {popover.chunkTarget && onAddChunkHighlight ? (
+                <>
+                  {CHUNK_BUTTONS.map((btn) => {
+                    const meta = CHUNK_PALETTE[btn.type];
+                    return (
+                      <button
+                        key={btn.type}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onClick={() => {
+                          onAddChunkHighlight(popover.chunkTarget!.questionId, {
+                            startOffset: popover.chunkTarget!.startOffset,
+                            endOffset: popover.chunkTarget!.endOffset,
+                            colorType: btn.type,
+                            targetField: popover.chunkTarget!.targetField,
+                          });
+                          dismiss();
+                          window.getSelection()?.removeAllRanges();
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-fc-rail hover:bg-fc-muted text-fc-on-primary rounded-lg transition-colors"
+                        title={`Tô màu ${btn.label}`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${meta.dotColor}`} />
+                        <span>{btn.label}</span>
+                      </button>
+                    );
+                  })}
+                  <div className="h-4 w-px bg-fc-muted mx-0.5" />
+                </>
+              ) : null}
 
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            onClick={() => {
-              onRequestQuickAdd({
-                word: popover.word,
-                example_sentence: popover.exampleSentence,
-                source_label: popover.sourceLabel,
-              });
-              setPopover(null);
-              window.getSelection()?.removeAllRanges();
-            }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-fc-primary hover:bg-fc-hover rounded-lg transition-colors"
-          >
-            <BookPlus className="w-3.5 h-3.5" />
-            <span>{buttonLabel}</span>
-          </button>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onClick={() => {
+                  onRequestQuickAdd({
+                    word: popover.word,
+                    example_sentence: popover.exampleSentence,
+                    source_label: popover.sourceLabel,
+                  });
+                  dismiss();
+                  window.getSelection()?.removeAllRanges();
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-fc-primary hover:bg-fc-hover rounded-lg transition-colors"
+              >
+                <BookPlus className="w-3.5 h-3.5" />
+                <span>{buttonLabel}</span>
+              </button>
+            </>
+          )}
         </div>
       ) : null}
     </div>

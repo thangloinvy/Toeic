@@ -168,9 +168,9 @@ export function TeacherGradingDesk({
                       className={`flex min-h-14 w-full min-w-0 items-center gap-2 border-l-4 px-2 py-2.5 text-left hover:bg-[var(--fc-study-selected)] disabled:opacity-60 ${current ? 'border-[var(--fc-ui-text)] bg-[var(--fc-study-selected)]' : 'border-transparent'}`}>
                       <FileCheck2 aria-hidden="true" className="h-5 w-5 shrink-0" />
                       <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-sm" title={item.studentName}>{item.studentName}{item.isDemoStudent || item.isTestStudent ? ' (Test)' : ''}</strong>
-                        <span className="block truncate text-xs text-[var(--fc-ui-muted)]">{resolveSkill(item)} · {resolveStatus(item)}</span>
-                        <span className="block truncate text-xs text-[var(--fc-ui-text)]" title={item.title}>{item.title}</span>
+                        <strong className="block truncate text-sm text-[var(--fc-ui-text)]" title={item.studentName}>{item.studentName}{item.isDemoStudent || item.isTestStudent ? ' (Test)' : ''}</strong>
+                        <span className="block truncate text-xs font-medium text-[var(--fc-ui-text)]" title={item.title}>{item.title}</span>
+                        <span className="block truncate text-[11px] text-[var(--fc-ui-muted)]">{resolveSkill(item)} · {resolveStatus(item)}</span>
                       </span>
                       <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                     </button>

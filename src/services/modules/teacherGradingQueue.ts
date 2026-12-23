@@ -2,6 +2,7 @@ import type { ReadingSubmissionRecord, StudentFeedbackNotificationRecord, Submis
 import type { Json } from '../../types/supabaseDatabase';
 import {
   computeWaitHours, countKeyConflicts, formatExamCard, formatReadingCard,
+  isNeedsTeacherAction,
   type InboxReviewState, type InboxSkillType, type UnifiedInboxItem,
 } from '../../utils/inboxClassifier';
 import { auditReadingSubmissionPendingParts, type PendingStudentGroup } from '../../utils/pendingGradingAuditor';
@@ -9,15 +10,19 @@ import { summarizeListeningRedoStats } from './listeningRedoService';
 import { getSupabaseClient, isLiveSupabaseMode } from '../supabaseClient';
 import { readAllPages } from '../pagedQuery';
 
+export type QueueSortOrder = 'priority' | 'oldest' | 'newest' | 'student';
+
 export type QueueFilters = {
   classId: string;
   track: string;
   studentId: string | null;
   showTests: boolean;
   skill: InboxSkillType | 'all';
-  status: InboxReviewState | 'all' | 'needs_action';
+  status: InboxReviewState | 'all' | 'needs_action' | 'partially_graded';
   unseen: boolean;
   page: number;
+  search?: string;
+  sort?: QueueSortOrder;
 };
 
 type QueueCard = Omit<UnifiedInboxItem, 'waitHours' | 'targetTab' | 'scoreLabel'> & {
@@ -51,7 +56,8 @@ type QueueResponse = {
   badges: Record<string, { pending: number; total: number; hasManual: boolean }>;
   unseenCount: number;
   digest: { studentId: string; studentName: string; isTestStudent: boolean; skills: Record<string, number> }[];
-  counts: Record<QueueFilters['status'], number>;
+  counts: Record<InboxReviewState | 'all' | 'needs_action', number> & { partially_graded?: number };
+  supportsSearch?: boolean;
 };
 
 const tabs: Record<InboxSkillType, TeacherTab> = {
@@ -116,9 +122,11 @@ export function decodeTeacherQueue(
         const acts = workspace.readingActivities?.filter(a => a.section_id === row.sectionId) ?? [];
         const audit = auditReadingSubmissionPendingParts(row.readingSubmission, acts, reviewed['reading:' + row.rawSubmissionId]);
         item.readingAudit = audit;
+        item.isPartial = Boolean(row.partial || audit.state === 'partially_graded');
         item.firstUngradedActivityId = audit.ungradedActivityIds[0] ?? row.firstUngradedActivityId;
         Object.assign(item, formatReadingCard(row.readingSubmission, audit, row.reviewState, acts));
       } else if (row.partial) {
+        item.isPartial = true;
         item.warningLabel = 'Chấm dở · Còn phần tự luận';
       }
     } else if (row.skill === 'writing') {
@@ -147,11 +155,25 @@ export function decodeTeacherQueue(
     return item;
   };
   const nextIds = Array.isArray(data.nextIds) ? data.nextIds : [];
+  const itemList = Array.from(items.values());
+  const normalizedCounts: Record<QueueFilters['status'], number> = {
+    all: data.counts.all ?? 0,
+    needs_action: data.counts.needs_action ?? 0,
+    needs_manual_grading: data.counts.needs_manual_grading ?? 0,
+    needs_homework_review: data.counts.needs_homework_review ?? 0,
+    waiting_student_redo: data.counts.waiting_student_redo ?? 0,
+    reviewed_completed: data.counts.reviewed_completed ?? 0,
+    partially_graded:
+      data.counts.partially_graded ??
+      itemList.filter((i) => i.isPartial && isNeedsTeacherAction(i.reviewState)).length,
+  };
   return {
     ...data,
+    counts: normalizedCounts,
+    supportsSearch: Boolean(data.supportsSearch),
     badges: data.badges ?? {},
     digest: Array.isArray(data.digest) ? data.digest : [],
-    items: Array.from(items.values()),
+    items: itemList,
     page: data.pageIds.map(lookup),
     next: nextIds.map(lookup),
     pendingCountByStudentId: new Map(Object.entries(data.byStudent ?? {})),

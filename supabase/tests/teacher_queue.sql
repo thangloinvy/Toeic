@@ -131,6 +131,26 @@ begin
     raise exception 'Invalid page filter resilience failed';
   end if;
 
+  if not (result @> '{"supportsSearch":true,"counts":{"partially_graded":1}}') then
+    raise exception 'Missing partially_graded count or supportsSearch flag %', result->'counts';
+  end if;
+  if not (public.teacher_grading_queue('{"status":"partially_graded"}') @> '{"counts":{"partially_graded":1},"globalPending":23}')
+    or jsonb_array_length(public.teacher_grading_queue('{"status":"partially_graded"}')->'pageIds') <> 1 then
+    raise exception 'partially_graded filter failed';
+  end if;
+  if jsonb_array_length(public.teacher_grading_queue('{"search":"speed"}')->'pageIds') <> 15
+    or (public.teacher_grading_queue('{"search":"speed"}')->'counts'->>'all')::int <> 17 then
+    raise exception 'Cross-page search failed';
+  end if;
+  if jsonb_array_length(public.teacher_grading_queue('{"search":"  LÀN  ","skill":"reading"}')->'pageIds') <> 1 then
+    raise exception 'Accent-insensitive student search failed';
+  end if;
+  if jsonb_array_length(public.teacher_grading_queue('{"sort":"oldest"}')->'pageIds') <> 15
+    or jsonb_array_length(public.teacher_grading_queue('{"sort":"newest"}')->'pageIds') <> 15
+    or jsonb_array_length(public.teacher_grading_queue('{"sort":"student"}')->'pageIds') <> 15 then
+    raise exception 'Queue sort modes failed';
+  end if;
+
   perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000002',true);
   if not (public.teacher_grading_queue('{"showTests":true}') @> '{"globalTotal":0,"items":[],"groups":[]}')
     then raise exception 'Teacher isolation failed'; end if;

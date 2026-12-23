@@ -1,0 +1,198 @@
+/* Compact responsive grading queue table & paper-style reading workbench styles.
+   Uses only canonical --fc-* design tokens. */
+
+.fc-queue-table-wrap {
+  container-type: inline-size;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--fc-ui-divider);
+  border-radius: var(--fc-radius-option);
+  background-color: var(--fc-ui-surface);
+}
+
+.fc-queue-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.875rem;
+  color: var(--fc-ui-text);
+}
+
+.fc-queue-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background-color: var(--fc-ui-workspace);
+  border-block-end: 1px solid var(--fc-ui-divider);
+  color: var(--fc-ui-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+}
+
+.fc-queue-table thead th.fc-qcol-action {
+  text-align: right;
+}
+
+.fc-queue-table tbody tr > th,
+.fc-queue-table tbody tr > td {
+  border-block-end: 1px solid var(--fc-ui-divider);
+  padding: 0.25rem 0.75rem;
+  vertical-align: middle;
+}
+
+.fc-queue-table tbody tr:last-child > th,
+.fc-queue-table tbody tr:last-child > td {
+  border-block-end: 0;
+}
+
+.fc-queue-table tbody tr.fc-queue-row-priority > th,
+.fc-queue-table tbody tr.fc-queue-row-priority > td {
+  background-color: color-mix(in srgb, var(--fc-study-selected) 58%, var(--fc-ui-surface));
+}
+
+.fc-queue-table tbody tr.fc-queue-row-extra > td {
+  background-color: var(--fc-ui-workspace);
+  padding: 0.625rem 0.875rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fc-queue-table tbody tr.fc-queue-row:hover > th,
+  .fc-queue-table tbody tr.fc-queue-row:hover > td {
+    background-color: var(--fc-ui-workspace);
+  }
+}
+
+.fc-qcol-student {
+  inline-size: 10.5rem;
+}
+
+.fc-qcol-status {
+  inline-size: 8.25rem;
+}
+
+.fc-qcol-wait {
+  inline-size: 5.5rem;
+}
+
+.fc-qcol-action {
+  inline-size: 10.75rem;
+}
+
+@container (width < 640px) {
+  .fc-queue-table-wrap {
+    overflow-x: visible;
+    border: 0;
+    background-color: transparent;
+  }
+
+  .fc-queue-table,
+  .fc-queue-table thead,
+  .fc-queue-table tbody,
+  .fc-queue-table tr,
+  .fc-queue-table th,
+  .fc-queue-table td {
+    display: block;
+    inline-size: 100%;
+  }
+
+  .fc-queue-table thead {
+    display: none;
+  }
+
+  .fc-queue-table tbody {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row {
+    border: 1px solid var(--fc-ui-divider);
+    border-radius: var(--fc-radius-option);
+    background-color: var(--fc-ui-surface);
+    padding: 0.625rem 0.75rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.5rem;
+    align-items: center;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row.fc-queue-row-priority {
+    background-color: color-mix(in srgb, var(--fc-study-selected) 58%, var(--fc-ui-surface));
+    border-color: var(--fc-study-selected-border);
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row > th,
+  .fc-queue-table tbody tr.fc-queue-row > td {
+    border: 0;
+    padding: 0;
+    background-color: transparent;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row > th {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row > td.fc-qcol-status {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row > td.fc-qcol-title {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row > td.fc-qcol-wait {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row > td.fc-qcol-action {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .fc-queue-table tbody tr.fc-queue-row-extra {
+    border: 1px solid var(--fc-ui-divider);
+    border-radius: var(--fc-radius-option);
+    margin-block-start: -0.25rem;
+    overflow: hidden;
+  }
+}
+
+/* Paper-style inline reading grading workbench */
+.fc-paper-sheet {
+  background-color: var(--fc-ui-surface);
+  color: var(--fc-study-text);
+  border-color: var(--fc-ui-divider);
+}
+
+.fc-paper-question {
+  border-inline-start: 2px solid transparent;
+  transition: background-color 120ms var(--fc-ease), border-color 120ms var(--fc-ease);
+}
+
+.fc-paper-question[data-selected="true"] {
+  border-inline-start-color: var(--fc-study-primary);
+  background-color: color-mix(in srgb, var(--fc-study-selected) 34%, var(--fc-ui-surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-paper-question {
+    transition: none;
+  }
+}
+
+/* Toolbar button state driven directly by aria-pressed */
+.fc-reading-toolbar button[aria-pressed="true"] {
+  background-color: var(--fc-study-primary);
+  border-color: var(--fc-study-primary);
+  color: var(--fc-study-on-primary);
+}

@@ -84,6 +84,7 @@ export interface UnifiedInboxItem {
   readingSection?: ReadingSectionRecord;
   readingAudit?: ReadingPendingAuditResult;
   firstUngradedActivityId?: string | null;
+  isPartial?: boolean;
   writingSubmissionId?: string;
   clinicSubmissionId?: string;
   speakingSubmissionId?: string;
@@ -154,6 +155,45 @@ export function computeWaitHours(isoDate: string): number {
   const ms = new Date(isoDate).getTime();
   if (Number.isNaN(ms)) return 0;
   return Math.max(0, (Date.now() - ms) / 3_600_000);
+}
+
+export function normalizeInboxSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase('vi')
+    .replaceAll('đ', 'd')
+    .trim();
+}
+
+export function formatCompactWaitDurationVi(isoDate: string): {
+  label: string;
+  isUrgent: boolean;
+} {
+  const hours = computeWaitHours(isoDate);
+  if (hours >= 48) {
+    return {
+      label: `${Math.floor(hours / 24)} ngày`,
+      isUrgent: true,
+    };
+  }
+  if (hours >= 24) {
+    return {
+      label: `${Math.floor(hours)} giờ`,
+      isUrgent: true,
+    };
+  }
+  if (hours >= 1) {
+    return {
+      label: `${Math.floor(hours)} giờ`,
+      isUrgent: false,
+    };
+  }
+  const mins = Math.max(1, Math.round(hours * 60));
+  return {
+    label: `${mins} phút`,
+    isUrgent: false,
+  };
 }
 
 export function formatWaitDurationVi(isoDate: string): {
@@ -565,6 +605,7 @@ export function buildUnifiedInboxItems(
       readingSection: fallbackSection,
       readingAudit: audit,
       firstUngradedActivityId: audit.ungradedActivityIds[0] ?? null,
+      isPartial: audit.state === 'partially_graded',
     });
   }
 

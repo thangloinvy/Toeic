@@ -1,14 +1,20 @@
-import { QuickParaphraseButton } from '../../paraphrase/QuickParaphraseExtractorDrawer';
+import {
+  QuickParaphraseExtractorDrawer,
+  type ParaphraseEvidence,
+} from '../../paraphrase/QuickParaphraseExtractorDrawer';
 import { MascotLoadingWait } from '../../mascots/MascotLoadingWait';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Copy,
   Gauge,
+  GitCompareArrows,
   Loader2,
   Maximize2,
   MessageSquarePlus,
@@ -64,12 +70,21 @@ import {
   buildReadingGradingAiPayload,
   type AiCoachMeta,
 } from '../../../utils/aiCoachHelpers';
+import { computeWordLevelDiff } from '../../../utils/writingDiffEngine';
 import { AutoGrowFeedbackBox } from '../../reading/AutoGrowFeedbackBox';
 import { ReadingActivityRenderer } from '../../reading/ReadingActivityRenderer';
 import { WordDiffComparison } from '../../reading/WordDiffComparison';
-import { HighlightVocabContainer } from '../../vocab/HighlightVocabContainer';
+import {
+  HighlightVocabContainer,
+  type ReadingAnswerSelectionAction,
+} from '../../vocab/HighlightVocabContainer';
 import type { QuickAddVocabDraft } from '../../vocab/QuickAddVocabModal';
 import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
+import {
+  applyInlinePhraseCorrection,
+  getQuestionStatusMeta,
+} from './readingInlineCorrection';
+import '../inbox/teacherInbox.css';
 
 import { getReadingGradeDraftKey } from './readingGradeDraft';
 export { getReadingGradeDraftKey } from './readingGradeDraft';
@@ -133,6 +148,56 @@ interface TeacherReadingGradingModalProps {
   onClose: () => void;
 }
 
+function getFirstQuestionCompositeKey(act: ReadingActivityRecord | undefined): string | null {
+  if (!act) return null;
+  if (act.activity_type === 'short_answer') {
+    const firstQ = (act.payload as ShortAnswerPayload).questions?.[0];
+    return firstQ ? `${act.id}__${firstQ.id}` : null;
+  }
+  if (act.activity_type === 'writing_project') {
+    return `${act.id}__project`;
+  }
+  return null;
+}
+
+const InlinePaperDiff: React.FC<{ originalText: string; correctedText: string }> = ({
+  originalText,
+  correctedText,
+}) => {
+  const diffTokens = useMemo(
+    () => computeWordLevelDiff(originalText ?? '', correctedText ?? ''),
+    [originalText, correctedText]
+  );
+
+  return (
+    <span className="whitespace-pre-wrap break-words">
+      {diffTokens.map((tok, idx) => {
+        if (tok.type === 'delete') {
+          return (
+            <del
+              key={`d-${idx}`}
+              className="rounded bg-[var(--fc-study-error-bg)] px-0.5 text-[var(--fc-study-error)] line-through decoration-[var(--fc-study-error)]/80 decoration-2 font-medium"
+            >
+              {tok.value}
+            </del>
+          );
+        }
+        if (tok.type === 'insert') {
+          return (
+            <ins
+              key={`i-${idx}`}
+              className="rounded bg-[var(--fc-study-success-bg)] px-0.5 text-[var(--fc-study-success-ink)] font-semibold no-underline"
+            >
+              {tok.value}
+            </ins>
+          );
+        }
+        return <React.Fragment key={`e-${idx}`}>{tok.value}</React.Fragment>;
+      })}
+    </span>
+  );
+};
+
 export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProps> = ({
   open,
   embedded = false,
@@ -169,8 +234,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   const [fullscreen, setFullscreen] = useState(false);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [pendingSaveGuardOpen, setPendingSaveGuardOpen] = useState(false);
+  const [activeQuestionKey, setActiveQuestionKey] = useState<string | null>(null);
   const [openCorrectionKeys, setOpenCorrectionKeys] = useState<Record<string, boolean>>({});
   const [openCommentKeys, setOpenCommentKeys] = useState<Record<string, boolean>>({});
+  const [openGeneralNoteKeys, setOpenGeneralNoteKeys] = useState<Record<string, boolean>>({});
+  const [openMoreMenuKey, setOpenMoreMenuKey] = useState<string | null>(null);
+  const [paraphraseEvidence, setParaphraseEvidence] = useState<ParaphraseEvidence | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored'>('idle');
   const [aiGradingLoading, setAiGradingLoading] = useState(false);
   const [aiDraftMeta, setAiDraftMeta] = useState<{
@@ -182,11 +251,15 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     Record<string, ReadingManualEvaluationEntry>
   >(() => ({ ...(submission?.manual_evaluations ?? {}) }));
   const lastRestoredSubIdRef = useRef<string | null>(null);
+  const lastInitializedSubIdRef = useRef<string | null>(null);
   const overflowRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setInternalManualEvals({ ...(submission?.manual_evaluations ?? {}) });
     setAiDraftMeta(null);
+    setOpenMoreMenuKey(null);
+    setParaphraseEvidence(null);
   }, [submission?.id, submission?.manual_evaluations]);
 
   const effectiveManualEvals = manualEvaluationsDraft ?? internalManualEvals;
@@ -237,6 +310,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     lastRestoredSubIdRef.current = submission.id;
     setOpenCorrectionKeys({});
     setOpenCommentKeys({});
+    setOpenGeneralNoteKeys({});
+    setOpenMoreMenuKey(null);
     setOverflowMenuOpen(false);
 
     try {
@@ -305,15 +380,18 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
   // Close overflow menu on outside click
   useEffect(() => {
-    if (!overflowMenuOpen) return;
+    if (!overflowMenuOpen && !openMoreMenuKey) return;
     const onDown = (e: MouseEvent) => {
-      if (!overflowRef.current?.contains(e.target as Node)) {
+      if (overflowMenuOpen && !overflowRef.current?.contains(e.target as Node)) {
         setOverflowMenuOpen(false);
+      }
+      if (openMoreMenuKey && !moreMenuRef.current?.contains(e.target as Node)) {
+        setOpenMoreMenuKey(null);
       }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [overflowMenuOpen]);
+  }, [overflowMenuOpen, openMoreMenuKey]);
 
   const orderedActivities = useMemo(
     () => activities.toSorted((a, b) => a.sort_order - b.sort_order),
@@ -337,18 +415,46 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     window.requestAnimationFrame(() => {
       const el = document.getElementById(`reading-activity-${activityId}`);
       if (el) {
-        el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        el.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          block: 'start',
+        });
       }
     });
   };
 
+  // Auto-scroll and auto-select the first ungraded open-ended question when opening a submission
   useEffect(() => {
-    if (!open || !initialFocusActivityId) return;
-    const timer = window.setTimeout(() => {
-      scrollToActivity(initialFocusActivityId);
-    }, 90);
-    return () => window.clearTimeout(timer);
-  }, [open, initialFocusActivityId]);
+    if (!open || !submission) {
+      lastInitializedSubIdRef.current = null;
+      return;
+    }
+    const initKey = `${submission.id}__${initialFocusActivityId ?? ''}`;
+    if (lastInitializedSubIdRef.current === initKey) return;
+    lastInitializedSubIdRef.current = initKey;
+
+    const targetActId =
+      initialFocusActivityId ??
+      liveAudit?.ungradedActivityIds[0] ??
+      orderedActivities.find(
+        (a) => a.activity_type === 'short_answer' || a.activity_type === 'writing_project'
+      )?.id ??
+      null;
+
+    if (targetActId) {
+      const act = orderedActivities.find((a) => a.id === targetActId);
+      const firstQKey = getFirstQuestionCompositeKey(act);
+      setActiveQuestionKey(firstQKey);
+      if (initialFocusActivityId || liveAudit?.ungradedActivityIds[0]) {
+        const timer = window.setTimeout(() => {
+          scrollToActivity(targetActId);
+        }, 90);
+        return () => window.clearTimeout(timer);
+      }
+    } else {
+      setActiveQuestionKey(null);
+    }
+  }, [open, submission, initialFocusActivityId, orderedActivities, liveAudit]);
 
   const handleRunAiDraftGrade = async () => {
     if (!submission || aiGradingLoading || savingReview) return;
@@ -377,7 +483,6 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         validIds
       );
 
-      // Another submission can be opened through the rail while an old AI request is in flight.
       if (activeAiSession.current !== session) return;
       if (currentDraft.current !== initialDraft || currentDraft.current.savingReview) {
         onNotify('Bản nháp đã thay đổi trong lúc AI xử lý; nhận xét đang gõ được giữ nguyên.', 'info');
@@ -444,9 +549,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     });
   };
 
-  // Global Cmd+Enter / Ctrl+Enter quick submit inside modal
+  // Global Cmd+Enter / Ctrl+Enter quick submit & Escape menu close inside modal
+  const effectiveShortcutsPaused = shortcutsPaused || Boolean(paraphraseEvidence);
   useEffect(() => {
-    if (!open || !submission || shortcutsPaused) return;
+    if (!open || !submission || effectiveShortcutsPaused) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -454,13 +560,18 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         if (!savingReview) {
           handleTriggerCompleteSave();
         }
-      } else if (e.key === 'Escape' && overflowMenuOpen) {
+      } else if (e.key === 'Escape' && (overflowMenuOpen || openMoreMenuKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const restoreBtn = moreMenuRef.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
         setOverflowMenuOpen(false);
+        setOpenMoreMenuKey(null);
+        restoreBtn?.focus({ preventScroll: true });
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, submission, savingReview, overflowMenuOpen, liveAudit, shortcutsPaused]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open, submission, savingReview, overflowMenuOpen, openMoreMenuKey, liveAudit, effectiveShortcutsPaused]);
 
   if (!open) return null;
 
@@ -502,6 +613,66 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       .catch(() => onNotify(text, 'info'));
   };
 
+  const getOriginalAnswerText = (activityId: string, itemKey: string): string => {
+    if (!submission) return '';
+    const act = orderedActivities.find((a) => a.id === activityId);
+    if (!act) return '';
+    if (act.activity_type === 'short_answer') {
+      const saAns = (submission.answers?.[act.id] ?? {}) as ShortAnswerStudentResponse;
+      return saAns.responses?.[itemKey] ?? '';
+    }
+    if (act.activity_type === 'writing_project') {
+      const wpAns = (submission.answers?.[act.id] ?? { text: '' }) as WritingProjectStudentResponse;
+      return wpAns.text ?? '';
+    }
+    return '';
+  };
+
+  const handleReadingAnswerSelection = (action: ReadingAnswerSelectionAction) => {
+    const compositeKey = `${action.activityId}__${action.itemKey}`;
+    setActiveQuestionKey(compositeKey);
+    const originalText = getOriginalAnswerText(action.activityId, action.itemKey);
+
+    if (action.mode === 'replace') {
+      const existing = getQuestionFeedback(itemNotesDraft, action.activityId, action.itemKey);
+      const nextCorrected = applyInlinePhraseCorrection({
+        originalText,
+        currentCorrected: existing?.corrected_sentence ?? '',
+        selectedText: action.selectedText,
+        replacement: action.replacement ?? '',
+        startOffset: action.startOffset,
+        endOffset: action.endOffset,
+      });
+      onChangeItemNotesDraft((prev) =>
+        setQuestionFeedback(prev, action.activityId, action.itemKey, {
+          corrected_sentence: nextCorrected,
+          original_snapshot: originalText,
+        })
+      );
+      setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: false }));
+      onNotify('Đã sửa trực tiếp trên bài làm của học sinh.', 'success');
+      return;
+    }
+
+    if (action.mode === 'open_editor') {
+      const existing = getQuestionFeedback(itemNotesDraft, action.activityId, action.itemKey);
+      if (!existing?.corrected_sentence?.trim() && originalText.trim()) {
+        onChangeItemNotesDraft((prev) =>
+          setQuestionFeedback(prev, action.activityId, action.itemKey, {
+            corrected_sentence: originalText,
+            original_snapshot: originalText,
+          })
+        );
+      }
+      setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: true }));
+      return;
+    }
+
+    if (action.mode === 'comment') {
+      setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: true }));
+    }
+  };
+
   const toggleDirectCorrect = (
     activityId: string,
     itemKey: string,
@@ -509,9 +680,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   ) => {
     const compositeKey = `${activityId}__${itemKey}`;
     const existing = getQuestionFeedback(itemNotesDraft, activityId, itemKey);
-    const nextOpen = !(
-      openCorrectionKeys[compositeKey] ?? Boolean(existing?.corrected_sentence?.trim())
-    );
+    const nextOpen = !openCorrectionKeys[compositeKey];
     setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: nextOpen }));
 
     if (nextOpen && !existing?.corrected_sentence?.trim() && originalAnswer.trim()) {
@@ -526,11 +695,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
   const toggleCommentBox = (activityId: string, itemKey: string) => {
     const compositeKey = `${activityId}__${itemKey}`;
-    const existing = getQuestionFeedback(itemNotesDraft, activityId, itemKey);
-    const isCurrentlyOpen =
-      openCommentKeys[compositeKey] ??
-      Boolean(existing?.comment?.trim() || existing?.error_chips?.length);
-    setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: !isCurrentlyOpen }));
+    setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: !prev[compositeKey] }));
   };
 
   const handleChipClick = (
@@ -563,10 +728,52 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     });
   };
 
-  const renderQuestionGradingTools = (params: {
+  const handleToolbarKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+    if (!keys.includes(e.key)) return;
+    const buttons = Array.from(
+      e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button, :scope > div > button')
+    ).filter((b) => !b.disabled);
+    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (idx === -1) return;
+    e.preventDefault();
+    if (e.key === 'Home') buttons[0]?.focus();
+    else if (e.key === 'End') buttons.at(-1)?.focus();
+    else if (e.key === 'ArrowRight') buttons[(idx + 1) % buttons.length]?.focus();
+    else if (e.key === 'ArrowLeft') buttons[(idx - 1 + buttons.length) % buttons.length]?.focus();
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpenMoreMenuKey(null);
+      return;
+    }
+    const items = Array.from(
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')
+    );
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items.at(-1)?.focus();
+    }
+  };
+
+  const renderPaperQuestionRow = (params: {
     activityId: string;
     itemKey: string;
     itemIdx: number;
+    labelText?: string;
     originalText: string;
     studentRewriteText?: string;
     questionPrompt?: string;
@@ -576,194 +783,306 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       activityId,
       itemKey,
       itemIdx,
+      labelText,
       originalText,
       studentRewriteText,
       questionPrompt,
       sampleAnswer,
     } = params;
     const compositeKey = `${activityId}__${itemKey}`;
+    const isSelected = activeQuestionKey === compositeKey;
     const qFb = getQuestionFeedback(itemNotesDraft, activityId, itemKey, itemIdx);
-    const correctionOpen =
-      openCorrectionKeys[compositeKey] ?? Boolean(qFb?.corrected_sentence?.trim());
-    const commentOpen =
-      openCommentKeys[compositeKey] ??
-      Boolean(qFb?.comment?.trim() || (qFb?.error_chips && qFb.error_chips.length > 0));
+    const statusMeta = getQuestionStatusMeta(qFb);
+    const correctionOpen = Boolean(openCorrectionKeys[compositeKey]);
+    const commentOpen = Boolean(openCommentKeys[compositeKey]);
+    const moreOpen = openMoreMenuKey === compositeKey;
     const correctedVal = qFb?.corrected_sentence ?? '';
     const commentVal = qFb?.comment ?? '';
     const chips = qFb?.error_chips ?? [];
     const itemRedoFlag = Boolean(qFb?.redo_required);
+    const hasMarginNote = Boolean(commentVal.trim() || chips.length > 0 || itemRedoFlag);
+    const hasCorrectionDiff = Boolean(correctedVal.trim() && correctedVal !== originalText);
 
     return (
-      <div className="space-y-3">
-        {/* Crisp Student Text Card (replaces disabled textarea) */}
-        <div className="rounded-2xl bg-[var(--fc-ui-workspace)] p-4 sm:p-5 ring-1 ring-[var(--fc-ui-divider)] space-y-2.5">
+      <div
+        key={compositeKey}
+        data-reading-question={compositeKey}
+        data-selected={isSelected ? 'true' : 'false'}
+        onClick={(e) => {
+          const target = e.target as HTMLElement;
+          if (target.closest('button, input, textarea, [role="menu"]')) return;
+          setActiveQuestionKey(compositeKey);
+        }}
+        onFocusCapture={() => {
+          if (!isSelected) setActiveQuestionKey(compositeKey);
+        }}
+        className={`fc-paper-question grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_264px] gap-3 lg:gap-6 py-4 px-3 -mx-3 sm:px-4 sm:-mx-4 border-t border-[var(--fc-ui-divider)]/75 first:border-t-0 cursor-text`}
+      >
+        {/* Left column: Seamless Question + Answer on paper + single contextual toolbar */}
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+              {labelText ?? `Câu ${itemIdx + 1}`}
+            </span>
+            {statusMeta.graded ? (
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                  statusMeta.tone === 'caution'
+                    ? 'text-[var(--fc-study-pending)]'
+                    : 'text-[var(--fc-study-success-ink)]'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{statusMeta.label}</span>
+              </span>
+            ) : null}
+          </div>
+
           {questionPrompt ? (
-            <div className="text-xs sm:text-sm font-bold text-[var(--fc-ui-muted)]">
+            <p className="text-sm font-medium text-[var(--fc-ui-muted)] leading-snug">
               {questionPrompt}
-            </div>
+            </p>
           ) : null}
 
-          {originalText.trim() ? (
-            <div className="text-[17px] leading-relaxed font-medium text-[var(--fc-study-text)] whitespace-pre-wrap break-words">
-              {originalText}
-            </div>
-          ) : (
-            <div className="text-sm italic text-fc-muted">
-              Học sinh bỏ trống câu này.
-            </div>
-          )}
-
-          {originalText.trim() && <QuickParaphraseButton evidence={{
-            sourceModule: 'extensive_reading', source: originalText,
-            target: correctedVal || sampleAnswer || '', examRef: bookTitle, privateTerms: [student.name],
-          }} />}
+          <div
+            data-reading-answer="true"
+            data-activity-id={activityId}
+            data-item-key={itemKey}
+            className="text-[16.5px] leading-[1.7] text-[var(--fc-study-text)] break-words"
+          >
+            {originalText.trim() ? (
+              hasCorrectionDiff && !correctionOpen ? (
+                <InlinePaperDiff originalText={originalText} correctedText={correctedVal} />
+              ) : (
+                <span className="whitespace-pre-wrap">{originalText}</span>
+              )
+            ) : (
+              <span className="text-sm italic text-[var(--fc-ui-muted)]">
+                Học sinh bỏ trống câu này.
+              </span>
+            )}
+          </div>
 
           {sampleAnswer ? (
-            <div className="text-xs sm:text-sm text-[var(--fc-study-success)] bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/20 rounded-xl px-3 py-2 font-medium">
-              ✓ Gợi ý đáp án mẫu: <span className="font-bold">{sampleAnswer}</span>
-            </div>
+            <p className="text-xs text-[var(--fc-study-success-ink)] leading-relaxed">
+              <span className="font-semibold">Gợi ý đáp án:</span> {sampleAnswer}
+            </p>
           ) : null}
 
           {studentRewriteText?.trim() ? (
-            <div className="mt-2 rounded-xl bg-[var(--fc-study-selected)]/80 border border-[var(--fc-study-selected-border)] px-3.5 py-2.5 space-y-1">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]">
-                ✍️ Câu học sinh vừa viết lại (Redo):
-              </div>
-              <div className="text-[16px] leading-relaxed font-semibold text-[var(--fc-ui-text)] whitespace-pre-wrap">
+            <div className="border-l-2 border-[var(--fc-study-primary)] pl-3 py-0.5 space-y-0.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--fc-study-primary)]">
+                Bản viết lại của HS
+              </p>
+              <p className="text-[15px] leading-relaxed text-[var(--fc-study-text)] whitespace-pre-wrap">
                 {studentRewriteText}
+              </p>
+            </div>
+          ) : null}
+
+          {/* Contextual single toolbar — ONLY rendered for the currently selected question */}
+          {isSelected ? (
+            <div
+              role="toolbar"
+              aria-label={`Công cụ chấm ${labelText ?? `câu ${itemIdx + 1}`}`}
+              data-testid="reading-question-toolbar"
+              onKeyDown={handleToolbarKeyDown}
+              className="fc-reading-toolbar flex flex-wrap items-center gap-1.5 pt-1"
+            >
+              <button
+                type="button"
+                aria-pressed={correctionOpen}
+                onClick={() => toggleDirectCorrect(activityId, itemKey, originalText)}
+                className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-control)] bg-white px-3.5 text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
+              >
+                <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sửa</span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={commentOpen}
+                onClick={() => toggleCommentBox(activityId, itemKey)}
+                className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-control)] bg-white px-3.5 text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Nhận xét{chips.length > 0 ? ` (${chips.length})` : ''}</span>
+              </button>
+
+              <div className="relative" ref={moreOpen ? moreMenuRef : undefined}>
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  onClick={() => setOpenMoreMenuKey(moreOpen ? null : compositeKey)}
+                  className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-3 text-xs font-bold text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] transition-colors"
+                >
+                  <span>Thêm</span>
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+
+                {moreOpen ? (
+                  <div
+                    role="menu"
+                    aria-label="Công cụ bổ sung"
+                    onKeyDown={handleMenuKeyDown}
+                    className="fc-popover absolute left-0 top-full z-30 mt-1 w-56 p-1.5 space-y-0.5"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMoreMenuKey(null);
+                        onRequestQuickVocab({
+                          word: '',
+                          example_sentence: (correctedVal.trim() || originalText).trim(),
+                          source_label: `${bookTitle} • ${section.title}`,
+                        });
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                    >
+                      <Plus className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
+                      <span>Đẩy vào Từ vựng SRS</span>
+                    </button>
+
+                    {originalText.trim() ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMoreMenuKey(null);
+                          setParaphraseEvidence({
+                            sourceModule: 'extensive_reading',
+                            source: originalText,
+                            target: correctedVal || sampleAnswer || '',
+                            examRef: bookTitle,
+                            privateTerms: [student.name],
+                          });
+                        }}
+                        className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                      >
+                        <GitCompareArrows className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" aria-hidden="true" />
+                        <span>Trích Paraphrase</span>
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={itemRedoFlag}
+                      onClick={() => {
+                        setOpenMoreMenuKey(null);
+                        onChangeItemNotesDraft((prev) =>
+                          setQuestionFeedback(prev, activityId, itemKey, {
+                            redo_required: !itemRedoFlag,
+                          })
+                        );
+                      }}
+                      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <RotateCcw className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0" aria-hidden="true" />
+                        <span>Đánh dấu bắt sửa</span>
+                      </span>
+                      {itemRedoFlag ? (
+                        <Check className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0" aria-hidden="true" />
+                      ) : null}
+                    </button>
+                  </div>
+                ) : null}
               </div>
+            </div>
+          ) : null}
+
+          {/* Full-sentence inline correction editor */}
+          {correctionOpen ? (
+            <div className="border-l-2 border-[var(--fc-study-primary)] pl-3.5 mt-2 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--fc-study-primary)]">
+                  Bản sửa trực tiếp
+                </span>
+                <div className="flex items-center gap-2">
+                  {originalText.trim() && correctedVal !== originalText ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeItemNotesDraft((prev) =>
+                          setQuestionFeedback(prev, activityId, itemKey, {
+                            corrected_sentence: originalText,
+                            original_snapshot: originalText,
+                          })
+                        )
+                      }
+                      className="text-xs font-semibold text-[var(--fc-study-primary)] hover:underline"
+                    >
+                      Chép nguyên văn HS
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: false }))
+                    }
+                    className="inline-flex min-h-9 items-center rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2.5 text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                  >
+                    Xong
+                  </button>
+                </div>
+              </div>
+
+              <AutoGrowFeedbackBox
+                minHeightPx={76}
+                value={correctedVal}
+                onChange={(nextVal) =>
+                  onChangeItemNotesDraft((prev) =>
+                    setQuestionFeedback(prev, activityId, itemKey, {
+                      corrected_sentence: nextVal,
+                      original_snapshot: originalText,
+                    })
+                  )
+                }
+                placeholder="Sửa lỗi ngữ pháp, từ vựng, viết hoa hoặc dấu câu tại đây..."
+                onSubmitShortcut={() =>
+                  void onSaveReview({
+                    redoRequired: false,
+                    manualEvaluations: effectiveManualEvals,
+                  })
+                }
+              />
+
+              {correctedVal.trim() ? (
+                <WordDiffComparison
+                  variant="inline"
+                  originalText={originalText}
+                  correctedText={correctedVal}
+                />
+              ) : null}
             </div>
           ) : null}
         </div>
 
-        {/* 1-Click Inline Direct Correction Toolbar */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => toggleDirectCorrect(activityId, itemKey, originalText)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-              correctionOpen
-                ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)] shadow-2xs'
-                : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:border-[var(--fc-ui-primary)]/50 hover:bg-[var(--fc-study-selected)]'
-            }`}
-          >
-            <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Sửa trực tiếp câu này</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleCommentBox(activityId, itemKey)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-              commentOpen
-                ? 'bg-[var(--fc-study-pending)] text-white border-fc-pending shadow-2xs'
-                : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:border-fc-pending hover:bg-[var(--fc-study-pending-bg)]/70'
-            }`}
-          >
-            <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>
-              Nhận xét riêng câu này{chips.length > 0 ? ` (${chips.length})` : ''}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onRequestQuickVocab({
-                word: '',
-                example_sentence: (correctedVal.trim() || originalText).trim(),
-                source_label: `${bookTitle} • ${section.title}`,
-              })
-            }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-[var(--fc-study-success)] border border-[var(--fc-study-success)]/30 hover:bg-[var(--fc-study-success-bg)] transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Đẩy vào Từ vựng SRS</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onChangeItemNotesDraft((prev) =>
-                setQuestionFeedback(prev, activityId, itemKey, {
-                  redo_required: !itemRedoFlag,
-                })
-              )
-            }
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-              itemRedoFlag
-                ? 'bg-[#FFF3E6] text-[#B45309] border-[var(--fc-study-pending)]/50'
-                : 'bg-white text-[var(--fc-ui-muted)] border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-pending)]/30'
-            }`}
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{itemRedoFlag ? 'Đang đánh dấu bắt sửa' : 'Đánh dấu bắt sửa'}</span>
-          </button>
-        </div>
-
-        {/* Inline Correction Editor + Live Word-level Diff */}
-        {correctionOpen ? (
-          <div className="rounded-2xl bg-[var(--fc-study-selected)]/70 border border-[var(--fc-study-primary)]/25 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
-                Bản sửa chuẩn của Thầy/Cô (Chỉnh sửa trực tiếp bên dưới)
-              </span>
-              {originalText.trim() && correctedVal !== originalText ? (
+        {/* Right column: Margin Notes (clean right margin on desktop, stacks below on mobile) */}
+        <aside
+          aria-label={`Nhận xét bên lề ${labelText ?? `câu ${itemIdx + 1}`}`}
+          className="min-w-0 lg:border-l lg:border-[var(--fc-ui-divider)]/80 lg:pl-4 space-y-2"
+        >
+          {commentOpen ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fc-study-pending)]">
+                  Nhận xét bên lề
+                </span>
                 <button
                   type="button"
                   onClick={() =>
-                    onChangeItemNotesDraft((prev) =>
-                      setQuestionFeedback(prev, activityId, itemKey, {
-                        corrected_sentence: originalText,
-                        original_snapshot: originalText,
-                      })
-                    )
+                    setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: false }))
                   }
-                  className="text-[11px] font-bold text-[var(--fc-ui-primary)] hover:underline"
+                  className="text-xs font-bold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]"
                 >
-                  Chép lại nguyên văn của HS
+                  Xong
                 </button>
-              ) : null}
-            </div>
-
-            <AutoGrowFeedbackBox
-              minHeightPx={84}
-              value={correctedVal}
-              onChange={(nextVal) =>
-                onChangeItemNotesDraft((prev) =>
-                  setQuestionFeedback(prev, activityId, itemKey, {
-                    corrected_sentence: nextVal,
-                    original_snapshot: originalText,
-                  })
-                )
-              }
-              placeholder="Sửa trực tiếp lỗi ngữ pháp, từ vựng, viết hoa hoặc dấu câu tại đây..."
-              onSubmitShortcut={() =>
-                void onSaveReview({
-                  redoRequired: false,
-                  manualEvaluations: effectiveManualEvals,
-                })
-              }
-            />
-
-            {correctedVal.trim() ? (
-              <WordDiffComparison
-                variant="inline"
-                originalText={originalText}
-                correctedText={correctedVal}
-              />
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Per-Question Comment + 1-Click Error Chips */}
-        {commentOpen ? (
-          <div className="rounded-2xl bg-[var(--fc-study-pending-bg)]/55 border border-[var(--fc-study-pending)]/25 p-4 space-y-3">
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-study-pending)]">
-                Gắn nhãn lỗi &amp; Gợi ý 1-Click
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1">
                 {READING_ERROR_CHIPS.map((chip) => {
                   const active = chips.includes(chip.label);
                   return (
@@ -773,14 +1092,14 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       onClick={() =>
                         handleChipClick(activityId, itemKey, chip.label, chip.quickComment)
                       }
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
+                      className={`px-2 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                         active
                           ? chip.tone === 'praise'
                             ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
                             : 'bg-[var(--fc-study-text)] text-white border-[var(--fc-study-text)]'
                           : chip.tone === 'praise'
-                            ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success)] border-[var(--fc-study-success)]/30 hover:bg-[var(--fc-study-success-bg)]'
-                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:border-[var(--fc-ui-primary)] hover:text-[var(--fc-ui-primary)]'
+                            ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/30'
+                            : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-primary)]'
                       }`}
                     >
                       {chip.label}
@@ -788,28 +1107,69 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   );
                 })}
               </div>
-            </div>
-
-            <AutoGrowFeedbackBox
-              minHeightPx={96}
-              value={commentVal}
-              onChange={(nextVal) =>
-                onChangeItemNotesDraft((prev) =>
-                  setQuestionFeedback(prev, activityId, itemKey, {
-                    comment: nextVal,
+              <AutoGrowFeedbackBox
+                minHeightPx={76}
+                value={commentVal}
+                onChange={(nextVal) =>
+                  onChangeItemNotesDraft((prev) =>
+                    setQuestionFeedback(prev, activityId, itemKey, {
+                      comment: nextVal,
+                    })
+                  )
+                }
+                placeholder="Ghi nhận xét ngắn bên lề..."
+                onSubmitShortcut={() =>
+                  void onSaveReview({
+                    redoRequired: false,
+                    manualEvaluations: effectiveManualEvals,
                   })
-                )
-              }
-              placeholder="Giải thích rõ vì sao cần sửa câu này hoặc khích lệ ý tưởng hay của học sinh..."
-              onSubmitShortcut={() =>
-                void onSaveReview({
-                  redoRequired: false,
-                  manualEvaluations: effectiveManualEvals,
-                })
-              }
-            />
-          </div>
-        ) : null}
+                }
+              />
+            </div>
+          ) : hasMarginNote ? (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveQuestionKey(compositeKey);
+                setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: true }));
+              }}
+              className="w-full text-left rounded-xl bg-[var(--fc-study-pending-bg)]/55 border border-[var(--fc-study-pending)]/20 px-3 py-2.5 space-y-1.5 hover:border-[var(--fc-study-pending)]/45 transition-colors"
+            >
+              {itemRedoFlag ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--fc-study-pending-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--fc-study-pending)]">
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  Bắt sửa
+                </span>
+              ) : null}
+              {chips.length > 0 ? (
+                <div className="flex flex-wrap gap-1">
+                  {chips.map((chip) => (
+                    <span
+                      key={chip}
+                      className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[var(--fc-study-text)] border border-[var(--fc-ui-divider)]"
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              {commentVal.trim() ? (
+                <p className="text-xs leading-relaxed text-[var(--fc-study-text)] whitespace-pre-line break-words">
+                  {commentVal}
+                </p>
+              ) : null}
+            </button>
+          ) : isSelected ? (
+            <button
+              type="button"
+              onClick={() => setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: true }))}
+              className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-primary)] transition-colors"
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>+ Nhận xét bên lề</span>
+            </button>
+          ) : null}
+        </aside>
       </div>
     );
   };
@@ -817,73 +1177,84 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   return (
     <div className={embedded ? 'h-full min-h-0' : `fixed inset-0 z-50 bg-fc-rail/60 backdrop-blur-[2px] flex items-center justify-center ${fullscreen ? 'p-0' : 'p-2 sm:p-5'}`}>
       <div className={embedded
-        ? 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white'
-        : `bg-[var(--fc-ui-paper)] flex flex-col shadow-2xl border border-[var(--fc-study-control)] overflow-hidden transition-all ${fullscreen ? 'w-full h-full max-w-none rounded-none' : 'w-full max-w-5xl h-[94vh] rounded-3xl'}`}>
-        {/* Top Studio Header + Speed-Grading Bar */}
-        <div className={`bg-white border-b border-[var(--fc-ui-divider)] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
-          <div className="min-w-0 space-y-1">
+        ? 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--fc-ui-paper)]'
+        : `bg-[var(--fc-ui-paper)] flex flex-col shadow-2xl border border-[var(--fc-study-control)] overflow-hidden transition-all ${fullscreen ? 'w-full h-full max-w-none rounded-none' : 'w-full max-w-6xl h-[94vh] rounded-3xl'}`}>
+        {/* Compact Header — Student name FIRST, submission meta folded inline */}
+        <div className={`bg-white border-b border-[var(--fc-ui-divider)] px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
+          <div className="min-w-0 space-y-0.5 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
-                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{bookTitle}</span>
-              </span>
+              <h2 className="text-base sm:text-lg font-bold text-[var(--fc-study-text)] truncate">
+                {student.name} · {bookTitle} · {section.title}
+              </h2>
               {submission ? (
                 isResubmitted ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)] text-[11px] font-extrabold">
-                    HS vừa sửa lại · Chờ duyệt
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-[11px] font-bold">
+                    HS vừa sửa lại
                   </span>
                 ) : isRedoPending ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-[11px] font-extrabold">
-                    Đang chờ HS sửa lại
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-[11px] font-bold">
+                    Chờ HS sửa lại
                   </span>
                 ) : embedded && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-                  <span className="fc-badge" data-tone="caution">Còn {liveAudit.ungradedOpenCount} phần cần chấm</span>
+                  <span className="fc-badge" data-tone="caution">
+                    Còn {liveAudit.ungradedOpenCount} phần cần chấm
+                  </span>
                 ) : submission.status === 'reviewed' ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/35 text-[var(--fc-study-success-ink)] text-[11px] font-extrabold">
-                    Đã chấm &amp; gửi nhận xét
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] text-[11px] font-bold">
+                    Đã chấm
                   </span>
-                ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-fc-selected border border-fc-selected-border text-fc-pressed text-[11px] font-extrabold">
-                    Chờ giáo viên chấm
-                  </span>
-                )
-              ) : null}
-
-              {!embedded && autoSaveStatus === 'saved' ? (
-                <span className="text-[11px] font-semibold text-[var(--fc-study-success)]">
-                  ✓ Đã tự lưu nháp
-                </span>
-              ) : !embedded && autoSaveStatus === 'restored' ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fc-study-pending)]">
-                  <span>✓ Đã khôi phục nháp gõ dở</span>
-                  <button
-                    type="button"
-                    onClick={handleDiscardLocalDraft}
-                    className="underline font-bold hover:text-[var(--fc-study-pending)]"
-                  >
-                    Hủy nháp
-                  </button>
-                </span>
+                ) : null
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <h2 className={embedded ? 'fc-display !text-[clamp(1.375rem,3vw,2.25rem)]' : 'text-base sm:text-lg font-extrabold text-[var(--fc-study-text)] truncate'}>
-                {embedded ? `${bookTitle} · ${section.title}` : `${student.name} · ${section.title}`}
-              </h2>
-              {embedded ? <span className="text-sm text-[var(--fc-ui-muted)]">Bài của {student.name}</span> : null}
-              {submission?.reading_wpm && submission.reading_wpm > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fc-selected border border-[var(--fc-study-primary)]/45 text-[var(--fc-ui-text)] text-xs font-extrabold tabular-nums shrink-0">
-                  <Gauge className="w-3.5 h-3.5" />
+            {submission ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--fc-ui-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  Đọc mở rộng
+                </span>
+                {submission.auto_total > 0 ? (
                   <span>
+                    Trắc nghiệm:{' '}
+                    <b className="text-[var(--fc-study-success-ink)] tabular-nums">
+                      {submission.auto_score}/{submission.auto_total}
+                    </b>
+                  </span>
+                ) : null}
+                {submission.reading_wpm && submission.reading_wpm > 0 ? (
+                  <span className="inline-flex items-center gap-1 tabular-nums font-semibold text-[var(--fc-study-text)]">
+                    <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
                     {submission.reading_wpm} WPM
                     {(submission.reading_duration_seconds ?? 0) > 0
                       ? ` · ${formatReadingDuration(submission.reading_duration_seconds ?? 0)}`
                       : ''}
                   </span>
+                ) : null}
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                  {Math.max(1, Math.round(submission.time_spent_seconds / 60))} phút
                 </span>
-              ) : null}
-            </div>
+                {!embedded && autoSaveStatus === 'saved' ? (
+                  <span className="font-semibold text-[var(--fc-study-success)]">
+                    ✓ Đã tự lưu nháp
+                  </span>
+                ) : !embedded && autoSaveStatus === 'restored' ? (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--fc-study-pending)]">
+                    <span>✓ Đã khôi phục nháp</span>
+                    <button
+                      type="button"
+                      onClick={handleDiscardLocalDraft}
+                      className="underline font-bold"
+                    >
+                      Hủy nháp
+                    </button>
+                  </span>
+                ) : null}
+                <span className="hidden xl:inline text-[var(--fc-study-primary)] font-medium">
+                  · Bôi đen cụm từ trong bài trả lời để sửa lỗi trực tiếp
+                </span>
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -892,102 +1263,91 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 type="button"
                 disabled={aiGradingLoading || savingReview}
                 onClick={() => void handleRunAiDraftGrade()}
-                className={embedded ? 'fc-button inline-flex items-center gap-1.5 px-3 text-xs' : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-55 text-white text-xs font-extrabold shadow-xs transition-all'}
-                title="Dùng AI tạo nhận xét & điểm gợi ý cho các câu tự luận và bài sửa lỗi (chưa lưu)"
+                className="fc-button inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 px-3 text-xs"
+                title="Dùng AI tạo nhận xét & điểm gợi ý cho các câu tự luận (chưa lưu)"
               >
                 {aiGradingLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                 ) : (
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
-                <span>{aiGradingLoading ? 'AI đang chấm nháp...' : 'AI chấm nháp'}</span>
+                <span>{aiGradingLoading ? 'AI đang chấm...' : 'AI chấm nháp'}</span>
               </button>
             ) : null}
 
             <MascotLoadingWait pending={aiGradingLoading} label="Đang tạo bản chấm nháp. Điểm chưa được lưu." />
 
-            {!embedded ? (<>
-            {/* Speed-Grading Navigation */}
-            <div className="inline-flex items-center rounded-xl border border-[var(--fc-study-control)] bg-[var(--fc-ui-workspace)] p-0.5">
-              <button
-                type="button"
-                disabled={!hasPrevInQueue}
-                onClick={onNavigatePrev}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[var(--fc-ui-text)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
-                title="Quay lại bài/HS trước"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Bài/HS trước</span>
-              </button>
-              <span className="w-px h-4 bg-[var(--fc-ui-divider)]" aria-hidden="true" />
-              <button
-                type="button"
-                disabled={!hasNextPendingInQueue}
-                onClick={onNavigateNextPending}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[var(--fc-ui-primary)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
-                title="Chuyển nhanh tới bài chờ chấm tiếp theo"
-              >
-                <span>
-                  {pendingCountLabel
-                    ? `Bài/HS chờ chấm tiếp (${pendingCountLabel})`
-                    : 'Bài/HS chờ chấm tiếp'}
-                </span>
-                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
+            {!embedded ? (
+              <>
+                <div className="inline-flex items-center rounded-xl border border-[var(--fc-study-control)] bg-[var(--fc-ui-workspace)] p-0.5">
+                  <button
+                    type="button"
+                    disabled={!hasPrevInQueue}
+                    onClick={onNavigatePrev}
+                    className="inline-flex min-h-10 items-center gap-1 px-2.5 rounded-lg text-xs font-bold text-[var(--fc-ui-text)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                    title="Quay lại bài/HS trước"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Trước</span>
+                  </button>
+                  <span className="w-px h-4 bg-[var(--fc-ui-divider)]" aria-hidden="true" />
+                  <button
+                    type="button"
+                    disabled={!hasNextPendingInQueue}
+                    onClick={onNavigateNextPending}
+                    className="inline-flex min-h-10 items-center gap-1 px-2.5 rounded-lg text-xs font-bold text-[var(--fc-ui-primary)] hover:bg-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                    title="Chuyển nhanh tới bài chờ chấm tiếp theo"
+                  >
+                    <span>{pendingCountLabel ? `Tiếp (${pendingCountLabel})` : 'Tiếp'}</span>
+                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
 
-            {/* Fullscreen Studio Toggle */}
-            <button
-              type="button"
-              onClick={() => setFullscreen((v) => !v)}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
-              title={fullscreen ? 'Thu gọn cửa sổ chấm' : 'Phóng toàn màn hình Studio'}
-              aria-label={fullscreen ? 'Thu gọn cửa sổ chấm' : 'Phóng toàn màn hình Studio'}
-            >
-              {fullscreen ? (
-                <Minimize2 className="w-4 h-4" />
-              ) : (
-                <Maximize2 className="w-4 h-4" />
-              )}
-            </button>
-
-            {/* Secondary Overflow Menu (Hides Dangerous Reset Away From Close X) */}
-            {submission ? (
-              <div className="relative" ref={overflowRef}>
                 <button
                   type="button"
-                  onClick={() => setOverflowMenuOpen((v) => !v)}
-                  className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
-                  title="Tùy chọn nâng cao"
-                  aria-label="Tùy chọn nâng cao"
+                  onClick={() => setFullscreen((v) => !v)}
+                  className="w-11 h-11 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
+                  title={fullscreen ? 'Thu gọn cửa sổ chấm' : 'Phóng toàn màn hình Studio'}
+                  aria-label={fullscreen ? 'Thu gọn cửa sổ chấm' : 'Phóng toàn màn hình Studio'}
                 >
-                  <MoreHorizontal className="w-4 h-4" />
+                  {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>
-                {overflowMenuOpen ? (
-                  <div className="absolute right-0 mt-1.5 w-60 rounded-2xl bg-white border border-[var(--fc-study-control)] shadow-xl p-1.5 z-20">
+
+                {submission ? (
+                  <div className="relative" ref={overflowRef}>
                     <button
                       type="button"
-                      onClick={() => {
-                        setOverflowMenuOpen(false);
-                        onRequestReset();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] transition-colors text-left"
+                      onClick={() => setOverflowMenuOpen((v) => !v)}
+                      className="w-11 h-11 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
+                      title="Tùy chọn nâng cao"
+                      aria-label="Tùy chọn nâng cao"
                     >
-                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                      <span>Reset dữ liệu mục này (xóa bài nộp)</span>
+                      <MoreHorizontal className="w-4 h-4" />
                     </button>
+                    {overflowMenuOpen ? (
+                      <div className="fc-popover absolute right-0 mt-1.5 w-60 p-1.5 z-20">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOverflowMenuOpen(false);
+                            onRequestReset();
+                          }}
+                          className="w-full flex min-h-11 items-center gap-2 px-3 rounded-xl text-xs font-bold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] transition-colors text-left"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                          <span>Reset dữ liệu mục này (xóa bài nộp)</span>
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
-              </div>
+              </>
             ) : null}
 
-            </>) : null}
-
-            {/* Close Button */}
             <button
               type="button"
               onClick={onClose}
-              className={embedded ? 'fc-button inline-flex min-w-11 items-center justify-center' : 'w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--fc-study-control)] bg-white text-fc-muted hover:text-[var(--fc-ui-text)] hover:bg-fc-workspace transition-colors'}
+              className="fc-button inline-flex min-h-[var(--fc-tap-min)] min-w-11 items-center justify-center"
               title="Đóng bàn chấm"
               aria-label="Đóng bàn chấm"
             >
@@ -996,19 +1356,19 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           </div>
         </div>
 
-        {/* Modal Body */}
-        <div className={`flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5 clean-scroll ${embedded ? 'lg:px-8' : ''}`}>
+        {/* Scrollable Paper Sheet Body */}
+        <div className={`flex-1 min-h-0 overflow-y-auto px-2 py-3 sm:px-6 sm:py-5 space-y-3 clean-scroll ${embedded ? 'lg:px-8' : ''}`}>
           {!submission ? (
-            <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center space-y-2">
+            <div className="max-w-[1040px] mx-auto bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center space-y-2">
               <div className="text-base font-bold text-[var(--fc-study-text)]">
                 Học sinh {student.name} chưa làm mục &ldquo;{section.title}&rdquo;.
               </div>
               <p className="text-sm text-[var(--fc-ui-muted)]">
-                Thầy/cô có thể dùng thanh <b>Bài/HS chờ chấm tiếp</b> ở góc trên để chuyển sang bài đã nộp tiếp theo.
+                Thầy/cô có thể chuyển sang bài đã nộp tiếp theo ở hàng đợi.
               </p>
             </div>
           ) : (
-            <>
+            <div className="max-w-[1040px] mx-auto space-y-3">
               {/* Student Read Receipt & Follow-Up Question Banner */}
               <FeedbackReceiptBadge
                 receipt={feedbackReceipt}
@@ -1020,80 +1380,35 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               />
 
               {aiDraftMeta ? (
-                <div className="rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 border border-[var(--fc-study-selected-border)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-ui-text)]">
+                <div className="rounded-xl bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-ui-text)]">
                   <div className="flex items-center gap-2 min-w-0">
                     <Sparkles className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
-                      <span className="font-extrabold">AI gợi ý — chưa lưu:</span>{' '}
+                      <span className="font-bold">AI gợi ý — chưa lưu:</span>{' '}
                       <span>
                         Đã điền nháp cho <b>{aiDraftMeta.appliedActivityCount}</b> phần ({aiDraftMeta.appliedItemCount} mục).
-                        Thầy/cô rà soát/chỉnh sửa trực tiếp bên dưới rồi bấm <b>Lưu &amp; Gửi nhận xét</b>.
                       </span>{' '}
                       <span className="text-[11px] text-[var(--fc-study-primary)] font-semibold">
-                        [{aiDraftMeta.meta.provider}/{aiDraftMeta.meta.model} · lượt hôm nay {aiDraftMeta.meta.usage.today_used}/{aiDraftMeta.meta.usage.daily_limit}]
+                        [{aiDraftMeta.meta.provider}/{aiDraftMeta.meta.model}]
                       </span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setAiDraftMeta(null)}
-                    className="px-2 py-1 rounded-lg bg-white border border-[var(--fc-study-selected-border)] text-[11px] font-bold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)] shrink-0"
+                    className="px-2.5 min-h-8 rounded-lg bg-white border border-[var(--fc-study-selected-border)] text-[11px] font-bold text-[var(--fc-study-primary)] shrink-0"
                   >
-                    Ẩn nhãn
+                    Ẩn
                   </button>
                 </div>
               ) : null}
 
-              {/* Submission Meta Bar */}
-              <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-3 text-[var(--fc-ui-muted)]">
-                  {submission.auto_total > 0 ? (
-                    <span>
-                      Điểm tự động:{' '}
-                      <b className="text-[var(--fc-study-success)] text-sm tabular-nums">
-                        {submission.auto_score}/{submission.auto_total}
-                      </b>
-                    </span>
-                  ) : null}
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>
-                      Thời gian làm:{' '}
-                      <b>{Math.max(1, Math.round(submission.time_spent_seconds / 60))} phút</b>
-                    </span>
-                  </span>
-                  {submission.submitted_at ? (
-                    <span>
-                      • Nộp lúc{' '}
-                      {new Date(submission.submitted_at).toLocaleString('vi-VN', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  ) : null}
-                </div>
-
-                <span className="inline-flex items-center gap-1 text-[var(--fc-ui-primary)] font-semibold">
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>
-                    Bôi đen từ bất kỳ trong bài để thêm nhanh vào SRS của {student.name} ·{' '}
-                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] text-[10px]">
-                      ⌘/Ctrl+Enter
-                    </kbd>{' '}
-                    lưu nhanh
-                  </span>
-                </span>
-              </div>
-
-              {/* Unfinished Exercise Reminder & Jump Strip */}
+              {/* Unfinished Exercise Jump Strip */}
               {liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-                <div className="rounded-2xl bg-[var(--fc-study-error-bg)]/90 border border-[var(--fc-study-error)]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="font-bold text-[var(--fc-study-error)]">
-                    Còn <span className="text-[var(--fc-study-error)]">{liveAudit.ungradedOpenCount} phần</span> của{' '}
-                    <b>{student.name}</b> chưa có nhận xét hoặc xác nhận đã chấm:
-                  </div>
+                <div className="rounded-xl bg-[var(--fc-study-pending-bg)]/80 border border-[var(--fc-study-pending)]/25 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[var(--fc-study-pending)]">
+                    Còn {liveAudit.ungradedOpenCount} phần chưa chấm:
+                  </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {liveAudit.ungradedActivityIds.map((actId, idx) => {
                       const title = liveAudit.ungradedPartTitles[idx] ?? 'Exercise';
@@ -1101,10 +1416,15 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         <button
                           key={actId}
                           type="button"
-                          onClick={() => scrollToActivity(actId)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)] font-bold transition-colors"
+                          onClick={() => {
+                            const act = orderedActivities.find((a) => a.id === actId);
+                            const qKey = getFirstQuestionCompositeKey(act);
+                            if (qKey) setActiveQuestionKey(qKey);
+                            scrollToActivity(actId);
+                          }}
+                          className="inline-flex min-h-8 items-center rounded-lg bg-white hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-study-pending)]/35 px-2.5 text-xs font-bold text-[var(--fc-study-pending)]"
                         >
-                          <span>Nhảy tới {title} ↓</span>
+                          {title} ↓
                         </button>
                       );
                     })}
@@ -1112,19 +1432,23 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 </div>
               ) : null}
 
+              {/* Unified Paper Sheet — zero nested rounded cards inside cards */}
               <HighlightVocabContainer
                 enabled
+                onReadingAnswerSelection={handleReadingAnswerSelection}
                 onRequestQuickAdd={(draft) =>
                   onRequestQuickVocab({
                     ...draft,
                     source_label: `${bookTitle} • ${section.title}`,
                   })
                 }
-                className="space-y-5"
+                className="fc-paper-sheet sm:rounded-2xl sm:border divide-y divide-[var(--fc-ui-divider)]"
               >
                 {orderedActivities.map((act, actIdx) => {
                   const exLabel = act.title?.trim() || `Exercise ${actIdx + 1}`;
                   const generalNote = getActivityGeneralNote(itemNotesDraft, act.id);
+                  const generalNoteOpen =
+                    openGeneralNoteKeys[act.id] ?? Boolean(generalNote.trim());
                   const partAudit = liveAudit?.parts.find((p) => p.activityId === act.id);
                   const isExplicitDone = isActivityExplicitlyGraded(itemNotesDraft, act.id);
                   const manualEntry = effectiveManualEvals[act.id] ?? {};
@@ -1155,25 +1479,25 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       {
                         value: 'partial',
                         label: '◐ Đạt 1 phần',
-                        activeCls: 'bg-[var(--fc-study-pending)] text-white border-fc-pending',
+                        activeCls: 'bg-[var(--fc-study-pending)] text-white border-[var(--fc-study-pending)]',
                       },
                       {
                         value: 'needs_revision',
                         label: '↺ Cần sửa',
-                        activeCls: 'bg-[var(--fc-study-error)] text-white border-fc-error',
+                        activeCls: 'bg-[var(--fc-study-error)] text-white border-[var(--fc-study-error)]',
                       },
                     ];
 
                     return (
-                      <div className="space-y-2.5">
+                      <div className="space-y-3 pt-2">
                         {hasRef ? (
-                          <div className="p-3.5 rounded-2xl bg-[var(--fc-study-success-bg)]/85 border border-[var(--fc-study-success)]/25 text-xs sm:text-sm text-[var(--fc-study-success-ink)] space-y-1.5">
-                            <div className="font-extrabold text-[var(--fc-study-success-ink)] flex items-center gap-1.5">
-                              <Sparkles className="w-4 h-4 shrink-0" />
-                              <span>Possible answers / Ghi chú đáp án (GV đối chiếu)</span>
+                          <div className="border-l-2 border-[var(--fc-study-success)] pl-3.5 py-1 text-xs sm:text-sm text-[var(--fc-study-success-ink)] space-y-1">
+                            <div className="font-bold flex items-center gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                              <span>Đáp án tham khảo</span>
                             </div>
                             {act.possible_answers?.answers?.length ? (
-                              <ul className="space-y-1 pl-1">
+                              <ul className="space-y-0.5 pl-1">
                                 {act.possible_answers.answers.map((pa, paIdx) => (
                                   <li key={`${pa.number ?? paIdx}`}>
                                     {pa.number ? <b>{pa.number}. </b> : null}
@@ -1184,22 +1508,20 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             ) : null}
                             {!act.possible_answers?.answers?.length &&
                             (act.teacher_reference || act.possible_answers?.raw_text) ? (
-                              <p className="whitespace-pre-line font-medium">
+                              <p className="whitespace-pre-line">
                                 {act.teacher_reference || act.possible_answers?.raw_text}
                               </p>
                             ) : null}
                             {act.possible_answers?.note ? (
-                              <p className="text-xs text-[var(--fc-study-success-ink)] italic">
-                                {act.possible_answers.note}
-                              </p>
+                              <p className="text-xs italic">{act.possible_answers.note}</p>
                             ) : null}
                           </div>
                         ) : null}
 
                         {isManualAct ? (
-                          <div className="p-3 rounded-2xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-extrabold text-fc-text mr-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--fc-ui-divider)]/75 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-[var(--fc-ui-text)]">
                                 Đánh giá {exLabel}:
                               </span>
                               {verdictBtns.map((btn) => {
@@ -1208,13 +1530,14 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                   <button
                                     key={btn.value}
                                     type="button"
+                                    aria-pressed={active}
                                     onClick={() =>
                                       updateManualEval(act.id, { verdict: btn.value })
                                     }
-                                    className={`px-2.5 py-1 rounded-full border font-bold transition-colors ${
+                                    className={`inline-flex min-h-[var(--fc-tap-min)] items-center rounded-[var(--fc-radius-button)] border px-3.5 text-xs font-bold transition-colors ${
                                       active
                                         ? btn.activeCls
-                                        : 'bg-white text-fc-text border-fc-control hover:bg-fc-workspace'
+                                        : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:bg-[var(--fc-ui-workspace)]'
                                     }`}
                                   >
                                     {btn.label}
@@ -1224,8 +1547,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             </div>
 
                             <div className="flex items-center gap-1.5">
-                              <label className="text-fc-muted font-semibold">
-                                Điểm (tuỳ chọn):
+                              <label className="text-[var(--fc-ui-muted)] font-semibold">
+                                Điểm:
                               </label>
                               <input
                                 type="number"
@@ -1239,9 +1562,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                   });
                                 }}
                                 placeholder="—"
-                                className="w-16 px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-center font-bold text-[var(--fc-ui-text)]"
+                                className="min-h-[var(--fc-tap-min)] h-11 w-16 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-2 text-center font-bold text-[var(--fc-ui-text)]"
                               />
-                              <span className="text-fc-muted">/</span>
+                              <span className="text-[var(--fc-ui-muted)]">/</span>
                               <input
                                 type="number"
                                 step="0.5"
@@ -1254,7 +1577,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                   });
                                 }}
                                 placeholder="10"
-                                className="w-16 px-2 py-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-center font-semibold text-fc-text"
+                                className="min-h-[var(--fc-tap-min)] h-11 w-16 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-2 text-center font-semibold text-[var(--fc-ui-text)]"
                               />
                             </div>
                           </div>
@@ -1263,249 +1586,50 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     );
                   };
 
-                  const renderExerciseHeaderBadges = (defaultPill: React.ReactNode) => (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {partAudit?.answered && partAudit.isOpenEnded ? (
-                        partAudit.isGraded ? (
-                          <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)] text-xs font-extrabold">
-                            ✓ {isExplicitDone && !generalNote.trim() ? 'Đã xác nhận chấm' : 'Đã nhận xét'}
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/35 text-[var(--fc-study-error)] text-xs font-extrabold">
-                            🔴 Chưa chấm phần này
-                          </span>
-                        )
-                      ) : null}
-
-                      {partAudit?.answered && partAudit.isOpenEnded ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeItemNotesDraft((prev) =>
-                              setActivityExplicitlyGraded(prev, act.id, !isExplicitDone)
-                            )
-                          }
-                          className={`px-2.5 py-1 rounded-full border text-xs font-bold transition-colors ${
-                            isExplicitDone
-                              ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
-                              : 'bg-white text-fc-text border-fc-control hover:border-fc-success hover:text-[var(--fc-study-success-ink)]'
-                          }`}
-                        >
-                          {isExplicitDone
-                            ? '✓ Đã đánh dấu hoàn tất'
-                            : '✓ Đánh dấu Đã chấm Exercise này'}
-                        </button>
-                      ) : (
-                        defaultPill
-                      )}
-                    </div>
-                  );
-
-                  if (act.activity_type === 'short_answer') {
-                    const p = act.payload as ShortAnswerPayload;
-                    const saAns = (submission.answers?.[act.id] ??
-                      {}) as ShortAnswerStudentResponse;
-                    const responses = saAns.responses ?? {};
-                    const rewrites = saAns.redo_rewrites ?? {};
-
-                    return (
-                      <div
-                        key={act.id}
-                        id={`reading-activity-${act.id}`}
-                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--fc-shadow)] space-y-5 scroll-mt-4 ${
-                          partAudit?.answered && partAudit.isOpenEnded && !partAudit.isGraded
-                            ? 'ring-fc-error/30'
-                            : 'ring-[var(--fc-ui-divider)]'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--fc-ui-divider)]">
-                          <div className="space-y-1">
-                            <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
-                              {exLabel}
-                            </div>
-                            <h3 className="text-base sm:text-lg font-extrabold text-[var(--fc-study-text)] leading-snug whitespace-pre-line break-words">
-                              {act.instruction}
-                            </h3>
-                          </div>
-                          {renderExerciseHeaderBadges(
-                            <span className="px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] text-xs font-bold">
-                              Trả lời mở · Chấm trực tiếp
+                  const renderExerciseStatus = () => {
+                    if (partAudit?.answered && partAudit.isOpenEnded) {
+                      return (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {partAudit.isGraded ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--fc-study-success-ink)]">
+                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                              {isExplicitDone && !generalNote.trim() ? 'Đã xác nhận' : 'Đã chấm'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--fc-study-error-bg)] px-2.5 py-0.5 text-xs font-bold text-[var(--fc-study-error)]">
+                              Chưa chấm
                             </span>
                           )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onChangeItemNotesDraft((prev) =>
+                                setActivityExplicitlyGraded(prev, act.id, !isExplicitDone)
+                              )
+                            }
+                            className={`inline-flex min-h-[var(--fc-tap-min)] items-center rounded-[var(--fc-radius-button)] border px-3 text-xs font-bold transition-colors ${
+                              isExplicitDone
+                                ? 'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)]'
+                                : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-ui-divider)] hover:border-[var(--fc-study-success)] hover:text-[var(--fc-study-success-ink)]'
+                            }`}
+                          >
+                            {isExplicitDone ? '✓ Đã hoàn tất' : 'Đánh dấu đã chấm'}
+                          </button>
                         </div>
+                      );
+                    }
+                    return null;
+                  };
 
-                        {p.reading_box ? (
-                          <div className="p-4 rounded-2xl bg-[var(--fc-study-selected)]/50 border border-[var(--fc-study-selected-border)] space-y-1">
-                            {p.reading_box.title ? (
-                              <div className="text-xs font-extrabold uppercase text-[var(--fc-study-primary)]">
-                                {p.reading_box.title}
-                              </div>
-                            ) : null}
-                            <div className="space-y-2">
-                              {p.reading_box.text
-                                .split(/(!\[[^\]]*\]\(\s*<?[^\s)>"]+>?(?:\s+"[^"]*")?\s*\))/g)
-                                .map((part, idx) => {
-                                  const m = part.match(
-                                    /^!\[([^\]]*)\]\(\s*<?([^\s)>"]+)>?(?:\s+"[^"]*")?\s*\)$/
-                                  );
-                                  if (m?.[2]) {
-                                    return (
-                                      <img
-                                        key={idx}
-                                        src={normalizeReadingImageUrl(m[2])}
-                                        alt={m[1].trim() || 'Minh họa'}
-                                        className="max-h-60 w-auto max-w-full rounded-xl border border-[var(--fc-study-selected-border)] bg-white object-contain mx-auto"
-                                      />
-                                    );
-                                  }
-                                  const trimmed = part.replace(/^\n+|\n+$/g, '');
-                                  if (!trimmed) return null;
-                                  return (
-                                    <p
-                                      key={idx}
-                                      className="text-sm text-fc-text leading-relaxed whitespace-pre-line break-words"
-                                    >
-                                      {trimmed}
-                                    </p>
-                                  );
-                                })}
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {p.dialogue_lines && p.dialogue_lines.length > 0 ? (
-                          <div className="p-4 rounded-2xl bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] space-y-2">
-                            {p.dialogue_lines.map((line, i) => (
-                              <div key={i} className="text-sm text-fc-text whitespace-pre-line break-words">
-                                <b>{line.speaker}:</b> {line.text}
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-
-                        {p.choice_prompt && saAns.choice ? (
-                          <div className="text-sm font-bold text-[var(--fc-study-text)]">
-                            {p.choice_prompt.label}:{' '}
-                            <span className="px-2.5 py-0.5 rounded-lg bg-fc-selected text-[var(--fc-ui-text)]">
-                              {saAns.choice}
-                            </span>
-                          </div>
-                        ) : null}
-
-                        {/* Per-question Crisp Answer Card + Direct Correction Tools */}
-                        {p.questions && p.questions.length > 0 ? (
-                          <div className="space-y-5">
-                            {p.questions.map((q, qIdx) => (
-                              <div
-                                key={q.id}
-                                className="pt-2 border-t border-[var(--fc-ui-divider)] first:border-t-0 first:pt-0 space-y-3"
-                              >
-                                <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
-                                  Câu {qIdx + 1}
-                                </div>
-                                {renderQuestionGradingTools({
-                                  activityId: act.id,
-                                  itemKey: q.id,
-                                  itemIdx: qIdx,
-                                  originalText: responses[q.id] ?? '',
-                                  studentRewriteText: rewrites[q.id],
-                                  questionPrompt: q.prompt,
-                                  sampleAnswer: q.sample_answer,
-                                })}
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-
-                        {p.reference_note ? (
-                          <div className="p-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs text-[var(--fc-study-success-ink)]">
-                            <b>Gợi ý đáp án chung:</b> {p.reference_note}
-                          </div>
-                        ) : null}
-
-                        {renderTeacherReferenceAndManualEvalPanel()}
-
-                        {/* Exercise-level AutoGrowFeedbackBox (preserves legacy string teacher_item_notes[act.id]) */}
-                        <div className="pt-3 border-t border-[var(--fc-ui-divider)] space-y-2">
-                          <label className="block text-sm font-extrabold text-[var(--fc-study-text)]">
-                            Nhận xét chung cho {exLabel}:
+                  const renderExerciseGeneralNote = () => (
+                    <div className="pt-2">
+                      {generalNoteOpen ? (
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-bold text-[var(--fc-ui-muted)]">
+                            Nhận xét chung cho {exLabel}
                           </label>
                           <AutoGrowFeedbackBox
-                            minHeightPx={96}
-                            value={generalNote}
-                            onChange={(val) =>
-                              onChangeItemNotesDraft((prev) => ({
-                                ...prev,
-                                [act.id]: val,
-                              }))
-                            }
-                            placeholder={`Nhận xét tổng quan cho ${exLabel} (tự động giãn dòng khi thầy/cô xuống hàng)...`}
-                            onSubmitShortcut={() =>
-                              void onSaveReview({
-                                redoRequired: false,
-                                manualEvaluations: effectiveManualEvals,
-                              })
-                            }
-                          />
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (act.activity_type === 'writing_project') {
-                    const p = act.payload as WritingProjectPayload;
-                    const wpAns = (submission.answers?.[act.id] ?? {
-                      text: '',
-                    }) as WritingProjectStudentResponse;
-
-                    return (
-                      <div
-                        key={act.id}
-                        id={`reading-activity-${act.id}`}
-                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--fc-shadow)] space-y-5 scroll-mt-4 ${
-                          partAudit?.answered && partAudit.isOpenEnded && !partAudit.isGraded
-                            ? 'ring-fc-error/30'
-                            : 'ring-[var(--fc-ui-divider)]'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--fc-ui-divider)]">
-                          <div className="space-y-1">
-                            <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
-                              {exLabel}
-                            </div>
-                            <h3 className="text-base sm:text-lg font-extrabold text-[var(--fc-study-text)] leading-snug whitespace-pre-line break-words">
-                              {act.instruction}
-                            </h3>
-                          </div>
-                          {renderExerciseHeaderBadges(
-                            <span className="px-2.5 py-1 rounded-full bg-fc-selected text-fc-pressed text-xs font-bold">
-                              Dự án viết · Chấm trực tiếp
-                            </span>
-                          )}
-                        </div>
-
-                        {p.prompt_hint ? (
-                          <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] italic whitespace-pre-line break-words">
-                            {p.prompt_hint}
-                          </p>
-                        ) : null}
-
-                        {renderQuestionGradingTools({
-                          activityId: act.id,
-                          itemKey: 'project',
-                          itemIdx: 0,
-                          originalText: wpAns.text ?? '',
-                          studentRewriteText: wpAns.redo_rewrite,
-                        })}
-
-                        {renderTeacherReferenceAndManualEvalPanel()}
-
-                        <div className="pt-3 border-t border-[var(--fc-ui-divider)] space-y-2">
-                          <label className="block text-sm font-extrabold text-[var(--fc-study-text)]">
-                            Nhận xét chung cho {exLabel}:
-                          </label>
-                          <AutoGrowFeedbackBox
-                            minHeightPx={96}
+                            minHeightPx={80}
                             value={generalNote}
                             onChange={(val) =>
                               onChangeItemNotesDraft((prev) => ({
@@ -1522,15 +1646,182 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             }
                           />
                         </div>
-                      </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenGeneralNoteKeys((prev) => ({ ...prev, [act.id]: true }))
+                          }
+                          className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-primary)] transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Thêm nhận xét chung cho {exLabel}</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+
+                  if (act.activity_type === 'short_answer') {
+                    const p = act.payload as ShortAnswerPayload;
+                    const saAns = (submission.answers?.[act.id] ??
+                      {}) as ShortAnswerStudentResponse;
+                    const responses = saAns.responses ?? {};
+                    const rewrites = saAns.redo_rewrites ?? {};
+
+                    return (
+                      <section
+                        key={act.id}
+                        id={`reading-activity-${act.id}`}
+                        className="px-5 py-5 sm:px-7 sm:py-6 space-y-4 scroll-mt-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[var(--fc-study-primary)]">
+                              {exLabel}
+                            </p>
+                            <h3 className="text-base sm:text-lg font-bold text-[var(--fc-study-text)] leading-snug whitespace-pre-line break-words">
+                              {act.instruction}
+                            </h3>
+                          </div>
+                          {renderExerciseStatus()}
+                        </div>
+
+                        {p.reading_box ? (
+                          <div className="border-l-2 border-[var(--fc-study-selected-border)] pl-4 py-1 space-y-1.5">
+                            {p.reading_box.title ? (
+                              <div className="text-xs font-bold uppercase text-[var(--fc-study-primary)]">
+                                {p.reading_box.title}
+                              </div>
+                            ) : null}
+                            <div className="space-y-2">
+                              {p.reading_box.text
+                                .split(/(!\[[^\]]*\]\(\s*<?[^\s)>"]+>?(?:\s+"[^"]*")?\s*\))/g)
+                                .map((part, idx) => {
+                                  const m = part.match(
+                                    /^!\[([^\]]*)\]\(\s*<?([^\s)>"]+)>?(?:\s+"[^"]*")?\s*\)$/
+                                  );
+                                  if (m?.[2]) {
+                                    return (
+                                      <img
+                                        key={idx}
+                                        src={normalizeReadingImageUrl(m[2])}
+                                        alt={m[1].trim() || 'Minh họa'}
+                                        className="max-h-60 w-auto max-w-full rounded-xl border border-[var(--fc-ui-divider)] bg-white object-contain"
+                                      />
+                                    );
+                                  }
+                                  const trimmed = part.replace(/^\n+|\n+$/g, '');
+                                  if (!trimmed) return null;
+                                  return (
+                                    <p
+                                      key={idx}
+                                      className="text-sm text-[var(--fc-study-text)] leading-relaxed whitespace-pre-line break-words"
+                                    >
+                                      {trimmed}
+                                    </p>
+                                  );
+                                })}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {p.dialogue_lines && p.dialogue_lines.length > 0 ? (
+                          <div className="border-l-2 border-[var(--fc-ui-divider)] pl-4 py-1 space-y-1.5">
+                            {p.dialogue_lines.map((line, i) => (
+                              <div key={i} className="text-sm text-[var(--fc-study-text)] whitespace-pre-line break-words">
+                                <b>{line.speaker}:</b> {line.text}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {p.choice_prompt && saAns.choice ? (
+                          <p className="text-sm font-semibold text-[var(--fc-study-text)]">
+                            {p.choice_prompt.label}:{' '}
+                            <span className="rounded-md bg-[var(--fc-study-selected)] px-2 py-0.5 text-[var(--fc-study-primary)]">
+                              {saAns.choice}
+                            </span>
+                          </p>
+                        ) : null}
+
+                        {p.questions && p.questions.length > 0 ? (
+                          <div>
+                            {p.questions.map((q, qIdx) =>
+                              renderPaperQuestionRow({
+                                activityId: act.id,
+                                itemKey: q.id,
+                                itemIdx: qIdx,
+                                originalText: responses[q.id] ?? '',
+                                studentRewriteText: rewrites[q.id],
+                                questionPrompt: q.prompt,
+                                sampleAnswer: q.sample_answer,
+                              })
+                            )}
+                          </div>
+                        ) : null}
+
+                        {p.reference_note ? (
+                          <p className="border-l-2 border-[var(--fc-study-success)] pl-3 text-xs text-[var(--fc-study-success-ink)]">
+                            <b>Gợi ý đáp án chung:</b> {p.reference_note}
+                          </p>
+                        ) : null}
+
+                        {renderTeacherReferenceAndManualEvalPanel()}
+                        {renderExerciseGeneralNote()}
+                      </section>
+                    );
+                  }
+
+                  if (act.activity_type === 'writing_project') {
+                    const p = act.payload as WritingProjectPayload;
+                    const wpAns = (submission.answers?.[act.id] ?? {
+                      text: '',
+                    }) as WritingProjectStudentResponse;
+
+                    return (
+                      <section
+                        key={act.id}
+                        id={`reading-activity-${act.id}`}
+                        className="px-5 py-5 sm:px-7 sm:py-6 space-y-4 scroll-mt-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[var(--fc-study-primary)]">
+                              {exLabel}
+                            </p>
+                            <h3 className="text-base sm:text-lg font-bold text-[var(--fc-study-text)] leading-snug whitespace-pre-line break-words">
+                              {act.instruction}
+                            </h3>
+                          </div>
+                          {renderExerciseStatus()}
+                        </div>
+
+                        {p.prompt_hint ? (
+                          <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] italic whitespace-pre-line break-words">
+                            {p.prompt_hint}
+                          </p>
+                        ) : null}
+
+                        {renderPaperQuestionRow({
+                          activityId: act.id,
+                          itemKey: 'project',
+                          itemIdx: 0,
+                          labelText: 'Bài viết',
+                          originalText: wpAns.text ?? '',
+                          studentRewriteText: wpAns.redo_rewrite,
+                        })}
+
+                        {renderTeacherReferenceAndManualEvalPanel()}
+                        {renderExerciseGeneralNote()}
+                      </section>
                     );
                   }
 
                   return (
-                    <div
+                    <section
                       key={act.id}
                       id={`reading-activity-${act.id}`}
-                      className="space-y-2.5 scroll-mt-4"
+                      className="px-4 py-4 sm:px-6 sm:py-5 space-y-3 scroll-mt-4"
                     >
                       <ReadingActivityRenderer
                         activity={act}
@@ -1556,70 +1847,49 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
                       {renderTeacherReferenceAndManualEvalPanel()}
 
-                      {act.grading_mode !== 'auto' || generalNote.trim() ? (
-                        <div className="bg-white rounded-2xl p-4 ring-1 ring-[var(--fc-ui-divider)] space-y-2">
-                          <label className="block text-sm font-extrabold text-[var(--fc-study-text)]">
-                            Nhận xét riêng cho {exLabel}:
-                          </label>
-                          <AutoGrowFeedbackBox
-                            minHeightPx={96}
-                            value={generalNote}
-                            onChange={(val) =>
-                              onChangeItemNotesDraft((prev) => ({
-                                ...prev,
-                                [act.id]: val,
-                              }))
-                            }
-                            placeholder={`Ghi nhận xét cho ${exLabel}...`}
-                            onSubmitShortcut={() =>
-                              void onSaveReview({
-                                redoRequired: false,
-                                manualEvaluations: effectiveManualEvals,
-                              })
-                            }
-                          />
-                        </div>
-                      ) : null}
-                    </div>
+                      {act.grading_mode !== 'auto' || generalNote.trim()
+                        ? renderExerciseGeneralNote()
+                        : null}
+                    </section>
                   );
                 })}
-              </HighlightVocabContainer>
 
-              {/* Overall Section Feedback */}
-              <div className="bg-white rounded-3xl p-5 sm:p-6 ring-1 ring-[var(--fc-ui-divider)] shadow-[0_6px_20px_-10px_var(--fc-shadow)] space-y-3">
-                <label className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-[var(--fc-study-text)]">
-                  <MessageSquareQuote
-                    className="w-4 h-4 text-[var(--fc-ui-primary)]"
-                    aria-hidden="true"
+                {/* Overall Section Feedback right at the foot of the paper sheet */}
+                <section className="px-5 py-5 sm:px-7 sm:py-6 space-y-2.5">
+                  <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--fc-study-text)]">
+                    <MessageSquareQuote
+                      className="w-4 h-4 text-[var(--fc-study-primary)]"
+                      aria-hidden="true"
+                    />
+                    <span>Nhận xét tổng kết cho &ldquo;{section.title}&rdquo;</span>
+                  </label>
+                  <AutoGrowFeedbackBox
+                    minHeightPx={96}
+                    value={feedbackDraft}
+                    onChange={onChangeFeedbackDraft}
+                    placeholder="Nhập nhận xét tổng kết khích lệ hoặc định hướng cải thiện cho học sinh..."
+                    onSubmitShortcut={() =>
+                      void onSaveReview({
+                        redoRequired: false,
+                        manualEvaluations: effectiveManualEvals,
+                      })
+                    }
                   />
-                  <span>Nhận xét tổng kết gửi học sinh cho mục &ldquo;{section.title}&rdquo;</span>
-                </label>
-                <AutoGrowFeedbackBox
-                  minHeightPx={108}
-                  value={feedbackDraft}
-                  onChange={onChangeFeedbackDraft}
-                  placeholder="Nhập nhận xét tổng kết khích lệ hoặc định hướng cải thiện cho học sinh..."
-                  onSubmitShortcut={() =>
-                    void onSaveReview({
-                      redoRequired: false,
-                      manualEvaluations: effectiveManualEvals,
-                    })
-                  }
-                />
-              </div>
-            </>
+                </section>
+              </HighlightVocabContainer>
+            </div>
           )}
         </div>
 
         {/* Pending Ungraded Parts Guard Banner */}
         {pendingSaveGuardOpen && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-          <div className="bg-[var(--fc-study-pending-bg)] border-t border-[var(--fc-study-pending)]/30 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="bg-[var(--fc-study-pending-bg)] border-t border-[var(--fc-study-pending)]/30 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="text-xs text-[var(--fc-study-pending)] space-y-0.5 min-w-0">
-              <div className="font-extrabold">
-                ⚠️ Phần {liveAudit.ungradedPartTitles.join(', ')} chưa có nhận xét — Thầy/cô muốn xử lý thế nào?
+              <div className="font-bold">
+                Phần {liveAudit.ungradedPartTitles.join(', ')} chưa có nhận xét — Thầy/cô muốn xử lý thế nào?
               </div>
-              <div className="text-[var(--fc-study-pending)]">
-                Chọn Cuộn tới chấm nốt, Lưu tạm (vẫn giữ thông báo chưa chấm), hoặc Xác nhận Đã chấm toàn bộ.
+              <div>
+                Chọn Cuộn tới chấm nốt, Lưu tạm (giữ nhắc), hoặc Xác nhận Đã chấm toàn bộ.
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1631,7 +1901,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     scrollToActivity(liveAudit.ungradedActivityIds[0]);
                   }
                 }}
-                className="px-3 py-1.5 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-xs font-bold"
+                className="min-h-10 px-3 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-xs font-bold"
               >
                 ↓ Cuộn tới chấm nốt
               </button>
@@ -1646,7 +1916,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     manualEvaluations: effectiveManualEvals,
                   });
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[var(--fc-study-pending)] hover:opacity-90 text-white text-xs font-bold"
+                className="min-h-10 px-3 rounded-xl bg-[var(--fc-study-pending)] hover:opacity-90 text-white text-xs font-bold"
               >
                 Lưu tạm (giữ nhắc)
               </button>
@@ -1661,7 +1931,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     manualEvaluations: effectiveManualEvals,
                   });
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-extrabold"
+                className="min-h-10 px-3 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold"
               >
                 ✓ Xác nhận Đã chấm toàn bộ
               </button>
@@ -1669,7 +1939,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           </div>
         ) : null}
 
-        {/* Modal Footer (3 Clear Actions) */}
+        {/* Sticky Footer Actions */}
         {submission ? (
           <div className={`bg-white border-t border-[var(--fc-ui-divider)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
             {embeddedSaveStatus ? (
@@ -1698,7 +1968,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             {embedded ? (
               <details className="relative min-w-0">
                 <summary className="fc-button flex min-w-0 cursor-pointer list-none items-center gap-2 px-2.5 text-xs">
-                  <MoreHorizontal aria-hidden="true" className="h-4 w-4" /> <span className="hidden sm:inline">Tùy chọn phản hồi</span><span className="sm:hidden">Tùy chọn</span>
+                  <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+                  <span className="hidden sm:inline">Tùy chọn phản hồi</span>
+                  <span className="sm:hidden">Tùy chọn</span>
                 </summary>
                 <div className="fc-popover absolute bottom-full left-0 z-20 mb-2 w-64 max-w-[calc(100vw-1.5rem)] space-y-1 p-2">
                   <button type="button" className="fc-button w-full px-2 text-left text-xs" onClick={handleCopyStructuredZalo}>Copy phiếu nhận xét gửi Zalo</button>
@@ -1713,58 +1985,69 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 </div>
               </details>
             ) : (
-            <button
-              type="button"
-              onClick={handleCopyStructuredZalo}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-ui-workspace)] hover:bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] text-xs sm:text-sm font-bold text-[var(--fc-study-text)] transition-colors"
-            >
-              <Copy className="w-4 h-4 text-[var(--fc-ui-primary)]" aria-hidden="true" />
-              <span>Copy phiếu nhận xét gửi Zalo</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleCopyStructuredZalo}
+                className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-2 px-4 rounded-xl bg-[var(--fc-ui-workspace)] hover:bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] text-xs sm:text-sm font-bold text-[var(--fc-study-text)] transition-colors"
+              >
+                <Copy className="w-4 h-4 text-[var(--fc-ui-primary)]" aria-hidden="true" />
+                <span>Copy phiếu nhận xét gửi Zalo</span>
+              </button>
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              {!embedded ? <button
-                type="button"
-                disabled={savingReview}
-                onClick={() =>
-                  void onSaveReview({
-                    redoRequired: true,
-                    manualEvaluations: effectiveManualEvals,
-                  })
-                }
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-study-pending)] hover:brightness-110 text-xs sm:text-sm font-bold text-white shadow-xs disabled:opacity-50 transition-all"
-              >
-                <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                <span>Yêu cầu HS sửa lại câu sai</span>
-              </button> : null}
-
-              {allowSaveNext && (
-                <button type="button" disabled={savingReview || !liveAudit || liveAudit.ungradedOpenCount > 0}
-                  data-variant={embedded ? 'accent' : undefined}
-                  className={embedded ? 'fc-button px-3 text-sm' : 'rounded-xl bg-[var(--fc-study-primary)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50'}
-                  onClick={() => void onSaveReview({ advance: true, manualEvaluations: effectiveManualEvals })}>
-                  Lưu & chấm bài đọc tiếp theo
+              {!embedded ? (
+                <button
+                  type="button"
+                  disabled={savingReview}
+                  onClick={() =>
+                    void onSaveReview({
+                      redoRequired: true,
+                      manualEvaluations: effectiveManualEvals,
+                    })
+                  }
+                  className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-2 px-4 rounded-xl bg-[var(--fc-study-pending)] hover:brightness-110 text-xs sm:text-sm font-bold text-white shadow-xs disabled:opacity-50 transition-all"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  <span>Yêu cầu HS sửa lại câu sai</span>
                 </button>
-              )}
+              ) : null}
+
+              {allowSaveNext ? (
+                <button
+                  type="button"
+                  disabled={savingReview || !liveAudit || liveAudit.ungradedOpenCount > 0}
+                  data-variant={embedded ? 'accent' : undefined}
+                  className={embedded ? 'fc-button px-3 text-sm' : 'min-h-[var(--fc-tap-min)] rounded-xl bg-[var(--fc-study-primary)] px-4 text-sm font-bold text-white disabled:opacity-50'}
+                  onClick={() => void onSaveReview({ advance: true, manualEvaluations: effectiveManualEvals })}
+                >
+                  Lưu &amp; chấm bài đọc tiếp theo
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 disabled={savingReview}
                 onClick={handleTriggerCompleteSave}
                 data-variant={embedded ? (allowSaveNext ? undefined : 'accent') : undefined}
-                className={embedded ? `fc-button ${allowSaveNext ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-2 px-3 text-xs sm:text-sm` : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--fc-study-success)] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-sm disabled:opacity-50 transition-all'}
+                className={embedded
+                  ? `fc-button ${allowSaveNext ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-2 px-3 text-xs sm:text-sm`
+                  : 'inline-flex min-h-[var(--fc-tap-min)] items-center gap-2 px-5 rounded-xl bg-[var(--fc-study-success)] hover:brightness-110 text-xs sm:text-sm font-bold text-white shadow-sm disabled:opacity-50 transition-all'}
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                <span>
-                  {savingReview
-                    ? 'Đang lưu...'
-                    : 'Hoàn tất chấm & Gửi phản hồi'}
-                </span>
+                <span>{savingReview ? 'Đang lưu...' : 'Hoàn tất chấm & Gửi phản hồi'}</span>
               </button>
             </div>
           </div>
         ) : null}
       </div>
+
+      {paraphraseEvidence ? (
+        <QuickParaphraseExtractorDrawer
+          evidence={paraphraseEvidence}
+          onClose={() => setParaphraseEvidence(null)}
+        />
+      ) : null}
     </div>
   );
 };
