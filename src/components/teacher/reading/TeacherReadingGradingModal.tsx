@@ -83,7 +83,9 @@ import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
 import {
   applyInlinePhraseCorrection,
   getQuestionStatusMeta,
+  validateAllManualScores,
 } from './readingInlineCorrection';
+import { resolveReadingGradingStatus } from './readingGradingStatus';
 import '../inbox/teacherInbox.css';
 
 import { getReadingGradeDraftKey } from './readingGradeDraft';
@@ -112,6 +114,21 @@ interface TeacherReadingGradingModalProps {
   itemNotesDraft: ReadingTeacherItemNotesMap;
   manualEvaluationsDraft?: Record<string, ReadingManualEvaluationEntry>;
   savingReview: boolean;
+  isDirtyDraft?: boolean;
+  isLocalDraftSaved?: boolean;
+  saveErrorMessage?: string | null;
+  advanceBanner?: {
+    text: string;
+    previousStudentName: string;
+    onReopenPrevious: () => void;
+  } | null;
+  failedNotificationBanner?: {
+    studentName: string;
+    message: string;
+    retrying?: boolean;
+    onRetry: () => void;
+    onDismiss: () => void;
+  } | null;
   embeddedSaveStatus?: { tone: 'idle' | 'local' | 'caution' | 'pending' | 'confirmed'; text: string };
   onDiscardEmbeddedDraft?: () => void;
   hasPrevInQueue: boolean;
@@ -214,6 +231,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   itemNotesDraft,
   manualEvaluationsDraft,
   savingReview,
+  isDirtyDraft,
+  isLocalDraftSaved,
+  saveErrorMessage = null,
+  advanceBanner = null,
+  failedNotificationBanner = null,
   embeddedSaveStatus,
   onDiscardEmbeddedDraft,
   hasPrevInQueue,
@@ -239,6 +261,13 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   const [openCommentKeys, setOpenCommentKeys] = useState<Record<string, boolean>>({});
   const [openGeneralNoteKeys, setOpenGeneralNoteKeys] = useState<Record<string, boolean>>({});
   const [openMoreMenuKey, setOpenMoreMenuKey] = useState<string | null>(null);
+  const [bonusScoreByActivity, setBonusScoreByActivity] = useState<Record<string, boolean>>({});
+  const [skipGuardOpen, setSkipGuardOpen] = useState(false);
+  const [pendingFocusTarget, setPendingFocusTarget] = useState<{
+    kind: 'comment' | 'correction';
+    compositeKey: string;
+  } | null>(null);
+  const [footerHeight, setFooterHeight] = useState(96);
   const [paraphraseEvidence, setParaphraseEvidence] = useState<ParaphraseEvidence | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored'>('idle');
   const [aiGradingLoading, setAiGradingLoading] = useState(false);
@@ -254,13 +283,89 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   const lastInitializedSubIdRef = useRef<string | null>(null);
   const overflowRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const guardPrimaryBtnRef = useRef<HTMLButtonElement | null>(null);
+  const guardOriginRef = useRef<HTMLElement | null>(null);
+  const completeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setInternalManualEvals({ ...(submission?.manual_evaluations ?? {}) });
     setAiDraftMeta(null);
     setOpenMoreMenuKey(null);
     setParaphraseEvidence(null);
+    setSkipGuardOpen(false);
+    setPendingSaveGuardOpen(false);
+    setPendingFocusTarget(null);
+    setBonusScoreByActivity({});
   }, [submission?.id, submission?.manual_evaluations]);
+
+  // Measure real bottom bar height so scrollBody always reserves enough clearance
+  useLayoutEffect(() => {
+    const node = footerRef.current;
+    if (!node) return;
+    const measure = () => setFooterHeight(Math.max(72, Math.ceil(node.getBoundingClientRect().height)));
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [open, submission?.id, pendingSaveGuardOpen, skipGuardOpen, embeddedSaveStatus]);
+
+  // When opening a margin comment or inline correction editor, scroll fully above footer & focus textarea
+  useEffect(() => {
+    if (!pendingFocusTarget) return;
+    const { kind, compositeKey } = pendingFocusTarget;
+    let cancelled = false;
+    const raf1 = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      const attr =
+        kind === 'comment' ? 'data-reading-comment-input' : 'data-reading-correction-input';
+      const input = scrollBodyRef.current?.querySelector<HTMLTextAreaElement>(
+        `[${attr}="${compositeKey}"]`
+      );
+      const container = scrollBodyRef.current?.querySelector<HTMLElement>(
+        `[data-reading-question="${compositeKey}"]`
+      );
+      const scroller = scrollBodyRef.current;
+      if (input && scroller) {
+        const scrollerRect = scroller.getBoundingClientRect();
+        const inputRect = input.getBoundingClientRect();
+        const questionRect = container?.getBoundingClientRect() ?? inputRect;
+        const safeBottom = scrollerRect.bottom - 24;
+        const safeTop = scrollerRect.top + 16;
+        if (inputRect.bottom > safeBottom) {
+          scroller.scrollTop += inputRect.bottom - safeBottom + 16;
+        } else if (questionRect.top < safeTop) {
+          scroller.scrollTop -= safeTop - questionRect.top + 12;
+        }
+        input.focus({ preventScroll: true });
+        const len = input.value.length;
+        try {
+          input.setSelectionRange(len, len);
+        } catch {
+          // ignore if selection unsupported
+        }
+      }
+      setPendingFocusTarget(null);
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+    };
+  }, [pendingFocusTarget]);
+
+  // Auto-focus "Chấm phần còn thiếu" whenever incomplete-save guard opens
+  useEffect(() => {
+    if (!pendingSaveGuardOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      guardPrimaryBtnRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [pendingSaveGuardOpen]);
 
   const effectiveManualEvals = manualEvaluationsDraft ?? internalManualEvals;
   const activeAiSession = useRef(0);
@@ -538,8 +643,35 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     }
   };
 
+  const scoreValidations = useMemo(
+    () => validateAllManualScores(effectiveManualEvals, bonusScoreByActivity),
+    [effectiveManualEvals, bonusScoreByActivity]
+  );
+
+  const firstInvalidScoreActId = useMemo(
+    () =>
+      Object.entries(scoreValidations).find(([, res]) => !res.valid)?.[0] ?? null,
+    [scoreValidations]
+  );
+
+  const focusInvalidScore = (actId: string) => {
+    scrollToActivity(actId);
+    window.setTimeout(() => {
+      document.getElementById(`reading-score-${actId}`)?.focus();
+    }, 100);
+  };
+
   const handleTriggerCompleteSave = () => {
+    if (firstInvalidScoreActId) {
+      const errMsg = scoreValidations[firstInvalidScoreActId]?.error;
+      if (errMsg) onNotify(errMsg, 'error');
+      focusInvalidScore(firstInvalidScoreActId);
+      return;
+    }
     if (liveAudit && liveAudit.ungradedOpenCount > 0) {
+      guardOriginRef.current =
+        (document.activeElement as HTMLElement | null) ?? completeBtnRef.current;
+      setSkipGuardOpen(false);
       setPendingSaveGuardOpen(true);
       return;
     }
@@ -549,7 +681,14 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     });
   };
 
-  // Global Cmd+Enter / Ctrl+Enter quick submit & Escape menu close inside modal
+  const closeIncompleteGuard = () => {
+    setPendingSaveGuardOpen(false);
+    setSkipGuardOpen(false);
+    const restore = guardOriginRef.current ?? completeBtnRef.current;
+    window.requestAnimationFrame(() => restore?.focus({ preventScroll: true }));
+  };
+
+  // Global Cmd+Enter / Ctrl+Enter quick submit & Escape menu/guard close inside modal
   const effectiveShortcutsPaused = shortcutsPaused || Boolean(paraphraseEvidence);
   useEffect(() => {
     if (!open || !submission || effectiveShortcutsPaused) return;
@@ -560,6 +699,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         if (!savingReview) {
           handleTriggerCompleteSave();
         }
+      } else if (e.key === 'Escape' && pendingSaveGuardOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeIncompleteGuard();
       } else if (e.key === 'Escape' && (overflowMenuOpen || openMoreMenuKey)) {
         e.preventDefault();
         e.stopPropagation();
@@ -571,13 +714,46 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, submission, savingReview, overflowMenuOpen, openMoreMenuKey, liveAudit, effectiveShortcutsPaused]);
+  }, [open, submission, savingReview, overflowMenuOpen, openMoreMenuKey, pendingSaveGuardOpen, liveAudit, effectiveShortcutsPaused, firstInvalidScoreActId]);
 
   if (!open) return null;
 
   const isRedoPending = isSubmissionRedoPendingForStudent(submission);
   const isResubmitted = isSubmissionRedoResubmitted(submission);
   const currentMetaRedo = Boolean(getReadingWorkflowMeta(itemNotesDraft)?.redo_required);
+
+  const effectiveIsDirty =
+    typeof isDirtyDraft === 'boolean'
+      ? isDirtyDraft
+      : Boolean(
+          submission &&
+            (feedbackDraft !== (submission.teacher_feedback ?? '') ||
+              JSON.stringify(itemNotesDraft) !==
+                JSON.stringify(submission.teacher_item_notes ?? {}) ||
+              JSON.stringify(effectiveManualEvals) !==
+                JSON.stringify(submission.manual_evaluations ?? {}))
+        );
+  const effectiveIsLocalSaved =
+    typeof isLocalDraftSaved === 'boolean'
+      ? isLocalDraftSaved
+      : autoSaveStatus === 'saved' || autoSaveStatus === 'restored';
+  const effectiveErrorMessage =
+    saveErrorMessage ??
+    (embeddedSaveStatus?.tone === 'caution' && !effectiveIsDirty
+      ? embeddedSaveStatus.text
+      : null);
+
+  const lifecycleStatus = resolveReadingGradingStatus({
+    submission,
+    ungradedOpenCount: liveAudit?.ungradedOpenCount ?? 0,
+    gradedOpenCount: liveAudit?.gradedOpenCount ?? 0,
+    isDirtyDraft: effectiveIsDirty,
+    isLocalDraftSaved: effectiveIsLocalSaved,
+    isRedoPending,
+    isResubmitted,
+    savingReview,
+    saveErrorMessage: effectiveErrorMessage,
+  });
 
   const handleDiscardLocalDraft = () => {
     if (!submission) return;
@@ -665,11 +841,13 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         );
       }
       setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: true }));
+      setPendingFocusTarget({ kind: 'correction', compositeKey });
       return;
     }
 
     if (action.mode === 'comment') {
       setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: true }));
+      setPendingFocusTarget({ kind: 'comment', compositeKey });
     }
   };
 
@@ -683,19 +861,43 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     const nextOpen = !openCorrectionKeys[compositeKey];
     setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: nextOpen }));
 
-    if (nextOpen && !existing?.corrected_sentence?.trim() && originalAnswer.trim()) {
-      onChangeItemNotesDraft((prev) =>
-        setQuestionFeedback(prev, activityId, itemKey, {
-          corrected_sentence: originalAnswer,
-          original_snapshot: originalAnswer,
-        })
-      );
+    if (nextOpen) {
+      if (!existing?.corrected_sentence?.trim() && originalAnswer.trim()) {
+        onChangeItemNotesDraft((prev) =>
+          setQuestionFeedback(prev, activityId, itemKey, {
+            corrected_sentence: originalAnswer,
+            original_snapshot: originalAnswer,
+          })
+        );
+      }
+      setPendingFocusTarget({ kind: 'correction', compositeKey });
     }
   };
 
   const toggleCommentBox = (activityId: string, itemKey: string) => {
     const compositeKey = `${activityId}__${itemKey}`;
-    setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: !prev[compositeKey] }));
+    const nextOpen = !openCommentKeys[compositeKey];
+    setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: nextOpen }));
+    if (nextOpen) {
+      setPendingFocusTarget({ kind: 'comment', compositeKey });
+    }
+  };
+
+  const closeInlineEditorAndRestoreFocus = (
+    kind: 'comment' | 'correction',
+    compositeKey: string
+  ) => {
+    if (kind === 'comment') {
+      setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: false }));
+    } else {
+      setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: false }));
+    }
+    window.requestAnimationFrame(() => {
+      const btn = scrollBodyRef.current?.querySelector<HTMLButtonElement>(
+        `[data-reading-question="${compositeKey}"] [data-reading-toolbar-btn="${kind}"]`
+      );
+      btn?.focus({ preventScroll: true });
+    });
   };
 
   const handleChipClick = (
@@ -892,6 +1094,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               <button
                 type="button"
                 aria-pressed={correctionOpen}
+                data-reading-toolbar-btn="correction"
                 onClick={() => toggleDirectCorrect(activityId, itemKey, originalText)}
                 className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-control)] bg-white px-3.5 text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
               >
@@ -902,6 +1105,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               <button
                 type="button"
                 aria-pressed={commentOpen}
+                data-reading-toolbar-btn="comment"
                 onClick={() => toggleCommentBox(activityId, itemKey)}
                 className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-study-control)] bg-white px-3.5 text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
               >
@@ -1020,9 +1224,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   ) : null}
                   <button
                     type="button"
-                    onClick={() =>
-                      setOpenCorrectionKeys((prev) => ({ ...prev, [compositeKey]: false }))
-                    }
+                    onClick={() => closeInlineEditorAndRestoreFocus('correction', compositeKey)}
                     className="inline-flex min-h-9 items-center rounded-lg border border-[var(--fc-ui-divider)] bg-white px-2.5 text-xs font-bold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
                   >
                     Xong
@@ -1033,6 +1235,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               <AutoGrowFeedbackBox
                 minHeightPx={76}
                 value={correctedVal}
+                ariaLabel={`Bản sửa trực tiếp ${labelText ?? `câu ${itemIdx + 1}`}`}
+                dataAttrs={{ 'data-reading-correction-input': compositeKey }}
                 onChange={(nextVal) =>
                   onChangeItemNotesDraft((prev) =>
                     setQuestionFeedback(prev, activityId, itemKey, {
@@ -1042,12 +1246,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   )
                 }
                 placeholder="Sửa lỗi ngữ pháp, từ vựng, viết hoa hoặc dấu câu tại đây..."
-                onSubmitShortcut={() =>
-                  void onSaveReview({
-                    redoRequired: false,
-                    manualEvaluations: effectiveManualEvals,
-                  })
-                }
+                onEscape={() => closeInlineEditorAndRestoreFocus('correction', compositeKey)}
+                onSubmitShortcut={() => handleTriggerCompleteSave()}
               />
 
               {correctedVal.trim() ? (
@@ -1074,9 +1274,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: false }))
-                  }
+                  onClick={() => closeInlineEditorAndRestoreFocus('comment', compositeKey)}
                   className="text-xs font-bold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]"
                 >
                   Xong
@@ -1110,6 +1308,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               <AutoGrowFeedbackBox
                 minHeightPx={76}
                 value={commentVal}
+                ariaLabel={`Nhận xét bên lề ${labelText ?? `câu ${itemIdx + 1}`}`}
+                dataAttrs={{ 'data-reading-comment-input': compositeKey }}
                 onChange={(nextVal) =>
                   onChangeItemNotesDraft((prev) =>
                     setQuestionFeedback(prev, activityId, itemKey, {
@@ -1117,13 +1317,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     })
                   )
                 }
-                placeholder="Ghi nhận xét ngắn bên lề..."
-                onSubmitShortcut={() =>
-                  void onSaveReview({
-                    redoRequired: false,
-                    manualEvaluations: effectiveManualEvals,
-                  })
-                }
+                placeholder="Ghi nhận xét ngắn bên lề... (⌘+Enter để lưu, Esc để thu gọn)"
+                onEscape={() => closeInlineEditorAndRestoreFocus('comment', compositeKey)}
+                onSubmitShortcut={() => handleTriggerCompleteSave()}
               />
             </div>
           ) : hasMarginNote ? (
@@ -1132,6 +1328,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               onClick={() => {
                 setActiveQuestionKey(compositeKey);
                 setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: true }));
+                setPendingFocusTarget({ kind: 'comment', compositeKey });
               }}
               className="w-full text-left rounded-xl bg-[var(--fc-study-pending-bg)]/55 border border-[var(--fc-study-pending)]/20 px-3 py-2.5 space-y-1.5 hover:border-[var(--fc-study-pending)]/45 transition-colors"
             >
@@ -1162,7 +1359,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           ) : isSelected ? (
             <button
               type="button"
-              onClick={() => setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: true }))}
+              onClick={() => {
+                setOpenCommentKeys((prev) => ({ ...prev, [compositeKey]: true }));
+                setPendingFocusTarget({ kind: 'comment', compositeKey });
+              }}
               className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-study-primary)] transition-colors"
             >
               <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1187,28 +1387,31 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 {student.name} · {bookTitle} · {section.title}
               </h2>
               {submission ? (
-                isResubmitted ? (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-[11px] font-bold">
-                    HS vừa sửa lại
-                  </span>
-                ) : isRedoPending ? (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-[11px] font-bold">
-                    Chờ HS sửa lại
-                  </span>
-                ) : embedded && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-                  <span className="fc-badge" data-tone="caution">
-                    Còn {liveAudit.ungradedOpenCount} phần cần chấm
-                  </span>
-                ) : submission.status === 'reviewed' ? (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] text-[11px] font-bold">
-                    Đã chấm
-                  </span>
-                ) : null
+                <span
+                  data-testid="reading-lifecycle-badge"
+                  data-state={lifecycleStatus.state}
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${lifecycleStatus.badgeClass}`}
+                >
+                  {lifecycleStatus.label}
+                </span>
+              ) : null}
+              {submission && effectiveIsDirty ? (
+                <span
+                  data-testid="reading-unsent-draft-label"
+                  className="text-xs font-semibold text-[var(--fc-study-pending)]"
+                >
+                  {lifecycleStatus.detail}
+                </span>
               ) : null}
             </div>
 
             {submission ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--fc-ui-muted)]">
+                {lifecycleStatus.priorPublishedLabel ? (
+                  <span data-testid="reading-prior-published" className="font-medium text-[var(--fc-ui-muted)]">
+                    {lifecycleStatus.priorPublishedLabel}
+                  </span>
+                ) : null}
                 <span className="inline-flex items-center gap-1">
                   <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                   Đọc mở rộng
@@ -1356,8 +1559,60 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           </div>
         </div>
 
-        {/* Scrollable Paper Sheet Body */}
-        <div className={`flex-1 min-h-0 overflow-y-auto px-2 py-3 sm:px-6 sm:py-5 space-y-3 clean-scroll ${embedded ? 'lg:px-8' : ''}`}>
+        {/* Scrollable Paper Sheet Body (dynamic bottom clearance matching real footer height) */}
+        <div
+          ref={scrollBodyRef}
+          style={{
+            paddingBottom: Math.max(footerHeight + 32, 120),
+            scrollPaddingBottom: footerHeight + 24,
+          }}
+          className={`flex-1 min-h-0 overflow-y-auto px-2 py-3 sm:px-6 sm:py-5 space-y-3 clean-scroll ${embedded ? 'lg:px-8' : ''}`}
+        >
+          {advanceBanner ? (
+            <div
+              role="status"
+              data-testid="reading-advance-banner"
+              className="max-w-[1040px] mx-auto rounded-xl border border-[var(--fc-study-success)]/30 bg-[var(--fc-study-success-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-study-success-ink)]"
+            >
+              <span className="font-semibold">{advanceBanner.text}</span>
+              <button
+                type="button"
+                onClick={advanceBanner.onReopenPrevious}
+                className="inline-flex min-h-9 items-center rounded-lg border border-[var(--fc-study-success)]/35 bg-white px-3 text-xs font-bold text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-ui-workspace)]"
+              >
+                Mở lại bài của {advanceBanner.previousStudentName}
+              </button>
+            </div>
+          ) : null}
+
+          {failedNotificationBanner ? (
+            <div
+              role="alert"
+              data-testid="failed-notification-banner"
+              className="max-w-[1040px] mx-auto rounded-xl border border-[var(--fc-study-error)]/35 bg-[var(--fc-study-error-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-study-error)]"
+            >
+              <span className="font-semibold">
+                Đã lưu bài chấm, nhưng gửi thông báo tới {failedNotificationBanner.studentName} thất bại: {failedNotificationBanner.message}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={failedNotificationBanner.retrying}
+                  onClick={failedNotificationBanner.onRetry}
+                  className="inline-flex min-h-9 items-center rounded-lg bg-[var(--fc-study-error)] px-3 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {failedNotificationBanner.retrying ? 'Đang gửi…' : 'Thử gửi lại thông báo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={failedNotificationBanner.onDismiss}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--fc-study-error)]/30 bg-white px-2.5 text-xs font-semibold text-[var(--fc-study-error)]"
+                >
+                  Ẩn
+                </button>
+              </div>
+            </div>
+          ) : null}
           {!submission ? (
             <div className="max-w-[1040px] mx-auto bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center space-y-2">
               <div className="text-base font-bold text-[var(--fc-study-text)]">
@@ -1518,70 +1773,142 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                           </div>
                         ) : null}
 
-                        {isManualAct ? (
-                          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--fc-ui-divider)]/75 text-xs">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-bold text-[var(--fc-ui-text)]">
-                                Đánh giá {exLabel}:
-                              </span>
-                              {verdictBtns.map((btn) => {
-                                const active = manualEntry.verdict === btn.value;
-                                return (
-                                  <button
-                                    key={btn.value}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() =>
-                                      updateManualEval(act.id, { verdict: btn.value })
-                                    }
-                                    className={`inline-flex min-h-[var(--fc-tap-min)] items-center rounded-[var(--fc-radius-button)] border px-3.5 text-xs font-bold transition-colors ${
-                                      active
-                                        ? btn.activeCls
-                                        : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:bg-[var(--fc-ui-workspace)]'
-                                    }`}
-                                  >
-                                    {btn.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                        {isManualAct ? (() => {
+                          const scoreVal = scoreValidations[act.id] ?? {
+                            valid: true,
+                            error: null,
+                            effectiveMax:
+                              typeof manualEntry.max_score === 'number' && manualEntry.max_score > 0
+                                ? manualEntry.max_score
+                                : 10,
+                          };
+                          const allowBonus = Boolean(bonusScoreByActivity[act.id]);
+                          const scoreInputId = `reading-score-${act.id}`;
+                          const maxInputId = `reading-max-score-${act.id}`;
+                          const scoreErrId = `reading-score-err-${act.id}`;
+                          return (
+                            <div className="space-y-2 pt-2 border-t border-[var(--fc-ui-divider)]/75 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-bold text-[var(--fc-ui-text)]">
+                                    Đánh giá {exLabel}:
+                                  </span>
+                                  {verdictBtns.map((btn) => {
+                                    const active = manualEntry.verdict === btn.value;
+                                    return (
+                                      <button
+                                        key={btn.value}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                          updateManualEval(act.id, { verdict: btn.value })
+                                        }
+                                        className={`inline-flex min-h-[var(--fc-tap-min)] items-center rounded-[var(--fc-radius-button)] border px-3.5 text-xs font-bold transition-colors ${
+                                          active
+                                            ? btn.activeCls
+                                            : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-study-control)] hover:bg-[var(--fc-ui-workspace)]'
+                                        }`}
+                                      >
+                                        {btn.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
 
-                            <div className="flex items-center gap-1.5">
-                              <label className="text-[var(--fc-ui-muted)] font-semibold">
-                                Điểm:
-                              </label>
-                              <input
-                                type="number"
-                                step="0.5"
-                                min={0}
-                                value={manualEntry.score ?? ''}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  updateManualEval(act.id, {
-                                    score: raw === '' ? null : Number(raw),
-                                  });
-                                }}
-                                placeholder="—"
-                                className="min-h-[var(--fc-tap-min)] h-11 w-16 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-2 text-center font-bold text-[var(--fc-ui-text)]"
-                              />
-                              <span className="text-[var(--fc-ui-muted)]">/</span>
-                              <input
-                                type="number"
-                                step="0.5"
-                                min={1}
-                                value={manualEntry.max_score ?? ''}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  updateManualEval(act.id, {
-                                    max_score: raw === '' ? null : Number(raw),
-                                  });
-                                }}
-                                placeholder="10"
-                                className="min-h-[var(--fc-tap-min)] h-11 w-16 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-2 text-center font-semibold text-[var(--fc-ui-text)]"
-                              />
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <label
+                                      htmlFor={scoreInputId}
+                                      className="text-[var(--fc-ui-muted)] font-semibold whitespace-nowrap"
+                                    >
+                                      Điểm đạt
+                                    </label>
+                                    <input
+                                      id={scoreInputId}
+                                      type="number"
+                                      step="0.5"
+                                      min={0}
+                                      max={allowBonus ? undefined : scoreVal.effectiveMax}
+                                      aria-label={`Điểm đạt ${exLabel}`}
+                                      aria-invalid={!scoreVal.valid || undefined}
+                                      aria-describedby={!scoreVal.valid ? scoreErrId : undefined}
+                                      value={manualEntry.score ?? ''}
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        updateManualEval(act.id, {
+                                          score: raw === '' ? null : Number(raw),
+                                        });
+                                      }}
+                                      placeholder="—"
+                                      className={`min-h-[var(--fc-tap-min)] h-11 w-16 rounded-[var(--fc-radius-button)] border bg-white px-2 text-center font-bold text-[var(--fc-ui-text)] ${
+                                        !scoreVal.valid
+                                          ? 'border-[var(--fc-study-error)] ring-2 ring-[var(--fc-study-error)]/25'
+                                          : 'border-[var(--fc-ui-divider)]'
+                                      }`}
+                                    />
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5">
+                                    <label
+                                      htmlFor={maxInputId}
+                                      className="text-[var(--fc-ui-muted)] font-semibold whitespace-nowrap"
+                                    >
+                                      Điểm tối đa
+                                    </label>
+                                    <input
+                                      id={maxInputId}
+                                      type="number"
+                                      step="0.5"
+                                      min={1}
+                                      aria-label={`Điểm tối đa ${exLabel}`}
+                                      aria-invalid={
+                                        manualEntry.max_score !== undefined &&
+                                        manualEntry.max_score !== null &&
+                                        manualEntry.max_score <= 0
+                                          ? true
+                                          : undefined
+                                      }
+                                      value={manualEntry.max_score ?? ''}
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        updateManualEval(act.id, {
+                                          max_score: raw === '' ? null : Number(raw),
+                                        });
+                                      }}
+                                      placeholder="10"
+                                      className="min-h-[var(--fc-tap-min)] h-11 w-16 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-2 text-center font-semibold text-[var(--fc-ui-text)]"
+                                    />
+                                  </div>
+
+                                  <label className="inline-flex min-h-[var(--fc-tap-min)] cursor-pointer items-center gap-1.5 px-1 text-[var(--fc-ui-muted)] font-semibold">
+                                    <input
+                                      type="checkbox"
+                                      checked={allowBonus}
+                                      onChange={(e) =>
+                                        setBonusScoreByActivity((prev) => ({
+                                          ...prev,
+                                          [act.id]: e.target.checked,
+                                        }))
+                                      }
+                                    />
+                                    <span>Điểm thưởng</span>
+                                  </label>
+                                </div>
+                              </div>
+
+                              {!scoreVal.valid && scoreVal.error ? (
+                                <p
+                                  id={scoreErrId}
+                                  role="alert"
+                                  data-testid={`reading-score-error-${act.id}`}
+                                  className="text-xs font-semibold text-[var(--fc-study-error)]"
+                                >
+                                  {scoreVal.error}
+                                </p>
+                              ) : null}
                             </div>
-                          </div>
-                        ) : null}
+                          );
+                        })() : null}
                       </div>
                     );
                   };
@@ -1881,67 +2208,116 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           )}
         </div>
 
-        {/* Pending Ungraded Parts Guard Banner */}
+        {/* Bottom guard + Sticky Footer Actions (measured by ResizeObserver) */}
+        <div ref={footerRef} className="shrink-0">
         {pendingSaveGuardOpen && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
-          <div className="bg-[var(--fc-study-pending-bg)] border-t border-[var(--fc-study-pending)]/30 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div className="text-xs text-[var(--fc-study-pending)] space-y-0.5 min-w-0">
-              <div className="font-bold">
-                Phần {liveAudit.ungradedPartTitles.join(', ')} chưa có nhận xét — Thầy/cô muốn xử lý thế nào?
+          <div
+            role="alertdialog"
+            aria-modal="false"
+            aria-labelledby="reading-guard-title"
+            data-testid="reading-incomplete-guard"
+            className="bg-[var(--fc-study-pending-bg)] border-t border-[var(--fc-study-pending)]/35 px-4 sm:px-6 py-3 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="text-xs text-[var(--fc-study-pending)] space-y-0.5 min-w-0">
+                <div id="reading-guard-title" className="font-bold">
+                  Còn {liveAudit.ungradedOpenCount} phần chưa chấm: {liveAudit.ungradedPartTitles.join(', ')}
+                </div>
+                <div>
+                  Bạn có thể tiếp tục chấm phần còn thiếu, hoặc lưu tạm bản nháp (không gửi thông báo cho học sinh).
+                </div>
               </div>
-              <div>
-                Chọn Cuộn tới chấm nốt, Lưu tạm (giữ nhắc), hoặc Xác nhận Đã chấm toàn bộ.
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  ref={guardPrimaryBtnRef}
+                  type="button"
+                  onClick={() => {
+                    const firstMissing = liveAudit.ungradedActivityIds[0];
+                    setPendingSaveGuardOpen(false);
+                    setSkipGuardOpen(false);
+                    if (firstMissing) {
+                      const act = orderedActivities.find((a) => a.id === firstMissing);
+                      const qKey = getFirstQuestionCompositeKey(act);
+                      if (qKey) setActiveQuestionKey(qKey);
+                      scrollToActivity(firstMissing);
+                    }
+                  }}
+                  className="min-h-11 px-3.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold"
+                >
+                  Chấm phần còn thiếu
+                </button>
+                <button
+                  type="button"
+                  disabled={savingReview || Boolean(firstInvalidScoreActId)}
+                  onClick={() => {
+                    setPendingSaveGuardOpen(false);
+                    setSkipGuardOpen(false);
+                    void onSaveReview({
+                      redoRequired: false,
+                      keepPendingPartial: true,
+                      manualEvaluations: effectiveManualEvals,
+                    });
+                  }}
+                  className="min-h-11 px-3.5 rounded-xl bg-white hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-study-pending)]/45 text-[var(--fc-study-pending)] text-xs font-bold disabled:opacity-50"
+                >
+                  Lưu tạm (chưa gửi HS)
+                </button>
+                <button
+                  type="button"
+                  onClick={closeIncompleteGuard}
+                  className="min-h-11 px-3 rounded-xl text-xs font-semibold text-[var(--fc-ui-muted)] hover:bg-white/70 hover:text-[var(--fc-ui-text)]"
+                >
+                  Quay lại
+                </button>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingSaveGuardOpen(false);
-                  if (liveAudit.ungradedActivityIds[0]) {
-                    scrollToActivity(liveAudit.ungradedActivityIds[0]);
-                  }
-                }}
-                className="min-h-10 px-3 rounded-xl bg-white hover:bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/30 text-[var(--fc-study-pending)] text-xs font-bold"
-              >
-                ↓ Cuộn tới chấm nốt
-              </button>
-              <button
-                type="button"
-                disabled={savingReview}
-                onClick={() => {
-                  setPendingSaveGuardOpen(false);
-                  void onSaveReview({
-                    redoRequired: false,
-                    keepPendingPartial: true,
-                    manualEvaluations: effectiveManualEvals,
-                  });
-                }}
-                className="min-h-10 px-3 rounded-xl bg-[var(--fc-study-pending)] hover:opacity-90 text-white text-xs font-bold"
-              >
-                Lưu tạm (giữ nhắc)
-              </button>
-              <button
-                type="button"
-                disabled={savingReview}
-                onClick={() => {
-                  setPendingSaveGuardOpen(false);
-                  void onSaveReview({
-                    redoRequired: false,
-                    markAllRemainingGraded: true,
-                    manualEvaluations: effectiveManualEvals,
-                  });
-                }}
-                className="min-h-10 px-3 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold"
-              >
-                ✓ Xác nhận Đã chấm toàn bộ
-              </button>
+
+            <div className="border-t border-[var(--fc-study-pending)]/20 pt-2 flex flex-wrap items-center justify-between gap-2">
+              {!skipGuardOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setSkipGuardOpen(true)}
+                  className="text-xs font-semibold text-[var(--fc-study-pending)] underline underline-offset-2 hover:text-[var(--fc-study-text)]"
+                >
+                  Bỏ qua {liveAudit.ungradedOpenCount} phần chưa chấm &amp; trả bài…
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-[var(--fc-study-error)]">
+                    Xác nhận bỏ qua {liveAudit.ungradedOpenCount} phần chưa chấm và công bố kết quả cho học sinh?
+                  </span>
+                  <button
+                    type="button"
+                    disabled={savingReview || Boolean(firstInvalidScoreActId)}
+                    onClick={() => {
+                      setPendingSaveGuardOpen(false);
+                      setSkipGuardOpen(false);
+                      void onSaveReview({
+                        redoRequired: false,
+                        markAllRemainingGraded: true,
+                        manualEvaluations: effectiveManualEvals,
+                      });
+                    }}
+                    className="min-h-9 px-3 rounded-lg border border-[var(--fc-study-error)]/40 bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] text-xs font-bold hover:brightness-95 disabled:opacity-50"
+                  >
+                    Trả bài (bỏ qua {liveAudit.ungradedOpenCount} phần)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSkipGuardOpen(false)}
+                    className="min-h-9 px-2.5 rounded-lg text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ) : null}
 
         {/* Sticky Footer Actions */}
         {submission ? (
-          <div className={`bg-white border-t border-[var(--fc-ui-divider)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
+          <div className={`bg-white border-t border-[var(--fc-ui-divider)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 ${embedded ? 'lg:px-8' : ''}`}>
             {embeddedSaveStatus ? (
               <div className="flex w-full min-w-0 items-start justify-between gap-2 border-b border-[var(--fc-ui-divider)] pb-1.5">
                 <p role="status" aria-atomic="true" data-testid="reading-grade-save-status"
@@ -1973,15 +2349,29 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   <span className="sm:hidden">Tùy chọn</span>
                 </summary>
                 <div className="fc-popover absolute bottom-full left-0 z-20 mb-2 w-64 max-w-[calc(100vw-1.5rem)] space-y-1 p-2">
+                  <button
+                    type="button"
+                    className="fc-button w-full px-2 text-left text-xs"
+                    disabled={savingReview || Boolean(firstInvalidScoreActId)}
+                    onClick={() =>
+                      void onSaveReview({
+                        redoRequired: false,
+                        keepPendingPartial: true,
+                        manualEvaluations: effectiveManualEvals,
+                      })
+                    }
+                  >
+                    Lưu tạm (chưa gửi HS)
+                  </button>
                   <button type="button" className="fc-button w-full px-2 text-left text-xs" onClick={handleCopyStructuredZalo}>Copy phiếu nhận xét gửi Zalo</button>
-                  <button type="button" className="fc-button w-full px-2 text-left text-xs" disabled={savingReview}
+                  <button type="button" className="fc-button w-full px-2 text-left text-xs" disabled={savingReview || Boolean(firstInvalidScoreActId)}
                     onClick={() => void onSaveReview({ redoRequired: true, copyZalo: true, advance: Boolean(allowSaveNext), manualEvaluations: effectiveManualEvals })}>
                     {allowSaveNext ? 'Yêu cầu sửa lại + Copy Zalo → Bài tiếp' : 'Yêu cầu sửa lại + Copy Zalo'}
                   </button>
-                  <button type="button" className="fc-button w-full px-2 text-left text-xs" disabled={savingReview}
+                  <button type="button" className="fc-button w-full px-2 text-left text-xs" disabled={savingReview || Boolean(firstInvalidScoreActId)}
                     onClick={() => void onSaveReview({ redoRequired: true, manualEvaluations: effectiveManualEvals })}>Yêu cầu HS sửa lại câu sai</button>
                   {allowSaveNext ? <button type="button" className="fc-button w-full px-2 text-left text-xs sm:hidden"
-                    disabled={savingReview} onClick={handleTriggerCompleteSave}>Hoàn tất chấm &amp; Gửi phản hồi</button> : null}
+                    disabled={savingReview || Boolean(firstInvalidScoreActId)} onClick={handleTriggerCompleteSave}>Hoàn tất chấm &amp; Gửi phản hồi</button> : null}
                 </div>
               </details>
             ) : (
@@ -1999,7 +2389,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               {!embedded ? (
                 <button
                   type="button"
-                  disabled={savingReview}
+                  disabled={savingReview || Boolean(firstInvalidScoreActId)}
                   onClick={() =>
                     void onSaveReview({
                       redoRequired: true,
@@ -2016,18 +2406,30 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               {allowSaveNext ? (
                 <button
                   type="button"
-                  disabled={savingReview || !liveAudit || liveAudit.ungradedOpenCount > 0}
+                  disabled={
+                    savingReview ||
+                    Boolean(firstInvalidScoreActId) ||
+                    !liveAudit ||
+                    liveAudit.ungradedOpenCount > 0
+                  }
                   data-variant={embedded ? 'accent' : undefined}
                   className={embedded ? 'fc-button px-3 text-sm' : 'min-h-[var(--fc-tap-min)] rounded-xl bg-[var(--fc-study-primary)] px-4 text-sm font-bold text-white disabled:opacity-50'}
-                  onClick={() => void onSaveReview({ advance: true, manualEvaluations: effectiveManualEvals })}
+                  onClick={() => {
+                    if (firstInvalidScoreActId) {
+                      focusInvalidScore(firstInvalidScoreActId);
+                      return;
+                    }
+                    void onSaveReview({ advance: true, manualEvaluations: effectiveManualEvals });
+                  }}
                 >
                   Lưu &amp; chấm bài đọc tiếp theo
                 </button>
               ) : null}
 
               <button
+                ref={completeBtnRef}
                 type="button"
-                disabled={savingReview}
+                disabled={savingReview || Boolean(firstInvalidScoreActId)}
                 onClick={handleTriggerCompleteSave}
                 data-variant={embedded ? (allowSaveNext ? undefined : 'accent') : undefined}
                 className={embedded
@@ -2040,6 +2442,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             </div>
           </div>
         ) : null}
+        </div>
       </div>
 
       {paraphraseEvidence ? (

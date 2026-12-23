@@ -162,10 +162,10 @@ def check(origin, width):
         if width >= 1024:
             rail = desk.get_by_test_id('teacher-grading-rail')
             expect(rail.locator('[aria-current=true]')).to_contain_text('Huy')
-            rail.get_by_role('button', name=re.compile(r'^Minh Khôi Đọc mở rộng')).click()
+            rail.get_by_role('button', name=re.compile(r'Minh Khôi.*Ellis Island')).click()
             expect(note).not_to_have_value('Nhận xét bản hai gõ khi đang lưu')
             expect(status).not_to_contain_text('Máy chủ đã lưu phiên bản trước')
-            rail.get_by_role('button', name=re.compile(r'^Huy Đọc mở rộng · Cần chấm tay')).click()
+            rail.get_by_role('button', name=re.compile(r'^Huy.*(Chấm dở|Chưa chấm)')).click()
             expect(note).to_have_value('Nhận xét bản hai gõ khi đang lưu')
             expect(status).to_contain_text('Máy chủ đã lưu phiên bản trước')
 

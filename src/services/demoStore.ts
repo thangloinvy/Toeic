@@ -3964,15 +3964,20 @@ export function demoReviewReadingSubmission(params: {
   const target = list.find((s) => s.id === params.submissionId);
   if (!target) throw new Error('Không tìm thấy bài nộp của học sinh.');
   const nowIso = new Date().toISOString();
+  const isDraftSave = params.gradingStatus === 'pending_review';
   const updated: ReadingSubmissionRecord = {
     ...target,
-    status: 'reviewed',
+    status: isDraftSave
+      ? target.status === 'reviewed'
+        ? 'reviewed'
+        : 'submitted'
+      : 'reviewed',
     grading_status: params.gradingStatus ?? 'teacher_graded',
     manual_evaluations: params.manualEvaluations ?? target.manual_evaluations ?? {},
     teacher_feedback: params.teacherFeedback.trim() || null,
     teacher_item_notes: params.teacherItemNotes,
-    reviewed_at: nowIso,
-    teacher_reviewed_at: nowIso,
+    reviewed_at: isDraftSave ? (target.reviewed_at ?? null) : nowIso,
+    teacher_reviewed_at: isDraftSave ? (target.teacher_reviewed_at ?? null) : nowIso,
     updated_at: nowIso,
   };
   snap.readingSubmissions = list.map((s) => (s.id === params.submissionId ? updated : s));

@@ -34,6 +34,7 @@ import {
   ErrorRedoTaskRecord,
   ErrorTag,
   ListeningRedoWithSubmission,
+  NotifyStudentFeedbackInput,
   PROGRESS_STATUS_META,
   ReadingManualEvaluationEntry,
   ReadingSubmissionRecord,
@@ -88,12 +89,12 @@ import {
   emptyReadingGradeDraft, getReadingGradeDraftKey, persistReadingGradeDraft, preserveNewReadingGrade,
   readingGradeFromSubmission, readingGradeRevision, sameReadingGrade, type ReadingGradeDraft,
 } from '../reading/readingGradeDraft';
+import { formatReadingAdvanceSummary } from '../reading/readingGradingStatus';
 import { TeacherGradingDesk } from './TeacherGradingDesk';
 import { TeacherMomentumAlertsStrip } from '../TeacherMomentumAlertsStrip';
 import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
 import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
 import {
-  FcBreadcrumb,
   FcElasticTabs,
   FcPagination,
 } from '../../ui/patterns';
@@ -391,7 +392,24 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const readingDrafts = React.useRef(new Map<string, ReadingGradeDraft>());
   const confirmedReading = React.useRef(new Map<string, { row: ReadingSubmissionRecord; target: 'server' | 'demo' }>());
   const [localGrade, setLocalGrade] = useState<{ id: string; revision: string; restored?: boolean } | null>(null);
-  const [readingAdvanceNotice, setReadingAdvanceNotice] = useState<{ to: string; text: string } | null>(null);
+  const [readingAdvanceNotice, setReadingAdvanceNotice] = useState<{
+    to: string;
+    text: string;
+    previousItem: UnifiedInboxItem;
+    previousStudentName: string;
+  } | null>(null);
+  const [examAdvanceNotice, setExamAdvanceNotice] = useState<{
+    to: string;
+    text: string;
+    previousSubId: string;
+    previousStudentName: string;
+  } | null>(null);
+  const [failedNotifRetry, setFailedNotifRetry] = useState<{
+    input: NotifyStudentFeedbackInput;
+    studentName: string;
+    message: string;
+    retrying: boolean;
+  } | null>(null);
   const [readingFailures, setReadingFailures] = useState<Record<string, string | undefined>>({});
   function updateReadingDraft(draft: ReadingGradeDraft) {
     draftRef.current = draft;
@@ -948,7 +966,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       if (openReadingId.current !== sub.id) return;
       const acknowledged = readingGradeFromSubmission(saved);
       if (saved.id !== sub.id || (target === 'server' && (
-        saved.status !== 'reviewed' || saved.grading_status !== gradingStatus ||
+        (!options?.keepPendingPartial && saved.status !== 'reviewed') ||
+        saved.grading_status !== gradingStatus ||
         !sameReadingGrade(acknowledged, {
           feedbackDraft: sent.feedbackDraft.trim(), itemNotesDraft: nextNotes, manualEvaluationsDraft: nextManualEvaluations,
         })
@@ -956,19 +975,24 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         throw new Error('Chưa xác nhận được toàn bộ thay đổi. Bản nháp vẫn được giữ.');
       }
 
-      const preview =
-        extractReadingFeedbackPreview(sent.feedbackDraft, nextNotes) ||
-        (redoRequired
-          ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
-          : 'Thầy/cô đã chấm và nhận xét bài đọc mở rộng.');
       const bookTitle = activeReadingGradeItem?.readingBookTitle;
       const secTitle = activeReadingGradeItem?.readingSection?.title;
-      const notifTitle =
-        bookTitle && secTitle
-          ? `${bookTitle} · ${secTitle}`
-          : activeReadingGradeItem?.title || secTitle || bookTitle || 'Đọc mở rộng';
-      void feedbackReceiptService
-        .notifyStudentOfTeacherFeedback({
+      const prevStudentName =
+        studentMap.get(sub.student_id)?.name ?? activeReadingGradeItem?.studentName ?? 'học sinh';
+      let notifFailedMsg: string | null = null;
+
+      // CRITICAL: Only publish actions send student notifications; temporary draft saves NEVER notify!
+      if (!options?.keepPendingPartial) {
+        const preview =
+          extractReadingFeedbackPreview(sent.feedbackDraft, nextNotes) ||
+          (redoRequired
+            ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
+            : 'Thầy/cô đã chấm và nhận xét bài đọc mở rộng.');
+        const notifTitle =
+          bookTitle && secTitle
+            ? `${bookTitle} · ${secTitle}`
+            : activeReadingGradeItem?.title || secTitle || bookTitle || 'Đọc mở rộng';
+        const notifInput: NotifyStudentFeedbackInput = {
           studentId: sub.student_id,
           moduleType: 'reading',
           sourceId: sub.id,
@@ -977,8 +1001,23 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           title: notifTitle,
           summaryPreview: preview,
           requiresRedo: redoRequired,
-        })
-        .catch(() => {});
+        };
+        try {
+          await feedbackReceiptService.notifyStudentOfTeacherFeedback(notifInput);
+          setFailedNotifRetry(null);
+        } catch (notifErr) {
+          notifFailedMsg =
+            notifErr instanceof Error && notifErr.message
+              ? notifErr.message
+              : 'Không thể gửi thông báo cho học sinh.';
+          setFailedNotifRetry({
+            input: notifInput,
+            studentName: prevStudentName,
+            message: notifFailedMsg,
+            retrying: false,
+          });
+        }
+      }
       if (readingLocalTimer.current !== null) window.clearTimeout(readingLocalTimer.current);
       confirmedReading.current.set(sub.id, { row: saved, target });
       const latest = draftRef.current;
@@ -1020,21 +1059,43 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         }
       }
       if (options?.advance && nextReading?.readingSubmission) {
+        const previousSnapshot: UnifiedInboxItem = {
+          ...activeReadingGradeItem!,
+          readingSubmission: saved,
+        };
+        const resultSummary = formatReadingAdvanceSummary(nextManualEvaluations, redoRequired);
+        const nextStudentName =
+          studentMap.get(nextReading.studentId)?.name ?? nextReading.studentName;
         handleOpenReadingGrading(nextReading);
-        // Confirmation is in the next desk footer, not a toast covering its actions.
-        setReadingAdvanceNotice({ to: nextReading.readingSubmission.id,
-          text: target === 'server'
-            ? (options?.copyZalo ? 'Đã lưu yêu cầu sửa lại & copy Zalo' : 'Đã lưu bài chấm trước trên máy chủ')
-            : 'Đã xử lý bài chấm trước trong Demo' });
+        setReadingAdvanceNotice({
+          to: nextReading.readingSubmission.id,
+          previousItem: previousSnapshot,
+          previousStudentName: prevStudentName,
+          text:
+            target === 'server'
+              ? options?.copyZalo
+                ? `Đã lưu bài chấm trước trên máy chủ: ${prevStudentName} (${resultSummary}, đã copy Zalo) → Đang mở ${nextStudentName}`
+                : `Đã lưu bài chấm trước trên máy chủ: ${prevStudentName} (${resultSummary}) → Đang mở ${nextStudentName}`
+              : `Đã lưu ${prevStudentName} (${resultSummary}) trong Demo → Đang mở ${nextStudentName}`,
+        });
+      } else if (notifFailedMsg) {
+        onNotify(
+          `Đã lưu bài của ${prevStudentName}, nhưng gửi thông báo thất bại: ${notifFailedMsg}`,
+          'error'
+        );
       } else {
         openReadingId.current = null;
         setActiveReadingGradeItem(null);
         onNotify(
-          target === 'demo' ? 'Đã xử lý bài chấm trong Demo.'
-            : redoRequired
-              ? (options?.copyZalo ? 'Đã yêu cầu HS sửa lại & copy tin nhắn Zalo!' : 'Đã lưu yêu cầu học sinh sửa lại.')
-              : options?.keepPendingPartial ? 'Đã lưu nhận xét tạm, bài vẫn cần chấm.'
-                : 'Đã lưu nhận xét Đọc mở rộng.',
+          options?.keepPendingPartial
+            ? `Đã lưu tạm bản nháp của ${prevStudentName} (chưa gửi thông báo cho học sinh).`
+            : target === 'demo'
+              ? `Đã trả bài ${prevStudentName} trong Demo.`
+              : redoRequired
+                ? (options?.copyZalo
+                    ? `Đã yêu cầu ${prevStudentName} sửa lại & copy tin nhắn Zalo!`
+                    : `Đã lưu yêu cầu ${prevStudentName} sửa lại.`)
+                : `Đã trả bài và gửi phản hồi cho ${prevStudentName}.`,
           'success'
         );
       }
@@ -1867,23 +1928,29 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
       return (
         <TeacherGradingDesk {...deskProps}>
-        <div className="space-y-4 px-3 py-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <FcBreadcrumb
-              homeLabel="Hộp thư Chấm bài"
-              onHomeClick={backToQueue}
-              items={[
-                {
-                  id: 'inbox',
-                  label: 'Hộp thư Chấm bài',
-                  onClick: backToQueue,
-                },
-                { id: `asg-${assignment.id}`, label: assignment.title },
-                { id: `stu-${student.id}`, label: student.name, current: true },
-              ]}
-            />
-          </div>
+        <div className="space-y-3 px-3 py-3 sm:px-6">
+          {examAdvanceNotice && examAdvanceNotice.to === selectedExamSub.id ? (
+            <div
+              role="status"
+              data-testid="exam-advance-banner"
+              className="rounded-xl border border-[var(--fc-study-success)]/30 bg-[var(--fc-study-success-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-study-success-ink)]"
+            >
+              <span className="font-semibold">{examAdvanceNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const prevId = examAdvanceNotice.previousSubId;
+                  setExamAdvanceNotice(null);
+                  setSelectedExamSubmissionId(prevId);
+                }}
+                className="inline-flex min-h-9 items-center rounded-lg border border-[var(--fc-study-success)]/35 bg-white px-3 text-xs font-bold text-[var(--fc-study-success-ink)] hover:bg-[var(--fc-ui-workspace)]"
+              >
+                Mở lại bài của {examAdvanceNotice.previousStudentName}
+              </button>
+            </div>
+          ) : null}
           <SubmissionReportView
+            embedded
             key={selectedExamSub.id}
             teacherId={teacherId}
             submission={selectedExamSub}
@@ -1914,11 +1981,22 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               }
               const seconds = Math.round((performance.now() - openedAt.current) / 1000);
               setExamTimes(prev => [...prev.slice(-49), seconds]);
-              if (advance && nextExam?.examSubmissionId) setSelectedExamSubmissionId(nextExam.examSubmissionId);
-              onNotify(
-                `Đã duyệt bài "${assignment.title}" của ${student.name}.`,
-                'success'
-              );
+              const scoreLbl = `${selectedExamSub.score_correct}/${selectedExamSub.score_total}`;
+              if (advance && nextExam?.examSubmissionId) {
+                const nextStu = studentMap.get(nextExam.studentId)?.name ?? nextExam.studentName;
+                setExamAdvanceNotice({
+                  to: nextExam.examSubmissionId,
+                  previousSubId: selectedExamSub.id,
+                  previousStudentName: student.name,
+                  text: `Đã duyệt bài của ${student.name} (${scoreLbl}) → Đang mở bài của ${nextStu}`,
+                });
+                setSelectedExamSubmissionId(nextExam.examSubmissionId);
+              } else {
+                onNotify(
+                  `Đã duyệt bài "${assignment.title}" của ${student.name} (${scoreLbl}).`,
+                  'success'
+                );
+              }
             }}
             questions={workspace.questions.filter(
               (q) => q.assignment_id === selectedExamSub.assignment_id
@@ -3361,6 +3439,53 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           itemNotesDraft={readingDraft.itemNotesDraft}
           manualEvaluationsDraft={readingDraft.manualEvaluationsDraft}
           savingReview={savingReadingReview}
+          isDirtyDraft={readingDirty}
+          isLocalDraftSaved={localIsCurrent}
+          saveErrorMessage={readingFailure ?? null}
+          advanceBanner={
+            readingAdvanceNotice && readingAdvanceNotice.to === activeReadingGradeItem.readingSubmission.id
+              ? {
+                  text: readingAdvanceNotice.text,
+                  previousStudentName: readingAdvanceNotice.previousStudentName,
+                  onReopenPrevious: () => {
+                    const prev = readingAdvanceNotice.previousItem;
+                    setReadingAdvanceNotice(null);
+                    handleOpenReadingGrading(prev);
+                  },
+                }
+              : null
+          }
+          failedNotificationBanner={
+            failedNotifRetry
+              ? {
+                  studentName: failedNotifRetry.studentName,
+                  message: failedNotifRetry.message,
+                  retrying: failedNotifRetry.retrying,
+                  onDismiss: () => setFailedNotifRetry(null),
+                  onRetry: () => {
+                    setFailedNotifRetry((cur) => (cur ? { ...cur, retrying: true } : null));
+                    void feedbackReceiptService
+                      .notifyStudentOfTeacherFeedback(failedNotifRetry.input)
+                      .then(() => {
+                        setFailedNotifRetry(null);
+                        onNotify(`Đã gửi lại thông báo cho ${failedNotifRetry.studentName}!`, 'success');
+                      })
+                      .catch((err) => {
+                        setFailedNotifRetry((cur) =>
+                          cur
+                            ? {
+                                ...cur,
+                                retrying: false,
+                                message:
+                                  err instanceof Error ? err.message : 'Gửi thông báo thất bại.',
+                              }
+                            : null
+                        );
+                      });
+                  },
+                }
+              : null
+          }
           embeddedSaveStatus={readingSaveStatus}
           onDiscardEmbeddedDraft={localGrade?.restored && readingDirty ? discardRestoredGrade : undefined}
           hasPrevInQueue={false}

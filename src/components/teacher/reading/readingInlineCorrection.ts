@@ -1,4 +1,7 @@
-import type { ReadingQuestionFeedbackEntry } from '../../../types';
+import type {
+  ReadingManualEvaluationEntry,
+  ReadingQuestionFeedbackEntry,
+} from '../../../types';
 
 export interface InlinePhraseCorrectionParams {
   originalText: string;
@@ -118,4 +121,77 @@ export function getQuestionStatusMeta(
     return { graded: true, label: 'Đã nhận xét', tone: 'success' };
   }
   return { graded: false, label: '', tone: 'none' };
+}
+
+export interface ManualScoreValidationResult {
+  valid: boolean;
+  error: string | null;
+  effectiveMax: number;
+}
+
+export const DEFAULT_MANUAL_MAX_SCORE = 10;
+
+export function validateManualScoreEntry(
+  entry: ReadingManualEvaluationEntry | undefined,
+  options?: { allowBonus?: boolean }
+): ManualScoreValidationResult {
+  const allowBonus = Boolean(options?.allowBonus);
+  const hasExplicitMax =
+    entry?.max_score !== undefined &&
+    entry?.max_score !== null &&
+    !Number.isNaN(entry.max_score);
+  const effectiveMax = hasExplicitMax
+    ? Number(entry!.max_score)
+    : DEFAULT_MANUAL_MAX_SCORE;
+
+  if (hasExplicitMax && (!Number.isFinite(effectiveMax) || effectiveMax <= 0)) {
+    return {
+      valid: false,
+      error: 'Điểm tối đa phải lớn hơn 0.',
+      effectiveMax: DEFAULT_MANUAL_MAX_SCORE,
+    };
+  }
+
+  const hasScore =
+    entry?.score !== undefined &&
+    entry?.score !== null &&
+    !Number.isNaN(entry.score);
+  if (!hasScore) {
+    return { valid: true, error: null, effectiveMax };
+  }
+
+  const score = Number(entry!.score);
+  if (!Number.isFinite(score) || score < 0) {
+    return {
+      valid: false,
+      error: 'Điểm đạt không được nhỏ hơn 0.',
+      effectiveMax,
+    };
+  }
+
+  if (!allowBonus && score > effectiveMax) {
+    return {
+      valid: false,
+      error: hasExplicitMax
+        ? `Điểm đạt (${score}) vượt quá điểm tối đa (${effectiveMax}). Bật "Điểm thưởng" nếu muốn cho điểm vượt thang.`
+        : `Điểm đạt (${score}) vượt quá thang mặc định (${DEFAULT_MANUAL_MAX_SCORE}). Hãy nhập "Điểm tối đa" hoặc bật "Điểm thưởng".`,
+      effectiveMax,
+    };
+  }
+
+  return { valid: true, error: null, effectiveMax };
+}
+
+export function validateAllManualScores(
+  manualEvals: Record<string, ReadingManualEvaluationEntry> | undefined,
+  bonusFlagsByActivityId: Record<string, boolean> = {}
+): Record<string, ManualScoreValidationResult> {
+  const results: Record<string, ManualScoreValidationResult> = {};
+  const entries = manualEvals ?? {};
+  for (const [actId, entry] of Object.entries(entries)) {
+    results[actId] = validateManualScoreEntry(entry, {
+      allowBonus: Boolean(bonusFlagsByActivityId[actId]),
+    });
+  }
+  return results;
 }

@@ -3,15 +3,18 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BarChart3,
+  BookCheck,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
-  Download,
   FileSpreadsheet,
   Flag,
   KeyRound,
   MessageSquareShare,
+  MoreHorizontal,
   Printer,
   RotateCcw,
   Target,
@@ -42,6 +45,10 @@ import {
   buildQuickRedoZaloMessage,
   buildTargetedRedoItemsFromErrors,
 } from '../../utils/targetedRedoQuickBuilder';
+import {
+  formatExamOutcomeBreakdown,
+  partitionExamRedoCandidates,
+} from '../../utils/examRedoSelector';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import {
   AnalyzedAnswerRow,
@@ -52,10 +59,6 @@ import {
 } from '../../utils/reporting';
 import { formatDateVi } from '../../utils/srs';
 import { Modal } from '../ui/Modal';
-import {
-  FcRichDropdown,
-  type FcRichDropdownItem,
-} from '../ui/patterns/FcRichDropdown';
 import { AdaptiveSubmissionAnalytics } from './AdaptiveSubmissionAnalytics';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
@@ -84,6 +87,7 @@ import {
 } from '../../utils/questionAudioResolver';
 
 interface SubmissionReportViewProps {
+  embedded?: boolean;
   teacherId?: string;
   submission: SubmissionRecord;
   assignment: AssignmentRecord;
@@ -119,6 +123,7 @@ interface SubmissionReportViewProps {
 }
 
 export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
+  embedded = false,
   teacherId,
   submission,
   assignment,
@@ -147,12 +152,22 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   onReloadWorkspace,
   onNotify,
 }) => {
-  const [tableFilter, setTableFilter] = useState<'all' | 'wrong' | 'switched' | 'correct'>('all');
+  const [activeExamTab, setActiveExamTab] = useState<'review' | 'summary' | 'analytics'>('review');
+  const [tableFilter, setTableFilter] = useState<'all' | 'wrong' | 'lucky' | 'switched' | 'correct'>('all');
   const [selectedTrapKey, setSelectedTrapKey] = useState<string | null>(null);
   const [highlightedQuestionId, setHighlightedQuestionId] = useState<string | null>(null);
   const [markingReviewed, setMarkingReviewed] = useState(false);
   const [assigningQuickRedo, setAssigningQuickRedo] = useState(false);
   const [localCreatedRedoTasks, setLocalCreatedRedoTasks] = useState<ErrorRedoTaskRecord[]>([]);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const [redoModalOpen, setRedoModalOpen] = useState(false);
+  const [redoIncludeWrong, setRedoIncludeWrong] = useState(true);
+  const [redoIncludeUncertain, setRedoIncludeUncertain] = useState(false);
+  const [redoIncludeSlow, setRedoIncludeSlow] = useState(false);
+  const [redoPreviewOpen, setRedoPreviewOpen] = useState(false);
+  const [redoExcludedIds, setRedoExcludedIds] = useState<Record<string, boolean>>({});
+  const [createdRedoCopyMsg, setCreatedRedoCopyMsg] = useState<string | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
@@ -161,6 +176,29 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [keyAuditModalOpen, setKeyAuditModalOpen] = useState(false);
   const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
   const autoSyncedKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!moreMenuRef.current?.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setMoreMenuOpen(false);
+        moreMenuRef.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [moreMenuOpen]);
 
   const workspaceLookup = useMemo(
     () =>
@@ -468,6 +506,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     let list = diagnostics.rows;
     if (tableFilter === 'wrong') {
       list = list.filter((r) => !r.answer.is_correct);
+    } else if (tableFilter === 'lucky') {
+      list = list.filter((r) => r.answer.is_correct && Boolean(r.answer.is_lucky_guess));
     } else if (tableFilter === 'switched') {
       list = list.filter((r) => r.switchedCorrectToWrong);
     } else if (tableFilter === 'correct') {
@@ -481,6 +521,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   }, [diagnostics.rows, tableFilter, activeTrapBucket]);
 
   const jumpToQuestion = (questionId: string) => {
+    setActiveExamTab('review');
     setTableFilter('all');
     setSelectedTrapKey(null);
     if (highlightTimerRef.current) {
@@ -523,60 +564,23 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     return Array.from(byId.values());
   }, [existingErrorRedos, localCreatedRedoTasks]);
 
-  const submissionErrorItems = useMemo<ErrorBankRecord[]>(() => {
-    return diagnostics.rows
-      .filter((r) => !r.answer?.is_correct || Boolean(r.answer?.is_lucky_guess))
-      .map((r) => {
-        if (r.errorItem && !removedFalseErrorIds[r.errorItem.id]) {
-          return r.errorItem;
-        }
-        const q = r.question;
-        return {
-          id: q.id,
-          student_id: student.id,
-          question_id: q.id,
-          assignment_id: assignment.id,
-          track: assignment.track,
-          source_label: q.source_label || `${assignment.title} · Câu ${q.order_index}`,
-          part: q.part,
-          question_text: q.question_text,
-          passage_text: q.passage_text ?? null,
-          audio_script: q.audio_script ?? null,
-          audio_url: q.audio_url ?? null,
-          group_id: q.group_id ?? null,
-          options: q.options,
-          correct_option: q.correct_option,
-          selected_option: r.answer?.selected_option ?? null,
-          last_selected_option: r.answer?.selected_option ?? null,
-          explanation: q.explanation ?? '',
-          evidence_sentence: q.evidence_sentence ?? null,
-          error_tags: [],
-          teacher_note: '',
-          status: 'new',
-          consecutive_correct_count: 0,
-          visual_chunks: [],
-          created_at: submission.submitted_at,
-        } satisfies ErrorBankRecord;
-      });
-  }, [diagnostics.rows, removedFalseErrorIds, student.id, assignment.id, assignment.track, assignment.title, submission.submitted_at]);
-
-  const { pendingRedoTaskForSubmission, unassignedWrongErrors, alreadyPendingCount } = useMemo(() => {
+  const { pendingRedoTaskForSubmission, pendingEbIds, pendingQIds } = useMemo(() => {
     const pendingTasks = effectiveErrorRedos.filter(
       (t) => t.student_id === student.id && t.workflow_status !== 'completed'
     );
-    const pendingEbIds = new Set<string>();
-    const pendingQIds = new Set<string>();
+    const ebIds = new Set<string>();
+    const qIds = new Set<string>();
     let matchedTask: ErrorRedoTaskRecord | null = null;
     for (const t of pendingTasks) {
       let overlaps = false;
       for (const it of t.items) {
-        if (it.error_bank_id) pendingEbIds.add(it.error_bank_id);
-        if (it.question_id) pendingQIds.add(it.question_id);
+        if (it.error_bank_id) ebIds.add(it.error_bank_id);
+        if (it.question_id) qIds.add(it.question_id);
         if (
-          submissionErrorItems.some(
-            (eb) =>
-              eb.id === it.error_bank_id ||
-              (Boolean(eb.question_id) && eb.question_id === it.question_id)
+          diagnostics.rows.some(
+            (r) =>
+              (Boolean(r.errorItem?.id) && r.errorItem?.id === it.error_bank_id) ||
+              r.question.id === it.question_id
           )
         ) {
           overlaps = true;
@@ -584,17 +588,86 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       }
       if (overlaps && !matchedTask) matchedTask = t;
     }
-    const unassigned = submissionErrorItems.filter(
-      (eb) =>
-        !pendingEbIds.has(eb.id) &&
-        !(eb.question_id && pendingQIds.has(eb.question_id))
-    );
     return {
       pendingRedoTaskForSubmission: matchedTask,
-      unassignedWrongErrors: unassigned,
-      alreadyPendingCount: Math.max(0, submissionErrorItems.length - unassigned.length),
+      pendingEbIds: ebIds,
+      pendingQIds: qIds,
     };
-  }, [effectiveErrorRedos, student.id, submissionErrorItems]);
+  }, [effectiveErrorRedos, student.id, diagnostics.rows]);
+
+  const redoCandidates = useMemo(
+    () =>
+      partitionExamRedoCandidates({
+        rows: diagnostics.rows,
+        pendingErrorBankIds: pendingEbIds,
+        pendingQuestionIds: pendingQIds,
+      }),
+    [diagnostics.rows, pendingEbIds, pendingQIds]
+  );
+
+  const alreadyPendingCount = redoCandidates.alreadyPendingCount;
+  const luckyCorrectCount = redoCandidates.totalUncertainCorrectCount;
+  const hasAnyUnassignedRedoCandidate =
+    redoCandidates.wrongRows.length > 0 ||
+    redoCandidates.uncertainCorrectRows.length > 0 ||
+    redoCandidates.slowCorrectRows.length > 0;
+
+  const toErrorRecord = (r: AnalyzedAnswerRow): ErrorBankRecord => {
+    if (r.errorItem && !removedFalseErrorIds[r.errorItem.id]) {
+      return r.errorItem;
+    }
+    const q = r.question;
+    return {
+      id: q.id,
+      student_id: student.id,
+      question_id: q.id,
+      assignment_id: assignment.id,
+      track: assignment.track,
+      source_label: q.source_label || `${assignment.title} · Câu ${q.order_index}`,
+      part: q.part,
+      question_text: q.question_text,
+      passage_text: q.passage_text ?? null,
+      audio_script: q.audio_script ?? null,
+      audio_url: q.audio_url ?? null,
+      group_id: q.group_id ?? null,
+      options: q.options,
+      correct_option: q.correct_option,
+      selected_option: r.answer?.selected_option ?? null,
+      last_selected_option: r.answer?.selected_option ?? null,
+      explanation: q.explanation ?? '',
+      evidence_sentence: q.evidence_sentence ?? null,
+      error_tags: [],
+      teacher_note: '',
+      status: 'new',
+      consecutive_correct_count: 0,
+      visual_chunks: [],
+      created_at: submission.submitted_at,
+    };
+  };
+
+  const selectedRedoRows = useMemo(() => {
+    const picked = new Map<string, AnalyzedAnswerRow>();
+    if (redoIncludeWrong) {
+      redoCandidates.wrongRows.forEach((r) => picked.set(r.question.id, r));
+    }
+    if (redoIncludeUncertain) {
+      redoCandidates.uncertainCorrectRows.forEach((r) => picked.set(r.question.id, r));
+    }
+    if (redoIncludeSlow) {
+      redoCandidates.slowCorrectRows.forEach((r) => picked.set(r.question.id, r));
+    }
+    return Array.from(picked.values()).filter((r) => !redoExcludedIds[r.question.id]);
+  }, [redoCandidates, redoIncludeWrong, redoIncludeUncertain, redoIncludeSlow, redoExcludedIds]);
+
+  const openRedoSelectorModal = () => {
+    setRedoIncludeWrong(redoCandidates.wrongRows.length > 0);
+    setRedoIncludeUncertain(false);
+    setRedoIncludeSlow(false);
+    setRedoExcludedIds({});
+    setRedoPreviewOpen(false);
+    setCreatedRedoCopyMsg(null);
+    setRedoModalOpen(true);
+  };
 
   const handleCopyPendingRedoZalo = async () => {
     const targetTask = pendingRedoTaskForSubmission;
@@ -619,21 +692,18 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     }
   };
 
-  const handleQuickAssignRedo = async (options?: {
-    markReviewed?: boolean;
-    advance?: boolean;
-  }) => {
-    if (assigningQuickRedo || unassignedWrongErrors.length === 0) return;
-    const shouldReview = Boolean(options?.markReviewed && onMarkReviewed && !isReviewed);
-    const shouldAdvance = Boolean(options?.advance);
+  const handleQuickAssignRedo = async (targetRows?: AnalyzedAnswerRow[]) => {
+    const chosenRows = targetRows ?? selectedRedoRows;
+    if (assigningQuickRedo || chosenRows.length === 0) return;
     setAssigningQuickRedo(true);
     try {
+      const selectedErrors = chosenRows.map(toErrorRecord);
       const items = buildTargetedRedoItemsFromErrors({
-        selectedErrors: unassignedWrongErrors,
+        selectedErrors,
         allAssignments: allAssignments && allAssignments.length > 0 ? allAssignments : [assignment],
         allQuestions: workspaceQuestions && workspaceQuestions.length > 0 ? workspaceQuestions : questions,
       });
-      const redoTitle = `Làm lại câu sai · ${assignment.title} — ${student.name}`;
+      const redoTitle = `Làm lại ${items.length} câu · ${assignment.title} — ${student.name}`;
       const created = await errorRedoService.createTask({
         teacherId,
         studentId: student.id,
@@ -666,31 +736,14 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         hubUrl: buildStudentHubLink(),
         shuffleOptions: true,
       });
-      let copied = false;
-      try {
-        await navigator.clipboard?.writeText(msg);
-        copied = true;
-      } catch {
-        copied = false;
+      setCreatedRedoCopyMsg(msg);
+      if (onQuickAssignRedoAndAdvance) {
+        await onQuickAssignRedoAndAdvance({ created, advance: false });
       }
-
-      if (shouldReview && onMarkReviewed) {
-        await onMarkReviewed(shouldAdvance);
-        if (onQuickAssignRedoAndAdvance) {
-          await onQuickAssignRedoAndAdvance({ created, advance: false });
-        }
-      } else if (onQuickAssignRedoAndAdvance) {
-        await onQuickAssignRedoAndAdvance({ created, advance: shouldAdvance });
-      }
-
-      onNotify(
-        `✓ Đã giao "${created.title}" (${items.length} câu)` +
-          (copied ? ' & copy tin nhắn Zalo' : '') +
-          (shouldAdvance && allowReviewNext ? ' · Đã mở bài tiếp theo.' : '!')
-      );
+      onNotify(`✓ Đã giao "${created.title}" (${items.length} câu) cho ${student.name}.`);
     } catch (err) {
       onNotify(
-        err instanceof Error ? err.message : 'Không thể giao phiếu làm lại câu sai.'
+        err instanceof Error ? err.message : 'Không thể giao bài sửa lỗi.'
       );
     } finally {
       setAssigningQuickRedo(false);
@@ -746,169 +799,324 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     };
   }, [studentAllSubmissions, submission.id, pct]);
 
-  const exportDropdownItems = useMemo<FcRichDropdownItem[]>(
-    () => [
-      {
-        id: 'copy-zalo',
-        label: 'Copy báo cáo gửi Zalo',
-        description: 'Bản tóm tắt thân thiện gửi Phụ huynh / Học viên',
-        icon: MessageSquareShare,
-        pastel: 'mint',
-        onSelect: () => setZaloModalOpen(true),
-      },
-      {
-        id: 'print-pdf',
-        label: 'Xuất PDF / In báo cáo',
-        description: 'Mở bản in khổ A4 tối ưu 1 trang',
-        icon: Printer,
-        pastel: 'sky',
-        onSelect: () => window.print(),
-      },
-      {
-        id: 'export-csv',
-        label: 'Xuất CSV / Excel',
-        description: 'Tải bảng điểm chuẩn UTF-8',
-        icon: FileSpreadsheet,
-        pastel: 'amber',
-        onSelect: () => {
-          exportSubmissionCsv(student, assignment, diagnostics.rows);
-          onNotify('Đã tải file CSV (mở chuẩn tiếng Việt trên Excel).');
-        },
-      },
-    ],
-    [student, assignment, diagnostics.rows, onNotify]
-  );
-
   const topListeningTrap = diagnostics.listeningTrapBreakdown[0] ?? null;
+  const scaledLabel = formatScaledScoreLabel({
+    track: assignment.track,
+    score_scale_type: effectiveSubmission.score_scale_type,
+    scaled_score: effectiveSubmission.scaled_score,
+    score_correct: effectiveSubmission.score_correct,
+    score_total: effectiveSubmission.score_total,
+  });
+  const outcomeBreakdown = formatExamOutcomeBreakdown(wrongCount, luckyCorrectCount);
+
+  const examTabs = [
+    {
+      id: 'review' as const,
+      label: 'Chữa bài',
+      icon: BookCheck,
+      badge: wrongCount > 0 ? `${wrongCount} sai` : 'Đủ điểm',
+    },
+    {
+      id: 'summary' as const,
+      label: 'Kết quả',
+      icon: Target,
+      badge: `${effectiveSubmission.score_correct}/${effectiveSubmission.score_total}`,
+    },
+    {
+      id: 'analytics' as const,
+      label: 'Phân tích',
+      icon: BarChart3,
+      badge:
+        diagnostics.redFlags.switchedCorrectToWrongRows.length +
+          diagnostics.redFlags.luckyGuessCorrectRows.length +
+          diagnostics.redFlags.tabSwitchCount >
+        0
+          ? `${diagnostics.redFlags.switchedCorrectToWrongRows.length + diagnostics.redFlags.luckyGuessCorrectRows.length + diagnostics.redFlags.tabSwitchCount}`
+          : null,
+    },
+  ];
+
+  const handleExamTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+    if (!keys.includes(e.key)) return;
+    e.preventDefault();
+    const curIdx = examTabs.findIndex((t) => t.id === activeExamTab);
+    let nextIdx = curIdx;
+    if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = examTabs.length - 1;
+    else if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % examTabs.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + examTabs.length) % examTabs.length;
+    const nextTab = examTabs[nextIdx];
+    setActiveExamTab(nextTab.id);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`exam-tab-${nextTab.id}`)?.focus();
+    });
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Top Header & Clean Score Action Toolbar (hidden when printing A4) */}
-      <div className="no-print bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl px-4 sm:px-5 py-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-fc-text bg-fc-workspace rounded-xl hover:bg-fc-divider transition-colors shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Hộp thư</span>
-          </button>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-[var(--fc-ui-text)] truncate">
-              {assignment.title}
-            </h1>
-            <div className="text-xs text-fc-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-              <span className="inline-flex items-center gap-1.5">
-                <span>
-                  Học sinh: <strong className="text-fc-text">{student.name}</strong>
+    <div className="min-w-0 space-y-3">
+      {/* Compact Zero-Overflow Header & Separated Actions */}
+      <div className="no-print min-w-0 bg-white border border-[var(--fc-ui-divider)] rounded-2xl px-3.5 sm:px-5 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          {!embedded ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold text-fc-text bg-fc-workspace rounded-xl hover:bg-fc-divider transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Hộp thư</span>
+            </button>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h1 className="text-sm sm:text-base font-bold text-[var(--fc-ui-text)] truncate">
+                {student.name} — {assignment.title}
+              </h1>
+              {isTestStudentAccount(student) ? (
+                <span className="px-1.5 py-0.5 rounded bg-fc-selected text-fc-pressed border border-fc-selected-border text-[10px] font-bold">
+                  TEST
                 </span>
-                {isTestStudentAccount(student) ? (
-                  <span className="px-1.5 py-0.5 rounded bg-fc-selected text-fc-pressed border border-fc-selected-border text-[10px] font-extrabold tracking-wide">
-                    TEST
-                  </span>
-                ) : null}
+              ) : null}
+              {scaledLabel ? (
+                <span className="px-2 py-0.5 rounded-md bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] text-[11px] font-bold tabular-nums">
+                  {scaledLabel}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs text-[var(--fc-ui-muted)] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 tabular-nums">
+              <span className="font-semibold text-[var(--fc-ui-text)]">
+                {effectiveSubmission.score_correct}/{effectiveSubmission.score_total} ({pct}%)
+              </span>
+              <span>·</span>
+              <span className={wrongCount > 0 ? 'font-semibold text-[var(--fc-study-error)]' : ''}>
+                {outcomeBreakdown}
               </span>
               {studentClassNames.length > 0 ? (
                 <>
                   <span>·</span>
-                  <span>
-                    Lớp:{' '}
-                    <strong className="text-fc-text">
-                      {studentClassNames.join(', ')}
-                    </strong>
-                  </span>
+                  <span>{studentClassNames.join(', ')}</span>
                 </>
               ) : null}
               <span>·</span>
-              <span>Nộp lúc {formatDateVi(submission.submitted_at)}</span>
-            </div>
+              <span>{formatDateVi(submission.submitted_at)}</span>
+            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setKeyAuditModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--fc-study-pending)] bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 hover:bg-[var(--fc-study-pending-bg)] rounded-xl transition-colors"
-            title="Rà soát & Sửa nhanh đáp án chuẩn cả đề và chấm lại toàn bộ bài nộp"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-[var(--fc-study-pending)]" />
-            <span>Rà soát Đáp án đề &amp; Chấm lại</span>
-          </button>
-
-          {wrongCount > 0 && unassignedWrongErrors.length > 0 ? (
-            <button
-              type="button"
-              disabled={assigningQuickRedo || markingReviewed}
-              onClick={() =>
-                void handleQuickAssignRedo({
-                  markReviewed: !isReviewed && Boolean(onMarkReviewed),
-                  advance: Boolean(allowReviewNext),
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
-              title="Tạo phiếu làm lại toàn bộ câu sai chưa giao, copy tin nhắn Zalo và chuyển bài tiếp"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>
-                {assigningQuickRedo
-                  ? 'Đang giao...'
-                  : `${!isReviewed && onMarkReviewed ? 'Duyệt, ' : ''}Giao lại ${unassignedWrongErrors.length} câu sai + Copy Zalo${allowReviewNext ? ' → Bài tiếp' : ''}`}
-              </span>
-            </button>
-          ) : wrongCount > 0 && alreadyPendingCount > 0 && pendingRedoTaskForSubmission ? (
-            <button
-              type="button"
-              onClick={() => void handleCopyPendingRedoZalo()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--fc-study-selected)] hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-[var(--fc-study-primary)] text-xs font-bold transition-colors"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>Đã giao {alreadyPendingCount} câu · Copy Zalo nhắc HS</span>
-            </button>
-          ) : null}
-
+        {/* Clean 3-control toolbar: 1 primary CTA, 1 neutral Redo, 1 More menu */}
+        <div
+          data-testid="exam-header-toolbar"
+          className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"
+        >
           {onMarkReviewed ? (
             isReviewed ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs font-bold text-[var(--fc-study-success-ink)]">
-                <Check className="w-3.5 h-3.5" />
+              <span className="inline-flex min-h-11 items-center gap-1.5 px-3 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs font-bold text-[var(--fc-study-success-ink)]">
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Đã duyệt</span>
               </span>
             ) : (
-              <>
-              {allowReviewNext && <button type="button" disabled={markingReviewed || assigningQuickRedo}
-                className="px-3 py-2 rounded-xl bg-fc-rail hover:bg-fc-rail-hover text-white font-bold text-xs disabled:opacity-60"
-                onClick={async () => {
-                  setMarkingReviewed(true);
-                  try { await onMarkReviewed(true); } finally { setMarkingReviewed(false); }
-                }}>Duyệt → Bài tiếp</button>}
               <button
                 type="button"
                 disabled={markingReviewed || assigningQuickRedo}
+                data-testid="exam-approve-cta"
                 onClick={async () => {
                   setMarkingReviewed(true);
                   try {
-                    await onMarkReviewed();
+                    await onMarkReviewed(Boolean(allowReviewNext));
                   } finally {
                     setMarkingReviewed(false);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
+                className="inline-flex min-h-11 items-center gap-1.5 px-4 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors whitespace-nowrap"
               >
-                <Check className="w-3.5 h-3.5" />
-                <span>{markingReviewed ? 'Đang lưu...' : 'Đánh dấu Đã duyệt'}</span>
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {markingReviewed
+                    ? 'Đang lưu...'
+                    : allowReviewNext
+                      ? 'Duyệt → Bài tiếp'
+                      : 'Đánh dấu Đã duyệt'}
+                </span>
               </button>
-              </>
             )
           ) : null}
 
-          <FcRichDropdown
-            align="right"
-            label="Xuất & Gửi báo cáo"
-            icon={Download}
-            items={exportDropdownItems}
-          />
+          {hasAnyUnassignedRedoCandidate ? (
+            <button
+              type="button"
+              disabled={assigningQuickRedo}
+              data-testid="exam-open-redo-modal"
+              onClick={openRedoSelectorModal}
+              className="inline-flex min-h-11 items-center gap-1.5 px-3.5 rounded-xl border border-[var(--fc-study-control)] bg-white hover:bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-text)] text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Giao bài sửa lỗi</span>
+            </button>
+          ) : pendingRedoTaskForSubmission ? (
+            <button
+              type="button"
+              onClick={() => void handleCopyPendingRedoZalo()}
+              className="inline-flex min-h-11 items-center gap-1.5 px-3 rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] text-xs font-semibold whitespace-nowrap"
+            >
+              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Đã giao ({alreadyPendingCount}) · Zalo</span>
+            </button>
+          ) : null}
+
+          <div className="relative" ref={moreMenuRef}>
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              onClick={() => setMoreMenuOpen((v) => !v)}
+              className="inline-flex min-h-11 items-center gap-1 px-3 rounded-xl border border-[var(--fc-ui-divider)] bg-white hover:bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-text)] text-xs font-semibold whitespace-nowrap"
+            >
+              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+              <span>Thêm</span>
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+
+            {moreMenuOpen ? (
+              <div
+                role="menu"
+                aria-label="Thao tác bổ sung bài thi"
+                className="fc-popover absolute right-0 top-full z-30 mt-1.5 w-64 max-w-[calc(100vw-2rem)] p-1.5 space-y-0.5"
+              >
+                {onMarkReviewed && !isReviewed && allowReviewNext ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={async () => {
+                      setMoreMenuOpen(false);
+                      setMarkingReviewed(true);
+                      try {
+                        await onMarkReviewed(false);
+                      } finally {
+                        setMarkingReviewed(false);
+                      }
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
+                    <span>Chỉ đánh dấu Đã duyệt (ở lại)</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setZaloModalOpen(true);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                >
+                  <MessageSquareShare className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
+                  <span>Sao chép báo cáo Zalo</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    window.print();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                >
+                  <Printer className="w-4 h-4 text-[var(--fc-ui-muted)] shrink-0" aria-hidden="true" />
+                  <span>Xuất PDF / In báo cáo</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    exportSubmissionCsv(student, assignment, diagnostics.rows);
+                    onNotify('Đã tải file CSV (mở chuẩn tiếng Việt trên Excel).');
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[var(--fc-ui-muted)] shrink-0" aria-hidden="true" />
+                  <span>Xuất CSV / Excel</span>
+                </button>
+                {onOpenErrorBankForStudent && wrongCount > 0 ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenErrorBankForStudent(student.id, wrongQuestionIds);
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                  >
+                    <Target className="w-4 h-4 text-[var(--fc-study-primary)] shrink-0" aria-hidden="true" />
+                    <span>Mở Kho Câu yếu ({wrongQuestionIds.length} câu)</span>
+                  </button>
+                ) : null}
+
+                <div className="my-1 border-t border-[var(--fc-ui-divider)]" role="separator" />
+                <div className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+                  Quản trị đề gốc
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setKeyAuditModalOpen(true);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]/60"
+                >
+                  <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Rà soát đáp án gốc của đề…</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
+      </div>
+
+      {/* 3-Tab Navigation: Chữa bài (default) | Kết quả | Phân tích */}
+      <div
+        role="tablist"
+        aria-label="Khu vực chấm bài thi"
+        onKeyDown={handleExamTabKeyDown}
+        className="no-print flex items-center gap-1 overflow-x-auto border-b border-[var(--fc-ui-divider)]"
+      >
+        {examTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeExamTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`exam-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              onClick={() => setActiveExamTab(tab.id)}
+              className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 px-3.5 text-sm font-semibold transition-colors whitespace-nowrap ${
+                active
+                  ? 'text-[var(--fc-study-primary)] border-b-2 border-[var(--fc-study-primary)] -mb-px'
+                  : 'text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] border-b-2 border-transparent -mb-px'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{tab.label}</span>
+              {tab.badge ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                    active
+                      ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
+                      : 'bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-muted)]'
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       {/* Print-Only Formal Header */}
@@ -920,7 +1128,13 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         </p>
       </div>
 
-      {/* 1. Summary Metrics */}
+      {/* TAB 2: KẾT QUẢ (Summary Metrics) */}
+      <div
+        role="tabpanel"
+        aria-labelledby="exam-tab-summary"
+        hidden={activeExamTab !== 'summary'}
+        className="space-y-4"
+      >
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print-break-inside-avoid">
         {/* KPI 1: Điểm số bài làm + So sánh phong độ TB */}
         <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-4 shadow-2xs">
@@ -1112,8 +1326,15 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           </div>
         )}
       </div>
+      </div>
 
-      {/* 2. Smart Red Flags Box + 3. Adaptive Analytics Chart */}
+      {/* TAB 3: PHÂN TÍCH (Red Flags + Adaptive Analytics Charts) */}
+      <div
+        role="tabpanel"
+        aria-labelledby="exam-tab-analytics"
+        hidden={activeExamTab !== 'analytics'}
+        className="space-y-4"
+      >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print-break-inside-avoid">
         {/* Red Flags (5 cols) — chỉ hiển thị cảnh báo thực sự phát sinh + thu gọn các chỉ số an toàn */}
         <div className="lg:col-span-5 bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-3">
@@ -1360,50 +1581,46 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
       {/* Navigation Bridge Card: Send teacher straight to Error Bank for diagnosis & remediation */}
       {wrongCount > 0 ? (
-        <div className="no-print rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-purple-50 border border-[var(--fc-study-selected-border)]/90 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 shadow-2xs">
+        <div className="no-print rounded-2xl bg-[var(--fc-study-selected)]/60 border border-[var(--fc-study-selected-border)] p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[var(--fc-study-primary)] text-white flex items-center justify-center shrink-0">
-              <Target className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-[var(--fc-study-primary)] text-white flex items-center justify-center shrink-0">
+              <Target className="w-4 h-4" />
             </div>
-            <div className="space-y-1 min-w-0">
-              <div className="text-sm font-extrabold text-[var(--fc-ui-text)]">
-                🎯 Học sinh có <span className="text-[var(--fc-study-error)]">{wrongCount} câu sai</span> đã được gom vào Kho Câu yếu
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-sm font-bold text-[var(--fc-ui-text)]">
+                Học sinh có <span className="text-[var(--fc-study-error)]">{outcomeBreakdown}</span>
               </div>
               <p className="text-xs text-fc-muted leading-relaxed">
-                Gắn nhãn lỗi chuyên sâu, dán Audio Script, giao Làm lại 2 bước (Nghe / Đọc) và kê đơn Bài tập Bổ sung đều được xử lý tập trung tại Kho Câu yếu của <strong>{student.name}</strong>.
+                Gắn nhãn lỗi chuyên sâu, dán Audio Script và kê đơn bài tập bổ sung tập trung tại Kho Câu yếu của <strong>{student.name}</strong>.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {unassignedWrongErrors.length > 0 ? (
+            {hasAnyUnassignedRedoCandidate ? (
               <button
                 type="button"
                 disabled={assigningQuickRedo}
-                onClick={() => void handleQuickAssignRedo({ markReviewed: false, advance: false })}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/45 text-[var(--fc-study-primary)] text-xs font-bold transition-colors disabled:opacity-60"
+                onClick={openRedoSelectorModal}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 px-3.5 rounded-xl bg-white hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-study-primary)]/45 text-[var(--fc-study-primary)] text-xs font-bold transition-colors disabled:opacity-60"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>
-                  {assigningQuickRedo
-                    ? 'Đang giao...'
-                    : `Chỉ giao lại ${unassignedWrongErrors.length} câu sai + Copy Zalo`}
-                </span>
+                <span>Giao bài sửa lỗi</span>
               </button>
             ) : pendingRedoTaskForSubmission ? (
               <button
                 type="button"
                 onClick={() => void handleCopyPendingRedoZalo()}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-[var(--fc-study-selected)] border border-[var(--fc-study-primary)]/45 text-[var(--fc-study-primary)] text-xs font-bold transition-colors"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 px-3.5 rounded-xl bg-white hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-study-primary)]/45 text-[var(--fc-study-primary)] text-xs font-bold transition-colors"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>✓ Đã giao lại {alreadyPendingCount} câu sai · Copy Zalo</span>
+                <span>Đã giao ({alreadyPendingCount}) · Copy Zalo</span>
               </button>
             ) : null}
             {onOpenErrorBankForStudent ? (
               <button
                 type="button"
                 onClick={() => onOpenErrorBankForStudent(student.id, wrongQuestionIds)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+                className="inline-flex min-h-11 items-center justify-center gap-2 px-4 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-bold shadow-2xs transition-colors"
               >
                 <span>Mở Kho Câu yếu ({wrongQuestionIds.length} câu)</span>
                 <ArrowRight className="w-4 h-4" />
@@ -1412,30 +1629,40 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           </div>
         </div>
       ) : null}
+      </div>
 
-      {/* 4. Per-Question Score & Key Verification Breakdown */}
-      <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-5 space-y-4 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--fc-ui-text)]">
-              Bảng đối chiếu Đáp án &amp; Điểm từng câu
-            </h2>
-            <p className="text-xs text-fc-muted mt-0.5">
-              Chế độ xem sạch Bảng điểm — nếu phát hiện đề bị sai đáp án gốc, bấm chọn lại đáp án chuẩn ngay trong thẻ câu để chấm lại
-            </p>
-          </div>
+      {/* TAB 1 (DEFAULT): CHỮA BÀI — Answers immediately visible */}
+      <div
+        role="tabpanel"
+        aria-labelledby="exam-tab-review"
+        hidden={activeExamTab !== 'review'}
+        className="space-y-3"
+      >
+      <div className="bg-white border border-[var(--fc-ui-divider)]/80 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <p className="text-xs sm:text-sm font-semibold text-[var(--fc-ui-text)] tabular-nums">
+            {effectiveSubmission.score_correct}/{effectiveSubmission.score_total} ({pct}%)
+            <span className="mx-1.5 text-[var(--fc-ui-muted)]">·</span>
+            <span className={wrongCount > 0 ? 'text-[var(--fc-study-error)]' : 'text-[var(--fc-study-success-ink)]'}>
+              {outcomeBreakdown}
+            </span>
+          </p>
 
           <div className="no-print flex flex-wrap items-center gap-2">
-            {/* Filter Pills */}
             <div className="inline-flex flex-wrap bg-fc-workspace p-0.5 rounded-xl border border-[var(--fc-ui-divider)] gap-0.5">
               {(
                 [
                   { id: 'all', label: `Tất cả (${diagnostics.rows.length})` },
-                  { id: 'wrong', label: `Câu sai (${wrongCount})` },
-                  { id: 'switched', label: `Đổi Đúng → Sai (${switchedCount})` },
+                  { id: 'wrong', label: `Sai (${wrongCount})` },
+                  ...(luckyCorrectCount > 0
+                    ? [{ id: 'lucky' as const, label: `Đúng chưa chắc (${luckyCorrectCount})` }]
+                    : []),
+                  ...(switchedCount > 0
+                    ? [{ id: 'switched' as const, label: `Đổi Đúng → Sai (${switchedCount})` }]
+                    : []),
                   {
                     id: 'correct',
-                    label: `Câu đúng (${diagnostics.rows.length - wrongCount})`,
+                    label: `Đúng (${diagnostics.rows.length - wrongCount})`,
                   },
                 ] as const
               ).map((pill) => (
@@ -1443,7 +1670,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   key={pill.id}
                   type="button"
                   onClick={() => setTableFilter(pill.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all tabular-nums ${
+                  className={`min-h-9 px-2.5 rounded-lg text-xs font-semibold transition-all tabular-nums ${
                     tableFilter === pill.id
                       ? 'bg-white text-[var(--fc-ui-text)] shadow-2xs'
                       : 'text-fc-muted hover:text-[var(--fc-ui-text)]'
@@ -1667,6 +1894,141 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           })}
         </HighlightVocabContainer>
       </div>
+      </div>
+
+      {/* Explicit Redo Assignment Modal */}
+      <Modal
+        open={redoModalOpen}
+        onClose={() => setRedoModalOpen(false)}
+        title="Giao bài sửa lỗi"
+        subtitle={`${student.name} — ${assignment.title} (${outcomeBreakdown})`}
+      >
+        <div className="space-y-4">
+          {createdRedoCopyMsg ? (
+            <div className="space-y-3">
+              <div className="rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/30 p-3.5 text-sm text-[var(--fc-study-success-ink)] font-semibold">
+                Đã giao bài sửa lỗi thành công cho {student.name}.
+              </div>
+              <textarea
+                rows={6}
+                readOnly
+                value={createdRedoCopyMsg}
+                className="w-full p-3 text-xs bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] rounded-xl font-sans leading-relaxed"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRedoModalOpen(false)}
+                  className="min-h-11 px-4 text-xs font-semibold text-[var(--fc-ui-muted)] bg-white border border-[var(--fc-ui-divider)] rounded-xl"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard
+                      ?.writeText(createdRedoCopyMsg)
+                      .then(() => onNotify('Đã sao chép tin nhắn Zalo nhắc sửa lỗi!'));
+                    setRedoModalOpen(false);
+                  }}
+                  className="inline-flex min-h-11 items-center gap-1.5 px-4 text-xs font-bold text-white bg-[var(--fc-study-success)] rounded-xl"
+                >
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Copy tin nhắn Zalo</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-2" role="group" aria-label="Chọn nhóm câu giao lại">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 text-sm font-semibold text-[var(--fc-ui-text)]">
+                  <input
+                    type="checkbox"
+                    checked={redoIncludeWrong}
+                    disabled={redoCandidates.wrongRows.length === 0}
+                    onChange={(e) => setRedoIncludeWrong(e.target.checked)}
+                  />
+                  <span>{redoCandidates.wrongRows.length} câu trả lời sai</span>
+                </label>
+
+                {redoCandidates.uncertainCorrectRows.length > 0 ? (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 text-sm font-semibold text-[var(--fc-ui-text)]">
+                    <input
+                      type="checkbox"
+                      checked={redoIncludeUncertain}
+                      onChange={(e) => setRedoIncludeUncertain(e.target.checked)}
+                    />
+                    <span>{redoCandidates.uncertainCorrectRows.length} câu đúng nhưng chưa chắc chắn</span>
+                  </label>
+                ) : null}
+
+                {redoCandidates.slowCorrectRows.length > 0 ? (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 text-sm font-semibold text-[var(--fc-ui-text)]">
+                    <input
+                      type="checkbox"
+                      checked={redoIncludeSlow}
+                      onChange={(e) => setRedoIncludeSlow(e.target.checked)}
+                    />
+                    <span>{redoCandidates.slowCorrectRows.length} câu làm quá chậm</span>
+                  </label>
+                ) : null}
+              </div>
+
+              {redoPreviewOpen ? (
+                <div className="max-h-56 overflow-y-auto rounded-xl border border-[var(--fc-ui-divider)] divide-y divide-[var(--fc-ui-divider)]">
+                  {selectedRedoRows.length === 0 ? (
+                    <p className="p-3 text-xs text-[var(--fc-ui-muted)]">Chưa chọn câu nào.</p>
+                  ) : (
+                    selectedRedoRows.map((row) => (
+                      <label
+                        key={row.question.id}
+                        className="flex min-h-10 cursor-pointer items-center gap-2.5 px-3 py-2 text-xs text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!redoExcludedIds[row.question.id]}
+                          onChange={(e) =>
+                            setRedoExcludedIds((prev) => ({
+                              ...prev,
+                              [row.question.id]: !e.target.checked,
+                            }))
+                          }
+                        />
+                        <span className="font-bold tabular-nums shrink-0">
+                          Câu {row.question.order_index} · Part {row.question.part}
+                        </span>
+                        <span className="truncate text-[var(--fc-ui-muted)]">
+                          {row.question.source_label || row.question.question_text}
+                        </span>
+                      </label>
+                    ))
+                  )}
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--fc-ui-divider)]">
+                <button
+                  type="button"
+                  onClick={() => setRedoPreviewOpen((v) => !v)}
+                  className="min-h-11 px-4 rounded-xl border border-[var(--fc-ui-divider)] bg-white text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                >
+                  {redoPreviewOpen ? 'Ẩn xem trước' : 'Xem trước'}
+                </button>
+                <button
+                  type="button"
+                  disabled={assigningQuickRedo || selectedRedoRows.length === 0}
+                  onClick={() => void handleQuickAssignRedo(selectedRedoRows)}
+                  className="min-h-11 px-4 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] disabled:opacity-50 text-xs font-bold text-white"
+                >
+                  {assigningQuickRedo
+                    ? 'Đang giao...'
+                    : `Giao ${selectedRedoRows.length} câu`}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
 
       {/* Zalo Preview & Copy Modal */}
       <Modal

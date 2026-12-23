@@ -2692,7 +2692,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   ([k, v]) => (!k.startsWith('__') || k.startsWith('__q__')) && Boolean(v)
                 )
             );
+            const isFeedbackPublished =
+              activeSub?.status === 'reviewed' ||
+              activeSub?.grading_status === 'teacher_graded' ||
+              Boolean(activeNotif);
             const hasTeacherFeedbackBox =
+              isFeedbackPublished &&
               (Boolean(activeSub) || Boolean(activeNotif)) &&
               (Boolean(activeSub?.teacher_feedback?.trim()) ||
                 Boolean(extractedNoteSummary) ||

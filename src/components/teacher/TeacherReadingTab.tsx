@@ -1355,27 +1355,34 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           : 'teacher_graded',
         redoRequired,
       });
-      const preview =
-        extractReadingFeedbackPreview(feedbackDraft, nextNotes) ||
-        (redoRequired
-          ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
-          : worksheetId ? 'Thầy/cô đã chấm và nhận xét phiếu bài tập này.' : 'Thầy/cô đã chấm và nhận xét phần đọc mở rộng này.');
-      const notifTitle =
-        selectedBook && activeReviewSection
-          ? `${selectedBook.title} · ${activeReviewSection.title}`
-          : activeReviewSection?.title || selectedBook?.title || 'Đọc mở rộng';
-      void feedbackReceiptService
-        .notifyStudentOfTeacherFeedback({
-          studentId: activeReviewSub.student_id,
-          moduleType: 'reading',
-          sourceId: activeReviewSub.id,
-          containerId: selectedBook?.id ?? activeReviewSub.book_id,
-          sectionKey: activeReviewSub.section_id,
-          title: notifTitle,
-          summaryPreview: preview,
-          requiresRedo: redoRequired,
-        })
-        .catch(() => {});
+      let notifError: string | null = null;
+      if (!options?.keepPendingPartial) {
+        const preview =
+          extractReadingFeedbackPreview(feedbackDraft, nextNotes) ||
+          (redoRequired
+            ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
+            : worksheetId
+              ? 'Thầy/cô đã chấm và nhận xét phiếu bài tập này.'
+              : 'Thầy/cô đã chấm và nhận xét phần đọc mở rộng này.');
+        const notifTitle =
+          selectedBook && activeReviewSection
+            ? `${selectedBook.title} · ${activeReviewSection.title}`
+            : activeReviewSection?.title || selectedBook?.title || 'Đọc mở rộng';
+        try {
+          await feedbackReceiptService.notifyStudentOfTeacherFeedback({
+            studentId: activeReviewSub.student_id,
+            moduleType: 'reading',
+            sourceId: activeReviewSub.id,
+            containerId: selectedBook?.id ?? activeReviewSub.book_id,
+            sectionKey: activeReviewSub.section_id,
+            title: notifTitle,
+            summaryPreview: preview,
+            requiresRedo: redoRequired,
+          });
+        } catch (err) {
+          notifError = err instanceof Error ? err.message : 'Không thể gửi thông báo.';
+        }
+      }
       try {
         window.localStorage.removeItem(getReadingGradeDraftKey(activeReviewSub.id));
       } catch {
@@ -1383,11 +1390,14 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       }
       await onReloadWorkspace();
       onNotify(
-        redoRequired
-          ? 'Đã đánh dấu Yêu cầu HS sửa lại câu sai & gửi phản hồi!'
-          : options?.keepPendingPartial
-            ? 'Đã lưu tạm nhận xét (các phần chưa chấm vẫn tiếp tục được nhắc)!'
-            : 'Đã hoàn tất chấm & gửi phản hồi cho học sinh!'
+        notifError
+          ? `Đã lưu bài chấm nhưng gửi thông báo lỗi: ${notifError}`
+          : redoRequired
+            ? 'Đã đánh dấu Yêu cầu HS sửa lại câu sai & gửi phản hồi!'
+            : options?.keepPendingPartial
+              ? 'Đã lưu tạm bản nháp (chưa gửi thông báo cho học sinh).'
+              : 'Đã hoàn tất chấm & gửi phản hồi cho học sinh!',
+        notifError ? 'error' : 'success'
       );
       setReviewCell(null);
     } catch (err) {

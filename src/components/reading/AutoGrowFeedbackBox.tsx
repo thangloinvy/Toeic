@@ -9,13 +9,17 @@ interface AutoGrowFeedbackBoxProps {
   disabled?: boolean;
   autoFocus?: boolean;
   onSubmitShortcut?: () => void;
+  onEscape?: () => void;
   className?: string;
   ariaLabel?: string;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
+  dataTestId?: string;
+  dataAttrs?: Record<string, string | undefined>;
 }
 
 /**
  * AutoGrowFeedbackBox — Ô nhập phản hồi tự giãn chiều cao theo nội dung,
- * font Be Vietnam Pro 16px–16.5px rộng rãi, nền ấm dịu #FFFDF9 & focus tím --fc-ui-primary.
+ * font Be Vietnam Pro 16px–16.5px rộng rãi, nền ấm dịu & focus --fc-ui-primary.
  */
 export const AutoGrowFeedbackBox: React.FC<AutoGrowFeedbackBoxProps> = ({
   value,
@@ -26,31 +30,44 @@ export const AutoGrowFeedbackBox: React.FC<AutoGrowFeedbackBoxProps> = ({
   disabled = false,
   autoFocus = false,
   onSubmitShortcut,
+  onEscape,
   className = '',
   ariaLabel,
+  textareaRef: externalRef,
+  dataTestId,
+  dataAttrs,
 }) => {
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const internalRef = useRef<HTMLTextAreaElement | null>(null);
+  const resolvedRef = externalRef ?? internalRef;
 
   useLayoutEffect(() => {
-    const el = textareaRef.current;
+    const el = resolvedRef.current;
     if (!el) return;
     el.style.height = 'auto';
     const nextH = Math.max(minHeightPx, el.scrollHeight);
     el.style.height = `${nextH}px`;
-  }, [value, minHeightPx]);
+  }, [value, minHeightPx, resolvedRef]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && onSubmitShortcut) {
       e.preventDefault();
       onSubmitShortcut();
+      return;
+    }
+    if (e.key === 'Escape' && onEscape) {
+      e.preventDefault();
+      e.stopPropagation();
+      onEscape();
     }
   };
 
   return (
     <textarea
-      ref={textareaRef}
+      ref={resolvedRef}
       id={id}
       aria-label={ariaLabel}
+      data-testid={dataTestId}
+      {...(dataAttrs ?? {})}
       disabled={disabled}
       autoFocus={autoFocus}
       value={value}
