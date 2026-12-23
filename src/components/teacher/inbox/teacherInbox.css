@@ -196,3 +196,149 @@
   border-color: var(--fc-study-primary);
   color: var(--fc-study-on-primary);
 }
+
+/* Fluency Coach — Teacher Grading Studio Motion Spec (lighter, faster for continuous grading) */
+:root {
+  --studio-dur-select: 120ms;
+  --studio-dur-switch: 160ms;
+  --studio-dur-panel: 200ms;
+  --studio-dur-highlight: 120ms;
+  --studio-dur-check: 180ms;
+  --studio-dur-draft: 150ms;
+  --studio-dur-publish: 220ms;
+  --studio-dur-rail: 200ms;
+}
+
+.fc-studio-queue-item {
+  transition:
+    background-color var(--studio-dur-select) var(--fc-ease),
+    border-color var(--studio-dur-select) var(--fc-ease),
+    color var(--studio-dur-select) var(--fc-ease);
+}
+
+.fc-studio-draft-icon {
+  transition:
+    color var(--studio-dur-draft) var(--fc-ease),
+    transform var(--studio-dur-draft) var(--fc-ease);
+}
+
+@keyframes fcStudioFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fcStudioPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fcStudioHighlightPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes fcStudioCheckPop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fcStudioPublishBanner {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fc-studio-split-animated {
+    transition: grid-template-columns var(--studio-dur-rail) var(--fc-ease);
+  }
+
+  .fc-studio-switch-fade {
+    animation: fcStudioFadeIn var(--studio-dur-switch) var(--fc-ease);
+  }
+
+  .fc-studio-panel-enter {
+    animation: fcStudioPanelEnter var(--studio-dur-panel) var(--fc-ease);
+  }
+
+  .fc-studio-highlight-bar {
+    animation: fcStudioHighlightPop var(--studio-dur-highlight) var(--fc-ease);
+  }
+
+  .fc-studio-check-pop {
+    animation: fcStudioCheckPop var(--studio-dur-check) var(--fc-ease);
+  }
+
+  .fc-studio-publish-banner {
+    animation: fcStudioPublishBanner var(--studio-dur-publish) var(--fc-ease);
+  }
+}
+
+/* Native top-layer modal drawer for mobile queue (slide-over sheet) */
+.fc-studio-drawer-dialog {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.fc-studio-drawer-dialog::backdrop {
+  background: color-mix(in srgb, var(--fc-ui-text) 45%, transparent);
+}
+
+.fc-studio-drawer-sheet {
+  width: min(20rem, 86dvw);
+  height: 100svh;
+  background-color: var(--fc-study-workspace);
+  color: var(--fc-ui-text);
+  box-shadow: 0 20px 45px color-mix(in srgb, var(--fc-ui-text) 24%, transparent);
+}
+
+@keyframes fcStudioDrawerSlideIn {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fc-studio-drawer-dialog[open] .fc-studio-drawer-sheet {
+    animation: fcStudioDrawerSlideIn var(--studio-dur-panel) var(--fc-ease);
+  }
+}

@@ -856,8 +856,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   return (
     <div className="min-w-0 space-y-3">
       {/* Compact Zero-Overflow Header & Separated Actions */}
-      <div className="no-print min-w-0 bg-white border border-[var(--fc-ui-divider)] rounded-2xl px-3.5 sm:px-5 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="no-print min-w-0 bg-white border border-[var(--fc-ui-divider)] rounded-2xl px-3.5 sm:px-5 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5 overflow-hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
           {!embedded ? (
             <button
               type="button"
@@ -868,9 +868,9 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               <span>Hộp thư</span>
             </button>
           ) : null}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h1 className="text-sm sm:text-base font-bold text-[var(--fc-ui-text)] truncate">
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <h1 className="min-w-0 max-w-full text-sm sm:text-base font-bold text-[var(--fc-ui-text)] break-words sm:truncate">
                 {student.name} — {assignment.title}
               </h1>
               {isTestStudentAccount(student) ? (
@@ -904,10 +904,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           </div>
         </div>
 
-        {/* Clean 3-control toolbar: 1 primary CTA, 1 neutral Redo, 1 More menu */}
+        {/* Clean 3-control toolbar on desktop (hidden on < sm; mobile uses fixed bottom bar) */}
         <div
           data-testid="exam-header-toolbar"
-          className="flex flex-wrap items-center gap-2 shrink-0 max-w-full"
+          className="hidden sm:flex flex-wrap items-center gap-2 shrink-0 max-w-full"
         >
           {onMarkReviewed ? (
             isReviewed ? (
@@ -2085,6 +2085,176 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         answers={effectiveAnswers}
         onApplyChanges={handleApplyAuditKeyChanges}
       />
+
+      {/* Mobile Sticky Bottom Action Bar: 1 primary CTA + 1 Thêm menu (zero overflow at 320px/390px) */}
+      <div
+        data-testid="exam-mobile-action-bar"
+        className="no-print fixed inset-x-0 bottom-0 z-30 flex sm:hidden min-h-[64px] items-center gap-2 border-t border-[var(--fc-ui-divider)] bg-white/95 px-3 py-2.5 backdrop-blur-xs"
+      >
+        {onMarkReviewed ? (
+          isReviewed ? (
+            <span className="inline-flex min-h-11 flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 px-3 text-xs font-bold text-[var(--fc-study-success-ink)]">
+              <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Đã duyệt</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={markingReviewed || assigningQuickRedo}
+              onClick={async () => {
+                setMarkingReviewed(true);
+                try {
+                  await onMarkReviewed(Boolean(allowReviewNext));
+                } finally {
+                  setMarkingReviewed(false);
+                }
+              }}
+              className="inline-flex min-h-11 flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--fc-study-primary)] px-3 text-xs font-bold text-white disabled:opacity-60"
+            >
+              <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {markingReviewed
+                  ? 'Đang lưu...'
+                  : allowReviewNext
+                    ? 'Duyệt → Bài tiếp'
+                    : 'Đánh dấu Đã duyệt'}
+              </span>
+            </button>
+          )
+        ) : (
+          <button
+            type="button"
+            onClick={() => setZaloModalOpen(true)}
+            className="inline-flex min-h-11 flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--fc-study-primary)] px-3 text-xs font-bold text-white"
+          >
+            <MessageSquareShare className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Báo cáo Zalo</span>
+          </button>
+        )}
+
+        <details data-escape-disclosure className="relative shrink-0">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3 text-xs font-semibold text-[var(--fc-ui-text)]">
+            <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+            <span>Thêm</span>
+          </summary>
+          <div className="fc-popover absolute bottom-full right-0 z-30 mb-2 w-64 max-w-[calc(100vw-1.5rem)] space-y-0.5 p-1.5">
+            {hasAnyUnassignedRedoCandidate ? (
+              <button
+                type="button"
+                disabled={assigningQuickRedo}
+                onClick={(e) => {
+                  const det = e.currentTarget.closest('details');
+                  if (det) det.open = false;
+                  openRedoSelectorModal();
+                }}
+                className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Giao bài sửa lỗi</span>
+              </button>
+            ) : pendingRedoTaskForSubmission ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  const det = e.currentTarget.closest('details');
+                  if (det) det.open = false;
+                  void handleCopyPendingRedoZalo();
+                }}
+                className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-ui-workspace)]"
+              >
+                <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Đã giao ({alreadyPendingCount}) · Zalo</span>
+              </button>
+            ) : null}
+            {onMarkReviewed && !isReviewed && allowReviewNext ? (
+              <button
+                type="button"
+                onClick={async (e) => {
+                  const det = e.currentTarget.closest('details');
+                  if (det) det.open = false;
+                  setMarkingReviewed(true);
+                  try {
+                    await onMarkReviewed(false);
+                  } finally {
+                    setMarkingReviewed(false);
+                  }
+                }}
+                className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+              >
+                <CheckCircle2 className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
+                <span>Chỉ đánh dấu Đã duyệt (ở lại)</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={(e) => {
+                const det = e.currentTarget.closest('details');
+                if (det) det.open = false;
+                setZaloModalOpen(true);
+              }}
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+            >
+              <MessageSquareShare className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" aria-hidden="true" />
+              <span>Sao chép báo cáo Zalo</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                const det = e.currentTarget.closest('details');
+                if (det) det.open = false;
+                window.print();
+              }}
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+            >
+              <Printer className="w-4 h-4 text-[var(--fc-ui-muted)] shrink-0" aria-hidden="true" />
+              <span>Xuất PDF / In báo cáo</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                const det = e.currentTarget.closest('details');
+                if (det) det.open = false;
+                exportSubmissionCsv(student, assignment, diagnostics.rows);
+                onNotify('Đã tải file CSV (mở chuẩn tiếng Việt trên Excel).');
+              }}
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-[var(--fc-ui-muted)] shrink-0" aria-hidden="true" />
+              <span>Xuất CSV / Excel</span>
+            </button>
+            {onOpenErrorBankForStudent && wrongCount > 0 ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  const det = e.currentTarget.closest('details');
+                  if (det) det.open = false;
+                  onOpenErrorBankForStudent(student.id, wrongQuestionIds);
+                }}
+                className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-ui-workspace)]"
+              >
+                <Target className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Mở Kho Câu yếu ({wrongQuestionIds.length} câu)</span>
+              </button>
+            ) : null}
+            <div className="my-1 border-t border-[var(--fc-ui-divider)]" role="separator" />
+            <div className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+              Quản trị đề gốc
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                const det = e.currentTarget.closest('details');
+                if (det) det.open = false;
+                setKeyAuditModalOpen(true);
+              }}
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[var(--fc-study-pending)] hover:bg-[var(--fc-study-pending-bg)]/60"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Rà soát đáp án gốc của đề…</span>
+            </button>
+          </div>
+        </details>
+      </div>
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookPlus, Check, MessageSquarePlus, PenLine, X } from 'lucide-react';
+import { BookPlus, Check, ChevronDown, GitCompareArrows, MessageSquarePlus, MoreHorizontal, PenLine, RotateCcw, X } from 'lucide-react';
 import { ChunkHighlightColor, QuestionChunkHighlight } from '../../types';
 import { CHUNK_PALETTE } from '../../utils/chunking';
 import { cleanSelectedWord, extractContainingSentence } from '../../utils/vocabSelection';
@@ -11,7 +11,7 @@ export interface ReadingAnswerSelectionAction {
   selectedText: string;
   startOffset: number;
   endOffset: number;
-  mode: 'replace' | 'open_editor' | 'comment';
+  mode: 'replace' | 'open_editor' | 'comment' | 'paraphrase' | 'toggle_redo';
   replacement?: string;
 }
 
@@ -91,11 +91,13 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [popover, setPopover] = useState<FloatingPopoverState | null>(null);
   const [editingPhrase, setEditingPhrase] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [replacementDraft, setReplacementDraft] = useState('');
 
   const dismiss = () => {
     setPopover(null);
     setEditingPhrase(false);
+    setMoreMenuOpen(false);
     setReplacementDraft('');
   };
 
@@ -116,6 +118,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && popover) {
         e.preventDefault();
+        e.stopPropagation();
         dismiss();
         window.getSelection()?.removeAllRanges();
       }
@@ -243,14 +246,20 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       surroundingText,
       cleanedWord || rawSelectedText.trim()
     );
-    const halfMargin = answerTarget ? 190 : 150;
+    const halfMargin = answerTarget ? 210 : 150;
     const clampedLeft = Math.min(
-      Math.max(halfMargin, rect.left + rect.width / 2),
-      window.innerWidth - halfMargin
+      Math.max(Math.min(halfMargin, window.innerWidth / 2 - 8), rect.left + rect.width / 2),
+      Math.max(Math.min(halfMargin, window.innerWidth / 2 - 8), window.innerWidth - halfMargin)
     );
-    const top = Math.max(12, rect.top - (answerTarget ? 52 : 46));
+    const preferredTop = rect.top - (answerTarget ? 54 : 46);
+    // Flip below the selection if it would collide with the 56px Studio top bar
+    const top =
+      preferredTop < 68
+        ? Math.min(window.innerHeight - 64, rect.bottom + 10)
+        : preferredTop;
 
     setEditingPhrase(false);
+    setMoreMenuOpen(false);
     setReplacementDraft(rawSelectedText.trim());
     setPopover({
       top,
@@ -302,7 +311,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
             transform: 'translateX(-50%)',
             zIndex: 60,
           }}
-          className="bg-fc-rail text-white rounded-xl shadow-xl border border-fc-muted px-2 py-1.5 flex flex-wrap items-center gap-1.5 max-w-[min(96vw,440px)]"
+          className="fc-studio-highlight-bar bg-fc-rail text-white rounded-xl shadow-xl border border-fc-muted px-2 py-1.5 flex flex-wrap items-center gap-1 max-w-[min(96vw,440px)]"
         >
           {popover.answerTarget && onReadingAnswerSelection ? (
             editingPhrase ? (
@@ -368,11 +377,14 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                     e.preventDefault();
                     e.stopPropagation();
                   }}
-                  onClick={() => setEditingPhrase(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-fc-primary px-2.5 text-xs font-bold text-white hover:bg-fc-hover transition-colors"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setEditingPhrase(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-fc-primary px-2.5 text-xs font-bold text-white hover:bg-fc-hover transition-colors whitespace-nowrap"
                 >
                   <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Sửa lỗi</span>
+                  <span>Sửa từ</span>
                 </button>
                 <button
                   type="button"
@@ -389,10 +401,10 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                     dismiss();
                     window.getSelection()?.removeAllRanges();
                   }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
                 >
                   <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Nhận xét</span>
+                  <span>Góp ý</span>
                 </button>
                 {popover.word.length >= 2 && popover.word.length <= 80 ? (
                   <button
@@ -410,12 +422,95 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                       dismiss();
                       window.getSelection()?.removeAllRanges();
                     }}
-                    className="inline-flex h-9 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
+                    className="inline-flex h-9 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
                   >
                     <BookPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>+ Từ vựng</span>
+                    <span>SRS</span>
                   </button>
                 ) : null}
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={moreMenuOpen}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                    onClick={() => setMoreMenuOpen((v) => !v)}
+                    className="inline-flex h-9 items-center gap-1 rounded-lg bg-white/15 px-2 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
+                  >
+                    <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Thêm</span>
+                    <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                  {moreMenuOpen ? (
+                    <div
+                      data-vocab-floating-btn="true"
+                      className="absolute right-0 top-full z-10 mt-1.5 w-48 rounded-xl border border-fc-muted bg-fc-rail p-1 shadow-xl space-y-0.5"
+                    >
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onClick={() => {
+                          onReadingAnswerSelection({
+                            ...popover.answerTarget!,
+                            selectedText: popover.rawSelectedText,
+                            mode: 'paraphrase',
+                          });
+                          dismiss();
+                          window.getSelection()?.removeAllRanges();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-white hover:bg-white/15"
+                      >
+                        <GitCompareArrows className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Trích Paraphrase</span>
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onClick={() => {
+                          onReadingAnswerSelection({
+                            ...popover.answerTarget!,
+                            selectedText: popover.rawSelectedText,
+                            mode: 'toggle_redo',
+                          });
+                          dismiss();
+                          window.getSelection()?.removeAllRanges();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-white hover:bg-white/15"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Đánh dấu bắt sửa</span>
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onClick={() => {
+                          onReadingAnswerSelection({
+                            ...popover.answerTarget!,
+                            selectedText: popover.rawSelectedText,
+                            mode: 'open_editor',
+                          });
+                          dismiss();
+                          window.getSelection()?.removeAllRanges();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-white hover:bg-white/15"
+                      >
+                        <PenLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Sửa toàn bộ câu</span>
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               </>
             )
           ) : (

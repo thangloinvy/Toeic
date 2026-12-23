@@ -1888,8 +1888,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     ?? queueItems.find(item => item.examSubmissionId === selectedExamSubmissionId)?.id ?? String(selectedExamSubmissionId);
   const deskQueue = countsReady ? queueItems
     : activeReadingGradeItem ? [activeReadingGradeItem] : selectedExamInboxItem ? [selectedExamInboxItem] : [];
+  const deskCurrentIdx = deskQueue.findIndex((item) => item.id === deskCurrentId);
+  const prevDeskItem = deskCurrentIdx > 0 ? deskQueue[deskCurrentIdx - 1] : null;
+  const activeDeskItem = deskCurrentIdx >= 0 ? deskQueue[deskCurrentIdx] : (activeReadingGradeItem ?? selectedExamInboxItem);
+  const studioTitle = activeDeskItem
+    ? `${activeDeskItem.studentName} · ${activeDeskItem.title}`
+    : undefined;
   const deskProps = {
-    scopeLabel, returnLabel: inboxSurface === 'queue' ? 'Hàng đợi' : 'Bài ưu tiên', currentKey: deskCurrentId, queue: deskQueue,
+    scopeLabel, returnLabel: inboxSurface === 'queue' ? 'Hàng đợi' : 'Bài ưu tiên',
+    studioTitle,
+    currentKey: deskCurrentId, queue: deskQueue,
     queueLabel: countsReady ? `${manualCount} cần chấm tay · ${reviewCount} cần kiểm tra` : 'Đang cập nhật hàng đợi',
     resolveSkill: queueSkill, resolveStatus: queueStatus, onPick: pickDeskItem,
     onBack: backToQueue, busy: savingReadingReview || savingExamReview,
@@ -1928,12 +1936,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
       return (
         <TeacherGradingDesk {...deskProps}>
-        <div className="space-y-3 px-3 py-3 sm:px-6">
+        <div className="min-w-0 space-y-3 px-3 py-3 pb-24 sm:px-6 sm:pb-6">
           {examAdvanceNotice && examAdvanceNotice.to === selectedExamSub.id ? (
             <div
               role="status"
               data-testid="exam-advance-banner"
-              className="rounded-xl border border-[var(--fc-study-success)]/30 bg-[var(--fc-study-success-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-study-success-ink)]"
+              className="fc-studio-publish-banner rounded-xl border border-[var(--fc-study-success)]/30 bg-[var(--fc-study-success-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-study-success-ink)]"
             >
               <span className="font-semibold">{examAdvanceNotice.text}</span>
               <button
@@ -3488,13 +3496,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           }
           embeddedSaveStatus={readingSaveStatus}
           onDiscardEmbeddedDraft={localGrade?.restored && readingDirty ? discardRestoredGrade : undefined}
-          hasPrevInQueue={false}
+          hasPrevInQueue={Boolean(prevDeskItem)}
           hasNextPendingInQueue={false}
           onChangeFeedbackDraft={changeReadingFeedback}
           onChangeItemNotesDraft={value => changeReadingField('itemNotesDraft', value)}
           onChangeManualEvaluationsDraft={value => changeReadingField('manualEvaluationsDraft', value)}
           onSaveReview={handleSaveInlineReadingReview}
-          onNavigatePrev={() => undefined}
+          onNavigatePrev={() => {
+            if (prevDeskItem) pickDeskItem(prevDeskItem);
+          }}
           onNavigateNextPending={() => undefined}
           onRequestReset={() => undefined}
           onRequestQuickVocab={(draft) => setQuickVocabDraft(draft)}

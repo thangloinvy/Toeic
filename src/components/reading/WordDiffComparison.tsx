@@ -4,7 +4,7 @@ import { computeWordLevelDiff } from '../../utils/writingDiffEngine';
 interface WordDiffComparisonProps {
   originalText: string;
   correctedText: string;
-  variant?: 'inline' | 'student-two-line';
+  variant?: 'inline' | 'student-two-line' | 'student-inline';
   originalLabel?: string;
   correctedLabel?: string;
 }
@@ -21,9 +21,74 @@ export const WordDiffComparison: React.FC<WordDiffComparisonProps> = ({
     [originalText, correctedText]
   );
 
+  if (variant === 'student-inline') {
+    return (
+      <div className="rounded-xl bg-white border border-[var(--fc-ui-divider)] px-4 py-3 space-y-1">
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+          Chỗ Thầy/Cô đã sửa trực tiếp
+        </div>
+        <div className="text-[16px] sm:text-[17px] leading-[1.7] text-[var(--fc-ui-text)] whitespace-pre-wrap break-words">
+          {diffTokens.map((tok, idx) => {
+            if (tok.type === 'delete') {
+              return (
+                <del
+                  key={`si-del-${idx}`}
+                  className="rounded bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] line-through decoration-[var(--fc-study-error)] decoration-2 px-1 mx-0.5 font-semibold"
+                >
+                  {tok.value}
+                </del>
+              );
+            }
+            if (tok.type === 'insert') {
+              return (
+                <ins
+                  key={`si-ins-${idx}`}
+                  className="rounded bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] font-bold px-1 mx-0.5 no-underline"
+                >
+                  {tok.value}
+                </ins>
+              );
+            }
+            return <React.Fragment key={`si-eq-${idx}`}>{tok.value}</React.Fragment>;
+          })}
+        </div>
+      </div>
+    );
+  }
+
   if (variant === 'student-two-line') {
     return (
       <div className="space-y-2.5">
+        <div className="rounded-xl bg-white border border-[var(--fc-ui-divider)] px-4 py-3 space-y-1">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+            Sửa trực tiếp trên câu em viết
+          </div>
+          <div className="text-[16px] sm:text-[17px] leading-[1.7] text-[var(--fc-ui-text)] whitespace-pre-wrap break-words">
+            {diffTokens.map((tok, idx) => {
+              if (tok.type === 'delete') {
+                return (
+                  <del
+                    key={`tl-del-${idx}`}
+                    className="rounded bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] line-through decoration-[var(--fc-study-error)] decoration-2 px-1 mx-0.5 font-semibold"
+                  >
+                    {tok.value}
+                  </del>
+                );
+              }
+              if (tok.type === 'insert') {
+                return (
+                  <ins
+                    key={`tl-ins-${idx}`}
+                    className="rounded bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] font-bold px-1 mx-0.5 no-underline"
+                  >
+                    {tok.value}
+                  </ins>
+                );
+              }
+              return <React.Fragment key={`tl-eq-${idx}`}>{tok.value}</React.Fragment>;
+            })}
+          </div>
+        </div>
         {/* Line 1: Original answer with struck-through errors */}
         <div className="rounded-xl bg-fc-error-bg/70 border border-fc-error/80 px-4 py-3 space-y-1">
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-fc-error">
