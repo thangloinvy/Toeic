@@ -236,6 +236,7 @@ const StudentSettingsModal = lazyWithRetry(
 );
 import { buildDailyGuidedSessionPlan, startDailySession } from '../../utils/dailySessionPlanner';
 import { DailyGuidedSessionHeroCard } from './DailyGuidedSessionHeroCard';
+import { StoryScene } from './StoryScene';
 import {
   clearTodaySceneCache,
   pickTodayScenePreloadEntries,
@@ -562,6 +563,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [readingBooksState, setReadingBooksState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const extrasRequest = useRef(0);
   const readingBooksRequest = useRef(0);
+  const prefetchedBooksForStudentRef = useRef<string | null>(null);
   const [dailySessionNonce, setDailySessionNonce] = useState(0);
 
   // A live session intentionally does not retain the student's PIN.
@@ -896,13 +898,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             .fetchStudentPedagogySettings(persistedPin, data.student.id)
             .catch(() => undefined);
         }
-        void loadReadingBooks(persistedPin, data.student.id);
+        const alreadyPrefetchedBooks = prefetchedBooksForStudentRef.current === data.student.id;
+        prefetchedBooksForStudentRef.current = null;
+        if (!alreadyPrefetchedBooks) {
+          void loadReadingBooks(persistedPin, data.student.id);
+        }
         void loadWeaknessProfile(persistedPin, data.student.id);
         void loadUnifiedExtras(persistedPin, data.student.id);
         if (activeTabRef.current !== 'assignments' || activeStudentRef.current === data.student.id) {
           void loadMilestoneProgress(persistedPin, data.student.id);
         }
       } catch (err) {
+        prefetchedBooksForStudentRef.current = null;
         const offline = dataService.isLiveSupabase() && navigator.onLine === false;
         setRecoveryKind(offline ? 'offline' : err instanceof StudentLoadTimeout ? 'timeout' : null);
         const msg = offline ? OFFLINE_LOGIN : err instanceof Error ? err.message : 'Mã PIN không chính xác.';
@@ -924,6 +931,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return subscribeStudentSession((nextSess) => {
       setSavedSession(nextSess);
       if (!nextSess) {
+        prefetchedBooksForStudentRef.current = null;
         readingBooksRequest.current++;
         setReadingBooks([]);
         setReadingBooksState('idle');
@@ -939,6 +947,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         return;
       }
       if (activeStudentRef.current && activeStudentRef.current !== nextSess.studentId) {
+        prefetchedBooksForStudentRef.current = null;
         readingBooksRequest.current++;
         setReadingBooks([]);
         setReadingBooksState('idle');
@@ -963,13 +972,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       setSavedSession(saved);
       setPinInput(saved!.pin);
       setActivePin(saved!.pin);
+      if (saved!.sessionToken && saved!.studentId && prefetchedBooksForStudentRef.current !== saved!.studentId) {
+        prefetchedBooksForStudentRef.current = saved!.studentId;
+        void loadReadingBooks(saved!.pin, saved!.studentId);
+      }
       void loginWithPin(saved!.pin, true);
     } else if (initialPin) {
       void loginWithPin(initialPin);
     } else {
       setLoading(false);
     }
-  }, [loginWithPin, initialPin]);
+  }, [loginWithPin, loadReadingBooks, initialPin]);
 
   // Chốt bảo hiểm timeout 10 giây: tự nhả vòng xoay loading nếu bất kỳ tác vụ nào treo bất thường
   useEffect(() => {
@@ -997,6 +1010,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const handleLogout = () => {
     extrasRequest.current++;
     readingBooksRequest.current++;
+    prefetchedBooksForStudentRef.current = null;
     weaknessRequest.current++;
     milestoneRequest.current++;
     setReadingBooksState('idle');
@@ -1414,6 +1428,27 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     if (!stuId) return null;
     return toCachedShelfBookPreview(readTodaySceneCache(stuId));
   }, [hubData?.student.id]);
+
+  // Immediate Explore shell preview for a returning student while `login_student_hub` restores.
+  const restoreShelfBookPreview = useMemo(() => {
+    if (hubData || !hasActiveStudentSession(savedSession)) return null;
+    const liveTop = readingShelf.activeBooks[0] ?? readingShelf.allBooks[0];
+    if (liveTop) {
+      return {
+        bookId: liveTop.bookId,
+        title: liveTop.title,
+        author: liveTop.author,
+        level: liveTop.level,
+        coverUrl: liveTop.coverUrl,
+        storySceneUrl: liveTop.storySceneUrl,
+        storySceneLayers: liveTop.storySceneLayers,
+        completedSections: liveTop.completedSections,
+        totalSections: liveTop.totalSections,
+        nextSectionTitle: liveTop.nextSectionTitle,
+      };
+    }
+    return toCachedShelfBookPreview(readTodaySceneCache(savedSession!.studentId));
+  }, [hubData, savedSession, readingShelf]);
 
   useEffect(() => {
     const stuId = hubData?.student.id;
@@ -2327,8 +2362,43 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [availableTaskTracks]
   );
 
-  // Loading state on initial restore
+  // Loading state on initial restore — render instant dark Explore Today stage for returning students.
   if (loading && !hubData) {
+    if (hasActiveStudentSession(savedSession) && activeTab === 'assignments') {
+      const firstName = savedSession?.name?.trim().split(/\s+/).at(-1) || 'em';
+      return (
+        <div className="min-h-screen flex flex-col bg-[var(--fc-explore-canvas)] text-[var(--fc-explore-text)]">
+          <main className="flex-1 w-full mx-auto max-w-[1360px] px-4 sm:px-6 pt-4 md:pt-5">
+            <div className="student-today">
+              <section className="today-focus">
+                <div className="today-explore-stage">
+                  <div className="today-center-cluster">
+                    <div className="today-hero-meta-row">
+                      <p className="today-hero-date">Chào {firstName}</p>
+                    </div>
+                    <StoryScene
+                      size="desktop"
+                      bookTitle={restoreShelfBookPreview?.title}
+                      author={restoreShelfBookPreview?.author}
+                      level={restoreShelfBookPreview?.level}
+                      storySceneUrl={restoreShelfBookPreview?.storySceneUrl}
+                      storySceneLayers={restoreShelfBookPreview?.storySceneLayers}
+                      coverUrl={restoreShelfBookPreview?.coverUrl}
+                    />
+                    <h1 className="today-masthead-title">
+                      {restoreShelfBookPreview?.title || 'Hôm nay'}
+                    </h1>
+                    <p className="today-masthead-detail" role="status">
+                      Đang đồng bộ bài học hôm nay…
+                    </p>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </main>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-[var(--fc-ui-paper)] flex items-center justify-center p-6 text-sm text-[var(--fc-ui-muted)]">
         Đang mở Cổng tự học Học sinh...

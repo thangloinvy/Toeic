@@ -5,6 +5,10 @@ import {
   STORY_SCENE_SIZES,
   buildResponsiveSrcSet,
 } from './responsiveWebp';
+import {
+  getSavedStudentSessionSync,
+  hasActiveStudentSession,
+} from './studentSessionStorage';
 
 export interface CachedTodayScene {
   baseUrl: string | null;
@@ -212,11 +216,31 @@ export function pickTodayScenePreloadEntries(
   return out;
 }
 
-/** Inject deduplicated `<link rel="preload" as="image">` tags into `<head>`. */
+function extractCrossOrigin(rawUrl: string): string | null {
+  try {
+    const base =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : undefined;
+    const parsed = base ? new URL(rawUrl, base) : new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (base && parsed.origin === base) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Inject deduplicated cross-origin preconnect + `<link rel="preload" as="image">` tags into `<head>`. */
 export function preloadTodaySceneImages(
   items: readonly (string | TodayScenePreloadEntry)[]
 ): void {
   if (typeof document === 'undefined' || !document.head) return;
+  const existingPreconnects = new Set(
+    Array.from(
+      document.head.querySelectorAll<HTMLLinkElement>('link[data-fc-scene-preconnect]')
+    ).map((el) => `${el.rel}:${el.getAttribute('href') || ''}`)
+  );
   const existing = new Set(
     Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[data-fc-scene-preload]')).map(
       (el) => el.getAttribute('href') || ''
@@ -226,6 +250,27 @@ export function preloadTodaySceneImages(
     const entry: TodayScenePreloadEntry =
       typeof rawItem === 'string' ? { url: rawItem } : rawItem;
     if (!entry.url || entry.url.startsWith('data:') || existing.has(entry.url)) continue;
+
+    const origin = extractCrossOrigin(entry.url);
+    if (origin) {
+      if (!existingPreconnects.has(`preconnect:${origin}`)) {
+        const preconnect = document.createElement('link');
+        preconnect.rel = 'preconnect';
+        preconnect.href = origin;
+        preconnect.setAttribute('data-fc-scene-preconnect', 'true');
+        document.head.appendChild(preconnect);
+        existingPreconnects.add(`preconnect:${origin}`);
+      }
+      if (!existingPreconnects.has(`dns-prefetch:${origin}`)) {
+        const dnsPrefetch = document.createElement('link');
+        dnsPrefetch.rel = 'dns-prefetch';
+        dnsPrefetch.href = origin;
+        dnsPrefetch.setAttribute('data-fc-scene-preconnect', 'true');
+        document.head.appendChild(dnsPrefetch);
+        existingPreconnects.add(`dns-prefetch:${origin}`);
+      }
+    }
+
     const link = document.createElement('link');
     link.rel = 'preload';
     link.as = 'image';
@@ -239,6 +284,20 @@ export function preloadTodaySceneImages(
     document.head.appendChild(link);
     existing.add(entry.url);
   }
+}
+
+/**
+ * Synchronously kick off preconnect + priority hero image preload on `/student`
+ * before React renders so returning students start fetching artwork at T≈0ms.
+ */
+export function warmTodayScenePreloadFromStorage(): void {
+  if (typeof window === 'undefined') return;
+  const pathname = window.location?.pathname || '';
+  if (pathname !== '/student' && !pathname.startsWith('/student/')) return;
+  const saved = getSavedStudentSessionSync();
+  if (!hasActiveStudentSession(saved) || !saved?.studentId) return;
+  const cache = readTodaySceneCache(saved.studentId);
+  preloadTodaySceneImages(pickTodayScenePreloadEntries(cache));
 }
 
 /**

@@ -356,7 +356,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         height={501}
         decoding="async"
         fetchPriority="high"
-        className="today-hero-art relative z-[2] max-h-[240px] w-auto object-contain"
+        className={`today-hero-art relative z-[2] ${size === 'preview' ? 'max-h-[240px]' : 'h-full max-h-full'} w-auto object-contain`}
       />
     </div>
   );

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   clearTodaySceneCache,
   pickTodayScenePreloadEntries,
   pickTodayScenePreloadUrls,
+  preloadTodaySceneImages,
   readTodaySceneCache,
   toCachedShelfBookPreview,
   writeTodaySceneCache,
@@ -116,5 +118,101 @@ assert.equal(readTodaySceneCache('stu-1', mockStorage), null);
 // Survives corrupted JSON
 store.set('fc:today-scene-cache:v1:stu-2', '{bad-json');
 assert.equal(readTodaySceneCache('stu-2', mockStorage), null);
+
+// Preload injects deduplicated preconnect/dns-prefetch for cross-origin hosts and skips same-origin
+{
+  const appended: Array<{
+    rel: string;
+    as: string;
+    href: string;
+    attrs: Record<string, string>;
+    getAttribute: (name: string) => string | null;
+    setAttribute: (name: string, value: string) => void;
+  }> = [];
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { window?: unknown }).window = {
+    location: { origin: 'https://app.example.com', pathname: '/student' },
+  };
+  (globalThis as { document?: unknown }).document = {
+    head: {
+      querySelectorAll: (selector: string) => {
+        if (selector.includes('data-fc-scene-preconnect')) {
+          return appended.filter((el) => el.attrs['data-fc-scene-preconnect'] === 'true');
+        }
+        if (selector.includes('data-fc-scene-preload')) {
+          return appended.filter((el) => el.attrs['data-fc-scene-preload'] === 'true');
+        }
+        return [];
+      },
+      appendChild: (el: (typeof appended)[number]) => {
+        appended.push(el);
+      },
+    },
+    createElement: () => {
+      const attrs: Record<string, string> = {};
+      const el = {
+        rel: '',
+        as: '',
+        href: '',
+        attrs,
+        getAttribute: (name: string) => (name === 'href' ? el.href : attrs[name] ?? null),
+        setAttribute: (name: string, value: string) => {
+          attrs[name] = value;
+        },
+      };
+      return el;
+    },
+  };
+  try {
+    preloadTodaySceneImages([
+      {
+        url: 'https://cdn.supabase.co/storage/v1/object/public/reading-media/a.webp',
+        srcSet: 'https://cdn.supabase.co/a-480.webp 480w, https://cdn.supabase.co/a-960.webp 960w',
+        sizes: '100vw',
+      },
+      'https://app.example.com/assets/local-scene.webp',
+    ]);
+    // Duplicate call must not append duplicates
+    preloadTodaySceneImages([
+      'https://cdn.supabase.co/storage/v1/object/public/reading-media/a.webp',
+      'https://app.example.com/assets/local-scene.webp',
+    ]);
+
+    const preconnects = appended.filter((el) => el.rel === 'preconnect');
+    const dnsPrefetches = appended.filter((el) => el.rel === 'dns-prefetch');
+    const preloads = appended.filter((el) => el.rel === 'preload');
+
+    assert.equal(preconnects.length, 1, 'Expected exactly 1 preconnect for cross-origin host');
+    assert.equal(preconnects[0]?.href, 'https://cdn.supabase.co');
+    assert.equal(dnsPrefetches.length, 1, 'Expected exactly 1 dns-prefetch for cross-origin host');
+    assert.equal(dnsPrefetches[0]?.href, 'https://cdn.supabase.co');
+    assert.equal(preloads.length, 2, 'Expected 2 deduplicated image preloads');
+    assert.equal(preloads[0]?.attrs.fetchpriority, 'high');
+    assert.ok(preloads[0]?.attrs.imagesrcset?.includes('480w'));
+    assert.equal(preloads[0]?.attrs.imagesizes, '100vw');
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+    (globalThis as { document?: unknown }).document = prevDocument;
+  }
+}
+
+// Entry wiring checks: early T≈0ms preload in main.tsx and direct StudentHub load in App.tsx
+{
+  const mainSrc = readFileSync('src/main.tsx', 'utf8');
+  assert.ok(
+    mainSrc.includes('warmTodayScenePreloadFromStorage()'),
+    'src/main.tsx must warm Today scene preload synchronously on startup'
+  );
+  const appSrc = readFileSync('src/App.tsx', 'utf8');
+  assert.ok(
+    appSrc.includes("import('./components/student/StudentHub')"),
+    'src/App.tsx must directly lazy-load StudentHub for returning sessions'
+  );
+  assert.ok(
+    appSrc.includes('hasActiveStudentSession(studentSession)'),
+    'src/App.tsx must gate direct StudentHub loading on active student session'
+  );
+}
 
 console.log('✓ studentTodaySceneCache.test.ts: All assertions passed!');

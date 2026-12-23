@@ -257,7 +257,7 @@ html.fc-explore-light .fc-explore-ambient::after {
   z-index: 4;
 }
 .fc-story-scene img[data-scene-ready="false"] {
-  opacity: 0;
+  opacity: 1;
 }
 .fc-story-scene img[data-scene-ready="true"] {
   opacity: 1;

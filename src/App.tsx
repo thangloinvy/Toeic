@@ -28,6 +28,10 @@ const StudentHub = lazyWithRetry(
   () => import('./components/student/StudentEntry').then((m) => ({ default: m.StudentEntry })),
   'StudentHub',
 );
+const StudentHubWorkspace = lazyWithRetry(
+  () => import('./components/student/StudentHub').then((m) => ({ default: m.StudentHub })),
+  'StudentHubWorkspace',
+);
 const StudentExamPortal = lazyWithRetry(
   () =>
     import('./components/student/StudentExamPortal').then((m) => ({
@@ -173,9 +177,22 @@ export function App() {
       .then(setTeacher);
   };
 
+  const hasSavedStudentForHub =
+    route.portal === 'student_hub' &&
+    hasActiveStudentSession(studentSession) &&
+    !route.quickToken;
+
   return (
     <>
-      <Suspense fallback={<PortalShellSkeleton />}>
+      <Suspense
+        fallback={
+          hasSavedStudentForHub ? (
+            <div className="min-h-screen bg-[var(--fc-explore-canvas)]" />
+          ) : (
+            <PortalShellSkeleton />
+          )
+        }
+      >
         {route.portal === 'not_found' ? (
           <NotFoundPage />
         ) : route.portal === 'student_hub' ? (
@@ -183,20 +200,36 @@ export function App() {
             scope="Cổng Tự Học Học Sinh"
             onGoHome={() => handleOpenStudentHub()}
           >
-            <StudentHub
-              studentId={route.studentId}
-              bookId={route.bookId}
-              quickToken={route.quickToken}
-              recentExamReceipt={scopedExam?.receipt}
-              onReviewRecentExam={scopedExam?.review ? () => {
-                if (!scopedExam.review) return;
-                setReviewingRecent(true);
-                navigateToPath('/exam/' + encodeURIComponent(scopedExam.review.payload.assignment.code));
-              } : undefined}
-              onOpenExam={handleOpenStudentPortal}
-              onGoToTeacherPortal={handleGoTeacherPortal}
-              onNotify={notify}
-            />
+            {hasSavedStudentForHub ? (
+              <StudentHubWorkspace
+                studentId={route.studentId}
+                bookId={route.bookId}
+                recentExamReceipt={scopedExam?.receipt}
+                onReviewRecentExam={scopedExam?.review ? () => {
+                  if (!scopedExam.review) return;
+                  setReviewingRecent(true);
+                  navigateToPath('/exam/' + encodeURIComponent(scopedExam.review.payload.assignment.code));
+                } : undefined}
+                onOpenExam={handleOpenStudentPortal}
+                onGoToTeacherPortal={handleGoTeacherPortal}
+                onNotify={notify}
+              />
+            ) : (
+              <StudentHub
+                studentId={route.studentId}
+                bookId={route.bookId}
+                quickToken={route.quickToken}
+                recentExamReceipt={scopedExam?.receipt}
+                onReviewRecentExam={scopedExam?.review ? () => {
+                  if (!scopedExam.review) return;
+                  setReviewingRecent(true);
+                  navigateToPath('/exam/' + encodeURIComponent(scopedExam.review.payload.assignment.code));
+                } : undefined}
+                onOpenExam={handleOpenStudentPortal}
+                onGoToTeacherPortal={handleGoTeacherPortal}
+                onNotify={notify}
+              />
+            )}
           </StudentErrorBoundary>
         ) : route.portal === 'student_vocab' ? (
           <StudentErrorBoundary
