@@ -159,7 +159,32 @@ function sanitizeAnswerKeysPayload(keys: VideoWorksheetAnswerKeyMap, questionCou
       throw new Error(`Câu ${idx + 1} (trắc nghiệm) cần có đáp án đúng.`);
     }
     if (kind === 'mcq' || ans) {
-      clean[key] = { kind, correct_answer: ans };
+      const cleanEntry: VideoWorksheetAnswerKeyMap[string] = { kind, correct_answer: ans };
+      if (entry.grading_tier) {
+        if (!['exact', 'variant', 'semantic', 'creative'].includes(entry.grading_tier)) {
+          throw new Error('Chế độ chấm không hợp lệ.');
+        }
+        cleanEntry.grading_tier = entry.grading_tier;
+      }
+      if (Array.isArray(entry.accepted_variants) && entry.accepted_variants.length > 0) {
+        if (entry.accepted_variants.length > 20) {
+          throw new Error('Mỗi câu tối đa 20 biến thể đáp án.');
+        }
+        const cleanedVariants = Array.from(
+          new Set(
+            entry.accepted_variants
+              .map((v) => String(v ?? '').trim())
+              .filter(Boolean)
+          )
+        );
+        if (cleanedVariants.some((v) => v.length > 300)) {
+          throw new Error('Mỗi biến thể đáp án tối đa 300 ký tự.');
+        }
+        if (cleanedVariants.length > 0) {
+          cleanEntry.accepted_variants = cleanedVariants;
+        }
+      }
+      clean[key] = cleanEntry;
     }
   }
   return clean;
@@ -180,10 +205,25 @@ function sanitizeGradesPayload(grades: VideoWorksheetGradeMap, questionCount?: n
       throw new Error('Nguồn chấm không hợp lệ.');
     }
     const note = item.note?.trim() ?? '';
-    if (note.length > 500) throw new Error('Ghi chú từng câu tối đa 500 ký tự.');
-    clean[key] = note
-      ? { status: item.status, source: item.source, note }
-      : { status: item.status, source: item.source };
+    if (note.length > 1000) throw new Error('Ghi chú từng câu tối đa 1.000 ký tự.');
+    const correctedAnswer = item.corrected_answer?.trim() ?? '';
+    if (correctedAnswer.length > VIDEO_WORKSHEET_LIMITS.question) {
+      throw new Error('Câu sửa trực tiếp tối đa 2.000 ký tự.');
+    }
+    const videoTimestamp =
+      typeof item.video_timestamp === 'number' && Number.isFinite(item.video_timestamp)
+        ? Math.floor(item.video_timestamp)
+        : undefined;
+    if (videoTimestamp !== undefined && (videoTimestamp < 0 || videoTimestamp > 86400)) {
+      throw new Error('Mốc thời gian video phải nằm trong khoảng 0–86.400 giây.');
+    }
+    clean[key] = {
+      status: item.status,
+      source: item.source,
+      ...(note ? { note } : {}),
+      ...(correctedAnswer ? { corrected_answer: correctedAnswer } : {}),
+      ...(videoTimestamp !== undefined ? { video_timestamp: videoTimestamp } : {}),
+    };
   }
   return clean;
 }
@@ -679,13 +719,23 @@ export const videoWorksheetService = {
       const gradeEntry = gradeRecord?.grades[k];
       const ansKey = keyEntry?.correct_answer?.trim() || undefined;
       const note = gradeEntry?.note?.trim() || undefined;
+      const corrected_answer = gradeEntry?.corrected_answer?.trim() || undefined;
+      const video_timestamp =
+        typeof gradeEntry?.video_timestamp === 'number' && Number.isFinite(gradeEntry.video_timestamp)
+          ? Math.floor(gradeEntry.video_timestamp)
+          : undefined;
 
       if (keyEntry?.kind === 'mcq' && ansKey) {
         const teacherOverride =
           gradeEntry && gradeEntry.source === 'teacher' && gradeEntry.status !== 'pending';
         const status = teacherOverride
           ? gradeEntry.status
-          : matchVideoMcqAnswer(submission.answers[i], ansKey)
+          : matchVideoMcqAnswer(
+                submission.answers[i],
+                ansKey,
+                assignment.questions[i],
+                keyEntry.accepted_variants
+              )
             ? 'correct'
             : 'incorrect';
         items[k] = {
@@ -694,6 +744,8 @@ export const videoWorksheetService = {
           source: teacherOverride ? 'teacher' : 'auto',
           correct_answer: ansKey,
           ...(note ? { note } : {}),
+          ...(corrected_answer ? { corrected_answer } : {}),
+          ...(video_timestamp !== undefined ? { video_timestamp } : {}),
         };
       } else {
         const teacherGraded =
@@ -705,6 +757,8 @@ export const videoWorksheetService = {
           status: teacherGraded ? gradeEntry.status : 'pending',
           source: 'teacher',
           ...(note ? { note } : {}),
+          ...(corrected_answer ? { corrected_answer } : {}),
+          ...(video_timestamp !== undefined ? { video_timestamp } : {}),
           ...(gradeRecord?.confirmed_at && ansKey ? { reference_answer: ansKey } : {}),
         };
       }

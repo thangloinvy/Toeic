@@ -13,6 +13,8 @@ import {
 } from '../../types/videoWorksheet';
 import { clearVideoWorksheetDrafts, preferredVideoWorksheetRevision, readVideoWorksheetDraft, storeVideoWorksheetDraft } from '../../utils/studentVideoWorksheetDraft';
 import { VideoWorksheetMarkdown } from '../shared/video-worksheet/VideoWorksheetMarkdown';
+import { WordDiffComparison } from '../reading/WordDiffComparison';
+import { formatVideoTimestamp } from '../../utils/videoWorksheetStudioModel';
 
 import {
   buildWorksheetAuthorLayout, resolveWorksheetInlineAnswers, type InlineAnswerLayout, type InlineAnswerSlot,
@@ -390,6 +392,20 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         {qResult.kind === 'mcq' && qResult.correct_answer && (
           <span className={compact ? 'text-[var(--fc-ui-muted)]' : 'block text-[var(--fc-ui-text)]'}>
             Đáp án đúng: <strong>{qResult.correct_answer}</strong>
+          </span>
+        )}
+        {qResult.video_timestamp !== undefined && (
+          <span className={compact ? 'rounded bg-[var(--fc-study-selected)] px-1.5 py-0.5 font-semibold text-[var(--fc-study-primary)] tabular-nums' : 'inline-block rounded-full bg-[var(--fc-study-selected)] px-2 py-0.5 font-semibold text-[var(--fc-study-primary)] tabular-nums'}>
+            Mốc video {formatVideoTimestamp(qResult.video_timestamp)}
+          </span>
+        )}
+        {qResult.corrected_answer?.trim() && qResult.corrected_answer.trim() !== (item.submission.answers[i] ?? '').trim() && (
+          <span className="block pt-1">
+            <WordDiffComparison
+              variant="student-inline"
+              originalText={item.submission.answers[i] ?? ''}
+              correctedText={qResult.corrected_answer.trim()}
+            />
           </span>
         )}
         {qResult.note && (

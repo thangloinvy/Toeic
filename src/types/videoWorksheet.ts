@@ -85,9 +85,13 @@ export interface StudentVideoWorksheetSummary {
 
 export type VideoWorksheetQuestionKind = 'mcq' | 'open';
 
+export type VideoWorksheetGradingTier = 'exact' | 'variant' | 'semantic' | 'creative';
+
 export interface VideoWorksheetAnswerKeyEntry {
   kind: VideoWorksheetQuestionKind;
   correct_answer: string;
+  accepted_variants?: string[];
+  grading_tier?: VideoWorksheetGradingTier;
 }
 
 export type VideoWorksheetAnswerKeyMap = Record<string, VideoWorksheetAnswerKeyEntry>;
@@ -104,6 +108,8 @@ export interface VideoWorksheetQuestionGrade {
   status: VideoWorksheetGradeStatus;
   source: 'auto' | 'teacher';
   note?: string;
+  corrected_answer?: string;
+  video_timestamp?: number;
 }
 
 export type VideoWorksheetGradeMap = Record<string, VideoWorksheetQuestionGrade>;
@@ -133,6 +139,8 @@ export interface StudentVideoWorksheetQuestionResult {
   correct_answer?: string;
   reference_answer?: string;
   note?: string;
+  corrected_answer?: string;
+  video_timestamp?: number;
 }
 
 export interface StudentVideoWorksheetGrading {

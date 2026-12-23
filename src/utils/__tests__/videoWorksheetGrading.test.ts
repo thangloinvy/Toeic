@@ -3,7 +3,9 @@ import {
   buildPersistableGradeMap,
   computeSubmissionGradingSummary,
   countAnswerKeyStats,
+  derivePromptEquivalentVariants,
   matchVideoMcqAnswer,
+  matchVideoObjectiveAnswer,
   parseBulkVideoAnswerKeys,
   parseBulkVideoAnswerKeysDetailed,
 } from '../videoWorksheetGrading';
@@ -88,6 +90,7 @@ assert.deepEqual(countAnswerKeyStats(bulkMixed), {
   total: 5,
   mcqCount: 3,
   openCount: 2,
+  hiddenCount: 0,
 });
 
 // 2b. Full Teacher's Book multi-section "Money" answer key (38 slots)
@@ -191,16 +194,16 @@ assert.equal(moneyParsed.warnings.length, 0);
 for (let i = 0; i <= 7; i += 1) {
   assert.deepEqual(moneyParsed.entries[String(i)], { kind: 'open', correct_answer: '' });
 }
-// 1c (slots 8..13): quick auto-graded short keys
+// 1c (slots 8..13): quick auto-graded collocation keys with auto-derived full-phrase variants!
 assert.deepEqual(
   [8, 9, 10, 11, 12, 13].map((i) => moneyParsed.entries[String(i)]),
   [
-    { kind: 'mcq', correct_answer: 'give' },
-    { kind: 'mcq', correct_answer: 'do' },
-    { kind: 'mcq', correct_answer: 'go on' },
-    { kind: 'mcq', correct_answer: 'go through' },
-    { kind: 'mcq', correct_answer: 'fight against' },
-    { kind: 'mcq', correct_answer: 'raise' },
+    { kind: 'mcq', correct_answer: 'give', accepted_variants: ['give your time'], grading_tier: 'variant' },
+    { kind: 'mcq', correct_answer: 'do', accepted_variants: ['do a physical challenge'], grading_tier: 'variant' },
+    { kind: 'mcq', correct_answer: 'go on', accepted_variants: ['go on a journey'], grading_tier: 'variant' },
+    { kind: 'mcq', correct_answer: 'go through', accepted_variants: ['go through chemotherapy'], grading_tier: 'variant' },
+    { kind: 'mcq', correct_answer: 'fight against', accepted_variants: ['fight against cancer'], grading_tier: 'variant' },
+    { kind: 'mcq', correct_answer: 'raise', accepted_variants: ['raise money'], grading_tier: 'variant' },
   ]
 );
 // 2a (slot 14): 5 possible answers combined into 1 open reference key
@@ -219,36 +222,36 @@ assert.equal(
 assert.deepEqual(
   [15, 16, 17, 18, 19].map((i) => moneyParsed.entries[String(i)]),
   [
-    { kind: 'open', correct_answer: 'To raise money for cancer.' },
-    { kind: 'open', correct_answer: 'She is a cancer survivor.' },
-    { kind: 'open', correct_answer: 'He knew someone who had cancer.' },
-    { kind: 'open', correct_answer: 'He is a cancer survivor.\nHe knew someone who had cancer.' },
-    { kind: 'open', correct_answer: 'To help cancer patients.' },
+    { kind: 'open', correct_answer: 'To raise money for cancer.', grading_tier: 'semantic' },
+    { kind: 'open', correct_answer: 'She is a cancer survivor.', grading_tier: 'semantic' },
+    { kind: 'open', correct_answer: 'He knew someone who had cancer.', grading_tier: 'semantic' },
+    { kind: 'open', correct_answer: 'He is a cancer survivor.\nHe knew someone who had cancer.', grading_tier: 'semantic' },
+    { kind: 'open', correct_answer: 'To help cancer patients.', grading_tier: 'semantic' },
   ]
 );
 // 2c (slots 20..27): Extra information in table col 2
 assert.deepEqual(
   [20, 21, 22, 23, 24, 25, 26, 27].map((i) => moneyParsed.entries[String(i)]),
   [
-    { kind: 'mcq', correct_answer: '2005' },
-    { kind: 'mcq', correct_answer: 'millions of dollars' },
-    { kind: 'mcq', correct_answer: 'local charity' },
-    { kind: 'mcq', correct_answer: 'kinds of weather' },
-    { kind: 'mcq', correct_answer: 'injured' },
-    { kind: 'mcq', correct_answer: 'North Pole' },
-    { kind: 'mcq', correct_answer: 'South Pole' },
-    { kind: 'mcq', correct_answer: 'chemotherapy' },
+    { kind: 'mcq', correct_answer: '2005', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'millions of dollars', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'local charity', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'kinds of weather', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'injured', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'North Pole', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'South Pole', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'chemotherapy', grading_tier: 'exact' },
   ]
 );
 // 2d (slots 28..32): Numbers & slash alternatives
 assert.deepEqual(
   [28, 29, 30, 31, 32].map((i) => moneyParsed.entries[String(i)]),
   [
-    { kind: 'mcq', correct_answer: '10' },
-    { kind: 'mcq', correct_answer: '1/one' },
-    { kind: 'mcq', correct_answer: '40,000' },
-    { kind: 'mcq', correct_answer: '365' },
-    { kind: 'mcq', correct_answer: 'Two hundred/200' },
+    { kind: 'mcq', correct_answer: '10', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: '1/one', grading_tier: 'variant' },
+    { kind: 'mcq', correct_answer: '40,000', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: '365', grading_tier: 'exact' },
+    { kind: 'mcq', correct_answer: 'Two hundred/200', grading_tier: 'variant' },
   ]
 );
 // 3a-b (slots 33..37): Answers will vary -> open, empty
@@ -458,4 +461,108 @@ if (!isLiveSupabaseMode()) {
   );
 }
 
-console.log('PASS videoWorksheetGrading: MCQ matching, bulk parser, open-question confirmation guard & post-submit isolation');
+// 5. Quỳnh "Money" real-world smart grading verification (9/9 collocations & numbers, 0 false positives)
+{
+  const collocationPrompts = [
+    '1. give / do your time',
+    '2. fight against / do a physical challenge',
+    '3. go on / raise a journey',
+    '4. give / go through chemotherapy',
+    '5. go through / fight against cancer',
+    '6. go on / raise money',
+  ];
+  const collocationKeys = ['give', 'do', 'go on', 'go through', 'fight against', 'raise'];
+  const quynhFullPhrases = [
+    'give your time',
+    'do a physical challenge',
+    'go on a journey',
+    'go through chemotherapy',
+    'fight against cancer',
+    'raise money',
+  ];
+  collocationPrompts.forEach((prompt, idx) => {
+    const derived = derivePromptEquivalentVariants(prompt, collocationKeys[idx]);
+    assert.deepEqual(derived, [quynhFullPhrases[idx]], `Derived variant mismatch for ${prompt}`);
+    const res = matchVideoObjectiveAnswer(quynhFullPhrases[idx], collocationKeys[idx], {
+      questionPrompt: prompt,
+    });
+    assert.equal(res.matched, true, `Expected match for ${quynhFullPhrases[idx]}`);
+    assert.equal(res.matchType, 'variant');
+    // Bare key still matches as exact
+    const exactRes = matchVideoObjectiveAnswer(collocationKeys[idx], collocationKeys[idx], {
+      questionPrompt: prompt,
+    });
+    assert.equal(exactRes.matched, true);
+    assert.equal(exactRes.matchType, 'exact');
+  });
+
+  // Strict negative checks: zero false positives on wrong option, copied slash, or negation
+  assert.equal(matchVideoMcqAnswer('do your time', 'give', '1. give / do your time'), false);
+  assert.equal(matchVideoMcqAnswer('fight against a physical challenge', 'do', '2. fight against / do a physical challenge'), false);
+  assert.equal(matchVideoMcqAnswer('give / do your time', 'give', '1. give / do your time'), false);
+  assert.equal(matchVideoMcqAnswer('never give your time', 'give', '1. give / do your time'), false);
+  assert.equal(matchVideoMcqAnswer('raise a journey', 'go on', '3. go on / raise a journey'), false);
+
+  // Near-match detection (flagged for teacher review, NEVER auto-marked correct)
+  const nearWeather = matchVideoObjectiveAnswer('weather', 'kinds of weather');
+  assert.equal(nearWeather.matched, false);
+  assert.equal(nearWeather.matchType, 'near');
+  const nearCharity = matchVideoObjectiveAnswer('local charity that fights the disease', 'local charity');
+  assert.equal(nearCharity.matched, false);
+  assert.equal(nearCharity.matchType, 'near');
+  const negConflict = matchVideoObjectiveAnswer('not local charity', 'local charity');
+  assert.equal(negConflict.matched, false);
+  assert.equal(negConflict.matchType, 'none');
+
+  // Verify 9/9 objective score (Q9-14 + Q31-33) + batchConfirmableIndexes for exact short open keys + hidden Q38
+  const q9To14Keys: Record<string, { kind: 'mcq'; correct_answer: string }> = {};
+  collocationKeys.forEach((k, i) => { q9To14Keys[String(i)] = { kind: 'mcq', correct_answer: k }; });
+  const moneySmartSummary = computeSubmissionGradingSummary({
+    questionCount: 12,
+    questions: [
+      ...collocationPrompts,
+      '3. Runners have completed over ___ kilometres.',
+      '4. Des Lally climbed the same mountain ___ times.',
+      '5. ___ workers from Eli Lilly helped make blankets.',
+      'began in ___',
+      'first walked to the ___',
+      'Hidden discussion question',
+    ],
+    answers: [
+      ...quynhFullPhrases,
+      '40,000',
+      '365',
+      '200',
+      '2005',
+      'North Pole',
+      '',
+    ],
+    hiddenIndexes: [11],
+    answerKeys: {
+      ...q9To14Keys,
+      '6': { kind: 'mcq', correct_answer: '40,000' },
+      '7': { kind: 'mcq', correct_answer: '365' },
+      '8': { kind: 'mcq', correct_answer: 'Two hundred/200' },
+      '9': { kind: 'open', correct_answer: '2005' },
+      '10': { kind: 'open', correct_answer: 'North Pole' },
+      '11': { kind: 'open', correct_answer: '' },
+    },
+  });
+  assert.equal(moneySmartSummary.mcqTotal, 9);
+  assert.equal(moneySmartSummary.mcqCorrect, 9, 'All 6 collocations + 3 numbers should score 9/9!');
+  assert.equal(moneySmartSummary.visibleCount, 11);
+  assert.equal(moneySmartSummary.hiddenCount, 1);
+  assert.deepEqual(moneySmartSummary.batchConfirmableIndexes, [9, 10]);
+
+  const statsWithHidden = countAnswerKeyStats(
+    {
+      '0': { kind: 'mcq', correct_answer: 'give' },
+      '1': { kind: 'open', correct_answer: 'Ref' },
+      '2': { kind: 'open', correct_answer: 'Hidden ref' },
+    },
+    [2]
+  );
+  assert.deepEqual(statsWithHidden, { total: 2, mcqCount: 1, openCount: 1, hiddenCount: 1 });
+}
+
+console.log('PASS videoWorksheetGrading: MCQ matching, collocation variants, negative guards, bulk parser, open-question confirmation guard & post-submit isolation');

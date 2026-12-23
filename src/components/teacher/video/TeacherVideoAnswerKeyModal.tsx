@@ -5,9 +5,11 @@ import {
   VIDEO_WORKSHEET_LIMITS,
   type VideoWorksheet,
   type VideoWorksheetAnswerKeyMap,
+  type VideoWorksheetGradingTier,
   type VideoWorksheetQuestionKind,
 } from '../../../types/videoWorksheet';
 import {
+  classifyVideoQuestionGradingTier,
   countAnswerKeyStats,
   extractWorksheetSlotSections,
   parseBulkVideoAnswerKeysDetailed,
@@ -21,9 +23,18 @@ import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacher
 
 const QUICK_MCQ_CHOICES = ['A', 'B', 'C', 'D', 'True', 'False'] as const;
 
+const TIER_LABEL: Record<VideoWorksheetGradingTier, string> = {
+  exact: 'Chính xác',
+  variant: 'Biến thể',
+  semantic: 'Ngữ nghĩa',
+  creative: 'Sáng tạo',
+};
+
 type RowKeyState = {
   kind: VideoWorksheetQuestionKind;
   answer: string;
+  acceptedVariants: string;
+  gradingTier?: VideoWorksheetGradingTier;
 };
 
 function toRowStates(
@@ -33,9 +44,19 @@ function toRowStates(
   return Array.from({ length: questionCount }, (_, idx) => {
     const entry = keys[String(idx)];
     if (entry?.kind === 'mcq') {
-      return { kind: 'mcq', answer: entry.correct_answer ?? '' };
+      return {
+        kind: 'mcq',
+        answer: entry.correct_answer ?? '',
+        acceptedVariants: (entry.accepted_variants ?? []).join(' | '),
+        gradingTier: entry.grading_tier,
+      };
     }
-    return { kind: 'open', answer: entry?.correct_answer ?? '' };
+    return {
+      kind: 'open',
+      answer: entry?.correct_answer ?? '',
+      acceptedVariants: (entry?.accepted_variants ?? []).join(' | '),
+      gradingTier: entry?.grading_tier,
+    };
   });
 }
 
@@ -43,8 +64,17 @@ function toAnswerKeyMap(rows: readonly RowKeyState[]): VideoWorksheetAnswerKeyMa
   const out: VideoWorksheetAnswerKeyMap = {};
   rows.forEach((row, idx) => {
     const clean = row.answer.trim();
+    const variants = row.acceptedVariants
+      .split(/[|;]/)
+      .map((v) => v.trim())
+      .filter(Boolean);
     if (row.kind === 'mcq' || clean) {
-      out[String(idx)] = { kind: row.kind, correct_answer: clean };
+      out[String(idx)] = {
+        kind: row.kind,
+        correct_answer: clean,
+        ...(variants.length > 0 ? { accepted_variants: variants } : {}),
+        ...(row.gradingTier ? { grading_tier: row.gradingTier } : {}),
+      };
     }
   });
   return out;
@@ -142,15 +172,19 @@ export function TeacherVideoAnswerKeyModal({
     () => JSON.stringify(currentMap) !== JSON.stringify(savedSnapshot),
     [currentMap, savedSnapshot]
   );
-  const stats = useMemo(() => countAnswerKeyStats(currentMap), [currentMap]);
+  const hiddenSet = useMemo(() => new Set(hiddenIndexes), [hiddenIndexes]);
+  const stats = useMemo(
+    () => countAnswerKeyStats(currentMap, hiddenIndexes),
+    [currentMap, hiddenIndexes]
+  );
+  const visibleQuestionCount = assignment.questions.length - hiddenSet.size;
   const missingMcqIndexes = useMemo(
     () =>
       rows
-        .map((row, idx) => (row.kind === 'mcq' && !row.answer.trim() ? idx : -1))
+        .map((row, idx) => (!hiddenSet.has(idx) && row.kind === 'mcq' && !row.answer.trim() ? idx : -1))
         .filter(idx => idx >= 0),
-    [rows]
+    [rows, hiddenSet]
   );
-  const hiddenSet = useMemo(() => new Set(hiddenIndexes), [hiddenIndexes]);
 
   function applyBulkKeys() {
     const parsed = parseBulkVideoAnswerKeysDetailed(bulkInput, assignment.questions.length, {
@@ -169,7 +203,12 @@ export function TeacherVideoAnswerKeyModal({
       prev.map((row, idx) => {
         const incoming = parsed.entries[String(idx)];
         return incoming !== undefined
-          ? { kind: incoming.kind, answer: incoming.correct_answer }
+          ? {
+              kind: incoming.kind,
+              answer: incoming.correct_answer,
+              acceptedVariants: (incoming.accepted_variants ?? []).join(' | '),
+              gradingTier: incoming.grading_tier,
+            }
           : row;
       })
     );
@@ -200,7 +239,13 @@ export function TeacherVideoAnswerKeyModal({
   }
 
   function clearAllKeys() {
-    setRows(Array.from({ length: assignment.questions.length }, () => ({ kind: 'open', answer: '' })));
+    setRows(
+      Array.from({ length: assignment.questions.length }, () => ({
+        kind: 'open',
+        answer: '',
+        acceptedVariants: '',
+      }))
+    );
     setSavedMsg('');
     setError('');
     setBulkStatus('');
@@ -261,8 +306,13 @@ export function TeacherVideoAnswerKeyModal({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <FileText className="size-4" aria-hidden="true" />
-                  {assignment.questions.length - stats.mcqCount} Tự luận (GV chấm &amp; xác nhận)
+                  {Math.max(0, visibleQuestionCount - stats.mcqCount)} Tự luận (GV chấm &amp; xác nhận)
                 </span>
+                {hiddenSet.size > 0 && (
+                  <span className="rounded-full bg-[var(--fc-ui-workspace)] px-2 py-0.5 text-xs font-medium text-[var(--fc-ui-muted)]">
+                    {visibleQuestionCount} câu hiển thị · {hiddenSet.size} câu đã ẩn
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[var(--fc-ui-muted)]">
                 Đáp án tuyệt đối không gửi về máy học sinh trước khi nộp bài. Chế độ Trắc nghiệm hỗ trợ cả A/B/C/D, True/False lẫn đáp án điền từ ngắn hoặc số (VD: 1/one, 40,000). Với câu Tự luận, đáp án gợi ý giúp đối chiếu nhanh nhưng kết quả luôn cần giáo viên xác nhận.
@@ -308,12 +358,22 @@ export function TeacherVideoAnswerKeyModal({
 
             <ol className="space-y-3" aria-label="Danh sách câu hỏi và đáp án">
               {assignment.questions.map((rawQuestion, idx) => {
-                const row = rows[idx] ?? { kind: 'open', answer: '' };
+                const row = rows[idx] ?? { kind: 'open', answer: '', acceptedVariants: '' };
                 const isMcq = row.kind === 'mcq';
                 const label = labels[idx] || rawQuestion;
-                const missingMcq = isMcq && !row.answer.trim();
+                const missingMcq = !hiddenSet.has(idx) && isMcq && !row.answer.trim();
                 const isHidden = hiddenSet.has(idx);
                 const sectionBadge = slotSections.bySlot.get(idx)?.label;
+                const effectiveTier = classifyVideoQuestionGradingTier({
+                  kind: row.kind,
+                  correctAnswer: row.answer,
+                  questionPrompt: label,
+                  acceptedVariants: row.acceptedVariants
+                    .split(/[|;]/)
+                    .map((v) => v.trim())
+                    .filter(Boolean),
+                  explicitTier: row.gradingTier,
+                });
 
                 return (
                   <li key={idx} className="space-y-2.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white p-3">
@@ -326,6 +386,9 @@ export function TeacherVideoAnswerKeyModal({
                               Mục {sectionBadge}
                             </span>
                           )}
+                          <span className="rounded bg-[var(--fc-study-selected)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--fc-study-primary)]">
+                            {TIER_LABEL[effectiveTier]}
+                          </span>
                           {isHidden && (
                             <span className="rounded bg-[var(--fc-study-pending-bg)] px-1.5 py-0.5 font-semibold text-[var(--fc-study-pending)]">
                               Đang ẩn với học viên
@@ -394,6 +457,16 @@ export function TeacherVideoAnswerKeyModal({
                           onChange={e => updateRow(idx, { answer: e.target.value })}
                           placeholder="Nhập đáp án đúng (VD: A, True, give, 1/one, 40,000, hoặc A|C)"
                           className={`${videoTeacherInput} ${missingMcq ? 'border-fc-error' : ''}`}
+                        />
+                        <input
+                          type="text"
+                          disabled={saving}
+                          maxLength={600}
+                          value={row.acceptedVariants}
+                          aria-label={`Biến thể chấp nhận câu ${idx + 1}`}
+                          onChange={e => updateRow(idx, { acceptedVariants: e.target.value })}
+                          placeholder="Biến thể chấp nhận khác (không bắt buộc, cách nhau bởi dấu | — VD: give your time)"
+                          className="block w-full min-h-9 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] px-2.5 py-1.5 text-xs text-[var(--fc-ui-text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fc-focus)]"
                         />
                         {missingMcq && (
                           <p className="text-xs font-medium text-[var(--fc-study-error)]">

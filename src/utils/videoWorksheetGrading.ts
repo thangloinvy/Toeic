@@ -3,6 +3,7 @@ import type {
   VideoWorksheetAnswerKeyMap,
   VideoWorksheetGradeMap,
   VideoWorksheetGradeStatus,
+  VideoWorksheetGradingTier,
   VideoWorksheetQuestionGrade,
   VideoWorksheetQuestionKind,
 } from '../types/videoWorksheet';
@@ -55,33 +56,280 @@ export function extractVideoMcqChoiceLetter(raw: string | null | undefined): str
   return null;
 }
 
+const TWO_WORD_PHRASAL_VERBS = new Set([
+  'go on',
+  'go through',
+  'fight against',
+  'give up',
+  'look for',
+  'take part',
+  'put on',
+  'get over',
+  'set up',
+  'carry out',
+  'work out',
+  'give away',
+  'find out',
+  'turn on',
+  'turn off',
+  'look after',
+  'run out',
+]);
+
+const STOPWORDS_FOR_NEAR = new Set([
+  'a', 'an', 'the', 'of', 'in', 'on', 'at', 'to', 'for', 'with', 'from', 'by', 'and', 'or', 'that', 'is', 'are', 'was', 'were',
+]);
+
+const NEGATION_TOKENS = new Set([
+  'not', 'never', 'no', 'none', 'nothing', 'neither', 'nor',
+  "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't", "can't", "cannot", "won't", "wouldn't",
+]);
+
+function cleanPromptForVariant(raw: string | null | undefined): string {
+  return String(raw ?? '')
+    .replace(/\[\[answer(?::[1-9]\d{0,2}(?::image)?)?\]\]/g, '')
+    .replace(/[*_`]/g, '')
+    .replace(/^(?:(?:câu|q)\s*)?\d{1,2}\s*[.):\-]\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.,;:!?…]+$/, '')
+    .trim();
+}
+
 /**
- * Matches a student's video worksheet answer against an objective key (MCQ, True/False,
- * or short fill-in / numeric / slash-separated alternative answers).
- * Mirrors PostgreSQL `video_worksheet_internal.match_mcq_answer`.
+ * Derives exact full-phrase equivalents from slash-choice collocation prompts such as:
+ * - "give / do your time" + key "give" -> ["give your time"]
+ * - "fight against / do a physical challenge" + key "do" -> ["do a physical challenge"]
+ * - "go on / raise a journey" + key "go on" -> ["go on a journey"]
+ * - "give / go through chemotherapy" + key "go through" -> ["go through chemotherapy"]
+ * - "go through / fight against cancer" + key "fight against" -> ["fight against cancer"]
+ * - "go on / raise money" + key "raise" -> ["raise money"]
+ * Never matches substrings or wrong options; every derived phrase requires full exact equality.
  */
-export function matchVideoMcqAnswer(
-  studentAnswer: string | null | undefined,
+export function derivePromptEquivalentVariants(
+  questionPrompt: string | null | undefined,
   correctAnswer: string | null | undefined
-): boolean {
+): string[] {
+  const normKey = normalizeVideoMcqToken(correctAnswer);
+  if (!normKey || !questionPrompt?.trim()) return [];
+  const cleaned = cleanPromptForVariant(questionPrompt);
+  const slashIdx = cleaned.indexOf(' / ');
+  if (slashIdx <= 0) return [];
+
+  const leftNorm = normalizeVideoMcqToken(cleaned.slice(0, slashIdx));
+  const rightNorm = normalizeVideoMcqToken(cleaned.slice(slashIdx + 3));
+  if (!leftNorm || !rightNorm) return [];
+
+  const variants: string[] = [];
+
+  // Case 1: Key matches the start of the RIGHT side (e.g. "give / go through chemotherapy", key = "go through")
+  if (rightNorm.startsWith(`${normKey} `)) {
+    const leftWords = leftNorm.split(/\s+/).filter(Boolean);
+    if (leftWords.length <= 3) {
+      variants.push(rightNorm);
+    }
+  }
+
+  // Case 2: Key matches the LEFT side (or ends LEFT side) (e.g. "give / do your time", key = "give")
+  if (leftNorm === normKey || leftNorm.endsWith(` ${normKey}`)) {
+    const rightWords = rightNorm.split(/\s+/).filter(Boolean);
+    if (rightWords.length >= 2) {
+      const twoWord = `${rightWords[0]} ${rightWords[1]}`;
+      const dropCount = rightWords.length >= 3 && TWO_WORD_PHRASAL_VERBS.has(twoWord) ? 2 : 1;
+      if (rightWords.length > dropCount) {
+        const suffix = rightWords.slice(dropCount).join(' ');
+        const prefix =
+          leftNorm === normKey
+            ? ''
+            : `${leftNorm.slice(0, leftNorm.length - normKey.length).trim()} `;
+        const built = `${prefix}${normKey} ${suffix}`.replace(/\s+/g, ' ').trim();
+        if (built && built !== normKey) {
+          variants.push(built);
+        }
+      }
+    }
+  }
+
+  return Array.from(new Set(variants));
+}
+
+function hasNegationConflict(a: string, b: string): boolean {
+  const tokensA = new Set(a.split(/\s+/).filter(Boolean));
+  const tokensB = new Set(b.split(/\s+/).filter(Boolean));
+  let negA = false;
+  let negB = false;
+  for (const t of tokensA) if (NEGATION_TOKENS.has(t)) negA = true;
+  for (const t of tokensB) if (NEGATION_TOKENS.has(t)) negB = true;
+  return negA !== negB;
+}
+
+function stripLeadingArticle(text: string): string {
+  return text.replace(/^(?:a|an|the)\s+/i, '').trim();
+}
+
+export interface VideoObjectiveMatchResult {
+  matched: boolean;
+  matchType: 'exact' | 'variant' | 'near' | 'none';
+  matchedVariant?: string;
+}
+
+/**
+ * Precision-first objective matcher supporting:
+ * - exact match (MCQ letter, True/False/NG, numbers with thousands commas, slash/pipe alternatives)
+ * - variant match (explicit accepted_variants or exact collocation phrase derived from slash-choice prompt)
+ * - near match (flagged for teacher review, NEVER auto-marked correct; checks negation conflict!)
+ */
+export function matchVideoObjectiveAnswer(
+  studentAnswer: string | null | undefined,
+  correctAnswer: string | null | undefined,
+  options?: {
+    questionPrompt?: string | null;
+    acceptedVariants?: readonly string[] | null;
+  }
+): VideoObjectiveMatchResult {
   const stuRaw = String(studentAnswer ?? '').trim();
   const keyRaw = String(correctAnswer ?? '').trim();
-  if (!stuRaw || !keyRaw) return false;
+  if (!stuRaw || !keyRaw) return { matched: false, matchType: 'none' };
 
   const normStu = normalizeVideoMcqToken(stuRaw);
   const stuLetter = extractVideoMcqChoiceLetter(stuRaw);
 
-  if (normStu === normalizeVideoMcqToken(keyRaw)) return true;
+  if (normStu === normalizeVideoMcqToken(keyRaw)) {
+    return { matched: true, matchType: 'exact', matchedVariant: keyRaw };
+  }
 
-  for (const part of keyRaw.split(/[|/]/)) {
+  const keyTokens = keyRaw
+    .split(/[|/]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  for (const part of keyTokens) {
     const normKey = normalizeVideoMcqToken(part);
     if (!normKey) continue;
-    if (normStu === normKey) return true;
-    if (BARE_CHOICE_RE.test(normKey) && stuLetter === normKey) return true;
+    if (normStu === normKey) {
+      return { matched: true, matchType: 'exact', matchedVariant: part };
+    }
+    if (BARE_CHOICE_RE.test(normKey) && stuLetter === normKey) {
+      return { matched: true, matchType: 'exact', matchedVariant: part };
+    }
     const keyLetter = extractVideoMcqChoiceLetter(part);
-    if (keyLetter && BARE_CHOICE_RE.test(normStu) && keyLetter === normStu) return true;
+    if (keyLetter && BARE_CHOICE_RE.test(normStu) && keyLetter === normStu) {
+      return { matched: true, matchType: 'exact', matchedVariant: part };
+    }
   }
-  return false;
+
+  // Explicit teacher-configured variants
+  const explicitVariants = options?.acceptedVariants ?? [];
+  for (const v of explicitVariants) {
+    const normV = normalizeVideoMcqToken(v);
+    if (normV && normStu === normV) {
+      return { matched: true, matchType: 'variant', matchedVariant: v };
+    }
+  }
+
+  // Derived collocation / choice-completion phrases (exact full-string equality only!)
+  const prompt = options?.questionPrompt ?? '';
+  if (prompt) {
+    for (const part of keyTokens) {
+      const derived = derivePromptEquivalentVariants(prompt, part);
+      for (const d of derived) {
+        if (normStu === d) {
+          return { matched: true, matchType: 'variant', matchedVariant: d };
+        }
+      }
+    }
+
+    // Optional leading article match ONLY when the prompt already has an article right before a blank
+    if (/\b(?:a|an|the)\s+_{3,}/i.test(prompt)) {
+      const stuNoArt = stripLeadingArticle(normStu);
+      for (const part of keyTokens) {
+        const keyNoArt = stripLeadingArticle(normalizeVideoMcqToken(part));
+        if (stuNoArt && keyNoArt && stuNoArt === keyNoArt) {
+          return { matched: true, matchType: 'variant', matchedVariant: part };
+        }
+      }
+    }
+  }
+
+  // Near-match detection (NEVER matched=true; used to highlight items for teacher review)
+  if (
+    !normStu.includes(' / ') &&
+    !hasNegationConflict(normStu, normalizeVideoMcqToken(keyRaw))
+  ) {
+    const stuContent = normStu
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !STOPWORDS_FOR_NEAR.has(w));
+    for (const part of keyTokens) {
+      const normPart = normalizeVideoMcqToken(part);
+      if (BARE_CHOICE_RE.test(normPart) || MCQ_HINT_TOKENS.has(normPart)) continue;
+      if (hasNegationConflict(normStu, normPart)) continue;
+      const keyContent = normPart
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !STOPWORDS_FOR_NEAR.has(w));
+      if (stuContent.length === 0 || keyContent.length === 0) continue;
+      const stuSet = new Set(stuContent);
+      const keySet = new Set(keyContent);
+      const overlap = keyContent.filter((w) => stuSet.has(w)).length;
+      const stuMatchesAllKey = overlap === keySet.size && keySet.size >= 1;
+      const keyMatchesAllStu =
+        stuContent.every((w) => keySet.has(w)) && stuContent.length >= 1 && stuContent.length / keySet.size >= 0.45;
+      if (stuMatchesAllKey || keyMatchesAllStu) {
+        return { matched: false, matchType: 'near', matchedVariant: part };
+      }
+    }
+  }
+
+  return { matched: false, matchType: 'none' };
+}
+
+/**
+ * Matches a student's video worksheet answer against an objective key (MCQ, True/False,
+ * short fill-in / numeric / slash-separated alternatives, explicit variants, or derived collocations).
+ * Mirrors PostgreSQL `video_worksheet_internal.match_mcq_answer_with_context`.
+ */
+export function matchVideoMcqAnswer(
+  studentAnswer: string | null | undefined,
+  correctAnswer: string | null | undefined,
+  questionPrompt?: string | null,
+  acceptedVariants?: readonly string[] | null
+): boolean {
+  return matchVideoObjectiveAnswer(studentAnswer, correctAnswer, {
+    questionPrompt,
+    acceptedVariants,
+  }).matched;
+}
+
+export function classifyVideoQuestionGradingTier(params: {
+  kind: VideoWorksheetQuestionKind;
+  correctAnswer: string;
+  questionPrompt?: string | null;
+  acceptedVariants?: readonly string[] | null;
+  explicitTier?: VideoWorksheetGradingTier;
+  isImageSlot?: boolean;
+}): VideoWorksheetGradingTier {
+  if (params.explicitTier) return params.explicitTier;
+  if (params.isImageSlot) return 'creative';
+  const clean = params.correctAnswer.trim();
+  if (!clean) return 'creative';
+
+  const hasVariants =
+    (params.acceptedVariants?.length ?? 0) > 0 ||
+    /[|/]/.test(clean) ||
+    (params.questionPrompt ? derivePromptEquivalentVariants(params.questionPrompt, clean).length > 0 : false);
+  if (hasVariants) return 'variant';
+
+  const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  const isShortDeterministic =
+    !clean.includes('\n') &&
+    !/[.?!]$/.test(clean) &&
+    wordCount >= 1 &&
+    wordCount <= 4 &&
+    clean.length <= 40;
+
+  if (params.kind === 'mcq' || isShortDeterministic) {
+    return 'exact';
+  }
+  return 'semantic';
 }
 
 const MCQ_HINT_TOKENS = new Set(['true', 'false', 'yes', 'no', 'not given', 't', 'f', 'y', 'n', 'ng']);
@@ -820,7 +1068,25 @@ export function parseBulkVideoAnswerKeysDetailed(
           const { kind: explicitKind, text } = parseExplicitTag(item.text);
           const forcedKind = explicitKind ?? (block.isPossibleAnswers ? 'open' : undefined);
           if (!text && forcedKind === 'mcq') return;
-          result[String(targetIdx)] = normalizeParsedEntry(text, forcedKind);
+          const entry = normalizeParsedEntry(text, forcedKind);
+          const slotPrompt = resolvedLayout
+            ? Array.from(resolvedLayout.slots.values())
+                .flat()
+                .find((s) => s.index === targetIdx)?.label
+            : undefined;
+          if (entry.kind === 'mcq' && slotPrompt) {
+            const derived = derivePromptEquivalentVariants(slotPrompt, entry.correct_answer);
+            if (derived.length > 0) {
+              entry.accepted_variants = derived;
+            }
+          }
+          entry.grading_tier = classifyVideoQuestionGradingTier({
+            kind: entry.kind,
+            correctAnswer: entry.correct_answer,
+            questionPrompt: slotPrompt,
+            acceptedVariants: entry.accepted_variants,
+          });
+          result[String(targetIdx)] = entry;
         });
 
         if (overflowed > 0) {
@@ -923,107 +1189,207 @@ export function parseBulkVideoAnswerKeys(
   return parseBulkVideoAnswerKeysDetailed(rawText, questionCount, options).entries;
 }
 
-export function countAnswerKeyStats(keys: VideoWorksheetAnswerKeyMap): {
+export function countAnswerKeyStats(
+  keys: VideoWorksheetAnswerKeyMap,
+  hiddenIndexes?: readonly number[]
+): {
   total: number;
   mcqCount: number;
   openCount: number;
+  hiddenCount: number;
 } {
+  const hiddenSet = new Set(hiddenIndexes ?? []);
   let mcqCount = 0;
   let openCount = 0;
-  for (const entry of Object.values(keys)) {
+  let hiddenCount = 0;
+  for (const [keyStr, entry] of Object.entries(keys)) {
+    const idx = Number(keyStr);
+    if (Number.isInteger(idx) && hiddenSet.has(idx)) {
+      hiddenCount += 1;
+      continue;
+    }
     if (entry.kind === 'mcq') mcqCount += 1;
     else openCount += 1;
   }
-  return { total: mcqCount + openCount, mcqCount, openCount };
+  return { total: mcqCount + openCount, mcqCount, openCount, hiddenCount };
 }
+
+export type VideoQuestionTriageBucket =
+  | 'matched_exact'
+  | 'matched_variant'
+  | 'needs_video_check'
+  | 'needs_language_review';
 
 export interface ComputedQuestionGrade {
   index: number;
   hidden: boolean;
   kind: VideoWorksheetQuestionKind;
+  gradingTier: VideoWorksheetGradingTier;
   correctAnswer: string;
+  acceptedVariants: string[];
   status: VideoWorksheetGradeStatus;
+  suggestedStatus: VideoWorksheetGradeStatus;
+  matchType: 'exact' | 'variant' | 'near' | 'none';
+  matchedVariant?: string;
+  triageBucket: VideoQuestionTriageBucket;
   source: 'auto' | 'teacher';
   note?: string;
+  correctedAnswer?: string;
+  videoTimestamp?: number;
 }
 
 export interface SubmissionGradingSummary {
   items: ComputedQuestionGrade[];
+  visibleCount: number;
+  hiddenCount: number;
   mcqTotal: number;
   mcqCorrect: number;
   mcqIncorrect: number;
   openTotal: number;
   openGraded: number;
   openPending: number;
+  batchConfirmableIndexes: number[];
+  triageCounts: {
+    matchedExact: number;
+    matchedVariant: number;
+    needsVideoCheck: number;
+    needsLanguageReview: number;
+  };
   canConfirm: boolean;
   confirmedAt: string | null;
 }
 
 /**
  * Computes effective per-question grading summary for a video worksheet submission:
- * - Visible MCQ questions with a key are auto-graded immediately (unless overridden by teacher).
+ * - Visible MCQ questions with a key are auto-graded immediately (including derived collocation
+ *   variants and explicit accepted_variants), unless overridden by teacher.
  * - Open-ended questions are NEVER auto-graded even when a reference answer exists;
- *   they stay 'pending' until explicitly graded by a teacher.
+ *   they stay 'pending' until explicitly confirmed by a teacher (with 1-click batch confirm
+ *   available for high-confidence exact/variant matches!).
  */
 export function computeSubmissionGradingSummary(params: {
   questionCount: number;
   answers: readonly string[];
   hiddenIndexes?: readonly number[];
+  questions?: readonly string[];
+  imageSlotIndexes?: ReadonlySet<number>;
   answerKeys: VideoWorksheetAnswerKeyMap;
   savedGrades?: VideoWorksheetGradeMap;
   confirmedAt?: string | null;
 }): SubmissionGradingSummary {
   const hiddenSet = new Set(params.hiddenIndexes ?? []);
   const items: ComputedQuestionGrade[] = [];
+  const batchConfirmableIndexes: number[] = [];
+  let visibleCount = 0;
+  let hiddenCount = 0;
   let mcqTotal = 0;
   let mcqCorrect = 0;
   let mcqIncorrect = 0;
   let openTotal = 0;
   let openGraded = 0;
   let openPending = 0;
+  const triageCounts = {
+    matchedExact: 0,
+    matchedVariant: 0,
+    needsVideoCheck: 0,
+    needsLanguageReview: 0,
+  };
 
   for (let i = 0; i < params.questionCount; i++) {
     const keyStr = String(i);
     const hidden = hiddenSet.has(i);
     const keyEntry = params.answerKeys[keyStr];
     const saved = params.savedGrades?.[keyStr];
-    const kind: VideoWorksheetQuestionKind = keyEntry?.kind === 'mcq' && keyEntry.correct_answer.trim() ? 'mcq' : 'open';
+    const prompt = params.questions?.[i];
+    const isImageSlot = Boolean(params.imageSlotIndexes?.has(i));
+    const kind: VideoWorksheetQuestionKind =
+      keyEntry?.kind === 'mcq' && keyEntry.correct_answer.trim() ? 'mcq' : 'open';
     const correctAnswer = keyEntry?.correct_answer?.trim() ?? '';
+    const acceptedVariants = keyEntry?.accepted_variants ?? [];
+    const gradingTier = classifyVideoQuestionGradingTier({
+      kind,
+      correctAnswer,
+      questionPrompt: prompt,
+      acceptedVariants,
+      explicitTier: keyEntry?.grading_tier,
+      isImageSlot,
+    });
     const note = saved?.note?.trim() || undefined;
+    const correctedAnswer = saved?.corrected_answer?.trim() || undefined;
+    const videoTimestamp =
+      typeof saved?.video_timestamp === 'number' && Number.isFinite(saved.video_timestamp)
+        ? Math.floor(saved.video_timestamp)
+        : undefined;
 
     if (hidden) {
+      hiddenCount += 1;
       items.push({
         index: i,
         hidden: true,
         kind,
+        gradingTier,
         correctAnswer,
+        acceptedVariants,
         status: 'pending',
+        suggestedStatus: 'pending',
+        matchType: 'none',
+        triageBucket: 'needs_language_review',
         source: 'teacher',
         note,
+        correctedAnswer,
+        videoTimestamp,
       });
       continue;
     }
+
+    visibleCount += 1;
+    const matchRes = correctAnswer
+      ? matchVideoObjectiveAnswer(params.answers[i], correctAnswer, {
+          questionPrompt: prompt,
+          acceptedVariants,
+        })
+      : { matched: false, matchType: 'none' as const };
 
     if (kind === 'mcq') {
       mcqTotal += 1;
       const teacherOverride =
         saved && saved.source === 'teacher' && saved.status !== 'pending';
+      const suggestedStatus: VideoWorksheetGradeStatus = matchRes.matched ? 'correct' : matchRes.matchType === 'near' ? 'partial' : 'incorrect';
       const status: VideoWorksheetGradeStatus = teacherOverride
         ? saved.status
-        : matchVideoMcqAnswer(params.answers[i], correctAnswer)
+        : matchRes.matched
           ? 'correct'
           : 'incorrect';
       const source: 'auto' | 'teacher' = teacherOverride ? 'teacher' : 'auto';
       if (status === 'correct') mcqCorrect += 1;
       else if (status === 'incorrect') mcqIncorrect += 1;
+
+      const triageBucket: VideoQuestionTriageBucket =
+        matchRes.matchType === 'exact'
+          ? 'matched_exact'
+          : matchRes.matchType === 'variant'
+            ? 'matched_variant'
+            : 'needs_video_check';
+      if (triageBucket === 'matched_exact') triageCounts.matchedExact += 1;
+      else if (triageBucket === 'matched_variant') triageCounts.matchedVariant += 1;
+      else triageCounts.needsVideoCheck += 1;
+
       items.push({
         index: i,
         hidden: false,
         kind: 'mcq',
+        gradingTier,
         correctAnswer,
+        acceptedVariants,
         status,
+        suggestedStatus,
+        matchType: matchRes.matchType,
+        matchedVariant: matchRes.matchedVariant,
+        triageBucket,
         source,
         note,
+        correctedAnswer,
+        videoTimestamp,
       });
     } else {
       openTotal += 1;
@@ -1034,26 +1400,63 @@ export function computeSubmissionGradingSummary(params: {
       const status: VideoWorksheetGradeStatus = isTeacherGraded ? saved!.status : 'pending';
       if (isTeacherGraded) openGraded += 1;
       else openPending += 1;
+
+      const isShortRef = gradingTier === 'exact' || gradingTier === 'variant';
+      const suggestedStatus: VideoWorksheetGradeStatus = matchRes.matched && isShortRef
+        ? 'correct'
+        : matchRes.matchType === 'near'
+          ? 'partial'
+          : 'pending';
+
+      let triageBucket: VideoQuestionTriageBucket;
+      if (matchRes.matched && isShortRef) {
+        triageBucket = matchRes.matchType === 'exact' ? 'matched_exact' : 'matched_variant';
+        if (!isTeacherGraded) {
+          batchConfirmableIndexes.push(i);
+        }
+      } else if (gradingTier === 'creative') {
+        triageBucket = 'needs_language_review';
+      } else {
+        triageBucket = 'needs_video_check';
+      }
+
+      if (triageBucket === 'matched_exact') triageCounts.matchedExact += 1;
+      else if (triageBucket === 'matched_variant') triageCounts.matchedVariant += 1;
+      else if (triageBucket === 'needs_video_check') triageCounts.needsVideoCheck += 1;
+      else triageCounts.needsLanguageReview += 1;
+
       items.push({
         index: i,
         hidden: false,
         kind: 'open',
+        gradingTier,
         correctAnswer,
+        acceptedVariants,
         status,
+        suggestedStatus,
+        matchType: matchRes.matchType,
+        matchedVariant: matchRes.matchedVariant,
+        triageBucket,
         source: 'teacher',
         note,
+        correctedAnswer,
+        videoTimestamp,
       });
     }
   }
 
   return {
     items,
+    visibleCount,
+    hiddenCount,
     mcqTotal,
     mcqCorrect,
     mcqIncorrect,
     openTotal,
     openGraded,
     openPending,
+    batchConfirmableIndexes,
+    triageCounts,
     canConfirm: openPending === 0 && (mcqTotal + openTotal) > 0,
     confirmedAt: params.confirmedAt ?? null,
   };
@@ -1069,6 +1472,8 @@ export function buildPersistableGradeMap(summary: SubmissionGradingSummary): Vid
       source: item.kind === 'mcq' ? item.source : 'teacher',
     };
     if (item.note) entry.note = item.note;
+    if (item.correctedAnswer) entry.corrected_answer = item.correctedAnswer;
+    if (item.videoTimestamp !== undefined) entry.video_timestamp = item.videoTimestamp;
     out[String(item.index)] = entry;
   }
   return out;
