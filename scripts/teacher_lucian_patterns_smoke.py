@@ -103,7 +103,10 @@ def check(build):
         page.mouse.move(x + 69, y)
         page.mouse.up()
         expect(separator).to_have_attribute('aria-valuenow', str(default_width + 69))
-        assert abs(rail.bounding_box()['width'] - (default_width + 69)) <= 1
+        page.wait_for_function(
+            'expected => { const el = document.querySelector("[data-testid=teacher-grading-rail]"); return el && Math.abs(el.getBoundingClientRect().width - expected) <= 1; }',
+            arg=default_width + 69,
+        )
         separator.press('Enter')
         expect(separator).to_have_attribute('aria-valuenow', str(default_width))
         expect(note).to_have_value('Nhận xét thử: kéo vách không làm mất bản nháp')

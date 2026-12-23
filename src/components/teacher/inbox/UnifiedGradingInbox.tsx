@@ -90,6 +90,7 @@ import {
   readingGradeFromSubmission, readingGradeRevision, sameReadingGrade, type ReadingGradeDraft,
 } from '../reading/readingGradeDraft';
 import { formatReadingAdvanceSummary } from '../reading/readingGradingStatus';
+import { formatPriorityReadingCta } from '../../../utils/readingGradingStudioModel';
 import { TeacherGradingDesk } from './TeacherGradingDesk';
 import { TeacherMomentumAlertsStrip } from '../TeacherMomentumAlertsStrip';
 import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
@@ -331,6 +332,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const deskOrigin = React.useRef<HTMLElement | null>(null);
   const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_action');
   const [skillFilter, setSkillFilter] = useState<InboxSkillFilter>('all');
+  const [bookFilter, setBookFilter] = useState<string>('all');
+  const [deskRailCollapsed, setDeskRailCollapsed] = useState<boolean>(false);
   const [onlyUnseenFeedback, setOnlyUnseenFeedback] = useState<boolean>(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQueueSearch(queueSearch.trim()), 200);
@@ -1641,17 +1644,28 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     [server, localFilteredItems, safeInboxPage]
   );
 
-  const queueItems = useMemo(() => {
-    if (server && !server.supportsSearch) {
-      const base = normalizedQueueQuery
-        ? pagedInboxItems.filter((item) =>
-            normalizeInboxSearchText(`${item.studentName} ${item.title}`).includes(normalizedQueueQuery)
-          )
-        : pagedInboxItems;
-      return [...base].sort(compareQueueItems);
+  const availableReadingBooks = useMemo(() => {
+    const names = new Set<string>();
+    for (const item of inboxItems) {
+      if (item.skill === 'reading' && item.readingBookTitle?.trim()) {
+        names.add(item.readingBookTitle.trim());
+      }
     }
-    return pagedInboxItems;
-  }, [server, pagedInboxItems, normalizedQueueQuery, compareQueueItems]);
+    return Array.from(names).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [inboxItems]);
+
+  const queueItems = useMemo(() => {
+    let base = pagedInboxItems;
+    if (server && !server.supportsSearch && normalizedQueueQuery) {
+      base = base.filter((item) =>
+        normalizeInboxSearchText(`${item.studentName} ${item.title}`).includes(normalizedQueueQuery)
+      );
+    }
+    if (bookFilter !== 'all') {
+      base = base.filter((item) => item.skill === 'reading' && item.readingBookTitle?.trim() === bookFilter);
+    }
+    return server && !server.supportsSearch ? [...base].sort(compareQueueItems) : base;
+  }, [server, pagedInboxItems, normalizedQueueQuery, bookFilter, compareQueueItems]);
   useEffect(() => {
     if (inboxSurface !== 'queue' || !focusRow) return;
     const card = document.getElementById(`inbox-item-${focusRow}`);
@@ -1712,11 +1726,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const selectedTrackName = selectedTrack === 'all' ? '' : TRACK_META[selectedTrack]?.label;
   const selectedStudentName = selectedStudentId ? studentMap.get(selectedStudentId)?.name ?? 'Học sinh đang chọn' : '';
   const scopeLabel = [selectedClassName, selectedTrackName, selectedStudentName].filter(Boolean).join(' · ');
-  const hasInboxFilters = statusTab !== 'needs_action' || skillFilter !== 'all'
+  const hasInboxFilters = statusTab !== 'needs_action' || skillFilter !== 'all' || bookFilter !== 'all'
     || Boolean(selectedStudentId) || onlyUnseenFeedback || showDemoItems || sortBy !== 'priority';
   const resetInboxFilters = () => {
     setStatusTab('needs_action');
     setSkillFilter('all');
+    setBookFilter('all');
     setSelectedStudentId(null);
     setOnlyUnseenFeedback(false);
     setShowDemoItems(false);
@@ -1900,6 +1915,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     currentKey: deskCurrentId, queue: deskQueue,
     queueLabel: countsReady ? `${manualCount} cần chấm tay · ${reviewCount} cần kiểm tra` : 'Đang cập nhật hàng đợi',
     resolveSkill: queueSkill, resolveStatus: queueStatus, onPick: pickDeskItem,
+    forceRailCollapsed: deskRailCollapsed,
+    onRailCollapsedChange: setDeskRailCollapsed,
     onBack: backToQueue, busy: savingReadingReview || savingExamReview,
   };
   if (selectedExamSubmissionId && details.required && !details.data) {
@@ -2221,14 +2238,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         type="button"
                         data-testid="inbox-next-priority"
                         data-variant="accent"
-                        className="fc-button inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm whitespace-nowrap shadow-md focus-visible:outline-white"
+                        className="fc-button inline-flex min-h-11 max-w-full items-center justify-center gap-2 px-4 text-sm whitespace-nowrap shadow-md focus-visible:outline-white"
                         onClick={() => openPriorityItem(nextPriorityItem)}
                       >
-                        <span>
-                          {nextPriorityItem.reviewState === 'needs_manual_grading'
-                            ? 'Chấm bài tiếp theo'
-                            : 'Kiểm tra bài tiếp theo'}
-                        </span>
+                        <span className="truncate">{formatPriorityReadingCta(nextPriorityItem)}</span>
                         <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                       </button>
                     ) : null}
@@ -2536,6 +2549,23 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     </select>
                   ) : null}
 
+                  {availableReadingBooks.length > 0 ? (
+                    <select
+                      aria-label="Lọc theo đầu sách"
+                      data-testid="inbox-book-filter"
+                      value={bookFilter}
+                      onChange={(e) => setBookFilter(e.target.value)}
+                      className="h-9 shrink-0 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-2.5 text-xs font-semibold text-[var(--fc-ui-text)] max-w-[170px]"
+                    >
+                      <option value="all">Sách: Tất cả</option>
+                      {availableReadingBooks.map((book) => (
+                        <option key={book} value={book}>
+                          {book}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+
                   <select
                     aria-label="Loại bài"
                     value={skillFilter}
@@ -2747,6 +2777,20 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                                     </p>
                                     <p className="truncate text-xs text-[var(--fc-ui-muted)]">
                                       {queueSkill(item)}
+                                      {isManual ? (
+                                        <span className="ml-1.5 inline-flex items-center rounded bg-[var(--fc-study-error-bg)] px-1.5 py-0.2 text-[10px] font-bold text-[var(--fc-study-error)]">
+                                          Cần GV chấm
+                                        </span>
+                                      ) : isHomework ? (
+                                        <span className="ml-1.5 inline-flex items-center rounded bg-[var(--fc-study-selected)] px-1.5 py-0.2 text-[10px] font-bold text-[var(--fc-study-primary)]">
+                                          Tự chấm · kiểm tra
+                                        </span>
+                                      ) : null}
+                                      {item.readingAudit?.ungradedOpenCount ? (
+                                        <span className="ml-1.5 font-semibold text-[var(--fc-study-pending)] tabular-nums">
+                                          · {item.readingAudit.ungradedOpenCount} phần tự luận
+                                        </span>
+                                      ) : null}
                                       {item.scoreLabel ? ` · ${item.scoreLabel}` : ''}
                                       {item.warningLabel ? ` · ${item.warningLabel}` : ''}
                                     </p>
@@ -3508,6 +3552,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           onNavigateNextPending={() => undefined}
           onRequestReset={() => undefined}
           onRequestQuickVocab={(draft) => setQuickVocabDraft(draft)}
+          onRequestCollapseRail={(collapsed) => setDeskRailCollapsed(collapsed)}
           onNotify={onNotify}
           onClose={backToQueue}
         />

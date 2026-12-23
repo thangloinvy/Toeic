@@ -8,8 +8,10 @@ interface StudentFeedbackPreviewModalProps {
   open: boolean;
   preview: StudentFeedbackPreviewModel;
   canPublish: boolean;
+  missingPartTitles?: string[];
   saving?: boolean;
   onClose: () => void;
+  onJumpToMissing?: () => void;
   onPublish: () => void;
 }
 
@@ -23,10 +25,13 @@ export const StudentFeedbackPreviewModal: React.FC<StudentFeedbackPreviewModalPr
   open,
   preview,
   canPublish,
+  missingPartTitles = [],
   saving = false,
   onClose,
+  onJumpToMissing,
   onPublish,
 }) => {
+  const hasMissing = missingPartTitles.length > 0;
   return (
     <Modal
       open={open}
@@ -38,30 +43,66 @@ export const StudentFeedbackPreviewModal: React.FC<StudentFeedbackPreviewModalPr
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-[var(--fc-ui-muted)]">
-            Thông báo chỉ gửi khi bấm Trả bài.
+            {hasMissing
+              ? `Còn ${missingPartTitles.length} phần chưa chấm — nên quay lại hoàn tất trước khi trả bài.`
+              : 'Thông báo chỉ gửi khi bấm Trả bài.'}
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-11 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-4 text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
-            >
-              Quay lại chỉnh sửa
-            </button>
-            <button
-              type="button"
-              disabled={!canPublish || saving}
-              onClick={onPublish}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--fc-study-primary)] px-4 text-xs font-bold text-white hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
-            >
-              <Send className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{saving ? 'Đang trả bài…' : `Trả bài cho ${preview.studentName}`}</span>
-            </button>
+            {hasMissing && onJumpToMissing ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-11 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-4 text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                >
+                  Đóng xem trước
+                </button>
+                <button
+                  type="button"
+                  onClick={onJumpToMissing}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--fc-study-primary)] px-4 text-xs font-bold text-white hover:bg-[var(--fc-study-hover)]"
+                >
+                  <span>Quay lại phần còn thiếu</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-11 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-4 text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                >
+                  Quay lại chỉnh sửa
+                </button>
+                <button
+                  type="button"
+                  disabled={!canPublish || saving}
+                  onClick={onPublish}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--fc-study-primary)] px-4 text-xs font-bold text-white hover:bg-[var(--fc-study-hover)] disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{saving ? 'Đang trả bài…' : `Trả bài cho ${preview.studentName}`}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       }
     >
       <div data-testid="student-feedback-preview-modal" className="space-y-5">
+        {hasMissing ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-[var(--fc-study-pending)]/40 bg-[var(--fc-study-pending-bg)] px-4 py-3 text-xs text-[var(--fc-study-pending)] space-y-1"
+          >
+            <p className="font-bold">
+              Chưa hoàn tất: còn {missingPartTitles.length} phần chưa chấm ({missingPartTitles.join(', ')}).
+            </p>
+            <p>
+              Hãy quay lại hoàn tất phần còn thiếu để tránh gửi phản hồi chưa đầy đủ cho học sinh.
+            </p>
+          </div>
+        ) : null}
         {/* 1. Điểm học sinh sẽ nhận */}
         <section className="space-y-2">
           <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
@@ -224,7 +265,11 @@ export const StudentFeedbackPreviewModal: React.FC<StudentFeedbackPreviewModalPr
               <span className="text-xs font-bold text-[var(--fc-study-text)]">
                 {preview.notificationPreview.title}
               </span>
-              {preview.notificationPreview.requiresRedo ? (
+              {hasMissing ? (
+                <span className="rounded-full bg-[var(--fc-study-pending-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--fc-study-pending)]">
+                  Chưa hoàn tất (còn {missingPartTitles.length} phần)
+                </span>
+              ) : preview.notificationPreview.requiresRedo ? (
                 <span className="rounded-full bg-[var(--fc-study-pending-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--fc-study-pending)]">
                   Cần sửa lại
                 </span>

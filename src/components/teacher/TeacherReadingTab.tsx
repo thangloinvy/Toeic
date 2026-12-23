@@ -108,6 +108,8 @@ import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
 } from './reading/TeacherReadingGradingModal';
+import { TeacherGradingDesk } from './inbox/TeacherGradingDesk';
+import type { UnifiedInboxItem } from '../../utils/inboxClassifier';
 import { compressReadingIllustrationToWebp, countMarkdownWords } from '../../utils/readingMinerUImporter';
 import {
   extractSectionMarkdownImages,
@@ -390,6 +392,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   >({});
   const [savingReview, setSavingReview] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [matrixStatusFilter, setMatrixStatusFilter] = useState<'all' | 'ungraded' | 'partial' | 'check'>('all');
+  const [matrixRailCollapsed, setMatrixRailCollapsed] = useState(false);
 
   // Highlight-to-Add Vocab inside Review Drawer
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
@@ -1951,18 +1955,47 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     Đang làm
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-xs bg-fc-selected border border-fc-primary" />
-                    Đã nộp
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--fc-study-error)]" />
+                    Chấm đỏ: Chưa chấm / HS vừa sửa lại
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-fc-pending" />
-                    Chờ GV nhận xét
+                    <span className="w-2.5 h-2.5 rounded-full bg-fc-pending" />
+                    Chấm cam: Chấm dở
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-xs bg-[var(--fc-study-success-bg)] border border-fc-success" />
                     GV đã chấm
                   </span>
                 </div>
+              </div>
+
+              {/* Matrix quick status filter */}
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc ma trận theo trạng thái">
+                {(
+                  [
+                    { id: 'all' as const, label: 'Tất cả' },
+                    { id: 'ungraded' as const, label: 'Chờ chấm' },
+                    { id: 'partial' as const, label: 'Chấm dở' },
+                    { id: 'check' as const, label: 'Cần kiểm tra' },
+                  ] as const
+                ).map((tab) => {
+                  const active = matrixStatusFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setMatrixStatusFilter(tab.id)}
+                      className={`min-h-8 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
+                          : 'border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {assignPickerOpen && !worksheetId ? (
@@ -2074,7 +2107,29 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 )
               ) : (
                 <div className="space-y-4">
-                  {trackedStudents.map((stu) => {
+                  {trackedStudents
+                    .filter((stu) => {
+                      if (matrixStatusFilter === 'all') return true;
+                      const stuSubs = submissions.filter(
+                        (s) => s.book_id === selectedBook.id && s.student_id === stu.id
+                      );
+                      return stuSubs.some((sub) => {
+                        const secActs = activities.filter((a) => a.section_id === sub.section_id);
+                        const audit = auditReadingSubmissionPendingParts(
+                          sub,
+                          secActs,
+                          getLocalReviewedAt('reading', sub.id)
+                        );
+                        if (matrixStatusFilter === 'ungraded') {
+                          return audit.state === 'ungraded_open' || isSubmissionRedoResubmitted(sub);
+                        }
+                        if (matrixStatusFilter === 'partial') {
+                          return audit.state === 'partially_graded';
+                        }
+                        return audit.state === 'unreviewed_section';
+                      });
+                    })
+                    .map((stu) => {
                     const stuSubs = submissions.filter(
                       (s) => s.book_id === selectedBook.id && s.student_id === stu.id
                     );
@@ -2272,7 +2327,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 <span>{shortSectionBadgeTitle(sec.title)}</span>
                                 {sub && sub.auto_total > 0 && sub.status !== 'in_progress' ? (
                                   <span className="opacity-80 tabular-nums">
-                                    {sub.auto_score}/{sub.auto_total}
+                                    TN {sub.auto_score}/{sub.auto_total}
                                   </span>
                                 ) : null}
                                 {sub?.reading_wpm && sub.reading_wpm > 0 ? (
@@ -2282,7 +2337,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 ) : null}
                                 {isPartial ? (
                                   <span className="px-1 py-0.2 rounded bg-fc-pending text-white text-[9px] font-extrabold leading-tight">
-                                    Còn {audit?.ungradedOpenCount}
+                                    · Còn {audit?.ungradedOpenCount} phần
                                   </span>
                                 ) : null}
                                 {receipt ? (
@@ -3663,60 +3718,111 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       ) : null}
 
       {/* ==================================================================== */}
-      {/* STUDIO GRADING MODAL FOR EXTENSIVE READING                           */}
+      {/* UNIFIED FULL-SCREEN READING GRADING STUDIO (same desk as Inbox!)     */}
       {/* ==================================================================== */}
-      {reviewCell && activeReviewStudent && activeReviewSection ? (
-        <TeacherReadingGradingModal
-          open={Boolean(reviewCell && activeReviewStudent && activeReviewSection)}
-          bookTitle={selectedBook?.title ?? 'Reading'}
-          section={activeReviewSection}
-          student={activeReviewStudent}
-          submission={activeReviewSub}
-          feedbackReceipt={
-            activeReviewSub
-              ? feedbackReceipts.find(
-                  (r) =>
-                    isReadingFeedbackModule(r.module_type) &&
-                    r.student_id === activeReviewStudent.id &&
-                    r.source_id === activeReviewSub.id
-                ) ?? null
-              : null
-          }
-          onMarkFollowupSeen={onMarkFollowupSeen}
-          activities={activeReviewActivities}
-          initialFocusActivityId={reviewCell.focusActivityId ?? null}
-          feedbackDraft={feedbackDraft}
-          itemNotesDraft={itemNotesDraft}
-          manualEvaluationsDraft={manualEvaluationsDraft}
-          savingReview={savingReview}
-          hasPrevInQueue={Boolean(prevQueueCell)}
-          hasNextPendingInQueue={Boolean(nextPendingQueueCell)}
-          pendingCountLabel={
-            pendingQueueItems.length > 0 ? String(pendingQueueItems.length) : undefined
-          }
-          onChangeFeedbackDraft={setFeedbackDraft}
-          onChangeItemNotesDraft={setItemNotesDraft}
-          onChangeManualEvaluationsDraft={setManualEvaluationsDraft}
-          onSaveReview={handleSaveTeacherReview}
-          onNavigatePrev={() => {
-            if (prevQueueCell) {
-              openReviewDrawer(prevQueueCell.studentId, prevQueueCell.sectionId);
+      {reviewCell && activeReviewStudent && activeReviewSection ? (() => {
+        const bookDeskQueue: UnifiedInboxItem[] = gradingQueue.map((item) => {
+          const stu = trackedStudents.find((s) => s.id === item.studentId);
+          const sec = bookSections.find((s) => s.id === item.sectionId);
+          return {
+            id: `${item.studentId}__${item.sectionId}`,
+            rawSubmissionId: `${item.studentId}__${item.sectionId}`,
+            skill: 'reading',
+            reviewState: item.needsReview ? 'needs_manual_grading' : 'reviewed_completed',
+            targetTab: 'reading',
+            studentId: item.studentId,
+            studentName: stu?.name ?? 'Học sinh',
+            isDemoStudent: false,
+            isTestStudent: Boolean(stu?.is_test_student),
+            classIds: [],
+            classNames: [],
+            track: 'ielts',
+            title: sec?.title ?? 'Mục đọc',
+            submittedAt: new Date().toISOString(),
+            waitHours: 0,
+            scoreLabel: '',
+            readingBookTitle: selectedBook?.title ?? 'Reading',
+          } satisfies UnifiedInboxItem;
+        });
+        const currentDeskKey = `${activeReviewStudent.id}__${activeReviewSection.id}`;
+        return (
+          <TeacherGradingDesk
+            scopeLabel={selectedBook?.title ?? 'Đọc mở rộng'}
+            returnLabel="Ma trận tiến độ"
+            studioTitle={`${activeReviewStudent.name} · ${selectedBook?.title ?? 'Reading'} · ${activeReviewSection.title}`}
+            currentKey={currentDeskKey}
+            queue={bookDeskQueue}
+            queueLabel={`Lọc theo sách: ${selectedBook?.title ?? 'Reading'}`}
+            resolveSkill={() => 'Đọc mở rộng'}
+            resolveStatus={(it) =>
+              it.reviewState === 'needs_manual_grading' ? 'Chờ chấm' : 'Đã chấm'
             }
-          }}
-          onNavigateNextPending={() => {
-            if (nextPendingQueueCell) {
-              openReviewDrawer(
-                nextPendingQueueCell.studentId,
-                nextPendingQueueCell.sectionId
-              );
-            }
-          }}
-          onRequestReset={() => setResetConfirmOpen(true)}
-          onRequestQuickVocab={(draft) => setQuickVocabDraft(draft)}
-          onNotify={onNotify}
-          onClose={() => setReviewCell(null)}
-        />
-      ) : null}
+            forceRailCollapsed={matrixRailCollapsed}
+            onRailCollapsedChange={setMatrixRailCollapsed}
+            suspended={Boolean(quickVocabDraft || resetConfirmOpen)}
+            busy={savingReview}
+            onPick={(it) => {
+              const [stuId, secId] = it.id.split('__');
+              if (stuId && secId) openReviewDrawer(stuId, secId);
+            }}
+            onBack={() => setReviewCell(null)}
+          >
+            <TeacherReadingGradingModal
+              embedded
+              shortcutsPaused={Boolean(quickVocabDraft || resetConfirmOpen)}
+              open
+              bookTitle={selectedBook?.title ?? 'Reading'}
+              section={activeReviewSection}
+              student={activeReviewStudent}
+              submission={activeReviewSub}
+              feedbackReceipt={
+                activeReviewSub
+                  ? feedbackReceipts.find(
+                      (r) =>
+                        isReadingFeedbackModule(r.module_type) &&
+                        r.student_id === activeReviewStudent.id &&
+                        r.source_id === activeReviewSub.id
+                    ) ?? null
+                  : null
+              }
+              onMarkFollowupSeen={onMarkFollowupSeen}
+              activities={activeReviewActivities}
+              initialFocusActivityId={reviewCell.focusActivityId ?? null}
+              feedbackDraft={feedbackDraft}
+              itemNotesDraft={itemNotesDraft}
+              manualEvaluationsDraft={manualEvaluationsDraft}
+              savingReview={savingReview}
+              hasPrevInQueue={Boolean(prevQueueCell)}
+              hasNextPendingInQueue={Boolean(nextPendingQueueCell)}
+              pendingCountLabel={
+                pendingQueueItems.length > 0 ? String(pendingQueueItems.length) : undefined
+              }
+              onChangeFeedbackDraft={setFeedbackDraft}
+              onChangeItemNotesDraft={setItemNotesDraft}
+              onChangeManualEvaluationsDraft={setManualEvaluationsDraft}
+              onSaveReview={handleSaveTeacherReview}
+              onNavigatePrev={() => {
+                if (prevQueueCell) {
+                  openReviewDrawer(prevQueueCell.studentId, prevQueueCell.sectionId);
+                }
+              }}
+              onNavigateNextPending={() => {
+                if (nextPendingQueueCell) {
+                  openReviewDrawer(
+                    nextPendingQueueCell.studentId,
+                    nextPendingQueueCell.sectionId
+                  );
+                }
+              }}
+              onRequestReset={() => setResetConfirmOpen(true)}
+              onRequestQuickVocab={(draft) => setQuickVocabDraft(draft)}
+              onRequestCollapseRail={(collapsed) => setMatrixRailCollapsed(collapsed)}
+              onNotify={onNotify}
+              onClose={() => setReviewCell(null)}
+            />
+          </TeacherGradingDesk>
+        );
+      })() : null}
 
       {/* Unified Create / Edit Book, Chapters, Audio, Grading & Bulk Answer Key Studio */}
       {bookModalOpen ? (

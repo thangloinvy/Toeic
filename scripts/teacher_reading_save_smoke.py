@@ -72,7 +72,7 @@ def check_rpc_rejection(page, origin, desk):
     before = count.inner_text()
     primary.click()
     expect(desk.get_by_role('heading', name=re.compile(r'Ellis Island · Chapter'))).to_be_visible()
-    complete = desk.get_by_role('button', name='Hoàn tất chấm & Gửi phản hồi', exact=True)
+    complete = desk.get_by_role('button', name='Trả bài', exact=True)
     status = desk.get_by_test_id('reading-grade-save-status')
     rpc_url = 'http://127.0.0.1:54001/rest/v1/rpc/teacher_grade_reading_submission'
     headers = {'access-control-allow-origin': origin, 'access-control-allow-headers': '*'}
@@ -142,7 +142,7 @@ def check(origin, width):
         expect(status).to_contain_text('Đã lưu nháp trên thiết bị này')
         for button in desk.get_by_role('button', name='✓ Đạt', exact=True).all():
             button.click()
-        next_action = desk.get_by_role('button', name='Lưu & chấm bài đọc tiếp theo', exact=True)
+        next_action = desk.get_by_role('button', name='Trả bài & mở bài tiếp', exact=True)
         expect(next_action).to_be_enabled()
         assert page.evaluate('window.__readingSave.live()')
         next_action.click()

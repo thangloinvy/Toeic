@@ -27,6 +27,8 @@ interface TeacherGradingDeskProps {
   resolveStatus: (item: UnifiedInboxItem) => string;
   busy?: boolean;
   suspended?: boolean;
+  forceRailCollapsed?: boolean;
+  onRailCollapsedChange?: (collapsed: boolean) => void;
   onPick: (item: UnifiedInboxItem) => void;
   onBack: () => void;
   children: ReactNode;
@@ -45,6 +47,7 @@ const focusable = 'button:not([disabled]), a[href], input:not([disabled]), selec
 
 export function TeacherGradingDesk({
   scopeLabel, returnLabel, studioTitle, headerStatus, currentKey, queue, queueLabel, resolveSkill, resolveStatus, busy, suspended,
+  forceRailCollapsed, onRailCollapsedChange,
   onPick, onBack, children,
 }: TeacherGradingDeskProps) {
   const title = useId();
@@ -57,7 +60,13 @@ export function TeacherGradingDesk({
   const [isDragging, setIsDragging] = useState(false);
   const [splitWidth, setSplitWidth] = useState(0);
   const [customRailWidth, setCustomRailWidth] = useState<number | null>(null);
-  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [internalRailCollapsed, setInternalRailCollapsed] = useState(false);
+  const railCollapsed = forceRailCollapsed ?? internalRailCollapsed;
+  const setRailCollapsed = (updater: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof updater === 'function' ? updater(railCollapsed) : updater;
+    setInternalRailCollapsed(next);
+    onRailCollapsedChange?.(next);
+  };
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [railQuery, setRailQuery] = useState('');
 
@@ -251,7 +260,7 @@ export function TeacherGradingDesk({
   );
 
   const gridTemplateColumns = railCollapsed
-    ? '0px 0px minmax(0, 1fr)'
+    ? 'minmax(0, 1fr)'
     : `${splitWidth ? `${renderedWidth}px` : `${RAIL_DEFAULT_PX}px`} 1rem minmax(0, 1fr)`;
 
   return (
@@ -367,8 +376,8 @@ export function TeacherGradingDesk({
         <aside
           id={railId}
           inert={railCollapsed || undefined}
-          className={`hidden min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-[var(--fc-study-workspace)] lg:block ${
-            railCollapsed ? 'opacity-0 pointer-events-none px-0 py-0' : 'px-3 py-3.5'
+          className={`hidden min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-[var(--fc-study-workspace)] ${
+            railCollapsed ? 'lg:hidden' : 'lg:block px-3 py-3.5'
           }`}
           aria-label="Hàng đợi đang lọc"
           data-testid="teacher-grading-rail"

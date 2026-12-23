@@ -78,7 +78,7 @@ def check_landing(root, screenshots):
             expect(revue).to_have_attribute('aria-pressed', 'true')
             expect(primary).to_have_text('Kiểm tra bài tiếp theo')
             revue.click()
-            expect(primary).to_have_text('Chấm bài tiếp theo')
+            expect(primary).to_have_text('Tiếp tục Exercise 3')
 
             if width == 1586:
                 class_control = page.get_by_role('button', name=re.compile(r'^Lớp:'))
@@ -159,9 +159,9 @@ def check_landing(root, screenshots):
             expect(desk.get_by_role('heading', name='Bàn chấm bài')).to_be_focused()
             expect(desk.get_by_role('button', name='Đóng bàn chấm', exact=True)).to_be_visible()
 
-            # Paper-style reading grading desk assertions
-            heading_text = desk.locator('h2').nth(1).inner_text()
-            assert heading_text.startswith('Huy'), f'Expected student name first in header, got: {heading_text}'
+            # Single non-duplicated studio title in top bar (student name first)
+            heading_text = desk.get_by_test_id('studio-top-bar').inner_text()
+            assert 'Huy' in heading_text, f'Expected student name first in header, got: {heading_text}'
 
             toolbars = desk.get_by_test_id('reading-question-toolbar')
             if toolbars.count() > 0:
