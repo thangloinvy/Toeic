@@ -13,7 +13,7 @@ import { loadDemoStore, useLiveSupabase } from '../domains/sharedRpcHelpers';
 
 function isMissingColumnOrTableError(msg: string | undefined | null): boolean {
   if (!msg) return false;
-  return /content_distributions|folder_id|tags|is_template|schema cache|does not exist/i.test(msg);
+  return /schema cache|does not exist|could not find (?:the )?(?:table|column)/i.test(msg);
 }
 
 function makeDemoId(prefix: string): string {
