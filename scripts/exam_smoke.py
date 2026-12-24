@@ -30,7 +30,7 @@ def enter_demo(page):
     expect(grading_desk).to_be_visible()
     current_reader = grading_desk.get_by_test_id("teacher-grading-rail").locator("[aria-current=true]")
     expect(current_reader).to_contain_text("Huy")
-    next_review = page.get_by_role("button", name="Lưu & chấm bài đọc tiếp theo", exact=True)
+    next_review = page.get_by_role("button", name="Trả bài & mở bài tiếp", exact=True)
     expect(next_review).to_be_visible()
     for button in page.get_by_role("button", name="✓ Đạt", exact=True).all():
         button.click()
