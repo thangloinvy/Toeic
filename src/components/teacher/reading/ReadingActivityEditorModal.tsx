@@ -11,6 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
+import { ListeningEvidenceClipEditor } from './ListeningEvidenceClipEditor';
 import { dataService } from '../../../services/dataService';
 import { assertNoBase64MediaUrl, resolveAudioUrl } from '../../../services/audioUrlService';
 import { compressReadingIllustrationToWebp } from '../../../utils/readingMinerUImporter';
@@ -245,9 +246,13 @@ export const ReadingActivityEditorModal: React.FC<
   const [bulkImportDraft, setBulkImportDraft] = useState('');
   const [bulkKeyOpen, setBulkKeyOpen] = useState(false);
   const [bulkKeyDraft, setBulkKeyDraft] = useState('');
+  const [evidenceQuestion, setEvidenceQuestion] = useState<string | null>(null);
+  const evidenceDuration = useRef<{ url: string; duration: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setEvidenceQuestion(null);
+    evidenceDuration.current = null;
     if (activity) {
       setTitle(activity.title ?? '');
       setInstruction(activity.instruction ?? '');
@@ -409,6 +414,18 @@ export const ReadingActivityEditorModal: React.FC<
     };
     if (activityType === 'true_false') {
       const tfPayload = finalPayload as TrueFalsePayload;
+      const invalidRange = (tfPayload.items ?? []).findIndex(item => {
+        const start = item.evidenceStartSec;
+        const end = item.evidenceEndSec;
+        return (start != null || end != null) &&
+          (typeof start !== 'number' || typeof end !== 'number' ||
+            !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start ||
+            (evidenceDuration.current?.url === cleanActAudio && end > evidenceDuration.current.duration));
+      });
+      if (invalidRange >= 0) {
+        onNotify(`Câu ${invalidRange + 1}: mốc bắt đầu và kết thúc phải hợp lệ, không vượt thời lượng audio.`, 'error');
+        return;
+      }
       finalPayload = {
         ...tfPayload,
         items: (tfPayload.items ?? []).map(sanitizeTrueFalseItem),
@@ -833,6 +850,26 @@ export const ReadingActivityEditorModal: React.FC<
                 className="sm:col-span-4 px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
               />
             </div>
+            {payload.audio_url?.trim() ? (
+              <div className="space-y-2">
+                <button type="button" aria-expanded={evidenceQuestion === it.id}
+                  aria-label={`Chọn đoạn audio bằng chứng câu ${idx + 1}`}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--fc-ui-divider)] bg-white px-3 text-xs font-bold text-fc-text"
+                  onClick={() => setEvidenceQuestion(previous => previous === it.id ? null : it.id)}>
+                  <Headphones className="size-4" aria-hidden="true" />
+                  {evidenceQuestion === it.id ? 'Đóng chọn đoạn' : 'Chọn / nghe thử đoạn'}
+                </button>
+                {evidenceQuestion === it.id && (
+                  <ListeningEvidenceClipEditor key={`${it.id}:${payload.audio_url}`}
+                    url={resolveAudioUrl(payload.audio_url) ?? payload.audio_url}
+                    question={idx + 1} start={it.evidenceStartSec} end={it.evidenceEndSec}
+                    onDuration={duration => { evidenceDuration.current = { url: payload.audio_url?.trim() ?? '', duration }; }}
+                    onStart={value => updatePayload({...p, items: items.map((x,i) => i === idx ? {...x, evidenceStartSec: value} : x)})}
+                    onEnd={value => updatePayload({...p, items: items.map((x,i) => i === idx ? {...x, evidenceEndSec: value} : x)})}
+                  />
+                )}
+              </div>
+            ) : null}
           </div>
         ))}
       </div>
@@ -2569,7 +2606,7 @@ export const ReadingActivityEditorModal: React.FC<
               className="sm:col-span-2 px-2.5 py-1.5 text-xs border border-[var(--fc-study-pending)]/25 rounded-lg bg-white tabular-nums"
             />
           </div>
-          {payload?.audio_url?.trim() ? (
+          {payload?.audio_url?.trim() && !(activityType === 'true_false' && evidenceQuestion && (payload as TrueFalsePayload).items.some(it => it.id === evidenceQuestion)) ? (
             <audio
               controls
               preload="metadata"

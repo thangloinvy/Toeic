@@ -49,14 +49,14 @@ export const WorksheetFullPreviewModal: React.FC<WorksheetFullPreviewModalProps>
       className="fixed inset-0 z-50 flex flex-col bg-[var(--fc-ui-paper)]"
       role="dialog"
       aria-modal="true"
-      aria-label={`Xem trước phiếu ${book.title}`}
+      aria-label={`Làm thử phiếu ${book.title} như học sinh`}
       data-testid="worksheet-full-preview-modal"
     >
       {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-4 py-2.5">
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--fc-study-primary)]">
-            Xem trước toàn bộ phiếu (chế độ thử nghiệm)
+            Làm thử như học sinh · không ghi điểm thật
           </p>
           <h2 className="truncate text-sm sm:text-base font-bold text-[var(--fc-ui-text)]">
             {book.title}
