@@ -6,8 +6,8 @@ description: Supabase SQL migration numbering (post-026), idempotency standards,
 # 02 — Supabase Security & SQL Migrations (`toeic-1on1-coach`)
 
 ## 1. Migration Baseline, Database-as-Code & Numbering
-- **Mốc migration hiện tại:** `000_base_schema.sql` .. `076_vocab_stars_economy.sql` (gồm toàn bộ schema gốc, bảo mật RLS `022–028`, Extensive Reading `029–037`, Grading Queue & Error Bank `038–040`, Video/Text Worksheets `041–049`, Zero-Trust & FSRS `050–056`, Audition 3D assets & analytics `057–066`, Student Activity Timeline & Paraphrase Matrix `067–070`, Speed Reading WPM baseline & hub `071–073`, Student Journey Rails `074`, Audition Shop Wallet `075`, và kinh tế Sao Từ Vựng ★ `076`).
-- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`077_<ten_mo_ta>.sql`**.
+- **Mốc migration hiện tại:** `000_base_schema.sql` .. `083_wire_unified_distribution_access_rpcs.sql` (gồm schema gốc tới `076`, Story Scene `077`, Grading Queue `078`, Reading Draft/Publish `079`, Video Worksheet Smart Grading `080`, Library Folders/Tags & Distributions `081`, Unified Worksheet Distributions `082`, và nối RPC quyền truy cập distribution `083`).
+- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`084_<ten_mo_ta>.sql`**.
 - **TUYỆT ĐỐI KHÔNG chạy SQL bằng tay trên trình duyệt (Supabase SQL Editor) cho môi trường production.** Mọi thay đổi schema / RPC bắt buộc thực hiện qua file trong `supabase/migrations/`:
   1. Kiểm thử cục bộ trên Docker Postgres 17 bằng `pnpm run db:start` / `pnpm run db:reset` (`supabase start` / `supabase db reset`).
   2. Chạy `pnpm run db:types` để cập nhật `src/types/database.generated.ts` cho mọi `.rpc(...)` thông qua `src/types/supabaseDatabase.ts`.
@@ -34,3 +34,5 @@ Mọi file migration trong `supabase/migrations/` phải chạy lại an toàn n
 4. **Chặn `PUBLIC` pseudo-role cho RPC Giáo viên:** Mọi RPC quản trị của Giáo viên phải chạy `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon;` trước `GRANT EXECUTE ON FUNCTION ... TO authenticated;` và kiểm tra `auth.uid()`.
 5. **Ẩn PIN & Đáp án khỏi `anon`:** Role `anon` không có quyền `SELECT` trực tiếp lên `students` (`pin_code`) hoặc đáp án gốc (`questions`, `reading_activities`, `speed_reading_tasks`), và không tự ghi trực tiếp vào `submissions` / `submission_answers`; mọi luồng chấm điểm học sinh thực hiện server-side qua `SECURITY DEFINER` RPC.
 6. **Chốt bảo vệ `reset_test_student_data`:** Chỉ cho phép xóa dữ liệu khi `s.teacher_id = auth.uid()` và `s.is_test_student = true`; từ chối tuyệt đối với học sinh thật và luôn giữ nguyên bản ghi `students`, `pin_code`, `student_sessions`.
+7. **Nối helper quyền truy cập vào mọi RPC đọc/ghi liên quan trong cùng migration:** Khi thêm helper kiểm quyền mới (VD: `is_student_assigned_via_distribution(...)`), bắt buộc cập nhật toàn bộ RPC học sinh bị ảnh hưởng (list, detail, save/submit) trong **cùng file migration** và trả/lọc tường minh `content_kind` để tránh lọt phiếu bài tập vào kệ Đọc mở rộng.
+8. **Không nuốt lỗi ghi Supabase & lấy `teacher_id` từ `auth.getUser()`:** Các service ghi/đồng bộ chịu RLS (`assignments`, `reading_books`, `content_distributions`) phải giải quyết `teacher_id` từ `sb.auth.getUser()` (chỉ fallback tham số khi không có session user) và ném lỗi khi `{ error }` khác null thay vì nuốt lỗi im lặng.
