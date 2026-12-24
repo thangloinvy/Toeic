@@ -1841,11 +1841,25 @@ function parseReadingJsonInput(raw: string): ParsedReadingBookDraft {
 
 export function parseReadingBulkInput(
   rawInput: string,
-  meta?: { fallbackTitle?: string; fallbackLevel?: string }
+  meta?: {
+    fallbackTitle?: string;
+    fallbackLevel?: string;
+    contentKind?: 'reading_book' | 'worksheet';
+  }
 ): ParsedReadingBookDraft {
+  const isWorksheet = meta?.contentKind === 'worksheet';
   const format = detectInputFormat(rawInput);
   if (format === 'json') {
-    return parseReadingJsonInput(rawInput);
+    const parsedJson = parseReadingJsonInput(rawInput);
+    if (isWorksheet) {
+      if (!parsedJson.title || /^sách đọc mở rộng mới$/i.test(parsedJson.title)) {
+        parsedJson.title = meta?.fallbackTitle?.trim() || 'Phiếu bài tập mới';
+      }
+      if (/^graded reader/i.test(parsedJson.level)) {
+        parsedJson.level = meta?.fallbackLevel?.trim() || '';
+      }
+    }
+    return parsedJson;
   }
 
   const cleaned = cleanOcrMarkdown(rawInput);
@@ -1899,7 +1913,11 @@ export function parseReadingBulkInput(
     } else {
       if (!current) {
         if (line.trim()) {
-          current = { rawHeading: 'Think Ahead', headingLevel: 2, lines: [line] };
+          current = {
+            rawHeading: isWorksheet ? 'Part 1' : 'Think Ahead',
+            headingLevel: 2,
+            lines: [line],
+          };
         }
       } else {
         current.lines.push(line);
@@ -1927,7 +1945,14 @@ export function parseReadingBulkInput(
       continue;
     }
 
-    const category = classifySectionCategory(title, categoryHint);
+    let category = classifySectionCategory(title, categoryHint);
+    if (
+      isWorksheet &&
+      category === 'pre_reading' &&
+      !/\b(?:think\s+ahead|before\s+(?:you\s+)?read|pre[\s-]*reading)\b/i.test(title)
+    ) {
+      category = 'chapter_check';
+    }
     const rawBlocks = splitSectionIntoActivities(title, inlineInstruction, ch.lines);
 
     const activities: ParsedReadingActivityDraft[] = [];
@@ -1990,8 +2015,12 @@ export function parseReadingBulkInput(
   }
 
   return {
-    title: detectedBookTitle || 'Sách Đọc mở rộng mới',
-    level: meta?.fallbackLevel?.trim() || 'Graded Reader • A2 / B1',
+    title:
+      detectedBookTitle ||
+      (isWorksheet ? 'Phiếu bài tập mới' : 'Sách Đọc mở rộng mới'),
+    level:
+      meta?.fallbackLevel?.trim() ||
+      (isWorksheet ? '' : 'Graded Reader • A2 / B1'),
     description: `Nhập tự động gồm ${sections.length} mục và ${sections.reduce(
       (s, sec) => s + sec.activities.length,
       0

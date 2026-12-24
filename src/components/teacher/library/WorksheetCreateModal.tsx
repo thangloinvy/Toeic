@@ -135,7 +135,10 @@ export const WorksheetCreateModal: React.FC<WorksheetCreateModalProps> = ({
     setError('');
     try {
       const { parseReadingBulkInput } = await import('../../../utils/readingBulkParser');
-      const parsed = parseReadingBulkInput(rawContent);
+      const parsed = parseReadingBulkInput(rawContent, {
+        contentKind: 'worksheet',
+        fallbackTitle: titleTouched && title.trim() ? title.trim() : undefined,
+      });
       if (!parsed.sections.length || !parsed.sections.some((s) => s.activities.length)) {
         throw new Error(
           'Chưa nhận diện được câu hỏi. Hãy thử thêm tiêu đề phần hoặc đánh số 1., 2., 3...'

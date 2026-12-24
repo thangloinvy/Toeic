@@ -9,6 +9,7 @@ import {
   resolveWorksheetTitle,
 } from '../worksheetDeliveryModel';
 import { canAccessDemoWorksheet, isWorksheetBook } from '../classWorksheet';
+import { parseReadingBulkInput } from '../readingBulkParser';
 import { INITIAL_DEMO_SNAPSHOT } from '../../data/demoSeed';
 import type {
   ContentDistributionRecord,
@@ -200,5 +201,16 @@ const grid = buildWeeklyWorkloadGrid(wsSnap, ['c1'], new Date('2026-12-24T10:00:
 assert.equal(grid.length, 6);
 assert.equal(grid[0].dayLabel, 'T2');
 assert.equal(grid[5].dayLabel, 'T7');
+
+// 8. Worksheet Markdown paste without ## heading must NEVER auto-detect "Think Ahead" / pre_reading
+const pastedWs = parseReadingBulkInput(
+  '1. What is your favourite season?\n2. What do you do in summer?',
+  { contentKind: 'worksheet' }
+);
+assert.equal(pastedWs.title, 'Phiếu bài tập mới');
+assert.equal(pastedWs.level, '');
+assert.equal(pastedWs.sections[0].title, 'Part 1');
+assert.equal(pastedWs.sections[0].category, 'chapter_check');
+assert.ok(!/think\s+ahead/i.test(pastedWs.sections[0].title));
 
 console.log('✓ All worksheetDeliveryModel tests passed!');
