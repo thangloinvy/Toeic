@@ -10,6 +10,7 @@ import {
 import {
   isPastDateWarning,
   resolveEffectiveDeliveryRecipients,
+  validateDeliverySchedule,
 } from './worksheetDeliveryModel';
 
 export type DeliveryModePresetId = 'practice' | 'homework' | 'exam';
@@ -55,7 +56,7 @@ export const DELIVERY_MODE_PRESETS: Record<DeliveryModePresetId, DeliveryModePre
     answerRevealPolicy: 'after_submit',
     showResultImmediately: true,
     requireDueDate: true,
-    defaultDueDays: 2,
+    defaultDueDays: 3,
     allowLateSubmit: true,
     autoCloseAtDue: false,
   },
@@ -118,6 +119,8 @@ export function buildAssignmentPreflightCheck(params: {
   assignment: AssignmentRecord;
   questions: readonly QuestionRecord[];
   recipientIds: readonly string[];
+  scheduleMode?: 'now' | 'later';
+  publishAtLocal?: string | null;
   dueAtLocal?: string | null;
   alreadyAssignedIds?: ReadonlySet<string>;
   completedStudentIds?: ReadonlySet<string>;
@@ -126,6 +129,8 @@ export function buildAssignmentPreflightCheck(params: {
   const {
     questions,
     recipientIds,
+    scheduleMode = 'now',
+    publishAtLocal,
     dueAtLocal,
     alreadyAssignedIds = new Set(),
     completedStudentIds = new Set(),
@@ -211,11 +216,26 @@ export function buildAssignmentPreflightCheck(params: {
     });
   }
 
-  if (dueAtLocal && isPastDateWarning(dueAtLocal, nowMs)) {
+  const scheduleCheck = validateDeliverySchedule({
+    scheduleMode,
+    publishAtLocal,
+    dueAtLocal,
+    nowMs,
+  });
+  if (scheduleCheck.publishError) {
+    items.push({
+      id: 'invalid-publish-date',
+      severity: 'blocker',
+      label: scheduleCheck.publishError,
+    });
+  }
+  if (scheduleCheck.dueError) {
     items.push({
       id: 'past-due-date',
       severity: 'blocker',
-      label: 'Hạn nộp đang ở trong quá khứ — vui lòng chỉnh lại ngày giờ',
+      label: dueAtLocal && isPastDateWarning(dueAtLocal, nowMs)
+        ? 'Hạn nộp đang ở trong quá khứ — vui lòng chỉnh lại ngày giờ'
+        : scheduleCheck.dueError,
     });
   }
 

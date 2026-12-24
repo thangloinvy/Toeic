@@ -1,5 +1,18 @@
-import { useMemo, useRef, useState } from 'react';
-import { ClipboardList, Folder, Plus, Search, Send, Tag, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Calendar,
+  ClipboardList,
+  Copy,
+  Eye,
+  Folder,
+  Link2,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Send,
+  Tag,
+  Trash2,
+} from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import type {
   ContentDistributionInput,
@@ -9,9 +22,17 @@ import type {
 import { canConvertToWorksheet, getWorksheetRoster, isWorksheetBook } from '../../utils/classWorksheet';
 import { flattenFolderTree, getFolderSubtreeIds } from '../../utils/assignmentFolderTree';
 import { formatFolderPath, groupDistributionsBySource, normalizeTagList, parseStructuredTag } from '../../utils/contentLibrary';
+import {
+  buildStudentAssignmentInviteMessage,
+  buildStudentAssignmentLink,
+  copyTextToClipboard,
+} from '../../utils/studentAssignmentLinks';
+import {
+  computeWorksheetTrackingCounts,
+  formatVietnameseDateTimeShort,
+} from '../../utils/worksheetDeliveryModel';
 import { normalizeVietnameseText } from '../../services/audioUrlService';
 import { ConfirmModal } from '../ui/ConfirmModal';
-import { CopyStudentLinkButton } from './shared/CopyStudentLinkButton';
 import { ContentTagsEditorModal } from './library/ContentTagsEditorModal';
 import { LibraryTagChips } from './library/LibraryTagChips';
 import { WorksheetCreateModal } from './library/WorksheetCreateModal';
@@ -23,14 +44,23 @@ interface Props {
   selectedClassId: string;
   reload: () => Promise<void>;
   open: (id: string) => void;
+  onViewDistributions?: (worksheetTitle: string) => void;
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 const field = 'w-full mt-1 rounded-lg border border-fc-control bg-white p-2.5 text-sm text-[var(--fc-ui-text)]';
-const action = 'inline-flex min-h-[46px] items-center gap-1.5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[var(--fc-study-hover)]';
-const secondary = 'inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-lg border border-fc-control bg-white px-3 py-2 text-sm font-semibold hover:bg-fc-selected';
+const action = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-[var(--fc-study-hover)]';
+const secondary = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-fc-control bg-white px-3.5 py-2 text-sm font-semibold text-[var(--fc-ui-text)] hover:bg-fc-selected';
 
-export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload, open, notify }: Props) {
+export function ClassWorksheets({
+  teacherId,
+  workspace,
+  selectedClassId,
+  reload,
+  open,
+  onViewDistributions,
+  notify,
+}: Props) {
   const [convertOpen, setConvertOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [classId, setClassId] = useState('');
@@ -42,7 +72,35 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [tagTarget, setTagTarget] = useState<ReadingBookRecord | null>(null);
   const [deliveryTarget, setDeliveryTarget] = useState<ReadingBookRecord | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const lock = useRef(false);
+
+  // Close overflow menu on outside click or Escape
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const prevBtn = document.querySelector<HTMLButtonElement>(
+          `[data-menu-trigger="${openMenuId}"]`
+        );
+        setOpenMenuId(null);
+        prevBtn?.focus();
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenuId]);
 
   const books = workspace.readingBooks ?? [];
   const folders = workspace.folders ?? [];
@@ -60,7 +118,6 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
     const base = books.filter((b) => {
       if (!isWorksheetBook(b)) return false;
       if (selectedClassId === 'all') return true;
-      // Show worksheets matching legacy class OR having a wave targeting this class
       if (b.worksheet_class_id === selectedClassId) return true;
       const waves = distBySource.get(`worksheet:${b.id}`) ?? [];
       return waves.some((w) => (w.target_class_ids ?? []).includes(selectedClassId));
@@ -103,7 +160,6 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
       setConvertOpen(false);
       await reload();
       notify('Đã chuyển sang Phiếu bài tập, giữ nguyên bài làm và trạng thái.', 'success');
-      // Open immediately so teacher never thinks the item disappeared behind an active class filter!
       open(saved.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không thể chuyển phiếu. Hãy kiểm tra lại.');
@@ -158,6 +214,35 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
     });
     await reload();
     return saved;
+  };
+
+  const handleCopyWorksheetLink = (book: ReadingBookRecord, mode: 'link' | 'invite') => {
+    const target = { kind: 'text_worksheet' as const, worksheetId: book.id };
+    const link = buildStudentAssignmentLink(target);
+    const payload =
+      mode === 'invite'
+        ? buildStudentAssignmentInviteMessage({
+            target,
+            title: book.title,
+            link,
+          })
+        : link;
+    void copyTextToClipboard(payload).then((ok) => {
+      if (!ok) {
+        notify(`Link bài tập: ${link}`, 'info');
+        return;
+      }
+      if (book.status !== 'published') {
+        notify('Đã sao chép (Lưu ý: phiếu đang ở Bản nháp — hãy Giao bài trước để học sinh mở được).', 'info');
+      } else {
+        notify(
+          mode === 'invite'
+            ? 'Đã sao chép lời mời Zalo kèm link!'
+            : 'Đã sao chép link bài tập gửi học sinh!',
+          'success'
+        );
+      }
+    });
   };
 
   return (
@@ -243,11 +328,12 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Tìm phiếu, thư mục, tag..."
-              className="min-h-[42px] w-full rounded-xl border border-fc-control bg-white pl-9 pr-3 text-sm text-[var(--fc-ui-text)]"
+              aria-label="Tìm phiếu bài tập"
+              className="min-h-[44px] w-full rounded-xl border border-fc-control bg-white pl-9 pr-3 text-sm text-[var(--fc-ui-text)]"
             />
           </label>
           {folders.length > 0 && (
-            <label className="inline-flex items-center gap-1.5 rounded-xl border border-fc-control bg-white px-2.5 min-h-[42px] text-xs font-semibold text-[var(--fc-ui-text)]">
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-fc-control bg-white px-2.5 min-h-[44px] text-xs font-semibold text-[var(--fc-ui-text)]">
               <Folder className="size-3.5 text-[var(--fc-study-primary)]" aria-hidden="true" />
               <select
                 aria-label="Lọc phiếu theo thư mục"
@@ -277,111 +363,238 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
             : 'Chưa có phiếu bài tập nào. Bấm "Tạo phiếu bài tập" để bắt đầu.'}
         </div>
       ) : (
-        worksheets.map(book => {
-          const dists = distBySource.get(`worksheet:${book.id}`) ?? [];
-          const activeWaves = dists.filter(d => d.status === 'published').length;
-          const tags = normalizeTagList(book.tags);
-          const legacyClass = book.worksheet_class_id
-            ? classes.find(c => c.id === book.worksheet_class_id)?.name
-            : null;
-          return (
-            <div key={book.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3.5">
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-2.5">
+          {worksheets.map(book => {
+            const dists = distBySource.get(`worksheet:${book.id}`) ?? [];
+            const activeWaves = dists.filter(d => d.status === 'published').length;
+            const tags = normalizeTagList(book.tags);
+            const tracking = computeWorksheetTrackingCounts(workspace, book, dists);
+            const hasBeenDelivered = book.status === 'published' && (tracking.total > 0 || activeWaves > 0);
+            const legacyClass = book.worksheet_class_id
+              ? classes.find(c => c.id === book.worksheet_class_id)?.name
+              : null;
+            const isMenuOpen = openMenuId === book.id;
+
+            const statusBadge =
+              tracking.scheduled > 0 && tracking.scheduled === tracking.total
+                ? { label: 'Đã hẹn giờ', cls: 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]' }
+                : hasBeenDelivered
+                  ? { label: 'Đã giao', cls: 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]' }
+                  : { label: 'Bản nháp', cls: 'bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-muted)]' };
+
+            return (
+              <article
+                key={book.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--fc-ui-divider)]/70 bg-white p-3.5"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => open(book.id)}
+                      className="break-words text-left font-bold text-[var(--fc-ui-text)] hover:text-[var(--fc-study-primary)]"
+                    >
+                      {book.title}
+                    </button>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${statusBadge.cls}`}>
+                      {statusBadge.label}
+                    </span>
+                    {dists.length > 0 && (
+                      <span className="rounded-full bg-[var(--fc-study-selected)] px-2 py-0.5 text-[11px] font-bold text-[var(--fc-study-primary)] tabular-nums">
+                        {activeWaves}/{dists.length} lượt giao
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Concrete recipients, due date & progress summary right under title */}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--fc-ui-muted)] tabular-nums">
+                    <span>{legacyClass || 'Kho bài gốc'}</span>
+                    <span>· {tracking.total} người nhận</span>
+                    {tracking.scheduledOpenAt && tracking.scheduled > 0 && (
+                      <span className="inline-flex items-center gap-1 font-medium text-[var(--fc-study-primary)]">
+                        <Calendar className="size-3" aria-hidden="true" />
+                        Mở {formatVietnameseDateTimeShort(tracking.scheduledOpenAt)}
+                      </span>
+                    )}
+                    {tracking.nearestDueAt && (
+                      <span className="inline-flex items-center gap-1 font-medium text-[var(--fc-ui-text)]">
+                        <Calendar className="size-3 text-[var(--fc-study-primary)]" aria-hidden="true" />
+                        Hạn {formatVietnameseDateTimeShort(tracking.nearestDueAt)}
+                      </span>
+                    )}
+                  </div>
+
+                  {tracking.total > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tabular-nums">
+                      {tracking.submitted > 0 && (
+                        <span className="rounded-full bg-[var(--fc-study-success-bg)] px-2 py-0.5 text-[var(--fc-study-success-ink)]">
+                          Đã nộp {tracking.submitted}
+                        </span>
+                      )}
+                      {tracking.needs_grading > 0 && (
+                        <span className="rounded-full bg-[var(--fc-study-pending-bg)] px-2 py-0.5 text-[var(--fc-study-pending)]">
+                          Cần chấm {tracking.needs_grading}
+                        </span>
+                      )}
+                      {tracking.opened > 0 && (
+                        <span className="rounded-full bg-[var(--fc-study-selected)] px-2 py-0.5 text-[var(--fc-study-primary)]">
+                          Đã mở {tracking.opened}
+                        </span>
+                      )}
+                      {tracking.assigned_unstarted > 0 && (
+                        <span className="rounded-full bg-[var(--fc-ui-workspace)] px-2 py-0.5 text-[var(--fc-ui-muted)]">
+                          Chưa làm {tracking.assigned_unstarted}
+                        </span>
+                      )}
+                      {tracking.overdue > 0 && (
+                        <span className="rounded-full bg-[var(--fc-study-error-bg)] px-2 py-0.5 text-[var(--fc-study-error)]">
+                          Quá hạn {tracking.overdue}
+                        </span>
+                      )}
+                      {tracking.scheduled > 0 && (
+                        <span className="rounded-full bg-[var(--fc-study-selected)] px-2 py-0.5 text-[var(--fc-study-primary)]">
+                          Hẹn giờ {tracking.scheduled}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {(folders.length > 0 || tags.length > 0) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {folders.length > 0 && (
+                        <select
+                          aria-label={`Thư mục cho ${book.title}`}
+                          value={book.folder_id ?? ''}
+                          onChange={e => void handleMoveFolder(book.id, e.target.value || null)}
+                          className="min-h-[32px] rounded-lg border border-fc-control bg-[var(--fc-ui-workspace)] px-2 py-1 text-xs font-medium text-[var(--fc-ui-text)]"
+                        >
+                          <option value="">Chưa phân loại</option>
+                          {allFolderNodes.map(({ folder, depth }) => (
+                            <option key={folder.id} value={folder.id}>
+                              {'\u00A0\u00A0'.repeat(depth)}
+                              {depth ? '↳ ' : ''}
+                              {folder.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <LibraryTagChips tags={tags} maxVisible={4} />
+                    </div>
+                  )}
+                </div>
+
+                {/* ONLY 2 primary actions + overflow ⋯ menu */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <button type="button" className={secondary} onClick={() => open(book.id)}>
+                    Mở bài
+                  </button>
                   <button
                     type="button"
-                    onClick={() => open(book.id)}
-                    className="break-words text-left font-bold hover:text-[var(--fc-study-primary)]"
+                    data-testid={`deliver-worksheet-${book.id}`}
+                    onClick={() => setDeliveryTarget(book)}
+                    className={action}
                   >
-                    {book.title}
+                    <Send className="size-3.5" aria-hidden="true" />
+                    <span>{hasBeenDelivered ? 'Giao thêm' : 'Giao bài'}</span>
                   </button>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      book.status === 'published'
-                        ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
-                        : 'bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-muted)]'
-                    }`}
-                  >
-                    {book.status === 'published' ? 'Đã giao' : 'Bản nháp'}
-                  </span>
-                  {dists.length > 0 && (
-                    <span className="rounded-full bg-[var(--fc-study-selected)] px-2 py-0.5 text-[11px] font-bold text-[var(--fc-study-primary)] tabular-nums">
-                      {activeWaves}/{dists.length} đợt giao
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-fc-muted">
-                  {[
-                    legacyClass || 'Lưu trong Kho bài gốc',
-                    `${book.assigned_student_ids.length} người nhận`,
-                  ].join(' · ')}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {folders.length > 0 && (
-                    <select
-                      aria-label={`Thư mục cho ${book.title}`}
-                      value={book.folder_id ?? ''}
-                      onChange={e => void handleMoveFolder(book.id, e.target.value || null)}
-                      className="rounded-lg border border-fc-control bg-[var(--fc-ui-workspace)] px-2 py-1 text-xs font-medium text-[var(--fc-ui-text)]"
-                    >
-                      <option value="">Chưa phân loại</option>
-                      {allFolderNodes.map(({ folder, depth }) => (
-                        <option key={folder.id} value={folder.id}>
-                          {'\u00A0\u00A0'.repeat(depth)}
-                          {depth ? '↳ ' : ''}
-                          {folder.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <LibraryTagChips tags={tags} maxVisible={4} />
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  title="Gắn tag chủ đề, level, kỹ năng, dạng bài"
-                  onClick={() => setTagTarget(book)}
-                  className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1 rounded-lg border border-fc-control bg-white px-2.5 py-2 text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-fc-selected"
-                >
-                  <Tag className="size-3.5" aria-hidden="true" />
-                  <span>Tag</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid={`deliver-worksheet-${book.id}`}
-                  onClick={() => setDeliveryTarget(book)}
-                  className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1.5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] px-3.5 py-2 text-xs font-bold text-white hover:bg-[var(--fc-study-hover)]"
-                >
-                  <Send className="size-3.5" aria-hidden="true" />
-                  <span>Giao bài</span>
-                </button>
-                <CopyStudentLinkButton
-                  target={{ kind: 'text_worksheet', worksheetId: book.id }}
-                  title={book.title}
-                  isDraft={book.status !== 'published'}
-                  showZaloInvite
-                  variant="compact"
-                  testId={`copy-worksheet-link-${book.id}`}
-                  onNotify={notify}
-                />
-                <button type="button" className={secondary} onClick={() => open(book.id)}>Mở phiếu</button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  data-testid={`delete-worksheet-${book.id}`}
-                  aria-label={`Xóa phiếu ${book.title}`}
-                  title="Xóa phiếu bài tập"
-                  onClick={() => setDeleteTarget(book)}
-                  className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1 rounded-lg border border-fc-control bg-white px-2.5 py-2 text-sm font-semibold text-fc-muted transition-colors hover:border-[var(--fc-study-error)]/40 hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)] disabled:opacity-50"
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          );
-        })
+                  <div
+                    className="relative"
+                    ref={isMenuOpen ? menuContainerRef : undefined}
+                  >
+                    <button
+                      type="button"
+                      data-menu-trigger={book.id}
+                      aria-label={`Thêm thao tác cho ${book.title}`}
+                      aria-haspopup="menu"
+                      aria-expanded={isMenuOpen}
+                      onClick={() => setOpenMenuId(prev => (prev === book.id ? null : book.id))}
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-fc-control bg-white text-[var(--fc-ui-text)] hover:bg-fc-selected"
+                    >
+                      <MoreHorizontal className="size-4" aria-hidden="true" />
+                    </button>
+
+                    {isMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label={`Tùy chọn cho ${book.title}`}
+                        className="absolute right-0 top-full z-30 mt-1.5 w-52 rounded-xl border border-[var(--fc-ui-divider)] bg-white p-1.5 shadow-lg"
+                      >
+                        {dists.length > 0 && onViewDistributions && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              onViewDistributions(book.title);
+                            }}
+                            className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                          >
+                            <Eye className="size-4 text-[var(--fc-study-primary)]" aria-hidden="true" />
+                            <span>Xem lượt giao ({dists.length})</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setTagTarget(book);
+                          }}
+                          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                        >
+                          <Tag className="size-4 text-[var(--fc-ui-muted)]" aria-hidden="true" />
+                          <span>Gắn tag</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid={`copy-worksheet-link-${book.id}`}
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            handleCopyWorksheetLink(book, 'link');
+                          }}
+                          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                        >
+                          <Link2 className="size-4 text-[var(--fc-ui-muted)]" aria-hidden="true" />
+                          <span>Sao chép link</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid={`copy-worksheet-link-${book.id}-invite`}
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            handleCopyWorksheetLink(book, 'invite');
+                          }}
+                          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+                        >
+                          <Copy className="size-4 text-[var(--fc-ui-muted)]" aria-hidden="true" />
+                          <span>Lời mời Zalo</span>
+                        </button>
+                        <div className="my-1 border-t border-[var(--fc-ui-divider)]" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={busy}
+                          data-testid={`delete-worksheet-${book.id}`}
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setDeleteTarget(book);
+                          }}
+                          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)] disabled:opacity-50"
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                          <span>Xóa phiếu</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       )}
 
       <WorksheetCreateModal
@@ -392,7 +605,6 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
         defaultFolderId={folderFilter !== 'all' && folderFilter !== 'unassigned' ? folderFilter : null}
         onCreated={async (bookId) => {
           await reload();
-          // Open immediately so the newly created worksheet is never hidden behind a stale class filter
           open(bookId);
         }}
         onNotify={notify}

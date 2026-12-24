@@ -195,6 +195,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   const [section, setSection] = useState<'bank' | 'worksheets' | 'distributions' | 'video'>(
     startOnWorksheets ? 'worksheets' : initialView.section
   );
+  const [distributionQuery, setDistributionQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [tagModalTarget, setTagModalTarget] = useState<AssignmentRecord | null>(null);
   const [distModalTarget, setDistModalTarget] = useState<UnifiedLibraryItem | null>(null);
@@ -780,13 +781,24 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       </header>
 
       {onReloadWorkspace && <div hidden={section !== 'worksheets'}>
-        <ClassWorksheets teacherId={teacherId} workspace={workspace} selectedClassId={selectedClassId}
-          reload={onReloadWorkspace} open={onOpenWorksheet} notify={onNotify} />
+        <ClassWorksheets
+          teacherId={teacherId}
+          workspace={workspace}
+          selectedClassId={selectedClassId}
+          reload={onReloadWorkspace}
+          open={onOpenWorksheet}
+          onViewDistributions={(wsTitle) => {
+            setDistributionQuery(wsTitle);
+            setSection('distributions');
+          }}
+          notify={onNotify}
+        />
       </div>}
       {section === 'distributions' && (
         <DistributionsPanel
           workspace={workspace}
           selectedClassId={selectedClassId}
+          initialQuery={distributionQuery}
           onManageSource={(item) => setDistModalTarget(item)}
           onDeleteDistribution={handleDeleteDistribution}
           onOpenSource={(item) => {

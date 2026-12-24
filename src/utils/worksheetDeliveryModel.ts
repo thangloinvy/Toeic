@@ -88,14 +88,16 @@ export function resolveDeliveryButtonLabel(params: {
   classCount: number;
   publishAtIso?: string | null;
   singleStudentName?: string | null;
+  isRedelivery?: boolean;
 }): string {
-  const { studentCount, classCount, publishAtIso, singleStudentName } = params;
+  const { studentCount, classCount, publishAtIso, singleStudentName, isRedelivery } = params;
   const isScheduled =
     Boolean(publishAtIso) && new Date(publishAtIso as string).getTime() > Date.now() + 60_000;
   const timeLabel = isScheduled
     ? new Date(publishAtIso as string).toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
+        hour12: false,
       })
     : null;
 
@@ -110,9 +112,10 @@ export function resolveDeliveryButtonLabel(params: {
         ? `${classCount} lớp · ${studentCount} học sinh`
         : `${studentCount} học sinh`;
 
+  const verb = isScheduled ? 'Hẹn giao cho' : isRedelivery ? 'Giao lại cho' : 'Giao cho';
   return isScheduled && timeLabel
-    ? `Hẹn giao cho ${targetText} · ${timeLabel}`
-    : `Giao cho ${targetText}`;
+    ? `${verb} ${targetText} · ${timeLabel}`
+    : `${verb} ${targetText}`;
 }
 
 export function formatQuickDuePreset(daysFromNow: number, baseNow: Date = new Date()): string {
@@ -121,6 +124,372 @@ export function formatQuickDuePreset(daysFromNow: number, baseNow: Date = new Da
   d.setHours(21, 0, 0, 0);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const VI_WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
+
+/**
+ * Formats an ISO or `datetime-local` value into crisp Vietnamese 24h display,
+ * e.g. "CN, 27/12 · 21:00" (never US "12/27/2026, 09:00 PM").
+ */
+export function formatVietnameseDateTimeShort(localOrIso: string | null | undefined): string {
+  if (!localOrIso) return '';
+  const d = new Date(localOrIso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const wd = VI_WEEKDAYS[d.getDay()];
+  return `${wd}, ${pad(d.getDate())}/${pad(d.getMonth() + 1)} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function getActiveDuePresetDays(
+  dueAtLocal: string | null | undefined,
+  baseNow: Date = new Date()
+): 1 | 3 | 7 | null {
+  if (!dueAtLocal) return null;
+  const trimmed = dueAtLocal.trim();
+  for (const days of [1, 3, 7] as const) {
+    if (trimmed === formatQuickDuePreset(days, baseNow)) return days;
+  }
+  return null;
+}
+
+export interface DeliveryScheduleValidation {
+  valid: boolean;
+  publishError: string | null;
+  dueError: string | null;
+  firstError: string | null;
+}
+
+/**
+ * Strict schedule validator shared across Worksheet and Exam delivery drawers:
+ * blocks past publish times, missing scheduled publish time, past due dates,
+ * and due dates that are not strictly after the scheduled open time.
+ */
+export function validateDeliverySchedule(params: {
+  scheduleMode: 'now' | 'later';
+  publishAtLocal?: string | null;
+  dueAtLocal?: string | null;
+  nowMs?: number;
+}): DeliveryScheduleValidation {
+  const { scheduleMode, publishAtLocal, dueAtLocal, nowMs = Date.now() } = params;
+  let publishError: string | null = null;
+  let dueError: string | null = null;
+  let publishTs: number | null = null;
+
+  if (scheduleMode === 'later') {
+    if (!publishAtLocal?.trim()) {
+      publishError = 'Vui lòng chọn thời điểm mở bài khi hẹn giờ.';
+    } else {
+      const ts = new Date(publishAtLocal).getTime();
+      if (!Number.isFinite(ts)) {
+        publishError = 'Thời điểm mở bài không hợp lệ.';
+      } else if (ts <= nowMs) {
+        publishError = 'Thời điểm hẹn giờ phải ở trong tương lai.';
+      } else {
+        publishTs = ts;
+      }
+    }
+  }
+
+  if (dueAtLocal?.trim()) {
+    const dueTs = new Date(dueAtLocal).getTime();
+    if (!Number.isFinite(dueTs)) {
+      dueError = 'Hạn nộp không hợp lệ.';
+    } else if (dueTs <= nowMs) {
+      dueError = 'Hạn nộp phải ở trong tương lai.';
+    } else if (publishTs !== null && dueTs <= publishTs) {
+      dueError = 'Hạn nộp phải sau thời điểm mở bài.';
+    }
+  }
+
+  const firstError = publishError || dueError;
+  return {
+    valid: !firstError,
+    publishError,
+    dueError,
+    firstError,
+  };
+}
+
+export function formatDeliveryFooterSummary(params: {
+  studentCount: number;
+  classCount: number;
+  dueAtLocal?: string | null;
+  publishAtLocal?: string | null;
+  scheduleMode?: 'now' | 'later';
+}): string {
+  const parts: string[] = [];
+  if (params.studentCount <= 0) {
+    parts.push('Chưa chọn người nhận');
+  } else if (params.classCount > 1) {
+    parts.push(`${params.classCount} lớp · ${params.studentCount} học sinh`);
+  } else {
+    parts.push(`${params.studentCount} học sinh`);
+  }
+  if (params.scheduleMode === 'later' && params.publishAtLocal) {
+    const openLabel = formatVietnameseDateTimeShort(params.publishAtLocal);
+    if (openLabel) parts.push(`Mở ${openLabel}`);
+  }
+  if (params.dueAtLocal) {
+    const dueLabel = formatVietnameseDateTimeShort(params.dueAtLocal);
+    if (dueLabel) parts.push(`Hạn ${dueLabel}`);
+  } else {
+    parts.push('Không giới hạn hạn nộp');
+  }
+  return parts.join(' · ');
+}
+
+export type DeliveryStudentStatus =
+  | 'none'
+  | 'scheduled'
+  | 'assigned_unstarted'
+  | 'opened'
+  | 'submitted'
+  | 'needs_grading'
+  | 'overdue';
+
+export const DELIVERY_STUDENT_STATUS_META: Record<
+  Exclude<DeliveryStudentStatus, 'none'>,
+  { label: string; shortLabel: string; tone: 'neutral' | 'primary' | 'pending' | 'success' | 'error' }
+> = {
+  scheduled: { label: 'Đã hẹn giờ', shortLabel: 'Hẹn giờ', tone: 'primary' },
+  assigned_unstarted: { label: 'Đã giao · Chưa làm', shortLabel: 'Chưa làm', tone: 'neutral' },
+  opened: { label: 'Đã mở · Đang làm', shortLabel: 'Đã mở', tone: 'primary' },
+  submitted: { label: 'Đã nộp', shortLabel: 'Đã nộp', tone: 'success' },
+  needs_grading: { label: 'Đã nộp · Cần chấm', shortLabel: 'Cần chấm', tone: 'pending' },
+  overdue: { label: 'Quá hạn', shortLabel: 'Quá hạn', tone: 'error' },
+};
+
+export interface DeliveryTrackingCounts {
+  total: number;
+  scheduled: number;
+  assigned_unstarted: number;
+  opened: number;
+  submitted: number;
+  needs_grading: number;
+  overdue: number;
+  nearestDueAt: string | null;
+  scheduledOpenAt: string | null;
+}
+
+function resolveWaveEffectiveStudentIds(
+  wave: { target_class_ids?: string[]; assigned_student_ids?: string[]; excluded_student_ids?: string[] },
+  classMembers: readonly ClassMemberRecord[],
+  realIdSet: ReadonlySet<string>
+): string[] {
+  const excluded = new Set(wave.excluded_student_ids ?? []);
+  const ids = new Set<string>();
+  const classSet = new Set(wave.target_class_ids ?? []);
+  for (const m of classMembers) {
+    if (classSet.has(m.class_id) && realIdSet.has(m.student_id) && !excluded.has(m.student_id)) {
+      ids.add(m.student_id);
+    }
+  }
+  for (const sid of wave.assigned_student_ids ?? []) {
+    if (realIdSet.has(sid) && !excluded.has(sid)) ids.add(sid);
+  }
+  return [...ids];
+}
+
+function resolveReadingStatusForStudent(
+  subs: readonly { status: string; grading_status?: string; section_id: string }[],
+  totalSections: number,
+  isScheduledFuture: boolean,
+  isPastDue: boolean
+): Exclude<DeliveryStudentStatus, 'none'> {
+  if (subs.length > 0) {
+    const needsGrade = subs.some(
+      (s) => s.status === 'submitted' && s.grading_status === 'pending_review'
+    );
+    if (needsGrade) return 'needs_grading';
+    const submittedCount = new Set(
+      subs.filter((s) => s.status === 'submitted' || s.status === 'reviewed').map((s) => s.section_id)
+    ).size;
+    if (submittedCount >= Math.max(1, totalSections) || subs.some((s) => s.status === 'reviewed')) {
+      return 'submitted';
+    }
+    return 'opened';
+  }
+  if (isScheduledFuture) return 'scheduled';
+  if (isPastDue) return 'overdue';
+  return 'assigned_unstarted';
+}
+
+export function computeWorksheetStudentStatuses(
+  workspace: WorkspaceSnapshot,
+  book: ReadingBookRecord,
+  waves: readonly {
+    target_class_ids?: string[];
+    assigned_student_ids?: string[];
+    excluded_student_ids?: string[];
+    publish_at?: string | null;
+    due_at?: string | null;
+    status: string;
+  }[],
+  nowMs: number = Date.now()
+): Map<string, Exclude<DeliveryStudentStatus, 'none'>> {
+  const realIdSet = new Set(
+    (workspace.students ?? []).filter((s) => !isTestStudentAccount(s)).map((s) => s.id)
+  );
+  const members = workspace.classMembers ?? [];
+  const totalSections = (workspace.readingSections ?? []).filter((s) => s.book_id === book.id).length;
+  const subsByStudent = new Map<string, Array<{ status: string; grading_status?: string; section_id: string }>>();
+  for (const sub of workspace.readingSubmissions ?? []) {
+    if (sub.book_id !== book.id || !realIdSet.has(sub.student_id)) continue;
+    const list = subsByStudent.get(sub.student_id) ?? [];
+    list.push(sub);
+    subsByStudent.set(sub.student_id, list);
+  }
+
+  const studentMeta = new Map<string, { scheduledOnly: boolean; pastDue: boolean }>();
+  const publishedWaves = waves.filter((w) => w.status === 'published');
+  for (const w of publishedWaves) {
+    const isFuture = Boolean(w.publish_at && new Date(w.publish_at).getTime() > nowMs);
+    const isOverdue = Boolean(!isFuture && w.due_at && new Date(w.due_at).getTime() < nowMs);
+    for (const sid of resolveWaveEffectiveStudentIds(w, members, realIdSet)) {
+      const prev = studentMeta.get(sid);
+      if (!prev) {
+        studentMeta.set(sid, { scheduledOnly: isFuture, pastDue: isOverdue });
+      } else {
+        studentMeta.set(sid, {
+          scheduledOnly: prev.scheduledOnly && isFuture,
+          pastDue: prev.pastDue || isOverdue,
+        });
+      }
+    }
+  }
+  for (const sid of book.assigned_student_ids ?? []) {
+    if (realIdSet.has(sid) && !studentMeta.has(sid)) {
+      studentMeta.set(sid, { scheduledOnly: false, pastDue: false });
+    }
+  }
+
+  const result = new Map<string, Exclude<DeliveryStudentStatus, 'none'>>();
+  for (const [sid, meta] of studentMeta) {
+    const subs = subsByStudent.get(sid) ?? [];
+    result.set(sid, resolveReadingStatusForStudent(subs, totalSections, meta.scheduledOnly, meta.pastDue));
+  }
+  for (const [sid, subs] of subsByStudent) {
+    if (!result.has(sid)) {
+      result.set(sid, resolveReadingStatusForStudent(subs, totalSections, false, false));
+    }
+  }
+  return result;
+}
+
+export function computeWorksheetTrackingCounts(
+  workspace: WorkspaceSnapshot,
+  book: ReadingBookRecord,
+  waves: readonly {
+    target_class_ids?: string[];
+    assigned_student_ids?: string[];
+    excluded_student_ids?: string[];
+    publish_at?: string | null;
+    due_at?: string | null;
+    status: string;
+  }[],
+  nowMs: number = Date.now()
+): DeliveryTrackingCounts {
+  const statusMap = computeWorksheetStudentStatuses(workspace, book, waves, nowMs);
+  const counts: DeliveryTrackingCounts = {
+    total: statusMap.size,
+    scheduled: 0,
+    assigned_unstarted: 0,
+    opened: 0,
+    submitted: 0,
+    needs_grading: 0,
+    overdue: 0,
+    nearestDueAt: null,
+    scheduledOpenAt: null,
+  };
+  for (const st of statusMap.values()) counts[st] += 1;
+
+  const published = waves.filter((w) => w.status === 'published');
+  const dueDates = published
+    .map((w) => w.due_at)
+    .filter((d): d is string => Boolean(d && !Number.isNaN(new Date(d).getTime())))
+    .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+  const upcomingDue = dueDates.find((d) => new Date(d).getTime() >= nowMs);
+  counts.nearestDueAt = upcomingDue ?? dueDates[dueDates.length - 1] ?? null;
+
+  const futureOpens = published
+    .map((w) => w.publish_at)
+    .filter((d): d is string => Boolean(d && new Date(d).getTime() > nowMs))
+    .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+  counts.scheduledOpenAt = futureOpens[0] ?? null;
+  return counts;
+}
+
+export function computeWaveTrackingCounts(
+  workspace: WorkspaceSnapshot,
+  wave: {
+    source_kind: string;
+    source_id: string;
+    target_class_ids?: string[];
+    assigned_student_ids?: string[];
+    excluded_student_ids?: string[];
+    publish_at?: string | null;
+    due_at?: string | null;
+    status: string;
+  },
+  nowMs: number = Date.now()
+): DeliveryTrackingCounts {
+  const realIdSet = new Set(
+    (workspace.students ?? []).filter((s) => !isTestStudentAccount(s)).map((s) => s.id)
+  );
+  const recipientIds = resolveWaveEffectiveStudentIds(wave, workspace.classMembers ?? [], realIdSet);
+  const isFuture = Boolean(
+    wave.status === 'published' && wave.publish_at && new Date(wave.publish_at).getTime() > nowMs
+  );
+  const isPastDue = Boolean(
+    wave.status === 'published' && !isFuture && wave.due_at && new Date(wave.due_at).getTime() < nowMs
+  );
+
+  const counts: DeliveryTrackingCounts = {
+    total: recipientIds.length,
+    scheduled: 0,
+    assigned_unstarted: 0,
+    opened: 0,
+    submitted: 0,
+    needs_grading: 0,
+    overdue: 0,
+    nearestDueAt: wave.due_at ?? null,
+    scheduledOpenAt: isFuture ? wave.publish_at ?? null : null,
+  };
+
+  if (wave.source_kind === 'assignment') {
+    for (const sid of recipientIds) {
+      const subs = (workspace.submissions ?? []).filter(
+        (s) => s.assignment_id === wave.source_id && s.student_id === sid
+      );
+      if (subs.length > 0) {
+        const needsGrade = subs.some(
+          (s) => s.status === 'needs_redo' || (s.status === 'submitted' && !s.teacher_reviewed_at)
+        );
+        if (needsGrade) counts.needs_grading += 1;
+        else counts.submitted += 1;
+      } else if (isFuture) {
+        counts.scheduled += 1;
+      } else if (isPastDue) {
+        counts.overdue += 1;
+      } else {
+        counts.assigned_unstarted += 1;
+      }
+    }
+    return counts;
+  }
+
+  const totalSections = (workspace.readingSections ?? []).filter(
+    (s) => s.book_id === wave.source_id
+  ).length;
+  for (const sid of recipientIds) {
+    const subs = (workspace.readingSubmissions ?? []).filter(
+      (s) => s.book_id === wave.source_id && s.student_id === sid
+    );
+    const st = resolveReadingStatusForStudent(subs, totalSections, isFuture, isPastDue);
+    counts[st] += 1;
+  }
+  return counts;
 }
 
 export function isPastDateWarning(localOrIso: string | null | undefined, nowMs: number = Date.now()): boolean {

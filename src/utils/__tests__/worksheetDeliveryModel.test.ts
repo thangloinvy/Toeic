@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import {
   buildWeeklyWorkloadGrid,
   buildWorksheetPreflightCheck,
+  computeWaveTrackingCounts,
+  computeWorksheetStudentStatuses,
+  formatDeliveryFooterSummary,
   formatQuickDuePreset,
+  formatVietnameseDateTimeShort,
+  getActiveDuePresetDays,
   isPastDateWarning,
   resolveDeliveryButtonLabel,
   resolveEffectiveDeliveryRecipients,
   resolveWorksheetTitle,
+  validateDeliverySchedule,
 } from '../worksheetDeliveryModel';
 import { canAccessDemoWorksheet, isWorksheetBook } from '../classWorksheet';
 import { parseReadingBulkInput } from '../readingBulkParser';
@@ -212,5 +218,116 @@ assert.equal(pastedWs.level, '');
 assert.equal(pastedWs.sections[0].title, 'Part 1');
 assert.equal(pastedWs.sections[0].category, 'chapter_check');
 assert.ok(!/think\s+ahead/i.test(pastedWs.sections[0].title));
+
+// 9. Vietnamese date/time formatting, active presets, strict schedule validation
+assert.equal(formatVietnameseDateTimeShort('2026-12-27T21:00'), 'CN, 27/12 · 21:00');
+const baseNow = new Date('2026-12-24T10:00:00');
+assert.equal(getActiveDuePresetDays(formatQuickDuePreset(3, baseNow), baseNow), 3);
+assert.equal(getActiveDuePresetDays('2026-12-29T18:30', baseNow), null);
+assert.equal(
+  validateDeliverySchedule({
+    scheduleMode: 'later',
+    publishAtLocal: '2026-12-24T08:00',
+    dueAtLocal: '2026-12-25T21:00',
+    nowMs: baseNow.getTime(),
+  }).valid,
+  false
+);
+assert.equal(
+  validateDeliverySchedule({
+    scheduleMode: 'later',
+    publishAtLocal: '2026-12-26T21:00',
+    dueAtLocal: '2026-12-25T21:00',
+    nowMs: baseNow.getTime(),
+  }).dueError,
+  'Hạn nộp phải sau thời điểm mở bài.'
+);
+assert.equal(
+  validateDeliverySchedule({
+    scheduleMode: 'later',
+    publishAtLocal: '2026-12-25T19:00',
+    dueAtLocal: '2026-12-27T21:00',
+    nowMs: baseNow.getTime(),
+  }).valid,
+  true
+);
+
+// 10. Intentional re-delivery verb & footer summary
+assert.equal(
+  resolveDeliveryButtonLabel({
+    studentCount: 1,
+    classCount: 0,
+    singleStudentName: 'Quỳnh',
+    isRedelivery: true,
+  }),
+  'Giao lại cho Quỳnh'
+);
+assert.equal(
+  formatDeliveryFooterSummary({
+    studentCount: 1,
+    classCount: 0,
+    dueAtLocal: '2026-12-27T21:00',
+    scheduleMode: 'now',
+  }),
+  '1 học sinh · Hạn CN, 27/12 · 21:00'
+);
+
+// 11. 6-status tracking breakdown across worksheet students & wave
+const trackingSnap: WorkspaceSnapshot = {
+  ...wsSnap,
+  readingSections: [
+    { id: 'sec-1', book_id: 'ws-master', category: 'chapter_check', title: 'Part 1', sort_order: 1, is_unlocked: true },
+  ],
+  readingSubmissions: [
+    {
+      id: 'sub-1',
+      student_id: 's1',
+      book_id: 'ws-master',
+      section_id: 'sec-1',
+      answers: {},
+      auto_score: 5,
+      auto_total: 5,
+      status: 'submitted',
+      grading_status: 'pending_review',
+      time_spent_seconds: 120,
+      teacher_feedback: null,
+      teacher_item_notes: {},
+      submitted_at: '2026-12-24T09:00:00Z',
+      reviewed_at: null,
+      updated_at: '2026-12-24T09:00:00Z',
+    },
+  ],
+};
+const activeWave: ContentDistributionRecord = {
+  ...wave,
+  publish_at: '2026-12-24T01:00:00Z',
+  due_at: '2026-12-27T14:00:00Z',
+};
+const stuStatuses = computeWorksheetStudentStatuses(
+  trackingSnap,
+  masterWs,
+  [activeWave],
+  baseNow.getTime()
+);
+assert.equal(stuStatuses.get('s1'), 'needs_grading');
+assert.equal(stuStatuses.get('s2'), 'assigned_unstarted');
+const waveCounts = computeWaveTrackingCounts(trackingSnap, activeWave, baseNow.getTime());
+assert.equal(waveCounts.total, 2);
+assert.equal(waveCounts.needs_grading, 1);
+assert.equal(waveCounts.assigned_unstarted, 1);
+
+const overdueWave: ContentDistributionRecord = {
+  ...activeWave,
+  due_at: '2026-12-23T14:00:00Z',
+};
+const overdueCounts = computeWaveTrackingCounts(trackingSnap, overdueWave, baseNow.getTime());
+assert.equal(overdueCounts.overdue, 1);
+
+const futureWave: ContentDistributionRecord = {
+  ...activeWave,
+  publish_at: '2026-12-25T12:00:00Z',
+};
+const futureCounts = computeWaveTrackingCounts(trackingSnap, futureWave, baseNow.getTime());
+assert.equal(futureCounts.scheduled, 1);
 
 console.log('✓ All worksheetDeliveryModel tests passed!');
