@@ -181,12 +181,22 @@ export function App() {
     route.portal === 'student_hub' &&
     hasActiveStudentSession(studentSession) &&
     !route.quickToken;
+  // Latch direct Workspace mount per entry into student_hub so signing in from
+  // StudentEntry does not unmount/remount StudentHub and double-fire login RPCs.
+  const [prevPortal, setPrevPortal] = useState(route.portal);
+  const [directStudentHub, setDirectStudentHub] = useState(() => hasSavedStudentForHub);
+  if (prevPortal !== route.portal) {
+    setPrevPortal(route.portal);
+    setDirectStudentHub(hasSavedStudentForHub);
+  } else if (directStudentHub && !hasSavedStudentForHub) {
+    setDirectStudentHub(false);
+  }
 
   return (
     <>
       <Suspense
         fallback={
-          hasSavedStudentForHub ? (
+          directStudentHub ? (
             <div className="min-h-screen bg-[var(--fc-explore-canvas)]" />
           ) : (
             <PortalShellSkeleton />
@@ -200,7 +210,7 @@ export function App() {
             scope="Cổng Tự Học Học Sinh"
             onGoHome={() => handleOpenStudentHub()}
           >
-            {hasSavedStudentForHub ? (
+            {directStudentHub ? (
               <StudentHubWorkspace
                 studentId={route.studentId}
                 bookId={route.bookId}
