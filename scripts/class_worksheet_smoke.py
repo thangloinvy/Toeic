@@ -105,12 +105,12 @@ def check(page):
     assert after['b'].pop('worksheet_class_id') == 'cls-toeic-600'
     assert before == after
     print('PASS class mismatch blocked, exact class converted in place; receipt preserved after reload')
-    panel.get_by_text('Mở phiếu & chấm bài').click()
+    panel.get_by_text('Mở phiếu').click()
     expect(page.get_by_role('heading', name=TITLE, exact=True)).to_be_visible()
     page.get_by_text('Chỉnh sửa phiếu & đáp án', exact=True).last.click()
     expect(page.get_by_text(re.compile('Người nhận:.*Demo'))).to_be_visible()
     page.get_by_text('Reading quiz', exact=True).first.click()
-    page.get_by_text('Xem như Học sinh', exact=True).first.click()
+    page.get_by_text('Xem lời giải', exact=True).first.click()
     article = page.get_by_test_id('worksheet-reading-passage')
     expect(article).to_have_text(ARTICLE)
     page.keyboard.press('Escape')

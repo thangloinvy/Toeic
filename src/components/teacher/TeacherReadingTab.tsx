@@ -1539,11 +1539,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               <button
                 type="button"
                 data-testid="worksheet-preview-btn"
+                aria-label="Làm thử như học sinh"
                 onClick={() => setWorksheetPreviewOpen(true)}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-3.5 text-sm font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
               >
                 <Eye className="w-4 h-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Xem trước</span>
+                <span className="hidden sm:inline">Làm thử như học sinh</span>
               </button>
               <button
                 type="button"
@@ -2747,10 +2748,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                   type="button"
                                   onClick={() => setStudentPreviewOpen(true)}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-fc-workspace hover:bg-fc-divider border border-fc-control text-fc-text text-xs font-bold"
-                                  title="Xem thử giao diện chương này y hệt như Học sinh đang đọc và làm bài"
+                                  title={worksheetId ? "Xem đáp án và lời giải của mục này" : "Xem thử giao diện chương này"}
                                 >
                                   <Eye className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" />
-                                  <span>Xem như Học sinh</span>
+                                  <span>{worksheetId ? "Xem lời giải" : "Xem như Học sinh"}</span>
                                 </button>
                               ) : null}
                               {hasStoryMarkdown && activeSec?.content_markdown ? (
@@ -2787,6 +2788,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                             const resolvedPreviewUrl = effAudio
                               ? resolveAudioUrl(effAudio.url)
                               : null;
+                            const exerciseAudio = editorActivities.filter(act => Boolean(act.payload?.audio_url?.trim()));
                             const hasDirectUrl = Boolean((activeSec.audio_url ?? '').trim());
                             const audioChanged =
                               secAudioDraft.trim() !== (activeSec.audio_url ?? '').trim();
@@ -2809,7 +2811,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                       </span>
                                     ) : (
                                       <span className="text-[11px] font-medium text-fc-muted">
-                                        Chưa gắn audio cho mục này
+                                        {exerciseAudio.length ? `Audio riêng trong ${exerciseAudio.length} bài tập` : "Chưa gắn audio cho mục này"}
                                       </span>
                                     )}
                                   </div>
@@ -2889,6 +2891,19 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                   </div>
                                 ) : null}
 
+                                {exerciseAudio.length > 0 && (
+                                  <details className="rounded-lg border border-[var(--fc-ui-divider)] bg-white p-2">
+                                    <summary className="cursor-pointer font-semibold text-fc-text">Audio đã gắn cho bài tập ({exerciseAudio.length})</summary>
+                                    <div className="mt-2 space-y-2">
+                                      {exerciseAudio.map((act, i) => (
+                                        <div key={act.id} className="space-y-1">
+                                          <p className="font-semibold text-fc-text">{act.title || `Bài nghe ${i+1}`} · {act.payload.audio_label || 'MP3 riêng'}</p>
+                                          <audio controls preload="none" src={resolveAudioUrl(act.payload.audio_url) ?? undefined} className="w-full" aria-label={`Audio bài tập ${act.title || i+1}`} />
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </details>
+                                )}
                                 {resolvedPreviewUrl ? (
                                   <audio
                                     key={`${activeSec.id}:${resolvedPreviewUrl}`}
@@ -4364,7 +4379,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       <Modal
         open={studentPreviewOpen && Boolean(activeEditorSection)}
         onClose={() => { setStudentPreviewOpen(false); setPreviewAnswers(false); setPreviewPane('story'); }}
-        title={`Xem thử như Học sinh — ${activeEditorSection?.title ?? ''}`}
+        title={`${worksheetId ? "Xem lời giải" : "Xem thử như Học sinh"} — ${activeEditorSection?.title ?? ''}`}
         subtitle={selectedBook ? `${worksheetId ? 'Phiếu' : 'Sách'}: ${selectedBook.title}` : undefined}
         maxWidthClass={worksheetId ? 'max-w-6xl' : 'max-w-[96rem]'}
         bodyClassName={worksheetId ? 'p-4 sm:p-5 overflow-y-auto' : 'edition-preview'}
