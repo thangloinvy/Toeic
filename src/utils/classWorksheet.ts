@@ -18,7 +18,34 @@ export function canConvertToWorksheet(book: ReadingBookRecord, roster: readonly 
     && roster.every(s => recipients.has(s.id));
 }
 
-export function canAccessDemoWorksheet(workspace: WorkspaceSnapshot, book: ReadingBookRecord, studentId: string) {
+export function isWorksheetBook(book: Pick<ReadingBookRecord, 'worksheet_class_id' | 'content_kind'>): boolean {
+  return Boolean(book.worksheet_class_id) || book.content_kind === 'worksheet';
+}
+
+export function canAccessDemoWorksheet(
+  workspace: WorkspaceSnapshot,
+  book: ReadingBookRecord,
+  studentId: string,
+  nowMs: number = Date.now()
+) {
+  // 1. Unified distribution wave check (grants real access across ANY class or individual student)
+  const waves = (workspace.contentDistributions ?? []).filter(
+    (d) =>
+      d.source_id === book.id &&
+      (d.source_kind === 'worksheet' || d.source_kind === 'reading_book') &&
+      d.status === 'published' &&
+      (!d.publish_at || new Date(d.publish_at).getTime() <= nowMs)
+  );
+  for (const wave of waves) {
+    if ((wave.excluded_student_ids ?? []).includes(studentId)) continue;
+    if ((wave.assigned_student_ids ?? []).includes(studentId)) return true;
+    const inTargetClass = (wave.target_class_ids ?? []).some((cid) =>
+      getWorksheetRoster(workspace, cid).some((s) => s.id === studentId)
+    );
+    if (inTargetClass) return true;
+  }
+
+  // 2. Legacy single-class fallback
   return Boolean(book.worksheet_class_id && book.status === 'published' &&
     book.assigned_student_ids.includes(studentId) &&
     getWorksheetRoster(workspace, book.worksheet_class_id).some(s => s.id === studentId));

@@ -179,7 +179,11 @@ export async function importReadingBookBulkHelper(
   teacherId: string,
   draft: ParsedReadingBookDraft,
   targetBookId?: string | null,
-  options?: { mergeMode?: 'append' | 'replace'; worksheet?: WorksheetTarget }
+  options?: {
+    mergeMode?: 'append' | 'replace';
+    worksheet?: WorksheetTarget;
+    contentKind?: 'reading_book' | 'worksheet';
+  }
 ): Promise<{
   book: ReadingBookRecord;
   sectionsAdded: number;
@@ -238,23 +242,35 @@ export async function importReadingBookBulkHelper(
       );
     }
   } else {
-    const { data: insertedBook, error: insErr } = await sb
+    const isWorksheetDraft = options?.contentKind === 'worksheet' || Boolean(options?.worksheet);
+    const defaultTitle = isWorksheetDraft ? 'Phiếu bài tập mới' : 'Sách Đọc mở rộng mới';
+    const baseInsert = {
+      teacher_id: teacherId,
+      title: draft.title.trim() || defaultTitle,
+      level: draft.level.trim() || (isWorksheetDraft ? '' : 'Graded Reader • A2 / B1') || null,
+      description: draft.description.trim() || null,
+      cover_url: draft.cover_url?.trim() || null,
+      status: 'draft' as const,
+      show_answers_after_submit: true,
+      ...(options?.worksheet ? { worksheet_class_id: options.worksheet.classId } : {}),
+      assigned_student_ids: options?.worksheet?.studentIds ?? [],
+    };
+    const extendedInsert = {
+      ...baseInsert,
+      content_kind: options?.contentKind ?? (options?.worksheet ? 'worksheet' : 'reading_book'),
+    };
+    let { data: insertedBook, error: insErr } = await sb
       .from('reading_books')
-      .insert({
-        teacher_id: teacherId,
-        title: draft.title.trim() || 'Sách Đọc mở rộng mới',
-        level: draft.level.trim() || 'Graded Reader • A2 / B1',
-        description: draft.description.trim() || null,
-        cover_url: draft.cover_url?.trim() || null,
-        status: 'draft',
-        show_answers_after_submit: true,
-        ...(options?.worksheet ? { worksheet_class_id: options.worksheet.classId } : {}),
-        assigned_student_ids: options?.worksheet?.studentIds ?? [],
-      })
+      .insert(extendedInsert)
       .select()
       .single();
+    if (insErr && /content_kind/i.test(insErr.message)) {
+      const retry = await sb.from('reading_books').insert(baseInsert).select().single();
+      insertedBook = retry.data;
+      insErr = retry.error;
+    }
     if (insErr || !insertedBook) {
-      throw new Error(insErr?.message || 'Không thể tạo bản ghi sách mới.');
+      throw new Error(insErr?.message || 'Không thể tạo bản ghi mới.');
     }
     book = insertedBook as ReadingBookRecord;
     createdNewBookId = book.id;

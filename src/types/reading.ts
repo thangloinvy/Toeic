@@ -99,8 +99,10 @@ export interface StorySceneLayers {
 }
 
 export interface ReadingBookRecord {
-  /** Non-null identifies a class worksheet, not an extensive-reading book. */
+  /** Non-null identifies a legacy single-class worksheet, not an extensive-reading book. */
   worksheet_class_id?: string | null;
+  /** 'worksheet' lets master worksheets live in Kho bài gốc without forcing a single class upfront. */
+  content_kind?: 'reading_book' | 'worksheet' | null;
   folder_id?: string | null;
   tags?: string[];
   id: string;

@@ -75,7 +75,7 @@ export function selectStudentReadingShelf(
   }
 
   const eligible = readingBooks.filter(
-    (rb) => !rb.book.worksheet_class_id && rb.total_sections > 0
+    (rb) => !rb.book.worksheet_class_id && rb.book.content_kind !== 'worksheet' && rb.total_sections > 0
   );
 
   const items: Array<{ item: StudentReadingShelfItem; index: number }> = eligible.map(

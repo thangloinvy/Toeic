@@ -11,7 +11,9 @@ export interface ContentDistributionRecord {
   source_id: string;
   target_class_ids: string[];
   assigned_student_ids: string[];
+  excluded_student_ids?: string[];
   label: string;
+  publish_at?: string | null;
   due_at: string | null;
   status: DistributionStatus;
   notes: string | null;
@@ -25,7 +27,9 @@ export interface ContentDistributionInput {
   source_id: string;
   target_class_ids: string[];
   assigned_student_ids: string[];
+  excluded_student_ids?: string[];
   label: string;
+  publish_at?: string | null;
   due_at?: string | null;
   status: DistributionStatus;
   notes?: string | null;

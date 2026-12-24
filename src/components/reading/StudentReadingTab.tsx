@@ -638,7 +638,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     setLoadingBooks(true);
     try {
       const list = await dataService.getStudentReadingBooks(pin);
-      setBooks(list.filter(b => !b.book.worksheet_class_id));
+      setBooks(list.filter(b => !b.book.worksheet_class_id && b.book.content_kind !== 'worksheet'));
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không thể tải danh sách sách đọc mở rộng.',

@@ -366,7 +366,11 @@ export const readingDomain = {
     teacherId: string,
     draft: ParsedReadingBookDraft,
     targetBookId?: string | null,
-    options?: { mergeMode?: 'append' | 'replace'; worksheet?: WorksheetTarget }
+    options?: {
+      mergeMode?: 'append' | 'replace';
+      worksheet?: WorksheetTarget;
+      contentKind?: 'reading_book' | 'worksheet';
+    }
   ): Promise<{
     book: ReadingBookRecord;
     sectionsAdded: number;
@@ -399,6 +403,7 @@ export const readingDomain = {
     };
     const extendedBookPayload = {
       ...baseBookPayload,
+      content_kind: book.content_kind ?? (book.worksheet_class_id ? 'worksheet' : null),
       audio_url: book.audio_url ?? null,
       author: book.author?.trim() || null,
       story_scene_url: book.story_scene_url?.trim() || null,
@@ -413,7 +418,7 @@ export const readingDomain = {
       return runWithSchemaFallback<ReadingBookRecord>(
         async () => sb.from('reading_books').update(extendedBookPayload).eq('id', bookId).select().single(),
         async () => sb.from('reading_books').update(baseBookPayload).eq('id', bookId).select().single(),
-        /audio_url|author|story_scene_url|story_scene_layers/i,
+        /audio_url|author|story_scene_url|story_scene_layers|content_kind/i,
         audioColErr
       ).then(async (saved) => {
         await deleteUnreferencedReadingMediaUrlsHelper(staleCoverUrls);
@@ -423,7 +428,7 @@ export const readingDomain = {
     return runWithSchemaFallback<ReadingBookRecord>(
       async () => sb.from('reading_books').insert(extendedBookPayload).select().single(),
       async () => sb.from('reading_books').insert(baseBookPayload).select().single(),
-      /audio_url|author|story_scene_url|story_scene_layers/i,
+      /audio_url|author|story_scene_url|story_scene_layers|content_kind/i,
       audioColErr
     );
   },

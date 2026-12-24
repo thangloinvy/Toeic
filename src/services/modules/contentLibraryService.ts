@@ -49,9 +49,14 @@ async function syncMasterRecipientsLive(
     return;
   }
 
-  // Extensive reading books (non-worksheet) accept union of student IDs freely.
-  // Single-class worksheets keep trigger-protected `worksheet_class_id` scope intact.
-  if (sourceKind === 'reading_book' && !readingBook?.worksheet_class_id) {
+  // Unified sync:
+  // - Extensive reading books AND library worksheets (worksheet_class_id is NULL) accept the deduplicated union directly.
+  // - Legacy single-class worksheets (worksheet_class_id is NOT NULL) keep trigger-protected scope intact;
+  //   real multi-class access is enforced directly via `content_distributions` in migration 082.
+  if (
+    (sourceKind === 'reading_book' || sourceKind === 'worksheet') &&
+    !readingBook?.worksheet_class_id
+  ) {
     await sb
       .from('reading_books')
       .update({
@@ -97,7 +102,9 @@ export const contentLibraryDomain = {
       source_id: input.source_id,
       target_class_ids: [...new Set((input.target_class_ids ?? []).filter(Boolean))],
       assigned_student_ids: [...new Set((input.assigned_student_ids ?? []).filter(Boolean))],
+      excluded_student_ids: [...new Set((input.excluded_student_ids ?? []).filter(Boolean))],
       label: input.label.trim() || 'Lượt giao mới',
+      publish_at: input.publish_at || null,
       due_at: input.due_at || null,
       status: input.status,
       notes: input.notes?.trim() || null,
@@ -154,12 +161,12 @@ export const contentLibraryDomain = {
               }
             : a
         );
-      } else if (input.source_kind === 'reading_book') {
+      } else if (input.source_kind === 'reading_book' || input.source_kind === 'worksheet') {
         snap.readingBooks = (snap.readingBooks ?? []).map((b) =>
-          b.id === input.source_id && !b.worksheet_class_id
+          b.id === input.source_id
             ? {
                 ...b,
-                assigned_student_ids: assignedStudentIds,
+                ...(!b.worksheet_class_id ? { assigned_student_ids: assignedStudentIds } : {}),
                 ...(hasPublishedWave ? { status: 'published' as const } : {}),
               }
             : b

@@ -3319,7 +3319,11 @@ export function demoSeedEllisIslandBook(): ReadingBookRecord {
 export function demoImportReadingBookBulk(
   draft: ParsedReadingBookDraft,
   targetBookId?: string | null,
-  options?: { mergeMode?: 'append' | 'replace'; worksheet?: WorksheetTarget }
+  options?: {
+    mergeMode?: 'append' | 'replace';
+    worksheet?: WorksheetTarget;
+    contentKind?: 'reading_book' | 'worksheet';
+  }
 ): {
   book: ReadingBookRecord;
   sectionsAdded: number;
@@ -3357,15 +3361,17 @@ export function demoImportReadingBookBulk(
       );
     }
   } else {
+    const isWorksheetDraft = options?.contentKind === 'worksheet' || Boolean(options?.worksheet);
     book = {
       id: makeId('rb'),
-      title: draft.title.trim() || 'Sách Đọc mở rộng mới',
-      level: draft.level.trim() || 'Graded Reader • A2 / B1',
+      title: draft.title.trim() || (isWorksheetDraft ? 'Phiếu bài tập mới' : 'Sách Đọc mở rộng mới'),
+      level: draft.level.trim() || (isWorksheetDraft ? null : 'Graded Reader • A2 / B1'),
       description: draft.description.trim() || null,
       cover_url: draft.cover_url?.trim() || null,
       status: 'draft',
       show_answers_after_submit: true,
       worksheet_class_id: options?.worksheet?.classId,
+      content_kind: options?.contentKind ?? (options?.worksheet ? 'worksheet' : 'reading_book'),
       assigned_student_ids: options?.worksheet?.studentIds ?? [],
       created_at: new Date().toISOString(),
     };

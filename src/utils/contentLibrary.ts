@@ -174,7 +174,8 @@ export function computeActiveRecipientsFromDistributions(
   distributions: readonly ContentDistributionRecord[],
   sourceKind: ContentSourceKind,
   sourceId: string,
-  classMembers: readonly ClassMemberRecord[] = []
+  classMembers: readonly ClassMemberRecord[] = [],
+  nowMs: number = Date.now()
 ): { targetClassIds: string[]; assignedStudentIds: string[]; hasPublishedWave: boolean } {
   const classSet = new Set<string>();
   const studentSet = new Set<string>();
@@ -183,20 +184,20 @@ export function computeActiveRecipientsFromDistributions(
   for (const dist of distributions) {
     if (dist.source_kind !== sourceKind || dist.source_id !== sourceId) continue;
     if (dist.status !== 'published') continue;
+    if (dist.publish_at && new Date(dist.publish_at).getTime() > nowMs) continue;
     hasPublishedWave = true;
+    const excluded = new Set(dist.excluded_student_ids ?? []);
     for (const cid of dist.target_class_ids ?? []) {
       if (cid) classSet.add(cid);
     }
     for (const sid of dist.assigned_student_ids ?? []) {
-      if (sid) studentSet.add(sid);
+      if (sid && !excluded.has(sid)) studentSet.add(sid);
     }
-  }
-
-  // For reading books/worksheets that use student IDs, also expand class memberships
-  if (sourceKind === 'reading_book' || sourceKind === 'worksheet') {
-    for (const member of classMembers) {
-      if (classSet.has(member.class_id)) {
-        studentSet.add(member.student_id);
+    if (sourceKind === 'reading_book' || sourceKind === 'worksheet') {
+      for (const member of classMembers) {
+        if ((dist.target_class_ids ?? []).includes(member.class_id) && !excluded.has(member.student_id)) {
+          studentSet.add(member.student_id);
+        }
       }
     }
   }
@@ -263,7 +264,8 @@ export function buildUnifiedLibraryItems(workspace: WorkspaceSnapshot): UnifiedL
   }
 
   for (const b of workspace.readingBooks ?? []) {
-    const kind: ContentSourceKind = b.worksheet_class_id ? 'worksheet' : 'reading_book';
+    const kind: ContentSourceKind =
+      b.worksheet_class_id || b.content_kind === 'worksheet' ? 'worksheet' : 'reading_book';
     const key = `${kind}:${b.id}`;
     const dists = distBySource.get(key) ?? [];
     const activeDists = dists.filter((d) => d.status === 'published');

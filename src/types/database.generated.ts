@@ -172,14 +172,14 @@ isOneToOne: false
                   ]
                 },"content_distributions": {
                   Row: {
-                    "assigned_student_ids": (string)[],"created_at": string,"due_at": string | null,"id": string,"label": string,"notes": string | null,"source_id": string,"source_kind": string,"status": string,"target_class_ids": (string)[],"teacher_id": string,"updated_at": string
+                    "assigned_student_ids": (string)[],"created_at": string,"due_at": string | null,"excluded_student_ids": (string)[],"id": string,"label": string,"notes": string | null,"publish_at": string | null,"source_id": string,"source_kind": string,"status": string,"target_class_ids": (string)[],"teacher_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"id"?: string,"label"?: string,"notes"?: string | null,"source_id": string,"source_kind": string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
+                    "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"excluded_student_ids"?: (string)[],"id"?: string,"label"?: string,"notes"?: string | null,"publish_at"?: string | null,"source_id": string,"source_kind": string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"id"?: string,"label"?: string,"notes"?: string | null,"source_id"?: string,"source_kind"?: string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
+                    "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"excluded_student_ids"?: (string)[],"id"?: string,"label"?: string,"notes"?: string | null,"publish_at"?: string | null,"source_id"?: string,"source_kind"?: string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
                   }
                   Relationships: []
                 },"class_members": {
@@ -428,14 +428,14 @@ isOneToOne: false
                   ]
                 },"reading_books": {
                   Row: {
-                    "assigned_student_ids": Json | null,"audio_url": string | null,"author": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"folder_id": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"story_scene_layers": Json | null,"story_scene_url": string | null,"tags": (string)[],"teacher_id": string | null,"title": string,"worksheet_class_id": string | null
+                    "assigned_student_ids": Json | null,"audio_url": string | null,"author": string | null,"content_kind": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"folder_id": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"story_scene_layers": Json | null,"story_scene_url": string | null,"tags": (string)[],"teacher_id": string | null,"title": string,"worksheet_class_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title": string,"worksheet_class_id"?: string | null
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"content_kind"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title": string,"worksheet_class_id"?: string | null
                   }
                   Update: {
-                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title"?: string,"worksheet_class_id"?: string | null
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"content_kind"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title"?: string,"worksheet_class_id"?: string | null
                   }
                   Relationships: [
                     {

@@ -601,7 +601,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   const openActivityDesk = (id: string) => {
-    const worksheet = workspace?.readingBooks?.find(b => b.id === id)?.worksheet_class_id;
+    const book = workspace?.readingBooks?.find(b => b.id === id);
+    const worksheet = Boolean(book?.worksheet_class_id || book?.content_kind === 'worksheet');
     setWorksheetId(worksheet ? id : null);
     setActiveTab(worksheet ? 'assignments' : 'reading');
   };

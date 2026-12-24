@@ -21,6 +21,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Send,
   Settings2,
   Sparkles,
   Stethoscope,
@@ -68,6 +69,10 @@ import {
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { FeedbackReceiptBadge } from './FeedbackReceiptBadge';
 import { CopyStudentLinkButton } from './shared/CopyStudentLinkButton';
+import { isWorksheetBook } from '../../utils/classWorksheet';
+import { groupDistributionsBySource } from '../../utils/contentLibrary';
+import { WorksheetDeliveryDrawer } from './library/WorksheetDeliveryDrawer';
+import { WorksheetFullPreviewModal } from './library/WorksheetFullPreviewModal';
 import { buildStudentHubLink } from '../../utils/routing';
 import {
   computeAverageReadingWpm,
@@ -271,10 +276,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   onNotify,
 }) => {
   const books = useMemo(() => (workspace.readingBooks ?? []).filter(book => worksheetId
-    ? book.id === worksheetId && Boolean(book.worksheet_class_id)
-    : !book.worksheet_class_id), [workspace.readingBooks, worksheetId]);
+    ? book.id === worksheetId && isWorksheetBook(book)
+    : !isWorksheetBook(book)), [workspace.readingBooks, worksheetId]);
   const worksheet = worksheetId ? books[0] : null;
   const worksheetClass = worksheet && workspace.classes?.find(c => c.id === worksheet.worksheet_class_id);
+  const [worksheetDeliveryOpen, setWorksheetDeliveryOpen] = useState(false);
+  const [worksheetPreviewOpen, setWorksheetPreviewOpen] = useState(false);
+  const [unpublishConfirmOpen, setUnpublishConfirmOpen] = useState(false);
+  const worksheetWaves = useMemo(
+    () => (worksheetId ? groupDistributionsBySource(workspace.contentDistributions).get(`worksheet:${worksheetId}`) ?? [] : []),
+    [worksheetId, workspace.contentDistributions]
+  );
   const sectionLabel = worksheetId ? 'Phiếu bài tập' : 'Đọc mở rộng';
   const editorLabel = worksheetId ? 'Chỉnh sửa phiếu & đáp án' : 'Sửa sách, Chương & Đáp án';
   const sections = workspace.readingSections ?? [];
@@ -1492,23 +1504,91 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {worksheetId ? <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <button type="button" onClick={onBackToAssignments} className="mb-2 text-sm font-semibold text-fc-pressed">← Giao bài &amp; Kho đề</button>
-          <h1 className="text-xl font-bold text-[var(--fc-ui-text)]">{worksheet?.title ?? 'Không tìm thấy phiếu'}</h1>
-          {worksheet && <p className="mt-1 text-sm">Phiếu bài tập · {worksheetClass?.name ?? 'Lớp không còn hoạt động'} · {worksheet.assigned_student_ids.length} người nhận</p>}
-        </div>
-        {worksheet ? (
-          <CopyStudentLinkButton
-            target={{ kind: 'text_worksheet', worksheetId: worksheet.id }}
-            title={worksheet.title}
-            isDraft={worksheet.status !== 'published'}
-            showZaloInvite
-            testId="copy-open-worksheet-link"
-            onNotify={onNotify}
-          />
-        ) : null}
-      </header> : (
+      {worksheetId ? (
+        <header
+          className="sticky top-14 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)]/95 px-1 py-2.5 backdrop-blur-sm"
+          data-testid="seamless-worksheet-header"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onBackToAssignments}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
+            >
+              ← <span className="hidden sm:inline">Phiếu bài tập</span>
+            </button>
+            <span className="text-[var(--fc-ui-divider)]" aria-hidden="true">/</span>
+            <h1 className="truncate text-base sm:text-lg font-bold text-[var(--fc-ui-text)]">
+              {worksheet?.title ?? 'Không tìm thấy phiếu'}
+            </h1>
+            {worksheet ? (
+              <span
+                className={`hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  worksheet.status === 'published'
+                    ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)]'
+                    : 'bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-muted)]'
+                }`}
+              >
+                {worksheet.status === 'published' ? '✓ Đã giao' : 'Bản nháp'}
+              </span>
+            ) : null}
+          </div>
+
+          {worksheet ? (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-testid="worksheet-preview-btn"
+                onClick={() => setWorksheetPreviewOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white px-3.5 text-sm font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
+              >
+                <Eye className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Xem trước</span>
+              </button>
+              <button
+                type="button"
+                data-testid="worksheet-primary-deliver-btn"
+                onClick={() => setWorksheetDeliveryOpen(true)}
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] px-5 text-sm font-bold text-white shadow-xs hover:bg-[var(--fc-study-hover)]"
+              >
+                <Send className="w-4 h-4" aria-hidden="true" />
+                <span>Giao bài →</span>
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Tùy chọn phiếu bài tập"
+                    className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--fc-radius-button)] border border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)]"
+                  >
+                    <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem onClick={() => setSubTab(subTab === 'tracker' ? 'editor' : 'tracker')}>
+                    <Users className="w-4 h-4" />
+                    <span>{subTab === 'tracker' ? 'Chỉnh sửa nội dung' : 'Xem ma trận tiến độ'}</span>
+                  </DropdownMenuItem>
+                  {worksheet.status === 'published' ? (
+                    <DropdownMenuItem onClick={() => setUnpublishConfirmOpen(true)}>
+                      <RotateCcw className="w-4 h-4 text-[var(--fc-study-pending)]" />
+                      <span>Thu hồi về bản nháp</span>
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => setDeleteBookTarget(worksheet)}
+                    className="text-[var(--fc-study-error)] focus:text-[var(--fc-study-error)]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Xóa phiếu bài tập</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : null}
+        </header>
+      ) : (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1
@@ -1842,19 +1922,27 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   </>
                 );
               })()}
-              <button
-                type="button"
-                onClick={() => void handleToggleBookStatus(selectedBook)}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
-                  selectedBook.status === 'published'
-                    ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25 hover:bg-[var(--fc-study-success-bg)]'
-                    : 'bg-[var(--fc-ui-workspace)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-fc-divider/70'
-                }`}
-              >
-                {worksheetId
-                  ? selectedBook.status === 'published' ? 'Đã giao · Chuyển về nháp' : 'Giao phiếu cho lớp'
-                  : selectedBook.status === 'published' ? '✓ Đang mở' : 'Bản nháp'}
-              </button>
+              {!worksheetId ? (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleBookStatus(selectedBook)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                    selectedBook.status === 'published'
+                      ? 'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)]/25 hover:bg-[var(--fc-study-success-bg)]'
+                      : 'bg-[var(--fc-ui-workspace)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-fc-divider/70'
+                  }`}
+                >
+                  {selectedBook.status === 'published' ? '✓ Đang mở' : 'Bản nháp'}
+                </button>
+              ) : (
+                <span className="text-xs font-medium text-[var(--fc-ui-muted)]">
+                  {worksheetWaves.length > 0
+                    ? `${worksheetWaves.filter(w => w.status === 'published').length}/${worksheetWaves.length} đợt giao · ${selectedBook.assigned_student_ids.length} người nhận`
+                    : worksheetClass
+                      ? `${worksheetClass.name} · ${selectedBook.assigned_student_ids.length} người nhận`
+                      : `${selectedBook.assigned_student_ids.length} người nhận`}
+                </span>
+              )}
               {!worksheetId ? (
                 <CopyStudentLinkButton
                   target={{ kind: 'reading_book', bookId: selectedBook.id }}
@@ -3907,6 +3995,64 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         onConfirm={() => void handleResetSubmission()}
         onCancel={() => setResetConfirmOpen(false)}
       />
+
+      <ConfirmModal
+        open={unpublishConfirmOpen}
+        title="Thu hồi phiếu về bản nháp?"
+        message={
+          selectedBook
+            ? `Học sinh sẽ tạm thời không thấy phiếu "${selectedBook.title}". Toàn bộ bài làm đã nộp vẫn được giữ nguyên.`
+            : ''
+        }
+        confirmLabel="Thu hồi về nháp"
+        onConfirm={async () => {
+          setUnpublishConfirmOpen(false);
+          if (selectedBook && selectedBook.status === 'published') {
+            await handleToggleBookStatus(selectedBook);
+          }
+        }}
+        onCancel={() => setUnpublishConfirmOpen(false)}
+      />
+
+      {worksheetId && selectedBook ? (
+        <>
+          <WorksheetDeliveryDrawer
+            open={worksheetDeliveryOpen}
+            onClose={() => setWorksheetDeliveryOpen(false)}
+            book={selectedBook}
+            sections={bookSections}
+            activities={activities.filter(a => bookSections.some(s => s.id === a.section_id))}
+            workspace={workspace}
+            existingWaves={worksheetWaves}
+            onPublishWave={async (input) => {
+              const saved = await dataService.upsertContentDistribution(teacherId, input, {
+                existingDistributions: workspace.contentDistributions ?? [],
+                classMembers: workspace.classMembers ?? [],
+                readingBook: selectedBook,
+              });
+              await onReloadWorkspace();
+              return saved;
+            }}
+            onJumpToSection={(secId) => {
+              setSubTab('editor');
+              setSelectedEditorSecId(secId);
+            }}
+            onOpenTracker={() => setSubTab('tracker')}
+            onNotify={onNotify}
+          />
+          <WorksheetFullPreviewModal
+            open={worksheetPreviewOpen}
+            onClose={() => setWorksheetPreviewOpen(false)}
+            book={selectedBook}
+            sections={bookSections}
+            activities={activities.filter(a => bookSections.some(s => s.id === a.section_id))}
+            onEditSection={(secId) => {
+              setSubTab('editor');
+              setSelectedEditorSecId(secId);
+            }}
+          />
+        </>
+      ) : null}
 
       <ConfirmModal
         open={Boolean(deleteBookTarget)}
