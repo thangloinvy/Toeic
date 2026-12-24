@@ -63,7 +63,7 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
       },
       {
         id: 'error-bank',
-        label: 'Kho Câu yếu',
+        label: 'Kho câu yếu',
         icon: FolderKanban,
         badgeKey: 'pendingErrorTagReviewCount',
       },

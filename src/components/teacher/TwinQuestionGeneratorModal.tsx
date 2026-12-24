@@ -149,7 +149,7 @@ export const TwinQuestionGeneratorModal: React.FC<
       setPasteText(formatAiTwinQuestionsAsPasteJson(res.data.questions));
       setAiGenMeta(res.meta);
       onNotify(
-        `AI đã sinh xong ${res.data.questions.length} Câu hỏi Song sinh (${resolvedSkillTag})! Hãy rà soát ở Bước 2 rồi bấm Duyệt & Giao.`,
+        `Đã tạo ${res.data.questions.length} câu tương tự (${resolvedSkillTag})! Hãy rà soát ở Bước 2 rồi bấm Duyệt & Giao.`,
         'success'
       );
     } catch (err) {
@@ -167,7 +167,7 @@ export const TwinQuestionGeneratorModal: React.FC<
       await navigator.clipboard.writeText(generatedPrompt);
       setPromptCopied(true);
       onNotify(
-        `Đã copy Prompt sinh ${twinCount} Câu hỏi Song sinh (${resolvedSkillTag})! Hãy dán vào Gemini/ChatGPT rồi dán kết quả xuống Bước 2.`,
+        `Đã copy prompt sinh ${twinCount} câu tương tự (${resolvedSkillTag})! Hãy dán vào AI rồi dán kết quả xuống Bước 2.`,
         'success'
       );
       window.setTimeout(() => setPromptCopied(false), 3000);
@@ -228,7 +228,7 @@ export const TwinQuestionGeneratorModal: React.FC<
         kind: 'booster_drill',
         title: created.title,
         code: created.code,
-        note: `Phiếu Kiểm chứng Tầng 3 · Câu hỏi Song sinh (${resolvedSkillTag})`,
+        note: `Bài luyện câu tương tự (${resolvedSkillTag})`,
         assignedAt: new Date().toISOString(),
       });
 
@@ -254,7 +254,7 @@ export const TwinQuestionGeneratorModal: React.FC<
     <Modal
       open={open}
       onClose={onClose}
-      title={`Trợ lý Câu hỏi Song sinh (Tầng 3 Transfer Mastery) · ${student.name}`}
+      title={`Tạo câu tương tự · ${student.name}`}
       maxWidthClass="max-w-4xl"
     >
       <div className="space-y-5">

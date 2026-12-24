@@ -79,11 +79,11 @@ export const ErrorBankOverview: React.FC<ErrorBankOverviewProps> = ({
     <section
       data-testid="error-bank-overview"
       className="space-y-3"
-      aria-label="Tổng quan Kho Câu yếu"
+      aria-label="Tổng quan Kho câu yếu"
     >
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <KpiCard
-          label="Còn tồn đọng"
+          label="Cần ôn tập"
           value={totals.active}
           hint={`${totals.studentsWithIssues}/${totals.studentCount} học viên cần ôn${
             totals.untaught > 0 ? ` · ${totals.untaught} câu chưa giảng` : ''

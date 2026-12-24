@@ -762,7 +762,7 @@ export const GradingQuestionOptionsPanel: React.FC<
       {isTextEntryFormat ? (
         isCoSittingMode ? (
           <div className="rounded-xl px-3.5 py-2.5 border border-[var(--fc-ui-divider)] bg-[var(--fc-study-workspace)] text-xs font-semibold text-fc-muted mt-2">
-            🙈 Đang bật Chế độ Ngồi cạnh HS — đáp án & bài làm cũ đã được ẩn.
+            Đang bật Chế độ giảng bài — đáp án & bài làm cũ đã được ẩn.
           </div>
         ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-2">

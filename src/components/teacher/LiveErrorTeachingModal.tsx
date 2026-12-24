@@ -138,6 +138,29 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
     ]
   );
 
+  // ArrowLeft / ArrowRight keyboard navigation when not typing in a field
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setShowAnswer(false);
+        setActiveIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setShowAnswer(false);
+        setActiveIdx((i) => Math.min(Math.max(0, agenda.items.length - 1), i + 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, agenda.items.length]);
+
   useEffect(() => {
     if (activeIdx >= agenda.items.length && agenda.items.length > 0) {
       setActiveIdx(0);
@@ -322,7 +345,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
               ) : (
                 <>
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>Ngồi cạnh HS (Đang ẩn đáp án)</span>
+                  <span>Chế độ giảng bài (đang ẩn đáp án)</span>
                 </>
               )}
             </button>
@@ -336,7 +359,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
               {student.name} không còn câu yếu chưa làm chủ nào cần giảng!
             </div>
             <p className="text-xs text-[var(--fc-study-success-ink)]">
-              Hãy dùng <b>Trợ lý Câu hỏi Song sinh</b> để giao phiếu kiểm chứng Tầng 3 cho các kỹ năng đang ở mức Resolved.
+              Hãy dùng nút <b>Tạo câu tương tự</b> để kiểm tra kỹ năng bằng câu hỏi mới.
             </p>
           </div>
         ) : (
@@ -479,7 +502,7 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-extrabold shadow-2xs shrink-0"
                       >
                         <Dna className="w-3.5 h-3.5" />
-                        <span>Tạo Câu hỏi Song sinh (Tầng 3)</span>
+                        <span>Tạo câu tương tự</span>
                       </button>
                     ) : null}
                   </div>
@@ -576,43 +599,80 @@ export const LiveErrorTeachingModal: React.FC<LiveErrorTeachingModalProps> = ({
                         type="text"
                         value={sessionNote}
                         onChange={(e) => setSessionNote(e.target.value)}
-                        placeholder="Ghi chú nhanh buổi dạy 1:1 (tùy chọn)..."
-                        className="flex-1 min-w-[200px] px-3 py-2 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+                        placeholder="Ghi chú nhanh buổi chữa bài (tùy chọn)..."
+                        className="flex-1 min-w-[200px] min-h-[40px] px-3 py-2 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
                       />
-                      <button
-                        type="button"
-                        onClick={() => void handleRecordSingleIntervention(activeItem)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white text-xs font-extrabold shadow-2xs"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Ghi nhận can thiệp câu này (1-Click)</span>
-                      </button>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <button
-                        type="button"
-                        disabled={activeIdx <= 0}
-                        onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[var(--fc-ui-divider)] text-xs font-bold text-fc-text hover:bg-fc-workspace disabled:opacity-40"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                        <span>Câu trước</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={activeIdx >= agenda.items.length - 1}
-                        onClick={() =>
-                          setActiveIdx((i) =>
-                            Math.min(agenda.items.length - 1, i + 1)
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-fc-rail text-white text-xs font-bold hover:bg-fc-rail disabled:opacity-40"
-                      >
-                        <span>Câu tiếp theo</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await handleRecordSingleIntervention(activeItem);
+                            setShowAnswer(false);
+                            setActiveIdx((i) => Math.min(agenda.items.length - 1, i + 1));
+                          }}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 px-3.5 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs font-bold"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Đã hiểu</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onNotify('Đã đánh dấu cần ôn lại câu này.', 'info');
+                            setShowAnswer(false);
+                            setActiveIdx((i) => Math.min(agenda.items.length - 1, i + 1));
+                          }}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 px-3.5 rounded-xl border border-[var(--fc-study-pending)]/40 bg-[var(--fc-study-pending-bg)] text-[var(--fc-study-pending)] text-xs font-bold hover:brightness-95"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Cần ôn lại</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={activeIdx >= agenda.items.length - 1}
+                          onClick={() => {
+                            setShowAnswer(false);
+                            setActiveIdx((i) => Math.min(agenda.items.length - 1, i + 1));
+                          }}
+                          className="inline-flex min-h-[40px] items-center px-3 rounded-xl border border-[var(--fc-ui-divider)] bg-white text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] disabled:opacity-40"
+                        >
+                          Bỏ qua
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={activeIdx <= 0}
+                          onClick={() => {
+                            setShowAnswer(false);
+                            setActiveIdx((i) => Math.max(0, i - 1));
+                          }}
+                          className="inline-flex min-h-[40px] items-center gap-1 px-3 rounded-lg bg-white border border-[var(--fc-ui-divider)] text-xs font-bold text-fc-text hover:bg-fc-workspace disabled:opacity-40"
+                        >
+                          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                          <span>Trước</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={activeIdx >= agenda.items.length - 1}
+                          onClick={() => {
+                            setShowAnswer(false);
+                            setActiveIdx((i) => Math.min(agenda.items.length - 1, i + 1));
+                          }}
+                          className="inline-flex min-h-[40px] items-center gap-1 px-3 rounded-lg bg-fc-rail text-white text-xs font-bold hover:opacity-90 disabled:opacity-40"
+                        >
+                          <span>Tiếp</span>
+                          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
+                    <p className="text-[11px] text-[var(--fc-ui-muted)]">
+                      Mẹo: dùng phím mũi tên ← / → để chuyển nhanh giữa các câu.
+                    </p>
                   </div>
                 </section>
               );
