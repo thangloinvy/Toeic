@@ -55,6 +55,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
     initialAssignmentId || assignments[0]?.id || ''
   );
   const [includeDemo, setIncludeDemo] = useState(false);
+  const [hidePins, setHidePins] = useState(false);
 
   // Inline redo-note editor modal state
   const [redoModalSubmission, setRedoModalSubmission] = useState<{
@@ -225,6 +226,21 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                 Hiện HS Thử nghiệm
               </label>
 
+              <button
+                type="button"
+                aria-pressed={hidePins}
+                data-testid="toggle-hide-pins-btn"
+                onClick={() => setHidePins((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 border rounded-lg transition-colors ${
+                  hidePins
+                    ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
+                    : 'border-[var(--fc-ui-divider)] bg-white text-fc-muted hover:text-[var(--fc-ui-text)]'
+                }`}
+                title="Ẩn mã PIN khi chia sẻ màn hình"
+              >
+                {hidePins ? 'Hiện mã PIN' : 'Ẩn mã PIN'}
+              </button>
+
               {selectedAssignment && (
                 <button
                   type="button"
@@ -305,7 +321,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                             )}
                           </div>
                           <div className="text-[11px] font-mono text-fc-muted">
-                            PIN: {student.pin_code}
+                            PIN: {hidePins ? '••••' : student.pin_code}
                           </div>
                         </td>
                         <td className="px-4 py-3">

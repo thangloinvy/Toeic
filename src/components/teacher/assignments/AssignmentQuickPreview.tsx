@@ -221,6 +221,11 @@ export function AssignmentQuickPreview({
           <div className="qprev-kicker">
             <span>{kicker}</span>
             <span className="qprev-code">{a.code}</span>
+            <span className="bank-state" data-state={status}>{statusLabels[status]}</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--fc-study-selected)] px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal text-[var(--fc-study-primary)] tabular-nums">
+              <Users size={12} aria-hidden="true" />
+              {targets.length} HS · {submitted}/{targets.length} đã nộp
+            </span>
           </div>
           <h2>{a.title}</h2>
           <div className="qprev-meta">
@@ -390,26 +395,23 @@ export function AssignmentQuickPreview({
             <Pencil size={15} aria-hidden="true" />
             <span>Sửa đề</span>
           </button>
+          <button type="button" className="qprev-btn-secondary" onClick={openFullscreen}>
+            <Maximize2 size={15} aria-hidden="true" />
+            <span>Xem trước</span>
+          </button>
           <button type="button" className="qprev-btn-secondary" onClick={onTrack}>
             <Users size={15} aria-hidden="true" />
             <span>Tiến độ</span>
           </button>
-          {published ? (
-            <button type="button" className="qprev-btn-primary" onClick={onCopyLink}>
-              {copied ? <Check size={15} aria-hidden="true" /> : <Link2 size={15} aria-hidden="true" />}
-              <span>{copied ? 'Đã chép link' : 'Chép link'}</span>
-            </button>
-          ) : status === 'draft' ? (
-            <button type="button" className="qprev-btn-primary" onClick={onPublish}>
-              <Send size={15} aria-hidden="true" />
-              <span>Giao đề</span>
-            </button>
-          ) : (
-            <button type="button" className="qprev-btn-primary" onClick={() => onChangeStatus('draft')}>
-              <RotateCcw size={15} aria-hidden="true" />
-              <span>Về bản nháp</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="qprev-btn-primary"
+            data-testid="bank-primary-deliver-btn"
+            onClick={onManageDistributions ?? onPublish}
+          >
+            <Send size={15} aria-hidden="true" />
+            <span>Giao bài ↗</span>
+          </button>
 
           <div className="qprev-menu-wrap" ref={menuRef}>
             <button
@@ -432,28 +434,25 @@ export function AssignmentQuickPreview({
                     </span>
                   )}
                   <span>{submissions.length - tests} lượt nộp{tests > 0 ? ` · ${tests} thử` : ''}</span>
+                  {waveCount > 0 && <span>{waveCount} đợt giao</span>}
                 </div>
-                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openFullscreen(); }}>
-                  <Maximize2 size={15} aria-hidden="true" /> Mở toàn màn hình
-                </button>
-                {onManageDistributions && (
-                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onManageDistributions(); }}>
-                    <Send size={15} aria-hidden="true" /> Giao thêm đợt ({waveCount})
-                  </button>
-                )}
                 {onEditTags && (
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEditTags(); }}>
                     <Tag size={15} aria-hidden="true" /> Gắn tag bài tập
                   </button>
                 )}
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onCopyLink(); }}>
+                  {copied ? <Check size={15} aria-hidden="true" /> : <Link2 size={15} aria-hidden="true" />}
+                  {copied ? 'Đã chép link' : 'Sao chép link'}
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onCopyInvite(); }}>
+                  <Copy size={15} aria-hidden="true" /> Chép lời mời Zalo
+                </button>
                 <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onAudit(); }}>
                   <KeyRound size={15} aria-hidden="true" /> Rà soát đáp án
                 </button>
                 <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onOpenStudent(); }}>
                   <FlaskConical size={15} aria-hidden="true" /> Mở đề học sinh
-                </button>
-                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onCopyInvite(); }}>
-                  <Copy size={15} aria-hidden="true" /> Chép lời mời Zalo
                 </button>
                 {onMoveFolder && folders.length > 0 && (
                   <label className="qprev-menu-folder">

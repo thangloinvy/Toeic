@@ -90,6 +90,7 @@ import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
 import type { QuickKeyChangeEntry } from './QuickAnswerKeyAuditModal';
 import { ClassWorksheets } from './ClassWorksheets';
 import { TeacherVideoAssignments } from './video/TeacherVideoAssignments';
+import { AssignmentDeliveryDrawer } from './assignments/AssignmentDeliveryDrawer';
 import { ContentTagsEditorModal } from './library/ContentTagsEditorModal';
 import { DistributionManagerModal } from './library/DistributionManagerModal';
 import { DistributionsPanel } from './library/DistributionsPanel';
@@ -1604,6 +1605,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               setPartFilter(null);
               setStatusFilter('all');
               setSearchQuery('');
+              setSelectedAssignmentId(created.id);
+              savedScrollRef.current.previewScrollTop = 0;
               setRecentId(created.id);
               setSection('bank');
             }}
@@ -1970,7 +1973,33 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         }}
       />
 
-      {distModalTarget && (
+      {distModalTarget && distModalTarget.kind === 'assignment' && distModalTarget.assignment ? (
+        <AssignmentDeliveryDrawer
+          open
+          onClose={() => setDistModalTarget(null)}
+          assignment={distModalTarget.assignment}
+          questions={workspace.questions
+            .filter((q) => q.assignment_id === distModalTarget.id)
+            .sort((a, b) => a.order_index - b.order_index)}
+          workspace={workspace}
+          existingWaves={distBySource.get(distModalTarget.key) ?? []}
+          onPublishWave={async (input) => {
+            const saved = await dataService.upsertContentDistribution(teacherId, input, {
+              existingDistributions: workspace.contentDistributions ?? [],
+              classMembers: workspace.classMembers ?? [],
+            });
+            await onReloadWorkspace?.();
+            return saved;
+          }}
+          onEditQuestion={() => {
+            if (distModalTarget.assignment) {
+              setEditingTarget({ assignment: distModalTarget.assignment, viewMode: 'edit' });
+            }
+          }}
+          onOpenProgress={() => openProgress(distModalTarget.id)}
+          onNotify={onNotify}
+        />
+      ) : distModalTarget ? (
         <DistributionManagerModal
           open
           onClose={() => setDistModalTarget(null)}
@@ -1986,7 +2015,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           onSaveDistribution={handleSaveDistribution}
           onDeleteDistribution={handleDeleteDistribution}
         />
-      )}
+      ) : null}
     </div>
   );
 };

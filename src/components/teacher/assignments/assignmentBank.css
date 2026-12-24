@@ -261,11 +261,14 @@
 .bank-split-row-main h3 {
   font-size: 14px;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.35;
   color: var(--fc-study-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
 }
 .bank-split-row-main .bank-caption {
   margin-top: 3px;

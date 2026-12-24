@@ -212,6 +212,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
   const [questions, setQuestions] = useState<EditableQuestionDraft[]>([]);
   const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'bank-preview'>(initialViewMode === 'preview' ? 'bank-preview' : 'edit');
+  const [editorSpace, setEditorSpace] = useState<'compose' | 'deliver'>('compose');
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
   const [editingDraft, setEditingDraft] = useState<EditableQuestionDraft | null>(null);
 
@@ -1172,13 +1173,39 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     >
       <div className="exam-editor space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="fc-chip inline-flex items-center gap-2 px-3 text-sm"
-            aria-pressed={true} onClick={() => setViewMode('edit')}>
+          <button
+            type="button"
+            className="fc-chip inline-flex items-center gap-2 px-3 text-sm"
+            aria-pressed={editorSpace === 'compose'}
+            onClick={() => {
+              setViewMode('edit');
+              setEditorSpace('compose');
+            }}
+          >
             <Pencil size={15} />Soạn đề
           </button>
-          <button type="button" className="fc-chip inline-flex items-center gap-2 px-3 text-sm"
-            aria-pressed={false} onClick={() => setViewMode('preview')}>
+          <button
+            type="button"
+            className="fc-chip inline-flex items-center gap-2 px-3 text-sm"
+            aria-pressed={false}
+            onClick={() => setViewMode('preview')}
+          >
             <Eye size={15} />Xem trước ({questions.length} câu)
+          </button>
+          <button
+            type="button"
+            data-testid="builder-space-deliver-btn"
+            className="fc-chip inline-flex items-center gap-2 px-3 text-sm"
+            aria-pressed={editorSpace === 'deliver'}
+            onClick={() => {
+              setViewMode('edit');
+              setEditorSpace('deliver');
+              window.requestAnimationFrame(() => {
+                document.getElementById('builder-delivery-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              });
+            }}
+          >
+            <CheckCircle2 size={15} />Giao bài ({hasRecipient ? `${recipientCount} HS` : 'chưa chọn'})
           </button>
         </div>
 
@@ -1289,7 +1316,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         </section>
 
-        <section className="exam-fields">
+        <section
+          id="builder-delivery-section"
+          className={`exam-fields scroll-mt-4 ${
+            editorSpace === 'deliver'
+              ? 'rounded-xl border-2 border-[var(--fc-study-primary)]/40 bg-[var(--fc-study-selected)]/25 p-3'
+              : ''
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-1">
             <h3>Giao cho</h3>
             <span className="text-sm font-semibold" role="status">
@@ -1310,19 +1344,27 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               }}>{checked && <Check size={14} />}{cls.name}</button>;
             })}
           </div>
-          <details>
+          <details open={editorSpace === 'deliver' || undefined}>
             <summary className="cursor-pointer py-1 text-sm font-semibold">
-              Chọn từng học sinh ({assignedStudentIds.length})
+              {hasRecipient
+                ? `Chi tiết học sinh (${recipientCount} đã chọn${assignedStudentIds.length > 0 ? ` · ${assignedStudentIds.length} chọn lẻ` : ''})`
+                : 'Chọn từng học sinh (0)'}
             </summary>
             <div className="exam-targets mt-2 max-h-48 overflow-y-auto p-1">
               {students.map(student => {
-                const checked = assignedStudentIds.includes(student.id);
+                const inSelectedClass = classMembers.some(
+                  m => m.student_id === student.id && targetClassIds.includes(m.class_id)
+                );
+                const checked = everyone || inSelectedClass || assignedStudentIds.includes(student.id);
                 return <button type="button" key={student.id} aria-pressed={checked} onClick={() => {
                   setEveryone(false);
-                  setAssignedStudentIds(checked ? assignedStudentIds.filter(id => id !== student.id)
+                  const explicitlyPicked = assignedStudentIds.includes(student.id);
+                  setAssignedStudentIds(explicitlyPicked ? assignedStudentIds.filter(id => id !== student.id)
                     : [...assignedStudentIds, student.id]);
                 }}>
-                  {checked && <Check size={14} />}{student.name}{isTestStudentAccount(student) && ' (thử nghiệm)'}
+                  {checked && <Check size={14} />}{student.name}
+                  {inSelectedClass && !assignedStudentIds.includes(student.id) ? ' (theo lớp)' : ''}
+                  {isTestStudentAccount(student) && ' (thử nghiệm)'}
                 </button>;
               })}
             </div>

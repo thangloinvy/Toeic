@@ -1,4 +1,14 @@
 /* BP11 seamless master–detail quick preview (no nested cards). */
+@keyframes fc-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  65% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[fc-pop_360ms_cubic-bezier\(0\.22\,1\,0\.36\,1\)\] { animation: none; }
+}
+html.fc-reduce-motion .animate-\[fc-pop_360ms_cubic-bezier\(0\.22\,1\,0\.36\,1\)\] { animation: none; }
+
 .bank-preview-pane {
   display: flex;
   flex-direction: column;
