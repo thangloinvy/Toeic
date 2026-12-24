@@ -1612,11 +1612,18 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         students={workspace?.students ?? []}
+        workspace={workspace}
         onSelectTab={(tab) => setActiveTab(tab)}
         onSelectStudent={(stuId) => {
           setFocusedAnalyticsStudentId(stuId);
           setActiveTab('analytics');
         }}
+        onOpenWorksheet={(wsId) => {
+          setWorksheetId(wsId);
+          setActiveTab('assignments');
+        }}
+        onOpenAssignmentBankItem={() => setActiveTab('assignments')}
+        onOpenDistributions={() => setActiveTab('assignments')}
         onOpenAiReport={() => setAiReportOpen(true)}
         onQuickOpenDemoStudent={() => void handleQuickOpenDemoStudent()}
         onOpenStudentPortalLink={handleOpenStudentPortalLink}

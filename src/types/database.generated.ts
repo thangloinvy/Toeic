@@ -140,14 +140,14 @@ isOneToOne: false
                   ]
                 },"assignments": {
                   Row: {
-                    "allow_student_toggle_mask": boolean,"assigned_student_ids": NonNullable<Json>,"code": string,"created_at": string,"due_at": string | null,"folder_id": string | null,"id": string,"listening_mask_mode": string,"max_audio_replays": number | null,"module_type": string,"pre_read_seconds": number | null,"show_result_immediately": boolean,"status": string,"student_id": string | null,"target_class_ids": NonNullable<Json>,"teacher_id": string,"time_limit_minutes": number,"title": string,"track": string,"type": string
+                    "allow_student_toggle_mask": boolean,"assigned_student_ids": NonNullable<Json>,"code": string,"created_at": string,"due_at": string | null,"folder_id": string | null,"id": string,"is_template": boolean,"listening_mask_mode": string,"max_audio_replays": number | null,"module_type": string,"pre_read_seconds": number | null,"show_result_immediately": boolean,"source_template_id": string | null,"status": string,"student_id": string | null,"tags": (string)[],"target_class_ids": NonNullable<Json>,"teacher_id": string,"time_limit_minutes": number,"title": string,"track": string,"type": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allow_student_toggle_mask"?: boolean,"assigned_student_ids"?: NonNullable<Json>,"code": string,"created_at"?: string,"due_at"?: string | null,"folder_id"?: string | null,"id"?: string,"listening_mask_mode"?: string,"max_audio_replays"?: number | null,"module_type"?: string,"pre_read_seconds"?: number | null,"show_result_immediately"?: boolean,"status"?: string,"student_id"?: string | null,"target_class_ids"?: NonNullable<Json>,"teacher_id"?: string,"time_limit_minutes"?: number,"title": string,"track"?: string,"type": string
+                    "allow_student_toggle_mask"?: boolean,"assigned_student_ids"?: NonNullable<Json>,"code": string,"created_at"?: string,"due_at"?: string | null,"folder_id"?: string | null,"id"?: string,"is_template"?: boolean,"listening_mask_mode"?: string,"max_audio_replays"?: number | null,"module_type"?: string,"pre_read_seconds"?: number | null,"show_result_immediately"?: boolean,"source_template_id"?: string | null,"status"?: string,"student_id"?: string | null,"tags"?: (string)[],"target_class_ids"?: NonNullable<Json>,"teacher_id"?: string,"time_limit_minutes"?: number,"title": string,"track"?: string,"type": string
                   }
                   Update: {
-                    "allow_student_toggle_mask"?: boolean,"assigned_student_ids"?: NonNullable<Json>,"code"?: string,"created_at"?: string,"due_at"?: string | null,"folder_id"?: string | null,"id"?: string,"listening_mask_mode"?: string,"max_audio_replays"?: number | null,"module_type"?: string,"pre_read_seconds"?: number | null,"show_result_immediately"?: boolean,"status"?: string,"student_id"?: string | null,"target_class_ids"?: NonNullable<Json>,"teacher_id"?: string,"time_limit_minutes"?: number,"title"?: string,"track"?: string,"type"?: string
+                    "allow_student_toggle_mask"?: boolean,"assigned_student_ids"?: NonNullable<Json>,"code"?: string,"created_at"?: string,"due_at"?: string | null,"folder_id"?: string | null,"id"?: string,"is_template"?: boolean,"listening_mask_mode"?: string,"max_audio_replays"?: number | null,"module_type"?: string,"pre_read_seconds"?: number | null,"show_result_immediately"?: boolean,"source_template_id"?: string | null,"status"?: string,"student_id"?: string | null,"tags"?: (string)[],"target_class_ids"?: NonNullable<Json>,"teacher_id"?: string,"time_limit_minutes"?: number,"title"?: string,"track"?: string,"type"?: string
                   }
                   Relationships: [
                     {
@@ -157,6 +157,12 @@ isOneToOne: false
       referencedRelation: "assignment_folders"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "assignments_source_template_id_fkey"
+      columns: ["source_template_id"]
+isOneToOne: false
+      referencedRelation: "assignments"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "assignments_student_id_fkey"
       columns: ["student_id"]
 isOneToOne: false
@@ -164,6 +170,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"content_distributions": {
+                  Row: {
+                    "assigned_student_ids": (string)[],"created_at": string,"due_at": string | null,"id": string,"label": string,"notes": string | null,"source_id": string,"source_kind": string,"status": string,"target_class_ids": (string)[],"teacher_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"id"?: string,"label"?: string,"notes"?: string | null,"source_id": string,"source_kind": string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"id"?: string,"label"?: string,"notes"?: string | null,"source_id"?: string,"source_kind"?: string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: []
                 },"class_members": {
                   Row: {
                     "class_id": string,"id": string,"joined_at": string,"student_id": string
@@ -410,17 +428,23 @@ isOneToOne: false
                   ]
                 },"reading_books": {
                   Row: {
-                    "assigned_student_ids": Json | null,"audio_url": string | null,"author": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"story_scene_layers": Json | null,"story_scene_url": string | null,"teacher_id": string | null,"title": string,"worksheet_class_id": string | null
+                    "assigned_student_ids": Json | null,"audio_url": string | null,"author": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"folder_id": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"story_scene_layers": Json | null,"story_scene_url": string | null,"tags": (string)[],"teacher_id": string | null,"title": string,"worksheet_class_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"teacher_id"?: string | null,"title": string,"worksheet_class_id"?: string | null
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title": string,"worksheet_class_id"?: string | null
                   }
                   Update: {
-                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"teacher_id"?: string | null,"title"?: string,"worksheet_class_id"?: string | null
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title"?: string,"worksheet_class_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "reading_books_folder_id_fkey"
+      columns: ["folder_id"]
+isOneToOne: false
+      referencedRelation: "assignment_folders"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "reading_books_worksheet_class_id_fkey"
       columns: ["worksheet_class_id"]
 isOneToOne: false

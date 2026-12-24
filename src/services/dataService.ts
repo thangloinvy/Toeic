@@ -21,6 +21,7 @@ import { readingDomain } from './domains/readingDomain';
 import { studentAuthDomain } from './domains/studentAuthDomain';
 import { vocabLibraryDomain } from './domains/vocabLibraryDomain';
 import { vocabSrsDomain } from './domains/vocabSrsDomain';
+import { contentLibraryDomain } from './modules/contentLibraryService';
 
 export const dataService = {
   ...studentAuthDomain,
@@ -32,4 +33,5 @@ export const dataService = {
   ...auditionSongsDomain,
   ...readingDomain,
   ...analyticsDomain,
+  ...contentLibraryDomain,
 };

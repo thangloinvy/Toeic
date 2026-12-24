@@ -23,6 +23,7 @@ import {
   Search,
   SlidersHorizontal,
   Send,
+  Tag,
   Trash2,
   Video,
   X,
@@ -38,6 +39,8 @@ import {
   AssignmentRecord,
   AssignmentStatus,
   AssignmentTrack,
+  ContentDistributionInput,
+  ContentDistributionRecord,
   DrillPresetConfig,
   ErrorBankRecord,
   ResetAssignmentResult,
@@ -87,6 +90,16 @@ import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
 import type { QuickKeyChangeEntry } from './QuickAnswerKeyAuditModal';
 import { ClassWorksheets } from './ClassWorksheets';
 import { TeacherVideoAssignments } from './video/TeacherVideoAssignments';
+import { ContentTagsEditorModal } from './library/ContentTagsEditorModal';
+import { DistributionManagerModal } from './library/DistributionManagerModal';
+import { DistributionsPanel } from './library/DistributionsPanel';
+import {
+  formatFolderPath,
+  groupDistributionsBySource,
+  normalizeTagList,
+  parseStructuredTag,
+  type UnifiedLibraryItem,
+} from '../../utils/contentLibrary';
 
 const AssignmentBuilderModal = lazyWithRetry(
   () => import('./AssignmentBuilderModal').then((m) => ({ default: m.AssignmentBuilderModal })),
@@ -178,9 +191,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onNotify,
 }) => {
   const initialView = useMemo(() => loadBankViewState(teacherId), [teacherId]);
-  const [section, setSection] = useState<'bank' | 'worksheets' | 'video'>(
+  const [section, setSection] = useState<'bank' | 'worksheets' | 'distributions' | 'video'>(
     startOnWorksheets ? 'worksheets' : initialView.section
   );
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagModalTarget, setTagModalTarget] = useState<AssignmentRecord | null>(null);
+  const [distModalTarget, setDistModalTarget] = useState<UnifiedLibraryItem | null>(null);
   const [foldersOpen, setFoldersOpen] = useState(initialView.foldersOpen);
   const searchField = React.useRef<HTMLInputElement>(null);
   const listPaneRef = React.useRef<HTMLDivElement>(null);
@@ -288,6 +304,30 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     matchesClass(a, selectedClassId, selectedClassMemberIds)
   ), [workspace.assignments, selectedTrack, selectedClassId, selectedClassMemberIds]);
 
+  const distBySource = useMemo(
+    () => groupDistributionsBySource(workspace.contentDistributions),
+    [workspace.contentDistributions]
+  );
+
+  const availableTagChips = useMemo(() => {
+    const counts = new Map<string, { raw: string; label: string; count: number }>();
+    for (const a of scoped) {
+      const seen = new Set<string>();
+      for (const raw of normalizeTagList(a.tags)) {
+        const parsed = parseStructuredTag(raw);
+        const key = `${parsed.category}:${parsed.value.toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const prev = counts.get(key);
+        if (prev) prev.count += 1;
+        else counts.set(key, { raw: parsed.raw, label: parsed.label, count: 1 });
+      }
+    }
+    return [...counts.values()].sort(
+      (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi')
+    );
+  }, [scoped]);
+
   const { audiences, recipients, searchable } = useMemo(() => {
     const audiences = new Map<string, string>();
     const recipients = new Map<string, StudentRecord[]>();
@@ -295,12 +335,14 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     for (const a of workspace.assignments) {
       const label = audienceLabel(a, workspace.classes ?? [], workspace.students, workspace.classMembers);
       const targets = resolveTargetStudentsForAssignment(a, workspace.students, workspace.classMembers ?? []);
+      const folderName = formatFolderPath(workspace.folders ?? [], a.folder_id);
+      const tagWords = normalizeTagList(a.tags).map((t) => parseStructuredTag(t).value).join(' ');
       audiences.set(a.id, label);
       recipients.set(a.id, targets);
-      searchable.set(a.id, [label, ...targets.map(student => student.name)].join(' '));
+      searchable.set(a.id, [label, folderName, tagWords, ...targets.map(student => student.name)].join(' '));
     }
     return { audiences, recipients, searchable };
-  }, [workspace.assignments, workspace.classes, workspace.students, workspace.classMembers]);
+  }, [workspace.assignments, workspace.classes, workspace.students, workspace.classMembers, workspace.folders]);
 
   const questionInfo = useMemo(() => {
     const result = new Map<string, { count: number; parts: ToeicPart[] }>();
@@ -314,9 +356,25 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   }, [workspace.questions]);
   const [partFilter, setPartFilter] = useState<ToeicPart | null>(initialView.partFilter);
   const showParts = selectedTrack === 'all' || selectedTrack === 'toeic';
-  const partRows = useMemo(() => !showParts || !partFilter ? scoped : scoped.filter(a =>
-    (a.track ?? 'toeic') === 'toeic' && questionInfo.get(a.id)?.parts.includes(partFilter)
-  ), [scoped, questionInfo, showParts, partFilter]);
+  const partRows = useMemo(() => {
+    const afterPart = !showParts || !partFilter
+      ? scoped
+      : scoped.filter(a => (a.track ?? 'toeic') === 'toeic' && questionInfo.get(a.id)?.parts.includes(partFilter));
+    if (selectedTags.length === 0) return afterPart;
+    const reqKeys = selectedTags.map((raw) => {
+      const p = parseStructuredTag(raw);
+      return `${p.category}:${p.value.toLowerCase()}`;
+    });
+    return afterPart.filter((a) => {
+      const itemKeys = new Set(
+        normalizeTagList(a.tags).map((raw) => {
+          const p = parseStructuredTag(raw);
+          return `${p.category}:${p.value.toLowerCase()}`;
+        })
+      );
+      return reqKeys.every((k) => itemKeys.has(k));
+    });
+  }, [scoped, questionInfo, showParts, partFilter, selectedTags]);
 
   const { results: filteredAssignments, counts, without } = useMemo(() => filterBank(
     partRows, selectedFolderKey, folderMatchingIds, searchQuery,
@@ -634,10 +692,53 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     setLocalBuilderOpen('create');
   };
   const sections = [
-    { id: 'bank', label: 'Kho đề', icon: FileText },
+    { id: 'bank', label: 'Kho bài gốc', icon: FileText },
     { id: 'worksheets', label: 'Phiếu bài tập', icon: ClipboardList },
+    { id: 'distributions', label: `Lượt giao bài${(workspace.contentDistributions?.length ?? 0) > 0 ? ` (${workspace.contentDistributions!.length})` : ''}`, icon: Send },
     { id: 'video', label: 'Video', icon: Video },
   ] as const;
+
+  const openAssignmentDistManager = (a: AssignmentRecord) => {
+    const info = questionInfo.get(a.id);
+    const dists = distBySource.get(`assignment:${a.id}`) ?? [];
+    setDistModalTarget({
+      key: `assignment:${a.id}`,
+      id: a.id,
+      kind: 'assignment',
+      title: a.title,
+      code: a.code,
+      status: a.status ?? 'published',
+      folder_id: a.folder_id ?? null,
+      folderPath: formatFolderPath(workspace.folders ?? [], a.folder_id),
+      tags: normalizeTagList(a.tags),
+      parsedTags: normalizeTagList(a.tags).map(parseStructuredTag),
+      isTemplate: Boolean(a.is_template),
+      metaText: `${info?.count ?? 0} câu · ${a.time_limit_minutes} phút · ${a.code}`,
+      distributions: dists,
+      activeDistributionCount: dists.filter((d) => d.status === 'published').length,
+      searchHaystack: '',
+      assignment: a,
+    });
+  };
+
+  const handleSaveDistribution = async (input: ContentDistributionInput) => {
+    await dataService.upsertContentDistribution(teacherId, input, {
+      existingDistributions: workspace.contentDistributions ?? [],
+      classMembers: workspace.classMembers ?? [],
+      readingBook: distModalTarget?.readingBook,
+    });
+    await onReloadWorkspace?.();
+    onNotify('Đã lưu lượt giao bài (không nhân bản nội dung).', 'success');
+  };
+
+  const handleDeleteDistribution = async (dist: ContentDistributionRecord) => {
+    await dataService.deleteContentDistribution(dist, {
+      existingDistributions: workspace.contentDistributions ?? [],
+      classMembers: workspace.classMembers ?? [],
+    });
+    await onReloadWorkspace?.();
+    onNotify(`Đã xóa lượt giao "${dist.label}".`, 'info');
+  };
   const copyInvitation = (a: AssignmentRecord) =>
     performCopyZaloInvite(a, workspace.students.find(s => s.id === a.student_id));
 
@@ -681,6 +782,22 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         <ClassWorksheets teacherId={teacherId} workspace={workspace} selectedClassId={selectedClassId}
           reload={onReloadWorkspace} open={onOpenWorksheet} notify={onNotify} />
       </div>}
+      {section === 'distributions' && (
+        <DistributionsPanel
+          workspace={workspace}
+          selectedClassId={selectedClassId}
+          onManageSource={(item) => setDistModalTarget(item)}
+          onDeleteDistribution={handleDeleteDistribution}
+          onOpenSource={(item) => {
+            if (item.kind === 'assignment' && item.assignment) {
+              setSection('bank');
+              setSelectedAssignmentId(item.assignment.id);
+            } else if (item.kind === 'worksheet') {
+              onOpenWorksheet(item.id);
+            }
+          }}
+        />
+      )}
       {section === 'video' &&
         <TeacherVideoAssignments classes={workspace.classes ?? []} selectedClassId={selectedClassId} onNotify={onNotify} />}
 
@@ -747,6 +864,48 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             <button type="button" className="bank-clear-part" onClick={() => setPartFilter(null)} aria-label="Bỏ lọc phần thi">
               TOEIC · Part {partFilter} <X size={14} />
             </button>
+          )}
+          {availableTagChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 py-2 border-b border-[var(--fc-ui-divider)]" role="group" aria-label="Lọc nhanh theo tag">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-fc-muted mr-1">
+                <Tag size={13} aria-hidden="true" />
+                Tag:
+              </span>
+              {availableTagChips.slice(0, 12).map((chip) => {
+                const active = selectedTags.includes(chip.raw);
+                return (
+                  <button
+                    key={chip.raw}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setSelectedTags((prev) =>
+                        prev.includes(chip.raw)
+                          ? prev.filter((t) => t !== chip.raw)
+                          : [...prev, chip.raw]
+                      )
+                    }
+                    className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-primary)] text-white'
+                        : 'border-[var(--fc-ui-divider)] bg-white text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-selected)]'
+                    }`}
+                  >
+                    <span>{chip.label}</span>
+                    <span className="opacity-70 tabular-nums">{chip.count}</span>
+                  </button>
+                );
+              })}
+              {selectedTags.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTags([])}
+                  className="text-xs font-semibold text-[var(--fc-study-error)] hover:underline ml-1"
+                >
+                  Xóa lọc tag
+                </button>
+              )}
+            </div>
           )}
           <div className="bank-layout" data-folders={foldersOpen}>
             <aside className="bank-folders" id="bank-folders" aria-label="Thư mục đề" hidden={!foldersOpen}>
@@ -1244,6 +1403,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                             targets={targets}
                             submissions={subs}
                             tests={subs.filter((s) => testStudentIdSet.has(s.student_id)).length}
+                            waveCount={(distBySource.get(`assignment:${a.id}`) ?? []).length}
                             folders={allFolderNodes}
                             copied={copiedExamCode === a.code}
                             pin={
@@ -1256,6 +1416,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                               if (!id) setDragOverFolderKey(null);
                             }}
                             move={onMoveAssignmentToFolder}
+                            onEditTags={() => setTagModalTarget(a)}
+                            onManageDistributions={() => openAssignmentDistManager(a)}
                             preview={(progress) =>
                               setEditingTarget({ assignment: a, viewMode: 'preview', progress })
                             }
@@ -1319,6 +1481,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                         targets={targets}
                         submissions={subs}
                         tests={subs.filter((s) => testStudentIdSet.has(s.student_id)).length}
+                        waveCount={(distBySource.get(`assignment:${activeAssignment.id}`) ?? []).length}
                         folders={allFolderNodes}
                         copied={copiedExamCode === activeAssignment.code}
                         pin={
@@ -1332,6 +1495,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                           persistBankState();
                         }}
                         onMoveFolder={onMoveAssignmentToFolder}
+                        onEditTags={() => setTagModalTarget(activeAssignment)}
+                        onManageDistributions={() => openAssignmentDistManager(activeAssignment)}
                         onOpenFullscreen={(progress) =>
                           setEditingTarget({ assignment: activeAssignment, viewMode: 'preview', progress })
                         }
@@ -1367,10 +1532,13 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                       <AssignmentRow key={a.id} assignment={a} audience={audiences.get(a.id) ?? ''}
                         questionCount={info?.count ?? 0} parts={info?.parts ?? []} targets={targets} submissions={subs}
                         tests={subs.filter(s => testStudentIdSet.has(s.student_id)).length}
+                        waveCount={(distBySource.get(`assignment:${a.id}`) ?? []).length}
                         folders={allFolderNodes} copied={copiedExamCode === a.code}
                         pin={a.student_id ? workspace.students.find(s => s.id === a.student_id)?.pin_code : undefined}
                         onDrag={id => { setDraggingAssignId(id); if (!id) setDragOverFolderKey(null); }}
                         move={onMoveAssignmentToFolder}
+                        onEditTags={() => setTagModalTarget(a)}
+                        onManageDistributions={() => openAssignmentDistManager(a)}
                         preview={progress => setEditingTarget({ assignment: a, viewMode: 'preview', progress })}
                         edit={() => setEditingTarget({ assignment: a, viewMode: 'edit' })}
                         audit={() => setKeyAuditAssignment(a)} track={() => openProgress(a.id)}
@@ -1787,6 +1955,38 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           />
         </Suspense>
       ) : null}
+
+      <ContentTagsEditorModal
+        open={Boolean(tagModalTarget)}
+        onClose={() => setTagModalTarget(null)}
+        title={tagModalTarget?.title ?? ''}
+        subtitle="Gắn tag chủ đề, level, kỹ năng hoặc dạng bài để tìm nhanh trên toàn Fluency Coach."
+        initialTags={tagModalTarget?.tags ?? []}
+        onSave={async (nextTags) => {
+          if (!tagModalTarget) return;
+          await dataService.updateContentTags('assignment', tagModalTarget.id, nextTags);
+          await onReloadWorkspace?.();
+          onNotify(`Đã cập nhật tag cho "${tagModalTarget.title}".`, 'success');
+        }}
+      />
+
+      {distModalTarget && (
+        <DistributionManagerModal
+          open
+          onClose={() => setDistModalTarget(null)}
+          sourceKind={distModalTarget.kind}
+          sourceId={distModalTarget.id}
+          sourceTitle={distModalTarget.title}
+          sourceMeta={distModalTarget.metaText}
+          sourceTags={distModalTarget.tags}
+          folderPath={distModalTarget.folderPath}
+          distributions={distBySource.get(distModalTarget.key) ?? []}
+          classes={workspace.classes ?? []}
+          students={workspace.students}
+          onSaveDistribution={handleSaveDistribution}
+          onDeleteDistribution={handleDeleteDistribution}
+        />
+      )}
     </div>
   );
 };

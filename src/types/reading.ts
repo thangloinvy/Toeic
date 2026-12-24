@@ -101,6 +101,8 @@ export interface StorySceneLayers {
 export interface ReadingBookRecord {
   /** Non-null identifies a class worksheet, not an extensive-reading book. */
   worksheet_class_id?: string | null;
+  folder_id?: string | null;
+  tags?: string[];
   id: string;
   title: string;
   author?: string | null;

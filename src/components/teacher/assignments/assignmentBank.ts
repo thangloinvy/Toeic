@@ -11,7 +11,7 @@ export const statusLabels = {
 export type StatusFilter = 'all' | AssignmentStatus;
 
 export interface BankViewState {
-  section: 'bank' | 'worksheets' | 'video';
+  section: 'bank' | 'worksheets' | 'distributions' | 'video';
   searchQuery: string;
   statusFilter: StatusFilter;
   selectedFolderKey: string;
@@ -64,7 +64,12 @@ export function loadBankViewState(
     if (!raw) return { ...DEFAULT_BANK_VIEW_STATE };
     const parsed = JSON.parse(raw) as Partial<BankViewState> | null;
     if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_BANK_VIEW_STATE };
-    const section = parsed.section === 'worksheets' || parsed.section === 'video' ? parsed.section : 'bank';
+    const section =
+      parsed.section === 'worksheets' ||
+      parsed.section === 'distributions' ||
+      parsed.section === 'video'
+        ? parsed.section
+        : 'bank';
     const statusFilter: StatusFilter =
       parsed.statusFilter === 'published' || parsed.statusFilter === 'draft' || parsed.statusFilter === 'archived'
         ? parsed.statusFilter

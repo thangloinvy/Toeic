@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Archive, Check, Copy, Ellipsis, FileText, FlaskConical,
-  Folder, KeyRound, Link2, Pencil, RotateCcw, Send, Trash2, Users,
+  Folder, KeyRound, Link2, Pencil, RotateCcw, Send, Tag, Trash2, Users,
 } from 'lucide-react';
 import {
   ASSIGNMENT_TYPE_LABELS, TRACK_META, type AssignmentRecord, type StudentRecord, type SubmissionRecord, type ToeicPart,
@@ -9,6 +9,7 @@ import {
 import { computeAssignmentStudentProgress } from '../../../services/modules/classTrackService';
 import type { FlattenedFolderNode } from '../../../utils/assignmentFolderTree';
 import { formatDateVi } from '../../../utils/srs';
+import { LibraryTagChips } from '../library/LibraryTagChips';
 import { BookCover } from './BookCover';
 import { statusLabels } from './assignmentBank';
 
@@ -20,6 +21,7 @@ interface Props {
   targets: StudentRecord[];
   submissions: SubmissionRecord[];
   tests: number;
+  waveCount?: number;
   folders: FlattenedFolderNode[];
   copied: boolean;
   pin?: string;
@@ -28,6 +30,8 @@ interface Props {
   onSelect?: () => void;
   onDrag: (id: string | null) => void;
   move?: (id: string, folderId: string | null) => Promise<void>;
+  onEditTags?: () => void;
+  onManageDistributions?: () => void;
   preview: (progress: { submitted: number; total: number }) => void;
   edit: () => void;
   audit: () => void;
@@ -42,9 +46,9 @@ interface Props {
 }
 
 export function AssignmentRow({
-  assignment: a, questionCount, parts, audience, targets, submissions, tests, folders, copied, pin,
+  assignment: a, questionCount, parts, audience, targets, submissions, tests, waveCount = 0, folders, copied, pin,
   selected = false, split = false, onSelect,
-  onDrag, move, preview, edit, audit, track, copy, invite, open, publish, change, reset, remove,
+  onDrag, move, onEditTags, onManageDistributions, preview, edit, audit, track, copy, invite, open, publish, change, reset, remove,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
   const status = a.status ?? 'published';
@@ -82,7 +86,13 @@ export function AssignmentRow({
               <span>{questionCount} câu</span>
               <span>{a.time_limit_minutes} phút</span>
               <span>{a.code}</span>
+              {waveCount > 0 && <span className="font-bold text-[var(--fc-study-primary)]">{waveCount} đợt giao</span>}
             </div>
+            {(a.tags?.length ?? 0) > 0 && (
+              <div className="mt-1">
+                <LibraryTagChips tags={a.tags ?? []} maxVisible={3} />
+              </div>
+            )}
             {overdue > 0 && (
               <p className="bank-deadline" data-late="true">
                 {overdue} học sinh quá hạn
@@ -113,7 +123,13 @@ export function AssignmentRow({
               <span>{questionCount} câu</span>
               <span>{a.time_limit_minutes} phút</span>
               <span>{a.code}</span>
+              {waveCount > 0 && <span className="font-bold text-[var(--fc-study-primary)]">{waveCount} đợt giao</span>}
             </div>
+            {(a.tags?.length ?? 0) > 0 && (
+              <div className="mt-1">
+                <LibraryTagChips tags={a.tags ?? []} maxVisible={3} />
+              </div>
+            )}
             {a.due_at && <p className="bank-deadline" data-late={overdue > 0}>
               Hạn {new Date(a.due_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
               {overdue > 0 && ` · ${overdue} quá hạn`}
@@ -166,6 +182,12 @@ export function AssignmentRow({
             <span>{submissions.length - tests} lượt nộp · {done} hoàn thành{tests > 0 && ` · ${tests} lượt thử`}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1">
+            {onManageDistributions && (
+              <button type="button" onClick={onManageDistributions}><Send />Giao đợt ({waveCount})</button>
+            )}
+            {onEditTags && (
+              <button type="button" onClick={onEditTags}><Tag />Gắn tag</button>
+            )}
             <button type="button" onClick={audit}><KeyRound />Đáp án</button>
             <button type="button" onClick={showPreview}><FileText />Xem trước</button>
             <button type="button" onClick={track}><Users />Tiến độ</button>

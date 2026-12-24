@@ -19,6 +19,7 @@ interface FcCommandPaletteProps {
   activeIndex: number;
   onActiveIndexChange: (idx: number) => void;
   placeholder?: string;
+  headerSlot?: React.ReactNode;
 }
 
 function renderHighlightedText(text: string, rawQuery: string): React.ReactNode {
@@ -52,6 +53,7 @@ export const FcCommandPalette: React.FC<FcCommandPaletteProps> = ({
   activeIndex,
   onActiveIndexChange,
   placeholder = 'Tìm học sinh, phòng học liệu hoặc thao tác nhanh...',
+  headerSlot,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -96,6 +98,8 @@ export const FcCommandPalette: React.FC<FcCommandPaletteProps> = ({
             ESC
           </kbd>
         </div>
+
+        {headerSlot}
 
         {/* Results */}
         <div className="max-h-[55vh] overflow-y-auto py-2 clean-scroll">

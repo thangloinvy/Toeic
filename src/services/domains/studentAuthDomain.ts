@@ -3,6 +3,7 @@ import { normalizeErrorTagList, normalizeLegacyTag } from '../../constants/error
 import {
   AssignmentFolderRecord,
   AssignmentRecord,
+  ContentDistributionRecord,
   ErrorBankRecord,
   QuestionRecord,
   ReadingActivityRecord,
@@ -37,6 +38,7 @@ import {
 } from '../../utils/studentSessionStorage';
 import { saveStudyDirection } from '../../utils/vocabStudy';
 import { classTrackService } from '../modules/classTrackService';
+import { fetchContentDistributionsSafe } from '../modules/contentLibraryService';
 import { setLocalReviewedAt } from '../modules/inboxReviewService';
 import { getSupabaseClient } from '../supabaseClient';
 import {
@@ -215,6 +217,7 @@ export const studentAuthDomain = {
       rSectionsRes,
       rActivitiesRes,
       rSubsRes,
+      distributionsRes,
       classData,
     ] = await Promise.all([
       cache.read('students', () => readAllPages(sb.from('students').select('*', { count: 'exact' }).order('created_at', { ascending: true }).order('id'))),
@@ -256,9 +259,8 @@ export const studentAuthDomain = {
         ? cache.read('reading_activities:inbox', () => readAllPages(sb.from('reading_activities').select('id,section_id,sort_order,title,activity_type,grading_mode', { count: 'exact' })
             .order('sort_order').order('id')))
         : cache.read('reading_activities', () => readAllPages(sb.from('reading_activities').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
-      inboxOnly
-        ? Promise.resolve({ data: [], error: null, count: 0 })
-        : cache.read('reading_submissions', () => readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+      inboxOnly ? Promise.resolve({ data: [], error: null, count: 0 }) : cache.read('reading_submissions', () => readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+      inboxOnly ? Promise.resolve({ data: [], error: null }) : cache.read('content_distributions', () => fetchContentDistributionsSafe(sb)),
       cache.read('classes', () => classTrackService.fetchClassesAndMembers()),
     ]);
 
@@ -344,10 +346,8 @@ export const studentAuthDomain = {
       folders: foldersRes.error
         ? []
         : ((foldersRes.data ?? []) as AssignmentFolderRecord[]),
-      assignments: ((assignmentsRes.data ?? []) as AssignmentRecord[]).map((a) => ({
-        ...a,
-        status: a.status ?? 'published',
-      })),
+      assignments: ((assignmentsRes.data ?? []) as AssignmentRecord[]).map((a) => ({ ...a, status: a.status ?? 'published', tags: Array.isArray(a.tags) ? a.tags : [] })),
+      contentDistributions: distributionsRes.error ? [] : ((distributionsRes.data ?? []) as ContentDistributionRecord[]),
       questions: ((questionsRes.data ?? []) as QuestionRecord[]).map(normalizeQuestionRow),
       submissions: (submissionsRes.data ?? []) as SubmissionRecord[],
       submissionAnswers: (answersRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'],
@@ -422,14 +422,9 @@ export const studentAuthDomain = {
             accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
             missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
           })),
-      readingBooks: rBooksRes.error
-        ? []
-        : ((rBooksRes.data ?? []) as ReadingBookRecord[]).map((b) => ({
-            ...b,
-            assigned_student_ids: Array.isArray(b.assigned_student_ids)
-              ? b.assigned_student_ids
-              : [],
-          })),
+      readingBooks: rBooksRes.error ? [] : ((rBooksRes.data ?? []) as ReadingBookRecord[]).map((b) => ({
+        ...b, tags: Array.isArray(b.tags) ? b.tags : [], folder_id: b.folder_id ?? null, assigned_student_ids: Array.isArray(b.assigned_student_ids) ? b.assigned_student_ids : [],
+      })),
       readingSections: rSectionsRes.error
         ? []
         : ((rSectionsRes.data ?? []) as ReadingSectionRecord[]),

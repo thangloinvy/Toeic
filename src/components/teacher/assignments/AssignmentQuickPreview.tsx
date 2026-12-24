@@ -15,6 +15,7 @@ import {
   Pencil,
   RotateCcw,
   Send,
+  Tag,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -43,12 +44,15 @@ interface Props {
   targets: StudentRecord[];
   submissions: SubmissionRecord[];
   tests: number;
+  waveCount?: number;
   folders: FlattenedFolderNode[];
   copied: boolean;
   pin?: string;
   initialScrollTop?: number;
   onScrollChange?: (scrollTop: number) => void;
   onMoveFolder?: (id: string, folderId: string | null) => Promise<void>;
+  onEditTags?: () => void;
+  onManageDistributions?: () => void;
   onOpenFullscreen: (progress: { submitted: number; total: number }) => void;
   onEdit: () => void;
   onEditQuestion: () => void;
@@ -119,12 +123,15 @@ export function AssignmentQuickPreview({
   targets,
   submissions,
   tests,
+  waveCount = 0,
   folders,
   copied,
   pin,
   initialScrollTop = 0,
   onScrollChange,
   onMoveFolder,
+  onEditTags,
+  onManageDistributions,
   onOpenFullscreen,
   onEdit,
   onEditQuestion,
@@ -429,6 +436,16 @@ export function AssignmentQuickPreview({
                 <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openFullscreen(); }}>
                   <Maximize2 size={15} aria-hidden="true" /> Mở toàn màn hình
                 </button>
+                {onManageDistributions && (
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onManageDistributions(); }}>
+                    <Send size={15} aria-hidden="true" /> Giao thêm đợt ({waveCount})
+                  </button>
+                )}
+                {onEditTags && (
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEditTags(); }}>
+                    <Tag size={15} aria-hidden="true" /> Gắn tag bài tập
+                  </button>
+                )}
                 <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onAudit(); }}>
                   <KeyRound size={15} aria-hidden="true" /> Rà soát đáp án
                 </button>

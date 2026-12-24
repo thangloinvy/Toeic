@@ -14,6 +14,7 @@ export * from './classTrack';
 export * from './examFormats';
 export * from './structureClinic';
 export * from './journeyRails';
+export * from './library';
 import type {
   QuestionFormat,
   QuestionSkillSection,
@@ -469,6 +470,9 @@ export interface AssignmentRecord {
   type: AssignmentType;
   status?: AssignmentStatus;
   folder_id?: string | null;
+  tags?: string[];
+  is_template?: boolean;
+  source_template_id?: string | null;
   track?: AssignmentTrack;
   module_type?: AssignmentModuleType;
   target_class_ids?: string[];
@@ -1235,6 +1239,7 @@ export interface WorkspaceSnapshot {
   studentScoreCheckpoints?: StudentScoreCheckpointRecord[];
   folders: AssignmentFolderRecord[];
   assignments: AssignmentRecord[];
+  contentDistributions?: import('./library').ContentDistributionRecord[];
   questions: QuestionRecord[];
   submissions: SubmissionRecord[];
   submissionAnswers: SubmissionAnswerRecord[];
