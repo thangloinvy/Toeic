@@ -96,6 +96,10 @@ def check(build):
         assert content.bounding_box()['width'] >= 544
         rail.get_by_role('button', name='Khôi phục độ rộng hàng đợi').click()
         expect(separator).to_have_attribute('aria-valuenow', str(default_width))
+        page.wait_for_function(
+            'expected => { const el = document.querySelector("[data-testid=teacher-grading-rail]"); return el && Math.abs(el.getBoundingClientRect().width - expected) <= 1; }',
+            arg=default_width,
+        )
         at = separator.bounding_box()
         x, y = at['x'] + at['width'] / 2, at['y'] + at['height'] / 2
         page.mouse.move(x, y)

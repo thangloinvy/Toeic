@@ -276,6 +276,12 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .fc-studio-split-animated {
+    transition: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .fc-studio-split-animated {
     transition: grid-template-columns var(--studio-dur-rail) var(--fc-ease);
