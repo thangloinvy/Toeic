@@ -254,7 +254,103 @@ function parseExplicitAnswerMap(answerLines: string[]): Record<string, string> {
   while ((m = re.exec(joined)) !== null) {
     map[m[1].toLowerCase()] = m[2].trim();
   }
+  // Support single-question Answer: A / Answer: True / Answer: Đúng
+  if (
+    Object.keys(map).length === 0 &&
+    /^(?:[a-f]|true|false|t|f|đúng|sai|đ|s)$/i.test(joined)
+  ) {
+    map['1'] = joined;
+  }
   return map;
+}
+
+const TRUE_FALSE_HINT_RE =
+  /\b(?:true\s*(?:\/|or|and|&)\s*false|t\s*\/\s*f)\b|đúng\s*(?:\/|hay|hoặc)\s*sai|(?:^|[\s(])(?:đ|d)\s*\/\s*s(?:$|[\s).,:])/iu;
+
+const INLINE_TF_MARKER_RE =
+  /\s*(?:\((T|F|True|False|Đúng|Sai|Đ|S)\)|\[(T|F|True|False|Đúng|Sai|Đ|S)\])\s*$/iu;
+
+function parseTfToken(raw: string): boolean | null {
+  const norm = raw.trim().toLowerCase();
+  if (norm === 't' || norm === 'true' || norm === 'đúng' || norm === 'dung' || norm === 'đ') {
+    return true;
+  }
+  if (norm === 'f' || norm === 'false' || norm === 'sai' || norm === 's') {
+    return false;
+  }
+  return null;
+}
+
+const EXPLICIT_TYPE_LINE_RE = /^\[\s*(?:type|dạng|dang|format)\s*:\s*([a-zA-Z0-9_/\-\s\u00C0-\u024F]+?)\s*\]$/i;
+
+const EXPLICIT_TYPE_ALIAS_MAP: Record<string, ReadingActivityType> = {
+  true_false: 'true_false',
+  'true/false': 'true_false',
+  'true-false': 'true_false',
+  tf: 'true_false',
+  t_f: 'true_false',
+  't/f': 'true_false',
+  dung_sai: 'true_false',
+  'đúng/sai': 'true_false',
+  'đ/s': 'true_false',
+  multiple_choice: 'multiple_choice',
+  mcq: 'multiple_choice',
+  mc: 'multiple_choice',
+  choice: 'multiple_choice',
+  trac_nghiem: 'multiple_choice',
+  fill_word_bank: 'fill_word_bank',
+  fill_blank: 'fill_word_bank',
+  fill_in_the_blank: 'fill_word_bank',
+  fill: 'fill_word_bank',
+  cloze: 'fill_word_bank',
+  word_bank: 'fill_word_bank',
+  dien_tu: 'fill_word_bank',
+  matching: 'matching',
+  match: 'matching',
+  noi_cap: 'matching',
+  ordering: 'ordering',
+  order: 'ordering',
+  sap_xep: 'ordering',
+  multi_select: 'multi_select',
+  multiselect: 'multi_select',
+  checkbox: 'multi_select',
+  chon_nhieu: 'multi_select',
+  inline_choice: 'inline_choice',
+  inline: 'inline_choice',
+  underline: 'inline_choice',
+  text_highlight: 'text_highlight',
+  word_search: 'text_highlight',
+  highlight: 'text_highlight',
+  short_answer: 'short_answer',
+  open: 'short_answer',
+  qa: 'short_answer',
+  tu_luan: 'short_answer',
+  writing_project: 'writing_project',
+  writing: 'writing_project',
+  essay: 'writing_project',
+};
+
+function resolveExplicitTypeDirective(lines: readonly string[]): {
+  explicitType?: ReadingActivityType;
+  cleanedLines: string[];
+} {
+  let explicitType: ReadingActivityType | undefined;
+  const cleanedLines: string[] = [];
+  for (const line of lines) {
+    const m = line.trim().match(EXPLICIT_TYPE_LINE_RE);
+    if (m && !explicitType) {
+      const key = m[1].trim().toLowerCase().replace(/\s+/g, '_');
+      const resolved =
+        EXPLICIT_TYPE_ALIAS_MAP[key] ??
+        EXPLICIT_TYPE_ALIAS_MAP[m[1].trim().toLowerCase()];
+      if (resolved) {
+        explicitType = resolved;
+        continue;
+      }
+    }
+    cleanedLines.push(line);
+  }
+  return { explicitType, cleanedLines };
 }
 
 /**
@@ -265,6 +361,7 @@ interface RawActivityBlock {
   instruction: string;
   bodyLines: string[];
   rawBlock: string;
+  explicitType?: ReadingActivityType;
 }
 
 function stripCheckboxAndBulletPrefix(raw: string): {
@@ -709,9 +806,10 @@ function splitSectionIntoActivities(
   }
 
   if (subStartIndices.length === 0) {
-    const firstNonEmptyIdx = nonEmpty.findIndex((l) => l.trim().length > 0);
+    const { explicitType, cleanedLines } = resolveExplicitTypeDirective(nonEmpty);
+    const firstNonEmptyIdx = cleanedLines.findIndex((l) => l.trim().length > 0);
     if (firstNonEmptyIdx === -1 && !inlineInstruction) return [];
-    const firstLineTrimmed = firstNonEmptyIdx >= 0 ? nonEmpty[firstNonEmptyIdx].trim() : '';
+    const firstLineTrimmed = firstNonEmptyIdx >= 0 ? cleanedLines[firstNonEmptyIdx].trim() : '';
     const firstIsListItemOrTable =
       firstLineTrimmed.startsWith('|') ||
       /^\*{0,2}\(?\d{1,2}\)?[.):\-]?\*{0,2}\s+\S+/.test(firstLineTrimmed) ||
@@ -724,13 +822,14 @@ function splitSectionIntoActivities(
         ? stripMarkdownFormatting(firstLineTrimmed)
         : sectionTitle);
     const bodyLines = shouldConsumeFirstAsInstruction
-      ? nonEmpty.slice(firstNonEmptyIdx + 1)
-      : nonEmpty;
+      ? cleanedLines.slice(firstNonEmptyIdx + 1)
+      : cleanedLines;
     return [
       {
         title: `${sectionTitle} Check`,
         instruction,
         bodyLines,
+        explicitType,
         rawBlock: [inlineInstruction, ...nonEmpty].filter(Boolean).join('\n').trim(),
       },
     ];
@@ -925,7 +1024,9 @@ function parseSingleActivityBlock(
   matchingWords?: WordSearchWordInput[];
   extractedModelProfile?: { title: string; text: string };
 } {
-  const { bodyLines, answerLines } = extractExplicitAnswerBlock(block.bodyLines);
+  const directiveResolved = resolveExplicitTypeDirective(block.bodyLines);
+  const explicitType = block.explicitType ?? directiveResolved.explicitType;
+  const { bodyLines, answerLines } = extractExplicitAnswerBlock(directiveResolved.cleanedLines);
   const explicitAnswers = parseExplicitAnswerMap(answerLines);
   const rawNonEmptyLines = bodyLines.map((l) => l.trim()).filter(Boolean);
   const blockExampleExtracted = extractLeadingExampleSentence(rawNonEmptyLines);
@@ -935,6 +1036,40 @@ function parseSingleActivityBlock(
     : rawNonEmptyLines;
   const instrLower = block.instruction.toLowerCase();
   const warnings: string[] = [];
+
+  // When teacher explicitly declares `[type: ...]`, delegate directly to the typed parser
+  // so every format (matching `|`, fill_word_bank `____ | key`, ordering `Order:`, multi_select `[x]`,
+  // true_false `(T)/(F)/(Đúng)/(Sai)`, multiple_choice `Answer: A`, short_answer) matches 100%.
+  if (explicitType) {
+    const cleanBodyForTyped = directiveResolved.cleanedLines.join('\n').trim();
+    if (explicitType === 'true_false') {
+      // Allow Vietnamese markers (Đúng)/(Sai) and proceed to enhanced RULE 3 below
+    } else {
+      const typed = parseBulkTypedActivityContent(explicitType, cleanBodyForTyped);
+      if (typed) {
+        const isManual =
+          explicitType === 'short_answer' || explicitType === 'writing_project';
+        return {
+          draft: {
+            tempId: nextTempId('act'),
+            sort_order: sortOrder,
+            title: block.title,
+            instruction: block.instruction,
+            activity_type: explicitType,
+            grading_mode: isManual ? 'manual' : 'auto',
+            payload: typed.payload,
+            answer_key: isManual ? null : typed.answerKey,
+            confidence: 1,
+            warnings:
+              !isManual && !typed.answerKey
+                ? ['Chưa nhận diện đủ đáp án — bạn có thể bổ sung trực tiếp sau khi lưu.']
+                : [],
+            rawBlock: block.rawBlock,
+          },
+        };
+      }
+    }
+  }
 
   const numberedItems = nonEmptyLines
     .map((l) => {
@@ -1110,7 +1245,16 @@ function parseSingleActivityBlock(
   // --------------------------------------------------------------------------
   // RULE 2c: multiple_choice (A/B/C[/D] trắc nghiệm — PHẢI chạy trước Matching/Ordering!)
   // --------------------------------------------------------------------------
-  if (!/true or false|t\s*\/\s*f/i.test(instrLower)) {
+  const looksLikeTrueFalse =
+    explicitType === 'true_false' ||
+    TRUE_FALSE_HINT_RE.test(instrLower) ||
+    (numberedItems.length >= 2 &&
+      numberedItems.every((it) => INLINE_TF_MARKER_RE.test(it.text)));
+
+  if (
+    explicitType === 'multiple_choice' ||
+    (!explicitType && !looksLikeTrueFalse)
+  ) {
     const mcq = extractMultipleChoiceQuestions(nonEmptyLines, explicitAnswers);
     if (mcq && mcq.items.length >= 1) {
       if (!mcq.hasExplicitKey) {
@@ -1131,7 +1275,7 @@ function parseSingleActivityBlock(
           grading_mode: 'auto',
           payload,
           answer_key: mcq.hasExplicitKey ? mcq.answerKey : null,
-          confidence: 0.96,
+          confidence: explicitType ? 1 : 0.96,
           warnings,
           rawBlock: block.rawBlock,
         },
@@ -1140,28 +1284,32 @@ function parseSingleActivityBlock(
   }
 
   // --------------------------------------------------------------------------
-  // RULE 3: true_false
+  // RULE 3: true_false (chấp nhận True/False, True or False, T/F, Đúng/Sai, [type: true_false], hoặc dòng kết thúc bằng (T)/(F)/(Đúng)/(Sai))
   // --------------------------------------------------------------------------
-  if (/true or false|t\s*\/\s*f/i.test(instrLower) && numberedItems.length >= 2) {
+  if (looksLikeTrueFalse && numberedItems.length >= 1) {
     const keyMap: Record<string, boolean> = {};
     const items = numberedItems.map((it) => {
       let text = it.text;
-      const inlineTf = text.match(/\s*(?:\((T|F|True|False)\)|\[(T|F|True|False)\])\s*$/i);
+      const inlineTf = text.match(INLINE_TF_MARKER_RE);
       if (inlineTf) {
-        const val = (inlineTf[1] || inlineTf[2]).toLowerCase();
-        keyMap[it.id] = val === 't' || val === 'true';
+        const parsedVal = parseTfToken(inlineTf[1] || inlineTf[2]);
+        if (parsedVal !== null) keyMap[it.id] = parsedVal;
         text = text.slice(0, inlineTf.index).trim();
       } else if (explicitAnswers[it.id]) {
-        const val = explicitAnswers[it.id].toLowerCase();
-        if (val.startsWith('t')) keyMap[it.id] = true;
-        else if (val.startsWith('f')) keyMap[it.id] = false;
+        const parsedVal = parseTfToken(explicitAnswers[it.id]);
+        if (parsedVal !== null) keyMap[it.id] = parsedVal;
       }
       return { id: it.id, text: stripMarkdownFormatting(text) };
     });
 
-    const hasKey = Object.keys(keyMap).length === items.length;
+    const answeredCount = Object.keys(keyMap).length;
+    const hasKey = answeredCount > 0 && answeredCount === items.length;
     if (!hasKey) {
-      warnings.push('Chưa có đáp án Đúng/Sai (answer_key = null) — có thể tích chọn ngay ở màn hình Xem trước.');
+      warnings.push(
+        answeredCount === 0
+          ? 'Chưa có đáp án Đúng/Sai — có thể tích chọn trực tiếp sau khi lưu.'
+          : `Mới nhận diện ${answeredCount}/${items.length} đáp án Đúng/Sai — kiểm tra các câu còn thiếu.`
+      );
     }
 
     const payload: TrueFalsePayload = { items };
@@ -1174,8 +1322,8 @@ function parseSingleActivityBlock(
         activity_type: 'true_false',
         grading_mode: 'auto',
         payload,
-        answer_key: hasKey ? keyMap : null,
-        confidence: 0.96,
+        answer_key: answeredCount > 0 ? keyMap : null,
+        confidence: explicitType ? 1 : 0.96,
         warnings,
         rawBlock: block.rawBlock,
       },

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
+  Check,
   ClipboardPaste,
   Copy,
   FileUp,
@@ -11,10 +13,15 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
 import { dataService } from '../../../services/dataService';
+import { copyTextToClipboard } from '../../../utils/studentAssignmentLinks';
 import type { ReadingBookRecord, WorkspaceSnapshot } from '../../../types';
 import { flattenFolderTree } from '../../../utils/assignmentFolderTree';
 import { isWorksheetBook } from '../../../utils/classWorksheet';
 import { resolveWorksheetTitle } from '../../../utils/worksheetDeliveryModel';
+import {
+  WORKSHEET_MARKDOWN_TEMPLATES,
+  buildParsedDraftDiagnostics,
+} from '../../../utils/worksheetMarkdownTemplates';
 import type { ParsedReadingBookDraft } from '../../../utils/readingBulkParser';
 
 export type WorksheetCreateMethod = 'direct' | 'paste' | 'document' | 'template';
@@ -47,9 +54,15 @@ export const WorksheetCreateModal: React.FC<WorksheetCreateModalProps> = ({
   const [rawContent, setRawContent] = useState('');
   const [parsedDraft, setParsedDraft] = useState<ParsedReadingBookDraft | null>(null);
   const [showAdvancedPaste, setShowAdvancedPaste] = useState(false);
+  const [copiedTplId, setCopiedTplId] = useState<string | null>(null);
   const [templateBookId, setTemplateBookId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const diagnostics = useMemo(
+    () => (parsedDraft ? buildParsedDraftDiagnostics(parsedDraft) : null),
+    [parsedDraft]
+  );
 
   const allFolderNodes = useMemo(
     () => flattenFolderTree(workspace.folders ?? []).allNodes,
@@ -443,10 +456,69 @@ export const WorksheetCreateModal: React.FC<WorksheetCreateModalProps> = ({
                     setParsedDraft(null);
                     setError('');
                   }}
-                  placeholder={'My favourite season\n1. What is your favourite season?\n2. What do you do in summer?'}
-                  className="mt-1 min-h-40 w-full rounded-xl border border-[var(--fc-ui-divider)] bg-white p-3 text-sm font-normal leading-relaxed text-[var(--fc-ui-text)]"
+                  placeholder={'## Exercise 1\n[type: true_false]\n\n1. Money is important. (T)\n2. Money grows on trees. (F)'}
+                  className="mt-1 min-h-40 w-full rounded-xl border border-[var(--fc-ui-divider)] bg-white p-3 font-mono text-xs sm:text-sm font-normal leading-relaxed text-[var(--fc-ui-text)]"
                 />
               </label>
+
+              {/* Thư viện template Markdown */}
+              <div className="space-y-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-workspace)]/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+                    Thư viện mẫu Markdown (chèn hoặc sao chép)
+                  </span>
+                  <span className="text-[11px] text-[var(--fc-ui-muted)]">
+                    Hỗ trợ <code>[type: ...]</code>
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {WORKSHEET_MARKDOWN_TEMPLATES.map((tpl) => {
+                    const isCopied = copiedTplId === tpl.id;
+                    return (
+                      <div
+                        key={tpl.id}
+                        className="inline-flex items-center overflow-hidden rounded-full border border-[var(--fc-ui-divider)] bg-white text-xs"
+                        title={tpl.shortDesc}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRawContent((prev) =>
+                              prev.trim() ? `${prev.trimEnd()}\n\n${tpl.snippet}` : tpl.snippet
+                            );
+                            setParsedDraft(null);
+                            setError('');
+                          }}
+                          className="min-h-8 px-2.5 font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)]"
+                        >
+                          + {tpl.label}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Sao chép mẫu ${tpl.label}`}
+                          title="Sao chép mẫu Markdown"
+                          onClick={() => {
+                            void copyTextToClipboard(tpl.snippet).then(() => {
+                              setCopiedTplId(tpl.id);
+                              window.setTimeout(() => {
+                                setCopiedTplId((cur) => (cur === tpl.id ? null : cur));
+                              }, 1500);
+                              onNotify(`Đã chép mẫu "${tpl.label}".`, 'info');
+                            });
+                          }}
+                          className="inline-flex min-h-8 items-center border-l border-[var(--fc-ui-divider)] px-2 text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)]"
+                        >
+                          {isCopied ? (
+                            <Check className="w-3.5 h-3.5 text-[var(--fc-study-success)]" aria-hidden="true" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
               <details
                 open={showAdvancedPaste}
@@ -454,27 +526,76 @@ export const WorksheetCreateModal: React.FC<WorksheetCreateModalProps> = ({
                 className="text-xs text-[var(--fc-ui-muted)]"
               >
                 <summary className="cursor-pointer font-semibold text-[var(--fc-study-primary)]">
-                  Chế độ nâng cao (Markdown / JSON)
+                  Chế độ nâng cao (cú pháp [type: ...] / JSON)
                 </summary>
                 <p className="mt-1 leading-relaxed">
-                  Hỗ trợ tiêu đề <code># Tên phiếu</code>, <code>## Part 1</code>, danh sách câu hỏi đánh số <code>1. ...</code>, đáp án True/False <code>(T)/(F)</code> hoặc cấu trúc JSON chuẩn của Fluency Coach.
+                  Khai báo dạng bài trực tiếp bằng <code>[type: true_false]</code>, <code>[type: multiple_choice]</code>, <code>[type: fill_word_bank]</code>, <code>[type: matching]</code>, <code>[type: ordering]</code>, <code>[type: multi_select]</code>, <code>[type: short_answer]</code>. Tự nhận diện <code>True/False</code>, <code>True or False</code>, <code>T/F</code>, <code>Đúng/Sai</code>, <code>(T)/(F)</code>, <code>(Đúng)/(Sai)</code> và <code>Answer: A</code>.
                 </p>
               </details>
 
-              {parsedDraft ? (
-                <div className="rounded-xl border border-[var(--fc-study-success)]/30 bg-[var(--fc-study-success-bg)]/55 p-3 space-y-1 text-xs">
-                  <div className="inline-flex items-center gap-1.5 font-bold text-[var(--fc-study-success-ink)]">
-                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Đã nhận diện xong · {parsedDraft.sections.length} phần</span>
+              {parsedDraft && diagnostics ? (
+                <div
+                  className="rounded-xl border border-[var(--fc-study-selected-border)] bg-white p-3.5 space-y-2.5 text-xs"
+                  data-testid="worksheet-parse-preview"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 font-bold text-[var(--fc-study-success-ink)]">
+                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        Đã nhận diện · {diagnostics.totalSections} phần · {diagnostics.totalQuestions} câu · {diagnostics.totalAnswers} đáp án
+                      </span>
+                    </div>
+                    {diagnostics.totalMissingAnswers > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--fc-study-pending-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--fc-study-pending)] tabular-nums">
+                        <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                        Thiếu {diagnostics.totalMissingAnswers} đáp án
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--fc-study-success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--fc-study-success-ink)]">
+                        <Check className="w-3 h-3" aria-hidden="true" />
+                        Đủ đáp án
+                      </span>
+                    )}
                   </div>
+
                   <p className="text-[var(--fc-ui-text)]">
                     Tên phiếu: <strong>{title || parsedDraft.title}</strong>
                   </p>
-                  {parsedDraft.sections.map((s) => (
-                    <p key={s.tempId} className="text-[var(--fc-ui-muted)]">
-                      • {s.title}: {s.activities.length} bài tập
-                    </p>
-                  ))}
+
+                  <ul className="space-y-1.5">
+                    {diagnostics.activities.map((item) => (
+                      <li
+                        key={item.tempId}
+                        className="rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-workspace)]/45 px-2.5 py-2 space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span className="font-bold text-[var(--fc-ui-text)] truncate">
+                              {item.sectionTitle}
+                            </span>
+                            <span className="rounded-full bg-[var(--fc-study-selected)] px-2 py-0.5 text-[10px] font-bold text-[var(--fc-study-primary)]">
+                              {item.typeLabel}
+                            </span>
+                          </div>
+                          <span className="font-semibold text-[var(--fc-ui-muted)] tabular-nums shrink-0">
+                            {item.questionCount} câu ·{' '}
+                            {item.isManual
+                              ? 'GV chấm'
+                              : `${item.answerCount}/${item.questionCount} đáp án`}
+                          </span>
+                        </div>
+                        {item.warnings.map((w, idx) => (
+                          <p
+                            key={idx}
+                            className="flex items-start gap-1 text-[11px] text-[var(--fc-study-pending)]"
+                          >
+                            <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />
+                            <span>{w}</span>
+                          </p>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               ) : null}
 
