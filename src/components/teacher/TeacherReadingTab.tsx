@@ -2462,14 +2462,16 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     <span>{worksheetId ? 'Thêm phần mới' : 'Thêm chương mới'}</span>
                   </button>
 
-                  {!worksheetId && <button
+                  <button
                     type="button"
+                    data-testid={worksheetId ? 'delete-open-worksheet-btn' : 'delete-book-btn'}
                     onClick={() => setDeleteBookTarget(selectedBook)}
                     className="p-1.5 rounded-lg text-fc-muted hover:text-[var(--fc-study-error)] hover:bg-[var(--fc-study-error-bg)]"
-                    title="Xóa đầu sách này"
+                    title={worksheetId ? 'Xóa phiếu bài tập này' : 'Xóa đầu sách này'}
+                    aria-label={worksheetId ? 'Xóa phiếu bài tập này' : 'Xóa đầu sách này'}
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>}
+                  </button>
                 </div>
               </div>
 
@@ -3908,19 +3910,42 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
       <ConfirmModal
         open={Boolean(deleteBookTarget)}
-        title="Xóa đầu sách này?"
+        title={deleteBookTarget?.worksheet_class_id ? 'Xóa phiếu bài tập này?' : 'Xóa đầu sách này?'}
         message={
           deleteBookTarget
-            ? `Xóa sách "${deleteBookTarget.title}" cùng toàn bộ chương và bài nộp liên quan?`
+            ? deleteBookTarget.worksheet_class_id
+              ? `Xóa vĩnh viễn phiếu "${deleteBookTarget.title}" cùng toàn bộ phần, câu hỏi và bài nộp liên quan?`
+              : `Xóa sách "${deleteBookTarget.title}" cùng toàn bộ chương và bài nộp liên quan?`
             : ''
         }
-        confirmLabel="Xóa sách"
+        confirmLabel={deleteBookTarget?.worksheet_class_id ? 'Xóa phiếu' : 'Xóa sách'}
         onConfirm={async () => {
           if (!deleteBookTarget) return;
-          await dataService.deleteReadingBook(deleteBookTarget.id);
-          setDeleteBookTarget(null);
-          await onReloadWorkspace();
-          onNotify('Đã xóa đầu sách và dọn ảnh liên quan trên Storage.', 'info');
+          const target = deleteBookTarget;
+          const isWorksheetTarget = Boolean(target.worksheet_class_id);
+          try {
+            await dataService.deleteReadingBook(target.id);
+            setDeleteBookTarget(null);
+            await onReloadWorkspace();
+            onNotify(
+              isWorksheetTarget
+                ? `Đã xóa phiếu bài tập "${target.title}".`
+                : 'Đã xóa đầu sách và dọn ảnh liên quan trên Storage.',
+              'info'
+            );
+            if (isWorksheetTarget && worksheetId === target.id) {
+              onBackToAssignments?.();
+            }
+          } catch (err) {
+            onNotify(
+              err instanceof Error
+                ? err.message
+                : isWorksheetTarget
+                  ? 'Không thể xóa phiếu bài tập.'
+                  : 'Không thể xóa đầu sách.',
+              'error'
+            );
+          }
         }}
         onCancel={() => setDeleteBookTarget(null)}
       />

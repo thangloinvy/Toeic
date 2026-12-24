@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ClipboardList, Plus, Trash2 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
-import type { WorkspaceSnapshot } from '../../types';
+import type { ReadingBookRecord, WorkspaceSnapshot } from '../../types';
 import { canConvertToWorksheet, getWorksheetRoster } from '../../utils/classWorksheet';
 import type { ParsedReadingBookDraft } from '../../utils/readingBulkParser';
+import { ConfirmModal } from '../ui/ConfirmModal';
 import { CopyStudentLinkButton } from './shared/CopyStudentLinkButton';
 
 interface Props {
@@ -27,6 +28,7 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
   const [draft, setDraft] = useState<ParsedReadingBookDraft | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ReadingBookRecord | null>(null);
   const lock = useRef(false);
   const books = workspace.readingBooks ?? [];
   const classes = workspace.classes ?? [];
@@ -47,6 +49,27 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
     setDraft(null);
     setMode(next);
   };
+
+  const confirmDelete = async () => {
+    if (lock.current || !deleteTarget) return;
+    const target = deleteTarget;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await dataService.deleteReadingBook(target.id);
+      setDeleteTarget(null);
+      await reload();
+      notify(`Đã xóa phiếu bài tập "${target.title}".`, 'success');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Không thể xóa phiếu bài tập.', 'error');
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  };
+
+  const submissionCountFor = (bookId: string) =>
+    (workspace.readingSubmissions ?? []).filter(sub => sub.book_id === bookId).length;
 
   const commit = async () => {
     if (lock.current || !mode || !classId || !roster.length) return;
@@ -150,8 +173,40 @@ export function ClassWorksheets({ teacherId, workspace, selectedClassId, reload,
             onNotify={notify}
           />
           <button type="button" className={secondary} onClick={() => open(book.id)}>Mở phiếu &amp; chấm bài</button>
+          <button
+            type="button"
+            disabled={busy}
+            data-testid={`delete-worksheet-${book.id}`}
+            aria-label={`Xóa phiếu ${book.title}`}
+            title="Xóa phiếu bài tập"
+            onClick={() => setDeleteTarget(book)}
+            className="inline-flex min-h-[var(--fc-tap-min)] items-center gap-1 rounded-lg border border-fc-control bg-white px-2.5 py-2 text-sm font-semibold text-fc-muted transition-colors hover:border-[var(--fc-study-error)]/40 hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)] disabled:opacity-50"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Xóa</span>
+          </button>
         </div>
       </div>)}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Xóa phiếu bài tập này?"
+        message={
+          deleteTarget
+            ? (() => {
+                const subCount = submissionCountFor(deleteTarget.id);
+                return subCount > 0
+                  ? `Phiếu "${deleteTarget.title}" đang có ${subCount} lượt làm bài. Xóa sẽ xóa vĩnh viễn phiếu cùng toàn bộ phần, câu hỏi và bài nộp liên quan.`
+                  : `Xóa vĩnh viễn phiếu "${deleteTarget.title}" cùng toàn bộ phần và câu hỏi liên quan?`;
+              })()
+            : ''
+        }
+        confirmLabel={busy ? 'Đang xóa…' : 'Xóa phiếu'}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => {
+          if (!busy) setDeleteTarget(null);
+        }}
+      />
     </section>
   );
 }
