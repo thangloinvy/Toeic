@@ -1,4 +1,6 @@
 import { ReadingJudgmentReview } from './ReadingJudgmentReview';
+import { ListeningTrueFalseTemplate } from './ListeningTrueFalseTemplate';
+import { isListeningTrueFalseActivity } from '../../utils/listeningTrueFalseTemplate';
 import { ReadingItemReflectionPanel } from './ReadingReflectionMatrixCard';
 import type { LabeledEvidenceMark } from '../../utils/evidenceHighlightHelper';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
@@ -114,6 +116,8 @@ interface ReadingActivityRendererProps {
   manualEvaluation?: ReadingManualEvaluationEntry;
   remediationState?: MultiSelectRemediationState | null;
   onSaveMultiSelectRemediation?: (next: MultiSelectRemediationState) => Promise<void> | void;
+  trueFalseReasons?: Record<string, string>;
+  onTrueFalseReasonsChange?: (next: Record<string, string>) => void;
   savingRemediation?: boolean;
   externalSelectedEvidence?: { itemId: string; text: string; nonce: number } | null;
   onActiveEvidenceTargetChange?: (itemId: string | null) => void;
@@ -518,6 +522,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   manualEvaluation,
   remediationState = null,
   onSaveMultiSelectRemediation,
+  trueFalseReasons = {},
+  onTrueFalseReasonsChange,
   savingRemediation = false,
   externalSelectedEvidence = null,
   onActiveEvidenceTargetChange,
@@ -1044,6 +1050,26 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       value && !Array.isArray(value) && typeof value === 'object'
         ? (value as Record<string, boolean>)
         : {};
+
+    if (isListeningTrueFalseActivity(activity)) {
+      return (
+        <ListeningTrueFalseTemplate
+          activity={activity}
+          mode={mode}
+          answers={ansMap}
+          onChangeAnswers={interactive && onChange ? (next) => onChange(next) : undefined}
+          falseReasons={trueFalseReasons}
+          onChangeFalseReasons={interactive ? onTrueFalseReasonsChange : undefined}
+          studentId={studentId}
+          showTeacherSamples={showTeacherSamples}
+          showExplanations={isExplainVisible}
+          labelMap={itemNavigation?.labels}
+          page={itemNavigation?.page}
+          getNavAnchorProps={navAnchor}
+        />
+      );
+    }
+
     const keyMap =
       activity.answer_key &&
       !Array.isArray(activity.answer_key) &&
@@ -2394,7 +2420,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       </div>
       )}
 
-      {activity.payload?.audio_url?.trim() ? (() => {
+      {activity.payload?.audio_url?.trim() && !isListeningTrueFalseActivity(activity) ? (() => {
         const resolvedUrl = resolveAudioUrl(activity.payload.audio_url.trim());
         if (!resolvedUrl) return null;
         return (

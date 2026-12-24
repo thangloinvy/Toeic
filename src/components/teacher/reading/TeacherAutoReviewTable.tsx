@@ -13,6 +13,7 @@ interface TeacherAutoReviewTableProps {
   activity: ReadingActivityRecord;
   exerciseLabel: string;
   value: ReadingStudentActivityAnswer | undefined;
+  falseReasons?: Record<string, string>;
 }
 
 type TableFilter = 'all' | AutoReviewRowStatus;
@@ -21,10 +22,11 @@ export const TeacherAutoReviewTable: React.FC<TeacherAutoReviewTableProps> = ({
   activity,
   exerciseLabel,
   value,
+  falseReasons,
 }) => {
   const summary = useMemo(
-    () => buildAutoActivityReviewSummary(activity, value),
-    [activity, value]
+    () => buildAutoActivityReviewSummary(activity, value, falseReasons),
+    [activity, value, falseReasons]
   );
   const [filter, setFilter] = useState<TableFilter>('all');
 
@@ -144,7 +146,17 @@ export const TeacherAutoReviewTable: React.FC<TeacherAutoReviewTableProps> = ({
                     {row.numberLabel}
                   </span>
                   <span className="font-medium text-[var(--fc-ui-text)] leading-snug">
+                    {row.speaker ? (
+                      <span className="mr-1.5 inline-block rounded bg-[var(--fc-study-selected)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--fc-study-primary)]">
+                        {row.speaker}
+                      </span>
+                    ) : null}
                     {row.prompt}
+                    {row.studentReason ? (
+                      <span className="mt-1 block text-[11px] font-normal italic text-[var(--fc-ui-muted)]">
+                        Lý do HS: “{row.studentReason}”
+                      </span>
+                    ) : null}
                   </span>
                 </div>
                 <div className="shrink-0">{renderBadge(row.status)}</div>
@@ -199,7 +211,17 @@ export const TeacherAutoReviewTable: React.FC<TeacherAutoReviewTableProps> = ({
                     {row.numberLabel}
                   </td>
                   <td className="px-3 py-2.5 text-[var(--fc-ui-text)] leading-snug">
+                    {row.speaker ? (
+                      <span className="mr-1.5 inline-block rounded bg-[var(--fc-study-selected)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--fc-study-primary)]">
+                        {row.speaker}
+                      </span>
+                    ) : null}
                     {row.prompt}
+                    {row.studentReason ? (
+                      <span className="mt-1 block text-[11px] italic text-[var(--fc-ui-muted)]">
+                        Lý do HS: “{row.studentReason}”
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2.5 font-semibold text-[var(--fc-ui-text)]">
                     {row.studentPick}

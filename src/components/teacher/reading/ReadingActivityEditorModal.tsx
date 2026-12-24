@@ -32,6 +32,11 @@ import {
 } from '../../../utils/readingBulkParser';
 import { parseActivityBulkAnswerKey } from '../../../utils/readingBulkAnswerKeyParser';
 import {
+  parseOptionalSecond,
+  sanitizeTrueFalseItem,
+  validateAudioMaxPlays,
+} from '../../../utils/listeningTrueFalseTemplate';
+import {
   FillWordBankPayload,
   FillWordBankVariant,
   InlineChoicePayload,
@@ -395,11 +400,21 @@ export const ReadingActivityEditorModal: React.FC<
     }
     const cleanActAudio = String(finalPayload?.audio_url ?? '').trim();
     const cleanActLabel = String(finalPayload?.audio_label ?? '').trim();
+    const cleanMaxPlays = validateAudioMaxPlays(finalPayload?.audio_max_plays);
     finalPayload = {
       ...finalPayload,
       audio_url: cleanActAudio || null,
       ...(cleanActAudio && cleanActLabel ? { audio_label: cleanActLabel } : {}),
+      audio_max_plays: cleanActAudio ? cleanMaxPlays : null,
     };
+    if (activityType === 'true_false') {
+      const tfPayload = finalPayload as TrueFalsePayload;
+      finalPayload = {
+        ...tfPayload,
+        items: (tfPayload.items ?? []).map(sanitizeTrueFalseItem),
+        require_false_reason: Boolean(tfPayload.require_false_reason),
+      };
+    }
 
     setSaving(true);
     try {
@@ -641,7 +656,7 @@ export const ReadingActivityEditorModal: React.FC<
 
     return (
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-xs font-extrabold text-fc-text">
             Các câu True / False ({items.length})
           </label>
@@ -660,6 +675,26 @@ export const ReadingActivityEditorModal: React.FC<
             <span>Thêm câu</span>
           </button>
         </div>
+
+        <label className="flex items-start gap-2 px-3 py-2 rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/45 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(p.require_false_reason)}
+            onChange={(e) =>
+              updatePayload({
+                ...p,
+                require_false_reason: e.target.checked,
+              })
+            }
+            className="mt-0.5 rounded border-[var(--fc-ui-divider)] text-[var(--fc-study-primary)]"
+          />
+          <span className="text-xs text-fc-text leading-snug">
+            <strong className="font-bold text-[var(--fc-study-primary)]">
+              Chống đoán bừa 50/50:
+            </strong>{' '}
+            Khi học viên chọn False, mở ô nhập 1 dòng ngắn giải thích vì sao sai / sửa lại cho đúng (giáo viên xem trực tiếp khi chấm).
+          </span>
+        </label>
 
         {items.map((it, idx) => (
           <div
@@ -732,6 +767,72 @@ export const ReadingActivityEditorModal: React.FC<
               placeholder="Giải thích ngắn khi HS xem lại (tuỳ chọn)..."
               className="w-full px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
             />
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 border-t border-[var(--fc-ui-divider)]/60">
+              <input
+                type="text"
+                value={it.speaker ?? ''}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    items: items.map((x, i) =>
+                      i === idx ? { ...x, speaker: e.target.value || null } : x
+                    ),
+                  })
+                }
+                placeholder="Speaker (VD: Speaker 1)"
+                className="sm:col-span-4 px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
+              />
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={it.evidenceStartSec ?? ''}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    items: items.map((x, i) =>
+                      i === idx
+                        ? { ...x, evidenceStartSec: parseOptionalSecond(e.target.value) }
+                        : x
+                    ),
+                  })
+                }
+                placeholder="Bắt đầu (s)"
+                className="sm:col-span-2 px-2 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg tabular-nums"
+              />
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={it.evidenceEndSec ?? ''}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    items: items.map((x, i) =>
+                      i === idx
+                        ? { ...x, evidenceEndSec: parseOptionalSecond(e.target.value) }
+                        : x
+                    ),
+                  })
+                }
+                placeholder="Kết thúc (s)"
+                className="sm:col-span-2 px-2 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg tabular-nums"
+              />
+              <input
+                type="text"
+                value={it.transcript ?? ''}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    items: items.map((x, i) =>
+                      i === idx ? { ...x, transcript: e.target.value || null } : x
+                    ),
+                  })
+                }
+                placeholder="Câu transcript bằng chứng (mở lần nghe 2)..."
+                className="sm:col-span-4 px-2.5 py-1 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg"
+              />
+            </div>
           </div>
         ))}
       </div>
@@ -2437,7 +2538,7 @@ export const ReadingActivityEditorModal: React.FC<
                 })
               }
               placeholder="https://.../listening-exercise.mp3 (để trống nếu không cần)"
-              className="sm:col-span-8 px-3 py-1.5 text-xs border border-[var(--fc-study-pending)]/25 rounded-lg bg-white"
+              className="sm:col-span-6 px-3 py-1.5 text-xs border border-[var(--fc-study-pending)]/25 rounded-lg bg-white"
             />
             <input
               type="text"
@@ -2450,6 +2551,22 @@ export const ReadingActivityEditorModal: React.FC<
               }
               placeholder="Nhãn hiển thị (VD: Track 03 - Listening)"
               className="sm:col-span-4 px-3 py-1.5 text-xs border border-[var(--fc-study-pending)]/25 rounded-lg bg-white"
+            />
+            <input
+              type="number"
+              min={1}
+              max={99}
+              step={1}
+              value={payload?.audio_max_plays ?? ''}
+              onChange={(e) =>
+                updatePayload({
+                  ...payload,
+                  audio_max_plays: validateAudioMaxPlays(e.target.value),
+                })
+              }
+              placeholder="Giới hạn lượt nghe"
+              title="Để trống nếu không giới hạn số lượt nghe"
+              className="sm:col-span-2 px-2.5 py-1.5 text-xs border border-[var(--fc-study-pending)]/25 rounded-lg bg-white tabular-nums"
             />
           </div>
           {payload?.audio_url?.trim() ? (

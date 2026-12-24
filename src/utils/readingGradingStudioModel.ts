@@ -21,6 +21,8 @@ export interface AutoReviewTableRow {
   id: string;
   numberLabel: string;
   prompt: string;
+  speaker?: string | null;
+  studentReason?: string | null;
   studentPick: string;
   expectedAnswer: string;
   status: AutoReviewRowStatus;
@@ -73,7 +75,8 @@ export function formatPriorityReadingCta(item: Pick<UnifiedInboxItem, 'isPartial
  */
 export function buildAutoActivityReviewSummary(
   activity: ReadingActivityRecord,
-  value: ReadingStudentActivityAnswer | undefined
+  value: ReadingStudentActivityAnswer | undefined,
+  falseReasons?: Record<string, string>
 ): AutoReviewSummary {
   const evalRes = evaluateReadingActivity(activity, value);
   const rows: AutoReviewTableRow[] = [];
@@ -86,7 +89,8 @@ export function buildAutoActivityReviewSummary(
     studentPick: string,
     expectedAnswer: string,
     hasStudentVal: boolean,
-    isCorrect: boolean
+    isCorrect: boolean,
+    extra?: { speaker?: string | null; studentReason?: string | null }
   ) => {
     const status: AutoReviewRowStatus = !evalRes.hasKey || isManual
       ? 'check'
@@ -99,6 +103,8 @@ export function buildAutoActivityReviewSummary(
       id,
       numberLabel: String(idx + 1).padStart(2, '0'),
       prompt: prompt.trim(),
+      speaker: extra?.speaker ?? null,
+      studentReason: extra?.studentReason?.trim() || null,
       studentPick: hasStudentVal ? studentPick : 'Bỏ trống',
       expectedAnswer: expectedAnswer || '—',
       status,
@@ -142,7 +148,11 @@ export function buildAutoActivityReviewSummary(
         label(actual),
         evalRes.hasKey ? label(expected) : '—',
         Boolean(actual),
-        Boolean(evalRes.itemCorrectMap[st.id])
+        Boolean(evalRes.itemCorrectMap[st.id]),
+        {
+          speaker: st.speaker ?? null,
+          studentReason: falseReasons?.[st.id] ?? null,
+        }
       );
     });
   } else if (activity.activity_type === 'multiple_choice') {

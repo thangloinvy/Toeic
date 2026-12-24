@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   getMultiSelectRemediationAnswerKey,
+  getTrueFalseReasonAnswerKey,
   isManualReadingGradingMode,
   type ReadingActivityRecord,
   type ReadingManualEvaluationEntry,
@@ -102,6 +103,7 @@ import {
 import { TeacherAutoReviewTable } from './TeacherAutoReviewTable';
 import { TeacherChapterComparisonPane } from './TeacherChapterComparisonPane';
 import { buildReadingErrorChipSummary } from '../../../utils/readingGradingStudioModel';
+import { normalizeTrueFalseReasonsMap } from '../../../utils/listeningTrueFalseTemplate';
 import '../inbox/teacherInbox.css';
 
 import { getReadingGradeDraftKey } from './readingGradeDraft';
@@ -2471,12 +2473,18 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                           activity={act}
                           exerciseLabel={exLabel}
                           value={submission.answers?.[act.id]}
+                          falseReasons={normalizeTrueFalseReasonsMap(
+                            submission.answers?.[getTrueFalseReasonAnswerKey(act.id)]
+                          )}
                         />
                       ) : (
                         <ReadingActivityRenderer
                           activity={act}
                           mode="review"
                           value={submission.answers?.[act.id]}
+                          trueFalseReasons={normalizeTrueFalseReasonsMap(
+                            submission.answers?.[getTrueFalseReasonAnswerKey(act.id)]
+                          )}
                           showTeacherSamples
                           submissionStatus={submission.status}
                           submissionGradingStatus={submission.grading_status}

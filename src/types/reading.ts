@@ -149,8 +149,23 @@ export interface MultiSelectPayload {
   items: MultiSelectItem[];
 }
 
+export interface TrueFalseItem {
+  id: string;
+  text: string;
+  /** Gom nhóm trực quan theo người nói (VD: "Speaker 1", "Speaker 2") */
+  speaker?: string | null;
+  /** Mốc bắt đầu bằng chứng (giây) để tự nhảy audio khi xem lại */
+  evidenceStartSec?: number | null;
+  /** Mốc kết thúc bằng chứng (giây) để tự dừng audio khi xem lại */
+  evidenceEndSec?: number | null;
+  /** Câu transcript bằng chứng tương ứng (hiện sau khi nghe bằng chứng lần thứ 2) */
+  transcript?: string | null;
+}
+
 export interface TrueFalsePayload {
-  items: Array<{ id: string; text: string }>;
+  items: TrueFalseItem[];
+  /** Tùy chọn chống đoán bừa 50/50: mở ô nhập ngắn khi học viên chọn False */
+  require_false_reason?: boolean;
 }
 
 export interface MultipleChoiceOption {
@@ -256,6 +271,8 @@ export interface WritingProjectPayload {
 export interface ReadingActivityAudioAttachment {
   audio_url?: string | null;
   audio_label?: string | null;
+  /** Giới hạn số lượt nghe trước khi nộp (null/undefined = không giới hạn) */
+  audio_max_plays?: number | null;
   /** Câu ví dụ mẫu (Câu 0 / Example) hiển thị cho học sinh, không chấm điểm */
   example_text?: string | null;
 }
@@ -353,6 +370,12 @@ export const MULTI_SELECT_REMEDIATION_PREFIX = '__ms_remediation__';
 
 export function getMultiSelectRemediationAnswerKey(activityId: string): string {
   return `${MULTI_SELECT_REMEDIATION_PREFIX}${activityId}`;
+}
+
+export const TRUE_FALSE_REASON_PREFIX = '__tf_reason__';
+
+export function getTrueFalseReasonAnswerKey(activityId: string): string {
+  return `${TRUE_FALSE_REASON_PREFIX}${activityId}`;
 }
 
 export type ReadingStudentActivityAnswer =

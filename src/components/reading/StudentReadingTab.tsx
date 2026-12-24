@@ -57,6 +57,7 @@ import {
 import { dataService } from '../../services/dataService';
 import {
   getMultiSelectRemediationAnswerKey,
+  getTrueFalseReasonAnswerKey,
   isManualReadingGradingMode,
   MultiSelectRemediationState,
   READING_CATEGORY_LABELS,
@@ -76,6 +77,7 @@ import {
   getMultiSelectRemediationTasks,
   isMultiSelectRemediationState,
 } from '../../utils/multiSelectRemediationEngine';
+import { normalizeTrueFalseReasonsMap } from '../../utils/listeningTrueFalseTemplate';
 import {
   getActivityGeneralNote,
   getQuestionFeedback,
@@ -2901,6 +2903,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 }
                                 onSaveMultiSelectRemediation={(nextState) =>
                                   handleSaveMultiSelectRemediation(act.id, nextState)
+                                }
+                                trueFalseReasons={normalizeTrueFalseReasonsMap(
+                                  currentSectionAnswers[getTrueFalseReasonAnswerKey(act.id)]
+                                )}
+                                onTrueFalseReasonsChange={(nextReasons) =>
+                                  handleActivityAnswerChange(
+                                    getTrueFalseReasonAnswerKey(act.id),
+                                    nextReasons
+                                  )
                                 }
                                 isRedoRequired={isActiveRedoPending}
                                 redoDrafts={redoDrafts}
