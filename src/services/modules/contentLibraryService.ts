@@ -38,7 +38,7 @@ async function syncMasterRecipientsLive(
     );
 
   if (sourceKind === 'assignment') {
-    await sb
+    const { error } = await sb
       .from('assignments')
       .update({
         target_class_ids: targetClassIds,
@@ -46,24 +46,30 @@ async function syncMasterRecipientsLive(
         ...(hasPublishedWave ? { status: 'published' } : {}),
       })
       .eq('id', sourceId);
+    if (error) {
+      throw new Error(`Không thể đồng bộ người nhận cho đề: ${error.message}`);
+    }
     return;
   }
 
   // Unified sync:
   // - Extensive reading books AND library worksheets (worksheet_class_id is NULL) accept the deduplicated union directly.
   // - Legacy single-class worksheets (worksheet_class_id is NOT NULL) keep trigger-protected scope intact;
-  //   real multi-class access is enforced directly via `content_distributions` in migration 082.
+  //   real multi-class access is enforced directly via `content_distributions` in migration 082 + 083.
   if (
     (sourceKind === 'reading_book' || sourceKind === 'worksheet') &&
     !readingBook?.worksheet_class_id
   ) {
-    await sb
+    const { error } = await sb
       .from('reading_books')
       .update({
         assigned_student_ids: assignedStudentIds,
         ...(hasPublishedWave ? { status: 'published' } : {}),
       })
       .eq('id', sourceId);
+    if (error) {
+      throw new Error(`Không thể đồng bộ quyền truy cập phiếu: ${error.message}`);
+    }
   }
 }
 
@@ -178,34 +184,67 @@ export const contentLibraryDomain = {
     }
 
     const sb = getSupabaseClient()!;
+    const { data: authData } = await sb.auth.getUser().catch(() => ({ data: { user: null } }));
+    const effectiveTeacherId = authData.user?.id || teacherId;
+    const basePayload = {
+      source_kind: cleanPayload.source_kind,
+      source_id: cleanPayload.source_id,
+      target_class_ids: cleanPayload.target_class_ids,
+      assigned_student_ids: cleanPayload.assigned_student_ids,
+      label: cleanPayload.label,
+      due_at: cleanPayload.due_at,
+      status: cleanPayload.status,
+      notes: cleanPayload.notes,
+    };
+
     let saved: ContentDistributionRecord;
     if (input.id) {
-      const { data, error } = await sb
+      let { data, error } = await sb
         .from('content_distributions')
         .update(cleanPayload)
         .eq('id', input.id)
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', effectiveTeacherId)
         .select()
         .single();
+      if (error && /publish_at|excluded_student_ids/i.test(error.message)) {
+        const retry = await sb
+          .from('content_distributions')
+          .update(basePayload)
+          .eq('id', input.id)
+          .eq('teacher_id', effectiveTeacherId)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error || !data) {
         if (isMissingColumnOrTableError(error?.message)) {
           throw new Error(
-            'Database chưa chạy migration 081 (bảng content_distributions). Vui lòng push nhánh main để CI áp dụng migration.'
+            `Không thể cập nhật lượt giao bài (database chưa đồng bộ schema mới): ${error?.message ?? ''}`
           );
         }
         throw new Error(error?.message || 'Không thể cập nhật lượt giao bài.');
       }
       saved = data as ContentDistributionRecord;
     } else {
-      const { data, error } = await sb
+      let { data, error } = await sb
         .from('content_distributions')
-        .insert({ ...cleanPayload, teacher_id: teacherId })
+        .insert({ ...cleanPayload, teacher_id: effectiveTeacherId })
         .select()
         .single();
+      if (error && /publish_at|excluded_student_ids/i.test(error.message)) {
+        const retry = await sb
+          .from('content_distributions')
+          .insert({ ...basePayload, teacher_id: effectiveTeacherId })
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error || !data) {
         if (isMissingColumnOrTableError(error?.message)) {
           throw new Error(
-            'Database chưa chạy migration 081 (bảng content_distributions). Vui lòng push nhánh main để CI áp dụng migration.'
+            `Không thể tạo lượt giao bài (database chưa đồng bộ schema mới): ${error?.message ?? ''}`
           );
         }
         throw new Error(error?.message || 'Không thể tạo lượt giao bài mới.');

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -93,8 +93,17 @@ export const WorksheetDeliveryDrawer: React.FC<WorksheetDeliveryDrawerProps> = (
     [students]
   );
 
+  const initKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initKeyRef.current = null;
+      return;
+    }
+    const key = `${book.id}`;
+    // Only reset drawer state when opening or switching to a different worksheet!
+    // Workspace reloads after publish MUST NOT wipe `confirmedWave` or user selections.
+    if (initKeyRef.current === key) return;
+    initKeyRef.current = key;
     setError('');
     setConfirmedWave(null);
     setSaving(false);

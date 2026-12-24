@@ -154,12 +154,23 @@ export function buildAssignmentPreflightCheck(params: {
   let missingAudioCount = 0;
   let missingExplanationCount = 0;
 
+  // Allow shared-audio Part 3/4 groups where only one question in the group carries audio_url
+  const groupsWithAudio = new Set<string>();
+  for (const q of questions) {
+    if (q.group_id && q.audio_url?.trim()) {
+      groupsWithAudio.add(q.group_id);
+    }
+  }
+
   questions.forEach((q, idx) => {
     if (!questionHasAnswerKey(q)) {
       missingKeyCount += 1;
       if (firstMissingKeyIdx === -1) firstMissingKeyIdx = idx;
     }
-    if (isListeningQuestionRequiringAudio(q) && !q.audio_url?.trim()) {
+    const hasOwnOrGroupAudio =
+      Boolean(q.audio_url?.trim()) ||
+      Boolean(q.group_id && groupsWithAudio.has(q.group_id));
+    if (isListeningQuestionRequiringAudio(q) && !hasOwnOrGroupAudio) {
       missingAudioCount += 1;
       if (firstMissingAudioIdx === -1) firstMissingAudioIdx = idx;
     }

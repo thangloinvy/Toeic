@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -117,8 +117,15 @@ export const AssignmentDeliveryDrawer: React.FC<AssignmentDeliveryDrawerProps> =
     [assignment, workspace.submissions, classMembers, students]
   );
 
+  const initKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initKeyRef.current = null;
+      return;
+    }
+    const key = `${assignment.id}`;
+    if (initKeyRef.current === key) return;
+    initKeyRef.current = key;
     setError('');
     setConfirmed(null);
     setSaving(false);
