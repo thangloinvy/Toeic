@@ -85,11 +85,17 @@ def check_template(page, origin, screenshots=None):
             page.evaluate('window.scrollTo(0,0)')
             page.screenshot(path=screenshots/f'exercises-{width}.png', animations='disabled')
     rows.first.get_by_role('button', name='Chưa chắc', exact=True).click()
+    # Reset scroll so the trigger isn't occluded behind the sticky header at 320px;
+    # otherwise Playwright's click auto-scrolls the window and skews viewport-relative y.
+    page.evaluate('window.scrollTo(0, 0)')
+    before_scroll_y = page.evaluate('window.scrollY')
     before_y = rows.first.bounding_box()['y']
     page.get_by_role('button', name='Danh sách câu', exact=True).click()
     drawer = page.get_by_test_id('exam-index-drawer')
     expect(drawer).to_be_visible()
+    after_scroll_y = page.evaluate('window.scrollY')
     after_y = rows.first.bounding_box()['y']
+    assert after_scroll_y == before_scroll_y, f'Opening drawer scrolled page: {before_scroll_y} -> {after_scroll_y}'
     assert abs(after_y - before_y) <= 1, f'Opening drawer shifted question vertically: {before_y} -> {after_y}'
     expect(drawer.get_by_role('button', name='Câu 1, đã làm, chưa chắc')).to_be_visible()
     drawer.get_by_role('button', name='Câu 6, đã làm', exact=True).click()
