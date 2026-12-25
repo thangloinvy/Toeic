@@ -1,3 +1,4 @@
+import '../teacherContextWorkbench.css';
 import type { QueueFilters, QueueSortOrder, TeacherQueueResult } from '../../../services/modules/teacherGradingQueue';
 import { useGradingDetails } from '../../../hooks/useGradingDetails';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -327,6 +328,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     };
   }, []);
   const [expandedQueueItem, setExpandedQueueItem] = useState<string | null>(null);
+  const [previewQueueId, setPreviewQueueId] = useState<string | null>(null);
   const [focusRow, setFocusRow] = useState<string | null>(null);
   const [savingExamReview, setSavingExamReview] = useState(false);
   const deskOrigin = React.useRef<HTMLElement | null>(null);
@@ -2729,6 +2731,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 ) : null}
 
                 {queueItems.length ? (
+                  <div className={`fc-context-workbench fc-context-workbench--queue${queueItems.some(q=>q.id===previewQueueId)?' fc-context-workbench--queue-open':''}`}>
                   <div role="region" aria-labelledby="queue-table-caption" className="fc-queue-table-wrap">
                     <table className="fc-queue-table">
                       <caption id="queue-table-caption" className="sr-only">
@@ -2772,9 +2775,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                                 </th>
                                 <td className="fc-qcol-title min-w-0">
                                   <div className="min-w-0">
-                                    <p className="truncate text-sm font-semibold text-[var(--fc-ui-text)]" title={item.title}>
-                                      {item.title}
-                                    </p>
+                                    <button type="button" aria-pressed={previewQueueId===item.id} onClick={()=>setPreviewQueueId(item.id)} className="fc-context-workbench__select block text-left text-sm font-semibold" title={item.title}>{item.title}</button>
                                     <p className="truncate text-xs text-[var(--fc-ui-muted)]">
                                       {queueSkill(item)}
                                       {isManual ? (
@@ -2917,6 +2918,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         })}
                       </tbody>
                     </table>
+                  </div>
+                  {(() => { const preview=queueItems.find(q=>q.id===previewQueueId); return preview && <aside className="fc-context-workbench__detail" data-testid="inbox-context-preview" aria-label="Xem bài đang chọn"><div className="flex items-center justify-between gap-2"><span className="fc-context-workbench__kicker">{preview.studentName} · {queueSkill(preview)}</span><button type="button" className="fc-button min-h-11 px-2 text-xs" onClick={()=>setPreviewQueueId(null)}>Đóng xem trước</button></div><h3>{preview.title}</h3><div className="fc-context-workbench__dark"><p>{preview.previewSnippet || 'Mở bài để xem nội dung đầy đủ.'}</p><small>{queueStatus(preview)}{preview.scoreLabel ? ` · ${preview.scoreLabel}` : ''}</small></div><h4>Phản hồi</h4><p>Chọn mở bài để xem nội dung và ghi nhận xét cho đúng lần nộp, không gửi điểm từ bản xem trước.</p><button type="button" className="fc-button min-h-11 px-3" data-variant="primary" onClick={()=>handleOpenInboxItem(preview)}>Mở trình chấm</button></aside>; })()}
                   </div>
                 ) : emptyState ? (
                   <div

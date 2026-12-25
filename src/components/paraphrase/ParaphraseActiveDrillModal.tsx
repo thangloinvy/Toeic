@@ -42,6 +42,7 @@ export function ParaphraseActiveDrillModal({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<string>();
+  const [proposedChoice, setProposedChoice] = useState<string>();
   const [matched, setMatched] = useState<string[]>([]);
   const [remaining, setRemaining] = useState(60);
   const [trap, setTrap] = useState('');
@@ -140,11 +141,12 @@ export function ParaphraseActiveDrillModal({
     setTrap('');
     setMatched(previous => [...previous, card.id]);
     setSelected(undefined);
+    setProposedChoice(undefined);
   }
 
   const done = mode === 'type' ? !current : remaining <= 0 || matched.length === matchCardById.size;
   return <dialog ref={dialog} onCancel={event => { event.preventDefault(); onClose(); }}
-    className="mx-auto my-auto max-h-[90dvh] w-[min(94vw,48rem)] overflow-y-auto rounded-2xl border border-fc-divider bg-white p-5 text-fc-text shadow-xl backdrop:bg-fc-rail/50 dark:border-fc-muted dark:bg-fc-rail dark:text-fc-on-primary">
+    className={`mx-auto my-auto max-h-[90dvh] ${mode === 'match' ? 'w-[min(94vw,70rem)]' : 'w-[min(94vw,48rem)]'} overflow-y-auto rounded-2xl border border-fc-divider bg-white p-5 text-fc-text shadow-xl backdrop:bg-fc-rail/50 dark:border-fc-muted dark:bg-fc-rail dark:text-fc-on-primary`}>
     <header className="mb-5 flex items-center justify-between gap-4">
       <h2 className="flex items-center gap-2 text-lg font-bold">{mode === 'type' ? <><Keyboard size={19} /> Gõ tái tạo trong ngữ cảnh</> : <><Shuffle size={19} /> Nối cặp chống bẫy</>}</h2>
       <button type="button" aria-label="Đóng luyện tập" onClick={onClose} className={PARAPHRASE_ACTION}><X size={18} /></button>
@@ -180,12 +182,17 @@ export function ParaphraseActiveDrillModal({
       {hints === 2 && phase === 'typing' && <p>{buildFirstLetterHint(prompt.answerInContext)}</p>}
     </div> : <div className="grid gap-3">
       <p className="text-sm font-semibold tabular-nums">Còn {remaining} giây</p>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="grid content-start gap-2">{[...matchCardById.values()].map(card => <button key={card.id} type="button"
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid content-start gap-2 rounded-2xl bg-[var(--fc-explore-canvas)] p-4 text-[var(--fc-explore-text)]"><h3 className="text-sm font-bold text-[var(--fc-explore-gold)]">Chọn một vế gốc · Đã nối {matched.length}/{matchCardById.size}</h3>{[...matchCardById.values()].map(card => <button key={card.id} type="button"
           aria-pressed={selected === card.id} disabled={matched.includes(card.id) || saving}
-          onClick={() => { setSelected(card.id); setTrap(''); }} className={`${PARAPHRASE_ACTION} text-left aria-pressed:ring-2 aria-pressed:ring-sky-500`}>{card.source_phrase}</button>)}</div>
-        <div className="grid content-start gap-2">{choices.map(choice => <button key={choice.id} type="button"
-          disabled={!selected || saving || matched.includes(choice.id)} onClick={() => void choose(choice)} className={`${PARAPHRASE_ACTION} text-left`}>{choice.text}</button>)}</div>
+          onClick={() => { setSelected(card.id); setProposedChoice(undefined); setTrap(''); }} className="min-h-11 rounded-xl border border-[var(--fc-explore-divider)] px-3 py-2 text-sm text-left font-semibold enabled:hover:bg-[var(--fc-explore-surface)] aria-pressed:bg-[var(--fc-explore-gold)] aria-pressed:text-[var(--fc-explore-on-gold)] disabled:opacity-50">{card.source_phrase}</button>)}</div>
+        <div className="grid content-start gap-2 rounded-2xl border border-fc-divider p-4">
+          <h3 className="text-sm font-bold">Cách nào giữ đúng ý?</h3>
+          {selected && <p className="rounded-lg bg-[var(--fc-study-workspace)] p-3 text-sm text-[var(--fc-study-text)]">{matchCardById.get(selected)?.source_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || matchCardById.get(selected)?.source_phrase}</p>}
+          {choices.map(choice => <button key={choice.id} type="button" aria-pressed={proposedChoice===choice.id}
+            disabled={!selected || saving || matched.includes(choice.id)} onClick={() => {setProposedChoice(choice.id);setTrap('');}} className={`${PARAPHRASE_ACTION} text-left aria-pressed:bg-[var(--fc-study-selected)] aria-pressed:ring-2 aria-pressed:ring-[var(--fc-study-primary)]`}>{choice.text}</button>)}
+          <button type="button" className="fc-button min-h-12 px-4 justify-self-end" data-variant="primary" disabled={!selected || !proposedChoice || saving || remaining<=0} onClick={()=>{const choice=choices.find(c=>c.id===proposedChoice);if(choice) void choose(choice);}}>Đối chiếu</button>
+        </div>
       </div>
       {trap && <p role="status" className="flex items-start gap-2 rounded-lg bg-fc-pending-bg p-3 text-fc-pending"><AlertTriangle size={18} /> {trap}</p>}
     </div>}

@@ -1,3 +1,4 @@
+import './teacherContextWorkbench.css';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -321,6 +322,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   ]);
 
   const [selectedBookId, setSelectedBookId] = useState<string>(books[0]?.id ?? '');
+  const [chapterPreviewId,setChapterPreviewId]=useState<string | null>(null);
   const [assignPickerOpen, setAssignPickerOpen] = useState(false);
   const [subTab, setSubTab] = useState<'tracker' | 'editor'>(() =>
     books[0]?.status === 'draft' ? 'editor' : 'tracker'
@@ -2007,6 +2009,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           {/* ================================================================ */}
           {subTab === 'tracker' ? (
             <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-5 space-y-4 shadow-xs">
+              {bookSections.length > 0 && (()=>{const chapter=bookSections.find(sec=>sec.id===chapterPreviewId)??bookSections[0];const chapterRows=gradingQueue.filter(q=>q.sectionId===chapter.id);const pending=chapterRows.filter(q=>q.needsReview);return <section className="fc-context-workbench" aria-label="Theo dõi từng chương" data-testid="reading-chapter-preview"><div className="fc-context-workbench__detail"><span className="fc-context-workbench__kicker">MỤC LỤC · {bookSections.length} MỤC</span><h3>{selectedBook.title}</h3><div className="grid gap-1">{bookSections.map(sec=><button key={sec.id} type="button" className="fc-context-workbench__select text-left" aria-pressed={sec.id===chapter.id} onClick={()=>setChapterPreviewId(sec.id)}>{sec.title} · {gradingQueue.filter(q=>q.sectionId===sec.id).length}/{trackedStudents.length} có bài nộp</button>)}</div></div><aside className="fc-context-workbench__detail"><span className="fc-context-workbench__kicker">{selectedBook.title}</span><h3>{chapter.title}</h3><div className="fc-context-workbench__dark"><p>{chapterRows.length}/{trackedStudents.length} học viên có bài nộp</p><small>{pending.length} bài đang cần xem</small></div><p>{Math.max(0,trackedStudents.length-chapterRows.length)} học viên chưa có bài nộp được ghi nhận. Chưa có bài nộp không đồng nghĩa chưa đọc.</p>{pending.map(row=><button type="button" key={row.studentId} className="fc-button min-h-11 px-3 text-left" onClick={()=>openReviewDrawer(row.studentId,chapter.id)}>Xem bài · {trackedStudents.find(stu=>stu.id===row.studentId)?.name ?? 'Học sinh'}</button>)}</aside></section>;})()}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fc-ui-muted)]">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-ui-text)] border border-[var(--fc-study-selected-border)] font-semibold">

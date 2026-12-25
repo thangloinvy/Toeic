@@ -136,8 +136,8 @@ async function main(): Promise<void> {
     path.join(root, 'src/components/vocab/arcade/VocabArcadeTab.tsx'),
     'utf8'
   );
-  assert.ok(arcadeSrc.includes("preloadAuditionAssets({ mode: 'idle' })"));
-  assert.ok(arcadeSrc.includes("preloadAuditionAssets({ mode: 'eager' })"));
+  assert.ok(!arcadeSrc.includes("preloadAuditionAssets({ mode: 'idle' })"), 'Goal picker must not prefetch 3D before Play');
+  assert.ok(arcadeSrc.includes("if (goalGame === 'audition') preloadAuditionAssets({ mode: 'eager' })"), 'Only confirmed Audition starts asset prefetch');
 
   const retargetSrc = fs.readFileSync(path.join(root, 'src/utils/mixamoVrmRetarget.ts'), 'utf8');
   assert.ok(retargetSrc.includes('clipSourceCache'), 'Parsed .vrma/.fbx sources are cached');

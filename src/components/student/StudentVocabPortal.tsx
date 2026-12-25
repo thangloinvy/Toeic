@@ -52,6 +52,7 @@ import {
 } from '../../utils/vocabStudy';
 import { TypingCheckResult } from '../vocab/ReverseRecallCard';
 import { ProgressiveFlashcardCard } from '../vocab/ProgressiveFlashcardCard';
+import '../vocab/contextReview.css';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { StudentBulkImportVocabModal } from '../vocab/StudentBulkImportVocabModal';
 import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
@@ -130,6 +131,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   });
   const hintsUsed = (openedHints.step1 ? 1 : 0) + (openedHints.step2 ? 1 : 0);
   const [grading, setGrading] = useState(false);
+  const gradingBusy = useRef(false);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [starsState, setStarsState] = useState<StudentAuditionShopState>(() =>
     createEmptyVocabStarWalletState()
@@ -458,7 +460,8 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   const handleGrade = useCallback(
     async (choice: 'forgot' | 'hard' | 'good' | 'easy') => {
       const card = studyQueue[currentIdx];
-      if (!card || grading) return;
+      if (!card || grading || gradingBusy.current || revealStep < 3) return;
+      gradingBusy.current = true;
       setGrading(true);
 
       const now = Date.now();
@@ -555,6 +558,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
           'error'
         );
       } finally {
+        gradingBusy.current = false;
         setGrading(false);
       }
     },
@@ -563,6 +567,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       studyQueue,
       currentIdx,
       grading,
+      revealStep,
       pin,
       resolvedDirection,
       typingResult,
@@ -582,6 +587,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         e.target.closest('button, a[href], summary, [role="button"], [role="tab"], [role="link"]')) return;
 
       if (e.key === 'a' || e.key === 'A') {
+        if (revealStep < 3 && resolvedDirection !== 'en_to_vi') return;
         const card = studyQueue[currentIdx];
         if (card) {
           e.preventDefault();
@@ -1052,6 +1058,20 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               </div>
             </div>
 
+            <div className="fc-context-review" data-testid="context-vocab-review">
+              <aside className="fc-context-review__story" aria-label="Tiến độ ôn thẻ">
+                <span className="fc-context-review__kicker">TỪ VỰNG · THẺ {currentIdx + 1}/{studyQueue.length}</span>
+                <div className="fc-context-review__orbit" aria-hidden="true">
+                  {([[202.19,255.619,90.69,'imgQuDo'],[161.33,337.333,49.83,'imgQuDo1'],[101.62,456.762,-9.88,'imgQuDo2'],[24.1,611.81,-87.4,'imgQuDo3'],[70.19,6.286,127.36,'imgQuDo4'],[124.14,9.429,58.74,'imgQuDo5'],[422.19,12.571,73.93,'imgQuDo6'],[454.67,6.286,215.36,'imgQuDo4'],[173.38,9.429,287.12,'imgQuDo5'],[524.86,12.571,319.07,'imgQuDo6'],[363,7.333,379.31,'imgQuDo7'],[41.38,5.238,273.5,'imgQuDo8'],[572.52,7.333,99.6,'imgQuDo7']] as const).map(([left,size,top,asset],i)=><img key={i} alt="" src={`/study-design/${asset}.svg`} style={{left:`${left/660*100}%`,top:`${top/437*100}%`,width:`${size/660*100}%`}}/>)}
+                  <span className="fc-context-review__orb fc-context-review__orb--headphones"><img src="/study-design/imgIconHeadphones.svg" width="26" height="26" alt=""/></span>
+                  <span className="fc-context-review__orb fc-context-review__orb--bookmark"><img src="/study-design/imgIconBookmark1.svg" width="26" height="26" alt=""/></span>
+                  <div className="fc-context-review__prompt"><strong>{resolvedDirection === 'en_to_vi' ? 'What does it mean?' : 'Which phrase?'}</strong><span>{revealStep >= 3 ? 'ĐÃ MỞ ĐÁP ÁN' : 'TỰ NHỚ TRƯỚC KHI KIỂM TRA'}</span></div>
+                </div>
+                <h3>{currentCard.source_label || 'Ôn tập từ vựng'}</h3>
+                <progress max={studyQueue.length} value={currentIdx} aria-label="Số thẻ đã xử lý" />
+                <p>Chỉ ghi nhận lượt ôn khi em đã kiểm tra và chọn lịch ôn. Khi không có phương án được soạn sẵn, tiếp tục dùng thẻ tự nhớ.</p>
+              </aside>
+              <div className="fc-context-review__card">
             <ProgressiveFlashcardCard
               card={currentCard}
               direction={resolvedDirection}
@@ -1066,6 +1086,8 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               autoSpeakOnReveal={autoSpeakOnFlip}
               onToggleAutoSpeakOnReveal={handleToggleAutoSpeakOnFlip}
             />
+              </div>
+            </div>
 
             {revealStep >= 3 ? (
               <div className="space-y-2.5" data-testid="srs-grading-bar">

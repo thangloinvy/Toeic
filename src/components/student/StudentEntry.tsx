@@ -17,6 +17,7 @@ import type { StudentHubProps } from './StudentHub';
 import { MascotMotion } from '../mascots/MascotMotion';
 import { RecoveryFirefly, type FireflyRecoveryKind } from '../mascots/RecoveryFirefly';
 import studentWelcomeMascots from './student-welcome-mascots.webp';
+import '../ui/authFocus.css';
 
 const Workspace = lazyWithRetry(() => import('./StudentHub').then(m => ({ default: m.StudentHub })), 'StudentHub');
 
@@ -105,13 +106,13 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
     const slotCount = Math.max(4, Math.min(6, typedLength || 4));
 
     return (
-      <div className="fc-entry flex flex-col justify-between pb-5">
-        <div className="fc-entry-grid fc-student-entry-grid w-full">
-          <div className="fc-entry-brand">
+      <div className="fc-entry fc-auth-focus fc-auth-focus--student flex flex-col justify-between pb-5">
+        <div className="fc-entry-grid fc-student-entry-grid fc-auth-focus__grid w-full">
+          <div className="fc-entry-brand fc-auth-focus__brand">
             <div className="flex items-center gap-2.5">
               <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
               <div>
-                <div className="text-base font-bold text-[var(--fc-ui-text)]">
+                <div className="fc-auth-focus__brand-label text-base font-bold">
                   Cổng Tự Học Học Sinh
                 </div>
               </div>
@@ -126,9 +127,13 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
             </button>
           </div>
 
+          <aside className="fc-auth-focus__note fc-auth-focus__note--left" aria-hidden="true">
+            <img src="/auth-design/pin-imgIconBookmark.svg" alt="" width="44" height="44" />
+            <p>Chào em trở lại.</p>
+          </aside>
           <form
-            onSubmit={handleLoginSubmit}
-            className="fc-panel fc-student-pin-frame p-4 sm:p-6 lg:p-7 space-y-4 min-w-0"
+            onSubmit={(event) => { if (loading || !pinInput.trim()) event.preventDefault(); else handleLoginSubmit(event); }}
+            className="fc-panel fc-auth-focus__card fc-student-pin-frame p-4 sm:p-6 lg:p-7 space-y-4 min-w-0"
             data-pin-started={typedLength > 0 ? 'true' : undefined}
           >
             <div
@@ -232,19 +237,19 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                       maxLength={8}
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
-                      placeholder="••••"
+                      placeholder="Nhập mã PIN"
                       aria-invalid={Boolean(loginError && !recoveryKind)}
                       autoFocus
                       required
-                      className="fc-field h-12 w-full bg-white pl-10 pr-11 text-lg tabular-nums tracking-[0.28em]"
+                      className="fc-field fc-auth-focus__input w-full bg-white pl-10 pr-20 text-base tabular-nums"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPin((v) => !v)}
                       aria-label={showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN'}
-                      className="absolute right-0.5 top-1/2 -translate-y-1/2 inline-flex size-11 items-center justify-center rounded-lg text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] transition-colors"
+                      className="fc-auth-focus__visibility absolute right-0.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-lg text-[var(--fc-study-primary)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
                     >
-                      {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}<span>{showPin ? 'Ẩn' : 'Hiện'}</span>
                     </button>
                   </div>
 
@@ -319,6 +324,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
                 <Button
                   type="submit"
+                  data-variant="primary"
                   disabled={loading || !pinInput.trim()}
                   aria-busy={loading}
                   className="fc-button fc-press-btn w-full min-h-[48px] rounded-[10px] text-sm font-semibold bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white"
@@ -329,9 +335,13 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
               </>
             )}
           </form>
+          <aside className="fc-auth-focus__note fc-auth-focus__note--right">
+            <img src="/auth-design/pin-imgIconMessageSquare.svg" alt="" width="44" height="44" />
+            <p>Em có thể bấm Hiện để kiểm tra lại mã trước khi vào học. Nếu quên mã, hãy liên hệ giáo viên.</p>
+          </aside>
         </div>
 
-        <div className="text-center text-xs text-[var(--fc-ui-muted)] pt-5">
+        <div className="fc-auth-focus__footer text-center text-xs pt-5">
           Fluency Coach • Không gian tự học tiếng Anh cá nhân hóa
         </div>
       </div>

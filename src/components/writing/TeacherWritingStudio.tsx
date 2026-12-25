@@ -1,5 +1,6 @@
+import '../teacher/teacherContextWorkbench.css';
 import { QuickParaphraseButton } from '../paraphrase/QuickParaphraseExtractorDrawer';
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   AlertTriangle,
@@ -268,6 +269,8 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   // Grading working copy
   const [draftAnnotations, setDraftAnnotations] = useState<WritingAnnotation[]>([]);
   const [focusedAnnotationId, setFocusedAnnotationId] = useState<string | null>(null);
+  const localDrafts = useRef(new Map<string,{annotations:WritingAnnotation[],scores:WritingCriteriaScores,manual:boolean,feedback:string,upgrade:string,final:string}>());
+  const hydratedDraftKey = useRef<string | null>(null);
   const [criteriaScores, setCriteriaScores] = useState<WritingCriteriaScores>({
     task_achievement: 6.0,
     coherence_cohesion: 6.0,
@@ -551,18 +554,25 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   const activeSub = useMemo(
     () =>
       filteredSubmissions.find((s) => s.id === selectedSubId) ??
-      submissions.find((s) => s.id === selectedSubId) ??
+      submissions.find((s) => s.id === selectedSubId && (!classStudentSet || classStudentSet.has(s.student_id)) && (selectedTrack === 'all' || taskMap.get(s.task_id)?.track === selectedTrack)) ??
       filteredSubmissions[0] ??
       null,
-    [filteredSubmissions, submissions, selectedSubId]
+    [filteredSubmissions, submissions, selectedSubId,classStudentSet, selectedTrack,taskMap]
   );
 
   const activeTask = activeSub ? taskMap.get(activeSub.task_id) ?? null : null;
   const activeStudent = activeSub ? studentMap.get(activeSub.student_id) ?? null : null;
 
-  // Hydrate grading working copy whenever activeSub changes
+  const draftKey = activeSub ? `${activeSub.id}:${activeSub.updated_at}` : null;
+  useEffect(()=>{
+    if(draftKey && hydratedDraftKey.current===draftKey) localDrafts.current.set(draftKey,{annotations:draftAnnotations,scores:criteriaScores,manual:manualOverallOverride,feedback:teacherOverallFeedback,upgrade:sampleUpgradeText,final:teacherFinalComment});
+  },[draftKey,draftAnnotations,criteriaScores,manualOverallOverride,teacherOverallFeedback,sampleUpgradeText,teacherFinalComment]);
+  // Restore local notes only to the exact source revision, never another learner or resubmission.
   useEffect(() => {
-    if (!activeSub) return;
+    hydratedDraftKey.current = draftKey;
+    if (!activeSub || !draftKey) return;
+    const cached=localDrafts.current.get(draftKey);
+    if(cached){setDraftAnnotations(cached.annotations);setCriteriaScores(cached.scores);setManualOverallOverride(cached.manual);setTeacherOverallFeedback(cached.feedback);setSampleUpgradeText(cached.upgrade);setTeacherFinalComment(cached.final);setFocusedAnnotationId(null);setSelectionPopover(null);return;}
     setDraftAnnotations(activeSub.annotations ?? []);
     setFocusedAnnotationId(null);
     setSelectionPopover(null);
@@ -850,6 +860,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
         assignedRewriteMode,
         teacherFinalComment: teacherFinalComment.trim() || null,
       });
+      if(draftKey) localDrafts.current.delete(draftKey);
       setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       const fbSummary =
         teacherOverallFeedback.trim() ||
@@ -1366,6 +1377,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                   </div>
 
                   {/* Selectable Essay Paragraphs (#220 Floating IELTS Tag Toolbar) */}
+                  <div className="fc-context-workbench" data-testid="writing-context-desk">
                   <FcSelectionTooltip
                     enabled
                     actions={activeTags.slice(0, 7).map((tag, idx): FcSelectionAction => ({
@@ -1400,6 +1412,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       ))}
                     </div>
                   </FcSelectionTooltip>
+                  <aside className="fc-context-workbench__detail" aria-label="Nhận xét theo đoạn"><span className="fc-context-workbench__kicker">{activeStudent?.name ?? 'Học sinh'} · {activeSub.draft1_word_count} TỪ</span><h3>Nhận xét theo đoạn</h3><p>{draftAnnotations.length} ghi chú trong bản đang chấm. Nháp được giữ trong phiên này cho đúng lần nộp; chỉ gửi khi giáo viên chốt.</p>{draftAnnotations.map(ann=><button type="button" key={ann.id} className="fc-context-workbench__select text-left" aria-pressed={focusedAnnotationId===ann.id} onClick={()=>{setFocusedAnnotationId(ann.id);document.querySelector(`[data-p-idx="${ann.paragraph_idx}"]`)?.scrollIntoView({block:'nearest'});}}>Đoạn {ann.paragraph_idx+1} · {ann.tag_code}: {ann.selected_text}</button>)}{[...localDrafts.current].filter(([key,v])=>key.startsWith(`${activeSub.id}:`) && key!==draftKey && (v.annotations.length>0 || v.feedback.trim())).map(([key,v])=><details key={key}><summary className="text-sm text-[var(--fc-study-pending)]">Bản nộp đã đổi · xem nháp cũ</summary>{v.annotations.map(n=><p key={n.id} className="text-sm">{n.selected_text}: {n.comment}</p>)}<p className="text-sm">{v.feedback}</p><p className="text-xs">Nháp cũ không tự gắn vào văn bản mới.</p></details>)}</aside></div>
 
                   {/* Annotation Creation Popover */}
                   {selectionPopover ? (

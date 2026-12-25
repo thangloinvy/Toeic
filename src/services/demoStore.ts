@@ -3066,7 +3066,7 @@ export function demoApprovePendingVocabCard(
   return { card: approvedCard, libraryItem: libItem! };
 }
 
-export function demoBulkApproveMatchedPendingCards(studentId?: string | null): {
+export function demoBulkApproveMatchedPendingCards(studentId?: string | null,cardIds?: readonly string[]): {
   approvedCount: number;
   cards: VocabCardRecord[];
 } {
@@ -3081,6 +3081,7 @@ export function demoBulkApproveMatchedPendingCards(studentId?: string | null): {
 
   snap.vocabCards = snap.vocabCards.map((c) => {
     if (c.status !== 'pending') return c;
+    if (cardIds && !cardIds.includes(c.id)) return c;
     if (studentId && c.student_id !== studentId) return c;
 
     const lib =

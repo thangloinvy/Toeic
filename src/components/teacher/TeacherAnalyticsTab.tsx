@@ -1,3 +1,4 @@
+import './teacherContextWorkbench.css';
 import React, { useEffect, useMemo, useState } from 'react';
 import { generateUniqueSixDigitStudentPin } from '../../utils/pinGenerator';
 import {
@@ -153,11 +154,11 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   }, [workspace.students, workspace.classMembers, selectedClassId, selectedTrack]);
 
   const demoStudents = useMemo(
-    () => workspace.students.filter((s) => isTestStudentAccount(s)),
-    [workspace.students]
+    () => selectedClassId === 'all' && selectedTrack === 'all' ? workspace.students.filter((s) => isTestStudentAccount(s)) : [],
+    [workspace.students, selectedClassId, selectedTrack]
   );
 
-  const visibleDefaultPool = realStudents.length > 0 ? realStudents : workspace.students;
+  const visibleDefaultPool = [...realStudents, ...demoStudents];
 
   const [selectedStudentId, setSelectedStudentId] = useState(
     focusedStudentId || (visibleDefaultPool[0]?.id ?? '')
@@ -169,6 +170,8 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
     }
   }, [focusedStudentId]);
   const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [comparisonDays,setComparisonDays]=useState(30);
+  const [comparisonSection,setComparisonSection]=useState('all');
   const [trackProfileModal, setTrackProfileModal] = useState<{
     open: boolean;
     student: StudentRecord | null;
@@ -223,7 +226,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [journeyRails, setJourneyRails] = useState<StudentJourneyRailRecord[]>([]);
 
   const student =
-    workspace.students.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
+    visibleDefaultPool.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
   const activeStudentIdRef = React.useRef<string>('');
   const prevLoadedStudentIdRef = React.useRef<string>('');
   activeStudentIdRef.current = student?.id ?? '';
@@ -379,7 +382,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
     () =>
       student
         ? workspace.errorBank.filter((e) => e.student_id === student.id)
-        : workspace.errorBank,
+        : [],
     [workspace.errorBank, student]
   );
 
@@ -391,6 +394,18 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
     [workspace.submissions, student]
   );
 
+  const sectionKeys = Array.from(new Set(studentSubmissions.flatMap(sub=>Object.keys(sub.section_breakdown ?? {}))));
+  const selectedSection = sectionKeys.includes(comparisonSection) ? comparisonSection : 'all';
+  const referenceTime = Date.now();
+  const periodMs = comparisonDays*86400000;
+  const summarizePeriod = (from:number,to:number,key:string) => {
+    const items=studentSubmissions.filter(sub=>{const timestamp=Date.parse(sub.submitted_at);return timestamp>=from && timestamp<to;});
+    let correct=0,total=0,count=0;
+    for(const item of items){const row=key==='all'?{correct:item.score_correct,total:item.score_total}:item.section_breakdown?.[key];if(!row || !Number.isFinite(row.total) || row.total<=0 || !Number.isFinite(row.correct) || row.correct<0 || row.correct>row.total)continue;correct+=row.correct;total+=row.total;count++;}
+    return {percent:total?Math.round(correct/total*100):null,total,count};
+  };
+  const recentComparison=summarizePeriod(referenceTime-periodMs,referenceTime,selectedSection);
+  const previousComparison=summarizePeriod(referenceTime-2*periodMs,referenceTime-periodMs,selectedSection);
   const tagStats = useMemo(
     () => computeGlobalErrorTagStats(studentErrors),
     [studentErrors]
@@ -628,7 +643,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 <optgroup label={`Học sinh (${realStudents.length})`}>
                   {realStudents.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name} (PIN: {s.pin_code})
+                      {s.name}
                     </option>
                   ))}
                 </optgroup>
@@ -637,18 +652,12 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 <optgroup label="Tài khoản Học sinh Test">
                   {demoStudents.map((s) => (
                     <option key={s.id} value={s.id}>
-                      [TEST] {s.name} (PIN: {s.pin_code})
+                      [TEST] {s.name}
                     </option>
                   ))}
                 </optgroup>
               )}
-              {realStudents.length === 0 && demoStudents.length === 0
-                ? workspace.students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} (PIN: {s.pin_code})
-                    </option>
-                  ))
-                : null}
+              {!visibleDefaultPool.length && <option value="">Không có học viên trong phạm vi này</option>}
             </select>
           ) : null}
         </div>
@@ -794,6 +803,12 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           onNotify={onNotify}
         />
       )}
+
+      {student && <section className="fc-context-workbench" data-testid="analytics-period-comparison" aria-label="So sánh hai giai đoạn">
+        <div className="fc-context-workbench__detail"><span className="fc-context-workbench__kicker">{student.name} · KỸ NĂNG</span><h3>Phân tích &amp; Lộ trình</h3><label className="text-sm font-semibold">Số ngày mỗi giai đoạn <input type="number" min={1} max={365} value={comparisonDays} onChange={e=>{const days=Number(e.target.value);if(Number.isInteger(days)&&days>=1&&days<=365)setComparisonDays(days);}} className="fc-field ml-2 min-h-11 px-2 w-24"/></label><div className="flex gap-2"><button type="button" className="fc-button min-h-11 px-3" onClick={()=>setComparisonDays(7)}>7 ngày</button><button type="button" className="fc-button min-h-11 px-3" onClick={()=>setComparisonDays(30)}>30 ngày</button></div>
+        <div className="grid gap-1" role="group" aria-label="Chọn kỹ năng">{['all',...sectionKeys].map(key=><button key={key} type="button" className="fc-context-workbench__select text-left" aria-pressed={selectedSection===key} onClick={()=>setComparisonSection(key)}>{key==='all'?'Tổng hợp bài làm':key}</button>)}</div></div>
+        <aside className="fc-context-workbench__detail"><span className="fc-context-workbench__kicker">{comparisonDays} NGÀY GẦN NHẤT · ĐỘ CHÍNH XÁC</span><h3>{selectedSection==='all'?'Tổng hợp':selectedSection}</h3><div className="fc-context-workbench__dark"><p>{previousComparison.percent===null?'—':`${previousComparison.percent}%`} → {recentComparison.percent===null?'—':`${recentComparison.percent}%`}</p><small>Trước: {previousComparison.count} bài, {previousComparison.total} câu · Gần đây: {recentComparison.count} bài, {recentComparison.total} câu</small></div><h4>Đọc kết quả</h4><p>{previousComparison.percent===null || recentComparison.percent===null ? 'Chưa đủ dữ liệu ở cả hai giai đoạn để so sánh.' : `Chênh lệch ${recentComparison.percent-previousComparison.percent} điểm phần trăm. Xem số bài và câu được tính trước khi kết luận.`}</p><p>Nguồn: bài nộp thực tế của học viên đang chọn, không sử dụng điểm giả định.</p></aside>
+      </section>}
 
       {/* Lộ trình Tiến độ Mục tiêu (Bản đồ Đường ray đa lộ trình + Gợi ý can thiệp GV) */}
       {student ? (

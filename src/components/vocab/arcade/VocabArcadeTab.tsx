@@ -3,7 +3,6 @@ import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import { preloadAuditionAssets } from '../../../utils/auditionAssetPreload';
 import {
   ArrowLeft,
-  Award,
   BookOpen,
   Clock,
   Gamepad2,
@@ -38,7 +37,8 @@ import {
 import { FcQuestionFeedbackButton } from '../../ui/patterns';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
-import { SpotlightCard, type SpotlightTone } from '../../ui/magic';
+import { type SpotlightTone } from '../../ui/magic';
+import './arcadeGoalPicker.css';
 const WordSearchGame = lazyWithRetry(
   () => import('./WordSearchGame').then((m) => ({ default: m.WordSearchGame })),
   'WordSearchGame',
@@ -149,6 +149,12 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   onNotify,
 }) => {
   const [activeGame, setActiveGame] = useState<VocabGameType | null>(null);
+  const [goalGame, setGoalGame] = useState<VocabGameType>('word_scramble');
+  const startChosenGame = () => {
+    if (!hasEnoughCards) return;
+    if (goalGame === 'audition') preloadAuditionAssets({ mode: 'eager' });
+    setActiveGame(goalGame);
+  };
 
   useEffect(() => {
     if (activeGame !== 'audition') {
@@ -163,10 +169,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
     [onAuditionPlayingChange]
   );
 
-  // Warm the Audition 3D chunk + character/animation files in the background while the student browses games.
-  useEffect(() => {
-    preloadAuditionAssets({ mode: 'idle' });
-  }, []);
+  // The 13B goal picker must not fetch heavy 3D assets before the learner confirms Play.
   const [sourceMode, setSourceMode] = useState<VocabGameSourceMode>('due_or_weak');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [starsState, setStarsState] = useState<StudentAuditionShopState>(() =>
@@ -459,94 +462,26 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
         </Suspense>
       ) : (
         <div className="space-y-5">
-          {/* 5 Visual Game Spotlight Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {(['word_search', 'word_scramble', 'match', 'gravity', 'audition'] as const).map((gameKey) => {
-              const meta = GAME_META[gameKey];
-              const best = personalBests[gameKey];
-              const Icon = meta.Icon;
-
-              return (
-                <SpotlightCard
-                  key={gameKey}
-                  interactive
-                  tone={meta.spotTone}
-                  className="arcade-explore-card p-5 flex flex-col"
-                  {...(gameKey === 'audition'
-                    ? {
-                        onPointerEnter: () => preloadAuditionAssets({ mode: 'eager' }),
-                        onFocusCapture: () => preloadAuditionAssets({ mode: 'eager' }),
-                        onTouchStart: () => preloadAuditionAssets({ mode: 'eager' }),
-                      }
-                    : {})}
-                >
-                  <div className="flex flex-col justify-between gap-4 h-full">
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div
-                          className={`w-11 h-11 rounded-2xl ${meta.iconBgClass} flex items-center justify-center shrink-0`}
-                        >
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <div className="flex flex-col items-end gap-1">
-                          <Badge
-                            variant="secondary"
-                            className="arcade-explore-pill text-[11px] font-semibold"
-                          >
-                            {meta.badge}
-                          </Badge>
-                          {meta.highlightTag ? (
-                            <Badge
-                              className={`${
-                                gameKey === 'word_scramble' ? 'bg-[var(--fc-study-success)]' : 'bg-[var(--fc-explore-ribbon)]'
-                              } text-white text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5`}
-                            >
-                              {meta.highlightTag}
-                            </Badge>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div>
-                        <h3 className="arcade-explore-title text-lg font-semibold" style={{ fontFamily: 'var(--fc-font-display)' }}>
-                          {meta.title}
-                        </h3>
-                        <p className="arcade-explore-muted text-xs mt-1.5 leading-relaxed">
-                          {meta.subtitle}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 pt-2">
-                      <div className="arcade-explore-record rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-                        <span className="arcade-explore-accent inline-flex items-center gap-1 font-semibold">
-                          <Award className="w-3.5 h-3.5" />
-                          <span>Kỷ lục:</span>
-                        </span>
-                        {best ? (
-                          <span className="arcade-explore-title font-extrabold tabular-nums">
-                            {gameKey === 'match'
-                              ? `${best.fastestSeconds}s • ${best.bestScore} đ`
-                              : `${best.bestScore} điểm`}
-                          </span>
-                        ) : (
-                          <span className="arcade-explore-muted">Chưa có kỷ lục</span>
-                        )}
-                      </div>
-
-                      <Button
-                        type="button"
-                        onClick={() => setActiveGame(gameKey)}
-                        className="arcade-explore-cta fc-press-btn w-full text-xs sm:text-sm font-bold gap-1.5 transition-all"
-                      >
-                        <Gamepad2 className="w-4 h-4" />
-                        <span>Vào chơi ngay</span>
-                      </Button>
-                    </div>
-                  </div>
-                </SpotlightCard>
-              );
-            })}
+          <div className="arcade-goal-picker" data-testid="arcade-goal-picker">
+            <div className="arcade-goal-preview">
+              <div className="arcade-goal-kicker">LUYỆN TỪ · {poolCards.length} từ</div>
+              <div className="arcade-goal-art" aria-hidden="true">
+                {([[202.19,255.619,90.69,'imgQuDo'],[161.33,337.333,49.83,'imgQuDo1'],[101.62,456.762,-9.88,'imgQuDo2'],[24.1,611.81,-87.4,'imgQuDo3'],[70.19,6.286,127.36,'imgQuDo4'],[124.14,9.429,58.74,'imgQuDo5'],[422.19,12.571,73.93,'imgQuDo6'],[454.67,6.286,215.36,'imgQuDo4'],[173.38,9.429,287.12,'imgQuDo5'],[524.86,12.571,319.07,'imgQuDo6'],[363,7.333,379.31,'imgQuDo7'],[41.38,5.238,273.5,'imgQuDo8'],[572.52,7.333,99.6,'imgQuDo7']] as const).map(([left,size,top,asset],i)=><img key={i} alt="" src={`/study-design/${asset}.svg`} style={{left:`${left/660*100}%`,top:`${top/437*100}%`,width:`${size/660*100}%`}}/>)}
+                <span className="arcade-goal-orb"><img alt="" src="/study-design/imgIconSparkles1.svg" width="26" height="26"/></span>
+                <div className="arcade-goal-focus">{React.createElement(GAME_META[goalGame].Icon,{className:'size-12'})}<strong>{GAME_META[goalGame].title}</strong></div>
+              </div>
+              <h3>{GAME_META[goalGame].title}</h3><p>{GAME_META[goalGame].subtitle}</p>
+              <p className="arcade-goal-record">{personalBests[goalGame] ? `Kỷ lục: ${personalBests[goalGame]?.bestScore} điểm` : 'Chưa có kỷ lục'}</p>
+            </div>
+            <section className="arcade-goal-options" aria-label="Mục tiêu luyện từ vựng">
+              <span className="arcade-goal-kicker">BỘ TỪ · {poolCards.length} TỪ</span>
+              <h2>Em muốn luyện gì hôm nay?</h2>
+              <p>Mục tiêu của em</p>
+              <div role="group" aria-label="Chọn mục tiêu">
+                {([['word_scramble','Viết đúng chính tả'],['word_search','Nhớ mặt chữ'],['match','Nối từ với nghĩa'],['gravity','Gõ từ nhanh'],['audition','Tăng phản xạ theo nhịp']] as const).map(([game,label],i)=> <button type="button" key={game} aria-pressed={goalGame===game} className="arcade-goal-option" onClick={()=>setGoalGame(game)}><span>{String.fromCharCode(65+i)}</span><span><strong>{label}</strong><small>{GAME_META[game].title}</small></span><span aria-hidden="true">{goalGame===game?'✓':'→'}</span></button>)}
+              </div>
+              <div className="arcade-goal-footer"><span>Chọn mục tiêu rồi xác nhận để bắt đầu.</span><Button type="button" data-testid="arcade-confirm-play" disabled={!hasEnoughCards} onClick={startChosenGame} className="fc-button" data-variant="primary"><Gamepad2 size={16}/> Chơi {GAME_META[goalGame].title}</Button></div>
+            </section>
           </div>
 
           {/* Lịch sử chơi gần đây của học sinh */}

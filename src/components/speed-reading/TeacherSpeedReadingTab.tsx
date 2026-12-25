@@ -1,3 +1,4 @@
+import '../teacher/teacherContextWorkbench.css';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -1044,7 +1045,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
             const trackMeta = TRACK_META[t.track] ?? TRACK_META.general;
             const taskAttempts = attemptsByTaskId.get(t.id) ?? [];
             const validTimedWpms = taskAttempts
-              .filter((a) => !a.is_suspicious_wpm && typeof a.wpm_score === 'number' && a.wpm_score > 0)
+              .filter((a) => !a.is_suspicious_wpm && a.reading_seconds!==0 && typeof a.wpm_score === 'number' && Number.isFinite(a.wpm_score) && a.wpm_score > 0)
               .map((a) => a.wpm_score as number);
             const avgWpm =
               validTimedWpms.length > 0
@@ -2069,18 +2070,18 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
         {resultsTask ? (() => {
           const taskAttempts = attemptsByTaskId.get(resultsTask.id) ?? [];
           const validWpms = taskAttempts
-            .filter((a) => !a.is_suspicious_wpm && typeof a.wpm_score === 'number' && a.wpm_score > 0)
+            .filter((a) => !a.is_suspicious_wpm && a.reading_seconds!==0 && typeof a.wpm_score === 'number' && Number.isFinite(a.wpm_score) && a.wpm_score > 0)
             .map((a) => a.wpm_score as number);
           const avgWpm = validWpms.length > 0
             ? Math.round(validWpms.reduce((s, v) => s + v, 0) / validWpms.length)
             : null;
           const bestWpm = validWpms.length > 0 ? Math.max(...validWpms) : null;
-          const avgComp = taskAttempts.length > 0
-            ? Math.round(
-                taskAttempts.reduce((s, a) => s + Number(a.comprehension_pct ?? 0), 0) /
-                  taskAttempts.length
-              )
-            : null;
+          const compAttempts=taskAttempts.filter(a=>a.comprehension_total>0 && Number.isFinite(a.comprehension_correct) && a.comprehension_correct>=0 && a.comprehension_correct<=a.comprehension_total);
+          const compTotal=compAttempts.reduce((sum,a)=>sum+a.comprehension_total,0);
+          const avgComp=compTotal?Math.round(compAttempts.reduce((sum,a)=>sum+a.comprehension_correct,0)/compTotal*100):null;
+          const sortedWpms=[...validWpms].sort((a,b)=>a-b);
+          const medianWpm=sortedWpms.length ? Math.round((sortedWpms[Math.floor((sortedWpms.length-1)/2)] + sortedWpms[Math.ceil((sortedWpms.length-1)/2)])/2):null;
+          const fastLowComp=taskAttempts.filter(a=>!a.is_suspicious_wpm && a.reading_seconds!==0 && medianWpm!==null && Number(a.wpm_score)>medianWpm && a.comprehension_total>0 && a.comprehension_correct/a.comprehension_total<.5);
           const wc = resultsTask.word_count > 0 ? resultsTask.word_count : countEnglishWords(resultsTask.passage_text);
 
           return (
@@ -2112,6 +2113,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                 </div>
               </div>
 
+              <section className="fc-context-workbench__detail" data-testid="speed-reading-speed-accuracy"><span className="fc-context-workbench__kicker">ĐỌC NHANH VÀ ĐỌC HIỂU · {resultsTask.cefr_level} · {wc} TỪ</span><h3>{resultsTask.title}</h3><div className="fc-context-workbench__dark"><p>{medianWpm===null?'Chưa có WPM hợp lệ':`${medianWpm} từ/phút (trung vị)`} · {avgComp===null?'Chưa có điểm đọc hiểu':`${avgComp}% đúng`}</p><small>{validWpms.length} lượt tốc độ hợp lệ · {compAttempts.length} lượt có câu hỏi đọc hiểu ({compTotal} câu)</small></div><p>{taskAttempts.filter(a=>a.is_suspicious_wpm || a.reading_seconds===0).length} lượt có tốc độ bất thường hoặc thời gian 0 không tính vào WPM trung vị. {fastLowComp.length} lượt nhanh hơn trung vị nhưng đúng dưới một nửa số câu: kiểm tra từng lượt trước khi đánh giá.</p></section>
               {/* Nút mở form nhập bù hoặc Form sửa/nhập bù chỉ số */}
               {attemptFormOpen ? (
                 <form

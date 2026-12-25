@@ -66,6 +66,11 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
   const [errorWord, setErrorWord] = useState('');
   const [phoneticFix, setPhoneticFix] = useState('');
   const [commentText, setCommentText] = useState('');
+  const composerMemory=useRef(new Map<string,{stamp:string,category:SpeakingNoteCategory,word:string,fix:string,comment:string}>());
+  const composerKey=`${attemptNumber}:${recordingUrl}`;
+  const hydratedComposer=useRef<string|null>(null);
+  useEffect(()=>{if(hydratedComposer.current===composerKey)composerMemory.current.set(composerKey,{stamp:manualMmSs,category:noteCategory,word:errorWord,fix:phoneticFix,comment:commentText});},[composerKey,manualMmSs,noteCategory,errorWord,phoneticFix,commentText]);
+  useEffect(()=>{hydratedComposer.current=composerKey;const cached=composerMemory.current.get(composerKey);audioRef.current?.pause();setCurrentSec(0);setDurationSec(0);setIsPlaying(false);setManualMmSs(cached?.stamp??'00:00');setNoteCategory(cached?.category??'pronunciation');setErrorWord(cached?.word??'');setPhoneticFix(cached?.fix??'');setCommentText(cached?.comment??'');},[composerKey]);
 
   const media = useMemo(
     () => resolveSpeakingMedia(recordingUrl),
@@ -103,14 +108,16 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
 
   const seekAudioTo = (targetSecond: number) => {
     if (!audioRef.current || !media.supportsTimestampSync) return;
-    const clamped = Math.max(0, targetSecond);
+    if (!Number.isFinite(targetSecond)) return;
+    const duration=audioRef.current.duration;
+    const clamped = Math.max(0,Number.isFinite(duration)&&duration>0?Math.min(targetSecond,duration):targetSecond);
     audioRef.current.currentTime = clamped;
     setCurrentSec(clamped);
     void audioRef.current.play().catch(() => undefined);
   };
 
   const handleJumpToNote = (note: SpeakingTimestampNote) => {
-    if (!media.supportsTimestampSync) return;
+    if (!media.supportsTimestampSync || note.attempt_number!==attemptNumber) return;
     // Lùi 2 giây để học sinh nghe rõ ngữ cảnh trước lỗi
     seekAudioTo(Math.max(0, note.second_mark - 2));
   };
@@ -119,7 +126,8 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
     e.preventDefault();
     if (!onChangeNotes) return;
     const parsedSec = parseMmSsToSeconds(manualMmSs);
-    const sec = parsedSec ?? Math.max(0, Math.floor(currentSec));
+    const rawSec = parsedSec ?? Math.max(0, Math.floor(currentSec));
+    const sec=media.supportsTimestampSync && durationSec>0?Math.min(rawSec,Math.floor(durationSec)):rawSec;
     if (!commentText.trim() && !errorWord.trim()) return;
 
     const newNote: SpeakingTimestampNote = {
@@ -144,8 +152,8 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
   };
 
   const sortedNotes = useMemo(
-    () => timestampNotes.toSorted((a, b) => a.second_mark - b.second_mark),
-    [timestampNotes]
+    () => timestampNotes.filter(note=>note.attempt_number===attemptNumber).toSorted((a, b) => a.second_mark - b.second_mark),
+    [timestampNotes,attemptNumber]
   );
 
   return (
@@ -195,6 +203,7 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
           <div className="space-y-2.5">
             {/* CRITICAL: TUYỆT ĐỐI KHÔNG gắn crossOrigin="anonymous" lên thẻ <audio> để Safari/Chrome/iOS theo 302 GitHub Releases */}
             <audio
+              key={composerKey}
               ref={audioRef}
               controls
               preload="metadata"

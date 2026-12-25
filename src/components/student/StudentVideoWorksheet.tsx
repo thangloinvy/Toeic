@@ -180,6 +180,8 @@ export function StudentVideoWorksheet({
   const [expanded2bSlot, setExpanded2bSlot] = useState<number | null>(null);
   const [customReasonOpen, setCustomReasonOpen] = useState<Record<number, boolean>>({});
   const [qMapOpen, setQMapOpen] = useState(false);
+  const [focusedSlot, setFocusedSlot] = useState<number | null>(null);
+  const [jumpRequest, setJumpRequest] = useState(0);
   const [videoFocusMode, setVideoFocusMode] = useState(false);
   const [seekRequest, setSeekRequest] = useState<{ seconds: number; nonce: number } | null>(null);
 
@@ -232,6 +234,16 @@ export function StudentVideoWorksheet({
 
   const useTemplate = Boolean(template.isStructuredTemplate && !separateReceipt && item);
   const media = useMemo(() => resolveVideoWorksheetMedia(item?.assignment.video_url), [item?.assignment.video_url]);
+  const questionOrder = useMemo(() => {
+    const slots = useTemplate
+      ? template.orderedSlotIndexes
+      : (item?.assignment.questions ?? []).map((_, i) => i);
+    return Array.from(new Set(slots)).filter((i) => !hiddenIndexes.has(i));
+  }, [useTemplate, template.orderedSlotIndexes, item?.assignment.questions, hiddenIndexes]);
+  const currentSlot = focusedSlot !== null && questionOrder.includes(focusedSlot)
+    ? focusedSlot
+    : questionOrder[0];
+  const currentPosition = questionOrder.indexOf(currentSlot);
 
   useEffect(() => {
     mounted.current = true;
@@ -258,11 +270,11 @@ export function StudentVideoWorksheet({
         document.getElementById(`worksheet-slot-trigger-${slot}`) ??
         document.getElementById(`worksheet-choice-${slot}`);
       if (target) {
-        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        target.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('fc-reduce-motion') ? 'auto' : 'smooth' });
         target.focus({ preventScroll: true });
       }
     });
-  }, [activeStageIdx, listeningPass, expanded2bSlot]);
+  }, [activeStageIdx, listeningPass, expanded2bSlot, jumpRequest]);
 
   // Close Question Map on Escape or outside click
   useEffect(() => {
@@ -479,6 +491,7 @@ export function StudentVideoWorksheet({
 
   const setAnswerAt = (index: number, value: string) => {
     if (!item || item.submission) return;
+    setFocusedSlot(index);
     const next = answers.map((answer, idx) => (idx === index ? value : answer));
     setAnswers(next);
     setDraftInTab(
@@ -586,7 +599,11 @@ export function StudentVideoWorksheet({
   }, [item, useTemplate, template.orderedSlotIndexes, answers, hiddenIndexes]);
 
   const jumpToSlot = (slotIndex: number) => {
+    if (!questionOrder.includes(slotIndex)) return;
     setQMapOpen(false);
+    setFocusedSlot(slotIndex);
+    pendingFocusSlot.current = slotIndex;
+    setJumpRequest((value) => value + 1);
     const meta = template.slotMeta.get(slotIndex);
     if (useTemplate && meta) {
       setActiveStageIdx(meta.stageIndex);
@@ -594,16 +611,7 @@ export function StudentVideoWorksheet({
       if (meta.listeningPass === '2b' && meta.entitySlotIndex !== undefined) {
         setExpanded2bSlot(meta.entitySlotIndex);
       }
-      pendingFocusSlot.current = slotIndex;
-      return;
     }
-    window.requestAnimationFrame(() => {
-      const target = document.getElementById(`worksheet-answer-${slotIndex}`);
-      if (target) {
-        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        target.focus({ preventScroll: true });
-      }
-    });
   };
 
   function renderQuestionGradingResult(i: number, compact: boolean) {
@@ -1320,7 +1328,7 @@ export function StudentVideoWorksheet({
           {item && (
             <div className="svw-topbar__meta">
               {dirty && draftInTab && (
-                <span className="svw-draft-pill hidden md:inline-flex">Đã lưu nháp</span>
+                <span className="svw-draft-pill hidden md:inline-flex">Nháp trong thẻ này</span>
               )}
               <button
                 type="button"
@@ -1333,7 +1341,7 @@ export function StudentVideoWorksheet({
                 <span className="tabular-nums font-bold">
                   {answeredCount}/{visibleCount}
                 </span>
-                <span className="hidden sm:inline">Xem lại</span>
+                <span className="hidden sm:inline">Xem lại trước khi nộp</span>
               </button>
             </div>
           )}
@@ -1435,6 +1443,15 @@ export function StudentVideoWorksheet({
 
             {!item.submission && (
               <div className="pt-2.5">
+                <div className="svw-question-grid" aria-label="Danh sách tất cả câu hỏi">
+                  {questionOrder.map((slot) => (
+                    <button key={slot} type="button" className="svw-question-number"
+                      aria-label={`Câu ${slot + 1} · ${getValue(slot).trim() ? 'Đã trả lời' : 'Chưa trả lời'}`}
+                      aria-current={slot === currentSlot ? 'step' : undefined}
+                      data-answered={Boolean(getValue(slot).trim())}
+                      onClick={() => jumpToSlot(slot)}>{slot + 1}</button>
+                  ))}
+                </div>
                 {missingSlots.length === 0 ? (
                   <p className="text-xs font-semibold text-[var(--fc-study-success)]">
                     ✓ Em đã hoàn thành đủ {visibleCount}/{visibleCount} câu. Sẵn sàng nộp bài!
@@ -1645,6 +1662,11 @@ export function StudentVideoWorksheet({
             <form
               ref={formRef}
               className="exercise-section min-w-0 space-y-4"
+              onFocusCapture={(event) => {
+                const target = (event.target as HTMLElement).closest('[id^="worksheet-answer-"], [id^="worksheet-slot-trigger-"], [id^="worksheet-choice-"]');
+                const slot = target?.id.match(/-(\d+)$/);
+                if (slot && questionOrder.includes(Number(slot[1]))) setFocusedSlot(Number(slot[1]));
+              }}
               onSubmit={(event) => {
                 void submit(event);
               }}
@@ -1736,6 +1758,22 @@ export function StudentVideoWorksheet({
                 >
                   Câu trả lời của em
                 </h2>
+              )}
+
+              {/* Keep the real worksheet structure and one video player mounted while moving between answer slots. */}
+              {media && !item.submission && currentPosition >= 0 && (
+                <nav className="svw-question-nav" aria-label="Điều hướng câu hỏi" data-testid="video-worksheet-question-navigation">
+                  <div className="svw-question-nav__summary" aria-live="polite">
+                    <span>Câu {currentSlot + 1} · {currentPosition + 1}/{questionOrder.length}</span>
+                    <span>{answeredCount} đã trả lời</span>
+                  </div>
+                  <div className="svw-question-nav__actions">
+                    <button type="button" className="fc-button min-h-[44px] px-3" disabled={currentPosition === 0 || sending}
+                      onClick={() => jumpToSlot(questionOrder[currentPosition - 1])}>Câu trước</button>
+                    <button type="button" className="fc-button min-h-[44px] px-3" data-variant="primary" disabled={currentPosition === questionOrder.length - 1 || sending}
+                      onClick={() => jumpToSlot(questionOrder[currentPosition + 1])}>Câu tiếp</button>
+                  </div>
+                </nav>
               )}
 
               {/* Structured Multi-Stage Template vs Legacy Native Markdown */}

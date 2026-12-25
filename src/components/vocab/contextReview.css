@@ -1,0 +1,12 @@
+/* 11B · Focused context and existing recall modes; no invented option bank. */
+.fc-context-review{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);overflow:hidden;border-radius:1.25rem;min-width:0;border:1px solid var(--fc-study-divider);}
+.fc-context-review__story{background:var(--fc-explore-canvas);color:var(--fc-explore-text);padding:clamp(1rem,3vw,3rem);min-width:0;display:grid;gap:1rem;align-content:center;}
+.fc-context-review__kicker{font-size:.75rem;letter-spacing:.08em;color:var(--fc-explore-gold);font-weight:700;}
+.fc-context-review__orbit{position:relative;aspect-ratio:660/437;overflow:hidden;display:grid;place-items:center;min-height:10rem;}
+.fc-context-review__orbit>img{position:absolute;height:auto;pointer-events:none;}
+.fc-context-review__orb{position:absolute;display:grid;place-items:center;background:var(--fc-explore-gold);border-radius:50%;width:3.375rem;height:3.375rem;}
+.fc-context-review__orb--headphones{left:17%;top:28%;}.fc-context-review__orb--bookmark{right:16%;top:55%;}
+.fc-context-review__prompt{position:relative;z-index:1;text-align:center;display:grid;gap:.5rem;max-width:70%;}.fc-context-review__prompt strong{font:600 clamp(1.5rem,3vw,2.75rem)/1.2 var(--fc-font-display);color:var(--fc-explore-gold);}.fc-context-review__prompt span{font-size:.75rem;color:var(--fc-explore-text);}
+.fc-context-review__story h3{font-size:1.1rem;font-weight:650;overflow-wrap:anywhere;}.fc-context-review__story p{color:var(--fc-explore-muted);font-size:.875rem;line-height:1.5;}.fc-context-review__story progress{width:100%;height:6px;accent-color:var(--fc-explore-gold);}
+.fc-context-review__card{background:var(--fc-study-paper);min-width:0;padding:clamp(.75rem,2vw,2rem);align-content:center;}
+@media(max-width:900px){.fc-context-review{grid-template-columns:minmax(0,1fr);}.fc-context-review__orbit{max-height:10rem;}.fc-context-review__story{gap:.5rem;padding:1rem;}.fc-context-review__orb{width:2.5rem;height:2.5rem;}.fc-context-review__card{padding:.5rem;}}

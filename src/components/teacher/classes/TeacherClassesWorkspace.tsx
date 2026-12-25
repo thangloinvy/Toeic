@@ -1,3 +1,4 @@
+import '../teacherContextWorkbench.css';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
@@ -90,6 +91,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 }) => {
   const [showArchived, setShowArchived] = useState(false);
   const [rosterSearch, setRosterSearch] = useState('');
+  const [profilePreviewId,setProfilePreviewId] = useState<string | null>(null);
   const visitSummary = useTeacherVisitSummary();
   const [focusedVisitStudentId, setFocusedVisitStudentId] = useState<string | null>(null);
   const visitPanelRef = useRef<HTMLElement | null>(null);
@@ -211,6 +213,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
     });
   }, [realStudents, selectedClassId, selectedTrack, membersByClass, rosterSearch]);
 
+  const profilePreview = rosterStudents.find(stu=>stu.id===profilePreviewId) ?? rosterStudents[0];
   const parsedBulkNames = useMemo(
     () =>
       bulkNamesText
@@ -922,6 +925,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
             ) : null}
           </div>
         ) : (
+          <div className="fc-context-workbench fc-context-workbench--roster">
           <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
@@ -945,7 +949,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <tr key={stu.id} className="hover:bg-[var(--fc-study-workspace)]/60">
                       <td className="py-3 px-4 font-semibold text-[var(--fc-ui-text)]">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span>{stu.name}</span>
+                          <button type="button" className="fc-context-workbench__select text-left" aria-pressed={profilePreview?.id===stu.id} onClick={()=>setProfilePreviewId(stu.id)}>{stu.name}</button>
                           <VisitChip
                             row={visitSummary.byStudent.get(stu.id)}
                             onClick={() => {
@@ -977,13 +981,13 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                             type="button"
                             onClick={() => {
                               navigator.clipboard?.writeText(stu.pin_code);
-                              onNotify(`Đã copy PIN ${stu.pin_code} của ${stu.name}`, 'info');
+                              onNotify(`Đã copy mã PIN của ${stu.name}`, 'info');
                             }}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-fc-workspace hover:bg-fc-divider font-mono font-bold text-fc-text"
                             title="Bấm để copy PIN"
                           >
                             <KeyRound className="w-3 h-3 text-fc-muted" />
-                            <span>{stu.pin_code}</span>
+                            <span>Sao chép PIN</span>
                           </button>
                           <button
                             type="button"
@@ -1071,6 +1075,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 })}
               </tbody>
             </table>
+          </div>
+          {profilePreview && <aside className="fc-context-workbench__detail" aria-label="Hồ sơ học viên đang chọn" data-testid="roster-profile-preview"><span className="fc-context-workbench__kicker">HỒ SƠ · {selectedClassId==='all'?'Tất cả lớp':classMap.get(selectedClassId)?.name}</span><h3>{profilePreview.name}</h3><div className="fc-context-workbench__dark"><small>BÀI CHỜ CHẤM</small><p>{pendingCountByStudentId?.has(profilePreview.id) ? `${pendingCountByStudentId.get(profilePreview.id)} bài` : 'Chưa có số liệu'}</p></div><h4>Hoạt động gần đây</h4><VisitChip row={visitSummary.byStudent.get(profilePreview.id)} onClick={()=>{setFocusedVisitStudentId(profilePreview.id);visitPanelRef.current?.scrollIntoView({block:'start'});}}/><div className="flex flex-wrap gap-2"><button type="button" className="fc-button min-h-11 px-3" onClick={()=>setTrackProfileStudent(profilePreview)}>Chuyển lớp</button><button type="button" className="fc-button min-h-11 px-3" data-variant="primary" onClick={()=>onJumpToStudentAnalytics(profilePreview.id)}>Xem lộ trình</button></div></aside>}
           </div>
         )}
       </div>

@@ -22,6 +22,8 @@ export interface SimpleErrorQuestionRowProps {
   item: ErrorBankRecord;
   selected: boolean;
   onSelectChange: (checked: boolean) => void;
+  onPreview?: () => void;
+  previewed?: boolean;
   taught: boolean;
   taughtAtLabel?: string | null;
   onToggleTaught: () => void;
@@ -55,6 +57,8 @@ export const SimpleErrorQuestionRow: React.FC<SimpleErrorQuestionRowProps> = ({
   item,
   selected,
   onSelectChange,
+  onPreview,
+  previewed,
   taught,
   taughtAtLabel,
   onToggleTaught,
@@ -166,6 +170,7 @@ export const SimpleErrorQuestionRow: React.FC<SimpleErrorQuestionRowProps> = ({
         </label>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onPreview && <button type="button" aria-pressed={Boolean(previewed)} className="fc-button min-h-11 px-2 text-xs" onClick={onPreview}>Xem câu</button>}
           <span className="text-xs font-semibold text-[var(--fc-study-error)] tabular-nums">
             Sai {wrongCount} lần
           </span>

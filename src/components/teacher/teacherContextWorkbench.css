@@ -1,0 +1,17 @@
+/* Teacher workbench: selected item remains visible alongside its queue. */
+.fc-context-workbench { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,.8fr); align-items:start; gap:clamp(1rem,2vw,1.5rem); min-width:0; }
+.fc-context-workbench--queue,.fc-context-workbench--roster{padding:1rem;}
+.fc-context-workbench__detail{background:var(--fc-study-surface);border:1px solid var(--fc-study-divider);border-radius:1.125rem;display:grid;gap:.9rem;padding:clamp(1rem,2vw,1.5rem);min-width:0;overflow-wrap:anywhere;}
+.fc-context-workbench__kicker{font-size:.75rem;font-weight:700;letter-spacing:.075em;color:var(--fc-study-primary);}
+.fc-context-workbench__detail h3{font:600 clamp(1.3rem,2vw,2rem)/1.25 var(--fc-font-display);color:var(--fc-study-text);}.fc-context-workbench__detail h4{font-size:.9375rem;font-weight:650;color:var(--fc-study-text);}.fc-context-workbench__detail>p{font-size:.875rem;line-height:1.5;color:var(--fc-study-muted);white-space:pre-wrap;}
+.fc-context-workbench__dark{background:var(--fc-explore-canvas);color:var(--fc-explore-text);border-radius:.875rem;padding:1rem;display:grid;gap:.75rem;min-width:0;}.fc-context-workbench__dark p{font:500 1.15rem/1.5 var(--fc-font-display);white-space:pre-wrap;}.fc-context-workbench__dark small{font-size:.8125rem;color:var(--fc-explore-muted);}
+.fc-context-workbench__select{min-height:44px;padding:.25rem .5rem;border-radius:.5rem;max-width:100%;overflow-wrap:anywhere;}.fc-context-workbench__select[aria-pressed=true]{background:var(--fc-study-selected);color:var(--fc-study-primary);}.fc-context-workbench__select:focus-visible{outline:2px solid var(--fc-study-primary);outline-offset:2px;}
+@media(min-width:1200px){.fc-context-workbench__detail{position:sticky;top:5rem;}}
+@media(max-width:1150px){.fc-context-workbench{grid-template-columns:minmax(0,1fr);}.fc-context-workbench__detail{position:static;}.fc-context-workbench--queue,.fc-context-workbench--roster{padding:.5rem;}}
+
+/* Keep the full-width compact queue until a teacher explicitly chooses a submission. */
+.fc-context-workbench--queue{grid-template-columns:minmax(0,1fr);padding:0;}
+.fc-context-workbench--queue-open{grid-template-columns:minmax(0,1.8fr) minmax(15rem,1fr);}
+.fc-context-workbench--queue .fc-context-workbench__select{min-height:1.5rem;padding:.125rem 0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+@media(min-width:1200px){.fc-context-workbench--queue .fc-context-workbench__detail{top:14rem;}}
+@media(max-width:1150px){.fc-context-workbench--queue-open{grid-template-columns:minmax(0,1fr);}}

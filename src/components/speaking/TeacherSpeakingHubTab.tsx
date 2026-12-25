@@ -1,5 +1,5 @@
 import { QuickParaphraseButton } from '../paraphrase/QuickParaphraseExtractorDrawer';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardCopy,
@@ -105,6 +105,8 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
 
   // Grading working copy
   const [draftNotes, setDraftNotes] = useState<SpeakingTimestampNote[]>([]);
+  const localDrafts=useRef(new Map<string,{notes:SpeakingTimestampNote[],scores:SpeakingRubricScores,mode:'ielts'|'comm',feedback:string,upgrade:string,attempt:number}>());
+  const hydratedDraftKey=useRef<string|null>(null);
   const [rubricScores, setRubricScores] = useState<SpeakingRubricScores>({});
   const [rubricMode, setRubricMode] = useState<'ielts' | 'comm'>('ielts');
   const [teacherFeedback, setTeacherFeedback] = useState('');
@@ -240,18 +242,23 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
   const activeSub = useMemo(
     () =>
       filteredSubmissions.find((s) => s.id === selectedSubId) ??
-      submissions.find((s) => s.id === selectedSubId) ??
+      submissions.find((s) => s.id === selectedSubId && (!classStudentSet || classStudentSet.has(s.student_id)) && (selectedTrack === 'all' || taskMap.get(s.task_id)?.track === selectedTrack)) ??
       filteredSubmissions[0] ??
       null,
-    [filteredSubmissions, submissions, selectedSubId]
+    [filteredSubmissions, submissions, selectedSubId,classStudentSet,selectedTrack,taskMap]
   );
 
   const activeTask = activeSub ? taskMap.get(activeSub.task_id) ?? null : null;
   const activeStudent = activeSub ? studentMap.get(activeSub.student_id) ?? null : null;
 
-  // Hydrate grading working copy when activeSub changes
+  const draftKey=activeSub?`${activeSub.id}:${activeSub.updated_at}`:null;
+  useEffect(()=>{if(draftKey && hydratedDraftKey.current===draftKey)localDrafts.current.set(draftKey,{notes:draftNotes,scores:rubricScores,mode:rubricMode,feedback:teacherFeedback,upgrade:modelUpgrade,attempt:activeAttemptNum});},[draftKey,draftNotes,rubricScores,rubricMode,teacherFeedback,modelUpgrade,activeAttemptNum]);
+  // Hydrate the exact submission revision, preserving unsubmitted teacher notes in this session.
   useEffect(() => {
-    if (!activeSub) return;
+    hydratedDraftKey.current=draftKey;
+    if (!activeSub || !draftKey) return;
+    const cached=localDrafts.current.get(draftKey);
+    if(cached){setDraftNotes(cached.notes);setRubricScores(cached.scores);setRubricMode(cached.mode);setTeacherFeedback(cached.feedback);setModelUpgrade(cached.upgrade);setActiveAttemptNum(cached.attempt);return;}
     setDraftNotes(activeSub.timestamp_notes ?? []);
     const attempts = activeSub.attempts ?? [];
     setActiveAttemptNum(
@@ -344,6 +351,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
         modelAnswerUpgrade: modelUpgrade,
         outcome,
       });
+      if(draftKey)localDrafts.current.delete(draftKey);
       setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       const spPreview =
         teacherFeedback.trim() ||
@@ -945,6 +953,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                 {currentAttempt ? (
                   <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 shadow-sm">
                     <TimestampedAudioReviewer
+                      key={activeSub.id}
                       recordingUrl={currentAttempt.recording_url}
                       sourceType={currentAttempt.source_type}
                       externalScorePct={currentAttempt.external_score_pct}
@@ -956,6 +965,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                       onPushNoteToVocab={handlePushNoteToVocab}
                       pushingNoteId={pushingNoteId}
                     />
+                    <p className="mt-2 text-xs text-[var(--fc-study-muted)]">Nhận xét được gắn đúng lần thu. Nháp trong phiên này chỉ được gửi khi giáo viên chốt.</p>
                   </div>
                 ) : null}
 

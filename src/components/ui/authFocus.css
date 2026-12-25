@@ -1,0 +1,20 @@
+/* 16B / 17B · One focused form, assistance outside the input path. */
+.fc-entry.fc-auth-focus { background:var(--fc-explore-canvas); padding-inline:clamp(1rem,4.5vw,3.875rem); }
+.fc-auth-focus .fc-auth-focus__grid { max-width:82rem; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,36.5rem) minmax(0,1fr); align-items:center; gap:clamp(1rem,2.5vw,2rem); margin:1rem auto 0; }
+.fc-auth-focus .fc-auth-focus__brand { grid-column:1/-1; border:0; color:var(--fc-explore-text); }
+.fc-auth-focus__brand img { background:var(--fc-study-surface); border-radius:.7rem; padding:.25rem .6rem; }
+.fc-auth-focus__brand-label, .fc-auth-focus__brand .fc-link, .fc-auth-focus__footer { color:var(--fc-explore-muted); }
+.fc-auth-focus .fc-auth-focus__card { grid-column:2; width:100%; background:var(--fc-study-paper); border-radius:1.625rem; border:0; align-content:center; min-height:min(40.25rem,78svh); padding:clamp(1.5rem,4vw,3.625rem); color:var(--fc-study-text); }
+.fc-auth-focus--student .fc-auth-focus__card { margin-block-start:1.75rem; padding-top:clamp(3.5rem,6vw,5rem); }
+.fc-auth-focus--student .fc-student-mascot-stage { bottom:auto; top:-1.75rem; width:min(33%,8rem); }
+.fc-auth-focus__note { text-align:center; justify-self:center; width:min(100%,16rem); display:flex; flex-direction:column; align-items:center; gap:1.125rem; color:var(--fc-explore-muted); font-size:.9375rem; line-height:1.5; min-width:0; }
+.fc-auth-focus__note::after { content:''; height:1px; width:5.375rem; background:var(--fc-explore-gold); }
+.fc-auth-focus__note--left { grid-column:1; grid-row:2; color:var(--fc-explore-text); font:italic 1.25rem/1.65 var(--fc-font-display); }
+.fc-auth-focus__note--right { grid-column:3; grid-row:2; }
+.fc-auth-focus__note img { display:block; width:44px; height:44px; }
+.fc-auth-focus__input { height:54px; border-radius:12px; }
+.fc-auth-focus__visibility { min-width:4rem; min-height:44px; gap:.25rem; padding-inline:.5rem; font-size:.8125rem; font-weight:600; }
+.fc-auth-focus .fc-auth-focus__card label { font-size:.9375rem; }
+.fc-auth-focus .fc-auth-focus__card h1 { font-size:clamp(1.875rem,3vw,2.25rem); }
+@media(max-width:960px){ .fc-auth-focus .fc-auth-focus__grid { grid-template-columns:minmax(0,1fr); max-width:36.5rem; align-items:start; } .fc-auth-focus .fc-auth-focus__card { grid-column:1; min-height:0; grid-row:auto; } .fc-auth-focus__note--left { display:none; } .fc-auth-focus__note--right { grid-column:1; grid-row:auto; flex-direction:row; align-items:center; width:100%; text-align:left; gap:.75rem; } .fc-auth-focus__note--right::after { display:none; } .fc-auth-focus .fc-auth-focus__card { padding:1.5rem; } .fc-auth-focus--student .fc-auth-focus__card { padding-top:3rem; } }
+@media(max-height:620px){ .fc-auth-focus .fc-auth-focus__card { min-height:0; } }

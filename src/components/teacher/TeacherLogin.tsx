@@ -9,6 +9,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { SplitAuthBackdrop } from '../ui/magic';
+import '../ui/authFocus.css';
 
 const DEMO_TEACHER_EMAIL_HINT = 'teacher@toeiccoach.vn';
 const DEMO_TEACHER_PASSWORD_HINT = 'Toeic2026!';
@@ -42,10 +43,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   const [password, setPassword] = useState(() => (isLive ? '' : DEMO_TEACHER_PASSWORD_HINT));
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const loginPending = useRef(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loginPending.current) return;
+    loginPending.current = true;
     setError('');
     setLoading(true);
     try {
@@ -54,6 +58,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng nhập thất bại.');
     } finally {
+      loginPending.current = false;
       setLoading(false);
     }
   };
@@ -79,9 +84,9 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   }
 
   return (
-    <div className="fc-entry flex flex-col justify-between pb-4">
-      <div className="fc-entry-grid w-full">
-        <div className="fc-entry-brand">
+    <div className={`fc-entry flex flex-col justify-between pb-4${isLive ? ' fc-auth-focus fc-auth-focus--teacher' : ''}`}>
+      <div className={`fc-entry-grid w-full${isLive ? ' fc-auth-focus__grid' : ''}`}>
+        <div className={`fc-entry-brand${isLive ? ' fc-auth-focus__brand' : ''}`}>
           <div className="flex items-center gap-2.5">
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="Fluency Coach" className="h-[3.6rem] w-auto shrink-0 object-contain" />
           </div>
@@ -94,7 +99,8 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           ) : null}
         </div>
 
-        <div className="fc-panel p-4 sm:p-6 lg:p-7 space-y-5 min-w-0">
+        {isLive && <aside className="fc-auth-focus__note fc-auth-focus__note--left" aria-hidden="true"><img src="/auth-design/teacher-imgIconPenTool.svg" alt="" width="44" height="44"/><p>Chào thầy cô.</p></aside>}
+        <div className={`fc-panel p-4 sm:p-6 lg:p-7 space-y-5 min-w-0${isLive ? ' fc-auth-focus__card' : ''}`}>
           <div className="space-y-1.5">
             <Badge variant="secondary" className="bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] font-bold uppercase tracking-wider text-[10px]">
               Cổng Giáo viên
@@ -137,7 +143,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="giaovien@example.com"
-                  className="fc-field h-11 w-full bg-white pl-9 pr-3 text-base"
+                  className="fc-field fc-auth-focus__input w-full bg-white pl-9 pr-3 text-base"
                 />
               </div>
             </div>
@@ -160,21 +166,22 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="fc-field h-11 w-full bg-white pl-9 pr-11 text-base"
+                  className="fc-field fc-auth-focus__input w-full bg-white pl-9 pr-20 text-base"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-8 items-center justify-center rounded-lg text-fc-muted hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] transition-colors"
+                  className="fc-auth-focus__visibility absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-lg text-[var(--fc-study-primary)] hover:bg-[var(--fc-ui-workspace)] transition-colors"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}<span>{showPassword ? 'Ẩn' : 'Hiện'}</span>
                 </button>
               </div>
             </div>
 
             <Button
               type="submit"
+              data-variant="primary"
               disabled={loading}
               aria-busy={loading}
               className="fc-button w-full h-11 text-sm font-semibold bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white"
@@ -214,7 +221,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           )}
         </div>
 
-        <SplitAuthBackdrop
+        {isLive ? <aside className="fc-auth-focus__note fc-auth-focus__note--right"><img src="/auth-design/teacher-imgIconMessageSquare.svg" alt="" width="44" height="44"/><p>Nếu không vào được lớp, hãy kiểm tra lại địa chỉ email đã đăng ký.</p></aside> : <SplitAuthBackdrop
           kicker="Fluency Coach"
           headline="Học có lộ trình."
           description="Mở bài được giao, ôn từ đến hạn và xem phản hồi của giáo viên trong một nơi."
@@ -247,10 +254,10 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           <div className="fc-signal--entry">
             <ScoreSignal />
           </div>
-        </SplitAuthBackdrop>
+        </SplitAuthBackdrop>}
       </div>
 
-      <p className="mt-5 text-center text-xs text-[var(--fc-ui-muted)]">Fluency Coach · Không gian dạy &amp; học tiếng Anh đa mục tiêu</p>
+      <p className={`mt-5 text-center text-xs ${isLive ? 'fc-auth-focus__footer' : 'text-[var(--fc-ui-muted)]'}`}>Fluency Coach · Không gian dạy &amp; học tiếng Anh đa mục tiêu</p>
     </div>
   );
 };

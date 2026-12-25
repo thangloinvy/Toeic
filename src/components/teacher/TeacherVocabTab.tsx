@@ -253,6 +253,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   const [pendingDrafts, setPendingDrafts] = useState<Record<string, PendingDraftEdit>>({});
   const [busyPendingId, setBusyPendingId] = useState<string | null>(null);
   const [bulkApproving, setBulkApproving] = useState(false);
+  const [chosenPendingIds,setChosenPendingIds]=useState<string[]>([]);
 
   // Sub-tab 3: Master Library States
   const [libSearch, setLibSearch] = useState('');
@@ -367,6 +368,9 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       }).length,
     [pendingCards, getLibraryMatchForCard]
   );
+
+  const chosenPendingCards = pendingCards.filter(c => chosenPendingIds.includes(c.id) && Boolean(getLibraryMatchForCard(c)?.toeic_meaning?.trim()));
+  useEffect(()=>setChosenPendingIds([]),[selectedClassId,selectedTrack]);
 
   // Auto-lookup in Student Card Add/Edit modal
   const matchedLibInCardModal = useMemo(() => {
@@ -761,13 +765,14 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   };
 
   const handleBulkApproveMatched = async () => {
+    if (bulkApproving || !chosenPendingCards.length) return;
+    const ids=chosenPendingCards.map(c=>c.id);
     setBulkApproving(true);
     try {
-      const res = await dataService.bulkApproveMatchedPendingCards(teacherId);
+      const res = await dataService.bulkApproveMatchedPendingCards(teacherId,null,ids);
+      setChosenPendingIds(prev=>prev.filter(id=>!res.cards.some(card=>card.id===id)));
       await onReloadWorkspace();
-      onNotify?.(
-        `Đã duyệt nhanh ${res.approvedCount} từ có sẵn trong Kho chung!`
-      );
+      onNotify?.(`Đã duyệt ${res.approvedCount}/${ids.length} thẻ đã chọn. ${res.approvedCount===ids.length?'':'Thẻ chưa duyệt vẫn có thể thử lại.'}`);
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không thể duyệt hàng loạt.',
@@ -1551,9 +1556,10 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             </div>
 
             {matchedPendingCount > 0 ? (
+              <div className="flex flex-wrap items-center gap-2"><button type="button" className="fc-button min-h-11 px-3" disabled={bulkApproving} onClick={()=>setChosenPendingIds(pendingCards.filter(c=>Boolean(getLibraryMatchForCard(c)?.toeic_meaning?.trim())).map(c=>c.id))}>Chọn thẻ khớp Kho chung ({matchedPendingCount})</button><button type="button" className="fc-button min-h-11 px-3" disabled={bulkApproving || !chosenPendingCards.length} onClick={()=>setChosenPendingIds([])}>Bỏ chọn</button>
               <button
                 type="button"
-                disabled={bulkApproving}
+                disabled={bulkApproving || !chosenPendingCards.length}
                 onClick={() => void handleBulkApproveMatched()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--fc-study-success)] hover:bg-[var(--fc-study-success-ink)] text-white text-xs sm:text-sm font-bold disabled:opacity-50"
               >
@@ -1561,9 +1567,9 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 <span>
                   {bulkApproving
                     ? 'Đang duyệt hàng loạt...'
-                    : `Duyệt tất cả từ đã có trong Kho chung (${matchedPendingCount})`}
+                    : `Duyệt ${chosenPendingCards.length} thẻ đã chọn`}
                 </span>
-              </button>
+              </button></div>
             ) : null}
           </div>
 
@@ -1588,7 +1594,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 const isEditingInline =
                   !hasReadyLibraryMatch || Boolean(expandedPendingEdits[card.id]);
                 const draft = getPendingDraft(card);
-                const isBusy = busyPendingId === card.id;
+                const isBusy = busyPendingId === card.id || bulkApproving;
 
                 return (
                   <div
@@ -1596,6 +1602,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2.5">
+                      <label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" disabled={!hasReadyLibraryMatch || isBusy} aria-label={`Chọn từ ${card.word}`} checked={chosenPendingIds.includes(card.id)} onChange={e=>setChosenPendingIds(ids=>e.target.checked?[...new Set([...ids,card.id])]:ids.filter(id=>id!==card.id))}/> Chọn</label>
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="px-2.5 py-0.5 rounded-full bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-[var(--fc-study-selected-border)] text-xs font-bold">

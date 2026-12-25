@@ -1,3 +1,4 @@
+import './teacherContextWorkbench.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -1167,6 +1168,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
   const ERROR_PAGE_SIZE = 20;
   const [errorPage, setErrorPage] = useState(1);
+  const [previewErrorId, setPreviewErrorId] = useState<string | null>(null);
   const totalErrorPages = Math.max(
     1,
     Math.ceil(filtered.length / ERROR_PAGE_SIZE)
@@ -1181,6 +1183,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [filtered, safeErrorPage]
   );
 
+  const previewError = pagedErrors.find(item => item.id === previewErrorId) ?? pagedErrors[0];
   const hasQuestionFilters = Boolean(
     search.trim() ||
       partFilter !== 'all' ||
@@ -3452,6 +3455,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
           {/* Clean Hairline-Separated Error Bank List */}
           {individualSubView === 'questions' ? (
+            <div className="fc-context-workbench fc-context-workbench--error">
             <HighlightVocabContainer
               enabled={Boolean(onSaveVocabCard)}
               onRequestQuickAdd={(draft) =>
@@ -3568,6 +3572,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       key={item.id}
                       item={effectiveItem}
                       selected={Boolean(selectedIds[item.id])}
+                      onPreview={() => setPreviewErrorId(item.id)}
+                      previewed={previewError?.id === item.id}
                       onSelectChange={(checked) =>
                         setSelectedIds((p) => ({ ...p, [item.id]: checked }))
                       }
@@ -3712,6 +3718,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 })
               )}
             </HighlightVocabContainer>
+            {previewError && <aside className="fc-context-workbench__detail" aria-label="Bàn huấn luyện câu yếu" data-testid="error-bank-coaching-preview">
+              <span className="fc-context-workbench__kicker">{previewError.source_label} · Part {previewError.part}</span>
+              <h3>{previewError.primary_tag ? getTagLabel(previewError.primary_tag) : 'Câu cần ôn'}</h3>
+              <div className="fc-context-workbench__dark"><p>{previewError.question_text}</p>{!isCoSittingMode && <small>Học sinh chọn: {previewError.last_selected_option || previewError.selected_option || 'Bỏ trống'} · Đáp án: {previewError.correct_option || 'Chưa có'}</small>}</div>
+              {!isCoSittingMode && <><h4>Gợi ý khi chữa bài</h4><p>{previewError.teacher_note || previewError.explanation || 'Chưa có gợi ý cho câu này.'}</p></>}
+              {isCoSittingMode && <p>Đang học cùng học sinh: đáp án và gợi ý được ẩn.</p>}
+              <button type="button" className="fc-button min-h-11 px-3" data-variant="primary" onClick={() => setOpenDetailById(prev=>({...prev,[previewError.id]:true}))}>Mở bài chữa</button>
+            </aside>}
+            </div>
           ) : null}
 
           {individualSubView === 'questions' && totalErrorPages > 1 ? (

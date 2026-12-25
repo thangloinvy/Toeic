@@ -379,6 +379,24 @@ def run(build: Path, screenshots: Path | None = None):
         assert abs(desktop_video['y'] - desktop_work['y']) <= 2, (desktop_video, desktop_work)
         assert desktop_video['x'] + desktop_video['width'] < desktop_work['x'], (desktop_video, desktop_work)
         expect(worksheet.get_by_role('textbox').first).to_be_visible()
+        # 14B: move between answer slots without replacing the single video or submitting.
+        nav = worksheet.get_by_test_id('video-worksheet-question-navigation')
+        expect(nav.get_by_role('button', name='Câu trước')).to_be_disabled()
+        worksheet.locator('#worksheet-answer-0').fill('A temporary answer')
+        nav.get_by_role('button', name='Câu tiếp').click()
+        expect(worksheet.locator('#worksheet-answer-1')).to_be_focused()
+        worksheet.get_by_test_id('video-question-map-trigger').click()
+        question_map = worksheet.get_by_test_id('video-question-map')
+        expect(question_map.get_by_role('button', name='Câu 1 · Đã trả lời')).to_be_visible()
+        question_map.get_by_role('button', name='Câu 1 · Đã trả lời').click()
+        expect(worksheet.locator('#worksheet-answer-0')).to_have_value('A temporary answer')
+        expect(worksheet.locator('#worksheet-answer-0')).to_be_focused()
+        worksheet.locator('#worksheet-answer-0').fill('')
+        expect(pane).to_have_count(1)
+        assert not requests, requests
+        assert saved is None
+        page.evaluate('window.scrollTo(0, 0)')
+        print('PASS 14B question navigation, review and local answer retention without submission')
         if screenshots:
             page.screenshot(path=screenshots / 'video-worksheet-desktop.png', animations='disabled')
 

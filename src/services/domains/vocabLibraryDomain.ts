@@ -317,14 +317,17 @@ export const vocabLibraryDomain = {
 
   async bulkApproveMatchedPendingCards(
     _teacherId: string,
-    studentId?: string | null
+    studentId?: string | null,
+    cardIds?: readonly string[]
   ): Promise<{ approvedCount: number; cards: VocabCardRecord[] }> {
+    if (cardIds && !cardIds.length) return {approvedCount:0,cards:[]};
     if (!useLiveSupabase()) {
       const { demoBulkApproveMatchedPendingCards } = await loadDemoStore();
-      return demoBulkApproveMatchedPendingCards(studentId);
+      return demoBulkApproveMatchedPendingCards(studentId,cardIds);
     }
     const sb = getSupabaseClient()!;
     let pendingQuery = sb.from('vocab_cards').select('*').eq('status', 'pending');
+    if(cardIds) pendingQuery=pendingQuery.in('id',[...new Set(cardIds)]);
     if (studentId) {
       pendingQuery = pendingQuery.eq('student_id', studentId);
     }
@@ -366,6 +369,7 @@ export const vocabLibraryDomain = {
           next_review_at: today,
         })
         .eq('id', raw.id)
+        .eq('status','pending')
         .select()
         .single();
       if (!uErr && upd) {

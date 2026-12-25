@@ -1,32 +1,32 @@
-.portal-role-select{
-  color:var(--fc-study-text);min-height:100svh;display:grid;place-items:center;background:var(--fc-study-workspace);
-  padding:clamp(1rem,4vw,3rem);isolation:isolate;position:relative;overflow:hidden;
-}
-.portal-role-select::before,.portal-role-select::after{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%}
-.portal-role-select::before{inline-size:min(50vw,45rem);block-size:min(50vw,45rem);inset:-30vw -10vw auto auto;background:var(--fc-study-selected);opacity:.36}
-.portal-role-select::after{inline-size:50rem;block-size:50rem;inset:auto auto -44rem -24rem;background:var(--fc-study-mark);opacity:.6}
-.portal-role-shell{width:min(100%,61rem);margin:auto;display:grid;gap:clamp(1.25rem,4vw,2.8rem)}
-.portal-role-brand{display:flex;align-items:center;gap:.65rem;justify-self:start;font-weight:800;font-size:1rem}
-.portal-role-logo{display:grid;place-items:center;border-radius:.72rem;width:2.75rem;height:2.75rem;background:var(--fc-study-text);color:var(--fc-study-surface)}
-.portal-role-brand-note{display:block;font-weight:750;letter-spacing:.10em;font-size:.57rem;color:var(--fc-study-muted)}
-.portal-role-heading{text-align:center}
-.portal-role-heading p{margin:0 0 .65rem;color:var(--fc-study-muted);letter-spacing:.16em;font-size:.72rem;font-weight:800}
-.portal-role-heading h1{margin:0;font-family:var(--fc-font-display);font-weight:720;letter-spacing:-.04em;line-height:1.05;font-size:clamp(2.15rem,6vw,4.45rem)}
-.portal-role-heading > span{display:block;color:var(--fc-study-muted);font-size:clamp(.93rem,1.4vw,1.04rem);margin-top:.9rem}
-.portal-role-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(.75rem,2.5vw,1.5rem)}
-.portal-role-button{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(.55rem,1.8vw,1rem);padding:clamp(.9rem,2.8vw,1.6rem);min-height:6.5rem;text-align:left;border:1px solid var(--fc-study-control);border-radius:1.05rem;background:var(--fc-study-surface);color:var(--fc-study-text);transition:background 150ms ease,border-color 150ms ease,transform 150ms ease;}
-.portal-role-button:hover{background:var(--fc-study-selected);border-color:var(--fc-study-primary);transform:translateY(-2px)}
-.portal-role-button:focus-visible{outline:3px solid var(--fc-study-text);outline-offset:3px;border-color:var(--fc-study-text)}
-.portal-role-icon{display:grid;place-items:center;background:var(--fc-study-selected);width:3.1rem;height:3.1rem;border-radius:.85rem;border-bottom:3px solid var(--fc-study-mark)}
-.portal-role-text{display:grid;gap:.2rem;min-width:0}
-.portal-role-text strong{font-size:clamp(1.15rem,2vw,1.5rem);line-height:1.15}
-.portal-role-text small{font-size:.75rem;color:var(--fc-study-muted);overflow-wrap:anywhere}
-.portal-role-arrow{align-self:start;color:var(--fc-study-muted);}
-.portal-role-footer{display:flex;align-items:center;justify-content:center;gap:.85rem;color:var(--fc-study-muted);font-size:.62rem;font-weight:800;letter-spacing:.17em}
-.portal-role-footer span{width:2rem;height:1px;background:var(--fc-study-control);}
-@media(max-width:650px){
- .portal-role-choices{grid-template-columns:minmax(0,1fr)}
- .portal-role-linebreak{display:none}
- .portal-role-button{min-height:5.25rem}
-}
-@media(prefers-reduced-motion:reduce){.portal-role-button{transition:none}.portal-role-button:hover{transform:none}}
+/* 15A · Two entrances. Real buttons and the existing Fluency Coach brand. */
+.portal-role-select { color:var(--fc-study-text); min-height:100svh; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); background:var(--fc-study-paper); }
+.portal-role-ident { display:flex; flex-direction:column; justify-content:center; min-width:0; background:var(--fc-explore-canvas); color:var(--fc-explore-text); padding:clamp(1.5rem,4vw,3.5rem); gap:1.4rem; }
+.portal-role-brand { display:flex; align-items:center; align-self:start; background:var(--fc-study-surface); border-radius:.7rem; padding:.2rem .6rem; }
+.portal-role-brand img { display:block; height:3rem; width:auto; object-fit:contain; }
+.portal-role-art { width:100%; max-width:570px; aspect-ratio:570/438; position:relative; overflow:hidden; margin-inline:auto; }
+.portal-role-art > img { position:absolute; height:auto; }
+.portal-role-orb { display:grid; place-items:center; position:absolute; width:9.47%; aspect-ratio:1; background:var(--fc-explore-gold); border-radius:50%; }
+.portal-role-orb--book { left:15.42%; top:27.31%; }.portal-role-orb--sparkle { left:74.79%; top:61.39%; }
+.portal-role-orb img { max-width:48%; height:auto; }
+.portal-role-center { position:absolute; display:flex; flex-direction:column; text-align:center; justify-content:center; left:17.72%; top:37.44%; width:64.56%; height:25.11%; gap:.25rem; }
+.portal-role-center strong { font-family:var(--fc-font-display); font-weight:600; font-size:clamp(1.75rem,3.2vw,2.75rem); color:var(--fc-explore-gold); }
+.portal-role-center small { color:var(--fc-explore-text); font-size:.8125rem; }
+.portal-role-welcome p { font:600 clamp(1.5rem,2.4vw,2rem)/1.25 var(--fc-font-display); margin:0 0 .75rem; }
+.portal-role-welcome span { color:var(--fc-explore-muted); font-size:.9375rem; line-height:1.5; }
+.portal-role-shell { width:100%; max-width:42.75rem; margin:auto; display:grid; gap:1.375rem; padding:clamp(1.5rem,7vw,6.25rem); min-width:0; }
+.portal-role-heading p { color:var(--fc-study-primary); letter-spacing:.08em; font-size:.75rem; font-weight:700; margin:0 0 1rem; }
+.portal-role-heading h1 { margin:0; font-family:var(--fc-font-display); font-weight:600; letter-spacing:-.025em; line-height:1.2; font-size:clamp(1.75rem,3vw,2.25rem); }
+.portal-role-heading > span { display:block; color:var(--fc-study-muted); font-size:.9375rem; margin-top:1rem; }
+.portal-role-choices { display:grid; gap:1.375rem; }
+.portal-role-button { display:grid; grid-template-columns:3.25rem minmax(0,1fr) auto; align-items:center; gap:1.125rem; padding:1.125rem; min-height:6.75rem; text-align:left; border:1px solid transparent; border-radius:1rem; background:var(--fc-study-workspace); color:var(--fc-study-text); transition:background 120ms,border-color 120ms; }
+.portal-role-button--student { background:var(--fc-study-selected); }
+.portal-role-button:hover { border-color:var(--fc-study-primary); }
+.portal-role-button:focus-visible { outline:3px solid var(--fc-study-primary); outline-offset:3px; }
+.portal-role-icon { display:grid; place-items:center; background:var(--fc-study-surface); border-radius:1rem; width:3.25rem; height:3.25rem; }
+.portal-role-button--student .portal-role-icon { background:var(--fc-study-primary); }
+.portal-role-text { display:grid; gap:.375rem; min-width:0; }
+.portal-role-text strong { font-size:1.1875rem; line-height:1.4; }.portal-role-text small { font-size:.8125rem; color:var(--fc-study-muted); overflow-wrap:anywhere; }
+.portal-role-arrow { color:var(--fc-study-primary); }
+.portal-role-footer { border-top:1px solid var(--fc-study-divider); padding-top:1.25rem; color:var(--fc-study-muted); font-size:.8125rem; line-height:1.5; }
+@media(max-width:767px){ .portal-role-select { grid-template-columns:minmax(0,1fr); } .portal-role-ident { padding:1rem 1.25rem; gap:.75rem; } .portal-role-art { display:none; } .portal-role-welcome p { font-size:1.25rem; margin:0; } .portal-role-welcome span { display:none; } .portal-role-shell { padding:1.5rem 1rem; gap:1rem; } .portal-role-choices { gap:.75rem; } .portal-role-button { min-height:5rem; padding:.75rem; gap:.75rem; } }
+@media(prefers-reduced-motion:reduce){.portal-role-button{transition:none}}
