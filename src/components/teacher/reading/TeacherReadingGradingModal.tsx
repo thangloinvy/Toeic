@@ -39,6 +39,7 @@ import {
   type ReadingManualEvaluationEntry,
   type ReadingManualVerdict,
   type ReadingSectionRecord,
+  type ReadingSourceCitation,
   type ReadingSubmissionRecord,
   type ReadingTeacherItemNotesMap,
   type ShortAnswerPayload,
@@ -102,6 +103,8 @@ import {
 } from '../../../utils/teacherCommentLibrary';
 import { TeacherAutoReviewTable } from './TeacherAutoReviewTable';
 import { TeacherChapterComparisonPane } from './TeacherChapterComparisonPane';
+import { ReadingCitationLinks } from '../../reading/ReadingCitationLinks';
+import { readingCitationKey, MAX_READING_CITATIONS } from '../../../utils/readingSourceCitations';
 import { buildReadingErrorChipSummary } from '../../../utils/readingGradingStudioModel';
 import { normalizeTrueFalseReasonsMap } from '../../../utils/listeningTrueFalseTemplate';
 import '../inbox/teacherInbox.css';
@@ -993,23 +996,26 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     setPendingFocusTarget({ kind: 'comment', compositeKey });
   };
 
-  const handleQuoteChapterParagraph = (quoteText: string) => {
-    if (!activePanelTarget) return;
-    const excerpt = quoteText.trim().slice(0, 220);
-    if (!excerpt) return;
-    const formatted = `“${excerpt}${quoteText.trim().length > 220 ? '…' : ''}”`;
-    onChangeItemNotesDraft((prev) => {
-      const curr = getQuestionFeedback(prev, activePanelTarget.activityId, activePanelTarget.itemKey);
-      const nextComment = curr?.comment?.trim()
-        ? `${curr.comment.trim()}\nDẫn chứng: ${formatted}`
-        : `Dẫn chứng: ${formatted}`;
-      return setQuestionFeedback(prev, activePanelTarget.activityId, activePanelTarget.itemKey, {
-        comment: nextComment,
-      });
+  const handleQuoteChapterCitations = (citations: ReadingSourceCitation[]) => {
+    if (!activePanelTarget) return false;
+    const target = activePanelTarget;
+    const valid = citations.filter(citation => citation.section_id === section.id);
+    if (!valid.length) return false;
+    const curr = getQuestionFeedback(itemNotesDraft, target.activityId, target.itemKey);
+    const combined = Array.from(new Map([...(curr?.source_citations ?? []), ...valid].map(c => [readingCitationKey(c), c])).values());
+    if (combined.length > MAX_READING_CITATIONS) {
+      onNotify('Tối đa 12 dẫn chứng mỗi câu. Hãy xóa dẫn chứng không cần thiết.', 'info');
+      return false;
+    }
+    onChangeItemNotesDraft(prev => {
+      const current = getQuestionFeedback(prev, target.activityId, target.itemKey);
+      const next = Array.from(new Map([...(current?.source_citations ?? []), ...valid].map(c => [readingCitationKey(c), c])).values());
+      if (next.length > MAX_READING_CITATIONS) return prev;
+      return setQuestionFeedback(prev, target.activityId, target.itemKey, { source_citations: next });
     });
-    openFeedbackPanelWithLayout();
-    setPendingFocusTarget({ kind: 'comment', compositeKey: activePanelTarget.compositeKey });
-    onNotify('Đã trích dẫn đoạn văn vào nhận xét của câu đang chọn.', 'success');
+    // Keep chapter/key in view so consecutive excerpts can be attached without reopening the panel.
+    onNotify(`Đã gắn dẫn chứng vào ${target.questionLabel} (chưa gửi học sinh).`, 'success');
+    return true;
   };
 
   const closeInlineEditorAndRestoreFocus = (
@@ -1344,6 +1350,13 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             <p className="text-xs text-[var(--fc-study-success-ink)] leading-relaxed">
               <span className="font-semibold">Gợi ý đáp án:</span> {sampleAnswer}
             </p>
+          ) : null}
+
+          {qFb?.source_citations?.length ? (
+            <ReadingCitationLinks citations={qFb.source_citations} source={{ sectionId: section.id, sectionTitle: section.title, bookTitle, contentMarkdown: section.content_markdown ?? '' }} onRemove={citation => onChangeItemNotesDraft(prev => {
+              const current = getQuestionFeedback(prev, activityId, itemKey);
+              return setQuestionFeedback(prev, activityId, itemKey, { source_citations: (current?.source_citations ?? []).filter(c => readingCitationKey(c) !== readingCitationKey(citation)) });
+            })} />
           ) : null}
 
           {studentRewriteText?.trim() ? (
@@ -1837,10 +1850,13 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           {submission && studioMode === 'compare' && hasChapterPassage ? (
             <div className="hidden lg:flex lg:w-[44%] min-w-[280px] max-w-[560px] shrink-0 min-h-0 flex-col">
               <TeacherChapterComparisonPane
+                key={`${submission.id}:${section.id}`}
                 bookTitle={bookTitle}
                 sectionTitle={section.title}
                 contentMarkdown={section.content_markdown ?? ''}
-                onQuoteParagraph={handleQuoteChapterParagraph}
+                sectionId={section.id}
+                targetLabel={activePanelTarget ? `${activePanelTarget.activityLabel} · ${activePanelTarget.questionLabel}` : undefined}
+                onAddCitations={handleQuoteChapterCitations}
               />
             </div>
           ) : null}
@@ -1859,12 +1875,15 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 <summary className="cursor-pointer px-3.5 py-2.5 text-xs font-bold text-[var(--fc-study-primary)]">
                   Mở văn bản đối chiếu ({section.title})
                 </summary>
-                <div className="max-h-72 overflow-y-auto border-t border-[var(--fc-ui-divider)]">
+                <div className="flex min-h-0 h-[min(55vh,420px)] flex-col border-t border-[var(--fc-ui-divider)]">
                   <TeacherChapterComparisonPane
+                    key={`${submission.id}:${section.id}`}
                     bookTitle={bookTitle}
                     sectionTitle={section.title}
                     contentMarkdown={section.content_markdown ?? ''}
-                    onQuoteParagraph={handleQuoteChapterParagraph}
+                    sectionId={section.id}
+                targetLabel={activePanelTarget ? `${activePanelTarget.activityLabel} · ${activePanelTarget.questionLabel}` : undefined}
+                onAddCitations={handleQuoteChapterCitations}
                   />
                 </div>
               </details>
@@ -2666,6 +2685,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                       />
                     </div>
 
+                    {pFb?.source_citations?.length ? <ReadingCitationLinks citations={pFb.source_citations} source={{ sectionId: section.id, sectionTitle: section.title, bookTitle, contentMarkdown: section.content_markdown ?? '' }} onRemove={citation => onChangeItemNotesDraft(prev => {
+                      const current = getQuestionFeedback(prev, pActId, pItemKey);
+                      return setQuestionFeedback(prev, pActId, pItemKey, { source_citations: (current?.source_citations ?? []).filter(c => readingCitationKey(c) !== readingCitationKey(citation)) });
+                    })} /> : null}
+
                     {/* 2. Collapsible Personal Comment Library */}
                     <details data-testid="teacher-comment-library" className="group border-t border-[var(--fc-ui-divider)] pt-2.5">
                       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]">
@@ -3199,6 +3223,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         <StudentFeedbackPreviewModal
           open={studentPreviewOpen}
           preview={studentPreviewModel}
+          citationSource={{ sectionId: section.id, sectionTitle: section.title, bookTitle, contentMarkdown: section.content_markdown ?? '' }}
           canPublish={!firstInvalidScoreActId}
           missingPartTitles={liveAudit?.ungradedPartTitles ?? []}
           saving={savingReview}

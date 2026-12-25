@@ -3,6 +3,7 @@ import type {
   ReadingManualEvaluationEntry,
   ReadingManualVerdict,
   ReadingSubmissionRecord,
+  ReadingSourceCitation,
   ReadingTeacherItemNotesMap,
   ShortAnswerPayload,
   ShortAnswerStudentResponse,
@@ -28,6 +29,7 @@ export interface StudentPreviewQuestionItem {
   originalText: string;
   correctedText: string;
   comment: string;
+  citations?: ReadingSourceCitation[];
   chips: string[];
   redoRequired: boolean;
 }
@@ -150,7 +152,8 @@ export function buildStudentFeedbackPreview(
         const comment = qFb?.comment?.trim() ?? '';
         const chips = qFb?.error_chips ?? [];
         const itemRedo = Boolean(qFb?.redo_required);
-        if (!correctedText && !comment && chips.length === 0 && !itemRedo) return;
+        const citations = qFb?.source_citations ?? [];
+        if (!correctedText && !comment && chips.length === 0 && !itemRedo && !citations.length) return;
 
         const questionLabel = `Câu ${qIdx + 1}`;
         publishedQuestions.push({
@@ -162,6 +165,7 @@ export function buildStudentFeedbackPreview(
           originalText: responses[q.id] ?? '',
           correctedText,
           comment,
+          ...(citations.length ? { citations } : {}),
           chips,
           redoRequired: itemRedo,
         });
@@ -181,7 +185,8 @@ export function buildStudentFeedbackPreview(
       const comment = qFb?.comment?.trim() ?? '';
       const chips = qFb?.error_chips ?? [];
       const itemRedo = Boolean(qFb?.redo_required);
-      if (correctedText || comment || chips.length > 0 || itemRedo) {
+      const citations = qFb?.source_citations ?? [];
+      if (correctedText || comment || chips.length > 0 || itemRedo || citations.length) {
         publishedQuestions.push({
           activityId: act.id,
           activityLabel,
@@ -190,6 +195,7 @@ export function buildStudentFeedbackPreview(
           originalText: wpAns.text ?? '',
           correctedText,
           comment,
+          ...(citations.length ? { citations } : {}),
           chips,
           redoRequired: itemRedo,
         });

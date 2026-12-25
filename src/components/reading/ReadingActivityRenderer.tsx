@@ -7,6 +7,7 @@ import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { MascotGuideTip } from '../mascots/MascotGuideTip';
 import React, { useId, useEffect, useMemo, useRef, useState } from 'react';
 import { ReadingPaperDisclosure } from './ReadingPaper';
+import { ReadingCitationLinks } from './ReadingCitationLinks';
 import { FcQuestionFeedbackButton, FcSentenceFocus } from '../ui/patterns';
 import { WorksheetInlineLinks } from '../shared/WorksheetInlineLinks';
 import { splitWorksheetLinks } from '../../utils/worksheetLinks';
@@ -34,6 +35,7 @@ import {
 import {
   getActivityGeneralNote,
   getQuestionFeedback,
+  questionRequiresReadingRedo,
 } from '../../utils/readingFeedbackCodec';
 import { WordDiffComparison } from './WordDiffComparison';
 import { MultiSelectRemediationPanel } from './MultiSelectRemediationPanel';
@@ -100,6 +102,7 @@ interface ReadingActivityRendererProps {
   };
   teacherItemNote?: string;
   teacherItemNotes?: ReadingTeacherItemNotesMap;
+  citationSource?: { sectionId: string; bookTitle: string; sectionTitle: string; contentMarkdown: string };
   isRedoRequired?: boolean;
   redoDrafts?: Record<string, string>;
   onRedoDraftChange?: (compositeKey: string, val: string) => void;
@@ -506,6 +509,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   reviewEvidence,
   teacherItemNote,
   teacherItemNotes,
+  citationSource,
   isRedoRequired = false,
   redoDrafts,
   onRedoDraftChange,
@@ -1965,16 +1969,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       params.itemKey,
       params.itemIdx
     );
-    if (!qFb) return null;
+    if (!qFb || submissionGradingStatus === 'pending_review') return null;
 
     const compositeKey = `${activity.id}__${params.itemKey}`;
     const needsRedoInput = Boolean(
-      isRedoRequired &&
-        onRedoDraftChange &&
-        (qFb.redo_required ||
-          qFb.corrected_sentence?.trim() ||
-          qFb.comment?.trim() ||
-          (qFb.error_chips && qFb.error_chips.length > 0))
+      isRedoRequired && onRedoDraftChange && questionRequiresReadingRedo(teacherItemNotes, activity.id, params.itemKey, params.itemIdx)
     );
     const currentRewrite =
       redoDrafts?.[compositeKey] ?? params.existingRewrite ?? '';
@@ -2017,6 +2016,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             {qFb.comment}
           </div>
         ) : null}
+
+        {qFb.source_citations?.length && submissionStatus === 'reviewed' ? <ReadingCitationLinks citations={qFb.source_citations} source={citationSource} /> : null}
 
         {needsRedoInput ? (
           <div className="rounded-xl bg-[var(--fc-study-pending-bg)] border-2 border-[var(--fc-study-pending)]/30 p-3.5 sm:p-4 space-y-2">

@@ -2,11 +2,13 @@ import React from 'react';
 import { Bell, CheckCircle2, Eye, EyeOff, RotateCcw, Send } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
 import { WordDiffComparison } from '../../reading/WordDiffComparison';
+import { ReadingCitationLinks } from '../../reading/ReadingCitationLinks';
 import type { StudentFeedbackPreviewModel } from '../../../utils/studentFeedbackPreview';
 
 interface StudentFeedbackPreviewModalProps {
   open: boolean;
   preview: StudentFeedbackPreviewModel;
+  citationSource?: { sectionId: string; bookTitle: string; sectionTitle: string; contentMarkdown: string };
   canPublish: boolean;
   missingPartTitles?: string[];
   saving?: boolean;
@@ -24,6 +26,7 @@ const VERDICT_LABEL: Record<string, string> = {
 export const StudentFeedbackPreviewModal: React.FC<StudentFeedbackPreviewModalProps> = ({
   open,
   preview,
+  citationSource,
   canPublish,
   missingPartTitles = [],
   saving = false,
@@ -195,6 +198,7 @@ export const StudentFeedbackPreviewModal: React.FC<StudentFeedbackPreviewModalPr
                       {q.comment}
                     </p>
                   ) : null}
+                  {q.citations?.length ? <ReadingCitationLinks citations={q.citations} source={citationSource} /> : null}
                 </div>
               ))}
             </div>

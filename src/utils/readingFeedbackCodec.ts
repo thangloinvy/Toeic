@@ -9,6 +9,8 @@ import type {
   WritingProjectStudentResponse,
 } from '../types/reading';
 
+import { parseReadingSourceCitations } from './readingSourceCitations';
+
 export interface ReadingErrorChipDef {
   id: string;
   label: string;
@@ -100,6 +102,7 @@ function parseQuestionEntry(raw: unknown): ReadingQuestionFeedbackEntry | null {
   }
   const rec = obj as Record<string, unknown>;
   const entry: ReadingQuestionFeedbackEntry = {
+    ...(Array.isArray(rec.source_citations) ? { source_citations: parseReadingSourceCitations(rec.source_citations) } : {}),
     comment: typeof rec.comment === 'string' ? rec.comment : undefined,
     corrected_sentence:
       typeof rec.corrected_sentence === 'string' ? rec.corrected_sentence : undefined,
@@ -111,7 +114,8 @@ function parseQuestionEntry(raw: unknown): ReadingQuestionFeedbackEntry | null {
       typeof rec.original_snapshot === 'string' ? rec.original_snapshot : undefined,
   };
   const hasContent = Boolean(
-    entry.comment?.trim() ||
+    (entry.source_citations?.length ?? 0) > 0 ||
+      entry.comment?.trim() ||
       entry.corrected_sentence?.trim() ||
       (entry.error_chips && entry.error_chips.length > 0) ||
       entry.redo_required
@@ -150,7 +154,9 @@ export function setQuestionFeedback(
     ...patch,
   };
 
+  if (patch.source_citations !== undefined) merged.source_citations = parseReadingSourceCitations(patch.source_citations);
   const hasContent = Boolean(
+    (merged.source_citations?.length ?? 0) > 0 ||
     merged.comment?.trim() ||
       merged.corrected_sentence?.trim() ||
       (merged.error_chips && merged.error_chips.length > 0) ||
@@ -163,6 +169,14 @@ export function setQuestionFeedback(
     next[key] = merged;
   }
   return next;
+}
+
+export function questionRequiresReadingRedo(notes: ReadingTeacherItemNotesMap | null | undefined, activityId: string, itemKey: string, fallbackIndex?: number): boolean {
+  const question = getQuestionFeedback(notes, activityId, itemKey, fallbackIndex);
+  if (!question) return false;
+  const explicitTargets = Object.entries(notes ?? {}).some(([key, raw]) => key.startsWith('__q__') && parseQuestionEntry(raw)?.redo_required === true);
+  if (explicitTargets) return question.redo_required === true;
+  return Boolean(question.redo_required || question.corrected_sentence?.trim() || question.comment?.trim() || question.error_chips?.length);
 }
 
 export function getReadingWorkflowMeta(
@@ -290,6 +304,7 @@ export function buildStructuredZaloReport(params: {
         if (qFb.comment?.trim()) {
           blockLines.push(`    💬 Góp ý: ${qFb.comment.trim()}`);
         }
+        for (const citation of qFb.source_citations ?? []) blockLines.push(`    📖 Dẫn chứng: “${citation.quote}”`);
         questionBlocks.push(blockLines.join('\n'));
       });
     } else if (act.activity_type === 'writing_project') {
@@ -309,6 +324,7 @@ export function buildStructuredZaloReport(params: {
         if (qFb.comment?.trim()) {
           blockLines.push(`    💬 Góp ý: ${qFb.comment.trim()}`);
         }
+        for (const citation of qFb.source_citations ?? []) blockLines.push(`    📖 Dẫn chứng: “${citation.quote}”`);
         questionBlocks.push(blockLines.join('\n'));
       }
     }

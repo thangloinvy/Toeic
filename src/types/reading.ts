@@ -391,7 +391,19 @@ export type ReadingStudentActivityAnswer =
   | MultiSelectRemediationState
   | undefined;
 
+/** Immutable excerpt and exact location within the comparison chapter at grading time. */
+export interface ReadingSourceCitation {
+  section_id: string;
+  block_index: number;
+  start_offset: number;
+  end_offset: number;
+  quote: string;
+  /** Original paragraph disambiguates repeated phrases and safely detects edits. */
+  context: string;
+}
+
 export interface ReadingQuestionFeedbackEntry {
+  source_citations?: ReadingSourceCitation[];
   comment?: string;
   corrected_sentence?: string;
   error_chips?: string[];

@@ -80,7 +80,7 @@ import {
 import { normalizeTrueFalseReasonsMap } from '../../utils/listeningTrueFalseTemplate';
 import {
   getActivityGeneralNote,
-  getQuestionFeedback,
+  questionRequiresReadingRedo,
   isSubmissionRedoPendingForStudent,
   isSubmissionRedoResubmitted,
 } from '../../utils/readingFeedbackCodec';
@@ -1080,21 +1080,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         const currAns = (nextAnswers[act.id] ?? {}) as ShortAnswerStudentResponse;
         const nextRewrites: Record<string, string> = { ...(currAns.redo_rewrites ?? {}) };
         (p.questions ?? []).forEach((q, qIdx) => {
-          const qFb = getQuestionFeedback(
-            activeSub.teacher_item_notes,
-            act.id,
-            q.id,
-            qIdx
-          );
           const compositeKey = `${act.id}__${q.id}`;
           const typed = (redoDrafts[compositeKey] ?? nextRewrites[q.id] ?? '').trim();
-          const requires = Boolean(
-            qFb &&
-              (qFb.redo_required ||
-                qFb.corrected_sentence?.trim() ||
-                qFb.comment?.trim() ||
-                (qFb.error_chips && qFb.error_chips.length > 0))
-          );
+          const requires = questionRequiresReadingRedo(activeSub.teacher_item_notes, act.id, q.id, qIdx);
           if (requires) {
             if (!typed) {
               missingItems.push(`${act.title || 'Exercise'} · Câu ${qIdx + 1}`);
@@ -1113,21 +1101,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         const currAns = (nextAnswers[act.id] ?? {
           text: '',
         }) as WritingProjectStudentResponse;
-        const qFb = getQuestionFeedback(
-          activeSub.teacher_item_notes,
-          act.id,
-          'project',
-          0
-        );
         const compositeKey = `${act.id}__project`;
         const typed = (redoDrafts[compositeKey] ?? currAns.redo_rewrite ?? '').trim();
-        const requires = Boolean(
-          qFb &&
-            (qFb.redo_required ||
-              qFb.corrected_sentence?.trim() ||
-              qFb.comment?.trim() ||
-              (qFb.error_chips && qFb.error_chips.length > 0))
-        );
+        const requires = questionRequiresReadingRedo(activeSub.teacher_item_notes, act.id, 'project', 0);
         if (requires && !typed) {
           missingItems.push(act.title || 'Writing Project');
         } else if (typed) {
@@ -2847,10 +2823,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 value={displayVal}
                                 onChange={(next) => handleActivityAnswerChange(act.id, next)}
                                 teacherItemNote={getActivityGeneralNote(
-                                  activeSub?.teacher_item_notes,
+                                  activeSub?.grading_status !== 'pending_review' ? activeSub?.teacher_item_notes : undefined,
                                   act.id
                                 )}
-                                teacherItemNotes={activeSub?.teacher_item_notes}
+                                teacherItemNotes={activeSub?.grading_status !== 'pending_review' ? activeSub?.teacher_item_notes : undefined}
+                                citationSource={{ sectionId: activeSection.id, bookTitle: bookDetail.book.title, sectionTitle: activeSection.title, contentMarkdown: activeSection.content_markdown ?? '' }}
                                 submissionStatus={activeSub?.status}
                                 submissionGradingStatus={activeSub?.grading_status}
                                 manualEvaluation={activeSub?.manual_evaluations?.[act.id]}
