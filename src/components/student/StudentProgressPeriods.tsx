@@ -48,6 +48,7 @@ export function StudentProgressPeriods({
   const [customEnd, setCustomEnd] = useState(today);
   const name = useId();
   const copy = getProgressPeriodCopy(activeTracks);
+  const invalidPeriod = period === 'custom' && (!customStart || !customEnd || customStart > customEnd);
   const attempts =
     period === 'custom'
       ? selectStudentProgressCustomRange(cohort, customStart, customEnd)
@@ -116,10 +117,14 @@ export function StudentProgressPeriods({
       {cohort && <p className="student-period-cohort">{PROGRESS_ASSIGNMENT_LABELS[cohort.type]} · {cohort.total} câu/bài</p>}
       <div id={`${name}-result`}>
         <p className="student-period-count" role="status">
-          {attempts.length} bài hợp lệ trong {periodLabel}
+          {invalidPeriod
+            ? !customStart || !customEnd
+              ? 'Em hãy chọn đủ ngày bắt đầu và kết thúc.'
+              : 'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.'
+            : `${attempts.length} bài hợp lệ trong ${periodLabel}`}
         </p>
 
-        {!latest ? (
+        {invalidPeriod ? null : !latest ? (
           <p className="student-period-empty">
             {cohort ? 'Chưa có bài được công bố và duyệt trong nhóm này để so sánh.'
               : copy.emptyMessage}

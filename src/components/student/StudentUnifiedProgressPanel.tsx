@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   CartesianGrid,
@@ -65,6 +65,11 @@ export const StudentUnifiedProgressPanel: React.FC<
     isCompactViewport() ? 'table' : 'chart'
   );
 
+  const [visibleCount, setVisibleCount] = useState(12);
+  useEffect(() => {
+    setVisibleCount(12);
+  }, [range.preset, range.startDate, range.endDate]);
+
   const chartData = useMemo(
     () =>
       result.chronologicalSessions.map((s) => ({
@@ -77,18 +82,10 @@ export const StudentUnifiedProgressPanel: React.FC<
     [result.chronologicalSessions]
   );
 
-  const hasChartData = chartData.some(
-    (pt) => pt.wpm !== null || pt.accuracyPct !== null
-  );
+  const hasChartData = chartData.filter((pt) => pt.wpm !== null).length >= 2 ||
+    chartData.filter((pt) => pt.accuracyPct !== null).length >= 2;
   const { readingWpm, accuracy, completion } = result.kpis;
   const { synthesis } = result;
-
-  const synthesisToneClass =
-    synthesis.tone === 'positive'
-      ? 'border-[var(--fc-study-success)]/35 bg-[var(--fc-study-success-bg)]/70'
-      : synthesis.tone === 'focus'
-        ? 'border-[var(--fc-study-pending)]/35 bg-[var(--fc-study-pending-bg)]/70'
-        : 'border-[var(--fc-study-divider)] bg-[var(--fc-study-surface)]';
 
   const trendBadge = () => {
     if (!readingWpm.ready || readingWpm.delta === null) {
@@ -128,19 +125,19 @@ export const StudentUnifiedProgressPanel: React.FC<
       <section
         data-testid="progress-synthesis-banner"
         aria-label="Nhận định tiến bộ tổng hợp"
-        className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${synthesisToneClass}`}
+        className="rounded-2xl bg-[var(--fc-explore-canvas)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
       >
         <div className="min-w-0 space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--fc-study-muted)]">
+          <p className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--fc-explore-gold)]">
             Nhận định từ dữ liệu trong kỳ
           </p>
           <h1
-            className="text-lg sm:text-xl font-semibold text-[var(--fc-study-text)] leading-snug"
+            className="text-xl sm:text-2xl font-semibold text-[var(--fc-explore-text)] leading-snug"
             style={{ fontFamily: 'var(--fc-font-display)' }}
           >
             {synthesis.headline}
           </h1>
-          <p className="text-xs sm:text-sm text-[var(--fc-study-muted)] leading-relaxed">
+          <p className="text-sm sm:text-[15px] text-[var(--fc-explore-muted)] leading-relaxed">
             {synthesis.detail}
           </p>
         </div>
@@ -148,7 +145,7 @@ export const StudentUnifiedProgressPanel: React.FC<
           type="button"
           data-testid="progress-synthesis-action"
           onClick={() => onAction(synthesis.action.kind)}
-          className="shrink-0 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] px-4 py-2 text-sm font-semibold text-[var(--fc-study-surface)] transition-colors whitespace-nowrap"
+          className="shrink-0 inline-flex min-h-12 items-center justify-center gap-1.5 rounded-[10px] bg-[var(--fc-explore-gold)] hover:bg-[var(--fc-explore-gold-hover)] px-4 py-2 text-sm font-semibold text-[var(--fc-explore-on-gold)] transition-colors"
         >
           <span>{synthesis.action.label}</span>
           <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
@@ -248,7 +245,7 @@ export const StudentUnifiedProgressPanel: React.FC<
               }`}
             >
               <Table2 className="size-4" aria-hidden="true" />
-              <span>Bảng dữ liệu</span>
+              <span>Chỉ bảng</span>
             </button>
             <button
               type="button"
@@ -262,7 +259,7 @@ export const StudentUnifiedProgressPanel: React.FC<
               }`}
             >
               <BarChart3 className="size-4" aria-hidden="true" />
-              <span>Biểu đồ</span>
+              <span>Biểu đồ và bảng</span>
             </button>
           </div>
         </div>
@@ -329,13 +326,14 @@ export const StudentUnifiedProgressPanel: React.FC<
                             payload?.[0]?.payload?.title || ''
                           }
                           formatter={(val, name) =>
-                            name === 'WPM'
-                              ? [`${val ?? 0} WPM`, 'Tốc độ đọc']
-                              : [`${val ?? 0}%`, 'Độ chính xác']
+                            val == null ? '—' : name === 'WPM'
+                              ? [`${val} WPM`, 'Tốc độ đọc']
+                              : [`${val}%`, 'Độ chính xác']
                           }
                         />
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         <Bar
+                          isAnimationActive={false}
                           yAxisId="wpm"
                           dataKey="wpm"
                           name="WPM"
@@ -344,6 +342,7 @@ export const StudentUnifiedProgressPanel: React.FC<
                           barSize={24}
                         />
                         <Line
+                          isAnimationActive={false}
                           yAxisId="acc"
                           type="monotone"
                           dataKey="accuracyPct"
@@ -351,14 +350,13 @@ export const StudentUnifiedProgressPanel: React.FC<
                           stroke="var(--fc-study-success)"
                           strokeWidth={2.5}
                           dot={{ r: 3.5 }}
-                          connectNulls
                         />
                       </ComposedChart>
                     </ResponsiveContainer>
                   </div>
                 ) : (
                   <p className="text-xs text-center text-[var(--fc-study-muted)] py-8">
-                    Chưa có số liệu WPM hoặc điểm phần trăm để vẽ biểu đồ trong kỳ này.
+                    Cần ít nhất 2 buổi có cùng chỉ số để thấy thay đổi. Em có thể xem từng buổi ở bảng dưới.
                   </p>
                 )}
               </div>
@@ -368,33 +366,34 @@ export const StudentUnifiedProgressPanel: React.FC<
               data-testid="progress-compact-table"
               className="overflow-x-auto rounded-xl border border-[var(--fc-study-divider)]"
             >
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
+              <table aria-label="Kết quả từng buổi học" className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-[var(--fc-study-workspace)] border-b border-[var(--fc-study-divider)] text-[var(--fc-study-muted)]">
-                    <th className="px-3 py-2 font-semibold">Buổi học</th>
-                    <th className="px-3 py-2 font-semibold whitespace-nowrap">Ngày</th>
-                    <th className="px-3 py-2 font-semibold text-right whitespace-nowrap">WPM</th>
-                    <th className="px-3 py-2 font-semibold text-right whitespace-nowrap">Chính xác</th>
+                    <th className="px-2 sm:px-3 py-2 font-semibold">Buổi học</th>
+                    <th className="hidden sm:table-cell px-2 sm:px-3 py-2 font-semibold whitespace-nowrap">Ngày</th>
+                    <th className="px-2 sm:px-3 py-2 font-semibold text-right whitespace-nowrap">WPM</th>
+                    <th className="px-2 sm:px-3 py-2 font-semibold text-right whitespace-nowrap">Chính xác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--fc-study-divider)] bg-[var(--fc-study-surface)]">
-                  {result.sessions.slice(0, 12).map((s) => (
+                  {result.sessions.slice(0, visibleCount).map((s) => (
                     <tr key={s.id}>
-                      <td className="px-3 py-2.5 min-w-[140px]">
-                        <div className="font-semibold text-[var(--fc-study-text)] line-clamp-1">
+                      <td className="px-2 sm:px-3 py-2.5 [overflow-wrap:anywhere]">
+                        <div className="font-semibold text-[var(--fc-study-text)] line-clamp-2">
                           {s.title}
                         </div>
-                        <div className="text-[11px] text-[var(--fc-study-muted)]">
+                        <div className="text-[13px] text-[var(--fc-study-muted)]">
+                          <span className="sm:hidden">{FORMAT_SHORT_DATE.format(s.timestamp)} · </span>
                           {SOURCE_LABELS[s.source]} · {s.subtitle}
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 text-[var(--fc-study-muted)] whitespace-nowrap tabular-nums">
+                      <td className="hidden sm:table-cell px-2 sm:px-3 py-2.5 text-[var(--fc-study-muted)] whitespace-nowrap tabular-nums">
                         {FORMAT_SHORT_DATE.format(s.timestamp)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-semibold text-[var(--fc-study-primary)] whitespace-nowrap tabular-nums">
+                      <td className="px-2 sm:px-3 py-2.5 text-right font-semibold text-[var(--fc-study-primary)] whitespace-nowrap tabular-nums">
                         {s.wpm ? `${s.wpm}` : '—'}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-semibold text-[var(--fc-study-success-ink)] whitespace-nowrap tabular-nums">
+                      <td className="px-2 sm:px-3 py-2.5 text-right font-semibold text-[var(--fc-study-success-ink)] whitespace-nowrap tabular-nums">
                         {s.accuracyPct !== null
                           ? `${s.accuracyPct}%`
                           : s.scoreLabel || '—'}
@@ -403,6 +402,15 @@ export const StudentUnifiedProgressPanel: React.FC<
                   ))}
                 </tbody>
               </table>
+              {result.sessions.length > visibleCount && (
+                <button
+                  type="button"
+                  className="min-h-11 w-full border-t border-fc-divider text-sm font-semibold text-fc-primary hover:bg-fc-selected"
+                  onClick={() => setVisibleCount((count) => count + 12)}
+                >
+                  Xem thêm {Math.min(12, result.sessions.length - visibleCount)} buổi
+                </button>
+              )}
             </div>
           </div>
         )}

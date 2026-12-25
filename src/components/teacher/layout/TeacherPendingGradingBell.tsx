@@ -99,7 +99,7 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
         data-testid="topbar-pending-bell"
         aria-label={`Chuông hộp thư: ${effectiveBadgeCount} mục chưa chấm hoặc cần xem`}
         aria-expanded={open}
-        className={`inline-flex min-h-11 min-w-11 md:min-h-9 md:h-9 md:min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 md:px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 md:px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
           effectiveBadgeCount > 0
             ? 'bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border-[var(--fc-study-error)]/25 hover:bg-[var(--fc-study-error-bg)]'
             : 'bg-white text-[var(--fc-ui-text)] border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-workspace)]'

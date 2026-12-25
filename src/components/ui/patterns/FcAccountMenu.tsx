@@ -181,7 +181,7 @@ export const FcAccountMenu: React.FC<FcAccountMenuProps> = ({
                         setOpen(false);
                         item.onClick();
                       }}
-                      className={`fc-account-item w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left transition-colors ${
+                      className={`fc-account-item w-full min-h-11 px-3 py-2 rounded-xl flex items-center gap-2.5 text-left transition-colors ${
                         item.tone === 'danger'
                           ? 'text-[var(--fc-ui-error)] hover:bg-fc-error-bg font-bold'
                           : item.tone === 'accent'
@@ -221,7 +221,7 @@ export const FcAccountMenu: React.FC<FcAccountMenuProps> = ({
           setOpen((v) => !v);
         }}
         aria-expanded={open}
-        className="fc-avatar-btn min-h-[40px] inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] shadow-xs hover:border-[var(--fc-study-control)]"
+        className="fc-avatar-btn min-h-11 min-w-11 inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] shadow-xs hover:border-[var(--fc-study-control)]"
       >
         <span className="relative w-7 h-7 rounded-full bg-[var(--fc-ui-text)] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
           {badgeText}

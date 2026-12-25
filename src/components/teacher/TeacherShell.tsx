@@ -1049,7 +1049,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           onSignOut={onSignOut}
         />
 
-        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-2.5 sm:pt-3 pb-8">
+        <main className="teacher-workspace flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-2.5 sm:pt-3 pb-8">
         {failedModules.length > 0 && <div role="status" className="mb-3 rounded-xl bg-[var(--fc-study-pending-bg)] p-3 text-sm text-[var(--fc-study-pending)]">
           Chưa thể cập nhật. Dữ liệu hiện có có thể chưa đầy đủ.
           {failedModules.map(({ key, label }) => <button key={key} type="button"

@@ -94,10 +94,13 @@ def check(build, capture):
             errors = []
             page.on('pageerror', lambda exc: errors.append(str(exc)))
             page.goto(ORIGIN + '/student')
-            page.evaluate("(data) => localStorage.setItem('toeic_cbt_platform_demo_v1', JSON.stringify(data))",
-                          fixtures(profile))
+            # Check single-track boundaries independently of the mixed-track BP09 fixture.
+            data = fixtures(profile)
+            data['students'][0]['active_tracks'] = ['toeic']
+            page.evaluate("(data) => localStorage.setItem('toeic_cbt_platform_demo_v1', JSON.stringify(data))", data)
             page.get_by_label('Mã PIN học sinh', exact=True).fill('4701')
             page.get_by_role('button', name='Vào Cổng Học sinh', exact=True).click()
+            page.locator('#student-today-performance > summary').click()
             chart = page.get_by_role('region', name='Tiến độ luyện TOEIC')
             expect(chart).to_be_visible()
             week = chart.get_by_role('radio', name='7 ngày')
@@ -195,6 +198,9 @@ def check_unified_progress(browser, serve):
         )
         page.get_by_label('Mã PIN học sinh', exact=True).fill('4701')
         page.get_by_role('button', name='Vào Cổng Học sinh', exact=True).click()
+        page.locator('#student-today-performance > summary').click()
+        mixed = page.get_by_role('region', name='Tiến độ luyện tập', exact=True)
+        expect(mixed.get_by_role('status')).to_have_text('4 bài hợp lệ trong 7 ngày')
         # Navigate to unified Tiến độ tab (button inside FcSlidingPillTabs or FcNotchedTabBar)
         page.get_by_role('tab', name='Tiến độ').or_(page.get_by_role('button', name='Tiến độ')).first.click()
         expect(page.get_by_test_id('progress-synthesis-banner')).to_be_visible()

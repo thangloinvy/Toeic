@@ -292,7 +292,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           <TabsList className="grid grid-cols-2 w-full lg:inline-flex lg:w-fit h-auto min-h-[44px] bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] p-1 rounded-xl gap-1">
             <TabsTrigger
               value="essays"
-              className="h-auto min-h-[36px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-fc-text"
+              className="h-auto min-h-11 px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-fc-text"
             >
               <PenTool className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden truncate">Bài luận ({hub?.tasks.length ?? 0})</span>
@@ -300,7 +300,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
             </TabsTrigger>
             <TabsTrigger
               value="clinic"
-              className="h-auto min-h-[36px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-fc-text"
+              className="h-auto min-h-11 px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold gap-1.5 min-w-0 data-[state=active]:bg-white data-[state=active]:text-fc-text"
             >
               <Stethoscope className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden truncate">Phòng khám ({clinics.length})</span>

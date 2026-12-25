@@ -270,7 +270,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
                   setBrandDraft(brandName);
                   setEditingBrand(true);
                 }}
-                className="fc-sidebar-edit opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 transition-opacity"
+                className="fc-sidebar-edit inline-flex min-h-11 min-w-11 items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                 aria-label="Đổi tên Studio"
               >
                 <Pencil className="w-3 h-3" />
@@ -294,7 +294,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           type="button"
           onClick={onToggleCollapse}
           title="Thu gọn Sidebar (⌘B / Ctrl+B)"
-          className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors shrink-0"
           aria-label="Thu gọn Sidebar"
         >
           <PanelLeftClose className="w-4 h-4" />

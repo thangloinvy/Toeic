@@ -10,6 +10,7 @@
 html.fc-reduce-motion .animate-\[fc-pop_360ms_cubic-bezier\(0\.22\,1\,0\.36\,1\)\] { animation: none; }
 
 .bank-preview-pane {
+  container: preview / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -335,7 +336,7 @@ html.fc-reduce-motion .animate-\[fc-pop_360ms_cubic-bezier\(0\.22\,1\,0\.36\,1\)
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  min-height: var(--fc-tap-min);
   font-size: 12px;
   font-weight: 600;
   color: var(--fc-study-primary);
@@ -373,6 +374,7 @@ html.fc-reduce-motion .animate-\[fc-pop_360ms_cubic-bezier\(0\.22\,1\,0\.36\,1\)
 }
 
 .qprev-footer-info {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -537,6 +539,19 @@ html.fc-reduce-motion .animate-\[fc-pop_360ms_cubic-bezier\(0\.22\,1\,0\.36\,1\)
   height: 1px;
   background: var(--fc-study-divider);
   margin: 4px 6px;
+}
+
+/* The preview can be narrow even when the library itself is wide.
+   The header already shows the assignment state and submission count. */
+@container preview (max-width: 820px) {
+  .qprev-footer-info { display: none; }
+  .qprev-footer { justify-content: flex-end; padding-inline: 12px; }
+}
+@container preview (max-width: 535px) {
+  .qprev-btn-secondary { min-width: var(--fc-tap-min); padding-inline: 0; }
+  .qprev-btn-secondary span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .qprev-footer-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .qprev-btn-primary { padding-inline: 10px; }
 }
 
 @container shelf (max-width: 1180px) {

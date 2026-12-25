@@ -354,7 +354,7 @@
 }
 .today-mobile-journey button {
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--fc-tap-min);
   padding: 0.25rem 0.35rem;
   border-radius: 0.5rem;
   font-size: 0.72rem;
@@ -393,7 +393,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  min-height: 32px;
+  min-height: var(--fc-tap-min);
   padding: 0.15rem 0.4rem;
   border-radius: 0.375rem;
   font-size: 0.8125rem;
@@ -456,7 +456,7 @@
 }
 .today-review-details summary {
   cursor: pointer;
-  min-height: 32px;
+  min-height: var(--fc-tap-min);
   padding-block: 0.25rem;
   color: var(--fc-explore-muted);
   font-size: 0.76rem;
@@ -478,7 +478,7 @@
   font-weight: 600;
 }
 .today-study-budget {
-  min-height: 32px;
+  min-height: var(--fc-tap-min);
   padding-inline: 0.5rem;
   border: 1px solid var(--fc-explore-divider);
   font-size: 0.72rem;
@@ -1084,6 +1084,8 @@ html.fc-explore-light .today-review [data-slot='progress'] {
   padding-block: 4px;
 }
 .student-topbar-brand {
+  min-height: var(--fc-tap-min);
+  min-width: var(--fc-tap-min);
   grid-column: 1;
   grid-row: 1;
 }
@@ -1094,7 +1096,7 @@ html.fc-explore-light .today-review [data-slot='progress'] {
   justify-content: flex-start;
   min-width: 0;
   overflow: auto;
-  padding: 0.125rem;
+  padding: 1px 0.125rem;
 }
 .student-topbar-nav[hidden] {
   display: none;
@@ -1112,7 +1114,13 @@ html.fc-explore-light .today-review [data-slot='progress'] {
   grid-column: 2;
   grid-row: 1;
 }
-@media (min-width: 1280px) {
+@media (min-width: 768px) and (max-width: 1023px) {
+  .student-topbar-inner { column-gap: 0.375rem; }
+  .student-topbar .fc-pill-track > [role='tab'] { padding-inline: 0.5rem; }
+  .student-topbar .fc-pill-track > [role='tab'] > svg { display: none; }
+  .student-topbar .student-topbar-brand > img { width: 2.5rem; }
+}
+@media (min-width: 768px) {
   .student-topbar-inner {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
@@ -1128,12 +1136,12 @@ html.fc-explore-light .today-review [data-slot='progress'] {
     display: none;
   }
   .student-topbar--today .student-topbar-brand > img {
-    width: 3.6rem;
+    width: clamp(2.5rem, 5vw, 3.6rem);
     height: 36px;
   }
   .student-topbar--today .fc-pill-track > [role='tab'] {
     padding-block: 0.35rem;
-    min-height: 36px;
+    min-height: var(--fc-tap-min);
   }
 }
 
@@ -1147,17 +1155,17 @@ html.fc-explore-light .today-review [data-slot='progress'] {
     max-height: var(--fc-bar-header);
     padding-block: 0;
   }
-  .student-topbar--today .student-topbar-nav,
+  .student-topbar-nav,
   .student-topbar--today .student-topbar-actions {
     padding-block: 0;
     margin-block: 0;
   }
-  .student-topbar--today .fc-pill-track {
+  .student-topbar .fc-pill-track {
     padding-block: 2px;
   }
   .student-topbar--today .fc-pill-track > [role='tab'] {
     padding-block: 0.3rem;
-    min-height: 34px;
+    min-height: var(--fc-tap-min);
     line-height: 1.2;
   }
   .student-topbar--today .student-topbar-brand > img {

@@ -29,6 +29,70 @@ def hex_to_rgb(h: str) -> str:
     return f"rgb({int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)})"
 
 
+def check_speaking_retakes(browser, origin):
+    """Exercise BP06 without microphone permission or real recordings."""
+    page = browser.new_page(viewport={"width": 1280, "height": 720})
+    page.goto(f"{origin}/student")
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'mediaDevices', {value: {
+            async getUserMedia() {
+                if (window.failure === 'deny') throw new DOMException('denied', 'NotAllowedError');
+                return {getTracks: () => [{stop() {}}]};
+            }
+        }});
+        window.AudioContext = window.webkitAudioContext = undefined;
+        window.MediaRecorder = class {
+            static isTypeSupported() { return true; }
+            constructor() { window.recorder = this; }
+            start() { this.state = 'recording'; }
+            stop() {
+                this.state = 'inactive';
+                this.ondataavailable({data: new Blob([window.failure === 'empty' ? '' : 'fixture'])});
+                this.onstop();
+            }
+        };
+    }""")
+    page.get_by_label("Mã PIN học sinh", exact=True).fill("7003")
+    page.get_by_role("button", name="Vào Cổng Học sinh", exact=True).click()
+    page.get_by_role("tab", name="Writing").first.click()
+    page.get_by_role("tab", name="Speaking").first.click()
+    page.get_by_text("Luyện tập & Nộp bài").first.click()
+    recorder = page.get_by_test_id("speaking-live-recorder")
+    audio = recorder.locator("audio")
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    click("Bắt đầu thu luyện tập")
+    click("Dừng thu")
+    original = audio.get_attribute("src")
+    click("Thu lại bản mới")
+    click("Giữ bản thu")
+    expect(audio).to_have_attribute("src", original)
+    for failure in ("deny", "empty", "interrupted", "error", None):
+        page.evaluate("value => { window.failure = value; }", failure)
+        click("Thu lại bản mới")
+        click("Bắt đầu thu lại")
+        if failure == "interrupted":
+            page.evaluate("recorder.stop()")
+        elif failure == "error":
+            page.evaluate("recorder.onerror()")
+        elif failure != "deny":
+            click("Dừng thu")
+        if failure:
+            expect(recorder.get_by_role("alert")).to_be_visible()
+            expect(audio).to_have_attribute("src", original)
+            assert page.evaluate("async url => (await fetch(url)).ok", original)
+        else:
+            expect(audio).to_be_visible()
+            expect(audio).not_to_have_attribute("src", original)
+    click("Xóa bản nháp")
+    click("Xóa bản thu")
+    expect(audio).to_have_count(0)
+    page.close()
+    print("PASS BP06 cancel, permission denial, empty/partial/failed retakes, replacement and deletion")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=4277)
@@ -159,6 +223,27 @@ def main() -> int:
             page.wait_for_timeout(200)
             check_art(vw, vh)
 
+        for vw in (768, 1024):
+            page.set_viewport_size({"width": vw, "height": 768})
+            bar = page.get_by_test_id("student-desktop-topbar")
+            expect(bar).to_be_visible()
+            assert bar.evaluate("""(el, minTap) => {
+                const r = el.getBoundingClientRect();
+                const buttons = [...el.querySelectorAll('button')].filter(b => b.offsetHeight);
+                return r.height <= 64 && buttons.length > 0 && buttons.every(b => {
+                    const box = b.getBoundingClientRect();
+                    return box.height >= minTap && box.top >= r.top && box.bottom <= r.bottom;
+                });
+            }""", BASELINE["components"]["minTapTargetPx"]), vw
+        active = bar.locator('[role="tab"][aria-selected="true"]')
+        active.press("End")
+        expect(page.get_by_test_id("progress-synthesis-banner")).to_be_visible()
+        active.press("Home")
+        expect(page.locator(".today-explore-stage")).to_be_visible()
+        print("PASS tablet header, touch targets and keyboard navigation")
+        page.close()
+        check_speaking_retakes(browser, origin)
+
         # 5. Use a separate local demo session for the teacher workspace.
         teacher = browser.new_page(viewport={"width": 1280, "height": 720})
         teacher.goto(origin)
@@ -181,6 +266,28 @@ def main() -> int:
         if args.screenshots:
             teacher.screenshot(path=args.screenshots / "bank.png", animations="disabled")
 
+        footer = teacher.locator(".qprev-footer")
+        expect(footer).to_be_visible()
+        assert footer.bounding_box()["height"] <= 72
+        teacher.get_by_text("Kho câu yếu", exact=True).first.click()
+        query = teacher.get_by_label("Tìm trong câu yếu", exact=True)
+        expect(query).to_be_visible()
+        teacher.get_by_role("button", name="P2", exact=True).click()
+        expect(teacher.get_by_role("button", name="Giao ôn (1)", exact=True)).to_be_enabled()
+        query.fill("no-matching-demo-question-003")
+        expect(teacher.get_by_role("button", name="Giao ôn (0)", exact=True)).to_be_disabled()
+        expect(teacher.get_by_role("button", name="Tất cả (0)", exact=True)).to_be_visible()
+        teacher.get_by_role("button", name="Đặt lại bộ lọc", exact=True).click()
+        expect(query).to_have_value("")
+        expect(teacher.get_by_role("button", name="Giao ôn (5)", exact=True)).to_be_enabled()
+        teacher.set_viewport_size({"width": 390, "height": 844})
+        roster = teacher.get_by_label("Tìm học sinh trong danh sách", exact=True)
+        expect(query).to_be_visible()
+        expect(roster).to_be_hidden()
+        teacher.get_by_role("button", name="Học sinh và lọc nhanh").click()
+        expect(roster).to_be_visible()
+        print("PASS teacher preview footer, filtered redo counts, reset and mobile roster")
+        teacher.close()
         browser.close()
     print("ALL FIGMA CONFORMANCE BROWSER CHECKS PASSED!")
     return 0

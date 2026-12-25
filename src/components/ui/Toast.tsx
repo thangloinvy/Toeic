@@ -16,7 +16,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+    <div aria-live="polite" className="fixed bottom-20 right-3 z-50 flex flex-col gap-2 w-[calc(100%-1.5rem)] max-w-sm pointer-events-none sm:bottom-5 sm:right-5">
       {toasts.map((toast) => {
         const styles =
           toast.type === 'success'
@@ -45,10 +45,11 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
             className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border shadow-lg transition-all ${styles}`}
           >
             <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
-            <p className="text-sm font-medium leading-snug flex-1">{toast.message}</p>
+            <p className="text-sm font-medium leading-snug flex-1 min-w-0 [overflow-wrap:anywhere]">{toast.message}</p>
             <button
+              type="button"
               onClick={() => onDismiss(toast.id)}
-              className="opacity-60 hover:opacity-100 p-0.5 rounded"
+              className="relative opacity-60 hover:opacity-100 p-0.5 rounded before:absolute before:-inset-[13px]"
               aria-label="Đóng thông báo"
             >
               <X className="w-3.5 h-3.5" />

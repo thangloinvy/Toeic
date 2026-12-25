@@ -62,7 +62,7 @@ export const StudyDirectionSelector: React.FC<StudyDirectionSelectorProps> = ({
               e.stopPropagation();
               onChange(opt.id);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg font-semibold transition-all ${
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg font-semibold transition-all ${
               isSm ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
             } ${
               active

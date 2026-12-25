@@ -2787,7 +2787,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('assignments')}
-            className="student-topbar-brand flex items-center gap-2.5 shrink-0 text-left focus:outline-none group"
+            className="student-topbar-brand flex items-center gap-2.5 shrink-0 text-left focus-visible:outline-offset-2 group"
             aria-label="Fluency Coach: Hôm nay"
           >
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-8 w-10 shrink-0 object-contain sm:h-9 sm:w-[3.15rem]" />
@@ -2823,7 +2823,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               type="button"
               onClick={handleRefreshHub}
               disabled={loading}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-xl text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] transition-colors"
+              className="size-11 inline-flex items-center justify-center rounded-xl text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] transition-colors"
               title="Làm mới dữ liệu"
               aria-label="Làm mới dữ liệu"
             >

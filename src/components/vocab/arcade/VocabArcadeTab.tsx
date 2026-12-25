@@ -303,7 +303,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
               type="button"
               aria-pressed={sourceMode === 'due_or_weak'}
               onClick={() => setSourceMode('due_or_weak')}
-              className="arcade-explore-segment-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+              className="arcade-explore-segment-btn min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
             >
               Từ cần ôn / chưa thuộc ({dueOrWeakCount})
             </button>
@@ -311,7 +311,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
               type="button"
               aria-pressed={sourceMode === 'all'}
               onClick={() => setSourceMode('all')}
-              className="arcade-explore-segment-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+              className="arcade-explore-segment-btn min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
             >
               Tất cả từ đã học ({effectiveCards.length})
             </button>

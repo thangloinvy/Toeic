@@ -91,7 +91,7 @@ export const FcMobileHeader: React.FC<FcMobileHeaderProps> = ({
             aria-expanded={open}
             aria-label={open ? 'Đóng bảng tùy chọn' : 'Mở bảng tùy chọn'}
             onClick={() => setOpen((v) => !v)}
-            className="fc-mhdr-toggle min-h-[40px] min-w-[40px] rounded-xl border border-[var(--fc-study-control)] bg-[var(--fc-ui-surface)] text-[var(--fc-ui-text)] flex items-center justify-center hover:bg-[var(--fc-ui-workspace)] transition-colors"
+            className="fc-mhdr-toggle min-h-11 min-w-11 rounded-xl border border-[var(--fc-study-control)] bg-[var(--fc-ui-surface)] text-[var(--fc-ui-text)] flex items-center justify-center hover:bg-[var(--fc-ui-workspace)] transition-colors"
           >
             <span className="fc-mhdr-bar" aria-hidden="true">
               <span />

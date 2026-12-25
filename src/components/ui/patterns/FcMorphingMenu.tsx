@@ -50,7 +50,7 @@ export const FcMorphingMenu: React.FC<FcMorphingMenuProps> = ({
     };
   }, []);
 
-  const expandedHeight = 50 + items.length * 46 + 10;
+  const expandedHeight = 54 + items.length * 46 + 10;
 
   const handlePick = (item: FcMorphMenuItem) => {
     setJustPickedId(item.id);
@@ -67,13 +67,13 @@ export const FcMorphingMenu: React.FC<FcMorphingMenuProps> = ({
   return (
     <div
       ref={wrapRef}
-      className="relative inline-flex items-center w-[132px] h-[40px] shrink-0 z-40"
+      className="relative inline-flex items-center w-[132px] h-[46px] shrink-0 z-40"
     >
       <div
         data-open={open ? 'true' : 'false'}
         style={{
           width: open ? '278px' : '132px',
-          height: open ? `${expandedHeight}px` : '40px',
+          height: open ? `${expandedHeight}px` : '46px',
           maxHeight: 'calc(100vh - 24px)',
           transform: 'none',
         }}
@@ -81,12 +81,12 @@ export const FcMorphingMenu: React.FC<FcMorphingMenuProps> = ({
           align === 'right' ? 'right-0' : 'left-0'
         } overflow-hidden flex flex-col`}
       >
-        {/* Trigger Row (always 40px tall) */}
+        {/* Trigger Row (always 44px tall) */}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="h-[40px] w-full px-2.5 flex items-center justify-between gap-2 text-left shrink-0 focus:outline-none"
+          className="h-11 w-full px-2.5 flex items-center justify-between gap-2 text-left shrink-0 focus-visible:outline-offset-[-3px]"
         >
           <span className="flex items-center gap-2 min-w-0">
             <span

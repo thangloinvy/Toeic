@@ -329,7 +329,7 @@
 
 /* #413 FcRichDropdown */
 .fc-rich-trigger {
-  height: 38px;
+  min-height: var(--fc-tap-min);
   border-radius: 999px;
   background: var(--fc-ui-surface);
   box-shadow: 0 0 0 1px var(--fc-study-control), 0 1px 2px var(--fc-shadow);
@@ -534,6 +534,13 @@
   box-shadow: 0 4px 12px -4px var(--fc-shadow);
   z-index: 30;
   transition: transform 0.25s var(--fc-spring), border-color 0.2s var(--fc-ease);
+}
+
+/* Extend the click area around the rail without widening the visual control. */
+.fc-light-sidebar-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
 }
 
 .fc-light-sidebar-toggle:hover {

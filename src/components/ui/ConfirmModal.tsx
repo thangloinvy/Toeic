@@ -35,16 +35,18 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         </div>
         <p className="text-sm text-fc-muted leading-relaxed pt-1">{message}</p>
       </div>
-      <div className="flex items-center justify-end gap-2.5 mt-6">
+      <div className="flex flex-wrap items-center justify-end gap-2.5 mt-6">
         <button
+          type="button"
           onClick={onCancel}
-          className="px-4 py-2 text-sm font-medium text-fc-text bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace transition-colors"
+          className="min-h-11 px-4 py-2 text-sm font-medium text-fc-text bg-white border border-fc-divider rounded-xl hover:bg-fc-workspace transition-colors"
         >
           {cancelLabel}
         </button>
         <button
+          type="button"
           onClick={onConfirm}
-          className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors ${
+          className={`min-h-11 px-4 py-2 text-sm font-medium text-white rounded-xl transition-colors ${
             variant === 'danger'
               ? 'bg-fc-error hover:bg-fc-error'
               : 'bg-fc-primary hover:bg-fc-hover'

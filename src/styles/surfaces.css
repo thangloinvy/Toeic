@@ -296,6 +296,11 @@
   line-height: 1.2;
   text-transform: uppercase;
 }
+/* Preserve compact table layouts and switch geometry while enlarging touch controls. */
+.teacher-workspace :where(button, select, input[type="search"], input[type="text"]):where(:not([role="switch"], .sr-only, [class*="absolute"], [class*="size-"], [class*="rounded-full"], table *, [contenteditable] *)) {
+  min-height: var(--fc-tap-min);
+}
+
 .fc-sidebar-edit { color: var(--fc-ui-muted); }
 .fc-sidebar-edit:hover { color: var(--fc-ui-text); }
 .fc-class-mark {

@@ -17,6 +17,7 @@ import {
   pickSupportedAudioMimeType,
   type MicInputLevel,
 } from '../../utils/speakingWaveform';
+import { ConfirmModal } from '../ui/ConfirmModal';
 import { shouldReduceMotion } from '../../utils/studentDisplayPrefs';
 
 type RecorderStatus = 'idle' | 'requesting' | 'recording' | 'paused' | 'stopped' | 'error';
@@ -67,6 +68,8 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioMime, setAudioMime] = useState<string>('audio/webm');
 
+  const [confirmation, setConfirmation] = useState<'replace' | 'delete' | null>(null);
+  const stopRequested = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -173,7 +176,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
   const handleStart = async () => {
     onFirstInteraction?.();
     setErrorMsg(null);
-    revokePlaybackUrl();
+    const previousDuration = elapsedSec;
 
     if (
       typeof navigator === 'undefined' ||
@@ -220,27 +223,44 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
         ? new MediaRecorder(stream, { mimeType: preferredMime })
         : new MediaRecorder(stream);
       recorderRef.current = recorder;
+      stopRequested.current = false;
+      recorder.onerror = () => {
+        if (recorderRef.current !== recorder) return;
+        releaseMediaResources();
+        setElapsedSec(previousDuration);
+        setBars(IDLE_BARS);
+        setInputLevel('silent');
+        setStatus('error');
+        setErrorMsg('Không thể ghi âm. Em hãy kiểm tra micro rồi thử lại.');
+      };
 
       recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) {
+        if (recorderRef.current === recorder && ev.data && ev.data.size > 0) {
           chunksRef.current.push(ev.data);
         }
       };
 
       recorder.onstop = () => {
+        if (recorderRef.current !== recorder) return;
         const resolvedMime = recorder.mimeType || preferredMime || 'audio/webm';
         const blob = new Blob(chunksRef.current, { type: resolvedMime });
         chunksRef.current = [];
         releaseMediaResources();
         if (!mountedRef.current) return;
-        if (blob.size > 0) {
-          const nextUrl = URL.createObjectURL(blob);
-          audioUrlRef.current = nextUrl;
-          setAudioMime(resolvedMime);
-          setAudioUrl(nextUrl);
-        }
         setBars(IDLE_BARS);
         setInputLevel('silent');
+        // A disconnected microphone can also fire stop with a partial recording.
+        if (!stopRequested.current || !blob.size) {
+          setElapsedSec(previousDuration);
+          setStatus('error');
+          setErrorMsg('Bản thu bị gián đoạn hoặc chưa có âm thanh. Em hãy thử lại.');
+          return;
+        }
+        const nextUrl = URL.createObjectURL(blob);
+        revokePlaybackUrl();
+        audioUrlRef.current = nextUrl;
+        setAudioMime(resolvedMime);
+        setAudioUrl(nextUrl);
         setStatus('stopped');
       };
 
@@ -252,6 +272,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
       releaseMediaResources();
       if (!mountedRef.current) return;
       setStatus('error');
+      setElapsedSec(previousDuration);
       setErrorMsg(mapMicErrorMessage(err));
     }
   };
@@ -277,10 +298,8 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
       clearTimersAndMeter();
+      stopRequested.current = true;
       recorder.stop();
-    } else {
-      releaseMediaResources();
-      setStatus('idle');
     }
   };
 
@@ -301,6 +320,8 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
   const downloadFilename = `${slugifyTitle(taskTitle)}.${ext}`;
   const isActive = status === 'recording' || status === 'paused';
 
+  const showPlayback = audioUrl && !isActive && status !== 'requesting';
+
   return (
     <section
       data-testid="speaking-live-recorder"
@@ -314,73 +335,66 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
           </span>
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-[var(--fc-ui-text)]">
-              Thu âm luyện tập &amp; kiểm tra giọng nói (BP06)
+              Thu âm luyện tập
             </h3>
             <p className="text-xs text-[var(--fc-ui-muted)]">
               Bản thu chỉ lưu tạm trên máy để em tự nghe lại hoặc tải xuống.
             </p>
           </div>
         </div>
-        <span
-          data-testid="speaking-recorder-clock"
-          className="font-mono text-lg font-bold tabular-nums text-[var(--fc-ui-text)]"
-        >
-          {formatRecordingClock(elapsedSec)}
-        </span>
       </div>
 
-      {/* Live Web Audio Waveform Meter */}
-      <div
-        role="meter"
-        aria-label="Mức âm lượng micro"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={meterPercent}
-        aria-valuetext={`${SPEAKING_MIC_LEVEL_LABELS[inputLevel]} (${meterPercent}%)`}
-        className="rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3 py-3 space-y-2"
-      >
-        <div className="flex h-12 items-center justify-between gap-[3px]" aria-hidden="true">
-          {bars.map((val, idx) => (
-            <span
-              key={idx}
-              style={{ height: `${Math.round(val * 100)}%` }}
-              className={`flex-1 rounded-full transition-[height] duration-75 ${
-                status === 'recording'
-                  ? inputLevel === 'loud'
-                    ? 'bg-[var(--fc-study-error)]'
-                    : inputLevel === 'good'
-                      ? 'bg-[var(--fc-study-primary)]'
-                      : 'bg-[var(--fc-study-control)]/60'
-                  : 'bg-[var(--fc-ui-divider)]'
-              }`}
-            />
-          ))}
+      <div className="rounded-xl bg-[var(--fc-explore-canvas)] p-4 text-[var(--fc-explore-text)]">
+        <div
+          data-testid="speaking-recorder-clock"
+          className="text-center font-[family-name:var(--fc-font-display)] text-4xl font-semibold tabular-nums"
+        >
+          {formatRecordingClock(elapsedSec)}
         </div>
-        <div className="flex items-center justify-between text-[11px] font-semibold">
-          <span
-            className={
-              status === 'recording'
-                ? inputLevel === 'loud'
-                  ? 'text-[var(--fc-study-error)]'
-                  : inputLevel === 'good'
-                    ? 'text-[var(--fc-study-primary)]'
-                    : 'text-[var(--fc-ui-muted)]'
-                : 'text-[var(--fc-ui-muted)]'
-            }
-          >
-            {status === 'recording'
-              ? `Trạng thái: Đang thu · ${SPEAKING_MIC_LEVEL_LABELS[inputLevel]}`
-              : status === 'paused'
-                ? 'Trạng thái: Đang tạm dừng'
-                : status === 'requesting'
-                  ? 'Đang xin quyền truy cập Micro…'
-                  : status === 'stopped'
-                    ? 'Đã thu xong · Em có thể nghe lại hoặc tải xuống'
-                    : 'Chưa thu · Bấm “Bắt đầu thu luyện tập” để bật Micro'}
-          </span>
-          <span className="tabular-nums text-[var(--fc-ui-muted)]">
-            {status === 'recording' ? `${meterPercent}%` : '—'}
-          </span>
+        <div
+          role="meter"
+          aria-label="Mức âm lượng micro"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={meterPercent}
+          aria-valuetext={`${SPEAKING_MIC_LEVEL_LABELS[inputLevel]} (${meterPercent}%)`}
+          className="mt-2 space-y-2"
+        >
+          <div className="flex h-12 items-center justify-between gap-[3px]" aria-hidden="true">
+            {bars.map((val, idx) => (
+              <span
+                key={idx}
+                style={{ height: `${Math.round(val * 100)}%` }}
+                className={`flex-1 rounded-full motion-safe:transition-[height] motion-safe:duration-75 ${
+                  status === 'recording'
+                    ? inputLevel === 'loud'
+                      ? 'bg-[var(--fc-study-error)]'
+                      : inputLevel === 'good'
+                        ? 'bg-[var(--fc-explore-gold)]'
+                        : 'bg-[var(--fc-study-control)]/60'
+                    : 'bg-[var(--fc-explore-divider)]'
+                }`}
+              />
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[13px] font-medium">
+            <span>
+              {status === 'recording'
+                ? `Trạng thái: Đang thu · ${SPEAKING_MIC_LEVEL_LABELS[inputLevel]}`
+                : status === 'paused'
+                  ? 'Trạng thái: Đang tạm dừng'
+                  : status === 'requesting'
+                    ? 'Đang xin quyền truy cập Micro…'
+                    : status === 'stopped'
+                      ? 'Đã thu xong · Em có thể nghe lại hoặc tải xuống'
+                      : status === 'error'
+                        ? audioUrl ? 'Bản thu trước vẫn được giữ lại' : 'Chưa lưu được bản thu'
+                        : 'Chưa thu · Bấm “Bắt đầu thu luyện tập” để bật Micro'}
+            </span>
+            <span className="tabular-nums text-[var(--fc-explore-muted)]">
+              {status === 'recording' ? `${meterPercent}%` : '—'}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -400,7 +414,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
           <button
             type="button"
             disabled={status === 'requesting'}
-            onClick={() => void handleStart()}
+            onClick={() => audioUrl ? setConfirmation('replace') : void handleStart()}
             className="fc-press-btn inline-flex min-h-14 min-w-14 justify-center items-center gap-2 rounded-xl bg-[var(--fc-study-primary)] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[var(--fc-study-hover)] disabled:opacity-55"
           >
             <Mic className="size-4" aria-hidden="true" />
@@ -409,7 +423,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
                 ? 'Đang mở Micro...'
                 : audioUrl
                   ? 'Thu lại bản mới'
-                  : 'Bắt đầu thu luyện tập'}
+                  : status === 'error' ? 'Thử thu lại' : 'Bắt đầu thu luyện tập'}
             </span>
           </button>
         ) : (
@@ -442,10 +456,10 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
           </>
         )}
 
-        {(audioUrl || status === 'error') && !isActive ? (
+        {showPlayback ? (
           <button
             type="button"
-            onClick={handleReset}
+            onClick={() => setConfirmation('delete')}
             className="fc-press-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]"
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -455,17 +469,17 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
       </div>
 
       {/* Local Playback & Download */}
-      {audioUrl ? (
+      {audioUrl && showPlayback ? (
         <div className="rounded-xl border border-[var(--fc-ui-divider)] bg-white p-3 space-y-2.5">
           <audio controls src={audioUrl} className="w-full" />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-[var(--fc-ui-muted)]">
+            <span className="text-[13px] font-medium text-[var(--fc-ui-muted)]">
               Thời lượng: <strong className="tabular-nums text-[var(--fc-ui-text)]">{formatRecordingClock(elapsedSec)}</strong>
             </span>
             <a
               href={audioUrl}
               download={downloadFilename}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] px-3 py-1.5 text-xs font-bold text-[var(--fc-study-primary)] hover:bg-[#e1dfff]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] px-3 py-1.5 text-xs font-bold text-[var(--fc-study-primary)] hover:border-[var(--fc-study-primary)]"
             >
               <Download className="size-3.5" aria-hidden="true" />
               <span>Tải file thu âm (.{ext})</span>
@@ -473,6 +487,22 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
           </div>
         </div>
       ) : null}
+      <ConfirmModal
+        open={confirmation !== null}
+        title={confirmation === 'delete' ? 'Xóa bản thu này?' : 'Thu lại bản mới?'}
+        message={confirmation === 'delete'
+          ? 'Em sẽ không thể nghe lại bản thu này sau khi xóa. Hãy tải xuống nếu muốn giữ lại.'
+          : 'Bản mới sẽ thay thế bản hiện tại khi em dừng thu thành công. Em có thể tải bản hiện tại xuống trước.'}
+        confirmLabel={confirmation === 'delete' ? 'Xóa bản thu' : 'Bắt đầu thu lại'}
+        cancelLabel="Giữ bản thu"
+        variant={confirmation === 'delete' ? 'danger' : 'primary'}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={() => {
+          setConfirmation(null);
+          if (confirmation === 'delete') handleReset();
+          else void handleStart();
+        }}
+      />
     </section>
   );
 };

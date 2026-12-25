@@ -36,7 +36,7 @@ export const StudentWorkspaceNavBar: React.FC<StudentWorkspaceNavBarProps> = ({
           type="button"
           data-testid="student-back-home-btn"
           onClick={onBackHome}
-          className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-3 py-1.5 text-xs font-bold text-[var(--fc-ui-text)] shadow-2xs transition-colors hover:bg-[var(--fc-ui-workspace)] shrink-0"
+          className="hidden md:inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-3 py-1.5 text-xs font-bold text-[var(--fc-ui-text)] shadow-2xs transition-colors hover:bg-[var(--fc-ui-workspace)] shrink-0"
         >
           <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{backLabel}</span>
@@ -55,7 +55,7 @@ export const StudentWorkspaceNavBar: React.FC<StudentWorkspaceNavBarProps> = ({
                 type="button"
                 data-testid={`student-quick-jump-${link.id}`}
                 onClick={link.onClick}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white/85 px-2.5 py-1 text-xs font-semibold text-[var(--fc-ui-muted)] transition-colors hover:border-fc-selected-border hover:bg-fc-selected/60 hover:text-[var(--fc-ui-text)]"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white/85 px-2.5 py-1 text-xs font-semibold text-[var(--fc-ui-muted)] transition-colors hover:border-fc-selected-border hover:bg-fc-selected/60 hover:text-[var(--fc-ui-text)]"
               >
                 <Icon className="size-3.5 shrink-0 text-[var(--fc-study-primary)]" aria-hidden="true" />
                 <span>{link.label}</span>

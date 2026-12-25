@@ -391,15 +391,15 @@ export function AssignmentQuickPreview({
         </div>
 
         <div className="qprev-footer-actions">
-          <button type="button" className="qprev-btn-secondary" onClick={onEdit}>
+          <button type="button" className="qprev-btn-secondary" title="Sửa đề" onClick={onEdit}>
             <Pencil size={15} aria-hidden="true" />
             <span>Sửa đề</span>
           </button>
-          <button type="button" className="qprev-btn-secondary" onClick={openFullscreen}>
+          <button type="button" className="qprev-btn-secondary" title="Xem trước" onClick={openFullscreen}>
             <Maximize2 size={15} aria-hidden="true" />
             <span>Xem trước</span>
           </button>
-          <button type="button" className="qprev-btn-secondary" onClick={onTrack}>
+          <button type="button" className="qprev-btn-secondary" title="Tiến độ" onClick={onTrack}>
             <Users size={15} aria-hidden="true" />
             <span>Tiến độ</span>
           </button>

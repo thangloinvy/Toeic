@@ -144,8 +144,9 @@ export const FcQuestionFeedbackButton: React.FC<
       <button
         type="button"
         onClick={handleOpen}
+        aria-label={`Báo lỗi / Góp ý cho ${itemLabel}`}
         title={`Báo lỗi / Góp ý cho ${itemLabel}`}
-        className={`question-feedback-trigger no-print inline-flex items-center gap-1.5 rounded-full border border-fc-divider bg-white/90 hover:bg-fc-pending-bg hover:border-fc-pending/30 hover:text-fc-pending text-fc-muted transition-colors shrink-0 ${
+        className={`question-feedback-trigger no-print inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 rounded-full border border-fc-divider bg-white/90 hover:bg-fc-pending-bg hover:border-fc-pending/30 hover:text-fc-pending text-fc-muted transition-colors shrink-0 ${
           compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs font-semibold'
         }`}
       >

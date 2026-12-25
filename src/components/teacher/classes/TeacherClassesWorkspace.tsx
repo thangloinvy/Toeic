@@ -762,7 +762,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={() => openEditClass(cls)}
-                      className="p-1.5 rounded-lg text-fc-muted hover:bg-fc-workspace hover:text-fc-text"
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-fc-muted hover:bg-fc-workspace hover:text-fc-text"
                       title="Sửa thông tin & thành viên lớp"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -770,7 +770,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={() => void handleToggleArchive(cls)}
-                      className="p-1.5 rounded-lg text-fc-muted hover:bg-fc-workspace hover:text-fc-text"
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-fc-muted hover:bg-fc-workspace hover:text-fc-text"
                       title={cls.is_archived ? 'Mở lại lớp' : 'Lưu trữ lớp'}
                     >
                       <Archive className="w-3.5 h-3.5" />
@@ -778,7 +778,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={() => setDeleteClassTarget(cls)}
-                      className="p-1.5 rounded-lg text-fc-muted hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)]"
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-fc-muted hover:bg-[var(--fc-study-error-bg)] hover:text-[var(--fc-study-error)]"
                       title="Xóa lớp học"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

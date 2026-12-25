@@ -335,7 +335,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                 y: r.top + r.height / 2,
               });
             }}
-            className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center md:min-h-0 md:min-w-0 p-1.5 rounded-lg text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] shrink-0"
+            className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center p-1.5 rounded-lg text-[var(--fc-ui-muted)] hover:bg-[var(--fc-ui-workspace)] hover:text-[var(--fc-ui-text)] shrink-0"
             aria-label="Mở menu điều hướng"
           >
             <Menu className="w-4 h-4" />
@@ -444,7 +444,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('vocab')}
-              className="hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)]/90 border border-[var(--fc-study-pending)]/25 text-[var(--fc-study-pending)] text-xs font-bold whitespace-nowrap shadow-2xs transition-colors"
+              className="hidden 2xl:inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full bg-[var(--fc-study-pending-bg)] hover:bg-[var(--fc-study-pending-bg)]/90 border border-[var(--fc-study-pending)]/25 text-[var(--fc-study-pending)] text-xs font-bold whitespace-nowrap shadow-2xs transition-colors"
             >
               <span className="size-1.5 rounded-full bg-[var(--fc-study-pending)]" aria-hidden="true" />
               <span>Từ đề xuất · {pendingVocabCount}</span>
@@ -456,7 +456,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             type="button"
             onClick={onOpenCommandPalette}
             aria-label="Tìm nhanh"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 md:h-9 md:min-h-9 md:min-w-0 px-3 rounded-xl bg-[var(--fc-ui-paper)] border border-[var(--fc-ui-divider)] text-xs text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] hover:border-[var(--fc-study-control)] shadow-2xs transition-all"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 rounded-xl bg-[var(--fc-ui-paper)] border border-[var(--fc-ui-divider)] text-xs text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] hover:border-[var(--fc-study-control)] shadow-2xs transition-all"
             title="Tìm nhanh học sinh, phòng học liệu & lệnh (⌘K / Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5" />

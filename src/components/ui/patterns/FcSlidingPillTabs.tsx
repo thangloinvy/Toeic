@@ -29,6 +29,7 @@ export function FcSlidingPillTabs<T extends string = string>({
     w: 0,
   });
 
+  const activeIndex = Math.max(0, items.findIndex((item) => item.id === value));
   const itemsSignature = items
     .map((it) => `${it.id}::${it.label}::${it.badge ?? ''}`)
     .join('||');
@@ -48,6 +49,17 @@ export function FcSlidingPillTabs<T extends string = string>({
   useLayoutEffect(() => {
     measure();
   }, [measure, itemsSignature]);
+
+  // Keep the selected tab visible without moving the page or stealing focus.
+  useLayoutEffect(() => {
+    const active = btnRefs.current.get(value);
+    const viewport = trackRef.current?.parentElement;
+    if (!active || !viewport || viewport.scrollWidth <= viewport.clientWidth) return;
+    const bounds = viewport.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < bounds.left) viewport.scrollLeft += tab.left - bounds.left;
+    else if (tab.right > bounds.right) viewport.scrollLeft += tab.right - bounds.right;
+  }, [value, itemsSignature, thumbStyle]);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -78,7 +90,7 @@ export function FcSlidingPillTabs<T extends string = string>({
         }
       />
 
-      {items.map((item) => {
+      {items.map((item, index) => {
         const active = item.id === value;
         const Icon = item.icon;
         const hasBadge =
@@ -97,10 +109,24 @@ export function FcSlidingPillTabs<T extends string = string>({
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={index === activeIndex ? 0 : -1}
+            onKeyDown={(event) => {
+              const positions: Record<string, number> = {
+                ArrowRight: (index + 1) % items.length,
+                ArrowLeft: (index + items.length - 1) % items.length,
+                Home: 0,
+                End: items.length - 1,
+              };
+              const next = items[positions[event.key]];
+              if (!next || event.altKey || event.ctrlKey || event.metaKey) return;
+              event.preventDefault();
+              btnRefs.current.get(next.id)?.focus({ preventScroll: true });
+              onChange(next.id);
+            }}
             onClick={() => onChange(item.id)}
             className={`relative z-10 inline-flex items-center gap-1.5 rounded-full font-bold whitespace-nowrap transition-colors duration-300 ${
               size === 'sm'
-                ? 'min-h-[36px] px-2.5 sm:px-3.5 py-1.5 text-[12px] sm:text-[13.5px]'
+                ? 'min-h-11 px-2.5 sm:px-3.5 py-1.5 text-[12px] sm:text-[13.5px]'
                 : 'min-h-[44px] gap-2 px-4 py-2 text-sm sm:text-base'
             } ${
               active

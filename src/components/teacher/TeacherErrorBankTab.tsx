@@ -303,6 +303,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [individualSubView, setIndividualSubView] = useState<'skills' | 'questions' | 'history'>('questions');
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
+  const [railOpen, setRailOpen] = useState(false);
   const [studentRailQuery, setStudentRailQuery] = useState('');
   const [blankOnly, setBlankOnly] = useState(false);
   const [openExplainById, setOpenExplainById] = useState<Record<string, boolean>>({});
@@ -663,6 +664,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     if (initialFocusQuestionIds && initialFocusQuestionIds.length > 0) {
       setIndividualSubView('questions');
       setRedoFilter('all');
+      setBlankOnly(false);
       setTaughtFilter('all');
       setVerifyFilter('all');
       setPartFilter('all');
@@ -904,7 +906,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     >();
     for (const eb of activeStudentErrors) {
       if (eb.status === 'mastered') continue;
-      const resolvedTag = eb.primary_tag ?? eb.error_tags?.[0] ?? null;
+      const firstTag = eb.primary_tag ?? eb.error_tags?.[0];
+      const resolvedTag = firstTag ? normalizeLegacyTag(firstTag, eb.part) : null;
       const key = `${eb.part}::${resolvedTag ?? 'unclassified'}`;
       const existing = groups.get(key) ?? {
         key,
@@ -982,7 +985,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     let pending = 0;
     let completed = 0;
     for (const item of activeStudentErrors) {
-      if (statusFilter === 'all' && item.status === 'mastered') continue;
+      if (item.status === 'mastered') continue;
       const bucket = interventionByErrorId.get(item.id)?.filterBucket ?? 'unassigned';
       if (bucket === 'pending') pending += 1;
       else if (bucket === 'completed') completed += 1;
@@ -994,7 +997,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       pending,
       completed,
     };
-  }, [activeStudentErrors, interventionByErrorId, statusFilter]);
+  }, [activeStudentErrors, interventionByErrorId]);
 
   const trackedRedoTasksForStudent = useMemo(() => {
     if (!activeStudent) return [];
@@ -1063,7 +1066,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [activeRedoTaskFilterId, trackedRedoTasksForStudent]
   );
 
-  const filtered = useMemo(() => {
+  const matchingQuestions = useMemo(() => {
     const q = search.trim().toLowerCase();
     const bucketRank: Record<ErrorInterventionFilterBucket, number> = {
       unassigned: 0,
@@ -1086,7 +1089,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         }
         if (partFilter !== 'all' && item.part !== partFilter) return false;
         if (statusFilter === 'all' && item.status === 'mastered') return false;
-        if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
+        if (statusFilter === 'untagged' &&
+          (item.status === 'mastered' || item.primary_tag || item.error_tags.length > 0)) return false;
         if (
           statusFilter !== 'all' &&
           statusFilter !== 'untagged' &&
@@ -1109,17 +1113,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           if (taughtFilter === 'taught' && !isTaught) return false;
           if (taughtFilter === 'untaught' && isTaught) return false;
         }
-        if (redoFilter !== 'all') {
-          const bucket = interventionByErrorId.get(item.id)?.filterBucket ?? 'unassigned';
-          if (bucket !== redoFilter) return false;
-        }
         if (blankOnly && Boolean((item.last_selected_option ?? item.selected_option ?? '').toString().trim())) {
           return false;
         }
 
         if (tagFilter !== 'all') {
-          const hasTag = (item.error_tags ?? []).some(
-            (t) => normalizeLegacyTag(t, item.part) === tagFilter
+          const hasTag = [item.primary_tag, ...(item.error_tags ?? [])].some(
+            (t) => t && normalizeLegacyTag(t, item.part) === tagFilter
           );
           if (!hasTag) return false;
         }
@@ -1150,11 +1150,20 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     statusFilter,
     verifyFilter,
     taughtFilter,
-    redoFilter,
     blankOnly,
     taughtMap,
     tagFilter,
   ]);
+
+  const { filtered, matchingRedoStats } = useMemo(() => {
+    const counts = { total: matchingQuestions.length, unassigned: 0, pending: 0, completed: 0 };
+    const visible = matchingQuestions.filter((item) => {
+      const bucket = interventionByErrorId.get(item.id)?.filterBucket ?? 'unassigned';
+      counts[bucket] += 1;
+      return redoFilter === 'all' || redoFilter === bucket;
+    });
+    return { filtered: visible, matchingRedoStats: counts };
+  }, [matchingQuestions, interventionByErrorId, redoFilter]);
 
   const ERROR_PAGE_SIZE = 20;
   const [errorPage, setErrorPage] = useState(1);
@@ -1172,10 +1181,48 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [filtered, safeErrorPage]
   );
 
+  const hasQuestionFilters = Boolean(
+    search.trim() ||
+      partFilter !== 'all' ||
+      statusFilter !== 'all' ||
+      tagFilter !== 'all' ||
+      redoFilter !== 'all' ||
+      taughtFilter !== 'all' ||
+      verifyFilter !== 'all' ||
+      blankOnly ||
+      activeRedoTaskFilterId
+  );
+
+  const clearQuestionFilters = () => {
+    setSearch('');
+    setPartFilter('all');
+    setStatusFilter('all');
+    setTagFilter('all');
+    setRedoFilter('all');
+    setTaughtFilter('all');
+    setVerifyFilter('all');
+    setBlankOnly(false);
+    setActiveRedoTaskFilterId(null);
+    setAdvancedFiltersOpen(false);
+    setSelectedIds({});
+    setErrorPage(1);
+  };
+
+  const openQuestionView = (filters: {
+    part?: ToeicPart | 'all';
+    tag?: ErrorTag | null;
+  } = {}) => {
+    clearQuestionFilters();
+    setPartFilter(filters.part ?? 'all');
+    if (filters.tag === null) setStatusFilter('untagged');
+    else setTagFilter(filters.tag ?? 'all');
+    setIndividualSubView('questions');
+  };
+
   useEffect(() => {
     setErrorPage(1);
     setSelectedIds({});
-  }, [selectedStudentId, selectedClassId, selectedTrack, search, partFilter, statusFilter, verifyFilter, taughtFilter, redoFilter, activeRedoTaskFilterId, tagFilter]);
+  }, [selectedStudentId, selectedClassId, selectedTrack, search, partFilter, statusFilter, verifyFilter, taughtFilter, redoFilter, blankOnly, activeRedoTaskFilterId, tagFilter]);
 
   useEffect(() => {
     setActiveRedoTaskFilterId(null);
@@ -1975,33 +2022,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     githubAssets,
   ]);
 
-  const handleBuildPersonalStudentDrill = () => {
-    if (!activeStudent) return;
-    const picked =
-      selectedIdList.length > 0
-        ? activeStudentErrors.filter((e) => selectedIdList.includes(e.id))
-        : filtered.filter((e) => e.status !== 'mastered');
-    const finalItems =
-      picked.length > 0
-        ? picked
-        : activeStudentErrors.filter((e) => e.status !== 'mastered');
-    if (finalItems.length === 0) {
-      onNotify?.(
-        `${activeStudent.name} hiện không còn câu yếu chưa làm chủ để tạo bài.`,
-        'info'
-      );
-      return;
-    }
-    launchLockedDrill({
-      title: `Chữa dứt điểm Câu yếu — Riêng cho ${activeStudent.name} (${finalItems.length} câu)`,
-      timeLimitMinutes: Math.max(10, finalItems.length * 2),
-      errorBankIds: finalItems.map((f) => f.id),
-      studentId: activeStudent.id,
-      assignedStudentIds: [activeStudent.id],
-      lockToAssignedStudents: true,
-      track: resolveActiveTrackForDrill(finalItems),
-    });
-  };
+  const redoCandidates = (individualSubView === 'questions' ? filtered : activeStudentErrors)
+    .filter((item) => item.status !== 'mastered' &&
+      (individualSubView !== 'questions' || !selectedIdList.length || selectedIds[item.id]));
 
   const handleBuildHotspotDrill = (hotspot: ClassHotspotGroup) => {
     const stuIds = hotspot.uniqueStudents.map((u) => u.student.id);
@@ -2432,7 +2455,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           <button
             type="button"
             onClick={handleBuildAllMultiHotspotsDrill}
-            className="mb-1.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--fc-study-error)] px-3.5 text-xs font-bold text-white hover:opacity-90"
+            className="mb-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--fc-study-error)] px-3.5 text-xs font-bold text-white hover:opacity-90"
           >
             <Target className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Giao {multiStudentHotspotsCount} câu sai chung</span>
@@ -2460,9 +2483,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             trackedTasks={trackedRedoTasksForStudent}
             activeTaskFilterId={activeRedoTaskFilterId}
             onFilterTask={(taskId) => {
-              setActiveRedoTaskFilterId((cur) => (cur === taskId ? null : taskId));
-              setRedoFilter('all');
-              setBlankOnly(false);
+              const nextTaskId = activeRedoTaskFilterId === taskId ? null : taskId;
+              clearQuestionFilters();
+              setActiveRedoTaskFilterId(nextTaskId);
               setTopTab('individual');
               setViewMode('individual');
               setIndividualSubView('questions');
@@ -2483,195 +2506,199 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           {/* Sticky Left Rail: HỌC SINH + LỌC NHANH */}
           <aside
             aria-label="Chọn học sinh và lọc nhanh"
-            className="w-full lg:w-64 xl:w-72 shrink-0 lg:sticky lg:top-4 space-y-5 lg:border-r lg:border-[var(--fc-ui-divider)] lg:pr-5"
+            className="w-full lg:w-64 xl:w-72 shrink-0 lg:sticky lg:top-16 lg:border-r lg:border-[var(--fc-ui-divider)] lg:pr-5"
           >
-            {/* Student Roster */}
-            <div className="space-y-2">
-              <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
-                Học sinh
-              </h2>
-              <label className="relative block">
-                <Search className="w-3.5 h-3.5 text-[var(--fc-ui-muted)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={studentRailQuery}
-                  onChange={(e) => setStudentRailQuery(e.target.value)}
-                  placeholder="Tìm học sinh"
-                  aria-label="Tìm học sinh trong danh sách"
-                  className="min-h-[40px] w-full rounded-xl border border-[var(--fc-ui-divider)] bg-white pl-8 pr-3 text-sm text-[var(--fc-ui-text)]"
-                />
-              </label>
+            <button
+              type="button"
+              className="flex w-full min-h-11 items-center justify-between gap-2 rounded-xl border border-fc-divider bg-[var(--fc-study-surface)] px-3 text-sm font-semibold lg:hidden"
+              aria-expanded={railOpen}
+              aria-controls="error-bank-roster"
+              onClick={() => setRailOpen((open) => !open)}
+            >
+              <span className="inline-flex items-center gap-2">
+                <SlidersHorizontal className="size-4" aria-hidden="true" />
+                Học sinh và lọc nhanh
+              </span>
+              <span className="shrink-0 text-fc-primary">{railOpen ? 'Thu gọn' : 'Mở'}</span>
+            </button>
+            <div id="error-bank-roster" className={`space-y-5 pt-3 lg:block lg:pt-0 ${railOpen ? '' : 'hidden'}`}>
+              <div className="space-y-2">
+                <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+                  Học sinh
+                </h2>
+                <label className="relative block">
+                  <Search className="w-3.5 h-3.5 text-[var(--fc-ui-muted)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={studentRailQuery}
+                    onChange={(e) => setStudentRailQuery(e.target.value)}
+                    placeholder="Tìm học sinh"
+                    aria-label="Tìm học sinh trong danh sách"
+                    className="min-h-11 w-full rounded-xl border border-[var(--fc-ui-divider)] bg-white pl-8 pr-3 text-sm text-[var(--fc-ui-text)]"
+                  />
+                </label>
 
-              <ul className="max-h-56 lg:max-h-72 overflow-y-auto space-y-0.5 pr-1">
-                {studentRoster
-                  .filter((row) =>
-                    !studentRailQuery.trim()
-                      ? true
-                      : row.student.name
-                          .toLowerCase()
-                          .includes(studentRailQuery.trim().toLowerCase())
-                  )
-                  .map((row) => {
-                    const active = row.student.id === activeStudent.id;
-                    return (
-                      <li key={row.student.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedStudentId(row.student.id);
-                            if (row.student.id !== initialStudentId) onClearFocusFilter?.();
-                            setActiveRedoTaskFilterId(null);
-                            setViewMode('individual');
-                            setTopTab('individual');
-                          }}
-                          aria-current={active ? 'true' : undefined}
-                          className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-sm transition-colors ${
-                            active
-                              ? 'bg-[var(--fc-study-selected)] font-bold text-[var(--fc-study-primary)]'
-                              : 'text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]'
-                          }`}
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className={`h-2 w-2 rounded-full shrink-0 ${
-                                active ? 'bg-[var(--fc-study-primary)]' : 'bg-transparent'
-                              }`}
-                            />
-                            <span className="truncate">{row.student.name}</span>
-                          </span>
-                          <span
-                            className={`text-xs tabular-nums shrink-0 ${
+                <ul className="max-h-56 lg:max-h-72 overflow-y-auto space-y-0.5 pr-1">
+                  {studentRoster
+                    .filter((row) =>
+                      !studentRailQuery.trim()
+                        ? true
+                        : row.student.name
+                            .toLowerCase()
+                            .includes(studentRailQuery.trim().toLowerCase())
+                    )
+                    .map((row) => {
+                      const active = row.student.id === activeStudent.id;
+                      return (
+                        <li key={row.student.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedStudentId(row.student.id);
+                              setRailOpen(false);
+                              if (row.student.id !== initialStudentId) onClearFocusFilter?.();
+                              setActiveRedoTaskFilterId(null);
+                              setViewMode('individual');
+                              setTopTab('individual');
+                            }}
+                            aria-current={active ? 'true' : undefined}
+                            className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-sm transition-colors ${
                               active
-                                ? 'font-bold text-[var(--fc-study-primary)]'
-                                : row.active > 0
-                                  ? 'font-semibold text-[var(--fc-ui-text)]'
-                                  : 'text-[var(--fc-ui-muted)]'
+                                ? 'bg-[var(--fc-study-selected)] font-bold text-[var(--fc-study-primary)]'
+                                : 'text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]'
                             }`}
                           >
-                            {row.active}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-
-            {/* Quick Filters */}
-            <div className="space-y-1.5 border-t border-[var(--fc-ui-divider)] pt-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
-                  Lọc nhanh
-                </h2>
-                {(taughtFilter !== 'all' ||
-                  redoFilter !== 'all' ||
-                  statusFilter !== 'all' ||
-                  blankOnly ||
-                  tagFilter !== 'all') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTaughtFilter('all');
-                      setRedoFilter('all');
-                      setStatusFilter('all');
-                      setBlankOnly(false);
-                      setTagFilter('all');
-                      setActiveRedoTaskFilterId(null);
-                    }}
-                    className="text-[11px] font-semibold text-[var(--fc-study-primary)] hover:underline"
-                  >
-                    Đặt lại
-                  </button>
-                )}
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className={`h-2 w-2 rounded-full shrink-0 ${
+                                  active ? 'bg-[var(--fc-study-primary)]' : 'bg-transparent'
+                                }`}
+                              />
+                              <span className="truncate">{row.student.name}</span>
+                            </span>
+                            <span
+                              className={`text-xs tabular-nums shrink-0 ${
+                                active
+                                  ? 'font-bold text-[var(--fc-study-primary)]'
+                                  : row.active > 0
+                                    ? 'font-semibold text-[var(--fc-ui-text)]'
+                                    : 'text-[var(--fc-ui-muted)]'
+                              }`}
+                            >
+                              {row.active}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                </ul>
               </div>
 
-              {(() => {
-                const blankCount = activeStudentErrors.filter(
-                  (e) =>
-                    e.status !== 'mastered' &&
-                    !(e.last_selected_option ?? e.selected_option ?? '').toString().trim()
-                ).length;
-                const quickItems = [
-                  {
-                    id: 'untaught',
-                    label: 'Chưa giảng',
-                    count: studentTeachingStats.untaught,
-                    active: taughtFilter === 'untaught',
-                    onClick: () => {
-                      setTaughtFilter((v) => (v === 'untaught' ? 'all' : 'untaught'));
-                      setIndividualSubView('questions');
+              {/* Quick Filters */}
+              <div className="space-y-1.5 border-t border-[var(--fc-ui-divider)] pt-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--fc-ui-muted)]">
+                    Lọc nhanh
+                  </h2>
+                  {hasQuestionFilters && (
+                    <button
+                      type="button"
+                      onClick={clearQuestionFilters}
+                      className="min-h-11 text-[13px] font-semibold text-[var(--fc-study-primary)] hover:underline"
+                    >
+                      Đặt lại
+                    </button>
+                  )}
+                </div>
+
+                {(() => {
+                  const blankCount = activeStudentErrors.filter(
+                    (e) =>
+                      e.status !== 'mastered' &&
+                      !(e.last_selected_option ?? e.selected_option ?? '').toString().trim()
+                  ).length;
+                  const quickItems = [
+                    {
+                      id: 'untaught',
+                      label: 'Chưa giảng',
+                      count: studentTeachingStats.untaught,
+                      active: taughtFilter === 'untaught',
+                      onClick: () => {
+                        setTaughtFilter((v) => (v === 'untaught' ? 'all' : 'untaught'));
+                        setIndividualSubView('questions');
+                      },
                     },
-                  },
-                  {
-                    id: 'unassigned',
-                    label: 'Chưa giao',
-                    count: studentRedoStats.unassigned,
-                    active: redoFilter === 'unassigned',
-                    onClick: () => {
-                      setRedoFilter((v) => (v === 'unassigned' ? 'all' : 'unassigned'));
-                      setIndividualSubView('questions');
+                    {
+                      id: 'unassigned',
+                      label: 'Chưa giao',
+                      count: studentRedoStats.unassigned,
+                      active: redoFilter === 'unassigned',
+                      onClick: () => {
+                        setRedoFilter((v) => (v === 'unassigned' ? 'all' : 'unassigned'));
+                        setIndividualSubView('questions');
+                      },
                     },
-                  },
-                  {
-                    id: 'pending',
-                    label: 'Đang chờ',
-                    count: studentRedoStats.pending,
-                    active: redoFilter === 'pending',
-                    onClick: () => {
-                      setRedoFilter((v) => (v === 'pending' ? 'all' : 'pending'));
-                      setIndividualSubView('questions');
+                    {
+                      id: 'pending',
+                      label: 'Đang chờ',
+                      count: studentRedoStats.pending,
+                      active: redoFilter === 'pending',
+                      onClick: () => {
+                        setRedoFilter((v) => (v === 'pending' ? 'all' : 'pending'));
+                        setIndividualSubView('questions');
+                      },
                     },
-                  },
-                  {
-                    id: 'relapsed',
-                    label: 'Tái phát',
-                    count: studentStatusStats.relapsed,
-                    active: statusFilter === 'relapsed',
-                    onClick: () => {
-                      setStatusFilter((v) => (v === 'relapsed' ? 'all' : 'relapsed'));
-                      setIndividualSubView('questions');
+                    {
+                      id: 'relapsed',
+                      label: 'Tái phát',
+                      count: studentStatusStats.relapsed,
+                      active: statusFilter === 'relapsed',
+                      onClick: () => {
+                        setStatusFilter((v) => (v === 'relapsed' ? 'all' : 'relapsed'));
+                        setIndividualSubView('questions');
+                      },
                     },
-                  },
-                  {
-                    id: 'blank',
-                    label: 'Bỏ trống',
-                    count: blankCount,
-                    active: blankOnly,
-                    onClick: () => {
-                      setBlankOnly((v) => !v);
-                      setIndividualSubView('questions');
+                    {
+                      id: 'blank',
+                      label: 'Bỏ trống',
+                      count: blankCount,
+                      active: blankOnly,
+                      onClick: () => {
+                        setBlankOnly((v) => !v);
+                        setIndividualSubView('questions');
+                      },
                     },
-                  },
-                ];
-                return (
-                  <ul className="space-y-0.5">
-                    {quickItems.map((qi) => (
-                      <li key={qi.id}>
-                        <button
-                          type="button"
-                          aria-pressed={qi.active}
-                          onClick={qi.onClick}
-                          className={`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-lg px-2.5 text-sm transition-colors ${
-                            qi.active
-                              ? 'bg-[var(--fc-study-selected)] font-bold text-[var(--fc-study-primary)]'
-                              : 'text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]'
-                          }`}
-                        >
-                          <span>{qi.label}</span>
-                          <span
-                            className={`text-xs tabular-nums ${
-                              qi.active ? 'font-bold' : 'text-[var(--fc-ui-muted)]'
+                  ];
+                  return (
+                    <ul className="space-y-0.5">
+                      {quickItems.map((qi) => (
+                        <li key={qi.id}>
+                          <button
+                            type="button"
+                            aria-pressed={qi.active}
+                            onClick={() => { qi.onClick(); setRailOpen(false); }}
+                            className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-1 ${
+                              qi.active
+                                ? 'bg-[var(--fc-study-selected)] font-bold text-[var(--fc-study-primary)]'
+                                : 'text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]'
                             }`}
                           >
-                            {qi.count}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                );
-              })()}
+                            <span>{qi.label}</span>
+                            <span
+                              className={`text-xs tabular-nums ${
+                                qi.active ? 'font-bold' : 'text-[var(--fc-ui-muted)]'
+                              }`}
+                            >
+                              {qi.count}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                })()}
+              </div>
             </div>
           </aside>
 
@@ -2704,20 +2731,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={studentStatusStats.active === 0}
-                  onClick={() => {
-                    const activeList = activeStudentErrors.filter((f) => f.status !== 'mastered');
-                    const picked =
-                      selectedIdList.length > 0
-                        ? activeList.filter((e) => selectedIdList.includes(e.id))
-                        : activeList;
-                    if (picked.length > 0) setTargetedRedoItems(picked);
-                    else handleBuildPersonalStudentDrill();
-                  }}
+                  disabled={!redoCandidates.length}
+                  onClick={() => setTargetedRedoItems(redoCandidates)}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--fc-ui-divider)] bg-white px-4 text-sm font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-45"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                  <span>Giao ôn</span>
+                  <span>Giao ôn ({redoCandidates.length})</span>
                 </button>
               </div>
             </header>
@@ -2737,12 +2756,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       <li key={cluster.key}>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (cluster.tag) setTagFilter(cluster.tag as ErrorTag);
-                            setPartFilter(cluster.part);
-                            setIndividualSubView('questions');
-                          }}
-                          className="flex min-h-[38px] w-full items-center justify-between gap-2 py-1 text-left text-sm hover:text-[var(--fc-study-primary)]"
+                          onClick={() =>
+                            openQuestionView({
+                              tag: cluster.tag as ErrorTag | null,
+                              part: cluster.part,
+                            })
+                          }
+                          className="flex min-h-[44px] w-full items-center justify-between gap-2 py-1 text-left text-sm hover:text-[var(--fc-study-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-1"
                         >
                           <span className="truncate font-medium text-[var(--fc-ui-text)]">
                             {label}
@@ -2762,7 +2782,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             )}
 
             {/* Sub-tabs: [ Câu hỏi ] [ Kỹ năng ] [ Lịch sử ] */}
-            <div className="flex items-center gap-1 border-b border-[var(--fc-ui-divider)]" role="tablist">
+            <nav className="flex items-center gap-1 border-b border-[var(--fc-ui-divider)]" aria-label="Chế độ trong Kho câu yếu">
               {(
                 [
                   { id: 'questions', label: 'Câu hỏi' },
@@ -2775,10 +2795,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   <button
                     key={st.id}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => setIndividualSubView(st.id)}
-                    className={`min-h-[42px] border-b-2 px-3.5 text-sm font-semibold transition-colors ${
+                    className={`min-h-[44px] border-b-2 px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2 ${
                       active
                         ? 'border-[var(--fc-study-primary)] text-[var(--fc-study-primary)]'
                         : 'border-transparent text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]'
@@ -2788,7 +2807,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   </button>
                 );
               })}
-            </div>
+            </nav>
 
             {individualSubView === 'skills' ? (
               <div className="space-y-2">
@@ -2836,15 +2855,28 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold shrink-0">
                             <button
                               type="button"
-                              disabled={creatingTransferTag === tm.tag_id}
+                              disabled={
+                                creatingTransferTag !== null ||
+                                unseenCount === 0 ||
+                                !onCreateAssignment
+                              }
+                              title={
+                                unseenCount === 0
+                                  ? 'Chưa có câu hỏi mới chưa từng làm cho kỹ năng này.'
+                                  : !onCreateAssignment
+                                    ? 'Chức năng tạo bài luyện chưa được kết nối ở màn hình này.'
+                                    : undefined
+                              }
                               onClick={() => void handleBuildUnseenSkillDrill(tm.tag_id)}
-                              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white px-3 text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:opacity-50"
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[var(--fc-ui-divider)] bg-white px-3 text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <Sparkles className="w-3.5 h-3.5 text-[var(--fc-study-primary)]" aria-hidden="true" />
                               <span>
                                 {creatingTransferTag === tm.tag_id
                                   ? 'Đang tạo...'
-                                  : `Tạo bài luyện mới (${unseenCount})`}
+                                  : unseenCount === 0
+                                    ? 'Không còn câu mới (0)'
+                                    : `Tạo bài luyện mới (${Math.min(10, unseenCount)})`}
                               </span>
                             </button>
                             {onCreateAssignment && (
@@ -2876,19 +2908,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                         : activeStudentErrors.slice(0, 2),
                                   });
                                 }}
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 text-[var(--fc-study-primary)] hover:underline"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-[var(--fc-study-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
                               >
                                 <span>Tạo câu tương tự</span>
                               </button>
                             )}
                             <button
                               type="button"
-                              onClick={() => {
-                                setTagFilter(tm.tag_id);
-                                setStatusFilter('all');
-                                setIndividualSubView('questions');
-                              }}
-                              className="inline-flex min-h-[38px] items-center px-2 text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)]"
+                              onClick={() => openQuestionView({ tag: tm.tag_id })}
+                              className="inline-flex min-h-[44px] items-center px-2 text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
                             >
                               Xem câu
                             </button>
@@ -2911,9 +2939,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 trackedTasks={trackedRedoTasksForStudent}
                 activeTaskFilterId={activeRedoTaskFilterId}
                 onFilterTask={(taskId) => {
-                  setActiveRedoTaskFilterId((cur) => (cur === taskId ? null : taskId));
-                  setRedoFilter('all');
-                  setBlankOnly(false);
+                  const nextTaskId = activeRedoTaskFilterId === taskId ? null : taskId;
+                  clearQuestionFilters();
+                  setActiveRedoTaskFilterId(nextTaskId);
                   setIndividualSubView('questions');
                 }}
                 onCopyReminder={(t) => void copyTrackedTaskReminder(t)}
@@ -2943,16 +2971,6 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   (interventionByErrorId.get(e.id)?.filterBucket ?? 'unassigned') ===
                   'unassigned'
               ).length;
-              const hasAnyActiveFilter = Boolean(
-                search ||
-                  partFilter !== 'all' ||
-                  statusFilter !== 'all' ||
-                  tagFilter !== 'all' ||
-                  redoFilter !== 'all' ||
-                  taughtFilter !== 'all' ||
-                  verifyFilter !== 'all' ||
-                  activeRedoTaskFilterId
-              );
               return (
             <div className="bg-[var(--fc-ui-surface)] border border-[var(--fc-ui-divider)] rounded-2xl p-3.5 sm:p-4 space-y-3">
               {/* Row 1: Primary Redo Status Pills + Compact Search + Advanced Toggle */}
@@ -2960,17 +2978,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
-                      ['all', `Tất cả (${studentRedoStats.total})`],
-                      ['unassigned', `Chưa giao (${studentRedoStats.unassigned})`],
-                      ['pending', `Đang chờ HS làm (${studentRedoStats.pending})`],
-                      ['completed', `Đã xong (${studentRedoStats.completed})`],
+                      ['all', `Tất cả (${matchingRedoStats.total})`],
+                      ['unassigned', `Chưa giao (${matchingRedoStats.unassigned})`],
+                      ['pending', `Đang chờ HS làm (${matchingRedoStats.pending})`],
+                      ['completed', `Đã xong (${matchingRedoStats.completed})`],
                     ] as const
                   ).map(([k, lbl]) => (
                     <button
                       key={k}
                       type="button"
+                      aria-pressed={redoFilter === k}
                       onClick={() => setRedoFilter(k)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                      className={`min-h-[44px] px-3 rounded-full text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2 ${
                         redoFilter === k
                           ? k === 'unassigned'
                             ? 'bg-[var(--fc-study-error)] text-white border-fc-error'
@@ -2985,11 +3004,24 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       {lbl}
                     </button>
                   ))}
+                  {tagFilter !== 'all' && (
+                    <button type="button" onClick={() => setTagFilter('all')}
+                      aria-label={`Bỏ lọc kỹ năng ${getTagLabel(tagFilter)}`}
+                      className="inline-flex min-h-11 items-center gap-1 rounded-full bg-fc-selected px-3 text-[13px] font-semibold text-fc-primary">
+                      {getTagLabel(tagFilter)} <X className="size-4" aria-hidden="true" />
+                    </button>
+                  )}
+                  {blankOnly && (
+                    <button type="button" onClick={() => setBlankOnly(false)} aria-label="Bỏ lọc câu bỏ trống"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-full bg-fc-selected px-3 text-[13px] font-semibold text-fc-primary">
+                      Câu bỏ trống <X className="size-4" aria-hidden="true" />
+                    </button>
+                  )}
                   {activeRedoTaskFilter ? (
                     <button
                       type="button"
                       onClick={() => setActiveRedoTaskFilterId(null)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-fc-selected text-[var(--fc-ui-text)] text-[11px] font-bold hover:bg-fc-selected-border"
+                      className="inline-flex min-h-[44px] items-center gap-1 px-2.5 rounded-full bg-fc-selected text-[var(--fc-ui-text)] text-[11px] font-bold hover:bg-fc-selected-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
                     >
                       <span>Phiếu: {activeRedoTaskFilter.title}</span>
                       <X className="w-3 h-3" />
@@ -3002,17 +3034,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <Search className="w-3.5 h-3.5 text-fc-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
+                      aria-label="Tìm trong câu yếu"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Tìm đề, câu hỏi..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-ui-primary)]"
+                      className="min-h-[44px] w-full pl-8 pr-3 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-ui-primary)]"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={() => setAdvancedFiltersOpen((v) => !v)}
                     aria-expanded={advancedFiltersOpen}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 px-3 rounded-lg text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2 ${
                       advancedFiltersOpen || advancedFilterCount > 0
                         ? 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-primary)]/45'
                         : 'bg-white text-fc-text border-[var(--fc-ui-divider)] hover:bg-[var(--fc-study-workspace)]'
@@ -3044,8 +3077,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   <span className="text-[11px] font-bold text-fc-muted mr-0.5">Part:</span>
                   <button
                     type="button"
+                    aria-pressed={partFilter === 'all'}
                     onClick={() => setPartFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                    className={`min-h-[44px] px-2.5 rounded-lg text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2 ${
                       partFilter === 'all'
                         ? 'bg-fc-rail text-white border-fc-rail'
                         : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:border-fc-control'
@@ -3057,8 +3091,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <button
                       key={p}
                       type="button"
+                      aria-pressed={partFilter === p}
                       onClick={() => setPartFilter(p)}
-                      className={`px-2 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                      className={`min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2 ${
                         partFilter === p
                           ? 'bg-[var(--fc-ui-primary)] text-white border-[var(--fc-ui-primary)]'
                           : 'bg-white text-fc-muted border-[var(--fc-ui-divider)] hover:border-[var(--fc-ui-primary)]/50'
@@ -3074,6 +3109,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <>
                       <button
                         type="button"
+                        disabled={unassignedVisibleCount === 0}
                         onClick={() => {
                           const next: Record<string, boolean> = {};
                           filtered.forEach((e) => {
@@ -3086,7 +3122,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           });
                           setSelectedIds(next);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fc-study-error-bg)] hover:bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-[var(--fc-study-error)] text-xs font-bold transition-colors"
+                        className="inline-flex min-h-[44px] items-center gap-1 px-2.5 rounded-lg bg-fc-selected hover:bg-fc-workspace border border-fc-divider text-fc-primary disabled:opacity-45 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
                       >
                         <CheckCheck className="w-3.5 h-3.5" />
                         <span>Chọn câu chưa giao ({unassignedVisibleCount})</span>
@@ -3100,7 +3136,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           });
                           setSelectedIds(next);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-fc-pressed text-xs font-bold transition-colors"
+                        className="inline-flex min-h-[44px] items-center gap-1 px-2.5 rounded-lg bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-fc-pressed text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
                       >
                         <span>Chọn tất cả ({filtered.length})</span>
                       </button>
@@ -3108,27 +3144,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         <button
                           type="button"
                           onClick={() => setSelectedIds({})}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-fc-workspace hover:bg-fc-divider text-fc-text text-xs font-semibold transition-colors"
+                          className="inline-flex min-h-[44px] items-center gap-1 px-2.5 rounded-lg bg-fc-workspace hover:bg-fc-divider text-fc-text text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
                         >
                           Bỏ chọn ({selectedIdList.length})
                         </button>
                       ) : null}
                     </>
                   ) : null}
-                  {hasAnyActiveFilter ? (
+                  {hasQuestionFilters ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSearch('');
-                        setPartFilter('all');
-                        setStatusFilter('all');
-                        setTagFilter('all');
-                        setRedoFilter('all');
-                        setTaughtFilter('all');
-                        setVerifyFilter('all');
-                        setActiveRedoTaskFilterId(null);
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-fc-muted hover:text-[var(--fc-ui-text)]"
+                      onClick={clearQuestionFilters}
+                      className="inline-flex min-h-[44px] items-center gap-1 px-2 text-xs font-medium text-fc-muted hover:text-[var(--fc-ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
                     >
                       <FilterX className="w-3.5 h-3.5" />
                       <span>Xóa lọc</span>
@@ -3362,7 +3389,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setTargetedRedoItems(selectedItems)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--fc-study-primary)] px-3.5 text-xs font-bold text-white hover:bg-[var(--fc-study-hover)]"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--fc-study-primary)] px-3.5 text-xs font-bold text-white hover:bg-[var(--fc-study-hover)]"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Giao lại câu cũ</span>
@@ -3380,7 +3407,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                             items: selectedItems,
                           })
                         }
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/15 px-3.5 text-xs font-bold text-white hover:bg-white/25"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white/15 px-3.5 text-xs font-bold text-white hover:bg-white/25"
                       >
                         <Dna className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Tạo bài tương tự</span>
@@ -3389,7 +3416,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedIds({})}
-                      className="inline-flex min-h-[40px] items-center rounded-xl px-2.5 text-xs font-semibold text-white/80 hover:text-white"
+                      className="inline-flex min-h-11 items-center rounded-xl px-2.5 text-xs font-semibold text-white/80 hover:text-white"
                     >
                       Bỏ chọn
                     </button>
@@ -3433,8 +3460,34 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               className="divide-y divide-[var(--fc-ui-divider)] border-y border-[var(--fc-ui-divider)]"
             >
               {pagedErrors.length === 0 ? (
-                <div className="py-12 text-center text-sm text-[var(--fc-ui-muted)]">
-                  Không có câu yếu nào khớp bộ lọc cho <b>{activeStudent.name}</b>.
+                <div
+                  aria-live="polite"
+                  className="flex flex-col items-center gap-2 px-4 py-12 text-center"
+                >
+                  <span className="grid h-11 w-11 place-items-center rounded-full bg-[var(--fc-study-workspace)] text-[var(--fc-study-primary)]">
+                    <FilterX className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <p className="text-sm font-semibold text-[var(--fc-ui-text)]">
+                    {hasQuestionFilters || activeFocusQuestionIdSet
+                      ? `Không có câu yếu nào khớp phạm vi hiện tại của ${activeStudent.name}.`
+                      : `Chưa có câu yếu cần xử lý cho ${activeStudent.name}.`}
+                  </p>
+                  <p className="max-w-lg text-sm text-[var(--fc-ui-muted)]">
+                    {hasQuestionFilters
+                      ? 'Thử bỏ bớt bộ lọc để xem thêm câu hỏi.'
+                      : activeFocusQuestionIdSet
+                        ? 'Bài nộp đang xem không có câu yếu phù hợp. Bạn có thể mở toàn bộ kho câu yếu từ thông báo phía trên.'
+                        : 'Các câu trả lời sai sẽ xuất hiện ở đây sau khi học sinh nộp bài.'}
+                  </p>
+                  {hasQuestionFilters ? (
+                    <button
+                      type="button"
+                      onClick={clearQuestionFilters}
+                      className="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)] px-4 text-sm font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fc-focus)] focus-visible:ring-offset-2"
+                    >
+                      Đặt lại bộ lọc
+                    </button>
+                  ) : null}
                 </div>
               ) : (
                 pagedErrors.map((item) => {

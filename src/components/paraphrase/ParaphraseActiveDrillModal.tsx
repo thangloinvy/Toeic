@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Keyboard, Shuffle, X } from 'lucide-react'
 import { buildContextualClozePrompt, buildFirstLetterHint, evaluateParaphraseTyping, type ParaphraseMapping } from '../../utils/paraphraseAlignmentEngine';
 import { submitParaphraseSrsReview, type ParaphraseDirection, type ParaphraseReviewGrade } from '../../services/paraphraseService';
 
-export const PARAPHRASE_ACTION = 'rounded-lg border border-fc-control px-3 py-2 text-sm font-semibold text-fc-text enabled:hover:bg-sky-50 disabled:opacity-50 dark:border-fc-muted dark:text-fc-on-primary dark:enabled:hover:bg-fc-muted';
+export const PARAPHRASE_ACTION = 'min-h-11 rounded-xl border border-fc-control px-3 py-2 text-sm font-semibold text-fc-text enabled:hover:bg-fc-selected disabled:opacity-50 dark:border-fc-muted dark:text-fc-on-primary dark:enabled:hover:bg-fc-muted';
 
 function shuffle<T>(input: readonly T[]): T[] {
   const copy = [...input];

@@ -92,9 +92,11 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
           type="button"
           onClick={() => setOpen((v) => !v)}
           data-testid="student-feedback-bell"
-          className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-extrabold whitespace-nowrap transition-all ${
+          aria-expanded={open}
+          aria-label={unreadCount ? `Phản hồi, ${unreadCount} nhận xét mới` : 'Phản hồi'}
+          className={`inline-flex items-center gap-1.5 min-h-11 min-w-11 px-3 rounded-xl border text-xs font-extrabold whitespace-nowrap transition-all ${
             unreadCount > 0
-              ? 'bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white border-fc-primary shadow-xs'
+              ? 'bg-fc-primary hover:bg-fc-hover text-fc-on-primary border-fc-primary shadow-xs'
               : 'bg-[var(--fc-ui-surface)] hover:bg-[var(--fc-ui-workspace)] text-[var(--fc-ui-muted)] border-[var(--fc-ui-divider)]'
           }`}
           title={
@@ -104,14 +106,14 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
           }
         >
           <Bell
-            className={`w-4 h-4 shrink-0 ${unreadCount > 0 ? 'animate-pulse' : ''}`}
+            className={`w-4 h-4 shrink-0 ${unreadCount > 0 ? 'motion-safe:animate-pulse' : ''}`}
           />
           {unreadCount > 0 ? (
             <span className="tabular-nums">
-              {compact ? unreadCount : `${unreadCount} nhận xét mới`}
+              {unreadCount}{!compact && <span className="max-lg:sr-only"> nhận xét mới</span>}
             </span>
           ) : !compact ? (
-            <span>Phản hồi</span>
+            <span className="max-lg:sr-only">Phản hồi</span>
           ) : null}
         </button>
 
