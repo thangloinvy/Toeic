@@ -82,7 +82,7 @@ export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProf
     stageEnergy: 0.7,
     perfectWindow: 0.095,
     scoreMultiplier: 0.85,
-    orbHint: 'Nhạc giữ nguyên tốc độ gốc · Thanh nhịp dài, nhiều thời gian gõ chữ',
+    orbHint: 'Theo tốc độ gõ ~26 WPM · Nhiều thời gian đọc & gõ chữ',
   },
   normal: {
     id: 'normal',
@@ -93,7 +93,7 @@ export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProf
     stageEnergy: 1.0,
     perfectWindow: 0.075,
     scoreMultiplier: 1.0,
-    orbHint: 'Nhạc giữ nguyên tốc độ gốc · Nhịp Audition tiêu chuẩn',
+    orbHint: 'Theo tốc độ gõ trung bình người thật (~40 WPM)',
   },
   fast: {
     id: 'fast',
@@ -104,7 +104,7 @@ export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProf
     stageEnergy: 1.45,
     perfectWindow: 0.062,
     scoreMultiplier: 1.3,
-    orbHint: 'Nhạc giữ nguyên bản gốc · Thanh nhịp gọn & vũ công nhảy bốc hơn (+30% điểm)',
+    orbHint: 'Theo tốc độ gõ thành thạo ~55 WPM (+30% điểm)',
   },
   crazy: {
     id: 'crazy',
@@ -115,7 +115,7 @@ export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProf
     stageEnergy: 1.9,
     perfectWindow: 0.052,
     scoreMultiplier: 1.65,
-    orbHint: 'Nhạc giữ nguyên bản gốc · Thanh nhịp siêu nhanh thử thách (+65% điểm!)',
+    orbHint: 'Theo tốc độ gõ cao thủ ~74 WPM (+65% điểm!)',
   },
 };
 
@@ -289,7 +289,70 @@ export interface TurnBeatBudget {
   totalBeats: number;
   isFinishMove: boolean;
   durationSec: number;
+  targetCharsPerSec?: number;
+  equivalentWpm?: number;
 }
+
+export interface HumanTypingBenchmark {
+  /** Typing speed in characters per second (standard WPM = CPS * 60 / 5). */
+  charsPerSec: number;
+  /** Time to read prompt and locate the first key. */
+  reactionSec: number;
+  /** Cushion to line up the SPACE hit on the golden sweet spot (0.78). */
+  spaceAimSec: number;
+  /** Minimum full bar duration in seconds so single-letter turns never feel jarring. */
+  minBarSec: number;
+  /** Extra showcase window on finish-move turns. */
+  finishBonusSec: number;
+  /** Hard beat cap so ultra-fast BPM tracks never produce runaway bars. */
+  maxBeats: number;
+}
+
+/**
+ * Calibrated around average human computer typing speed (~40 WPM ≈ 200 CPM ≈ 3.3 chars/sec).
+ */
+export const AUDITION_HUMAN_TYPING_BENCHMARKS: Readonly<
+  Record<AuditionPaceMode, HumanTypingBenchmark>
+> = {
+  relaxed: {
+    charsPerSec: 2.2, // ~26 WPM
+    reactionSec: 1.2,
+    spaceAimSec: 0.8,
+    minBarSec: 4.4,
+    finishBonusSec: 1.1,
+    maxBeats: 28,
+  },
+  normal: {
+    charsPerSec: 3.3, // ~40 WPM (average human typing speed)
+    reactionSec: 0.9,
+    spaceAimSec: 0.65,
+    minBarSec: 3.2,
+    finishBonusSec: 0.9,
+    maxBeats: 24,
+  },
+  fast: {
+    charsPerSec: 4.6, // ~55 WPM
+    reactionSec: 0.65,
+    spaceAimSec: 0.48,
+    minBarSec: 2.5,
+    finishBonusSec: 0.7,
+    maxBeats: 20,
+  },
+  crazy: {
+    charsPerSec: 6.2, // ~74 WPM
+    reactionSec: 0.45,
+    spaceAimSec: 0.35,
+    minBarSec: 1.9,
+    finishBonusSec: 0,
+    maxBeats: 16,
+  },
+};
+
+export const AUDITION_PROMPT_RECALL_SEC: Readonly<Record<AuditionPromptMode, number>> = {
+  full_visible: 0,
+  warmup_hint: 0.35,
+  battle_recall: 0.75,
+};
 
 /**
  * Computes generous Audition bar budget based on word length, BPM, and chosen pace mode
@@ -333,8 +396,9 @@ export function computeTurnBeatBudget(
 }
 
 /**
- * Single-bar comfortable beat budget matched to the original 1.0x song BPM,
- * scaled by both required letter count and the 4 difficulty pace tiers.
+ * Computes the single-bar beat budget from real-world human typing speed (WPM / CPS),
+ * reaction + recall latency, and the 0.78 sweet spot position — then snaps cleanly
+ * to whole beats on the song's actual BPM grid so fast and slow songs give fair typing time.
  */
 export function computeProgressiveTurnBeatBudget(params: {
   word: string;
@@ -342,30 +406,45 @@ export function computeProgressiveTurnBeatBudget(params: {
   bpm: number;
   pace: AuditionPaceMode;
   isFinishMove?: boolean;
+  promptMode?: AuditionPromptMode;
 }): TurnBeatBudget {
   const safeSongBpm = Math.max(58, Math.min(200, Number(params.bpm) || 92));
   const req = Math.max(1, params.requiredLetters);
-
-  let totalBeats: number;
-  if (params.pace === 'relaxed') {
-    totalBeats = req <= 2 ? 12 : req <= 5 ? 16 : 20;
-  } else if (params.pace === 'normal') {
-    totalBeats = req <= 2 ? 8 : req <= 5 ? 12 : 16;
-  } else if (params.pace === 'fast') {
-    totalBeats = req <= 2 ? 6 : req <= 5 ? 8 : 12;
-  } else {
-    totalBeats = req <= 2 ? 4 : req <= 5 ? 6 : 8;
-  }
-
-  if (params.isFinishMove && params.pace !== 'crazy') {
-    totalBeats = Math.min(24, totalBeats + 4);
-  }
-
-  const measures = Math.max(1, Math.round(totalBeats / 4));
+  const bench = AUDITION_HUMAN_TYPING_BENCHMARKS[params.pace] ?? AUDITION_HUMAN_TYPING_BENCHMARKS.normal;
+  const recallBonusSec = params.promptMode
+    ? (AUDITION_PROMPT_RECALL_SEC[params.promptMode] ?? 0)
+    : 0;
+  const typingTimeSec = req / bench.charsPerSec;
+  const neededBeforeSpaceSec =
+    bench.reactionSec + recallBonusSec + typingTimeSec + bench.spaceAimSec;
   const clean = String(params.word ?? '').trim();
-  const isFinishMove = Boolean(params.isFinishMove ?? (clean.length >= 11 || /\s/.test(clean)));
-  const durationSec = (totalBeats * 60) / safeSongBpm;
-  return { measures, totalBeats, isFinishMove, durationSec };
+  const isFinishMove = Boolean(
+    params.isFinishMove ?? (clean.length >= 11 || /\s/.test(clean))
+  );
+  const finishBonusSec = isFinishMove ? bench.finishBonusSec : 0;
+
+  // Ensure the student can finish typing & aim SPACE before the orb hits AUDITION_SWEET_SPOT (0.78)
+  const targetBarSec = Math.max(
+    bench.minBarSec,
+    neededBeforeSpaceSec / AUDITION_SWEET_SPOT + finishBonusSec
+  );
+  const beatDurSec = 60 / safeSongBpm;
+  const totalBeats = Math.max(
+    3,
+    Math.min(bench.maxBeats, Math.round(targetBarSec / beatDurSec))
+  );
+  const measures = Math.max(1, Math.round(totalBeats / 4));
+  const durationSec = totalBeats * beatDurSec;
+  const equivalentWpm = Math.round((bench.charsPerSec * 60) / 5);
+
+  return {
+    measures,
+    totalBeats,
+    isFinishMove,
+    durationSec,
+    targetCharsPerSec: bench.charsPerSec,
+    equivalentWpm,
+  };
 }
 
 export interface AuditionTurnPlan {

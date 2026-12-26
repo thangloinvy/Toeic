@@ -545,6 +545,49 @@ console.log('Running vocabAuditionEngine.test.ts...');
     assert.ok(durations[i] < durations[i - 1], `Expected tighter duration at higher speed: ${durations}`);
   }
 
+  // Human typing speed basis: normal ≈ 40 WPM (3.3 CPS), fair real-world duration across slow vs fast BPM songs
+  const normal8SlowBpm = computeProgressiveTurnBeatBudget({
+    word: 'contract',
+    requiredLetters: 8,
+    bpm: 85,
+    pace: 'normal',
+    promptMode: 'full_visible',
+  });
+  const normal8FastBpm = computeProgressiveTurnBeatBudget({
+    word: 'contract',
+    requiredLetters: 8,
+    bpm: 149,
+    pace: 'normal',
+    promptMode: 'full_visible',
+  });
+  assert.equal(normal8SlowBpm.equivalentWpm, 40);
+  assert.equal(normal8FastBpm.equivalentWpm, 40);
+  assert.ok(
+    Math.abs(normal8SlowBpm.durationSec - normal8FastBpm.durationSec) < 0.8,
+    `Expected consistent real-world typing duration across BPMs: ${normal8SlowBpm.durationSec}s vs ${normal8FastBpm.durationSec}s`
+  );
+  assert.ok(
+    normal8SlowBpm.durationSec >= 4.5 && normal8SlowBpm.durationSec <= 6.2,
+    `Expected realistic ~5.1s bar for 8 chars at 40 WPM, got ${normal8SlowBpm.durationSec}s`
+  );
+
+  // Recall modes grant extra thinking cushion on hidden words
+  const visible = computeProgressiveTurnBeatBudget({
+    word: 'contract',
+    requiredLetters: 8,
+    bpm: 120,
+    pace: 'normal',
+    promptMode: 'full_visible',
+  });
+  const hidden = computeProgressiveTurnBeatBudget({
+    word: 'contract',
+    requiredLetters: 8,
+    bpm: 120,
+    pace: 'normal',
+    promptMode: 'battle_recall',
+  });
+  assert.ok(hidden.durationSec > visible.durationSec, 'Hidden recall mode must give extra thinking time');
+
   const customTrack = buildTeacherAuditionTrackSpec({
     id: 'song-1',
     title: 'APT.',

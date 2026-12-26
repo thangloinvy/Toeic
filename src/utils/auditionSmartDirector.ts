@@ -446,6 +446,7 @@ export function pickNextAuditionTurn(
     bpm: options.bpm,
     pace: options.paceMode,
     isFinishMove: plan.isFinishMove,
+    promptMode: options.promptMode,
   });
 
   // Stop starting new turns once remaining song time cannot accommodate another turn cleanly
