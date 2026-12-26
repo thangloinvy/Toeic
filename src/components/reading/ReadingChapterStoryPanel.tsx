@@ -35,7 +35,12 @@ import {
 } from 'lucide-react';
 import type { ReadingSectionRecord } from '../../types/reading';
 import { resolveAudioUrl } from '../../services/audioUrlService';
-import { recoverPlayableAudioSrc } from '../../utils/audioPlaybackHelper';
+import {
+  buildSameOriginAudioProxyUrl,
+  getInitialPlayableAudioUrl,
+  isGitHubReleaseDownloadUrl,
+  recoverPlayableAudioSrc,
+} from '../../utils/audioPlaybackHelper';
 import { speakEnglishWord } from '../../utils/vocabStudy';
 import {
   formatAudioTimestamp,
@@ -224,6 +229,17 @@ export const ReadingChapterStoryPanel: React.FC<
     () => (effectiveAudio ? resolveAudioUrl(effectiveAudio.url) : null),
     [effectiveAudio]
   );
+  const initialPlayableAudioUrl = useMemo(
+    () => (resolvedAudioUrl ? getInitialPlayableAudioUrl(resolvedAudioUrl) : null),
+    [resolvedAudioUrl]
+  );
+  const initialRecoveryStage = useMemo(() => {
+    if (!resolvedAudioUrl || !isGitHubReleaseDownloadUrl(resolvedAudioUrl)) return 0;
+    if (!initialPlayableAudioUrl || initialPlayableAudioUrl === resolvedAudioUrl) return 0;
+    return initialPlayableAudioUrl === buildSameOriginAudioProxyUrl(resolvedAudioUrl)
+      ? 1
+      : 2;
+  }, [initialPlayableAudioUrl, resolvedAudioUrl]);
   const segStartSec = effectiveAudio?.startSec ?? 0;
   const segEndSec = effectiveAudio?.endSec ?? null;
   const audioPosStorageKey = `toeic_reading_audio_pos:${section.book_id}:${section.id}`;
@@ -235,11 +251,13 @@ export const ReadingChapterStoryPanel: React.FC<
   const [audioFileDurationSec, setAudioFileDurationSec] = useState(0);
   const [audioRate, setAudioRate] = useState<number>(1);
   const [audioError, setAudioError] = useState<string>('');
-  const [activeAudioSrc, setActiveAudioSrc] = useState<string | null>(resolvedAudioUrl);
+  const [activeAudioSrc, setActiveAudioSrc] = useState<string | null>(
+    initialPlayableAudioUrl
+  );
   const [recoveringAudio, setRecoveringAudio] = useState(false);
   const pendingSeekSecRef = useRef<number | null>(null);
   const prevResolvedAudioUrlRef = useRef<string | null>(resolvedAudioUrl);
-  const recoveryStageRef = useRef<number>(0);
+  const recoveryStageRef = useRef<number>(initialRecoveryStage);
   const recoveryObjectUrlRef = useRef<string | null>(null);
   const autoPlayAfterRecoverRef = useRef<boolean>(false);
 
@@ -275,7 +293,9 @@ export const ReadingChapterStoryPanel: React.FC<
   };
 
   const tryRecoverChapterAudio = async (autoPlay: boolean): Promise<boolean> => {
-    if (!resolvedAudioUrl || recoveryStageRef.current >= 2) {
+    const maxStage =
+      resolvedAudioUrl && isGitHubReleaseDownloadUrl(resolvedAudioUrl) ? 3 : 2;
+    if (!resolvedAudioUrl || recoveryStageRef.current >= maxStage) {
       return false;
     }
     setRecoveringAudio(true);
@@ -286,7 +306,7 @@ export const ReadingChapterStoryPanel: React.FC<
         recoveryStageRef.current
       );
       if (!recovered) {
-        recoveryStageRef.current = 2;
+        recoveryStageRef.current = maxStage;
         return false;
       }
       recoveryStageRef.current = recovered.stage;
@@ -342,10 +362,10 @@ export const ReadingChapterStoryPanel: React.FC<
     if (prevResolvedAudioUrlRef.current !== resolvedAudioUrl) {
       prevResolvedAudioUrlRef.current = resolvedAudioUrl;
       revokeRecoveryObjectUrl();
-      recoveryStageRef.current = 0;
+      recoveryStageRef.current = initialRecoveryStage;
       autoPlayAfterRecoverRef.current = false;
       setRecoveringAudio(false);
-      setActiveAudioSrc(resolvedAudioUrl);
+      setActiveAudioSrc(initialPlayableAudioUrl);
       setAudioFileDurationSec(0);
       setAudioCurrentSec(segStartSec);
       if (audioRef.current) {
@@ -357,7 +377,7 @@ export const ReadingChapterStoryPanel: React.FC<
         }
       }
     }
-  }, [resolvedAudioUrl, segStartSec]);
+  }, [initialPlayableAudioUrl, initialRecoveryStage, resolvedAudioUrl, segStartSec]);
 
   // Sync timer & popover reset whenever section changes
   useEffect(() => {
@@ -1146,6 +1166,7 @@ export const ReadingChapterStoryPanel: React.FC<
           className="px-4 py-2.5 bg-fc-selected/95 border-b border-fc-selected-border flex flex-wrap items-center gap-2.5 shadow-2xs"
         >
           <audio
+            key={activeAudioSrc ?? 'empty'}
             ref={audioRef}
             src={activeAudioSrc ?? undefined}
             preload="metadata"

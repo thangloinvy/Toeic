@@ -14,6 +14,7 @@ import type {
   SavedAnswerLoopRange,
   ToeicPart,
 } from '../../types';
+import { usePlayableAudioSrc } from '../../hooks/usePlayableAudioSrc';
 import {
   clampAudioRange,
   clearAudioLoopRangeLocal,
@@ -97,6 +98,7 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
   onSaveLoopRange,
   onActiveLoopChange,
 }) => {
+  const { activeSrc, advanceOnError } = usePlayableAudioSrc(src);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const pauseTimerRef = useRef<number | null>(null);
@@ -806,8 +808,9 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
       aria-label="Trình nghe lặp đoạn chứa đáp án"
     >
       <audio
+        key={activeSrc}
         ref={audioRef}
-        src={src}
+        src={activeSrc}
         preload="metadata"
         onLoadedMetadata={() => {
           const el = audioRef.current;
@@ -857,6 +860,10 @@ export const SmartAnswerLoopAudioPlayer: React.FC<
         }}
         onPlay={() => setIsPlaying(true)}
         onError={() => {
+          if (advanceOnError()) {
+            setLoadError(null);
+            return;
+          }
           cancelPendingPause();
           setIsPlaying(false);
           setLoadError('Không tải được file Audio. Vui lòng kiểm tra lại link nguồn.');

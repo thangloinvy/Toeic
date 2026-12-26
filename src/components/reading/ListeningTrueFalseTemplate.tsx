@@ -16,7 +16,12 @@ import type {
   TrueFalsePayload,
 } from '../../types/reading';
 import { resolveAudioUrl } from '../../services/audioUrlService';
-import { recoverPlayableAudioSrc } from '../../utils/audioPlaybackHelper';
+import {
+  buildSameOriginAudioProxyUrl,
+  getInitialPlayableAudioUrl,
+  isGitHubReleaseDownloadUrl,
+  recoverPlayableAudioSrc,
+} from '../../utils/audioPlaybackHelper';
 import { resolveTrueFalseItemReview } from '../../utils/readingEngine';
 import {
   LISTENING_TF_SPEED_OPTIONS,
@@ -97,9 +102,18 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
   );
 
   // --- Audio player state ---
+  const initialAudioSrc = useMemo(
+    () => (resolvedAudioUrl ? getInitialPlayableAudioUrl(resolvedAudioUrl) : ''),
+    [resolvedAudioUrl]
+  );
+  const initialRecoveryStage = useMemo(() => {
+    if (!resolvedAudioUrl || !isGitHubReleaseDownloadUrl(resolvedAudioUrl)) return 0;
+    if (initialAudioSrc === resolvedAudioUrl) return 0;
+    return initialAudioSrc === buildSameOriginAudioProxyUrl(resolvedAudioUrl) ? 1 : 2;
+  }, [initialAudioSrc, resolvedAudioUrl]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [activeSrc, setActiveSrc] = useState<string>(resolvedAudioUrl);
-  const recoveryStageRef = useRef(0);
+  const [activeSrc, setActiveSrc] = useState<string>(initialAudioSrc);
+  const recoveryStageRef = useRef(initialRecoveryStage);
   const objectUrlRef = useRef<string | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [audioError, setAudioError] = useState('');
@@ -131,10 +145,10 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
 
   useEffect(() => {
     revokeObjectUrl();
-    recoveryStageRef.current = 0;
+    recoveryStageRef.current = initialRecoveryStage;
     setRecovering(false);
     setAudioError('');
-    setActiveSrc(resolvedAudioUrl);
+    setActiveSrc(initialAudioSrc);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -143,7 +157,7 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
     return () => {
       revokeObjectUrl();
     };
-  }, [resolvedAudioUrl]);
+  }, [initialAudioSrc, initialRecoveryStage, resolvedAudioUrl]);
 
   useEffect(() => {
     if (!maxPlays) return;
@@ -152,7 +166,8 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
 
   const tryRecoverAudio = useCallback(async () => {
     if (!resolvedAudioUrl) return;
-    if (recoveryStageRef.current >= 2) {
+    const maxStage = isGitHubReleaseDownloadUrl(resolvedAudioUrl) ? 3 : 2;
+    if (recoveryStageRef.current >= maxStage) {
       setAudioError('Không thể phát trực tiếp audio bài nghe này.');
       return;
     }
@@ -164,7 +179,7 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
         recoveryStageRef.current
       );
       if (!recovered) {
-        recoveryStageRef.current = 2;
+        recoveryStageRef.current = maxStage;
         setAudioError('Không thể phát trực tiếp audio bài nghe này.');
         return;
       }
@@ -424,6 +439,7 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
             aria-label="Trình phát audio bài nghe"
           >
             <audio
+              key={activeSrc}
               ref={audioRef}
               src={activeSrc}
               preload="metadata"

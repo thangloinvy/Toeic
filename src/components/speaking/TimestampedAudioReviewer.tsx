@@ -24,6 +24,7 @@ import {
   parseMmSsToSeconds,
   resolveSpeakingMedia,
 } from '../../utils/speakingMediaResolver';
+import { usePlayableAudioSrc } from '../../hooks/usePlayableAudioSrc';
 
 interface TimestampedAudioReviewerProps {
   recordingUrl: string;
@@ -75,6 +76,12 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
   const media = useMemo(
     () => resolveSpeakingMedia(recordingUrl),
     [recordingUrl]
+  );
+  const {
+    activeSrc: activeNativeAudioSrc,
+    advanceOnError: advanceNativeAudio,
+  } = usePlayableAudioSrc(
+    media.playableKind === 'native_audio' ? media.directUrl : ''
   );
 
   const effectiveSource = sourceType ?? media.sourceType;
@@ -203,11 +210,14 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
           <div className="space-y-2.5">
             {/* CRITICAL: TUYỆT ĐỐI KHÔNG gắn crossOrigin="anonymous" lên thẻ <audio> để Safari/Chrome/iOS theo 302 GitHub Releases */}
             <audio
-              key={composerKey}
+              key={`${composerKey}:${activeNativeAudioSrc}`}
               ref={audioRef}
               controls
               preload="metadata"
-              src={media.directUrl}
+              src={activeNativeAudioSrc || undefined}
+              onError={() => {
+                advanceNativeAudio();
+              }}
               onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)}
               onLoadedMetadata={(e) =>
                 setDurationSec(e.currentTarget.duration || 0)

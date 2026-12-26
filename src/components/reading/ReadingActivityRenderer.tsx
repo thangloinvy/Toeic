@@ -40,7 +40,12 @@ import {
 import { WordDiffComparison } from './WordDiffComparison';
 import { MultiSelectRemediationPanel } from './MultiSelectRemediationPanel';
 import { resolveAudioUrl } from '../../services/audioUrlService';
-import { recoverPlayableAudioSrc } from '../../utils/audioPlaybackHelper';
+import {
+  buildSameOriginAudioProxyUrl,
+  getInitialPlayableAudioUrl,
+  isGitHubReleaseDownloadUrl,
+  recoverPlayableAudioSrc,
+} from '../../utils/audioPlaybackHelper';
 import { normalizeReadingImageUrl } from '../../utils/readingSectionImageEditor';
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
 import { ReadingWordSearchBoard } from './ReadingWordSearchBoard';
@@ -338,12 +343,19 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
   url,
   label,
 }) => {
+  const initialUrl = getInitialPlayableAudioUrl(url);
+  const initialStage =
+    isGitHubReleaseDownloadUrl(url) && initialUrl !== url
+      ? initialUrl === buildSameOriginAudioProxyUrl(url)
+        ? 1
+        : 2
+      : 0;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [rate, setRate] = useState<number>(1);
-  const [activeSrc, setActiveSrc] = useState<string>(url);
+  const [activeSrc, setActiveSrc] = useState<string>(initialUrl);
   const [recovering, setRecovering] = useState(false);
   const [loadError, setLoadError] = useState<string>('');
-  const recoveryStageRef = useRef<number>(0);
+  const recoveryStageRef = useRef<number>(initialStage);
   const objectUrlRef = useRef<string | null>(null);
 
   const revokeObjectUrl = () => {
@@ -359,10 +371,16 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
 
   useEffect(() => {
     revokeObjectUrl();
-    recoveryStageRef.current = 0;
+    const nextInitial = getInitialPlayableAudioUrl(url);
+    recoveryStageRef.current =
+      isGitHubReleaseDownloadUrl(url) && nextInitial !== url
+        ? nextInitial === buildSameOriginAudioProxyUrl(url)
+          ? 1
+          : 2
+        : 0;
     setRecovering(false);
     setLoadError('');
-    setActiveSrc(url);
+    setActiveSrc(nextInitial);
     return () => {
       revokeObjectUrl();
     };
@@ -375,8 +393,10 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
     }
   };
 
+  const maxStage = isGitHubReleaseDownloadUrl(url) ? 3 : 2;
+
   const tryRecoverActivityAudio = async () => {
-    if (recoveryStageRef.current >= 2) {
+    if (recoveryStageRef.current >= maxStage) {
       setLoadError('Không thể phát trực tiếp audio bài nghe này.');
       return;
     }
@@ -385,7 +405,7 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
     try {
       const recovered = await recoverPlayableAudioSrc(url, recoveryStageRef.current);
       if (!recovered) {
-        recoveryStageRef.current = 2;
+        recoveryStageRef.current = maxStage;
         setLoadError('Không thể phát trực tiếp audio bài nghe này.');
         return;
       }
@@ -409,6 +429,7 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
           <span>{label}</span>
         </div>
         <audio
+          key={activeSrc}
           ref={audioRef}
           src={activeSrc}
           controls

@@ -15,6 +15,7 @@ import {
   filterAndRankGitHubAssets,
   getSavedAudioBaseUrl,
 } from '../../services/audioUrlService';
+import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
 
 interface GitHubAudioAssetPickerProps {
   repoUrl?: string;
@@ -268,7 +269,7 @@ export const GitHubAudioAssetPicker: React.FC<GitHubAudioAssetPickerProps> = ({
                     <audio
                       controls
                       preload="none"
-                      src={asset.downloadUrl}
+                      src={getInitialPlayableAudioUrl(asset.downloadUrl)}
                       className="w-full h-8"
                     />
                   </div>

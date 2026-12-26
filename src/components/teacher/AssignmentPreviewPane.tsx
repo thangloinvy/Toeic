@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
 import { ArrowLeft, Check, ChevronDown, Clock, FileText, Link2, Pencil, Send, Sparkles } from 'lucide-react';
 import {
   ASSIGNMENT_TYPE_LABELS, TRACK_META, getChoicesForPart,
@@ -184,7 +185,7 @@ export function AssignmentPreviewPane({
               {grouped && <h3 className="preview-kicker">
                 {toeic && `Part ${unit.part}  /  `}Câu {unit.startNumber}–{unit.endNumber}
               </h3>}
-              {sharedAudio ? <audio controls preload="none" src={sharedAudio} aria-label={`Nghe từ câu ${unit.startNumber}`} />
+              {sharedAudio ? <audio controls preload="none" src={getInitialPlayableAudioUrl(sharedAudio)} aria-label={`Nghe từ câu ${unit.startNumber}`} />
                 : toeic && unit.part <= 4 && <p className="preview-warning">Chưa có tệp nghe cho Part {unit.part}.</p>}
               {passage && <p className="preview-passage">{passage}</p>}
               {unit.questions.map((q, pos) => {
@@ -197,7 +198,7 @@ export function AssignmentPreviewPane({
                     <div className="preview-stem">
                       {label && <p>{label}</p>}
                       {q.audio_url?.trim() && q.audio_url.trim() !== sharedAudio &&
-                        <audio controls preload="none" src={q.audio_url} aria-label={`Nghe câu ${num}`} />}
+                        <audio controls preload="none" src={getInitialPlayableAudioUrl(q.audio_url)} aria-label={`Nghe câu ${num}`} />}
                       {q.passage_text?.trim() && q.passage_text.trim() !== passage &&
                         <p className="preview-passage">{q.passage_text}</p>}
                       <h4>{q.question_text}</h4>

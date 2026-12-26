@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Lock, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
+import { usePlayableAudioSrc } from '../../hooks/usePlayableAudioSrc';
 
 interface AudioEvidenceMarker {
   label: string;
@@ -52,6 +53,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   markers = [],
 }) => {
   const isTts = audioUrl.startsWith('tts://');
+  const { activeSrc, advanceOnError, resetFallback } = usePlayableAudioSrc(
+    isTts ? '' : audioUrl
+  );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const readyNotifiedUrlRef = useRef<string | null>(null);
   const onAudioReadyRef = useRef(onAudioReady);
@@ -133,6 +137,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setPlayStatus('idle');
     setProgress(0);
     setCurrentTimeSec(0);
+    resetFallback();
     setReloadNonce((n) => n + 1);
     const el = audioRef.current;
     if (el && !isTts) {
@@ -141,6 +146,11 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   };
 
   const handleAudioMediaError = () => {
+    if (!isTts && advanceOnError()) {
+      setPlayError(null);
+      setPlayStatus('idle');
+      return;
+    }
     setPlayError('Audio lỗi hoặc chưa tải được. Kiểm tra mạng rồi thử tải lại.');
     setPlayStatus('idle');
     notifyReadyOnce(audioUrl);
@@ -443,10 +453,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
         {!isTts ? (
           <audio
-            key={`${audioUrl}:${reloadNonce}`}
+            key={`${activeSrc}:${reloadNonce}`}
             ref={audioRef}
             controls
-            src={audioUrl}
+            src={activeSrc}
             onError={handleAudioMediaError}
             onLoadedMetadata={() => {
               setPlayError(null);
@@ -515,10 +525,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       <div className="flex items-center gap-3">
         {!isTts ? (
           <audio
-            key={`${audioUrl}:${reloadNonce}`}
+            key={`${activeSrc}:${reloadNonce}`}
             ref={audioRef}
             preload="auto"
-            src={audioUrl}
+            src={activeSrc}
             onLoadedMetadata={(e) => {
               const dur = e.currentTarget.duration;
               if (Number.isFinite(dur) && dur > 0) setDurationSec(dur);

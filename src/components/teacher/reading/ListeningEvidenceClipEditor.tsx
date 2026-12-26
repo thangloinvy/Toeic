@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatClockSec, parseOptionalSecond } from '../../../utils/listeningTrueFalseTemplate';
+import { usePlayableAudioSrc } from '../../../hooks/usePlayableAudioSrc';
 
 interface Props {
   url: string;
@@ -13,6 +14,7 @@ interface Props {
 
 /** A teacher-only player. One mounted player per editor: selecting another question stops this one. */
 export function ListeningEvidenceClipEditor({ url, question, start, end, onStart, onEnd, onDuration }: Props) {
+  const { activeSrc, advanceOnError } = usePlayableAudioSrc(url);
   const audioRef = useRef<HTMLAudioElement>(null);
   const pending = useRef<{ start: number; end: number } | null>(null);
   const activeEnd = useRef<number | null>(null);
@@ -95,13 +97,21 @@ export function ListeningEvidenceClipEditor({ url, question, start, end, onStart
         <span className="tabular-nums text-fc-muted">{formatClockSec(position)} / {duration === null ? 'Đang tải…' : formatClockSec(duration)}</span>
       </div>
       <audio
-        ref={audioRef} src={url} controls preload="metadata" className="w-full"
+        key={activeSrc}
+        ref={audioRef} src={activeSrc} controls preload="metadata" className="w-full"
         onLoadedMetadata={e => { const total = e.currentTarget.duration; if (Number.isFinite(total)) { setDuration(total); onDuration(total); } }}
         onTimeUpdate={e => { setPosition(e.currentTarget.currentTime); if (activeEnd.current !== null && e.currentTarget.currentTime >= activeEnd.current) monitor(); }}
         onSeeked={beginAfterSeek}
         onPause={() => { if (activeEnd.current !== null) { activeEnd.current = null; cancelAnimationFrame(frame.current); setPlaying(false); } }}
         onEnded={stop}
-        onError={() => { stop(); setError('Không tải được nguồn audio. Kiểm tra lại đường dẫn.'); }}
+        onError={() => {
+          if (advanceOnError()) {
+            setError('');
+            return;
+          }
+          stop();
+          setError('Không tải được nguồn audio. Kiểm tra lại đường dẫn.');
+        }}
         aria-label={`Audio chọn đoạn câu ${question}`}
       />
       <div className="flex flex-wrap items-center gap-2">

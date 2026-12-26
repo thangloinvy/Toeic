@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getInitialPlayableAudioUrl } from '../../../utils/audioPlaybackHelper';
 import {
   Archive,
   Check,
@@ -303,7 +304,7 @@ export function AssignmentQuickPreview({
                   </h3>
                 )}
                 {sharedAudio ? (
-                  <audio controls preload="none" src={sharedAudio} aria-label={`Nghe từ câu ${unit.startNumber}`} />
+                  <audio controls preload="none" src={getInitialPlayableAudioUrl(sharedAudio)} aria-label={`Nghe từ câu ${unit.startNumber}`} />
                 ) : (
                   toeic && unit.part <= 4 && (
                     <p className="qprev-warn">Chưa có tệp nghe cho Part {unit.part}.</p>
@@ -331,7 +332,7 @@ export function AssignmentQuickPreview({
                       <div className="qprev-content">
                         {qLabel && <p className="qprev-source">{qLabel}</p>}
                         {q.audio_url?.trim() && q.audio_url.trim() !== sharedAudio && (
-                          <audio controls preload="none" src={q.audio_url} aria-label={`Nghe câu ${num}`} />
+                          <audio controls preload="none" src={getInitialPlayableAudioUrl(q.audio_url)} aria-label={`Nghe câu ${num}`} />
                         )}
                         {q.passage_text?.trim() && q.passage_text.trim() !== sharedPassage && (
                           <p className="qprev-passage">{q.passage_text}</p>

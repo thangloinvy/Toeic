@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { usePlayableAudioSrc } from '../../hooks/usePlayableAudioSrc';
 import { Clock, Crosshair, Flag, Loader2, Radio, RotateCcw, Sparkles } from 'lucide-react';
 import { fetchAssetBuffer } from '../../utils/auditionAssetCache';
 import { analyzeAuditionAudioUrl } from '../../utils/auditionAutoBeat';
@@ -49,6 +50,8 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
   onPlayEndSecChange,
   quickBpmValues,
 }) => {
+  const { activeSrc: playableAudioSrc, advanceOnError: advancePlayableAudio } =
+    usePlayableAudioSrc(audioUrl);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
@@ -325,7 +328,7 @@ export const AuditionBeatSyncStudio: React.FC<AuditionBeatSyncStudioProps> = ({
         mỗi ô nhịp, vạch trắng là vị trí đang phát.
       </p>
 
-      <audio ref={audioRef} controls src={audioUrl} className="w-full h-9" preload="metadata" />
+      <audio key={playableAudioSrc} ref={audioRef} controls src={playableAudioSrc} onError={() => { advancePlayableAudio(); }} className="w-full h-9" preload="metadata" />
 
       <canvas
         ref={canvasRef}

@@ -14,6 +14,7 @@ import { Modal } from '../../ui/Modal';
 import { ListeningEvidenceClipEditor } from './ListeningEvidenceClipEditor';
 import { dataService } from '../../../services/dataService';
 import { assertNoBase64MediaUrl, resolveAudioUrl } from '../../../services/audioUrlService';
+import { getInitialPlayableAudioUrl } from '../../../utils/audioPlaybackHelper';
 import { compressReadingIllustrationToWebp } from '../../../utils/readingMinerUImporter';
 import { insertSectionMarkdownImage } from '../../../utils/readingSectionImageEditor';
 import {
@@ -2610,7 +2611,7 @@ export const ReadingActivityEditorModal: React.FC<
             <audio
               controls
               preload="metadata"
-              src={resolveAudioUrl(payload.audio_url.trim()) ?? payload.audio_url.trim()}
+              src={getInitialPlayableAudioUrl(resolveAudioUrl(payload.audio_url.trim()) ?? payload.audio_url.trim())}
               className="w-full h-8"
             />
           ) : null}

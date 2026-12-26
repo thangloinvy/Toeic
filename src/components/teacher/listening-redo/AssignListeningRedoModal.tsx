@@ -21,6 +21,7 @@ import type {
 import { listeningRedoService } from '../../../services/modules/listeningRedoService';
 import { LISTENING_MASK_MODE_META } from '../../../utils/listeningMaskPolicy';
 import { isRealHttpAudioUrl } from '../../../utils/questionAudioResolver';
+import { getInitialPlayableAudioUrl } from '../../../utils/audioPlaybackHelper';
 import { buildStudentHubLink } from '../../../utils/routing';
 import {
   extractKeyListeningSentence,
@@ -487,7 +488,7 @@ export const AssignListeningRedoModal: React.FC<
                     <audio
                       controls
                       preload="none"
-                      src={item.audio_url}
+                      src={getInitialPlayableAudioUrl(item.audio_url)}
                       className="w-full h-9"
                     />
                   ) : null}

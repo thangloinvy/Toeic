@@ -56,6 +56,8 @@ assert.equal(mod.getContentTypeForAuditionAsset('fever.vrma'), 'model/gltf-binar
 assert.equal(mod.getContentTypeForAuditionAsset('groove.fbx'), 'application/octet-stream');
 assert.equal(mod.getContentTypeForAuditionAsset('beat.mp3'), 'audio/mpeg');
 assert.equal(mod.getContentTypeForAuditionAsset('beat.m4a'), 'audio/mp4');
+assert.equal(mod.getContentTypeForAuditionAsset('beat.aac'), 'audio/aac');
+assert.equal(mod.getContentTypeForAuditionAsset('beat.webm'), 'audio/webm');
 assert.equal(mod.getContentTypeForAuditionAsset('manifest.json'), 'application/json; charset=utf-8');
 
 // 3. Reject missing/unapproved URLs with HTTP 400 (HEAD returns empty body)

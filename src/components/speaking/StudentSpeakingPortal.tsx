@@ -33,6 +33,7 @@ import {
 } from '../../utils/speakingMediaResolver';
 import { SpeakingPractice } from './SpeakingPractice';
 import { SpeakingLiveRecorder } from './SpeakingLiveRecorder';
+import { usePlayableAudioSrc } from '../../hooks/usePlayableAudioSrc';
 import { FluencyMascot } from '../reading/FluencyMascot';
 import { FcQuestionFeedbackButton, FcSentenceFocus } from '../ui/patterns';
 import {
@@ -168,11 +169,14 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     return () => window.clearInterval(id);
   }, [f432Running, sendF432]);
 
+  const { activeSrc: modelAudioSrc, advanceOnError: advanceModelAudio } =
+    usePlayableAudioSrc(activeTask?.model_audio_url ?? '');
+
   useEffect(() => {
     if (modelAudioRef.current) {
       modelAudioRef.current.playbackRate = modelSpeed;
     }
-  }, [modelSpeed, activeTask?.id]);
+  }, [modelSpeed, activeTask?.id, modelAudioSrc]);
 
   const handleSubmitLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -396,11 +400,15 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 </div>
                 {/* CRITICAL: KHÔNG gắn crossOrigin="anonymous" */}
                 <audio
+                  key={modelAudioSrc}
                   ref={modelAudioRef}
                   controls
                   loop={loopModel}
                   preload="metadata"
-                  src={activeTask.model_audio_url}
+                  src={modelAudioSrc || undefined}
+                  onError={() => {
+                    advanceModelAudio();
+                  }}
                   className="w-full"
                 />
               </div>

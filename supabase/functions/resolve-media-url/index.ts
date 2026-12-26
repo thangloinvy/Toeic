@@ -519,7 +519,9 @@ async function handleAudioStreamProxy(req: Request, rawTargetUrl: string): Promi
   }
 
   const outHeaders = new Headers(CORS_HEADERS);
-  outHeaders.set('Content-Type', inferAudioMimeForStream(finalUrl || normalized, resolvedCt));
+  // Prefer the original normalized URL for extension detection because GitHub Release
+  // redirects strip the file extension from finalUrl's pathname (blob UUID).
+  outHeaders.set('Content-Type', inferAudioMimeForStream(normalized || finalUrl, resolvedCt));
   outHeaders.set('Content-Disposition', 'inline');
   outHeaders.set('Accept-Ranges', res.headers.get('accept-ranges') || 'bytes');
   outHeaders.set('Cache-Control', 'public, max-age=3600');

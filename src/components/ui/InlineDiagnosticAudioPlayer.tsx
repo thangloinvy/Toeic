@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
+import { usePlayableAudioSrc } from '../../hooks/usePlayableAudioSrc';
 
 interface InlineDiagnosticAudioPlayerProps {
   src: string;
@@ -23,6 +24,7 @@ function formatClock(sec: number): string {
 export const InlineDiagnosticAudioPlayer: React.FC<
   InlineDiagnosticAudioPlayerProps
 > = ({ src, autoPlay = false, label = 'Audio gốc bài tập', compact = false }) => {
+  const { activeSrc, advanceOnError } = usePlayableAudioSrc(src);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -92,8 +94,9 @@ export const InlineDiagnosticAudioPlayer: React.FC<
       }`}
     >
       <audio
+        key={activeSrc}
         ref={audioRef}
-        src={src}
+        src={activeSrc}
         preload="metadata"
         onLoadedMetadata={() => {
           const el = audioRef.current;
@@ -114,6 +117,10 @@ export const InlineDiagnosticAudioPlayer: React.FC<
         onPause={() => setIsPlaying(false)}
         onPlay={() => setIsPlaying(true)}
         onError={() => {
+          if (advanceOnError()) {
+            setLoadError(null);
+            return;
+          }
           setIsPlaying(false);
           setLoadError('Không tải được file MP3 gốc. Vui lòng kiểm tra lại link audio.');
         }}

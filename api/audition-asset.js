@@ -18,8 +18,10 @@ const APPROVED_EXTENSIONS = new Set([
   '.fbx',
   '.mp3',
   '.m4a',
+  '.aac',
   '.wav',
   '.ogg',
+  '.webm',
   '.webp',
   '.png',
   '.json',
@@ -65,10 +67,14 @@ export function getContentTypeForAuditionAsset(fileName) {
       return 'audio/mpeg';
     case '.m4a':
       return 'audio/mp4';
+    case '.aac':
+      return 'audio/aac';
     case '.wav':
       return 'audio/wav';
     case '.ogg':
       return 'audio/ogg';
+    case '.webm':
+      return 'audio/webm';
     case '.webp':
       return 'image/webp';
     case '.png':

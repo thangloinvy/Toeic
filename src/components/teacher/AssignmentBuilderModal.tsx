@@ -31,6 +31,7 @@ import {
   resolveAudioUrl,
   saveAudioBaseUrl,
 } from '../../services/audioUrlService';
+import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
 import { flattenFolderTree } from '../../utils/assignmentFolderTree';
 import {
   AnswerOption,
@@ -2454,7 +2455,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       <audio
                         controls
                         preload="metadata"
-                        src={editingDraft.audio_url}
+                        src={getInitialPlayableAudioUrl(editingDraft.audio_url)}
                         className="w-full h-8"
                       />
                     ) : null}
@@ -2755,7 +2756,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             <audio
                               controls
                               preload="metadata"
-                              src={unit.sharedAudioUrl}
+                              src={getInitialPlayableAudioUrl(unit.sharedAudioUrl)}
                               className="w-full h-8"
                             />
                           ) : null}

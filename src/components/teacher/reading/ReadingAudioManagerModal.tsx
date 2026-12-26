@@ -33,6 +33,7 @@ import {
   saveGitHubApiToken,
   type GitHubAudioPoolItem,
 } from '../../../services/audioUrlService';
+import { getInitialPlayableAudioUrl } from '../../../utils/audioPlaybackHelper';
 import type {
   ReadingActivityRecord,
   ReadingBookRecord,
@@ -1601,7 +1602,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               <div className="rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/70 p-3 space-y-2">
                 <audio
                   ref={studioAudioRef}
-                  src={resolvedStudioUrl}
+                  src={getInitialPlayableAudioUrl(resolvedStudioUrl)}
                   preload="metadata"
                   onLoadedMetadata={(e) => {
                     const dur = Math.round(e.currentTarget.duration || 0);

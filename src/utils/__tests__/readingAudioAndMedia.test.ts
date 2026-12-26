@@ -30,9 +30,14 @@ import {
   saveGitHubApiToken,
 } from '../../services/audioUrlService';
 import {
+  buildAudioPlaybackCandidates,
+  buildSameOriginAudioProxyUrl,
+  getInitialPlayableAudioUrl,
   hasAudioFileMagicBytes,
   inferAudioMimeTypeFromUrl,
+  isGitHubReleaseDownloadUrl,
   isProbablyGitLfsPointerText,
+  normalizeApprovedGitHubReleaseAudioUrl,
   recoverPlayableAudioSrc,
   rewriteRawGitHubToMediaLfsUrl,
 } from '../audioPlaybackHelper';
@@ -846,6 +851,91 @@ async function run(): Promise<void> {
     assert.equal(blobRecovered.kind, 'client_blob');
     assert.equal(blobRecovered.src, 'blob:recovered-mp3-1');
     assert.equal(createdBlobType, 'audio/mpeg');
+
+    // 19. GitHub Release audio routing: skip guaranteed-CORS fetch(), prefer same-origin sin1 proxy -> Edge proxy -> direct
+    const ghClipsUrl =
+      'https://github.com/thangloinvy/toeic-clips/releases/download/ets22-t1/2022-T1-08.mp3';
+    const ghM4aUrl =
+      'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/audio/track.m4a';
+    assert.equal(isGitHubReleaseDownloadUrl(ghClipsUrl), true);
+    assert.equal(normalizeApprovedGitHubReleaseAudioUrl(ghClipsUrl), ghClipsUrl);
+    assert.equal(normalizeApprovedGitHubReleaseAudioUrl(ghM4aUrl), ghM4aUrl);
+    assert.equal(
+      normalizeApprovedGitHubReleaseAudioUrl(
+        'https://github.com/other/repo/releases/download/tag/a.mp3'
+      ),
+      null
+    );
+    assert.equal(
+      normalizeApprovedGitHubReleaseAudioUrl(
+        'https://github.com/thangloinvy/toeic-clips/releases/download/tag/a.mp3?sig=1'
+      ),
+      null
+    );
+
+    const httpsCandidates = buildAudioPlaybackCandidates(ghClipsUrl, {
+      originOverride: 'https://fluencycoach.vercel.app',
+      supabaseUrlOverride: 'https://proj.supabase.co',
+    });
+    assert.deepEqual(httpsCandidates, [
+      `https://fluencycoach.vercel.app/api/audition-asset?url=${encodeURIComponent(ghClipsUrl)}`,
+      `https://proj.supabase.co/functions/v1/resolve-media-url?mode=audio&url=${encodeURIComponent(ghClipsUrl)}`,
+      ghClipsUrl,
+    ]);
+    assert.equal(
+      getInitialPlayableAudioUrl(ghClipsUrl, {
+        originOverride: 'https://fluencycoach.vercel.app',
+        supabaseUrlOverride: 'https://proj.supabase.co',
+      }),
+      httpsCandidates[0]
+    );
+
+    // Local HTTP dev origins never route to /api/audition-asset (Vite SPA fallback)
+    assert.equal(
+      buildSameOriginAudioProxyUrl(ghClipsUrl, 'http://127.0.0.1:4277'),
+      null
+    );
+    assert.deepEqual(
+      buildAudioPlaybackCandidates(ghClipsUrl, {
+        originOverride: 'http://127.0.0.1:4277',
+        supabaseUrlOverride: 'https://proj.supabase.co',
+      }),
+      [
+        `https://proj.supabase.co/functions/v1/resolve-media-url?mode=audio&url=${encodeURIComponent(ghClipsUrl)}`,
+        ghClipsUrl,
+      ]
+    );
+
+    // recoverPlayableAudioSrc on GitHub Release URLs MUST NOT issue a direct CORS fetch
+    let fetchCalledForGhRelease = false;
+    globalThis.fetch = (async () => {
+      fetchCalledForGhRelease = true;
+      throw new Error('should not fetch GitHub Release directly');
+    }) as typeof fetch;
+
+    const ghRec1 = await recoverPlayableAudioSrc(ghClipsUrl, 0, {
+      originOverride: 'https://fluencycoach.vercel.app',
+      supabaseUrlOverride: 'https://proj.supabase.co',
+    });
+    assert.equal(fetchCalledForGhRelease, false);
+    assert.equal(ghRec1?.kind, 'same_origin_proxy');
+    assert.equal(ghRec1?.stage, 1);
+
+    const ghRec2 = await recoverPlayableAudioSrc(ghClipsUrl, 1, {
+      originOverride: 'https://fluencycoach.vercel.app',
+      supabaseUrlOverride: 'https://proj.supabase.co',
+    });
+    assert.equal(fetchCalledForGhRelease, false);
+    assert.equal(ghRec2?.kind, 'edge_proxy');
+    assert.equal(ghRec2?.stage, 2);
+
+    const ghRec3 = await recoverPlayableAudioSrc(ghClipsUrl, 2, {
+      originOverride: 'https://fluencycoach.vercel.app',
+      supabaseUrlOverride: 'https://proj.supabase.co',
+    });
+    assert.equal(ghRec3?.kind, 'direct_fallback');
+    assert.equal(ghRec3?.stage, 3);
+    assert.equal(ghRec3?.src, ghClipsUrl);
   } finally {
     globalThis.fetch = origFetchAudio;
     URL.createObjectURL = origCreateObjectUrl;

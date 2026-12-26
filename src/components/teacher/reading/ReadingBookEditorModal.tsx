@@ -28,6 +28,7 @@ import {
   assertNoBase64MediaUrl,
   resolveAudioUrl,
 } from '../../../services/audioUrlService';
+import { getInitialPlayableAudioUrl } from '../../../utils/audioPlaybackHelper';
 import {
   READING_ACTIVITY_TYPE_LABELS,
   READING_CATEGORY_LABELS,
@@ -1075,7 +1076,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                     <audio
                       controls
                       preload="metadata"
-                      src={resolveAudioUrl(bookAudioUrl.trim()) ?? bookAudioUrl.trim()}
+                      src={getInitialPlayableAudioUrl(resolveAudioUrl(bookAudioUrl.trim()) ?? bookAudioUrl.trim())}
                       className="w-full h-8"
                     />
                   ) : null}

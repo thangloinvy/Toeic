@@ -1,6 +1,7 @@
 import { ListeningAudioRetryNotice, type AudioRetryStatus } from './ListeningAudioRetryNotice';
 import { ListeningLoopControls, canMarkLoopEnd, canMarkLoopStart } from './ListeningLoopControls';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePlayableAudioSrc } from '../../../hooks/usePlayableAudioSrc';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -168,6 +169,12 @@ export const StudentListeningRedoPlayer: React.FC<
 
   const sourceKey = JSON.stringify([currentItem?.question_id, currentItem?.audio_url]);
   const hasRealAudio = isRealHttpAudioUrl(currentItem?.audio_url);
+  const {
+    activeSrc: resolvedAudioSrc,
+    candidateIndex: audioCandidateIndex,
+    advanceOnError: advanceAudioFallback,
+    resetFallback: resetAudioFallback,
+  } = usePlayableAudioSrc(hasRealAudio ? currentItem?.audio_url : '');
   const [audioAttempt, setAudioAttempt] = useState<{
     key: string;
     version: number;
@@ -291,12 +298,19 @@ export const StudentListeningRedoPlayer: React.FC<
     media.pause();
     setAudioDuration(0);
     setIsPlaying(false);
+    if (advanceAudioFallback()) {
+      setAudioAttempt(attempt => {
+        const current = attempt?.key === sourceKey && attempt.version === mediaVersion ? attempt : null;
+        return { key: sourceKey, version: mediaVersion + 1, status: 'loading', resumeAt: current?.resumeAt ?? 0 };
+      });
+      return;
+    }
     setAudioAttempt(attempt => {
       const current = attempt?.key === sourceKey && attempt.version === mediaVersion ? attempt : null;
       if (current?.status === 'failed' || current?.status === 'cancelled') return attempt;
       return { key: sourceKey, version: mediaVersion, status: 'failed', resumeAt: current?.resumeAt ?? 0 };
     });
-  }, [hasRealAudio, sourceKey, mediaVersion]);
+  }, [advanceAudioFallback, hasRealAudio, sourceKey, mediaVersion]);
 
   useEffect(() => {
     const media = audioRef.current;
@@ -373,8 +387,9 @@ export const StudentListeningRedoPlayer: React.FC<
     media?.pause();
     setIsPlaying(false);
     setAudioDuration(0);
-    // Retry the exact supplied URL; changing its query could break signatures.
+    // Retry starting from the preferred stream proxy (and fall back cleanly on error).
     // The new element remounts without autoplay, replacing in-flight events.
+    resetAudioFallback();
     setAudioAttempt({ key: sourceKey, version: mediaVersion + 1, status: 'loading', resumeAt });
   };
 
@@ -707,9 +722,9 @@ export const StudentListeningRedoPlayer: React.FC<
       {/* Dedicated Unlimited Real Audio Player (Zero TTS) */}
       <div className="exercise-section space-y-3">
         <audio
-          key={`${sourceKey}:${mediaVersion}`}
+          key={`${sourceKey}:${audioCandidateIndex}:${mediaVersion}`}
           ref={audioRef}
-          src={hasRealAudio && audioStatus !== 'cancelled' ? currentItem.audio_url ?? undefined : undefined}
+          src={hasRealAudio && audioStatus !== 'cancelled' ? resolvedAudioSrc || undefined : undefined}
           preload={mediaVersion > 0 ? 'auto' : 'metadata'}
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;

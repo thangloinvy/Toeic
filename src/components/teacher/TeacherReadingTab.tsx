@@ -1,5 +1,6 @@
 import './teacherContextWorkbench.css';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
+import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -2901,7 +2902,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                       {exerciseAudio.map((act, i) => (
                                         <div key={act.id} className="space-y-1">
                                           <p className="font-semibold text-fc-text">{act.title || `Bài nghe ${i+1}`} · {act.payload.audio_label || 'MP3 riêng'}</p>
-                                          <audio controls preload="none" src={resolveAudioUrl(act.payload.audio_url) ?? undefined} className="w-full" aria-label={`Audio bài tập ${act.title || i+1}`} />
+                                          <audio controls preload="none" src={getInitialPlayableAudioUrl(resolveAudioUrl(act.payload.audio_url) ?? '') || undefined} className="w-full" aria-label={`Audio bài tập ${act.title || i+1}`} />
                                         </div>
                                       ))}
                                     </div>
@@ -2912,7 +2913,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                     key={`${activeSec.id}:${resolvedPreviewUrl}`}
                                     controls
                                     preload="metadata"
-                                    src={resolvedPreviewUrl}
+                                    src={getInitialPlayableAudioUrl(resolvedPreviewUrl)}
                                     className="w-full h-8"
                                   />
                                 ) : null}
