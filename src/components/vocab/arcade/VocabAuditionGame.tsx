@@ -131,11 +131,16 @@ import {
   AUDITION_THEME,
 } from '../../../utils/auditionThemeTokens';
 import {
+  applyStudentDisplayPrefsToDocument,
   loadStudentDisplayPrefs,
   saveStudentDisplayPrefs,
   shouldReduceMotion,
   subscribeStudentDisplayPrefs,
 } from '../../../utils/studentDisplayPrefs';
+import {
+  loadAuditionStudentPrefs,
+  saveAuditionStudentPrefs,
+} from '../../../utils/auditionStudentPrefs';
 import { Audition3DStage } from './Audition3DStage';
 import { AuditionPostDanceReport } from './AuditionPostDanceReport';
 
@@ -215,7 +220,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     },
     [onPlayingStateChange]
   );
-  const [trackId, setTrackId] = useState<AuditionTrackId>('seoul_pop');
+  const initialPrefsRef = useRef(loadAuditionStudentPrefs(pin));
+  const hasExplicitTrackPrefRef = useRef(Boolean(initialPrefsRef.current.trackId));
+  const lastPrefsPinRef = useRef(pin ?? '');
+  const [trackId, setTrackId] = useState<AuditionTrackId>(
+    () => initialPrefsRef.current.trackId ?? 'seoul_pop'
+  );
   const [liveTrackBpm, setLiveTrackBpm] = useState<number | null>(null);
   useEffect(() => {
     setLiveTrackBpm(null);
@@ -226,21 +236,33 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     word_stats: [],
   });
   const [previewingTrackId, setPreviewingTrackId] = useState<string | null>(null);
-  const [progressiveEnabled, setProgressiveEnabled] = useState(true);
-  const [battleMode, setBattleMode] = useState<AuditionBattleMode>('rival_dancer');
-  const [promptMode, setPromptMode] = useState<AuditionPromptMode>('full_visible');
-  const [paceMode, setPaceMode] = useState<AuditionPaceMode>('normal');
-  const [graphicsQuality, setGraphicsQuality] = useState<AuditionGraphicsQuality>('high');
+  const [progressiveEnabled, setProgressiveEnabled] = useState<boolean>(
+    () => initialPrefsRef.current.progressiveEnabled
+  );
+  const [battleMode, setBattleMode] = useState<AuditionBattleMode>(
+    () => initialPrefsRef.current.battleMode
+  );
+  const [promptMode, setPromptMode] = useState<AuditionPromptMode>(
+    () => initialPrefsRef.current.promptMode
+  );
+  const [paceMode, setPaceMode] = useState<AuditionPaceMode>(
+    () => initialPrefsRef.current.paceMode
+  );
+  const [graphicsQuality, setGraphicsQuality] = useState<AuditionGraphicsQuality>(
+    () => initialPrefsRef.current.graphicsQuality
+  );
   const [lobbyDecodedDurationSec, setLobbyDecodedDurationSec] = useState<number | null>(null);
-  const [offsetMs, setOffsetMs] = useState<number>(0);
-  const [musicMuted, setMusicMuted] = useState(false);
-  const [ttsVolume, setTtsVolume] = useState<number>(0.35);
-  const [musicVolume, setMusicVolume] = useState<number>(1);
-  const [sfxVolume, setSfxVolume] = useState<number>(1);
+  const [offsetMs, setOffsetMs] = useState<number>(() => initialPrefsRef.current.offsetMs);
+  const [musicMuted, setMusicMuted] = useState<boolean>(() => initialPrefsRef.current.musicMuted);
+  const [ttsVolume, setTtsVolume] = useState<number>(() => initialPrefsRef.current.ttsVolume);
+  const [musicVolume, setMusicVolume] = useState<number>(() => initialPrefsRef.current.musicVolume);
+  const [sfxVolume, setSfxVolume] = useState<number>(() => initialPrefsRef.current.sfxVolume);
   const [musicLoadFraction, setMusicLoadFraction] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sessionSeed, setSessionSeed] = useState<number>(1337);
-  const [selectedAvatarKey, setSelectedAvatarKey] = useState<string>('shibu');
+  const [selectedAvatarKey, setSelectedAvatarKey] = useState<string>(
+    () => initialPrefsRef.current.avatarKey ?? 'shibu'
+  );
   const [teacherAvatars, setTeacherAvatars] = useState<AuditionAvatarAssetRecord[]>([]);
   const [teacherDanceClips, setTeacherDanceClips] = useState<AuditionDanceClipRecord[]>([]);
   const [shopLockHint, setShopLockHint] = useState<string | null>(null);
@@ -444,6 +466,62 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   };
 
   useEffect(() => {
+    // Ensure saved display prefs (e.g. fc-reduce-motion) are applied even on direct /vocab/:studentId entry
+    applyStudentDisplayPrefsToDocument(loadStudentDisplayPrefs());
+  }, []);
+
+  useEffect(() => {
+    const nextPin = pin ?? '';
+    if (lastPrefsPinRef.current === nextPin) return;
+    lastPrefsPinRef.current = nextPin;
+    const saved = loadAuditionStudentPrefs(nextPin);
+    hasExplicitTrackPrefRef.current = Boolean(saved.trackId);
+    setTrackId(saved.trackId ?? 'seoul_pop');
+    setBattleMode(saved.battleMode);
+    setPromptMode(saved.promptMode);
+    setPaceMode(saved.paceMode);
+    setGraphicsQuality(saved.graphicsQuality);
+    setOffsetMs(saved.offsetMs);
+    setMusicMuted(saved.musicMuted);
+    setTtsVolume(saved.ttsVolume);
+    setMusicVolume(saved.musicVolume);
+    setSfxVolume(saved.sfxVolume);
+    setProgressiveEnabled(saved.progressiveEnabled);
+    setSelectedAvatarKey(saved.avatarKey ?? 'shibu');
+  }, [pin]);
+
+  useEffect(() => {
+    saveAuditionStudentPrefs(pin, {
+      trackId: hasExplicitTrackPrefRef.current ? trackId : null,
+      battleMode,
+      promptMode,
+      paceMode,
+      graphicsQuality,
+      offsetMs,
+      musicMuted,
+      ttsVolume,
+      musicVolume,
+      sfxVolume,
+      progressiveEnabled,
+      avatarKey: selectedAvatarKey,
+    });
+  }, [
+    battleMode,
+    graphicsQuality,
+    musicMuted,
+    musicVolume,
+    offsetMs,
+    paceMode,
+    pin,
+    progressiveEnabled,
+    promptMode,
+    selectedAvatarKey,
+    sfxVolume,
+    trackId,
+    ttsVolume,
+  ]);
+
+  useEffect(() => {
     let active = true;
     void Promise.all([
       dataService.getStudentAuditionSongs(pin),
@@ -455,9 +533,19 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         if (!active) return;
         setTeacherSongs(songRows);
         if (songRows.length > 0) {
-          setTrackId((prev) =>
-            prev === 'seoul_pop' ? `teacher:${songRows[0].id}` : prev
-          );
+          setTrackId((prev) => {
+            if (!hasExplicitTrackPrefRef.current) {
+              return `teacher:${songRows[0].id}`;
+            }
+            if (prev.startsWith('teacher:')) {
+              const targetId = prev.slice('teacher:'.length);
+              const exists = songRows.some((s) => s.id === targetId);
+              return exists ? prev : `teacher:${songRows[0].id}`;
+            }
+            return prev;
+          });
+        } else if (hasExplicitTrackPrefRef.current) {
+          setTrackId((prev) => (prev.startsWith('teacher:') ? 'seoul_pop' : prev));
         }
         setTeacherAvatars(assetsPayload.avatars ?? []);
         setTeacherDanceClips(assetsPayload.dance_clips ?? []);
@@ -4112,7 +4200,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         >
                           <button
                             type="button"
-                            onClick={() => setTrackId(t.id)}
+                            onClick={() => {
+                              hasExplicitTrackPrefRef.current = true;
+                              setTrackId(t.id);
+                            }}
                             className="text-left min-w-0 flex-1"
                           >
                             <div className="flex items-center gap-1.5">
@@ -4157,7 +4248,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         >
                           <button
                             type="button"
-                            onClick={() => setTrackId(t.id)}
+                            onClick={() => {
+                              hasExplicitTrackPrefRef.current = true;
+                              setTrackId(t.id);
+                            }}
                             className="text-left min-w-0 flex-1"
                           >
                             <div className="flex items-center justify-between gap-2">
