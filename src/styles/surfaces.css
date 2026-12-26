@@ -331,36 +331,65 @@
 .fc-progress::-moz-progress-bar { background: var(--fc-study-success); }
 
 .fc-dock {
+  position: relative;
+  --fc-focus: var(--fc-student-nav-accent);
   background: var(--fc-ui-surface);
   border-top: 1px solid var(--fc-ui-divider);
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
-.fc-dock-tab { min-height: 62px; color: var(--fc-ui-muted); }
+/* The marker travels by one grid cell. Labels, badges and hit targets never move. */
+.fc-dock-marker {
+  position: absolute;
+  grid-column: 1 / 2;
+  inset: var(--fc-space-2) 0 auto;
+  transition: none;
+  pointer-events: none;
+}
+.fc-dock-marker::before {
+  content: "";
+  display: block;
+  margin-inline: auto;
+  width: min(100%, var(--fc-space-12));
+  height: 28px;
+  border-radius: 999px;
+  background: var(--fc-student-nav-tint);
+}
+.fc-dock-tab { position: relative; min-height: 62px; color: var(--fc-student-nav-muted); }
 .fc-dock-tab:focus-visible { outline-offset: -3px; }
 .fc-dock-icon {
-  width: 44px;
-  height: 27px;
-  border-radius: var(--fc-radius-button);
-  transition: background-color var(--fc-motion-tint) var(--fc-ease),
-    color var(--fc-motion-tint) var(--fc-ease);
+  width: var(--fc-space-12);
+  height: 28px;
+  border-radius: 999px;
 }
-.fc-dock-tab[aria-current="page"] { color: var(--fc-study-primary); }
-.fc-dock-tab[aria-current="page"] .fc-dock-icon {
-  background: var(--fc-study-rail);
-  color: var(--fc-study-surface);
-  box-shadow: inset 0 0 0 1px var(--fc-study-rail);
-}
+.fc-dock-tab[aria-current="page"] { color: var(--fc-student-nav-accent); }
+.fc-dock-tab[aria-current="page"] svg { stroke-width: 2.5; }
 .fc-dock-count {
+  left: calc(50% + 6px);
+  top: -4px;
+  min-width: 16px;
+  padding-inline: 3px;
   color: var(--fc-study-on-primary);
   background: var(--fc-study-error);
   border-radius: 999px;
-  font-size: .625rem;
-  line-height: 1.45;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 16px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .fc-dock-tab:not([aria-current="page"]):hover .fc-dock-icon { background-color: var(--fc-study-selected); }
+  .fc-dock-tab:not([aria-current="page"]):hover .fc-dock-icon { background: var(--fc-student-nav-tint); }
 }
-.fc-dock-tab:active .fc-dock-icon { background-color: var(--fc-study-selected); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fc-reduce-motion) .fc-dock-marker {
+    transition: transform var(--fc-motion-switch) var(--fc-ease-reveal);
+  }
+  html:not(.fc-reduce-motion) .fc-dock-tab svg {
+    transition: transform var(--fc-motion-release) var(--fc-ease-out);
+  }
+  html:not(.fc-reduce-motion) .fc-dock-tab:active svg {
+    transform: scale(.9);
+    transition-duration: var(--fc-motion-press);
+  }
+}
 .fc-progress-track { background: var(--fc-ui-workspace); border-radius: 999px; overflow: hidden; }
 .fc-progress-fill { background: var(--fc-study-primary); transform-origin: left center; }
 .fc-dialog {
@@ -608,6 +637,50 @@ html.fc-explore-light .fc-bookmark-ribbon--explore {
   color: var(--fc-study-hover);
 }
 
+/* Shared student navigation, including the light Explore preference. */
+.student-studio-shell {
+  --fc-student-nav-accent: var(--fc-study-primary);
+  --fc-student-nav-muted: var(--fc-ui-muted);
+  --fc-student-nav-tint: var(--fc-study-selected);
+}
+html:not(.fc-explore-light) .student-studio-shell[data-fc-mode="explore"] {
+  --fc-student-nav-accent: var(--fc-explore-gold);
+  --fc-student-nav-muted: var(--fc-explore-muted);
+  --fc-student-nav-tint: color-mix(in srgb, var(--fc-explore-gold) 14%, transparent);
+}
+.student-topbar .fc-pill-track {
+  --fc-focus: var(--fc-student-nav-accent);
+  max-width: none;
+  background: transparent;
+  box-shadow: none;
+}
+.student-topbar .fc-pill-thumb {
+  top: auto;
+  bottom: 2px;
+  height: 3px;
+  background: var(--fc-student-nav-accent);
+  transition: none;
+}
+.student-topbar .fc-pill-track > [role="tab"] {
+  color: var(--fc-student-nav-muted);
+  border-radius: var(--fc-radius-button);
+  outline-offset: -2px;
+  transition: none;
+}
+.student-topbar .fc-pill-track > [role="tab"]:is(:hover, [aria-selected="true"]) {
+  color: var(--fc-student-nav-accent);
+}
+.student-topbar .fc-pill-badge {
+  color: var(--fc-student-nav-accent);
+  background: var(--fc-student-nav-tint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fc-reduce-motion) .student-topbar .fc-pill-thumb {
+    transition: transform var(--fc-motion-switch) var(--fc-ease-reveal),
+      width var(--fc-motion-switch) var(--fc-ease-reveal);
+  }
+}
+
 /* Fluency Coach v4.1 — Full-bleed Explore Mode Shell (Home & Bookshelf) */
 .student-studio-shell[data-fc-mode="explore"] {
   background-color: var(--fc-explore-canvas);
@@ -617,37 +690,12 @@ html.fc-explore-light .fc-bookmark-ribbon--explore {
   background-color: color-mix(in srgb, var(--fc-explore-canvas) 92%, transparent);
   border-bottom-color: var(--fc-explore-divider);
 }
-.student-studio-shell[data-fc-mode="explore"] .student-topbar-brand {
-  background-color: color-mix(in srgb, var(--fc-study-surface) 96%, transparent);
+.student-topbar-brand {
   padding: 0.25rem 0.45rem;
   border-radius: 0.625rem;
 }
-.student-studio-shell[data-fc-mode="explore"] .student-topbar-brand span {
-  color: var(--fc-ui-text);
-}
-.student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-track {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-.student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-thumb {
-  display: none;
-}
-.student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-track > [role="tab"] {
-  color: var(--fc-explore-muted);
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-}
-.student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-track > [role="tab"]:hover {
-  color: var(--fc-explore-text);
-}
-.student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-track > [role="tab"][aria-selected="true"] {
-  color: var(--fc-explore-gold);
-  border-bottom-color: var(--fc-explore-gold);
-}
-.student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-track > [role="tab"][aria-selected="true"] > span:last-child:not(:nth-child(2)) {
-  background: color-mix(in srgb, var(--fc-explore-gold) 16%, transparent);
-  color: var(--fc-explore-gold);
+html:not(.fc-explore-light) .student-studio-shell[data-fc-mode="explore"] .student-topbar-brand {
+  background-color: color-mix(in srgb, var(--fc-study-surface) 96%, transparent);
 }
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button,
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button {
@@ -787,17 +835,6 @@ html.fc-explore-light .fc-bookmark-ribbon--explore {
   background-color: var(--fc-explore-canvas);
   border-top: 1px solid var(--fc-explore-divider);
 }
-.student-studio-shell[data-fc-mode="explore"] .fc-dock-tab {
-  color: var(--fc-explore-muted);
-}
-.student-studio-shell[data-fc-mode="explore"] .fc-dock-tab[aria-current="page"] {
-  color: var(--fc-explore-gold);
-}
-.student-studio-shell[data-fc-mode="explore"] .fc-dock-tab[aria-current="page"] .fc-dock-icon {
-  background-color: color-mix(in srgb, var(--fc-explore-gold) 14%, transparent);
-  border-color: color-mix(in srgb, var(--fc-explore-gold) 45%, transparent);
-  color: var(--fc-explore-gold);
-}
 
 /* Light Explore preference cleanly reverts shell to Warm Editorial Light */
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] {
@@ -807,20 +844,6 @@ html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] {
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-shellbar {
   background-color: color-mix(in srgb, var(--fc-study-surface) 88%, transparent);
   border-bottom-color: var(--fc-ui-divider);
-}
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-brand {
-  background-color: transparent;
-  padding: 0;
-}
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-brand span {
-  color: var(--fc-ui-text);
-}
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-track > [role="tab"] {
-  color: var(--fc-ui-muted);
-}
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar .fc-pill-track > [role="tab"][aria-selected="true"] {
-  color: var(--fc-study-primary);
-  border-bottom-color: var(--fc-study-primary);
 }
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button,
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button,
@@ -879,17 +902,6 @@ html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:h
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .fc-dock {
   background-color: var(--fc-study-surface);
   border-top-color: var(--fc-ui-divider);
-}
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .fc-dock-tab {
-  color: var(--fc-ui-muted);
-}
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .fc-dock-tab[aria-current="page"] {
-  color: var(--fc-study-primary);
-}
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .fc-dock-tab[aria-current="page"] .fc-dock-icon {
-  background-color: var(--fc-study-selected);
-  border-color: var(--fc-study-primary);
-  color: var(--fc-study-primary);
 }
 
 /* =========================================================================

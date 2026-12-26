@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { navigateButtonRow } from './horizontalNavigation';
 
 export interface FcPillTabItem<T extends string = string> {
   id: T;
@@ -13,6 +14,7 @@ interface FcSlidingPillTabsProps<T extends string = string> {
   onChange: (id: T) => void;
   size?: 'sm' | 'md';
   className?: string;
+  ariaLabel?: string;
 }
 
 export function FcSlidingPillTabs<T extends string = string>({
@@ -21,6 +23,7 @@ export function FcSlidingPillTabs<T extends string = string>({
   onChange,
   size = 'md',
   className = '',
+  ariaLabel,
 }: FcSlidingPillTabsProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
@@ -41,6 +44,13 @@ export function FcSlidingPillTabs<T extends string = string>({
     if (activeBtn.offsetWidth === 0 && activeBtn.offsetHeight === 0) return;
     const nextX = activeBtn.offsetLeft;
     const nextW = activeBtn.offsetWidth;
+    // Only scroll the tab strip. The browser clamps the first and last items to its edges.
+    const viewport = track.parentElement;
+    if (viewport && viewport.scrollWidth > viewport.clientWidth) {
+      const bounds = viewport.getBoundingClientRect();
+      const tab = activeBtn.getBoundingClientRect();
+      viewport.scrollLeft += (tab.left + tab.right - bounds.left - bounds.right) / 2;
+    }
     setThumbStyle((prev) =>
       prev.x === nextX && prev.w === nextW ? prev : { x: nextX, w: nextW }
     );
@@ -50,22 +60,12 @@ export function FcSlidingPillTabs<T extends string = string>({
     measure();
   }, [measure, itemsSignature]);
 
-  // Keep the selected tab visible without moving the page or stealing focus.
-  useLayoutEffect(() => {
-    const active = btnRefs.current.get(value);
-    const viewport = trackRef.current?.parentElement;
-    if (!active || !viewport || viewport.scrollWidth <= viewport.clientWidth) return;
-    const bounds = viewport.getBoundingClientRect();
-    const tab = active.getBoundingClientRect();
-    if (tab.left < bounds.left) viewport.scrollLeft += tab.left - bounds.left;
-    else if (tab.right > bounds.right) viewport.scrollLeft += tab.right - bounds.right;
-  }, [value, itemsSignature, thumbStyle]);
-
   useEffect(() => {
     const track = trackRef.current;
     if (!track || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => measure());
     ro.observe(track);
+    if (track.parentElement) ro.observe(track.parentElement);
     for (const el of btnRefs.current.values()) {
       ro.observe(el);
     }
@@ -76,6 +76,8 @@ export function FcSlidingPillTabs<T extends string = string>({
     <div
       ref={trackRef}
       role="tablist"
+      aria-label={ariaLabel}
+      onKeyDown={navigateButtonRow}
       className={`fc-pill-track ${size === 'sm' ? 'flex-nowrap w-max max-w-none' : 'flex-wrap sm:flex-nowrap'} ${className}`}
     >
       <span
@@ -110,19 +112,6 @@ export function FcSlidingPillTabs<T extends string = string>({
             role="tab"
             aria-selected={active}
             tabIndex={index === activeIndex ? 0 : -1}
-            onKeyDown={(event) => {
-              const positions: Record<string, number> = {
-                ArrowRight: (index + 1) % items.length,
-                ArrowLeft: (index + items.length - 1) % items.length,
-                Home: 0,
-                End: items.length - 1,
-              };
-              const next = items[positions[event.key]];
-              if (!next || event.altKey || event.ctrlKey || event.metaKey) return;
-              event.preventDefault();
-              btnRefs.current.get(next.id)?.focus({ preventScroll: true });
-              onChange(next.id);
-            }}
             onClick={() => onChange(item.id)}
             className={`relative z-10 inline-flex items-center gap-1.5 rounded-full font-bold whitespace-nowrap transition-colors duration-300 ${
               size === 'sm'
@@ -138,7 +127,7 @@ export function FcSlidingPillTabs<T extends string = string>({
             <span>{item.label}</span>
             {hasBadge ? (
               <span
-                className={`px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
+                className={`fc-pill-badge px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
                   active
                     ? 'bg-white/20 text-white'
                     : 'bg-[var(--fc-study-selected)] text-[var(--fc-ui-primary)]'

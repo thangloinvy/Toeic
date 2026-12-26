@@ -229,6 +229,18 @@ def main() -> int:
             page.wait_for_timeout(200)
             check_art(vw, vh)
 
+        # The demo learner has a long queue and no corrections. A shorter page
+        # must not force the browser to scroll the status controls out of place.
+        page.get_by_role("button", name="Đến Bài tập của em").click()
+        filters = page.get_by_role("group", name="Lọc bài tập theo trạng thái")
+        anchor = filters.bounding_box()["y"]
+        filters.get_by_role("button", name="Cần sửa").click()
+        expect(page.locator(".today-feed-empty")).to_be_visible()
+        assert abs(filters.bounding_box()["y"] - anchor) <= 1
+        filters.get_by_role("button", name="Cần làm").click()
+        page.evaluate("window.scrollTo(0, 0)")
+        print("PASS BP01 stable filter position from long queue to empty list")
+
         for vw in (768, 1024):
             page.set_viewport_size({"width": vw, "height": 768})
             bar = page.get_by_test_id("student-desktop-topbar")

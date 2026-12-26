@@ -431,7 +431,7 @@ iframe.video-worksheet-media__embed:focus-visible,
 
 .video-worksheet-media__jump {
   display: inline-flex;
-  min-height: 40px;
+  min-height: var(--fc-tap-min);
   align-items: center;
   gap: 0.25rem;
   color: var(--fc-ui-text);
@@ -1107,3 +1107,25 @@ iframe.video-worksheet-media__embed:focus-visible,
 .svw-question-number[aria-current="step"] { background: var(--fc-study-primary); color: var(--fc-study-surface); }
 .svw-question-number:focus-visible { outline: 2px solid var(--fc-study-primary); outline-offset: 2px; }
 .svw-progress-btn, .svw-back-btn { min-height: 44px; }
+
+/* Money 14B. On small screens use the existing map in the worksheet header. */
+.svw-video-shortcuts { display: none; }
+@media (min-width: 1024px) {
+  .svw-video-shortcuts {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem;
+    padding-top: .75rem;
+    border-top: 1px solid var(--fc-study-divider);
+  }
+  .svw-video-shortcuts > div { display: flex; flex-wrap: wrap; gap: .375rem; }
+  .svw-show-map {
+    min-height: var(--fc-tap-min);
+    color: var(--fc-study-primary);
+    font-size: var(--fc-text-ui-sm);
+    font-weight: 600;
+  }
+  .svw-show-map:hover { text-decoration: underline; }
+}

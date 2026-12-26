@@ -146,6 +146,7 @@ import { StudentErrorBoundary } from './StudentErrorBoundary';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
 import { StudentReadingShelfCard } from './StudentReadingShelfCard';
 import { StudentWorkspaceNavBar } from './StudentWorkspaceNavBar';
+import { TodayTaskSwitcher } from './TodayTaskSwitcher';
 import { selectStudentReadingShelf } from '../../utils/studentReadingShelf';
 import { Badge } from '../ui/badge';
 import './studentToday.css';
@@ -2303,12 +2304,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [writingPendingCount, speakingPendingCount]
   );
 
-  const cardFilterTabs = [
-    { id: 'todo', label: 'Cần làm' },
-    { id: 'redo', label: 'Cần sửa' },
-    { id: 'completed', label: 'Đã xong' },
-  ] as const;
-
   const trackFilterTabs: readonly FcElasticTabItem<AssignmentTrack | 'all'>[] = useMemo(
     () => [
       { id: 'all', label: 'Tất cả mục tiêu' },
@@ -2458,13 +2453,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     }
   };
 
-  const rawVisibleTasks = todayTaskGroups[assignFilter];
-  const visibleTasks =
-    assignFilter === 'todo' &&
-    rawVisibleTasks.length > 1 &&
-    recommendation.task
-      ? rawVisibleTasks.filter((t) => t.id !== recommendation.task?.id)
-      : rawVisibleTasks;
   const firstUnreadFeedback = feedbackNotifications.find((n) => !n.seen_at) ?? null;
   const recent = recentExamReceipt?.studentId === hubData?.student.id &&
     recentExamReceipt && getAttemptDateKey(recentExamReceipt.submittedAt) === today
@@ -2736,18 +2724,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
       {/* Desktop Student Topbar (>= md) */}
       {!isAuditionPlaying && (
-      <header className={`student-topbar hidden md:block sticky top-0 z-30${activeTab === 'assignments' && !isFocusedRoom ? ' student-topbar--today' : ''}`} data-testid="student-desktop-topbar">
+      <header className="student-topbar hidden md:block sticky top-0 z-30" data-testid="student-desktop-topbar">
         <div
           aria-hidden="true"
           className="fc-shellbar fc-brandbar pointer-events-none absolute inset-0"
         />
-        <div
-          className={`student-topbar-inner relative z-10 mx-auto px-4 sm:px-6 ${
-            activeTab === 'reading' || activeSelfPractice || activeErrorRedo || activeListeningRedo
-              ? 'max-w-[1440px]'
-              : activeTab === 'assignments' ? 'max-w-[1360px]' : 'max-w-[1184px]'
-          }`}
-        >
+        <div className="student-topbar-inner relative z-10 mx-auto max-w-[1360px] px-4 sm:px-6">
           {/* Left: Compact Studio Brand (No duplicate student avatar or redundant badges) */}
           <button
             type="button"
@@ -2756,14 +2738,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             aria-label="Fluency Coach: Hôm nay"
           >
             <img src="/icons/fluency-wordmark.webp?v=20261218" width={610} height={440} alt="" aria-hidden="true" className="h-8 w-10 shrink-0 object-contain sm:h-9 sm:w-[3.15rem]" />
-            <span className="hidden 2xl:block text-xs font-medium text-[var(--fc-ui-muted)]">Không gian Tự học</span>
           </button>
 
-          {/* Center: Single-row 4-Tab Pill Switcher */}
+          {/* Keep navigation in place even when the workspace changes width. */}
           {!isFocusedRoom ? (
             <div className="student-topbar-nav">
               <FcSlidingPillTabs
                 size="sm"
+                ariaLabel="Điều hướng học tập"
                 items={primaryNavItems}
                 value={primaryNavTab}
                 onChange={handlePrimaryTabChange}
@@ -3360,165 +3342,166 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <div className="today-feed-heading">
                     <h2 id="student-today-feed-title" tabIndex={-1}>Bài tập của em</h2>
                   </div>
-                  <div className="today-feed-filters" role="group" aria-label="Lọc bài tập theo trạng thái">
-                    {cardFilterTabs.map(({ id, label }) => (
-                      <button type="button" key={id} aria-pressed={assignFilter === id}
-                        aria-controls="student-today-task-list" className="today-feed-filter"
-                        onClick={() => setAssignFilter(id)}>
-                        {label} <span className="today-filter-count">{todayTaskGroups[id].length}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {activeTracks.length > 1 && (
-                    <div className="today-track-filters">
-                      <FcElasticTabs
-                        size="sm"
-                        items={trackFilterTabs}
-                        value={trackFilter}
-                        onChange={(next) => {
-                          setTrackFilter(next);
-                          setShowAllTodayTasks(false);
-                        }}
-                      />
-                    </div>
-                  )}
-                  <div id="student-today-task-list">
-                    {visibleTasks.length === 0 ? (
-                      <p className="today-feed-empty flex items-center gap-3" role="status">
-                        {extrasState === 'ready' && <FluencyMascot variant="relaxed" />}
-                        {extrasState === 'loading' ? 'Đang cập nhật danh sách bài tập…'
-                          : extrasState === 'partial' ? 'Danh sách bài tập chưa tải đầy đủ.'
-                            : assignFilter === 'completed' ? 'Chưa có bài đã nộp hoặc hoàn thành.'
-                              : assignFilter === 'redo' ? 'Không có bài cần sửa trong danh sách này.'
-                                : 'Không có bài cần làm trong danh sách này.'}
-                      </p>
-                    ) : (
-                      <>
-                        <ul className="today-ledger">
-                          {(showAllTodayTasks ? visibleTasks : visibleTasks.slice(0, 4)).map((task, idx) => {
-                          const exam = task.kind === 'exam' && task.targetId ? examById.get(task.targetId) : undefined;
-                          const examType = exam ? STUDENT_ASSIGNMENT_TYPE_META[exam.type] : null;
-                          const kind = COCKPIT_KIND_META[task.kind];
-                          const KindIcon = examType ? EXAM_TYPE_ICON_MAP[examType.iconName] : kind.icon;
-                          const due = task.dueAt ? formatSmartDueBadge(task.dueAt, task.isOverdue) : null;
-                          const hasDraft = task.examCode && canResumeExam(task.examCode) &&
-                            (task.status === 'not_started' || task.status === 'needs_redo');
-                          const reading = task.readingProgress;
-                          const unread = reading && feedbackNotifications.some(n => isReadingFeedbackModule(n.module_type) &&
-                            !n.seen_at && n.container_id === reading.bookId);
-                          const status = hasDraft ? 'Đang làm dở'
-                            : task.status !== 'not_started' ? PROGRESS_STATUS_META[task.status].shortLabel : null;
-                          const action = hasDraft ? 'Tiếp tục làm bài' : task.actionLabel;
-                          const spokenAction = action === 'Làm bài ngay' ? 'Làm bài' : action;
-                          const minutes = task.estimatedMinutes ?? task.timeLimitMinutes;
-                          const hasSubtitleDuration = /\b\d+\s*phút\b/.test(task.subtitle);
-                          const readingPct = reading
-                            ? reading.total > 0
-                              ? Math.min(100, Math.round((reading.completed / reading.total) * 100))
-                              : 0
-                            : 0;
-                          return (
-                            <li
-                              key={task.id}
-                              data-testid={`student-task-card-${idx}`}
-                              className={`group today-ledger-row${reading ? ' today-ledger-row--reading' : ''}`}
-                            >
-                              {reading ? (
-                                <ReadingBookCover
-                                  title={task.title}
-                                  coverUrl={reading.coverUrl}
-                                  level={reading.level}
-                                  size="card"
-                                  completedBadge={task.status === 'completed'}
-                                  onClick={() => handleOpenUnifiedTask(task)}
-                                />
-                              ) : task.track === 'toeic' && /part[ -]*[67]\b/i.test(`${task.title} ${task.subtitle} ${task.rawCode ?? ''}`) ? (
-                                <img src={readingNotebookArt} width={250} height={272} loading="lazy"
-                                  className="today-task-art" alt="" />
-                              ) : (
-                                <span className="today-kind-icon" aria-hidden="true">
-                                  <KindIcon className="size-4" />
-                                </span>
-                              )}
-                              <div className="today-task-body">
-                                <div className="today-task-meta">
-                                  <span>{examType?.fullLabel ?? kind.label}</span>
-                                  {reading?.level && <span>{reading.level}</span>}
-                                  {status && (
-                                    <Badge
-                                      variant="secondary"
-                                      data-tone={task.status === 'needs_redo' ? 'attention' : undefined}
-                                      className={
-                                        task.status === 'needs_redo'
-                                          ? 'h-5 px-2 text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30'
-                                          : task.status === 'completed'
-                                            ? 'h-5 px-2 text-xs font-bold bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
-                                            : 'h-5 px-2 text-xs font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-fc-selected-border/70'
-                                      }
-                                    >
-                                      {status}
-                                    </Badge>
-                                  )}
-                                  {unread && (
-                                    <Badge
-                                      variant="destructive"
-                                      data-tone="attention"
-                                      className="h-5 px-2 text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30"
-                                    >
-                                      Nhận xét mới
-                                    </Badge>
-                                  )}
-                                  {due && <span data-tone={due.urgent ? 'attention' : undefined}>{due.label}</span>}
-                                </div>
-                                <h3
-                                  id={`today-task-title-${task.id}`}
-                                  style={reading ? { fontFamily: 'var(--fc-font-display)' } : undefined}
-                                >
-                                  {task.title}
-                                </h3>
-                                <p>{task.subtitle}{!hasSubtitleDuration &&
-                                  (minutes && minutes > 0 ? ` · Khoảng ${minutes} phút` : ' · Chưa có thời lượng')}</p>
-                                {reading ? (
-                                  <div className="space-y-1 pt-0.5">
-                                    <p className="today-task-result">
-                                      Đã xong {reading.completed}/{reading.total} mục
-                                      {(reading.avgWpm ?? 0) > 0 ? ` · ${reading.avgWpm} WPM` : ''}
-                                    </p>
-                                    <div className="h-1.5 w-full max-w-[220px] rounded-full bg-[var(--fc-ui-workspace)] overflow-hidden">
-                                      <div
-                                        className="h-full rounded-full bg-[var(--fc-study-primary)] transition-all duration-300"
-                                        style={{ width: `${readingPct}%` }}
-                                      />
-                                    </div>
-                                  </div>
-                                ) : task.scoreLabel && (task.kind !== 'exam' || hasReleasedExamScore(exam)) && (
-                                  <p className="today-task-result">{task.scoreLabel}</p>
-                                )}
-                                {task.teacherNote && <p className="today-task-note">Thầy/cô: {task.teacherNote}</p>}
-                              </div>
-                              <button type="button" className="today-row-action" onClick={() => handleOpenUnifiedTask(task)}
-                                aria-label={`${spokenAction} ${task.title}`}>
-                                <span>{action}</span><ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-                              </button>
-                            </li>
-                          );
-                        })}
-                        </ul>
-                        {visibleTasks.length > 4 && (
-                          <div className="mt-3 flex justify-center">
-                            <button
-                              type="button"
-                              data-testid="today-tasks-toggle"
-                              onClick={() => setShowAllTodayTasks((v) => !v)}
-                              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-[var(--fc-study-divider)] bg-[var(--fc-study-surface)] px-5 text-sm font-semibold text-[var(--fc-study-primary)] transition-colors hover:bg-[var(--fc-study-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fc-study-primary)]"
-                            >
-                              {showAllTodayTasks ? 'Thu gọn' : `Xem tất cả (${visibleTasks.length})`}
-                            </button>
-                          </div>
-                        )}
-                      </>
+                  <TodayTaskSwitcher
+                    value={assignFilter}
+                    groups={todayTaskGroups}
+                    onChange={setAssignFilter}
+                    trackFilters={activeTracks.length > 1 && (
+                      <div className="today-track-filters">
+                        <FcElasticTabs
+                          size="sm"
+                          items={trackFilterTabs}
+                          value={trackFilter}
+                          onChange={(next) => {
+                            setTrackFilter(next);
+                            setShowAllTodayTasks(false);
+                          }}
+                        />
+                      </div>
                     )}
-                  </div>
+                  >
+                    {(filter, preview) => {
+                      const tasks = todayTaskGroups[filter];
+                      const visibleTasks = filter === 'todo' && tasks.length > 1 && recommendation.task
+                        ? tasks.filter(task => task.id !== recommendation.task?.id) : tasks;
+                      const expanded = showAllTodayTasks && !preview;
+                      return visibleTasks.length === 0 ? (
+                        <p className="today-feed-empty flex items-center gap-3" role="status">
+                          {extrasState === 'ready' && <FluencyMascot variant="relaxed" />}
+                          {extrasState === 'loading' ? 'Đang cập nhật danh sách bài tập…'
+                            : extrasState === 'partial' ? 'Danh sách bài tập chưa tải đầy đủ.'
+                              : filter === 'completed' ? 'Chưa có bài đã nộp hoặc hoàn thành.'
+                                : filter === 'redo' ? 'Không có bài cần sửa trong danh sách này.'
+                                  : 'Không có bài cần làm trong danh sách này.'}
+                        </p>
+                      ) : (
+                        <>
+                          <ul className="today-ledger">
+                            {(expanded ? visibleTasks : visibleTasks.slice(0, 4)).map((task, idx) => {
+                              const exam = task.kind === 'exam' && task.targetId ? examById.get(task.targetId) : undefined;
+                              const examType = exam ? STUDENT_ASSIGNMENT_TYPE_META[exam.type] : null;
+                              const kind = COCKPIT_KIND_META[task.kind];
+                              const KindIcon = examType ? EXAM_TYPE_ICON_MAP[examType.iconName] : kind.icon;
+                              const due = task.dueAt ? formatSmartDueBadge(task.dueAt, task.isOverdue) : null;
+                              const hasDraft = task.examCode && canResumeExam(task.examCode) &&
+                                (task.status === 'not_started' || task.status === 'needs_redo');
+                              const reading = task.readingProgress;
+                              const unread = reading && feedbackNotifications.some(n => isReadingFeedbackModule(n.module_type) &&
+                                !n.seen_at && n.container_id === reading.bookId);
+                              const status = hasDraft ? 'Đang làm dở'
+                                : task.status !== 'not_started' ? PROGRESS_STATUS_META[task.status].shortLabel : null;
+                              const action = hasDraft ? 'Tiếp tục làm bài' : task.actionLabel;
+                              const spokenAction = action === 'Làm bài ngay' ? 'Làm bài' : action;
+                              const minutes = task.estimatedMinutes ?? task.timeLimitMinutes;
+                              const hasSubtitleDuration = /\b\d+\s*phút\b/.test(task.subtitle);
+                              const readingPct = reading
+                                ? reading.total > 0
+                                  ? Math.min(100, Math.round((reading.completed / reading.total) * 100))
+                                  : 0
+                                : 0;
+                              return (
+                                <li
+                                  key={task.id}
+                                  data-testid={preview ? undefined : `student-task-card-${idx}`}
+                                  className={`group today-ledger-row${reading ? ' today-ledger-row--reading' : ''}`}
+                                >
+                                  {reading ? (
+                                    <ReadingBookCover
+                                      title={task.title}
+                                      coverUrl={reading.coverUrl}
+                                      level={reading.level}
+                                      size="card"
+                                      completedBadge={task.status === 'completed'}
+                                      onClick={() => handleOpenUnifiedTask(task)}
+                                    />
+                                  ) : task.track === 'toeic' && /part[ -]*[67]\b/i.test(`${task.title} ${task.subtitle} ${task.rawCode ?? ''}`) ? (
+                                    <img src={readingNotebookArt} width={250} height={272} loading="lazy"
+                                      className="today-task-art" alt="" />
+                                  ) : (
+                                    <span className="today-kind-icon" aria-hidden="true">
+                                      <KindIcon className="size-4" />
+                                    </span>
+                                  )}
+                                  <div className="today-task-body">
+                                    <div className="today-task-meta">
+                                      <span>{examType?.fullLabel ?? kind.label}</span>
+                                      {reading?.level && <span>{reading.level}</span>}
+                                      {status && (
+                                        <Badge
+                                          variant="secondary"
+                                          data-tone={task.status === 'needs_redo' ? 'attention' : undefined}
+                                          className={
+                                            task.status === 'needs_redo'
+                                              ? 'h-5 px-2 text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30'
+                                              : task.status === 'completed'
+                                                ? 'h-5 px-2 text-xs font-bold bg-fc-success-bg text-fc-success-ink border border-fc-success/30'
+                                                : 'h-5 px-2 text-xs font-bold bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border border-fc-selected-border/70'
+                                          }
+                                        >
+                                          {status}
+                                        </Badge>
+                                      )}
+                                      {unread && (
+                                        <Badge
+                                          variant="destructive"
+                                          data-tone="attention"
+                                          className="h-5 px-2 text-xs font-bold bg-[var(--fc-study-error-bg)] text-[var(--fc-study-error)] border border-fc-error/30"
+                                        >
+                                          Nhận xét mới
+                                        </Badge>
+                                      )}
+                                      {due && <span data-tone={due.urgent ? 'attention' : undefined}>{due.label}</span>}
+                                    </div>
+                                    <h3
+                                      id={`today-task-title-${task.id}`}
+                                      style={reading ? { fontFamily: 'var(--fc-font-display)' } : undefined}
+                                    >
+                                      {task.title}
+                                    </h3>
+                                    <p>{task.subtitle}{!hasSubtitleDuration &&
+                                      (minutes && minutes > 0 ? ` · Khoảng ${minutes} phút` : ' · Chưa có thời lượng')}</p>
+                                    {reading ? (
+                                      <div className="space-y-1 pt-0.5">
+                                        <p className="today-task-result">
+                                          Đã xong {reading.completed}/{reading.total} mục
+                                          {(reading.avgWpm ?? 0) > 0 ? ` · ${reading.avgWpm} WPM` : ''}
+                                        </p>
+                                        <div className="h-1.5 w-full max-w-[220px] rounded-full bg-[var(--fc-ui-workspace)] overflow-hidden">
+                                          <div
+                                            className="h-full rounded-full bg-[var(--fc-study-primary)] transition-all duration-300"
+                                            style={{ width: `${readingPct}%` }}
+                                          />
+                                        </div>
+                                      </div>
+                                    ) : task.scoreLabel && (task.kind !== 'exam' || hasReleasedExamScore(exam)) && (
+                                      <p className="today-task-result">{task.scoreLabel}</p>
+                                    )}
+                                    {task.teacherNote && <p className="today-task-note">Thầy/cô: {task.teacherNote}</p>}
+                                  </div>
+                                  <button type="button" className="today-row-action" onClick={() => handleOpenUnifiedTask(task)}
+                                    aria-label={`${spokenAction} ${task.title}`}>
+                                    <span>{action}</span><ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                                  </button>
+                                </li>
+                              );
+                          })}
+                          </ul>
+                          {visibleTasks.length > 4 && (
+                            <div className="mt-3 flex justify-center">
+                              <button
+                                type="button"
+                                data-testid={preview ? undefined : 'today-tasks-toggle'}
+                                onClick={() => setShowAllTodayTasks((v) => !v)}
+                                className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-[var(--fc-study-divider)] bg-[var(--fc-study-surface)] px-5 text-sm font-semibold text-[var(--fc-study-primary)] transition-colors hover:bg-[var(--fc-study-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fc-study-primary)]"
+                              >
+                                {expanded ? 'Thu gọn' : `Xem tất cả (${visibleTasks.length})`}
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      );
+                    }}
+                  </TodayTaskSwitcher>
 
                   <details className="today-secondary-practice">
                     <summary>Luyện thêm từ vựng và câu hay sai</summary>
@@ -3662,84 +3645,83 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     onOpenBookshelf={handleOpenReadingBookshelf}
                   />
                 </aside>
-              </div>
 
-              <details id="student-today-performance" className="today-secondary-practice today-performance">
-                <summary>Tiến độ, lộ trình và nhận xét cũ</summary>
-                <div className="space-y-4 pt-2">
-                  {/* Teacher notes and recent performance, not part of the task queue. */}
-                  <StudentCockpitSidebar
-                    studentId={hubData.student.id}
-                    progressCohort={progressCohort}
-                    today={today}
-                    activeTracks={activeTracks}
-                    speedBars={speedWpmBars}
-                    feedbackItems={writtenFeedbackItems}
-                    collapsedAutoGradedItems={collapsedAutoGradedItems}
-                    unreadFeedbackCount={unreadWrittenCount}
-                    completedToday={dailySessionPlan.completedTodayTotal}
-                    totalToday={
-                      dailySessionPlan.completedTodayTotal +
-                      dailySessionPlan.remainingTodayTotal
-                    }
-                    completedTasksCount={unifiedSummary.completedCount}
-                    totalTasksCount={unifiedSummary.totalCount}
-                    onStartDailyPractice={() => {
-                      startDailySession(dailySessionPlan);
-                      setDailySessionNonce((n) => n + 1);
-                      setDailyGuidedMode('run');
-                      setDailyGuidedOpen(true);
-                    }}
-                    onOpenUnifiedProgress={() => {
-                      setActiveSelfPractice(null);
-                      setActiveTab('insights');
-                    }}
-                  />
+                <details id="student-today-performance" className="today-secondary-practice today-performance">
+                  <summary>Tiến độ, lộ trình và nhận xét cũ</summary>
+                  <div className="space-y-4 pt-2">
+                    {/* Teacher notes and recent performance, not part of the task queue. */}
+                    <StudentCockpitSidebar
+                      studentId={hubData.student.id}
+                      progressCohort={progressCohort}
+                      today={today}
+                      activeTracks={activeTracks}
+                      speedBars={speedWpmBars}
+                      feedbackItems={writtenFeedbackItems}
+                      collapsedAutoGradedItems={collapsedAutoGradedItems}
+                      unreadFeedbackCount={unreadWrittenCount}
+                      completedToday={dailySessionPlan.completedTodayTotal}
+                      totalToday={
+                        dailySessionPlan.completedTodayTotal +
+                        dailySessionPlan.remainingTodayTotal
+                      }
+                      completedTasksCount={unifiedSummary.completedCount}
+                      totalTasksCount={unifiedSummary.totalCount}
+                      onStartDailyPractice={() => {
+                        startDailySession(dailySessionPlan);
+                        setDailySessionNonce((n) => n + 1);
+                        setDailyGuidedMode('run');
+                        setDailyGuidedOpen(true);
+                      }}
+                      onOpenUnifiedProgress={() => {
+                        setActiveSelfPractice(null);
+                        setActiveTab('insights');
+                      }}
+                    />
 
-                  <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
-                    mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}
-                    focus={topWeakness?.tagLabel} current={currentTotalScore}
-                    target={hubData.student.active_tracks?.includes('toeic') ? hubData.student.target_score : undefined} />
+                    <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
+                      mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}
+                      focus={topWeakness?.tagLabel} current={currentTotalScore}
+                      target={hubData.student.active_tracks?.includes('toeic') ? hubData.student.target_score : undefined} />
 
-                  {/* Thanh Lộ trình Thu gọn Thông minh (CompactJourneyBar) */}
-                  <CompactJourneyBar
-                    progressResult={progressResult}
-                    goalTargetLabel={primaryGoalTargetLabel}
-                    student={hubData.student}
-                    enrolledClasses={enrolledClasses}
-                    trackGoals={studentTrackGoals}
-                    journeyRails={journeyRails}
-                    errorBank={ownErrorItems}
-                    speedReadingAttempts={speedAttempts}
-                    completedTasksCount={unifiedSummary.completedCount}
-                    totalTasksCount={unifiedSummary.totalCount}
-                    cumulativeAccuracyPct={cumulativeAccuracyPct}
-                    writingCompletedCount={writingCompletedCount}
-                    speakingCompletedCount={speakingCompletedCount}
-                    clinicCompletedCount={clinicCompletedCount}
-                    readingCompletedCount={readingCompletedCount}
-                    onOpenPinnedAction={handleOpenPinnedJourneyAction}
-                    onNavigateAction={(target) => {
-                      if (target === 'reading') {
-                        if (readingShelf.allBooks.length === 1) {
-                          handleOpenReadingBook(readingShelf.allBooks[0].bookId);
-                        } else {
-                          handleOpenReadingBookshelf();
+                    {/* Thanh Lộ trình Thu gọn Thông minh (CompactJourneyBar) */}
+                    <CompactJourneyBar
+                      progressResult={progressResult}
+                      goalTargetLabel={primaryGoalTargetLabel}
+                      student={hubData.student}
+                      enrolledClasses={enrolledClasses}
+                      trackGoals={studentTrackGoals}
+                      journeyRails={journeyRails}
+                      errorBank={ownErrorItems}
+                      speedReadingAttempts={speedAttempts}
+                      completedTasksCount={unifiedSummary.completedCount}
+                      totalTasksCount={unifiedSummary.totalCount}
+                      cumulativeAccuracyPct={cumulativeAccuracyPct}
+                      writingCompletedCount={writingCompletedCount}
+                      speakingCompletedCount={speakingCompletedCount}
+                      clinicCompletedCount={clinicCompletedCount}
+                      readingCompletedCount={readingCompletedCount}
+                      onOpenPinnedAction={handleOpenPinnedJourneyAction}
+                      onNavigateAction={(target) => {
+                        if (target === 'reading') {
+                          if (readingShelf.allBooks.length === 1) {
+                            handleOpenReadingBook(readingShelf.allBooks[0].bookId);
+                          } else {
+                            handleOpenReadingBookshelf();
+                          }
+                          return;
                         }
-                        return;
-                      }
-                      if (
-                        target === 'srs' ||
-                        target === 'arcade' ||
-                        target === 'insights'
-                      ) {
-                        setActiveTab(target);
-                      }
-                    }}
-                  />
-                </div>
-              </details>
-
+                        if (
+                          target === 'srs' ||
+                          target === 'arcade' ||
+                          target === 'insights'
+                        ) {
+                          setActiveTab(target);
+                        }
+                      }}
+                    />
+                  </div>
+                </details>
+              </div>
             </div>
           </StudentErrorBoundary>
         ) : activeTab === 'srs' || activeTab === 'arcade' || activeTab === 'paraphrase' ? (
@@ -3820,7 +3802,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               </div>
             ) : activeTab === 'paraphrase' ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Bản đồ Paraphrase..." />}>
-                <StudentParaphraseLibrary key={hubData.student.id} studentId={paraphraseStudentId}
+                <StudentParaphraseLibrary demo={!dataService.isLiveSupabase()} key={hubData.student.id} studentId={paraphraseStudentId}
                   readOnly={!paraphraseStudentId} initialDue={startDueParaphrase} onDueCount={setDueParaphraseCount} />
               </Suspense>
             ) : (

@@ -84,6 +84,15 @@
 
 ---
 
+### Điều hướng học sinh và bộ lọc Hôm nay
+
+| Tham khảo Open UI | Quan sát trong bản ghi | Áp dụng trong Fluency Coach |
+|---|---|---|
+| [Family · 1975833472](https://github.com/21ar/open-ui/blob/main/guides/references/1975833472/DESIGN.md) | Khoảng 0,5–0,8 giây, người dùng chạm biểu tượng bên phải. Hàng biểu tượng giữ nguyên vị trí khi nội dung đổi và biểu tượng mới hiện đậm. | `FcNotchedTabBar` dịch nền chọn đến giữa biểu tượng. Trên máy tính, `FcSlidingPillTabs` căn gạch dưới theo chiều rộng của mục mới. Cả hai dùng `--fc-motion-switch` (220 ms) và `--fc-ease-reveal`. |
+| [YouTube · 1219920130](https://github.com/21ar/open-ui/blob/main/guides/references/1219920130/DESIGN.md) | Khoảng 6,8–7,2 giây, khi vuốt từ Podcasts sang Live, nội dung trượt ngang, gạch dưới đi theo và thanh mục vẫn ở cùng độ cao. | Trong `TodayTaskSwitcher`, chạm bộ lọc để đổi ngay hoặc vuốt ngang trên danh sách. Khi thả tay, vuốt đủ ¼ bề rộng hoặc vuốt nhanh sẽ chuyển một mục. Vuốt ngắn rồi thả hoặc hủy sẽ trở về mục cũ. Danh sách và gạch dưới dừng sau `--fc-motion-select` (200 ms). |
+
+Chỉ lưu bộ lọc sau khi chọn xong. Dùng ←, →, Home hoặc End trên hàng nút để chuyển mục. Khi hệ điều hành hoặc cài đặt học sinh bật giảm chuyển động, nội dung đổi ngay khi xác nhận, không trượt ngang.
+
 <a id="bp01-explore"></a>
 
 ### Hôm nay · BP01 · Phương án 2 (Explore)
@@ -133,3 +142,31 @@ python3 scripts/figma_conformance_smoke.py --port 4277
 pnpm run dev --host 127.0.0.1 --port 4726 --strictPort
 python3 scripts/student_reading_practice_smoke.py
 ```
+
+## Quyết định giao diện web theo 17 phiếu Figma
+
+[Mục lục và phiếu bàn giao](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=108-13) · [Money trên laptop](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=107-891) · [Money trên điện thoại](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=107-1003)
+
+Mỗi dòng chốt một phương án. Giữ quyền truy cập, cách tính điểm và dữ liệu hiện có. Nội dung mẫu trên Figma chỉ minh họa bố cục.
+
+| Mã | Màn hình | Lý do chọn |
+|---|---|---|
+| 01B | Kho câu yếu | Đối chiếu câu sai ngay trong hàng đợi khi chữa riêng cho học sinh. |
+| 02B | Hộp thư | Xem bài trước khi chấm mà vẫn giữ ngữ cảnh của hàng đợi. |
+| 03B | Lớp học | Hồ sơ bên cạnh danh sách giúp phân biệt người trùng tên và nhận ra bài còn thiếu. |
+| 04B | Phân tích | So hai kỳ của cùng học sinh để chọn nội dung buổi tới. |
+| 05B | Đọc mở rộng | Theo chương để tìm bài chờ nhận xét và học sinh còn chưa đọc. |
+| 06A | Từ vựng giáo viên | Duyệt theo lô các thẻ đã khớp, giữ các mục cần kiểm tra riêng. |
+| 07B | Writing | Giữ bài gốc và ghi chú cùng tầm nhìn để tránh mất vị trí khi đọc bài dài. |
+| 08B | Speaking | Gắn góp ý với đoạn âm thanh cụ thể để học sinh có thể nghe lại. |
+| 09B | Đọc nhanh giáo viên | Xem độ chính xác cùng tốc độ để phát hiện lượt đọc quá vội. |
+| 10A | Đọc nhanh học sinh | Vào bài từ lộ trình mà không bắt chọn mục tiêu mỗi lần. |
+| 11B | Ôn từ | Gợi nhớ qua ngữ cảnh khi có ví dụ phù hợp, giữ lịch ôn và dùng thẻ thông thường nếu thiếu dữ liệu. |
+| 12B | Paraphrase | Đối chiếu cách diễn đạt trong câu để tránh đồng nhất từ gần nghĩa. |
+| 13B | Trò chơi từ vựng | Chọn kỹ năng trước giúp người mới tìm trò và tránh tải trò nặng quá sớm. |
+| 14B | Video | Câu hỏi cạnh trình phát, đổi câu không mất đáp án hoặc thay trình phát. Bấm số câu để chuyển câu, chỉ tua bằng điều khiển thật khi nguồn hỗ trợ. Trên màn nhỏ dùng mục lục ở đầu bài. |
+| 15A | Chọn vai trò | Phân biệt hai lối vào bằng phương thức đăng nhập ngay từ đầu. |
+| 16B | PIN học sinh | Một trường nhập ở giữa giảm phân tâm và giữ số 0 đầu mã. |
+| 17B | Đăng nhập giáo viên | Biểu mẫu tập trung hỗ trợ bàn phím và tự điền. |
+
+Chạy scripts/ab_release_smoke.py với thư mục build demo, build cấu hình giả và thư mục ảnh riêng để kiểm tra luồng vào trang. Kiểm tra riêng 14B bằng scripts/student_video_worksheet_smoke.py và scripts/student_video_worksheet_live_markdown_smoke.py với dữ liệu giả. Không dùng tài khoản lớp thật làm dữ liệu kiểm thử.

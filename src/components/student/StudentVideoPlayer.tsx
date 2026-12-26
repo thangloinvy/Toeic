@@ -32,6 +32,7 @@ import {
 import { formatVideoTimestamp } from '../../utils/videoWorksheetStudioModel';
 
 interface StudentVideoPlayerProps {
+  questionNav?: React.ReactNode;
   media: VideoWorksheetMedia;
   title?: string;
   studentId?: string;
@@ -130,6 +131,7 @@ export function StudentVideoPlayer({
   title = 'Video bài học',
   studentId,
   assignmentId,
+  questionNav,
   chapterTimestamps = [],
   focusMode = false,
   onToggleFocusMode,
@@ -915,9 +917,10 @@ export function StudentVideoPlayer({
           )}
           {enabled && embed && (
             <p className="video-worksheet-media__help">
-              Nếu video không phát trong trang, em có thể mở video ở tab mới.
+              Video nhúng không hỗ trợ tự tua theo câu. Nếu video không phát, em có thể mở ở tab mới.
             </p>
           )}
+          {questionNav}
           <div className="video-worksheet-media__foot">
             <button type="button" className="video-worksheet-media__jump" onClick={onJumpToAnswers}>
               Đến phần trả lời <ArrowDown size={15} aria-hidden="true" />

@@ -10,3 +10,21 @@
 .fc-context-review__story h3{font-size:1.1rem;font-weight:650;overflow-wrap:anywhere;}.fc-context-review__story p{color:var(--fc-explore-muted);font-size:.875rem;line-height:1.5;}.fc-context-review__story progress{width:100%;height:6px;accent-color:var(--fc-explore-gold);}
 .fc-context-review__card{background:var(--fc-study-paper);min-width:0;padding:clamp(.75rem,2vw,2rem);align-content:center;}
 @media(max-width:900px){.fc-context-review{grid-template-columns:minmax(0,1fr);}.fc-context-review__orbit{max-height:10rem;}.fc-context-review__story{gap:.5rem;padding:1rem;}.fc-context-review__orb{width:2.5rem;height:2.5rem;}.fc-context-review__card{padding:.5rem;}}
+
+/* Keep the decorative marks outside the text column at every card width. */
+.fc-context-review__orbit {
+  width: 100%;
+  min-width: 0;
+  justify-self: center;
+  container-type: inline-size;
+}
+.fc-context-review__orb--headphones { left: 2%; }
+.fc-context-review__orb--bookmark { right: 2%; }
+.fc-context-review__prompt { max-width: 64%; }
+@container (max-width: 360px) {
+  .fc-context-review__orb { display: none; }
+  .fc-context-review__prompt { max-width: 95%; }
+}
+@media (max-width: 900px) {
+  .fc-context-review__orbit { aspect-ratio: auto; min-height: 6rem; }
+}

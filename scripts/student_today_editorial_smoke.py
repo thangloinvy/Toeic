@@ -30,6 +30,97 @@ def summary(number, title, cover):
                           status='published', level='B1', cover_url=cover, assigned_student_ids=[SID]),
                 total_sections=3, completed_sections=1, in_progress_sections=0)
 
+
+def check_task_switching(page, filters, mobile, screenshots):
+    buttons = filters.get_by_role('button')
+    tasks = page.locator('#student-today-task-list')
+    buttons.first.press('ArrowRight')
+    expect(buttons.nth(1)).to_be_focused()
+    expect(buttons.nth(1)).to_have_attribute('aria-pressed', 'true')
+    buttons.nth(1).press('End')
+    expect(buttons.last).to_have_attribute('aria-pressed', 'true')
+    buttons.last.press('Home')
+    expect(buttons.first).to_be_focused()
+    if not mobile:
+        return
+
+    session = page.context.new_cdp_session(page)
+    tasks.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+    y = filters.bounding_box()['y']
+
+    def swipe(distance, cancel=False, reduced=False):
+        box = tasks.bounding_box()
+        x = box['x'] + box['width'] * (0.75 if distance > 0 else 0.25)
+        def touch(kind, offset=0):
+            points = [] if kind in ('touchEnd', 'touchCancel') else [
+                {'x': x - offset, 'y': box['y'] + 40}]
+            session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+        touch('touchStart')
+        for step in (0.5, 0.75, 1):
+            touch('touchMove', distance * step)
+        expect(page.locator('.today-task-switcher[data-dragging]')).to_have_count(1)
+        # Chrome can coalesce the last touchMove until the next paint.
+        page.wait_for_function("""x => Math.abs(document.querySelector('.today-task-page:not([inert])')
+            .getBoundingClientRect().x - x) < 2""", arg=box['x'] - (0 if reduced else distance), timeout=2000)
+        touch('touchCancel' if cancel else 'touchEnd')
+        expect(tasks.locator('[inert]')).to_have_count(0)
+        assert abs(filters.bounding_box()['y'] - y) <= 1
+
+    swipe(22)
+    expect(buttons.first).to_have_attribute('aria-pressed', 'true')
+    swipe(128, cancel=True)
+    expect(buttons.first).to_have_attribute('aria-pressed', 'true')
+    swipe(128)
+    expect(buttons.nth(1)).to_have_attribute('aria-pressed', 'true')
+    expect(buttons.nth(1)).to_be_focused()
+    expect(tasks.get_by_role('heading', name='Bẫy lặp từ')).to_be_visible()
+    if screenshots:
+        page.screenshot(path=screenshots/'tasks-390.png', animations='disabled')
+    page.emulate_media(reduced_motion='reduce')
+    swipe(-128, reduced=True)
+    expect(buttons.first).to_have_attribute('aria-pressed', 'true')
+    assert filters.evaluate("el => getComputedStyle(el, '::after').transform") == 'matrix(1, 0, 0, 1, 0, 0)'
+    page.emulate_media(reduced_motion='no-preference')
+    session.detach()
+
+
+def check_primary_navigation(page, width, screenshots):
+    mobile = width < 768
+    nav = page.locator('.fc-dock' if mobile else '.student-topbar-nav')
+    marker = nav.locator('.fc-dock-marker' if mobile else '.fc-pill-thumb')
+    buttons = nav.get_by_role('button' if mobile else 'tab')
+    selected = 'aria-current' if mobile else 'aria-selected'
+    value = 'page' if mobile else 'true'
+    def centers():
+        return buttons.evaluate_all('els => els.map(el => {const r = el.getBoundingClientRect(); return r.x + r.width/2})')
+    def aligned(index):
+        expect(buttons.nth(index)).to_have_attribute(selected, value)
+        marker.evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
+        box = marker.bounding_box()
+        assert abs(box['x'] + box['width']/2 - centers()[index]) <= 1, (box, centers())
+    aligned(1)
+    before = centers()
+    if mobile:
+        buttons.first.tap()
+    else:
+        buttons.nth(1).press('Home')
+        expect(buttons.first).to_be_focused()
+    aligned(0)
+    assert all(abs(a - b) <= 1 for a, b in zip(before, centers())), (before, centers())
+    page.evaluate("document.documentElement.classList.add('fc-reduce-motion', 'fc-explore-light')")
+    buttons.first.press('ArrowRight')
+    expect(buttons.nth(1)).to_be_focused()
+    aligned(1)
+    assert marker.evaluate("el => el.getAnimations().length") == 0
+    if screenshots:
+        page.evaluate('window.scrollTo(0,0)')
+        page.screenshot(path=screenshots/f'reading-light-{width}.png', animations='disabled')
+    page.go_back()
+    aligned(0)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    print(f'PASS navigation {width}px: fixed controls, indicator alignment, keyboard, Back and reduced motion')
+
+
 def run(build, screenshots, check_3d=False, check_ripple=False):
     build = build.resolve()
     headers = {'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': '*',
@@ -58,7 +149,7 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             if case == 'opening':
                 book['book']['story_scene_layers'] = {'mode': 'book3d' if width == 1440 else 'hybrid'}
             ctx = browser.new_context(viewport={'width': width, 'height': height},
-                                      locale='vi-VN', service_workers='block')
+                                      locale='vi-VN', service_workers='block', has_touch=width < 768)
             page = ctx.new_page()
             if check_ripple:
                 # A synthetic draft only; never touch a real student's saved work.
@@ -272,6 +363,8 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
                 page.screenshot(path=screenshots/f'p{width}.png',animations='disabled')
             hero.get_by_role('button',name='Đến Bài tập của em').click()
             expect(page.get_by_role('heading',name='Bài tập của em',exact=True)).to_be_focused()
+            if width in (390, 1440):
+                check_task_switching(page, filters, width == 390, screenshots)
             redo = filters.get_by_role('button', name='Cần sửa 1', exact=True)
             redo.click()
             expect(redo).to_have_attribute('aria-pressed', 'true')
@@ -304,6 +397,7 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             expect(tiles).to_have_count(2)
             page.get_by_label('Trạng thái đọc', exact=True).select_option('reading')
             expect(tiles).to_have_count(3)
+            check_primary_navigation(page, width, screenshots)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors
             print(f'PASS Today {width}px: task counts, duration + deadline, named actions, filter on return, teacher covers and bookshelf')

@@ -1040,7 +1040,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   }}
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--fc-ui-muted)]">
+              <div className="hidden md:flex flex-wrap items-center gap-2 text-xs text-[var(--fc-ui-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <kbd className="fc-kbd" data-active={revealStep < 3 ? 'true' : undefined}>Space</kbd>
                   <span>{revealStep < 3 ? 'Lật thẻ mở nghĩa' : 'Lật lại mặt trước'}</span>

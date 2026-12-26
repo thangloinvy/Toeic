@@ -280,7 +280,10 @@ export function StudentVideoWorksheet({
   useEffect(() => {
     if (!qMapOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setQMapOpen(false);
+      if (e.key === 'Escape') {
+        setQMapOpen(false);
+        document.querySelector<HTMLButtonElement>('[data-testid="video-question-map-trigger"]')?.focus();
+      }
     };
     const onDown = (e: MouseEvent) => {
       if (qMapRef.current && !qMapRef.current.contains(e.target as Node)) {
@@ -1287,6 +1290,15 @@ export function StudentVideoWorksheet({
     return null;
   }
 
+  // Use original slot IDs even when a stage hides questions or changes their order.
+  const questionButton = (slot: number) => (
+    <button key={slot} type="button" className="svw-question-number" disabled={sending}
+      aria-label={`Câu ${slot + 1} · ${getValue(slot).trim() ? 'Đã trả lời' : 'Chưa trả lời'}`}
+      aria-current={slot === currentSlot ? 'step' : undefined}
+      data-answered={Boolean(getValue(slot).trim())}
+      onClick={() => jumpToSlot(slot)}>{slot + 1}</button>
+  );
+  const firstShortcut = Math.max(0, Math.min(currentPosition - 2, questionOrder.length - 6));
   const activeStage = template.stages[activeStageIdx] ?? template.stages[0];
   const pass2bDone = template.listening2bSlotIndexes.filter((idx) => getValue(idx).trim()).length;
   const pass2cDone = template.listening2cSlotIndexes.filter((idx) => getValue(idx).trim()).length;
@@ -1444,13 +1456,7 @@ export function StudentVideoWorksheet({
             {!item.submission && (
               <div className="pt-2.5">
                 <div className="svw-question-grid" aria-label="Danh sách tất cả câu hỏi">
-                  {questionOrder.map((slot) => (
-                    <button key={slot} type="button" className="svw-question-number"
-                      aria-label={`Câu ${slot + 1} · ${getValue(slot).trim() ? 'Đã trả lời' : 'Chưa trả lời'}`}
-                      aria-current={slot === currentSlot ? 'step' : undefined}
-                      data-answered={Boolean(getValue(slot).trim())}
-                      onClick={() => jumpToSlot(slot)}>{slot + 1}</button>
-                  ))}
+                  {questionOrder.map(questionButton)}
                 </div>
                 {missingSlots.length === 0 ? (
                   <p className="text-xs font-semibold text-[var(--fc-study-success)]">
@@ -1606,6 +1612,17 @@ export function StudentVideoWorksheet({
               focusMode={videoFocusMode}
               onToggleFocusMode={() => setVideoFocusMode((prev) => !prev)}
               seekRequest={seekRequest}
+              questionNav={!item.submission && !qMapOpen && !videoFocusMode && questionOrder.length > 1 && (
+                <nav className="svw-video-shortcuts" aria-label="Chọn câu bên dưới video">
+                  <button type="button" className="svw-show-map" onClick={() => {
+                    setQMapOpen(true);
+                    requestAnimationFrame(() => qMapRef.current?.querySelector<HTMLButtonElement>('[aria-current="step"]')?.focus());
+                  }}>
+                    Danh sách câu ({questionOrder.length})
+                  </button>
+                  <div>{questionOrder.slice(firstShortcut, firstShortcut + 6).map(questionButton)}</div>
+                </nav>
+              )}
               onJumpToAnswers={() =>
                 (item.submission ? receipt.current : answersHeading.current)?.focus()
               }
