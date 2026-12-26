@@ -847,8 +847,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   );
 
   const rivalAvatar = useMemo(
-    () => (rivalProfile ? pickRivalAvatarPreset(activePlayerAvatar.key) : null),
-    [activePlayerAvatar.key, rivalProfile]
+    () =>
+      battleMode === 'solo' || !rivalProfile
+        ? null
+        : pickRivalAvatarPreset(activePlayerAvatar.key, battleMode),
+    [activePlayerAvatar.key, battleMode, rivalProfile]
   );
   const previewAvatarOption =
     phase === 'setup' &&
@@ -3863,13 +3866,18 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               : 'border-white/[0.08] bg-[var(--fc-audition-surface-2)]/55 hover:border-white/25'
                         }`}
                       >
-                        <div className={`relative h-24 sm:h-28 w-full overflow-hidden bg-gradient-to-b ${rarityBorder}`}>
+                        <div className={`relative h-32 sm:h-36 w-full overflow-hidden bg-[var(--fc-audition-bg)] bg-gradient-to-b ${rarityBorder}`}>
                           <img
                             src={entry.previewImageUrl}
                             alt={entry.name}
                             loading="lazy"
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            className="w-full h-full object-contain object-center p-1 transition-transform duration-300 group-hover:scale-105"
                           />
+                          {entry.avatarOption?.isTeacherAsset ? (
+                            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[var(--fc-audition-bg)]/85 border border-white/15 text-xs font-bold text-slate-200">
+                              Xem 3D
+                            </span>
+                          ) : null}
                           <span
                             className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-xs font-black uppercase tracking-wide ${
                               entry.equipped
@@ -3930,7 +3938,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     <img
                       src={selectedShopEntry.previewImageUrl}
                       alt={selectedShopEntry.name}
-                      className="w-11 h-11 rounded-xl object-cover border border-white/[0.12] shrink-0"
+                      className="w-12 h-12 rounded-xl object-contain bg-[var(--fc-audition-bg)] border border-white/[0.12] shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-black text-white truncate">
@@ -4261,6 +4269,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         <button
                           key={bm.id}
                           type="button"
+                          aria-pressed={battleMode === bm.id}
+                          data-audition-rival-option={bm.id}
                           onClick={() => setBattleMode(bm.id)}
                           className={`py-1.5 rounded-lg text-xs font-extrabold transition-all border ${
                             battleMode === bm.id
@@ -4273,6 +4283,23 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           {bm.label}
                         </button>
                       ))}
+                    </div>
+                    <div
+                      data-audition-rival-summary="true"
+                      className="flex items-center gap-1.5 text-xs text-slate-300 pt-0.5 truncate"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor:
+                            rivalAvatar?.themeColor ?? AUDITION_THEME.primary,
+                        }}
+                      />
+                      <span className="truncate">
+                        {rivalProfile
+                          ? `${rivalProfile.name} · ${rivalProfile.title}`
+                          : 'Tự luyện một mình · Không có đối thủ'}
+                      </span>
                     </div>
                   </div>
                 </div>

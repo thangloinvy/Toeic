@@ -82,15 +82,51 @@ export const AUDITION_AVATAR_PRESETS: readonly AuditionAvatarPreset[] = [
   },
 ];
 
+export type AuditionRivalModeId = 'rival_rookie' | 'rival_dancer' | 'rival_idol';
+
+const RIVAL_OUTFIT_BY_MODE: Readonly<
+  Record<AuditionRivalModeId, { themeColor: string; outfitTint: AuditionAvatarOutfitTint }>
+> = {
+  rival_rookie: {
+    themeColor: '#34d399',
+    outfitTint: {
+      clothHex: '#6ee7b7',
+      hairHex: '#99f6e4',
+    },
+  },
+  rival_dancer: {
+    themeColor: '#38bdf8',
+    outfitTint: {
+      clothHex: '#60a5fa',
+      hairHex: '#cbd5e1',
+    },
+  },
+  rival_idol: {
+    themeColor: '#f472b6',
+    outfitTint: {
+      clothHex: '#f472b6',
+      hairHex: '#fde68a',
+    },
+  },
+};
+
 export function pickRivalAvatarPreset(
-  playerAvatarId: string
+  playerAvatarId: string,
+  rivalMode?: AuditionRivalModeId | null
 ): AuditionAvatarPreset {
   const basicPool = AUDITION_AVATAR_PRESETS.filter((p) => p.tier === 'basic');
-  return (
+  const base =
     basicPool.find((p) => p.id !== playerAvatarId) ??
     basicPool[0] ??
-    AUDITION_AVATAR_PRESETS[0]
-  );
+    AUDITION_AVATAR_PRESETS[0];
+  if (!rivalMode) return base;
+  const style = RIVAL_OUTFIT_BY_MODE[rivalMode];
+  if (!style) return base;
+  return {
+    ...base,
+    themeColor: style.themeColor,
+    outfitTint: style.outfitTint,
+  };
 }
 
 /**

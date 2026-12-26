@@ -257,6 +257,17 @@ console.log('Running vocabAuditionEngine.test.ts...');
       `${preset.id} must auto-route through CORS-safe /api/audition-asset proxy`
     );
   }
+  // Rival modes must give distinct starter outfits while staying tier 'basic'
+  const rookieRival = pickRivalAvatarPreset('shibu', 'rival_rookie');
+  const dancerRival = pickRivalAvatarPreset('shibu', 'rival_dancer');
+  const idolRival = pickRivalAvatarPreset('shibu', 'rival_idol');
+  assert.equal(rookieRival.tier, 'basic');
+  assert.equal(dancerRival.tier, 'basic');
+  assert.equal(idolRival.tier, 'basic');
+  assert.notEqual(rookieRival.outfitTint?.clothHex, dancerRival.outfitTint?.clothHex);
+  assert.notEqual(dancerRival.outfitTint?.clothHex, idolRival.outfitTint?.clothHex);
+  assert.notEqual(rookieRival.outfitTint?.clothHex, idolRival.outfitTint?.clothHex);
+
   console.log('✓ Test 7 passed: Basic Shibu default, Shop VIP tiers & GitHub Release proxy URLs validated');
 }
 
