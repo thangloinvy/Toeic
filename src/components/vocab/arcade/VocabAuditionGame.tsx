@@ -131,6 +131,7 @@ import {
   AUDITION_THEME,
 } from '../../../utils/auditionThemeTokens';
 import {
+  loadStudentDisplayPrefs,
   saveStudentDisplayPrefs,
   shouldReduceMotion,
   subscribeStudentDisplayPrefs,
@@ -246,6 +247,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [lobbySettingsOpen, setLobbySettingsOpen] = useState(false);
   const [lobbyPreviewState, setLobbyPreviewState] = useState<AuditionDanceState>('groove');
   const [reduceMotion, setReduceMotion] = useState<boolean>(() => shouldReduceMotion());
+  const [appReduceMotion, setAppReduceMotion] = useState<boolean>(
+    () =>
+      loadStudentDisplayPrefs().reduceMotion ||
+      (typeof document !== 'undefined' &&
+        document.documentElement.classList.contains('fc-reduce-motion'))
+  );
   const [allowDanceOverride, setAllowDanceOverride] = useState(false);
   const [audioStatus, setAudioStatus] = useState<AuditionAudioHealthStatus>('idle');
   const [audioErrorReason, setAudioErrorReason] = useState<string | null>(null);
@@ -2377,7 +2384,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
   // Sync reduced-motion preference from student display prefs + OS prefers-reduced-motion
   useEffect(() => {
-    const sync = () => setReduceMotion(shouldReduceMotion());
+    const sync = () => {
+      setReduceMotion(shouldReduceMotion());
+      setAppReduceMotion(
+        loadStudentDisplayPrefs().reduceMotion ||
+          (typeof document !== 'undefined' &&
+            document.documentElement.classList.contains('fc-reduce-motion'))
+      );
+    };
     const unsub = subscribeStudentDisplayPrefs(sync);
     const mql =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -2404,11 +2418,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   }, []);
 
   const handleToggleReduceMotion = useCallback(() => {
-    const next = !reduceMotion;
-    setReduceMotion(next);
+    const next = !appReduceMotion;
+    const osReduced =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    setAppReduceMotion(next);
+    setReduceMotion(next || osReduced);
     setAllowDanceOverride(!next);
     saveStudentDisplayPrefs({ reduceMotion: next });
-  }, [reduceMotion]);
+  }, [appReduceMotion]);
 
   const handleRetryAudio = useCallback(async () => {
     const engine = audioEngineRef.current;
@@ -2527,7 +2545,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       shopZoomFactor={shopZoomFactor}
       onShopOrbitDelta={handleShopOrbitDelta}
       reducedMotion={reduceMotion}
-      allowDanceOverride={allowDanceOverride}
+      allowDanceOverride={allowDanceOverride || !appReduceMotion}
       active={phase !== 'summary'}
     />
   );
@@ -2826,14 +2844,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           <button
                             type="button"
                             data-testid="audition-reduce-motion-toggle"
-                            aria-pressed={reduceMotion}
+                            aria-pressed={appReduceMotion}
                             onClick={handleToggleReduceMotion}
                             className={`audition-btn w-full justify-between ${
-                              reduceMotion ? 'audition-btn--accent' : 'audition-btn--secondary'
+                              appReduceMotion ? 'audition-btn--accent' : 'audition-btn--secondary'
                             }`}
                           >
                             <span>Giảm chuyển động</span>
-                            <span className="text-xs font-bold">{reduceMotion ? 'BẬT' : 'TẮT'}</span>
+                            <span className="text-xs font-bold">{appReduceMotion ? 'BẬT' : 'TẮT'}</span>
                           </button>
                         </div>
 
@@ -3753,7 +3771,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             </div>
           )}
 
-          {reduceMotion && !allowDanceOverride ? (
+          {appReduceMotion && !allowDanceOverride ? (
             <button
               type="button"
               data-audition-enable-dance="true"
@@ -4523,14 +4541,14 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 <button
                   type="button"
                   data-testid="audition-lobby-reduce-motion-toggle"
-                  aria-pressed={reduceMotion}
+                  aria-pressed={appReduceMotion}
                   onClick={handleToggleReduceMotion}
                   className={`audition-btn w-full justify-between ${
-                    reduceMotion ? 'audition-btn--accent' : 'audition-btn--secondary'
+                    appReduceMotion ? 'audition-btn--accent' : 'audition-btn--secondary'
                   }`}
                 >
                   <span>Giảm chuyển động (giữ tín hiệu nhịp)</span>
-                  <span className="text-xs font-bold">{reduceMotion ? 'BẬT' : 'TẮT'}</span>
+                  <span className="text-xs font-bold">{appReduceMotion ? 'BẬT' : 'TẮT'}</span>
                 </button>
                 <button
                   type="button"
