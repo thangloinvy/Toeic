@@ -92,7 +92,14 @@ Trang Hôm nay dùng [Phương án 2 (Explore), 03 · Illustration Library](http
 
 Ảnh gốc `src/components/student/art/explore-harbor.jpg` chứa cả chữ và điều khiển mẫu. Dùng `explore-window.svg` để chỉ hiện tranh. Khi thay đổi bố cục, kiểm tra `frames.BP01` trong `tests/design-system/figma-baseline.json` và chạy `pnpm run test:figma` trên bản xem thử. Ở 1440 × 900, vùng tranh rộng 1200 px. Ở 1280 × 720, vùng tranh rộng 1020 px để nút học hiện trọn.
 
-Giữ nguyên cảnh riêng do giáo viên cấu hình, gồm ảnh tĩnh, ảnh nhiều lớp và sách 3D trong khung 16∶9. Kiểm tra nút chính ở 1280 × 720, cả khi giảm chuyển động.
+#### Một khung Explore cho mọi sách
+
+[Hướng dẫn BP01 trên Figma](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-459) áp dụng cho ảnh mặc định, ảnh tĩnh, nhiều lớp, hybrid và sách 3D. Chiều rộng trong `artworkPx` là **khung nhìn**. Diện tích tranh thực phụ thuộc tỷ lệ gốc và chiều cao còn lại sau khi đặt tên sách, tiến độ và nút học.
+
+- Lấy tranh, tên và tiến độ từ nhiệm vụ mà nút chính mở. Khi tải lại hoặc khi ưu tiên bài thi, dùng nền Explore chung. Tránh lấy sách đầu tủ làm hình cho bài khác.
+- Ảnh do giáo viên tải lên dùng chung vùng bao của các lớp sau khi bỏ lề trong suốt. Với ảnh ngoài không cho đọc điểm ảnh, giữ trọn ảnh theo tỷ lệ gốc. Các bộ tranh phát hành có thông số riêng trong `exploreFraming.ts` theo phiên bản tệp.
+- Với Robin Hood, giữ trọn tán cây, mặt trăng, mép sách và ruy băng. Với bộ Ellis Island dọc, đưa trời và sóng ra hai mép, ẩn phần tiêu đề in sẵn. Chỉ dùng mặt nạ `explore-window.svg` cho ảnh gốc của mẫu.
+- Kiểm tra nút học trong màn hình đầu, kể cả laptop 1280 × 720 và khi giảm chuyển động. Chạy thêm `scripts/student_today_editorial_smoke.py` với bản dựng có cấu hình để đối chiếu ảnh riêng và hành vi khi đổi loại bài.
 
 ## 4. 10 quy chuẩn xuyên suốt Design System
 

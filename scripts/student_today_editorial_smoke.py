@@ -1,5 +1,6 @@
 """Smoke the student Today editorial layout with synthetic RPCs and teacher cover URLs."""
 import argparse
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -33,7 +34,6 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
     build = build.resolve()
     headers = {'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': '*',
                'access-control-allow-methods': 'GET,POST,OPTIONS,HEAD'}
-    book = summary(2, 'Bìa do giáo viên cung cấp', COVER)
     broken = summary(3, 'Sách có ảnh lỗi', ORIGIN + '/fixtures/broken.svg')
     missing = summary(4, 'Sách chưa có bìa', None)
     with sync_playwright() as pw:
@@ -41,8 +41,21 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] if check_3d else [])
         sizes = [(1440, 1024), (820, 1000), (390, 850), (320, 740)]
         if check_3d or check_ripple: sizes.insert(1, (1280, 800))
-        for width, height in sizes:
-            if check_3d:
+        cases = [(w, h, 'opening' if check_3d and not check_ripple else 'exam') for w,h in sizes]
+        if not check_ripple and not check_3d:
+            cases.extend([(1440,900,'layered'), (1280,720,'static'), (390,844,'layered')])
+        bp01 = json.loads((Path(__file__).resolve().parents[1] / 'tests/design-system/figma-baseline.json').read_text())['frames']['BP01']
+        for width, height, case in cases:
+            reading = case != 'exam'
+            book = summary(2, 'Robin Hood' if reading else 'Bìa do giáo viên cung cấp', COVER)
+            if case == 'static':
+                book['book'].update(story_scene_url=ORIGIN+'/fixtures/art.svg', story_scene_layers={'mode':'static'})
+            elif case == 'layered':
+                book['book'].update(story_scene_layers=dict(mode='layered', base_url=ORIGIN+'/fixtures/art.svg',
+                                                            light_url=ORIGIN+'/fixtures/light.svg'))
+            elif case == 'exam':
+                book['book'].update(story_scene_url=ORIGIN+'/fixtures/art.svg')
+            if case == 'opening':
                 book['book']['story_scene_layers'] = {'mode': 'book3d' if width == 1440 else 'hybrid'}
             ctx = browser.new_context(viewport={'width': width, 'height': height},
                                       locale='vi-VN', service_workers='block')
@@ -60,6 +73,11 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             def dispatch(route):
                 url = route.request.url
                 path = urlparse(url).path
+                if path in ('/fixtures/art.svg', '/fixtures/light.svg'):
+                    # Separate top and bottom planes catch independent scaling or a base-only crop.
+                    rect = 'x="120" y="40" width="760" height="100"' if 'light' in path else 'x="100" y="140" width="800" height="400"'
+                    return route.fulfill(content_type='image/svg+xml',
+                        body=f'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600"><rect {rect}/></svg>')
                 if url == COVER:
                     return route.fulfill(content_type='image/svg+xml',
                         body='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120"><rect width="60" height="120" fill="#4d638e"/></svg>')
@@ -75,11 +93,11 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
                 rpc = path.rsplit('/', 1)[-1]
                 result = []
                 if rpc == 'login_student_hub':
-                    result = dict(student=STUDENT, classes=[], assignments=EXAMS, vocab_cards=[],
+                    result = dict(student=STUDENT, classes=[], assignments=[] if reading else EXAMS, vocab_cards=[],
                                   session_token=TOKEN, session_expires_at='2099-01-01T00:00:00Z',
                                   recent_game_sessions=[], pedagogy_settings={'mastery_streak_threshold': 3})
                 if rpc == 'get_student_reading_books':
-                    result = [book, broken, missing]
+                    result = [book] if reading else [book, broken, missing]
                 if rpc == 'get_student_weakness_profile':
                     result = dict(student=STUDENT, error_items=[], part_stats=[], recent_time_logs=[],
                                   vocab_summary=dict(due_count=0, approved_total=0, top_missed_words=[]), pending_assignments=[])
@@ -93,19 +111,39 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             page.get_by_text('Vào Cổng Học sinh', exact=True).click()
             hero = page.get_by_test_id('daily-guided-session-hero')
             expect(hero.get_by_text(re.compile(r'Chào Minh\b'))).to_be_visible()
-            expect(hero.get_by_role('heading', level=1, name='Bẫy lặp từ', exact=True)).to_be_visible()
+            expect(hero.get_by_role('heading', level=1, name='Robin Hood' if reading else 'Bẫy lặp từ', exact=True)).to_be_visible()
             expect(hero.get_by_test_id('recommended-task')).to_have_count(1)
             expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
             cta = hero.get_by_test_id('recommended-task')
+            if not reading:
+                expect(hero.locator('.today-panorama')).to_be_visible()
+            if case in ('layered', 'static'):
+                page.emulate_media(reduced_motion='reduce')
+                scene = hero.locator('.fc-story-scene')
+                planes = scene.locator('.fc-scene-layer')
+                expect(planes).to_have_count(2 if case == 'layered' else 1)
+                planes.evaluate_all('imgs => Promise.all(imgs.map(img => img.decode()))')
+                expect(scene).to_have_attribute('style', re.compile('--fc-art-width'))
+                frame = scene.bounding_box()
+                target = bp01['artworkPx'][f'{width}x{height}'][0]
+                assert abs(frame['width'] - target) < 1, frame
+                img = planes.first.bounding_box()
+                assert all(el.bounding_box() == img for el in planes.all())
+                assert img['width'] * .8 >= target * .84, (img, frame)
+                assert img['y'] + img['height'] * (.0667 if case == 'layered' else .2334) >= frame['y'] - 1
+                assert img['y'] + img['height'] * .9 <= frame['y'] + frame['height'] + 1
+                assert frame['y'] + frame['height'] <= hero.locator('h1').bounding_box()['y'] + 1
+                expect(cta).to_be_in_viewport(ratio=1)
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert not errors, errors
+                print(f'PASS Explore {case} {width}px: bounds, alignment and visible CTA')
+                ctx.close()
+                continue
             if check_ripple:
                 expect(cta).to_have_text('Tiếp tục làm bài')
                 box = cta.bounding_box()
                 expect(cta).to_have_attribute('data-cta-ripple', 'active', timeout=20000)
                 assert hero.locator('[data-opening-pending="true"]').count() == 0
-                if check_3d and width == 1440:
-                    expect(hero.locator('.fc-book-opening[data-phase="open"]')).to_have_count(1)
-                elif check_3d and width == 1280:
-                    expect(hero.locator('.fc-book-opening[data-phase="settled"]')).to_have_count(1)
                 assert cta.evaluate("el => getComputedStyle(el, '::after').animationName") == 'fc-cta-ripple'
                 assert cta.evaluate("el => getComputedStyle(el, '::after').animationIterationCount") == '2'
                 assert cta.evaluate("el => getComputedStyle(el, '::after').animationDuration") == '1.5s'
@@ -146,7 +184,8 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
                 continue
             assert cta.evaluate("el => getComputedStyle(el, '::after').animationName") != 'fc-cta-ripple'
 
-            expect(page.get_by_role('heading', name='Bài tập của em', exact=True)).to_be_visible()
+            if not reading:
+                expect(page.get_by_role('heading', name='Bài tập của em', exact=True)).to_be_visible()
             expect(page.get_by_role('heading', name='Đọc mở rộng', exact=True)).to_be_visible()
             if check_3d and width == 1440:
                 opened = hero.locator('.fc-book-opening[data-phase="open"] canvas')
@@ -194,6 +233,10 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
                 expect(scene.locator('[data-phase="settled"]')).to_have_count(1)
             if width < 960:
                 assert not any('renderBook-' in url or url.endswith('.glb') for url in resources)
+            if case == 'opening':
+                assert not errors, errors
+                ctx.close()
+                continue
             filters = page.get_by_role('group', name='Lọc bài tập theo trạng thái')
             for label in ('Cần làm 2', 'Cần sửa 1', 'Đã xong 1'):
                 expect(filters.get_by_role('button', name=label, exact=True)).to_be_visible()

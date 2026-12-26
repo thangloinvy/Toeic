@@ -120,6 +120,13 @@
     "BP01": {
       "referencePage": "1:4",
       "referenceNode": "1:371",
+      "guideNode": "61:459",
+      "bookScenes": {
+        "source": "recommended-task",
+        "desktopWidthFraction": [1280, 1536],
+        "mobileWidthFraction": [1, 1],
+        "fit": "contain-visible-layers"
+      },
       "referenceName": "Phương án 2 (Explore)",
       "layout": "panorama",
       "artworkAsset": "src/components/student/art/explore-harbor.jpg",

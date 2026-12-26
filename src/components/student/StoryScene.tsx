@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { StorySceneLayers } from '../../types/reading';
 import {
   normalizeCoverUrl,
@@ -7,8 +7,10 @@ import {
 import {
   BOOK_COVER_SIZES,
   STORY_SCENE_SIZES,
+  sceneCrossOrigin,
   buildResponsiveSrcSet,
 } from '../../utils/responsiveWebp';
+import { frameStyle, measureScene, releaseFrame } from './exploreFraming';
 import { BookOpening, type PreviewStatus } from './book3d/BookOpening';
 import ellisExplorePopupArt from './art/ellis-explore-popup.webp';
 import exploreHarbor from './art/explore-harbor.jpg';
@@ -135,8 +137,35 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const validCoverUrl =
     normalizedCover && !failedUrls[normalizedCover] ? normalizedCover : null;
 
-  // The Explore reference is the default Today panorama. Keep explicitly
-  // authored scenes, 3D modes and the teacher's preview independent of it.
+  const showLayers = mode !== 'book3d' && !(mode === 'static' && validCustomScene);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const urls = showLayers && validLayerBase
+    ? [validLayerBase, validLayerLight, validLayerClouds, validLayerMidground, validLayerFront]
+    : [singleSceneUrl];
+  const artwork = size === 'desktop' ? releaseFrame(urls.filter((url): url is string => !!url)) : null;
+  const frameKey = JSON.stringify(urls);
+  const knownFrame = !!artwork;
+  const baseReady = !!validLayerBase && isUrlReady(validLayerBase);
+  const [measured, setMeasured] = useState<{ key: string; style: React.CSSProperties | undefined }>();
+  useLayoutEffect(() => {
+    const node = sceneRef.current;
+    if (size !== 'desktop' || !node || (showLayers && validLayerBase && !baseReady)) return;
+    if (knownFrame) return;
+    const images = Array.from(node.querySelectorAll<HTMLImageElement>('.fc-scene-layer'));
+    const fit = () => {
+      if (!images.every(img => img.complete)) return;
+      setMeasured({ key: frameKey, style: frameStyle(measureScene(images)) });
+    };
+    fit();
+    node.addEventListener('load', fit, true);
+    return () => node.removeEventListener('load', fit, true);
+  }, [size, frameKey, knownFrame, baseReady, showLayers, validLayerBase]);
+  const sceneStyle = size === 'desktop'
+    ? frameStyle(artwork) ??
+      (measured?.key === frameKey ? measured.style : undefined)
+    : undefined;
+
+  // The reference panorama is also the neutral background for non-book tasks.
   if (size === 'desktop' && !validCustomScene && !validLayerBase &&
       mode !== 'book3d' && !failedUrls[exploreHarbor]) {
     return (
@@ -157,7 +186,6 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const widthClass = SIZE_MAX_WIDTH[size];
   const coverSizeClass = COVER_FRAME_HEIGHT[size];
 
-  const showLayers = mode !== 'book3d' && !(mode === 'static' && validCustomScene);
   const hybrid = mode === 'hybrid' && !!validLayerBase;
   const wants3d = hybrid || mode === 'book3d' || (!mode && !validCustomScene && !validLayerBase);
   const opening = (size === 'desktop' || onPreview) && cleanTitle && wants3d
@@ -167,7 +195,6 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const motion = mode === 'static' ? 'fc-scene-still' : hybrid ? 'fc-scene-hybrid' : '';
 
   if (showLayers && validLayerBase) {
-    const baseReady = isUrlReady(validLayerBase);
     const baseSrcSet = buildResponsiveSrcSet(variants?.base);
     const lightSrcSet = buildResponsiveSrcSet(variants?.light);
     const cloudsSrcSet = buildResponsiveSrcSet(variants?.clouds);
@@ -177,6 +204,9 @@ export const StoryScene: React.FC<StorySceneProps> = ({
     return (
       <div
         className={`fc-story-scene fc-story-scene--layered relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${motion} ${className}`}
+        ref={sceneRef}
+        style={sceneStyle}
+        data-art-poster={artwork?.poster || undefined}
         data-story-scene-mode="layered"
         data-hybrid={hybrid || undefined}
         data-base-ready={baseReady ? 'true' : 'false'}
@@ -187,6 +217,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         {/* Primary background/base layer loads FIRST with high priority */}
         <img
           ref={bindReadyRef(validLayerBase)}
+          crossOrigin={sceneCrossOrigin(validLayerBase)}
           src={validLayerBase}
           srcSet={baseSrcSet}
           sizes={baseSrcSet ? STORY_SCENE_SIZES : undefined}
@@ -205,6 +236,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         {/* Decorative layers mount AFTER base is ready with low fetch priority */}
         {baseReady && validLayerLight ? (
           <img
+            crossOrigin={sceneCrossOrigin(validLayerLight)}
             src={validLayerLight}
             srcSet={lightSrcSet}
             sizes={lightSrcSet ? STORY_SCENE_SIZES : undefined}
@@ -218,6 +250,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         ) : null}
         {baseReady && validLayerClouds ? (
           <img
+            crossOrigin={sceneCrossOrigin(validLayerClouds)}
             src={validLayerClouds}
             srcSet={cloudsSrcSet}
             sizes={cloudsSrcSet ? STORY_SCENE_SIZES : undefined}
@@ -231,6 +264,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         ) : null}
         {baseReady && validLayerMidground ? (
           <img
+            crossOrigin={sceneCrossOrigin(validLayerMidground)}
             src={validLayerMidground}
             srcSet={midSrcSet}
             sizes={midSrcSet ? STORY_SCENE_SIZES : undefined}
@@ -244,6 +278,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         ) : null}
         {baseReady && validLayerFront ? (
           <img
+            crossOrigin={sceneCrossOrigin(validLayerFront)}
             src={validLayerFront}
             srcSet={frontSrcSet}
             sizes={frontSrcSet ? STORY_SCENE_SIZES : undefined}
@@ -266,6 +301,8 @@ export const StoryScene: React.FC<StorySceneProps> = ({
     return (
       <div
         className={`fc-story-scene fc-story-scene--scene relative mx-auto w-full ${widthClass} aspect-[16/9] select-none ${motion} ${className}`}
+        ref={sceneRef}
+        style={sceneStyle}
         data-story-scene-mode="teacher-scene"
         aria-hidden="true"
       >
@@ -273,6 +310,7 @@ export const StoryScene: React.FC<StorySceneProps> = ({
         <div className="fc-scene-shadow" />
         <img
           ref={bindReadyRef(singleSceneUrl)}
+          crossOrigin={sceneCrossOrigin(singleSceneUrl)}
           src={singleSceneUrl}
           srcSet={sceneSrcSet}
           sizes={sceneSrcSet ? STORY_SCENE_SIZES : undefined}

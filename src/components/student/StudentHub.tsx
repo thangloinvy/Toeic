@@ -1429,48 +1429,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return toCachedShelfBookPreview(readTodaySceneCache(stuId));
   }, [hubData?.student.id]);
 
-  // Immediate Explore shell preview for a returning student while `login_student_hub` restores.
-  const restoreShelfBookPreview = useMemo(() => {
-    if (hubData || !hasActiveStudentSession(savedSession)) return null;
-    const liveTop = readingShelf.activeBooks[0] ?? readingShelf.allBooks[0];
-    if (liveTop) {
-      return {
-        bookId: liveTop.bookId,
-        title: liveTop.title,
-        author: liveTop.author,
-        level: liveTop.level,
-        coverUrl: liveTop.coverUrl,
-        storySceneUrl: liveTop.storySceneUrl,
-        storySceneLayers: liveTop.storySceneLayers,
-        completedSections: liveTop.completedSections,
-        totalSections: liveTop.totalSections,
-        nextSectionTitle: liveTop.nextSectionTitle,
-      };
-    }
-    return toCachedShelfBookPreview(readTodaySceneCache(savedSession!.studentId));
-  }, [hubData, savedSession, readingShelf]);
-
-  useEffect(() => {
-    const stuId = hubData?.student.id;
-    if (!stuId || readingBooksState !== 'ready') return;
-    const topBook = readingShelf.activeBooks[0] ?? readingShelf.allBooks[0];
-    if (!topBook) {
-      clearTodaySceneCache(stuId);
-      return;
-    }
-    writeTodaySceneCache(stuId, {
-      bookId: topBook.bookId,
-      title: topBook.title,
-      author: topBook.author,
-      level: topBook.level,
-      storySceneUrl: topBook.storySceneUrl,
-      storySceneLayers: topBook.storySceneLayers,
-      coverUrl: topBook.coverUrl,
-      completedSections: topBook.completedSections,
-      totalSections: topBook.totalSections,
-      nextSectionTitle: topBook.nextSectionTitle,
-    });
-  }, [hubData?.student.id, readingBooksState, readingShelf]);
   const todayTaskGroups = useMemo(() => {
     const groups: Record<AssignmentFilter, UnifiedStudentTask[]> = { todo: [], redo: [], completed: [] };
     for (const task of unifiedSummary.tasks) {
@@ -2362,6 +2320,26 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [availableTaskTracks]
   );
 
+  const recommendation = recommendTask(
+    unifiedSummary.tasks, budget, canResumeExam, topWeakness?.part ?? ownErrorItems[0]?.part,
+  );
+  const featuredBook = recommendation.task?.readingProgress;
+  const featuredTitle = recommendation.task?.title;
+  useEffect(() => {
+    const stuId = hubData?.student.id;
+    if (!stuId || readingBooksState !== 'ready') return;
+    if (!featuredBook) {
+      clearTodaySceneCache(stuId);
+      return;
+    }
+    writeTodaySceneCache(stuId, {
+      ...featuredBook,
+      title: featuredTitle,
+      completedSections: featuredBook.completed,
+      totalSections: featuredBook.total,
+    });
+  }, [hubData?.student.id, readingBooksState, featuredBook, featuredTitle]);
+
   // Loading state on initial restore — render instant dark Explore Today stage for returning students.
   if (loading && !hubData) {
     if (hasActiveStudentSession(savedSession) && activeTab === 'assignments') {
@@ -2376,18 +2354,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     <div className="today-hero-meta-row">
                       <p className="today-hero-date">Chào {firstName}</p>
                     </div>
-                    <StoryScene
-                      size="desktop"
-                      bookTitle={restoreShelfBookPreview?.title}
-                      author={restoreShelfBookPreview?.author}
-                      level={restoreShelfBookPreview?.level}
-                      storySceneUrl={restoreShelfBookPreview?.storySceneUrl}
-                      storySceneLayers={restoreShelfBookPreview?.storySceneLayers}
-                      coverUrl={restoreShelfBookPreview?.coverUrl}
-                    />
-                    <h1 className="today-masthead-title">
-                      {restoreShelfBookPreview?.title || 'Hôm nay'}
-                    </h1>
+                    <StoryScene size="desktop" />
+                    <h1 className="today-masthead-title">Hôm nay</h1>
                     <p className="today-masthead-detail" role="status">
                       Đang đồng bộ bài học hôm nay…
                     </p>
@@ -2490,9 +2458,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     }
   };
 
-  const recommendation = recommendTask(
-    unifiedSummary.tasks, budget, canResumeExam, topWeakness?.part ?? ownErrorItems[0]?.part,
-  );
   const rawVisibleTasks = todayTaskGroups[assignFilter];
   const visibleTasks =
     assignFilter === 'todo' &&

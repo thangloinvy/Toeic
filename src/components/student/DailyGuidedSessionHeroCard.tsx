@@ -115,7 +115,7 @@ export function DailyGuidedSessionHeroCard({
   const reviewLabel = plan.completedTodayTotal ? 'Tiếp tục ôn' : 'Bắt đầu ôn';
   const heroReadingCover = task?.kind === 'reading' ? task.readingProgress : undefined;
   const friendlyHeroTitle = task
-    ? resolveFriendlyTaskTitle(
+    ? (task.readingProgress && task.title.trim()) || resolveFriendlyTaskTitle(
         task.title,
         heroReadingCover?.nextSectionTitle,
         task.subtitle,
@@ -148,25 +148,8 @@ export function DailyGuidedSessionHeroCard({
   const done = plan.completedTodayTotal;
   const total = done + plan.remainingTodayTotal;
   const reviewPct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const sceneBook = heroReadingCover
-    ? {
-        title: task?.title ?? activeShelfBook?.title ?? null,
-        author: heroReadingCover.author ?? activeShelfBook?.author ?? null,
-        level: heroReadingCover.level ?? activeShelfBook?.level ?? null,
-        coverUrl: heroReadingCover.coverUrl ?? null,
-        storySceneUrl: heroReadingCover.storySceneUrl ?? null,
-        storySceneLayers: heroReadingCover.storySceneLayers ?? null,
-      }
-    : activeShelfBook
-      ? {
-          title: activeShelfBook.title,
-          author: activeShelfBook.author ?? null,
-          level: activeShelfBook.level ?? null,
-          coverUrl: activeShelfBook.coverUrl ?? null,
-          storySceneUrl: activeShelfBook.storySceneUrl ?? null,
-          storySceneLayers: activeShelfBook.storySceneLayers ?? null,
-        }
-      : null;
+  // The illustration and the CTA must describe the same assignment.
+  const sceneBook = task?.readingProgress;
 
   const displayReview =
     !ready ||
@@ -230,7 +213,7 @@ export function DailyGuidedSessionHeroCard({
       <div className="today-explore-stage">
         <div className="today-center-cluster">
           <StoryScene
-            bookTitle={sceneBook?.title}
+            bookTitle={sceneBook ? task?.title : null}
             author={sceneBook?.author}
             level={sceneBook?.level}
             storySceneUrl={sceneBook?.storySceneUrl}

@@ -44,13 +44,94 @@ main:has(> .student-today) {
   max-width: calc(100% - 2 * var(--today-gutter));
 }
 
-/* Preserve teacher artwork and the animated book in their native 16:9 slot. */
+/* BP01: the panorama and authored books share one horizontal window.
+   Fit the visible union of the planes without changing animation transforms. */
 .today-center-cluster .fc-story-scene:where(:not(.today-panorama)) {
-  width: 75%;
+  width: calc(1280 / 1536 * 100%);
+  margin-inline: calc(236 / 1536 * 100%) auto;
   max-width: none;
-  margin-inline: auto 1%;
-  aspect-ratio: 16 / 9;
   padding-block: 0;
+  --fc-art-width: 100%;
+  --fc-art-height: 100%;
+  --fc-art-window: 1.777778;
+  --fc-art-center-x: 0.5;
+  --fc-art-center-y: 0.5;
+  container-type: size;
+  aspect-ratio: var(--fc-art-window);
+  overflow: clip;
+}
+.today-center-cluster .fc-scene-layer {
+  width: var(--fc-art-width);
+  height: var(--fc-art-height);
+  max-width: none;
+  left: calc(50% - var(--fc-art-center-x) * var(--fc-art-width));
+  top: calc(50% - var(--fc-art-center-y) * var(--fc-art-height));
+}
+/* Transparent scenes can place the subject itself on the light plane.
+   Pulse its light without moving the subject beyond the measured edges. */
+@keyframes fc-art-light {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(html:not(.fc-reduce-motion)) .today-center-cluster .fc-scene-layer--light {
+    animation-name: fc-art-light;
+  }
+}
+/* The portrait release has a full-bleed sky and surf. Extend those two
+   planes to the window edges, keeping the ship and buildings proportional. */
+.today-center-cluster [data-art-poster] {
+  border-radius: 0.75rem;
+}
+.today-center-cluster [data-art-poster] .fc-scene-layer--light {
+  width: 100%;
+  height: auto;
+  inset: calc(31% - 64cqw) 0 auto;
+}
+.today-center-cluster [data-art-poster] .fc-scene-layer--base {
+  left: auto;
+  right: 0;
+}
+.today-center-cluster [data-art-poster] .fc-scene-layer--front {
+  width: 102%;
+  height: auto;
+  inset: calc(72% - 98cqw) -1% auto;
+}
+@media (min-width: 1024px) {
+  /* Give taller dioramas the space left after the real title, progress and
+     button have wrapped. A short viewport must never distort the artwork. */
+  .today-center-cluster:has(.fc-story-scene:not(.today-panorama)) {
+    height: min(68cqw, 100svh - 64px);
+    min-height: min-content;
+    padding-bottom: 1.4svh;
+    justify-content: flex-start;
+  }
+  .today-center-cluster .fc-story-scene:not(.today-panorama) {
+    flex: 1 1 0;
+    min-height: 28cqw;
+    max-height: calc(83.333cqw / var(--fc-art-window));
+    margin-block: auto;
+  }
+  .today-center-cluster:has(.fc-story-scene:not(.today-panorama)) > :not(.fc-story-scene) {
+    flex-shrink: 0;
+  }
+  .today-center-cluster:has(.fc-story-scene:not(.today-panorama)) .today-masthead-title {
+    font-size: clamp(2rem, min(4.6cqw, 6.3svh), 6.75rem);
+  }
+  .today-center-cluster:has(.fc-story-scene:not(.today-panorama)) .today-masthead-detail {
+    margin-top: 0;
+    font-size: clamp(0.95rem, min(1.6cqw, 2.45svh), 2rem);
+  }
+  .today-center-cluster:has(.fc-story-scene:not(.today-panorama)) .today-hero-actions {
+    margin-top: 1.25svh;
+  }
+  .today-center-cluster:has(.fc-story-scene:not(.today-panorama)) .today-main-action {
+    padding-block: 0.48em;
+    font-size: clamp(1rem, min(2cqw, 2.95svh), 2.5rem);
+  }
+  .today-explore-stage:has(.fc-story-scene:not(.today-panorama)) .today-journey-rail {
+    text-shadow: 0 1px 4px var(--fc-explore-canvas), 0 0 8px var(--fc-explore-canvas);
+  }
 }
 .today-center-cluster .fc-story-cover {
   height: 94%;

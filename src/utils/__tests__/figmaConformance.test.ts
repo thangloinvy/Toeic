@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { releaseFrame } from '../../components/student/exploreFraming';
 import path from 'node:path';
 // @ts-expect-error ESM helper script without .d.ts
 import { buildTokensCss } from '../../../scripts/sync-design-tokens.mjs';
@@ -27,7 +28,7 @@ interface FigmaBaseline {
     footerPx: number;
   };
   frames: {
-    BP01: { referenceNode: string; artworkAsset: string; layout: string; panoramaPx: [number, number]; artworkPx: Record<string, [number, number]> };
+    BP01: { guideNode: string; bookScenes: {source: string; desktopWidthFraction: [number, number]; fit: string}; referenceNode: string; artworkAsset: string; layout: string; panoramaPx: [number, number]; artworkPx: Record<string, [number, number]> };
     BP03: { defaultSplitPct: number; railWidthPx: number; headerMinHeightPx: number; maxIllustrationHeightAt720Px: number };
     BP04: { singleColumnMaxWidthPx: number };
   };
@@ -139,6 +140,18 @@ const todayCss = read('src/components/student/studentToday.css');
 const today = baseline.frames.BP01;
 assert.equal(today.referenceNode, '1:371', 'BP01 follows the approved Explore 2 reference');
 assert.equal(today.layout, 'panorama');
+assert.equal(today.guideNode, '61:459');
+assert.equal(today.bookScenes.source, 'recommended-task');
+assert.equal(today.bookScenes.fit, 'contain-visible-layers');
+const [artWidth, stageWidth] = today.bookScenes.desktopWidthFraction;
+assert.ok(todayCss.includes(`width: calc(${artWidth} / ${stageWidth} * 100%)`));
+const release = 'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/story-scene-webp-v1/';
+const forest = releaseFrame([release + 'robin-hood-3-base.webp']);
+assert.ok(forest && forest.x * 1120 <= 111 && (forest.x + forest.width) * 1120 >= 1036);
+assert.ok(forest.y * 630 <= 42 && (forest.y + forest.height) * 630 >= 606);
+assert.equal(releaseFrame([release + 'ellis-island-3-base.webp'])?.poster, true);
+assert.equal(releaseFrame(['/teacher/robin-hood-3-base.webp']), null);
+assert.equal(releaseFrame([release + 'robin-hood-3-base.webp', '/custom/light.webp']), null);
 assert.ok(fs.statSync(path.join(root, today.artworkAsset)).size > 0);
 assert.ok(read('src/components/student/StoryScene.tsx').includes(path.basename(today.artworkAsset)));
 for (const doc of ['docs/design-system.md', 'docs/repo-map.md']) {

@@ -3,6 +3,7 @@ import { normalizeCoverUrl, normalizeStorySceneLayers } from './readingCoverHelp
 import {
   BOOK_COVER_SIZES,
   STORY_SCENE_SIZES,
+  sceneCrossOrigin,
   buildResponsiveSrcSet,
 } from './responsiveWebp';
 import {
@@ -274,6 +275,7 @@ export function preloadTodaySceneImages(
     const link = document.createElement('link');
     link.rel = 'preload';
     link.as = 'image';
+    if (sceneCrossOrigin(entry.url)) link.crossOrigin = 'anonymous';
     link.href = entry.url;
     if (entry.srcSet) {
       link.setAttribute('imagesrcset', entry.srcSet);

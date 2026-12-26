@@ -3,8 +3,12 @@ import type { ResponsiveImageVariant } from '../types/reading';
 export const STORY_SCENE_WIDTHS = [480, 768, 1120] as const;
 export const BOOK_COVER_WIDTHS = [240, 480] as const;
 
+export function sceneCrossOrigin(url: string) {
+  return /^https:\/\/[^/]+\.supabase\.co\/storage\/v1\//i.test(url) ? 'anonymous' : undefined;
+}
+
 export const STORY_SCENE_SIZES =
-  '(max-width: 639px) 100vw, (max-width: 1023px) 90vw, (max-width: 1399px) 586px, 736px';
+  '(max-width: 1023px) 100vw, 83.33vw';
 export const BOOK_COVER_SIZES =
   '(max-width: 639px) 128px, (max-width: 1399px) 164px, 216px';
 
