@@ -32,7 +32,7 @@ assert.deepEqual(getQuestionFeedback(notes,'act','q1')?.source_citations, [first
 notes = setQuestionFeedback(notes,'act','q1',{comment:'Revised comment'});
 assert.deepEqual(getQuestionFeedback(notes,'act','q1')?.source_citations,[first,second]);
 notes = setQuestionFeedback(notes,'act','q2',{source_citations:[first]});
-assert.equal(getQuestionStatusMeta(getQuestionFeedback(notes,'act','q2')).graded,true);
+assert.equal(getQuestionStatusMeta(getQuestionFeedback(notes,'act','q2')).graded,false);
 notes = setQuestionFeedback(notes,'act','q3',{comment:'Reread the dialogue',redo_required:true});
 assert.equal(questionRequiresReadingRedo(notes,'act','q1'),false);
 assert.equal(questionRequiresReadingRedo(notes,'act','q2'),false);

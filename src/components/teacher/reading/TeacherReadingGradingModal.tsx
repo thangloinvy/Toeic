@@ -278,6 +278,26 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 }) => {
   const [fullscreen, setFullscreen] = useState(false);
   const [studioMode, setStudioMode] = useState<'fast' | 'compare' | 'deep'>('fast');
+  const previousMode = useRef<'fast' | 'deep'>('fast');
+  const reader = useRef<HTMLDialogElement>(null);
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
+  const [lastQuote, setLastQuote] = useState<{ key: string; keys: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!lastQuote) return;
+    const timer = window.setTimeout(() => setLastQuote(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [lastQuote]);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const resize = () => setCompact(!media.matches);
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+  useLayoutEffect(() => {
+    const el = reader.current;
+    if (studioMode === 'compare' && compact && el && !el.open) el.showModal();
+    return () => el?.close();
+  }, [studioMode, compact, submission?.id, open]);
   const [panelWidthPx, setPanelWidthPx] = useState(320);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [pendingSaveGuardOpen, setPendingSaveGuardOpen] = useState(false);
@@ -364,6 +384,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         );
         if (panelInput) {
           panelInput.focus({ preventScroll: true });
+          panelInput.scrollIntoView({ block: 'nearest' });
           const len = panelInput.value.length;
           try {
             panelInput.setSelectionRange(len, len);
@@ -567,6 +588,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   const hasChapterPassage = Boolean(section.content_markdown?.trim());
 
   const switchStudioMode = (nextMode: 'fast' | 'compare' | 'deep') => {
+    if (studioMode !== 'compare') previousMode.current = studioMode;
     setStudioMode(nextMode);
     if (nextMode === 'compare' && hasChapterPassage) {
       onRequestCollapseRail?.(true);
@@ -760,7 +782,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   useEffect(() => {
     if (!open || !submission || effectiveShortcutsPaused) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || reader.current?.open) return;
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'Enter') {
         e.preventDefault();
         if (!savingReview) {
@@ -997,11 +1019,16 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   };
 
   const handleQuoteChapterCitations = (citations: ReadingSourceCitation[]) => {
-    if (!activePanelTarget) return false;
+    if (!activePanelTarget || !submission) return false;
     const target = activePanelTarget;
     const valid = citations.filter(citation => citation.section_id === section.id);
     if (!valid.length) return false;
     const curr = getQuestionFeedback(itemNotesDraft, target.activityId, target.itemKey);
+    const keys = new Set(valid.map(readingCitationKey));
+    if (curr?.source_citations?.some(c => keys.has(readingCitationKey(c)))) {
+      onNotify('Câu này đã có dẫn chứng đó.', 'info');
+      return false;
+    }
     const combined = Array.from(new Map([...(curr?.source_citations ?? []), ...valid].map(c => [readingCitationKey(c), c])).values());
     if (combined.length > MAX_READING_CITATIONS) {
       onNotify('Tối đa 12 dẫn chứng mỗi câu. Hãy xóa dẫn chứng không cần thiết.', 'info');
@@ -1013,8 +1040,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       if (next.length > MAX_READING_CITATIONS) return prev;
       return setQuestionFeedback(prev, target.activityId, target.itemKey, { source_citations: next });
     });
-    // Keep chapter/key in view so consecutive excerpts can be attached without reopening the panel.
-    onNotify(`Đã gắn dẫn chứng vào ${target.questionLabel} (chưa gửi học sinh).`, 'success');
+    setLastQuote({ key: submission.id + target.compositeKey, keys });
+    if (compact) switchStudioMode(previousMode.current);
+    openFeedbackPanelWithLayout();
+    setPendingFocusTarget({ kind: 'comment', compositeKey: target.compositeKey });
     return true;
   };
 
@@ -1847,19 +1876,28 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
         {/* 3-Column Studio Body: Optional 45% Chapter Pane + Paper Sheet + Inline 320px GÓP Ý Panel */}
         <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
-          {submission && studioMode === 'compare' && hasChapterPassage ? (
-            <div className="hidden lg:flex lg:w-[44%] min-w-[280px] max-w-[560px] shrink-0 min-h-0 flex-col">
+          {submission && hasChapterPassage && activePanelTarget && (compact || studioMode === 'compare') && (() => {
+            const pane = (
               <TeacherChapterComparisonPane
                 key={`${submission.id}:${section.id}`}
                 bookTitle={bookTitle}
                 sectionTitle={section.title}
                 contentMarkdown={section.content_markdown ?? ''}
                 sectionId={section.id}
-                targetLabel={activePanelTarget ? `${activePanelTarget.activityLabel} · ${activePanelTarget.questionLabel}` : undefined}
+                targetKey={activePanelTarget.compositeKey}
+                targetLabel={`${activePanelTarget.activityLabel} · ${activePanelTarget.questionLabel}`}
+                existing={getQuestionFeedback(itemNotesDraft, activePanelTarget.activityId, activePanelTarget.itemKey)?.source_citations}
+                onBack={() => switchStudioMode(previousMode.current)}
                 onAddCitations={handleQuoteChapterCitations}
               />
-            </div>
-          ) : null}
+            );
+            return compact ? (
+              <dialog ref={reader} aria-label="Đối chiếu sách" onCancel={() => switchStudioMode(previousMode.current)}
+                onKeyDown={e => e.stopPropagation()} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 p-0">
+                <div className="flex h-full flex-col">{pane}</div>
+              </dialog>
+            ) : <div className="flex w-[37%] max-w-[560px] shrink-0 min-h-0 flex-col">{pane}</div>;
+          })()}
 
           <div
             ref={scrollBodyRef}
@@ -1870,24 +1908,6 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             }}
             className={`fc-studio-switch-fade flex-1 min-w-0 min-h-0 overflow-y-auto px-2.5 py-3 sm:px-5 sm:py-5 space-y-3 clean-scroll ${embedded ? 'lg:px-6' : ''}`}
           >
-            {submission && studioMode === 'compare' && hasChapterPassage ? (
-              <details className="lg:hidden rounded-xl border border-[var(--fc-ui-divider)] bg-white overflow-hidden">
-                <summary className="cursor-pointer px-3.5 py-2.5 text-xs font-bold text-[var(--fc-study-primary)]">
-                  Mở văn bản đối chiếu ({section.title})
-                </summary>
-                <div className="flex min-h-0 h-[min(55vh,420px)] flex-col border-t border-[var(--fc-ui-divider)]">
-                  <TeacherChapterComparisonPane
-                    key={`${submission.id}:${section.id}`}
-                    bookTitle={bookTitle}
-                    sectionTitle={section.title}
-                    contentMarkdown={section.content_markdown ?? ''}
-                    sectionId={section.id}
-                targetLabel={activePanelTarget ? `${activePanelTarget.activityLabel} · ${activePanelTarget.questionLabel}` : undefined}
-                onAddCitations={handleQuoteChapterCitations}
-                  />
-                </div>
-              </details>
-            ) : null}
             {advanceBanner ? (
               <div
                 role="status"
@@ -2658,6 +2678,32 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   </div>
 
                   <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3.5 clean-scroll">
+                    {hasChapterPassage && studioMode !== 'compare' && (
+                      <button type="button" onClick={() => switchStudioMode('compare')}
+                        className="flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--fc-study-selected)] text-sm font-semibold text-[var(--fc-study-primary)]">
+                        <BookOpen size={16} /> Mở đoạn sách
+                      </button>
+                    )}
+                    {pFb?.source_citations?.length ? <ReadingCitationLinks citations={pFb.source_citations} source={{ sectionId: section.id, sectionTitle: section.title, bookTitle, contentMarkdown: section.content_markdown ?? '' }} onRemove={citation => onChangeItemNotesDraft(prev => {
+                      const current = getQuestionFeedback(prev, pActId, pItemKey);
+                      return setQuestionFeedback(prev, pActId, pItemKey, { source_citations: (current?.source_citations ?? []).filter(c => readingCitationKey(c) !== readingCitationKey(citation)) });
+                    })} /> : null}
+
+                    {lastQuote?.key === submission.id + pKey && pFb?.source_citations?.some(c => lastQuote.keys.has(readingCitationKey(c))) && (
+                      <div role="status" className="flex items-center justify-between gap-2 text-sm text-[var(--fc-study-success-ink)]">
+                        Đã thêm dẫn chứng
+                        <button type="button" className="min-h-11 font-bold underline" onClick={() => {
+                          onChangeItemNotesDraft(prev => {
+                            const current = getQuestionFeedback(prev, pActId, pItemKey);
+                            return setQuestionFeedback(prev, pActId, pItemKey, {
+                              source_citations: current?.source_citations?.filter(c => !lastQuote.keys.has(readingCitationKey(c))),
+                            });
+                          });
+                          setLastQuote(null);
+                          setPendingFocusTarget({ kind: 'comment', compositeKey: pKey });
+                        }}>Hoàn tác</button>
+                      </div>
+                    )}
                     {/* 1. Comment Box */}
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
@@ -2673,7 +2719,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             setQuestionFeedback(prev, pActId, pItemKey, { comment: nextVal })
                           )
                         }
-                        placeholder="Nhập góp ý... (⌘+Enter lưu nháp, ⌘+Shift+Enter trả bài, Esc thu gọn)"
+                        placeholder="Viết nhận xét cho học sinh…"
                         onEscape={() => closeInlineEditorAndRestoreFocus('comment', pKey)}
                         onSubmitShortcut={() =>
                           void onSaveReview({
@@ -2684,11 +2730,6 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         }
                       />
                     </div>
-
-                    {pFb?.source_citations?.length ? <ReadingCitationLinks citations={pFb.source_citations} source={{ sectionId: section.id, sectionTitle: section.title, bookTitle, contentMarkdown: section.content_markdown ?? '' }} onRemove={citation => onChangeItemNotesDraft(prev => {
-                      const current = getQuestionFeedback(prev, pActId, pItemKey);
-                      return setQuestionFeedback(prev, pActId, pItemKey, { source_citations: (current?.source_citations ?? []).filter(c => readingCitationKey(c) !== readingCitationKey(citation)) });
-                    })} /> : null}
 
                     {/* 2. Collapsible Personal Comment Library */}
                     <details data-testid="teacher-comment-library" className="group border-t border-[var(--fc-ui-divider)] pt-2.5">

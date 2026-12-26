@@ -232,7 +232,12 @@ export function hasAnyQuestionFeedbackInActivity(
   if (!notes) return false;
   const prefix = `__q__${activityId}__`;
   return Object.keys(notes).some(
-    (k) => k.startsWith(prefix) && parseQuestionEntry(notes[k]) !== null
+    (k) => {
+      if (!k.startsWith(prefix)) return false;
+      const fb = parseQuestionEntry(notes[k]);
+      return Boolean(fb?.comment?.trim() || fb?.corrected_sentence?.trim() ||
+        fb?.error_chips?.length || fb?.redo_required);
+    }
   );
 }
 

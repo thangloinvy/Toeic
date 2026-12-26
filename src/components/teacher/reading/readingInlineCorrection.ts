@@ -108,7 +108,7 @@ export function getQuestionStatusMeta(
 ): { graded: boolean; label: string; tone: 'success' | 'caution' | 'none' } {
   if (!fb) return { graded: false, label: '', tone: 'none' };
   const hasCorrection = Boolean(fb.corrected_sentence?.trim());
-  const hasComment = Boolean(fb.comment?.trim() || fb.source_citations?.length || (fb.error_chips && fb.error_chips.length > 0));
+  const hasComment = Boolean(fb.comment?.trim() || (fb.error_chips && fb.error_chips.length > 0));
   if (fb.redo_required) {
     return { graded: true, label: 'Cần sửa lại', tone: 'caution' };
   }

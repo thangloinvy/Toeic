@@ -12,7 +12,12 @@ def run(url):
             page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(url.split('/tests/')[0]) else route.abort())
             page.goto(url); expect(page.get_by_text('Who asked about sadness?',exact=True)).to_be_visible(timeout=20000)
             page.get_by_role('button',name='Mở đoạn sách',exact=True).first.click()
-            if width<1024: page.get_by_text('Mở văn bản đối chiếu (Chapter 1)',exact=True).click()
+            def dismiss_feedback():
+                if width<1024:
+                    page.keyboard.press('Escape')
+            def open_second():
+                if width<1024:
+                    page.locator('[data-reading-question="fixture-citation-activity__q2"]').get_by_text('Mở đoạn sách',exact=True).click()
             pane=page.locator('[data-testid="reading-chapter-comparison-pane"]:visible'); expect(pane).to_be_visible()
             search=pane.get_by_role('searchbox',name='Tìm từ khóa trong chương sách'); search.fill('Why are you sad?')
             hit=pane.locator('[data-reading-search-hit]').first
@@ -23,6 +28,7 @@ def run(url):
             expect(pane.get_by_test_id('reading-add-selected-citations')).to_contain_text('Thêm 2 dẫn chứng')
             pane.get_by_test_id('reading-add-selected-citations').click();expect(page.get_by_test_id('fixture-count-q1')).to_have_text('2')
             expect(page.get_by_test_id('fixture-count-q2')).to_have_text('0')
+            dismiss_feedback()
             # Confirm an existing comment remains and the exact excerpt link opens the correct location.
             expect(page.get_by_text('Existing comment is preserved.',exact=True).first).to_be_visible()
             source_link=page.get_by_role('button',name='Mở nguồn dẫn chứng 1',exact=True).first; source_link.click()
@@ -32,23 +38,31 @@ def run(url):
             dialog.get_by_role('button',name='Đóng',exact=True).click()
             # Switching target never carries previous citations. Duplicate exact quotations are deduplicated.
             page.get_by_text('Who lost something?',exact=True).click()
+            open_second()
             expect(pane).to_contain_text('Conversation · Câu 2')
+            pane.get_by_role('button',name='Chọn nhiều',exact=True).click()
             search.fill('Sam replied')
             block=pane.locator('[data-citation-block]').filter(has_text='Sam replied').locator('..')
-            block.get_by_role('button',name='Trích dẫn vào nhận xét',exact=True).click()
-            expect(page.get_by_test_id('fixture-count-q2')).to_have_text('1')
-            block.get_by_role('button',name='Trích dẫn vào nhận xét',exact=True).click()
-            expect(page.get_by_test_id('fixture-count-q2')).to_have_text('1')
+            for attempt in range(2):
+                block.get_by_role('button',name='Trích dẫn vào nhận xét',exact=True).click()
+                expect(page.get_by_test_id('fixture-count-q2')).to_have_text('1')
+                if not attempt:
+                    expect(page.get_by_role('button', name='Hoàn tác',exact=True)).to_be_visible()
+                    dismiss_feedback()
+                    open_second()
+            if width<1024: pane.get_by_role('button',name='Quay lại chấm bài').click()
             expect(page.get_by_test_id('fixture-count-q1')).to_have_text('2')
             q2=page.locator('[data-reading-question="fixture-citation-activity__q2"]')
             q2.get_by_role('button',name='Xóa dẫn chứng 1').click()
             expect(page.get_by_test_id('fixture-count-q2')).to_have_text('0')
             expect(page.get_by_test_id('fixture-count-q1')).to_have_text('2')
+            open_second()
             search.fill('quiet garden')
             expect(pane.get_by_text('1/18',exact=True)).to_be_visible()
             pane.get_by_role('button',name='Kết quả tiếp theo').click()
             expect(pane.get_by_text('2/18',exact=True)).to_be_visible()
             page.wait_for_function('''() => {const pane=[...document.querySelectorAll('[data-testid="reading-chapter-comparison-pane"]')].find(e=>e.getBoundingClientRect().width>0);const hit=pane.querySelectorAll('[data-reading-search-hit]')[1].getBoundingClientRect();const scroll=pane.querySelector('[data-testid="reading-citation-scroll"]').getBoundingClientRect();return hit.top>=scroll.top-1&&hit.bottom<=scroll.bottom+1;}''')
+            if width<1024: pane.get_by_role('button',name='Quay lại chấm bài').click()
             # Save exclusively as a non-publishing draft; reload persistence is exercised by the harness.
             if width<640:
                 page.get_by_test_id('reading-mobile-action-bar').get_by_text('Thêm',exact=True).click()
