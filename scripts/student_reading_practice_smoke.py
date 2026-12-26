@@ -56,6 +56,11 @@ def check(page, images):
             if (!robin) snap.readingActivities.push({...research,id:'second',section_id:id,sort_order:2,
                 payload:{...research.payload,reading_box:{title:'Reference',text:story}}})
         }
+        // A reference-only sequence with a locked chapter and a later unlocked ending.
+        for (const [index, id] of ['note','gate','locked','ending'].entries()) {
+            snap.readingSections.push({...chapter,id,book_id:'robin',sort_order:index+2,
+                title:'Forest '+id, is_unlocked:id!=='locked'})
+        }
         store.saveDemoSnapshot(snap)
         return student.pin_code
     }""", STORY)
@@ -227,7 +232,15 @@ def check(page, images):
     review = page.locator('.book-review')
     expect(review.locator('nav')).to_have_count(0)
     expect(review).to_contain_text('Đáp án False')
-    # Primary CTA replaces "Xem kết quả" with "Thử lại câu này"
+    # Retry and progression are separate actions, even with a wrong answer.
+    advance = page.locator('[data-paper-footer] .book-continue')
+    expect(advance).to_contain_text('Chương tiếp theo')
+    expect(advance).to_contain_text('Chapter 2')
+    print('Mobile CTA', advance.bounding_box())
+    expect(advance).to_be_in_viewport(ratio=1)
+    page.get_by_role('button', name='Bằng chứng', exact=True).click()
+    expect(page.locator('.book-story-continue .book-continue')).to_be_visible()
+    page.get_by_role('button', name='Lời giải', exact=True).click()
     expect(page.get_by_role('button', name='Xem kết quả')).to_have_count(0)
     primary_cta = page.get_by_test_id('reading-primary-cta')
     expect(primary_cta).to_contain_text('Thử lại câu này')
@@ -260,7 +273,40 @@ def check(page, images):
     bar_h = review_bar.bounding_box()['height']
     assert bar_h <= 52, f'Expected desktop review bar height <= 52px, got {bar_h}px'
     photo('review-desktop')
+    page.set_viewport_size({'width': 1280, 'height': 720})
+    page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
+    expect(advance).to_be_in_viewport(ratio=1)
+    expect(primary_cta).to_be_in_viewport(ratio=1)
+    for width in [1440, 390]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        if width == 390:
+            open_section(2)
+            page.get_by_role('button', name='Lời giải', exact=True).click()
+        print('Review CTA', width, advance.bounding_box())
+        expect(advance).to_be_visible()
+        expect(advance).to_be_in_viewport(ratio=1)
+        advance.click()
+        expect(page.locator('[data-activity-format="fill_word_bank"]').first).to_be_attached()
+        expect(page.locator('.edition-book-menu')).not_to_have_attribute('open', '')
+        expect(page.locator('[data-paper-footer] .book-continue')).to_have_count(0)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.set_viewport_size({'width': 1440, 'height': 960})
     print(f'PASS BP07 review bar ({bar_h:.0f}px), breakdown, Bằng chứng/Lời giải, 2x2 matrix & responsive widths')
+
+    open_section('note', 'robin')
+    page.get_by_role('button', name='Đánh dấu đã đọc & Tiếp tục').click()
+    expect(page.get_by_role('heading', name='Forest gate').first).to_be_visible()
+    page.get_by_role('button', name='Đánh dấu đã đọc', exact=True).click()
+    expect(advance).to_contain_text('Chưa mở')
+    expect(advance).to_contain_text('Forest locked')
+    advance.click()
+    expect(page.locator('.edition-book-menu')).to_have_attribute('open', '')
+    open_section('ending', 'robin')
+    page.get_by_role('button', name='Đánh dấu đã đọc', exact=True).click()
+    expect(advance).to_contain_text('Về Tủ sách')
+    advance.click()
+    expect(page.locator('.reading-shelf-tile').first).to_be_visible()
+    print('PASS reading-only continuation, locked successor and return from final section')
 
     for section, kind in [(1, 'multi_select'), (3, 'fill_word_bank'), (4, 'ordering'), (5, 'multiple_choice'), (6, 'matching'),
                           (8, 'inline_choice'), (12, 'text_highlight'), (14, 'writing_project')]:

@@ -1039,3 +1039,86 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
     margin-bottom: 0.75rem;
   }
 }
+
+/* The next destination stays available while students review wrong answers. */
+.reading-edition [data-paper-footer][data-reading-review] {
+  display: flex;
+  height: auto;
+  flex-wrap: wrap;
+  gap: .25rem .5rem;
+  justify-content: flex-start;
+  padding-block: .5rem max(.5rem, env(safe-area-inset-bottom));
+}
+.reading-edition [data-reading-review] > button:not(.book-continue) {
+  order: 0;
+  flex: 1 1 7rem;
+  min-width: 0;
+  justify-content: center;
+  margin: 0;
+  padding: .25rem;
+  font-size: .8125rem;
+  line-height: 1.35;
+  white-space: normal;
+  color: var(--fc-study-primary);
+  background: transparent;
+}
+.reading-edition [data-reading-review] > button:not(.book-continue):hover {
+  background: var(--fc-study-selected);
+}
+.reading-edition button.book-continue {
+  display: flex;
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: .5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  background: var(--fc-study-primary);
+  color: var(--fc-study-on-primary);
+  border-radius: var(--fc-radius-button);
+  text-align: left;
+  line-height: 1.35;
+}
+.reading-edition .book-continue > span { min-width: 0; }
+.reading-edition .book-continue strong { display: block; font-size: .9375rem; }
+.reading-edition .book-continue small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .8125rem;
+  font-weight: 500;
+}
+.reading-edition .book-continue small svg { display: inline; vertical-align: middle; }
+.reading-edition .book-continue > svg { flex-shrink: 0; }
+.reading-edition .book-continue:hover { background: var(--fc-study-hover); }
+.reading-edition .book-continue:focus-visible {
+  outline: 2px solid var(--fc-study-text);
+  outline-offset: 2px;
+}
+.book-story-continue { display: none; }
+@media (width < 48rem) {
+  .book-story-continue { display: block; margin-top: .75rem; }
+}
+@media (width >= 64rem) and (height >= 44rem) {
+  /* Reserve the controls' actual height, including when their labels wrap. */
+  .reading-edition .edition-spread [data-reader-pane="exercises"]:has(> [data-reading-review]) {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .reading-edition .edition-spread [data-reader-pane="exercises"]:has(> [data-reading-review]) > [data-paper-exercises] {
+    display: flex;
+    flex-direction: column;
+    min-height: 12rem;
+    flex: 1 1 auto;
+    overflow-y: auto;
+  }
+  .reading-edition .edition-spread [data-reading-review] {
+    flex: none;
+    margin-top: .5rem;
+    padding-top: .5rem;
+  }
+}

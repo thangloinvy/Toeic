@@ -2,6 +2,7 @@ import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { BookshelfFirefly } from './BookshelfFirefly';
 import { chapterIllustration, CheckBeforeSubmit, PracticeHeading, ReadingReference } from './ReadingPractice';
 import type { WritingProjectPayload } from '../../types/reading';
+import { ReadingContinuation } from './ReadingContinuation';
 import { ReadingJourney } from './ReadingJourney';
 import { getReadingJourney } from './readingJourneyModel';
 import './bookActivityProgress.css';
@@ -1400,7 +1401,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         setCheerSection({ book: activeBookId, section: activeSectionId });
       }
       if (opts?.advanceToSectionId) {
-        setActiveSectionId(opts.advanceToSectionId);
+        openReadingSection(opts.advanceToSectionId);
         onNotify?.(`Đã hoàn tất "${submittingSecTitle}" và chuyển sang mục tiếp theo!`);
       } else {
         onNotify?.(`Đã nộp mục "${submittingSecTitle}" thành công!`);
@@ -1435,8 +1436,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     return null;
   }, [orderedSections, activeSection]);
 
-  const journey = progressBookEnabled && isSubmittedView && !isActiveRedoPending && activeSection
+  // The immediate successor is shared by reading, submission and review.
+  // A locked chapter must not silently jump to a later activity.
+  const readingPath = !isWorksheet && activeSection
     ? getReadingJourney(orderedSections, activeSection.id) : undefined;
+  const nextReadable = isWorksheet ? nextUnlockedSection
+    : readingPath?.next?.is_unlocked ? readingPath.next : null;
+  const reviewPath = isSubmittedView && !isActiveRedoPending ? readingPath : undefined;
+  const journey = progressBookEnabled ? reviewPath : undefined;
   // Completion comes from actual submissions and all required sections, not the last page visited.
   const chapterDone = Boolean(journey?.current.category === 'chapter_check' && activeSection &&
     (!activeActivities.length || bookActivityProgress?.bySection.get(activeSection.id)?.submitted === activeActivities.length));
@@ -1463,14 +1470,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     setActiveSectionId(id);
   };
   const openJourneyNext = (id: string) => {
-    if (journey?.next?.id !== id || !journey.next.is_unlocked) return;
+    if (reviewPath?.next?.id !== id || !reviewPath.next.is_unlocked) return;
     openReadingSection(id);
   };
   useEffect(() => {
     if (!sectionDestination || sectionDestination.section !== activeSectionId) return;
     const frame = window.requestAnimationFrame(() => {
       const story = storyContainerRef.current;
-      const scrollers = story?.querySelectorAll<HTMLElement>('[data-edition], .editorial-reading-prose');
+      const scrollers = sectionContentRef.current?.querySelectorAll<HTMLElement>(
+        '[data-edition], .editorial-reading-prose, [data-reader-pane], [data-paper-exercise-scroll]'
+      );
       scrollers?.forEach(element => { element.scrollTop = 0; });
       const visible = (node: HTMLElement) => node.getClientRects().length > 0;
       const heading = Array.from(story?.querySelectorAll<HTMLElement>('h1, h2') ?? []).find(visible) ??
@@ -3174,9 +3183,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 : undefined;
             const isSectionReviewConfirmed = Boolean(reviewConfirmedBySection[activeSection.id]);
 
+            const continuation = reviewPath && (
+              <ReadingContinuation next={reviewPath.next} onNext={openJourneyNext}
+                onExit={goBack} onContents={openBookProgress} />
+            );
             const actionFooterNode = (
               <div
                 className="bg-white border border-fc-divider rounded-2xl p-3 sm:px-4 flex flex-wrap items-center justify-between gap-2.5"
+                data-reading-review={reviewPath ? true : undefined}
                 data-paper-footer={!isWorksheet || undefined}
                 data-cta-state={
                   isSubmittedView
@@ -3190,6 +3204,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         : 'has_blank'
                 }
               >
+                {continuation}
                 {!hasActivities ? (
                   !isSubmittedView ? (
                     <>
@@ -3197,13 +3212,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         Mục đọc tham khảo — không cần làm bài tập ở phần này.
                       </span>
                       <div className="flex flex-wrap items-center gap-2 ml-auto">
-                        {nextUnlockedSection ? (
+                        {nextReadable ? (
                           <button
                             type="button"
-                            onClick={() => setActiveSectionId(nextUnlockedSection.id)}
+                            onClick={() => openReadingSection(nextReadable.id)}
                             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs sm:text-sm font-bold text-fc-text"
                           >
-                            <span>Bỏ qua, xem: {nextUnlockedSection.title}</span>
+                            <span>Bỏ qua, xem: {nextReadable.title}</span>
                             <ArrowRight className="w-4 h-4" />
                           </button>
                         ) : null}
@@ -3212,7 +3227,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           disabled={submitting}
                           onClick={() =>
                             void handleSubmitSection({
-                              advanceToSectionId: nextUnlockedSection?.id ?? null,
+                              advanceToSectionId: nextReadable?.id ?? null,
                             })
                           }
                           className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
@@ -3221,7 +3236,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           <span>
                             {submitting
                               ? 'Đang lưu...'
-                              : nextUnlockedSection
+                              : nextReadable
                                 ? 'Đánh dấu đã đọc & Tiếp tục'
                                 : 'Đánh dấu đã đọc'}
                           </span>
@@ -3234,13 +3249,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <CheckCircle2 className="w-4 h-4 text-fc-success" />
                         <span>Đã đọc xong mục này</span>
                       </span>
-                      {!journey && nextUnlockedSection ? (
+                      {isWorksheet && nextReadable ? (
                         <button
                           type="button"
-                          onClick={() => setActiveSectionId(nextUnlockedSection.id)}
+                          onClick={() => openReadingSection(nextReadable.id)}
                           className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs sm:text-sm font-extrabold text-white ml-auto"
                         >
-                          <span>Mục tiếp theo: {nextUnlockedSection.title}</span>
+                          <span>Mục tiếp theo: {nextReadable.title}</span>
                           <ArrowRight className="w-4 h-4" />
                         </button>
                       ) : null}
@@ -3405,7 +3420,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           </button>
                         );
                       }
-                      if (!journey && nextUnlockedSection) {
+                      if (reviewPath) return null;
+                      if (nextUnlockedSection) {
                         return (
                           <button
                             type="button"
@@ -3997,7 +4013,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           onClick={() => {
                             setMobilePane('exercises');
                             requestAnimationFrame(() => navWorkspace.current?.closest<HTMLElement>('[data-reader-pane]')?.focus());
-                          }}>Làm bài tập <ArrowRight size={18} aria-hidden /></button>}
+                          }}>{isSubmittedView ? 'Xem lời giải' : 'Làm bài tập'} <ArrowRight size={18} aria-hidden /></button>}
+                        {!storyOnly && continuation && (
+                          <div className="book-story-continue">{continuation}</div>
+                        )}
                       </div>
                       {!isWorksheet && !storyOnly && (
                         <div
@@ -4035,13 +4054,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       {storyOnly && (
                         <>
                           {teacherFeedbackNode}
+                          {continuation}
                           <div className="flex justify-end">
                             <button
                               type="button"
                               onClick={() => setSplitLayoutChoice('balanced')}
                               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-sm font-extrabold shadow-xs"
                             >
-                              <span>Làm bài tập chương này ({activeActivities.length})</span>
+                              <span>{isSubmittedView ? 'Xem lời giải' : 'Làm bài tập chương này'} ({activeActivities.length})</span>
                               <ArrowRight className="w-4 h-4" />
                             </button>
                           </div>
