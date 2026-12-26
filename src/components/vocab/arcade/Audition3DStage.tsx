@@ -104,7 +104,9 @@ interface Audition3DStageProps {
   active?: boolean;
 }
 
-const MIN_CLIP_HOLD_SEC = 1.6;
+const MIN_CLIP_HOLD_SEC = 6.0;
+const SHORT_CLIP_SEC = 3.0;
+const PHRASE_END_WINDOW_SEC = 0.85;
 
 interface LoadedDancerActor {
   /** Identity of the inputs this actor was built from (url + outfit tint + quality + clips). */
@@ -714,6 +716,42 @@ function resolveVariantCounts(
     }
   }
   return counts;
+}
+
+function pickPreferredDanceCandidate(
+  actor: LoadedDancerActor,
+  slot: AuditionDanceState,
+  variantIdx: number,
+  avoidAction?: THREE.AnimationAction | null
+): { slot: AuditionDanceState; action: THREE.AnimationAction; key: string } | null {
+  const variantList = actor.actionVariants[slot];
+  if (variantList && variantList.length > 0) {
+    const prefersLong = slot !== 'miss' && slot !== 'idle';
+    const pool = prefersLong
+      ? variantList
+          .map((action, idx) => ({ action, idx }))
+          .filter(({ action }) => action.getClip().duration >= SHORT_CLIP_SEC)
+      : variantList.map((action, idx) => ({ action, idx }));
+    const usable =
+      pool.length > 0 ? pool : variantList.map((action, idx) => ({ action, idx }));
+    const withoutAvoid =
+      avoidAction && usable.length > 1
+        ? usable.filter((item) => item.action !== avoidAction)
+        : usable;
+    const finalPool = withoutAvoid.length > 0 ? withoutAvoid : usable;
+    const chosen = finalPool[Math.abs(Math.floor(variantIdx)) % finalPool.length];
+    return {
+      slot,
+      action: chosen.action,
+      key: `${slot}:${chosen.idx}`,
+    };
+  }
+
+  const fallback = actor.actions[slot];
+  if (fallback) {
+    return { slot, action: fallback, key: `${slot}:0` };
+  }
+  return null;
 }
 
 function resolveMixamoActionForState(
@@ -1333,8 +1371,8 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       const speedProfile =
         AUDITION_SPEED_PROFILES[snap.paceMode] ?? AUDITION_SPEED_PROFILES.normal;
       const animTimeScale = Math.min(
-        2.25,
-        Math.max(0.45, (snap.bpm / 100) * speedProfile.danceTimeScale)
+        1.28,
+        Math.max(0.78, (snap.bpm / 100) * speedProfile.danceTimeScale)
       );
       const stageEnergy = speedProfile.stageEnergy;
 
@@ -1563,34 +1601,73 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               : null;
 
           if (resolvedMixamo && actor.vrmMixer) {
-            const variantList = actor.actionVariants[resolvedMixamo.slot];
-            const safeIdx =
-              variantList && variantList.length > 0
-                ? Math.abs(Math.floor(variantIdx)) % variantList.length
-                : 0;
-            const nextAction =
-              (variantList && variantList[safeIdx]) || resolvedMixamo.action;
-            const nextVariantKey = `${resolvedMixamo.slot}:${safeIdx}`;
-            const isUrgentTransition =
-              resolvedMixamo.slot === 'miss' ||
-              resolvedMixamo.slot === 'fever' ||
-              arcPhase === 'finish_move' ||
-              actor.activeAction === null;
+            const enteringMiss =
+              resolvedMixamo.slot === 'miss' && actor.activeActionState !== 'miss';
+            const recoveringFromMiss =
+              actor.activeActionState === 'miss' && resolvedMixamo.slot !== 'miss';
+            const currentDur = actor.activeAction
+              ? Math.max(0.05, actor.activeAction.getClip().duration)
+              : 0;
+            const currentTime = actor.activeAction
+              ? actor.activeAction.time % currentDur
+              : 0;
+            const remainingSec = currentDur - currentTime;
             const holdElapsed = elapsedTotal - actor.lastTransitionAtSec;
+            const isShortCurrentClip = currentDur < SHORT_CLIP_SEC;
+            const isCurrentClipEnding =
+              actor.activeAction !== null &&
+              (isShortCurrentClip
+                ? currentTime >= Math.min(currentDur * 0.72, currentDur - 0.25)
+                : remainingSec <= PHRASE_END_WINDOW_SEC);
+
+            const isPlayingContinuous =
+              snap.isPlayingHud &&
+              actor.activeAction !== null &&
+              !enteringMiss &&
+              !recoveringFromMiss &&
+              resolvedMixamo.slot !== 'idle';
+
+            const canAdvancePlayingClip =
+              isPlayingContinuous &&
+              isCurrentClipEnding &&
+              (isShortCurrentClip || holdElapsed >= MIN_CLIP_HOLD_SEC);
+
+            const preferred = pickPreferredDanceCandidate(
+              actor,
+              resolvedMixamo.slot,
+              canAdvancePlayingClip ? variantIdx + 1 : variantIdx,
+              canAdvancePlayingClip ? actor.activeAction : null
+            );
+            const nextAction = preferred?.action ?? resolvedMixamo.action;
+            const nextVariantKey = preferred?.key ?? `${resolvedMixamo.slot}:0`;
+
             const shouldSwitch =
-              actor.activeVariantKey !== nextVariantKey &&
-              (!snap.isPlayingHud || isUrgentTransition || holdElapsed >= MIN_CLIP_HOLD_SEC);
+              actor.activeAction === null ||
+              (snap.isPlayingHud
+                ? enteringMiss ||
+                  recoveringFromMiss ||
+                  (actor.activeActionState === 'idle' && resolvedMixamo.slot !== 'idle') ||
+                  (canAdvancePlayingClip && nextAction !== actor.activeAction)
+                : actor.activeVariantKey !== nextVariantKey);
 
             let switchedThisFrame = false;
             if (shouldSwitch) {
               switchedThisFrame = true;
               const prevAction = actor.activeAction;
+              const fadeSec = enteringMiss
+                ? 0.24
+                : recoveringFromMiss
+                  ? 0.42
+                  : snap.isPlayingHud
+                    ? 0.68
+                    : Math.max(0.42, movePlan.crossFadeSec);
+
               // Fade out / stop any stray running background actions cleanly
               for (let i = 0; i < actor.allActions.length; i++) {
                 const bg = actor.allActions[i];
                 if (bg !== prevAction && bg !== nextAction && bg.isRunning()) {
                   if (shouldFreezeDance) bg.stop();
-                  else bg.fadeOut(0.2);
+                  else bg.fadeOut(0.32);
                 }
               }
 
@@ -1611,23 +1688,32 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 nextAction.enabled = true;
                 nextAction.setEffectiveTimeScale(1);
                 nextAction.setEffectiveWeight(1);
-                if (isRival && movePlan.unisonSync && playerActor?.activeAction) {
+                if (
+                  isRival &&
+                  movePlan.unisonSync &&
+                  playerActor?.activeAction &&
+                  playerActor.activeAction.getClip() === nextAction.getClip()
+                ) {
                   nextAction.time =
-                    (playerActor.activeAction.time + movePlan.crossFadeSec * animTimeScale) %
+                    (playerActor.activeAction.time + fadeSec * animTimeScale) %
                     clipDur;
-                } else if (phaseOffset > 0 && clipDur > 0.2) {
+                } else if (phaseOffset > 0 && clipDur > 0.2 && !snap.isPlayingHud) {
                   nextAction.time = (clipDur * 0.25) % clipDur;
                 } else {
                   nextAction.time = 0;
                 }
-                const canWarp =
-                  resolvedMixamo.slot !== 'miss' && actor.activeActionState !== 'miss';
+                // Never warp clip speeds during cross-fade (prevents 1s-vs-27s speed snaps)
                 nextAction.play();
                 prevAction.stopFading();
-                prevAction.crossFadeTo(nextAction, movePlan.crossFadeSec, canWarp);
+                prevAction.crossFadeTo(nextAction, fadeSec, false);
               } else if (!prevAction) {
                 nextAction.reset();
-                if (isRival && movePlan.unisonSync && playerActor?.activeAction) {
+                if (
+                  isRival &&
+                  movePlan.unisonSync &&
+                  playerActor?.activeAction &&
+                  playerActor.activeAction.getClip() === nextAction.getClip()
+                ) {
                   nextAction.time = playerActor.activeAction.time % clipDur;
                 } else if (phaseOffset > 0 && clipDur > 0.2) {
                   nextAction.time = (clipDur * 0.25) % clipDur;
@@ -1643,9 +1729,13 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               actor.lastTransitionAtSec = elapsedTotal;
             }
 
-            // ZERO-TELEPORT UNISON LOCK: gently adjust timeScale instead of snapping .time
+            // ZERO-TELEPORT UNISON LOCK: gently adjust timeScale only when sharing the same clip
             if (isRival && actor.activeAction) {
-              if (movePlan.unisonSync && playerActor?.activeAction) {
+              if (
+                movePlan.unisonSync &&
+                playerActor?.activeAction &&
+                playerActor.activeAction.getClip() === actor.activeAction.getClip()
+              ) {
                 const clipDur = Math.max(0.1, actor.activeAction.getClip().duration);
                 const pTime = playerActor.activeAction.time % clipDur;
                 const rTime = actor.activeAction.time % clipDur;
@@ -1653,16 +1743,16 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 if (delta > clipDur / 2) delta -= clipDur;
                 if (delta < -clipDur / 2) delta += clipDur;
                 const targetScale =
-                  Math.abs(delta) < 0.035
+                  Math.abs(delta) < 0.05
                     ? 1
-                    : THREE.MathUtils.clamp(1 + delta * 0.55, 0.82, 1.18);
+                    : THREE.MathUtils.clamp(1 + delta * 0.28, 0.94, 1.06);
                 actor.activeAction.setEffectiveTimeScale(
-                  THREE.MathUtils.lerp(actor.activeAction.getEffectiveTimeScale(), targetScale, 0.14)
+                  THREE.MathUtils.lerp(actor.activeAction.getEffectiveTimeScale(), targetScale, 0.06)
                 );
                 actor.activeUnisonMode = true;
               } else {
                 actor.activeAction.setEffectiveTimeScale(
-                  THREE.MathUtils.lerp(actor.activeAction.getEffectiveTimeScale(), 1, 0.14)
+                  THREE.MathUtils.lerp(actor.activeAction.getEffectiveTimeScale(), 1, 0.08)
                 );
                 actor.activeUnisonMode = false;
               }

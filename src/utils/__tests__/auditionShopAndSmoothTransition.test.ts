@@ -380,6 +380,9 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
   assert.ok(!stageSrc.includes('buildCurvedFeatherGeometry'));
   assert.ok(stageSrc.includes('setEffectiveTimeScale'));
   assert.ok(stageSrc.includes('MIN_CLIP_HOLD_SEC'));
+  assert.ok(stageSrc.includes('pickPreferredDanceCandidate'));
+  assert.ok(stageSrc.includes('crossFadeTo(nextAction, fadeSec, false)'), 'Cross-fade must disable speed warping');
+  assert.ok(stageSrc.includes('enteringMiss'));
   assert.ok(stageSrc.includes('attachedAccessoryGroups'));
 
   console.log('✓ Test 5 passed: UI wiring & smooth transition source guards verified');
