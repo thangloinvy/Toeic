@@ -79,7 +79,6 @@ import {
 import { AUDITION_DUCK_LEVEL } from '../../../utils/auditionMusicMath';
 import {
   AUDITION_FINISH_MOVE_RATIO,
-  AUDITION_PAUSE_MAX_SEC,
   buildAuditionPostDanceReport,
   computeAuditionTimingOffsetMs,
   computeAuditionWordWeakness,
@@ -246,12 +245,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [lobbySettingsOpen, setLobbySettingsOpen] = useState(false);
   const [lobbyPreviewState, setLobbyPreviewState] = useState<AuditionDanceState>('groove');
   const [reduceMotion, setReduceMotion] = useState<boolean>(() => shouldReduceMotion());
+  const [allowDanceOverride, setAllowDanceOverride] = useState(false);
   const [audioStatus, setAudioStatus] = useState<AuditionAudioHealthStatus>('idle');
   const [audioErrorReason, setAudioErrorReason] = useState<string | null>(null);
 
   // Live full-song session state
   const [paused, setPaused] = useState(false);
-  const [pauseCountdownSec, setPauseCountdownSec] = useState<number>(AUDITION_PAUSE_MAX_SEC);
+  const [pauseElapsedSec, setPauseElapsedSec] = useState<number>(0);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [isOutro, setIsOutro] = useState(false);
   const [activeCard, setActiveCard] = useState<VocabCardRecord | null>(null);
@@ -455,9 +455,28 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         setTeacherDanceClips(assetsPayload.dance_clips ?? []);
         setAuditionHistory(historyPayload);
         setShopState(walletState);
-        const equippedPreset = mapShopAvatarIdToPresetId(walletState.equippedAvatarId);
-        if (equippedPreset && walletState.ownedItemIds.includes(walletState.equippedAvatarId ?? '')) {
-          setSelectedAvatarKey(equippedPreset);
+        const savedAvatarId = walletState.equippedAvatarId?.trim() ?? '';
+        const equippedPreset = mapShopAvatarIdToPresetId(savedAvatarId);
+        const teacherAvatarRows = assetsPayload.avatars ?? [];
+        if (equippedPreset) {
+          const presetObj = AUDITION_AVATAR_PRESETS.find((p) => p.id === equippedPreset);
+          const unlockedByTeacher = Boolean(
+            presetObj &&
+              teacherAvatarRows.some((a) => a.is_unlocked && a.model_url === presetObj.modelUrl)
+          );
+          if (walletState.ownedItemIds.includes(savedAvatarId) || unlockedByTeacher) {
+            setSelectedAvatarKey(equippedPreset);
+          }
+        } else if (savedAvatarId === 'shibu_casual' || savedAvatarId === 'shibu') {
+          setSelectedAvatarKey(savedAvatarId);
+        } else if (savedAvatarId.startsWith('teacher:')) {
+          const teacherAssetId = savedAvatarId.slice('teacher:'.length);
+          const found = teacherAvatarRows.find(
+            (a) => a.id === teacherAssetId && (a.tier === 'basic' || a.is_unlocked) && a.model_url
+          );
+          if (found) {
+            setSelectedAvatarKey(savedAvatarId);
+          }
         }
       })
       .catch(() => undefined);
@@ -807,23 +826,24 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     () => (rivalProfile ? pickRivalAvatarPreset(activePlayerAvatar.key) : null),
     [activePlayerAvatar.key, rivalProfile]
   );
+  const previewAvatarOption =
+    phase === 'setup' &&
+    shopOpen &&
+    (selectedShopEntry?.tab === 'characters' || selectedShopEntry?.tab === 'outfits') &&
+    selectedShopEntry.avatarOption?.modelUrl
+      ? selectedShopEntry.avatarOption
+      : null;
   const activePlayerAvatarUrl =
     phase === 'setup' && shopOpen && previewShopItem?.category === 'avatar'
       ? previewShopItem.assetUrl
-      : phase === 'setup' &&
-          shopOpen &&
-          selectedShopEntry?.tab === 'outfits' &&
-          selectedShopEntry.avatarOption?.modelUrl
-        ? selectedShopEntry.avatarOption.modelUrl
-        : activePlayerAvatar.modelUrl ?? AUDITION_AVATAR_PRESETS[0].modelUrl;
+      : previewAvatarOption?.modelUrl ??
+        activePlayerAvatar.modelUrl ??
+        AUDITION_AVATAR_PRESETS[0].modelUrl;
   const activePlayerOutfitTint =
     phase === 'setup' && shopOpen && previewShopItem?.category === 'avatar'
       ? null
-      : phase === 'setup' &&
-          shopOpen &&
-          selectedShopEntry?.tab === 'outfits' &&
-          selectedShopEntry.avatarOption
-        ? selectedShopEntry.avatarOption.outfitTint ?? null
+      : previewAvatarOption
+        ? previewAvatarOption.outfitTint ?? null
         : activePlayerAvatar.outfitTint ?? null;
   const activeRivalAvatarUrl = rivalAvatar?.modelUrl ?? null;
 
@@ -1668,11 +1688,11 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     return () => window.removeEventListener('keydown', onWindowKeyDown);
   }, [paused, phase, processAuditionSequence, settingsPopoverOpen, typedInput]);
 
-  // 60-second Pause cap: auto-resumes when countdown reaches 0
+  // Unlimited Pause: counts elapsed wait time without auto-resuming
   useEffect(() => {
     if (phase !== 'playing' || !paused || exitConfirmOpen) return;
     const timer = window.setInterval(() => {
-      setPauseCountdownSec((prev) => Math.max(0, prev - 1));
+      setPauseElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(timer);
   }, [exitConfirmOpen, paused, phase]);
@@ -1919,7 +1939,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     });
     setMissedWords([]);
     setPaused(false);
-    setPauseCountdownSec(AUDITION_PAUSE_MAX_SEC);
+    setPauseElapsedSec(0);
     setExitConfirmOpen(false);
     setIsOutro(false);
     isOutroRef.current = false;
@@ -1993,15 +2013,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const handleResumeFromPause = useCallback(() => {
     audioEngineRef.current?.resume();
     setPaused(false);
-    setPauseCountdownSec(AUDITION_PAUSE_MAX_SEC);
+    setPauseElapsedSec(0);
     window.setTimeout(() => inputRef.current?.focus(), 30);
   }, []);
-
-  useEffect(() => {
-    if (phase === 'playing' && paused && !exitConfirmOpen && pauseCountdownSec <= 0) {
-      handleResumeFromPause();
-    }
-  }, [exitConfirmOpen, handleResumeFromPause, pauseCountdownSec, paused, phase]);
 
   const handleTogglePause = () => {
     if (isOutroRef.current) return;
@@ -2009,7 +2023,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       handleResumeFromPause();
     } else {
       audioEngineRef.current?.pause();
-      setPauseCountdownSec(AUDITION_PAUSE_MAX_SEC);
+      setPauseElapsedSec(0);
       setPaused(true);
     }
   };
@@ -2175,11 +2189,61 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     [pin, shopBusyItemId]
   );
 
+  const handleEquipAvatarOption = useCallback(
+    async (option: StudentAvatarOption, shopItem: AuditionShopItem | null) => {
+      if (shopBusyItemId) return;
+      if (!option.unlocked || !option.modelUrl) {
+        setShopFeedback({
+          text: `Bạn chưa mở khóa "${option.name}".`,
+          tone: 'err',
+        });
+        return;
+      }
+
+      const prevKey = selectedAvatarKey;
+      const busyKey = shopItem?.id ?? option.key;
+      const nextAvatarId = shopItem
+        ? shopItem.id
+        : option.key === 'shibu'
+          ? null
+          : option.key;
+
+      setShopFeedback(null);
+      setShopBusyItemId(busyKey);
+      setSelectedAvatarKey(option.key);
+      try {
+        const updated = await dataService.equipAuditionShopItems(
+          {
+            equippedAvatarId: nextAvatarId,
+            equippedAccessories: shopState.equippedAccessories,
+          },
+          pin
+        );
+        setShopState(updated);
+        setShopPreviewItemId(null);
+        setShopFeedback({
+          text: `Đã đổi sang "${option.name}"!`,
+          tone: 'ok',
+        });
+      } catch (err) {
+        setSelectedAvatarKey(prevKey);
+        setShopFeedback({
+          text: err instanceof Error ? err.message : 'Không thể đổi nhân vật lúc này.',
+          tone: 'err',
+        });
+      } finally {
+        setShopBusyItemId(null);
+      }
+    },
+    [pin, selectedAvatarKey, shopBusyItemId, shopState.equippedAccessories]
+  );
+
   const handleToggleEquipShopItem = useCallback(
     async (item: AuditionShopItem) => {
       if (shopBusyItemId) return;
       setShopFeedback(null);
       setShopBusyItemId(item.id);
+      const prevKey = selectedAvatarKey;
       try {
         let nextAvatarId = shopState.equippedAvatarId;
         const nextAccessories = { ...shopState.equippedAccessories };
@@ -2203,6 +2267,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         setShopState(updated);
         setShopPreviewItemId(null);
       } catch (err) {
+        if (item.category === 'avatar') {
+          setSelectedAvatarKey(prevKey);
+        }
         setShopFeedback({
           text: err instanceof Error ? err.message : 'Không thể đổi trang bị lúc này.',
           tone: 'err',
@@ -2211,7 +2278,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         setShopBusyItemId(null);
       }
     },
-    [activePlayerAvatar.key, pin, shopBusyItemId, shopState.equippedAccessories, shopState.equippedAvatarId]
+    [activePlayerAvatar.key, pin, selectedAvatarKey, shopBusyItemId, shopState.equippedAccessories, shopState.equippedAvatarId]
   );
 
   const summaryStatsCard =
@@ -2312,6 +2379,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const handleToggleReduceMotion = useCallback(() => {
     const next = !reduceMotion;
     setReduceMotion(next);
+    setAllowDanceOverride(!next);
     saveStudentDisplayPrefs({ reduceMotion: next });
   }, [reduceMotion]);
 
@@ -2432,6 +2500,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       shopZoomFactor={shopZoomFactor}
       onShopOrbitDelta={handleShopOrbitDelta}
       reducedMotion={reduceMotion}
+      allowDanceOverride={allowDanceOverride}
       active={phase !== 'summary'}
     />
   );
@@ -3294,7 +3363,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 </div>
               </div>
 
-              {/* Full-Viewport 60-Second Pause Cap Overlay */}
+              {/* Unlimited Pause Overlay */}
               {paused && !exitConfirmOpen ? (
                 <div
                   data-audition-pause-overlay="true"
@@ -3303,13 +3372,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                   <div className="max-w-sm w-full rounded-2xl bg-[var(--fc-audition-surface)] border border-white/[0.10] p-5 text-center space-y-3 shadow-2xl">
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--fc-audition-primary)]/20 border border-[var(--fc-audition-primary)]/45 text-xs font-black uppercase text-[var(--fc-audition-primary-soft)]">
                       <Clock className="w-3.5 h-3.5" />
-                      <span>Đang tạm dừng (Tối đa 60s)</span>
+                      <span>Đang tạm dừng</span>
                     </div>
                     <div className="audition-num text-3xl font-bold text-white">
-                      Tự tiếp tục sau {pauseCountdownSec}s
+                      Đã dừng {formatAuditionDurationClock(pauseElapsedSec)}
                     </div>
                     <p className="text-xs text-slate-300">
-                      Nhạc và nhịp nhảy sẽ tự động tiếp tục khi hết 60 giây chờ.
+                      Nhạc và nhịp nhảy sẽ chờ em không giới hạn thời gian. Bấm Tiếp tục khi em sẵn sàng.
                     </p>
                     <button
                       type="button"
@@ -3446,6 +3515,43 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               {!shopOpen ? (
                 <button
                   type="button"
+                  data-audition-character-shortcut="true"
+                  onClick={() => {
+                    setShopOpen(true);
+                    setShopCategory('characters');
+                    setShopFeedback(null);
+                    setShopLockHint(null);
+                    setShopOrbitYaw(0);
+                    setShopZoomFactor(1);
+                    setShopCameraFocusOverride(null);
+                    setShopDancePreview(false);
+                    const currentCharEntry =
+                      allShopEntries.find(
+                        (e) =>
+                          e.tab === 'characters' &&
+                          e.avatarOption?.key === activePlayerAvatar.key
+                      ) ??
+                      allShopEntries.find((e) => e.tab === 'characters') ??
+                      null;
+                    setSelectedShopEntryKey(currentCharEntry?.key ?? null);
+                    setShopPreviewItemId(
+                      currentCharEntry?.shopItem && !currentCharEntry.owned
+                        ? currentCharEntry.shopItem.id
+                        : null
+                    );
+                  }}
+                  aria-label="Đổi nhân vật"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--fc-audition-bg)]/75 hover:bg-[var(--fc-audition-surface-2)] backdrop-blur-md border border-white/[0.10] text-xs font-bold text-slate-200 hover:text-white transition-colors"
+                >
+                  <span className="truncate max-w-[110px] sm:max-w-[140px]">
+                    {activePlayerAvatar.name.split(' · ')[0]}
+                  </span>
+                </button>
+              ) : null}
+
+              {!shopOpen ? (
+                <button
+                  type="button"
                   data-audition-lobby-settings-toggle="true"
                   onClick={() => setLobbySettingsOpen(true)}
                   aria-label="Cài đặt âm thanh & đồ họa"
@@ -3557,7 +3663,13 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setShopDancePreview((v) => !v)}
+                onClick={() =>
+                  setShopDancePreview((v) => {
+                    const next = !v;
+                    if (next) setAllowDanceOverride(true);
+                    return next;
+                  })
+                }
                 className={`px-2 py-1 rounded-lg text-xs font-bold transition-colors ${
                   shopDancePreview
                     ? 'bg-[var(--fc-audition-primary)] text-white'
@@ -3593,6 +3705,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               ))}
             </div>
           )}
+
+          {reduceMotion && !allowDanceOverride ? (
+            <button
+              type="button"
+              data-audition-enable-dance="true"
+              onClick={() => setAllowDanceOverride(true)}
+              className="absolute bottom-14 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 rounded-full bg-[var(--fc-audition-bg)]/85 hover:bg-[var(--fc-audition-surface-2)] backdrop-blur-md border border-[var(--fc-audition-perfect)]/50 px-3 py-1 text-xs font-bold text-[var(--fc-audition-perfect)] transition-colors whitespace-nowrap"
+            >
+              <span>Đang tắt nhảy (Giảm chuyển động) · Bấm để nhân vật nhảy</span>
+            </button>
+          ) : null}
         </div>
 
         {/* RIGHT 40%: COMPACT PLAY SETUP OR 4-TAB 3D DRESSING ROOM SHOP */}
@@ -3835,20 +3958,25 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       <button
                         type="button"
                         data-audition-selected-buy="true"
-                        disabled={Boolean(selectedShopEntry.shopItem && shopBusyItemId === selectedShopEntry.shopItem.id)}
+                        disabled={Boolean(
+                          shopBusyItemId &&
+                            (shopBusyItemId === selectedShopEntry.shopItem?.id ||
+                              shopBusyItemId === selectedShopEntry.avatarOption?.key)
+                        )}
                         onClick={() => {
                           setShopLockHint(null);
                           setShopPreviewItemId(null);
                           if (selectedShopEntry.avatarOption) {
-                            setSelectedAvatarKey(selectedShopEntry.avatarOption.key);
-                            if (selectedShopEntry.shopItem) {
-                              void handleToggleEquipShopItem(selectedShopEntry.shopItem);
-                            }
+                            if (selectedShopEntry.equipped) return;
+                            void handleEquipAvatarOption(
+                              selectedShopEntry.avatarOption,
+                              selectedShopEntry.shopItem
+                            );
                           } else if (selectedShopEntry.shopItem) {
                             void handleToggleEquipShopItem(selectedShopEntry.shopItem);
                           }
                         }}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-black transition-all ${
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-black transition-all disabled:opacity-65 ${
                           selectedShopEntry.equipped && selectedShopEntry.shopItem?.category !== 'accessory'
                             ? 'bg-emerald-400/18 border border-emerald-400/45 text-emerald-200'
                             : selectedShopEntry.equipped
@@ -3856,11 +3984,19 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                               : 'bg-[var(--fc-audition-key)] hover:bg-[var(--fc-audition-key)] text-[var(--fc-audition-bg)]'
                         }`}
                       >
-                        {selectedShopEntry.equipped && selectedShopEntry.shopItem?.category !== 'accessory'
-                          ? 'Đang mặc ✓'
-                          : selectedShopEntry.equipped
-                            ? 'Tháo ra'
-                            : 'Đeo ngay'}
+                        {shopBusyItemId &&
+                        (shopBusyItemId === selectedShopEntry.shopItem?.id ||
+                          shopBusyItemId === selectedShopEntry.avatarOption?.key)
+                          ? 'Đang đổi...'
+                          : selectedShopEntry.equipped && selectedShopEntry.shopItem?.category !== 'accessory'
+                            ? 'Đang mặc ✓'
+                            : selectedShopEntry.equipped
+                              ? 'Tháo ra'
+                              : selectedShopEntry.tab === 'characters'
+                                ? 'Chọn nhân vật'
+                                : selectedShopEntry.tab === 'outfits'
+                                  ? 'Mặc bộ này'
+                                  : 'Đeo ngay'}
                       </button>
                     )
                   ) : null}

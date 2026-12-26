@@ -90,6 +90,8 @@ interface Audition3DStageProps {
   lastGrade: AuditionGrade | null;
   isFullscreen?: boolean;
   reducedMotion?: boolean;
+  /** When true, keeps the 3D character dancing even if reduced motion calms background VFX. */
+  allowDanceOverride?: boolean;
   customDanceClips?: Partial<Record<AuditionDanceState, string>>;
   onMixamoStatusChange?: (loadedSlots: AuditionDanceState[]) => void;
   /** Interactive 3D Dressing Room mode: centers player on turntable, enables drag-rotate/wheel-zoom & slot close-up. */
@@ -126,6 +128,7 @@ interface LoadedDancerActor {
   activeVariantKey: string | null;
   activeUnisonMode: boolean;
   lastTransitionAtSec: number;
+  hasAppliedPose: boolean;
   attachedAccessoryGroups: Map<string, { group: THREE.Group; baseY: number; slot: string }>;
   haloMesh: THREE.Mesh;
   contactShadowMesh: THREE.Mesh;
@@ -633,6 +636,7 @@ async function loadDancerActorIntoScene(params: {
       activeVariantKey: null,
       activeUnisonMode: false,
       lastTransitionAtSec: -10,
+      hasAppliedPose: false,
       attachedAccessoryGroups: new Map(),
       haloMesh,
       contactShadowMesh,
@@ -692,6 +696,7 @@ async function loadDancerActorIntoScene(params: {
     activeVariantKey: null,
     activeUnisonMode: false,
     lastTransitionAtSec: -10,
+    hasAppliedPose: false,
     attachedAccessoryGroups: new Map(),
     haloMesh,
     contactShadowMesh,
@@ -889,6 +894,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     hitBurstNonce,
     isFullscreen = false,
     reducedMotion = false,
+    allowDanceOverride = false,
     customDanceClips,
     onMixamoStatusChange,
     shopShowcaseMode = false,
@@ -939,6 +945,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     shopZoomFactor,
     isFullscreen,
     reducedMotion,
+    allowDanceOverride,
     active,
   });
   liveRef.current = {
@@ -968,6 +975,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     shopZoomFactor,
     isFullscreen,
     reducedMotion,
+    allowDanceOverride,
     active,
   };
 
@@ -1319,6 +1327,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       const snap = liveRef.current;
       const effectiveReducedMotion = Boolean(osReducedMotion || snap.reducedMotion);
       const motionProfile = resolveAuditionMotionProfile(effectiveReducedMotion);
+      const shouldFreezeDance = motionProfile.freezeCharacterDance && !snap.allowDanceOverride;
       const beat = snap.getBeatFloat();
       const pulse = snap.getBeatPulse();
       const speedProfile =
@@ -1547,6 +1556,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         actor.lookAtTarget.position.lerp(desiredLookPos, smoothFactor);
 
         if (actor.vrm) {
+          const needsInitialPose = !actor.hasAppliedPose;
           const resolvedMixamo =
             actor.vrmMixer && Object.keys(actor.actions).length > 0
               ? resolveMixamoActionForState(actor.actions, desiredSlot)
@@ -1571,18 +1581,32 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               actor.activeVariantKey !== nextVariantKey &&
               (!snap.isPlayingHud || isUrgentTransition || holdElapsed >= MIN_CLIP_HOLD_SEC);
 
+            let switchedThisFrame = false;
             if (shouldSwitch) {
+              switchedThisFrame = true;
               const prevAction = actor.activeAction;
-              // Fade out any stray running background actions cleanly
+              // Fade out / stop any stray running background actions cleanly
               for (let i = 0; i < actor.allActions.length; i++) {
                 const bg = actor.allActions[i];
                 if (bg !== prevAction && bg !== nextAction && bg.isRunning()) {
-                  bg.fadeOut(0.2);
+                  if (shouldFreezeDance) bg.stop();
+                  else bg.fadeOut(0.2);
                 }
               }
 
               const clipDur = Math.max(0.05, nextAction.getClip().duration);
-              if (prevAction && prevAction !== nextAction) {
+              if (shouldFreezeDance) {
+                if (prevAction && prevAction !== nextAction) {
+                  prevAction.stop();
+                }
+                nextAction.reset();
+                if (phaseOffset > 0 && clipDur > 0.2) {
+                  nextAction.time = (clipDur * 0.25) % clipDur;
+                }
+                nextAction.setEffectiveTimeScale(1);
+                nextAction.setEffectiveWeight(1);
+                nextAction.play();
+              } else if (prevAction && prevAction !== nextAction) {
                 nextAction.stopFading();
                 nextAction.enabled = true;
                 nextAction.setEffectiveTimeScale(1);
@@ -1643,10 +1667,13 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 actor.activeUnisonMode = false;
               }
             }
-            if (!motionProfile.freezeCharacterDance) {
+            if (!shouldFreezeDance) {
               actor.vrmMixer.update(dt * animTimeScale);
-            } else if (!actor.activeAction) {
+              actor.hasAppliedPose = true;
+            } else if (switchedThisFrame || !actor.hasAppliedPose) {
+              // Ensure reduced-motion dancers always evaluate a real keyframe pose instead of T-pose
               actor.vrmMixer.update(0);
+              actor.hasAppliedPose = true;
             }
           } else {
             if (actor.activeAction) {
@@ -1661,7 +1688,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               actor.activeVariantKey = null;
               actor.activeUnisonMode = false;
             }
-            if (!motionProfile.freezeCharacterDance) {
+            if (!shouldFreezeDance) {
               applyVrmAuditionDance({
                 vrm: actor.vrm,
                 initialHipsY: actor.initialHipsY,
@@ -1670,10 +1697,21 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 dt: Math.min(0.08, dt * animTimeScale),
                 phaseOffset: movePlan.unisonSync ? 0 : phaseOffset,
               });
+              actor.hasAppliedPose = true;
+            } else if (!actor.hasAppliedPose) {
+              applyVrmAuditionDance({
+                vrm: actor.vrm,
+                initialHipsY: actor.initialHipsY,
+                state: desiredSlot,
+                beatFloat: 0,
+                dt: 1,
+                phaseOffset: movePlan.unisonSync ? 0 : phaseOffset,
+              });
+              actor.hasAppliedPose = true;
             }
           }
 
-          if (!motionProfile.freezeCharacterDance) {
+          if (!shouldFreezeDance || needsInitialPose) {
             applyVrmAuditionExpressions({
               vrm: actor.vrm,
               state: desiredSlot,
@@ -1682,12 +1720,12 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
             });
           }
           applyVrmCameraLookAt(actor.vrm, actor.lookAtTarget);
-          actor.vrm.update(motionProfile.freezeCharacterDance ? 0 : dt);
+          actor.vrm.update(shouldFreezeDance ? 0 : dt);
 
           // Subtle hover/spin for aura accessories (paused in reduced motion)
           actor.attachedAccessoryGroups.forEach((entry) => {
             if (entry.slot === 'aura') {
-              if (motionProfile.freezeCharacterDance) {
+              if (shouldFreezeDance) {
                 entry.group.position.y = entry.baseY;
               } else {
                 entry.group.position.y = entry.baseY + Math.sin(elapsedTotal * 2.4) * 0.018;
@@ -1709,8 +1747,12 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
             }
           }
         } else if (actor.mixer) {
-          if (!motionProfile.freezeCharacterDance) {
+          if (!shouldFreezeDance) {
             actor.mixer.update(dt * animTimeScale * (snap.isFever ? 1.15 : 1));
+            actor.hasAppliedPose = true;
+          } else if (!actor.hasAppliedPose) {
+            actor.mixer.update(0);
+            actor.hasAppliedPose = true;
           }
           if (actor.handTrails) {
             actor.handTrails.group.visible = motionProfile.enableHandTrails;
@@ -1726,7 +1768,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
             }
           }
         } else {
-          actor.root.position.y = motionProfile.freezeCharacterDance ? 0 : pulse * 0.07;
+          actor.root.position.y = shouldFreezeDance ? 0 : pulse * 0.07;
         }
       };
 

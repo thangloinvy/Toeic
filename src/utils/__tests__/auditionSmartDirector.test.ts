@@ -395,12 +395,27 @@ const gameSrc = fs.readFileSync(
   path.join(process.cwd(), 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
   'utf8'
 );
-assert.ok(gameSrc.includes('AUDITION_PAUSE_MAX_SEC'));
 assert.equal(AUDITION_PAUSE_MAX_SEC, 60);
+assert.equal(
+  gameSrc.includes('pauseCountdownSec'),
+  false,
+  'Pause must not auto-resume after a 60s countdown'
+);
+assert.ok(gameSrc.includes('pauseElapsedSec'));
 assert.ok(gameSrc.includes('data-audition-pause-overlay'));
 assert.ok(gameSrc.includes('data-audition-exit-modal'));
 assert.ok(gameSrc.includes('data-audition-outro'));
+assert.ok(gameSrc.includes('handleEquipAvatarOption'));
+assert.ok(gameSrc.includes('data-audition-character-shortcut'));
+assert.ok(gameSrc.includes('allowDanceOverride'));
 assert.equal(gameSrc.includes('setRoundLimit'), false, 'Old 8/12/16 round picker must be removed');
+
+const stageSrc = fs.readFileSync(
+  path.join(process.cwd(), 'src/components/vocab/arcade/Audition3DStage.tsx'),
+  'utf8'
+);
+assert.ok(stageSrc.includes('hasAppliedPose'));
+assert.ok(stageSrc.includes('switchedThisFrame || !actor.hasAppliedPose'));
 
 const engineSrc = fs.readFileSync(
   path.join(process.cwd(), 'src/utils/vocabAuditionEngine.ts'),
