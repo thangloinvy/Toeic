@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowLeft,
   Award,
   Check,
   Clock,
@@ -811,6 +812,29 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     },
     []
   );
+
+  const handleCloseShop = useCallback(() => {
+    setShopOpen(false);
+    setShopPreviewItemId(null);
+    setShopOrbitYaw(0);
+    setShopZoomFactor(1);
+    setShopCameraFocusOverride(null);
+    setShopDancePreview(false);
+    setShopFeedback(null);
+    setShopLockHint(null);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== 'setup' || !shopOpen) return;
+    const onShopKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleCloseShop();
+      }
+    };
+    window.addEventListener('keydown', onShopKeyDown);
+    return () => window.removeEventListener('keydown', onShopKeyDown);
+  }, [handleCloseShop, phase, shopOpen]);
 
   const activePlayerAccessories = useMemo<AuditionShopItem[]>(
     () =>
@@ -3451,9 +3475,21 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
         >
           <div ref={setLobbySlot} className="w-full h-full" data-audition-stage-slot="lobby" />
 
-          {/* Top-Left Minimal Brand & Star Balance (keeps top-center clear for head close-ups) */}
+          {/* Top-Left Minimal Brand, Back Button (in Shop) & Star Balance */}
           <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
             <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+              {shopOpen ? (
+                <button
+                  type="button"
+                  data-audition-shop-stage-back="true"
+                  onClick={handleCloseShop}
+                  aria-label="Quay lại sảnh chính"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[var(--fc-audition-bg)]/88 hover:bg-[var(--fc-audition-surface-2)] backdrop-blur-md border border-white/25 text-xs font-extrabold text-white shadow-lg transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                  <span>Sảnh chính</span>
+                </button>
+              ) : null}
               <div className="inline-flex items-center gap-2 rounded-2xl bg-[var(--fc-audition-bg)]/78 backdrop-blur-md border border-white/[0.09] px-3 py-1.5">
                 <Music2 className="w-4 h-4 shrink-0" style={{ color: AUDITION_THEME.primary }} />
                 <div className="leading-none">
@@ -3483,24 +3519,23 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 type="button"
                 data-audition-shop-toggle="true"
                 onClick={() => {
-                  const nextOpen = !shopOpen;
-                  setShopOpen(nextOpen);
+                  if (shopOpen) {
+                    handleCloseShop();
+                    return;
+                  }
+                  setShopOpen(true);
                   setShopFeedback(null);
                   setShopLockHint(null);
                   setShopOrbitYaw(0);
                   setShopZoomFactor(1);
                   setShopCameraFocusOverride(null);
                   setShopDancePreview(false);
-                  if (nextOpen) {
-                    const firstInTab =
-                      allShopEntries.find((e) => e.tab === shopCategory) ?? allShopEntries[0] ?? null;
-                    setSelectedShopEntryKey(firstInTab?.key ?? null);
-                    setShopPreviewItemId(
-                      firstInTab?.shopItem && !firstInTab.owned ? firstInTab.shopItem.id : null
-                    );
-                  } else {
-                    setShopPreviewItemId(null);
-                  }
+                  const firstInTab =
+                    allShopEntries.find((e) => e.tab === shopCategory) ?? allShopEntries[0] ?? null;
+                  setSelectedShopEntryKey(firstInTab?.key ?? null);
+                  setShopPreviewItemId(
+                    firstInTab?.shopItem && !firstInTab.owned ? firstInTab.shopItem.id : null
+                  );
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-colors backdrop-blur-md ${
                   shopOpen
@@ -3508,8 +3543,17 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                     : 'bg-[var(--fc-audition-primary)]/22 hover:bg-[var(--fc-audition-primary)]/35 border-[var(--fc-audition-primary)]/45 text-[var(--fc-audition-primary-soft)]'
                 }`}
               >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>{shopOpen ? 'Đóng Tủ đồ' : 'Tủ đồ & Shop'}</span>
+                {shopOpen ? (
+                  <>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Đóng Tủ đồ</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Tủ đồ &amp; Shop</span>
+                  </>
+                )}
               </button>
 
               {!shopOpen ? (
@@ -3732,17 +3776,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 </h3>
                 <button
                   type="button"
-                  onClick={() => {
-                    setShopOpen(false);
-                    setShopPreviewItemId(null);
-                    setShopOrbitYaw(0);
-                    setShopZoomFactor(1);
-                    setShopCameraFocusOverride(null);
-                    setShopDancePreview(false);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-bold text-white"
+                  data-audition-shop-back="true"
+                  onClick={handleCloseShop}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-extrabold text-white transition-colors"
                 >
-                  <span>← Chọn bài hát</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Quay lại sảnh chính</span>
                 </button>
               </div>
 
