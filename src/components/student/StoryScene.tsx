@@ -11,6 +11,7 @@ import {
 } from '../../utils/responsiveWebp';
 import { BookOpening, type PreviewStatus } from './book3d/BookOpening';
 import ellisExplorePopupArt from './art/ellis-explore-popup.webp';
+import exploreHarbor from './art/explore-harbor.jpg';
 import todaySunArt from './art/sun.webp';
 import light from './art/beacon/light.svg?no-inline';
 import clouds from './art/beacon/clouds.svg?no-inline';
@@ -133,6 +134,25 @@ export const StoryScene: React.FC<StorySceneProps> = ({
   const normalizedCover = normalizeCoverUrl(coverUrl);
   const validCoverUrl =
     normalizedCover && !failedUrls[normalizedCover] ? normalizedCover : null;
+
+  // The Explore reference is the default Today panorama. Keep explicitly
+  // authored scenes, 3D modes and the teacher's preview independent of it.
+  if (size === 'desktop' && !validCustomScene && !validLayerBase &&
+      mode !== 'book3d' && !failedUrls[exploreHarbor]) {
+    return (
+      <div className="fc-story-scene today-panorama" data-story-scene-mode="explore" aria-hidden="true">
+        <img
+          className="today-hero-art"
+          src={exploreHarbor}
+          width={1536}
+          height={1024}
+          alt=""
+          fetchPriority="high"
+          onError={() => markFailed(exploreHarbor)}
+        />
+      </div>
+    );
+  }
 
   const widthClass = SIZE_MAX_WIDTH[size];
   const coverSizeClass = COVER_FRAME_HEIGHT[size];

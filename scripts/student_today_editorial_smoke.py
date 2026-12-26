@@ -42,8 +42,8 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
         sizes = [(1440, 1024), (820, 1000), (390, 850), (320, 740)]
         if check_3d or check_ripple: sizes.insert(1, (1280, 800))
         for width, height in sizes:
-            if check_3d and width != 1440:
-                book['book']['story_scene_layers'] = {'mode': 'hybrid'}
+            if check_3d:
+                book['book']['story_scene_layers'] = {'mode': 'book3d' if width == 1440 else 'hybrid'}
             ctx = browser.new_context(viewport={'width': width, 'height': height},
                                       locale='vi-VN', service_workers='block')
             page = ctx.new_page()

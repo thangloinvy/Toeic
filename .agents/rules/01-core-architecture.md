@@ -59,6 +59,7 @@ description: Core architecture, routing, Thin Demo Adapter Dual-Mode policy, and
 
 ## 5. Design System & Single-Source Tokens (Figma v4.4)
 - **Nguồn duy nhất:** `tests/design-system/figma-baseline.json` (đồng bộ từ Figma `3p9HuoatyEjQ1GN3MGvqXs` · `Student Web v4.1` & `13 · Page Blueprints v4.4`).
+- **BP01 · Hôm nay của học sinh** dùng [Phương án 2 (Explore) · 03 Illustration Library · 1:371](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=1-371). Ưu tiên mẫu này khi đối chiếu với khung cũ ba cột. Xem `docs/design-system.md#bp01-explore` và `frames.BP01` trước khi đổi giao diện.
 - **Sinh tự động CSS:** `src/styles/tokens.css` được sinh từ `figma-baseline.json` qua `pnpm run design:sync` (kiểm tra lệch bằng `pnpm run design:check`). **KHÔNG sửa tay** giá trị token trực tiếp trong `tokens.css` khi chưa cập nhật `figma-baseline.json`.
 - **Quy ước khi viết code mới:** Chỉ dùng biến `--fc-*` (`--fc-explore-*`, `--fc-study-*`, `--fc-ui-*`, `--fc-space-*`, `--fc-radius-*`, `--fc-tap-min`). **Cấm** thêm lại hệ tên cũ (`--atelier-*`, `--ux-*`, `--folio-*`, `--journey-*`, `--bank-*`, `--portal-*`, `--before-*`) hay mã màu cũ bị chặn.
 - **Kiểm thử tự động:** `pnpm run design:check` (tích hợp trong `pnpm run verify`) + `src/utils/__tests__/figmaConformance.test.ts` (chạy tự động trong `pnpm test`) kiểm tra khớp 1:1 giữa `figma-baseline.json` và `tokens.css` trên toàn repo với chi phí rất thấp (~0.2s). Riêng `pnpm run test:figma` (Playwright computed styles) **chỉ chạy khi đại tu CSS/layout lớn (Mức 3)** — không chạy cho sửa nhỏ/logic/DB.

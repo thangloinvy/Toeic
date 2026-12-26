@@ -1,171 +1,54 @@
-/* Fluency Coach v4.1–v4.3 — Explore Home ("Hôm nay") */
+/* Hôm nay · Illustration Library, Explore 1:371.
+   The reading list keeps its own measure below the full-width scene. */
+main:has(> .student-today) {
+  max-width: none;
+  padding: 0 0 6rem;
+}
 .student-today {
+  --today-gutter: clamp(1rem, 3vw, 1.5rem);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(1.25rem, 2.5vw, 2.25rem);
-  max-width: 82rem;
+}
+.student-today > :not(.today-start, .today-focus),
+.today-start > .today-text-action,
+.today-follow-up {
+  width: min(82rem, 100% - 2 * var(--today-gutter));
   margin-inline: auto;
 }
 .today-start,
 .today-focus {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   min-width: 0;
 }
-
-/* 3-column Explore Hero Stage (Desktop: Left 3-step Rail | Center StoryScene Cluster | Right Attention Card) */
 .today-explore-stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(1rem, 2vw, 1.75rem);
-  min-width: 0;
-  padding: clamp(0.5rem, 1.5vw, 1.25rem) 0 clamp(0.75rem, 1.8vw, 1.5rem);
+  width: min(100%, 170svh);
+  margin-inline: auto;
   color: var(--fc-explore-text);
+  container-type: inline-size;
 }
-@media (min-width: 1024px) {
-  .today-explore-stage {
-    grid-template-columns: 196px minmax(0, 1fr) 216px;
-    align-items: center;
-    min-height: clamp(27rem, 56vh, 34rem);
-    gap: 24px;
-  }
-  .today-journey-rail {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .today-center-cluster {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .today-attention-card {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .today-explore-stage:not(:has(.today-attention-card)) {
-    grid-template-columns: 196px minmax(0, 1fr) 196px;
-  }
-}
-@media (min-width: 1400px) {
-  .today-explore-stage {
-    grid-template-columns: 224px minmax(0, 1fr) 248px;
-    gap: 32px;
-  }
-  .today-explore-stage:not(:has(.today-attention-card)) {
-    grid-template-columns: 224px minmax(0, 1fr) 224px;
-  }
-}
-
-/* Left Rail: LỘ TRÌNH HÔM NAY */
-.today-journey-rail {
-  flex-direction: column;
-  gap: 0.85rem;
-  min-width: 0;
-}
-.today-rail-kicker {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--fc-explore-muted);
-}
-.today-rail-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.today-rail-list > li {
-  position: relative;
-}
-.today-rail-list > li:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 11px;
-  top: 29px;
-  bottom: -6px;
-  width: 1px;
-  border-left: 1.5px dotted var(--fc-explore-divider);
-}
-.today-rail-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.7rem;
-  width: 100%;
-  padding: 0.45rem 0.25rem;
-  border-radius: 0.625rem;
-  background: transparent;
-  color: var(--fc-explore-muted);
-  transition: color var(--fc-motion-tint) var(--fc-ease-out);
-}
-.today-rail-item:hover {
-  color: var(--fc-explore-text);
-}
-.today-rail-item:focus-visible {
-  outline: 2px solid var(--fc-explore-gold);
-  outline-offset: 2px;
-}
-.today-rail-dot {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  margin-top: 1px;
-  border: 1.5px solid var(--fc-explore-divider);
-  background: var(--fc-explore-canvas);
-}
-.today-rail-dot.is-done {
-  background: var(--fc-explore-done);
-  border-color: var(--fc-explore-done);
-  color: var(--fc-explore-canvas);
-}
-.today-rail-dot.is-active {
-  border-color: var(--fc-explore-gold);
-  box-shadow: inset 0 0 0 6px var(--fc-explore-canvas), inset 0 0 0 12px var(--fc-explore-gold);
-}
-.today-rail-dot.is-alert {
-  border-color: var(--fc-explore-gold);
-}
-.today-rail-title {
-  display: block;
-  font-size: 0.9375rem;
-  font-weight: 650;
-  line-height: 1.35;
-  color: var(--fc-explore-text);
-  overflow-wrap: anywhere;
-}
-.today-rail-item.is-active .today-rail-title {
-  color: var(--fc-explore-gold);
-}
-.today-rail-meta {
-  display: block;
-  margin-top: 0.15rem;
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  color: var(--fc-explore-muted);
-}
-
-/* Center Cluster: StoryScene + Title + Gold CTA */
 .today-center-cluster {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   min-width: 0;
-  gap: 0.35rem;
+  padding-bottom: clamp(1rem, 3svh, 3rem);
 }
-/* BP01. The same 16:9 area must be available before, during and after
-   WebGL playback, even when the poster is a portrait book cover. */
-.today-center-cluster .fc-story-scene {
-  --fc-home-art-height: min(330px, max(240px, 100svh - 290px));
-  max-width: calc(var(--fc-home-art-height) * 16 / 9);
+.today-center-cluster > :not(.fc-story-scene) {
+  max-width: calc(100% - 2 * var(--today-gutter));
+}
+
+/* Preserve teacher artwork and the animated book in their native 16:9 slot. */
+.today-center-cluster .fc-story-scene:where(:not(.today-panorama)) {
+  width: 75%;
+  max-width: none;
+  margin-inline: auto 1%;
   aspect-ratio: 16 / 9;
   padding-block: 0;
 }
@@ -179,21 +62,195 @@
   max-height: 100%;
   width: auto;
 }
-@media (min-width: 1400px) and (min-height: 680px) {
-  .today-center-cluster .fc-story-scene {
-    --fc-home-art-height: min(414px, max(330px, 100svh - 335px));
-  }
-  .today-center-cluster { gap: var(--fc-space-2); padding-top: var(--fc-space-3); }
+
+/* The Figma fill is one 1536×1024 JPEG. Expose just the 1280×646
+   illustration at (236,100), so sample text and controls never render. */
+.today-panorama {
+  position: relative;
+  overflow: hidden;
+  width: calc(1280 / 1536 * 100%);
+  margin-inline: calc(236 / 1536 * 100%) auto;
+  aspect-ratio: 1280 / 646;
 }
-@media (max-width: 639px) {
-  /* Let the artwork alone extend through the 16px page gutters. */
-  .today-center-cluster .fc-story-scene {
-    width: calc(100% + 2 * var(--fc-space-4));
-    margin-inline: calc(-1 * var(--fc-space-4));
+.today-panorama > img {
+  position: absolute;
+  top: calc(-100 / 646 * 100%);
+  left: calc(-236 / 1280 * 100%);
+  width: calc(1536 / 1280 * 100%);
+  mask: url('./art/explore-window.svg') calc(236 / (1536 - 1280) * 100%) calc(100 / (1024 - 646) * 100%)
+    / calc(1280 / 1536 * 100%) calc(646 / 1024 * 100%) no-repeat;
+  max-width: none;
+  height: auto;
+}
+html:not(.fc-explore-light) .student-studio-shell:has(.student-today) .student-topbar .fc-shellbar {
+  border-color: transparent;
+  box-shadow: none;
+}
+html:not(.fc-explore-light) .student-studio-shell:has(.student-today) .student-topbar-brand {
+  background: transparent;
+  filter: brightness(0) invert(1);
+}
+.student-studio-shell:has(.student-today) .student-topbar-inner {
+  max-width: 115rem;
+  padding-inline: 3.5%;
+}
+
+/* The journey shares the artwork row. Each dotted segment follows the
+   centre of two adjacent markers even when a label wraps. */
+.today-journey-rail {
+  grid-area: 1 / 1;
+  z-index: 1;
+  align-self: start;
+  width: 16.5%;
+  margin: 4.5% 0 0 3.7%;
+  flex-direction: column;
+  gap: 1.3cqw;
+  --marker: clamp(1.25rem, 2.1cqw, 2.5rem);
+  --step: max(6rem, 9.85cqw);
+}
+.today-rail-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fc-explore-muted);
+}
+.today-journey-rail .today-rail-kicker {
+  font-size: clamp(0.75rem, 1.32cqw, 1.6rem);
+  color: var(--fc-explore-text);
+}
+.today-rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.today-rail-list > li {
+  position: relative;
+}
+.today-rail-list > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--marker) / 2 - 1.2cqw);
+  width: 2.4cqw;
+  height: 100%;
+  background: var(--fc-explore-gold);
+  mask: url('./art/journey-trail.svg') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.today-rail-list > li:nth-child(2)::after {
+  transform: scaleX(-1);
+}
+.today-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 1.15cqw;
+  height: var(--step);
+  width: 100%;
+  border-radius: 0.625rem;
+  color: var(--fc-explore-muted);
+  transition: color var(--fc-motion-tint) var(--fc-ease-out);
+}
+.today-rail-item:hover,
+.today-rail-item.is-active {
+  color: var(--fc-explore-text);
+}
+.today-rail-item:focus-visible {
+  outline: 2px solid var(--fc-explore-gold);
+  outline-offset: 2px;
+}
+.today-rail-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--marker);
+  height: var(--marker);
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 2px solid var(--fc-explore-gold);
+  background: var(--fc-explore-canvas);
+}
+.today-rail-dot.is-done {
+  background: var(--fc-explore-gold);
+  color: var(--fc-explore-canvas);
+}
+.today-rail-dot.is-done svg { width: 65%; height: 65%; }
+.today-rail-dot.is-active {
+  background: var(--fc-explore-text);
+  box-shadow: inset 0 0 0 0.35cqw var(--fc-explore-canvas),
+    0 0 1.4cqw color-mix(in srgb, var(--fc-explore-gold) 70%, transparent);
+}
+.today-rail-title,
+.today-rail-meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.today-rail-title {
+  font-size: clamp(0.94rem, 1.64cqw, 2rem);
+  font-weight: 500;
+}
+.today-rail-item.is-active .today-rail-title {
+  font-weight: 700;
+  font-size: clamp(1rem, 1.95cqw, 2.5rem);
+}
+.today-rail-meta {
+  margin-top: 0.2em;
+  font-size: clamp(0.8rem, 1.3cqw, 1.6rem);
+  color: var(--fc-explore-gold);
+  font-style: italic;
+}
+.today-rail-list > li:last-child .today-rail-item { width: 82%; }
+
+.today-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  justify-content: center;
+}
+@media (min-width: 768px) {
+  .today-follow-up:has(.today-attention-card) {
+    display: grid;
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
+    align-items: center;
+    gap: var(--today-gutter);
   }
-  .today-hero-meta-row { order: 1; margin-top: var(--fc-space-2); }
-  .today-center-cluster .today-masthead-kicker { display: none; }
-  .today-explore-stage { padding-top: 0; }
+  .today-follow-up .today-attention-card {
+    padding-block: 0.4rem;
+    gap: 0.2rem;
+  }
+  .today-summary { justify-content: flex-start; }
+  .today-summary .today-hero-meta-row { align-items: flex-start; }
+  .today-attention-card .today-attention-body {
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  }
+  .today-attention-card .today-attention-block + .today-attention-block {
+    border: none;
+    padding-top: 0;
+  }
+}
+/* A 3:2 desktop matches the full reference frame. Keep the next section
+   below it, without leaving a large gap on taller screens. */
+@media (min-width: 1024px) {
+  .today-center-cluster {
+    min-height: min(63cqw, 100svh - 64px);
+    justify-content: center;
+  }
+}
+@media (max-width: 1023px) {
+  .today-explore-stage { width: 100%; padding-top: 1rem; }
+  .today-center-cluster .fc-story-scene {
+    width: 100%;
+    margin-inline: 0;
+  }
 }
 .today-hero-meta-row {
   display: flex;
@@ -220,23 +277,6 @@
   display: inline-flex;
   align-items: center;
 }
-.today-masthead-kicker {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 0.5rem;
-  color: var(--fc-explore-gold);
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.085em;
-  margin-top: 0.35rem;
-  padding-inline: 0.25rem;
-}
-.today-masthead-kicker span + span::before {
-  content: '/';
-  margin-inline-end: 0.5rem;
-}
 .today-hero-copy h1,
 .today-masthead-title,
 .today-feed h2,
@@ -247,51 +287,47 @@
   letter-spacing: -0.025em;
 }
 .today-masthead-title {
-  margin: 0.08em 0 0;
-  font-size: clamp(1.65rem, 3.2vw, 2.75rem);
-  line-height: 1.16;
-  font-weight: 600;
+  margin: 0;
+  font-size: clamp(1.85rem, min(5.1cqw, 7.8svh), 6.75rem);
+  font-style: italic;
+  line-height: 1.12;
+  font-weight: 500;
   color: var(--fc-explore-text);
-  max-width: min(100%, 32ch);
   text-wrap: balance;
 }
 .today-masthead-detail {
-  margin: 0.25rem 0 0;
-  color: var(--fc-explore-muted);
-  font-size: clamp(0.86rem, 1.3vw, 1rem);
-  line-height: 1.48;
-  max-width: 48ch;
+  margin: 0.24em 0 0;
+  color: var(--fc-explore-text);
+  font-size: clamp(0.92rem, min(1.75cqw, 2.8svh), 2rem);
+  line-height: 1.35;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .today-hero-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  margin-top: 0.85rem;
+  margin-top: clamp(0.75rem, 2.3svh, 2rem);
   width: 100%;
 }
 .today-main-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
+  gap: 0.75em;
   min-height: 48px;
-  min-width: min(100%, 12.5rem);
+  min-width: min(100%, max(14rem, 31cqw));
   max-width: 100%;
-  padding: 0.65rem 1.75rem;
-  border-radius: 0.625rem;
-  font-size: 0.95rem;
+  padding: 0.64em 1.55em;
+  border-radius: 0.75rem;
+  font-size: clamp(1rem, min(2.15cqw, 3.25svh), 2.5rem);
   line-height: 1.2;
   text-align: center;
   font-weight: 700;
   color: var(--fc-explore-on-gold);
   background: var(--fc-explore-gold);
 }
-@media (max-width: 639px) {
-  .today-main-action {
-    width: 100%;
-  }
+.today-main-action svg { width: 1.1em; height: 1.1em; }
+@media (max-width: 1023px) {
+  .today-masthead-title { margin-top: 0.45em; }
+  .today-main-action { padding-block: 0.8rem; }
 }
 .today-main-action:hover {
   background: var(--fc-explore-gold-hover);
@@ -372,7 +408,7 @@
   background: color-mix(in srgb, var(--fc-explore-gold) 12%, transparent);
 }
 
-/* Right Attention Card: CẦN CHÚ Ý */
+/* Cần chú ý, below the panorama */
 .today-attention-card {
   width: 100%;
   min-width: 0;
@@ -951,7 +987,6 @@ html.fc-explore-light .today-reading-shelf h3 {
   color: var(--fc-ui-text);
 }
 html.fc-explore-light .today-rail-item.is-active .today-rail-title,
-html.fc-explore-light .today-masthead-kicker,
 html.fc-explore-light .today-hero-link,
 html.fc-explore-light .today-text-action,
 html.fc-explore-light .today-row-action,
@@ -981,6 +1016,9 @@ html.fc-explore-light .today-row-action:focus-visible,
 html.fc-explore-light .today-feed-filter:focus-visible {
   outline-color: var(--fc-study-primary);
 }
+html.fc-explore-light .today-rail-list > li:not(:last-child)::after {
+  background: var(--fc-study-primary);
+}
 html.fc-explore-light .today-rail-dot {
   background: var(--fc-ui-paper);
   border-color: var(--fc-study-control);
@@ -994,8 +1032,17 @@ html.fc-explore-light .today-rail-dot.is-done {
   border-color: var(--fc-study-success);
   color: var(--fc-study-surface);
 }
-html.fc-explore-light .today-rail-list > li:not(:last-child)::after {
-  border-left-color: var(--fc-study-control);
+/* Keep the night illustration on a dark ground even in light mode.
+   Title, action and workbench continue to use the student's light theme. */
+html.fc-explore-light .today-panorama {
+  background: var(--fc-explore-canvas);
+  border-radius: 1rem;
+}
+@media (min-width: 1024px) {
+  html.fc-explore-light .today-panorama {
+    width: 78%;
+    margin-inline: auto 1%;
+  }
 }
 html.fc-explore-light .today-attention-card,
 html.fc-explore-light .today-mobile-journey,
@@ -1171,16 +1218,14 @@ html.fc-explore-light .today-review [data-slot='progress'] {
   .student-topbar--today .student-topbar-brand > img {
     height: 32px;
   }
-  .today-explore-stage {
-    min-height: auto;
-    padding-block: 0.35rem 0.65rem;
-    gap: 0.85rem 1.25rem;
+}
+
+@media (min-width: 1024px) and (min-aspect-ratio: 13/8) {
+  .today-masthead-title { font-size: clamp(2rem, 6.4svh, 6rem); }
+  .today-masthead-detail {
+    margin-top: 0;
+    font-size: clamp(1rem, 2.6svh, 2rem);
   }
-  .today-masthead-title {
-    font-size: clamp(1.65rem, 2.7vw, 2.5rem);
-    line-height: 1.2;
-  }
-  .today-hero-actions {
-    margin-top: 0.5rem;
-  }
+  .today-hero-actions { margin-top: 1.2svh; }
+  .today-main-action { font-size: clamp(1rem, 2.75svh, 2rem); }
 }

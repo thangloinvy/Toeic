@@ -136,24 +136,34 @@ def main() -> int:
         page.locator(".today-explore-stage").wait_for()
         page.evaluate("document.fonts.ready")
 
-        # 3. Measure the painted 16:9 stage independently from the grid columns.
+        # 3. Explore 1:371. Measure the visible window, not the full JPEG.
         def check_art(vw, vh):
-            scene = page.locator(".today-center-cluster .fc-story-scene")
+            scene = page.locator(".today-center-cluster .today-panorama")
+            scene.locator("img").evaluate("img => img.decode()")
+            assert scene.locator("img").evaluate("el => getComputedStyle(el).maskImage !== 'none'")
             box = scene.bounding_box()
             target = BASELINE["frames"]["BP01"]["artworkPx"][f"{vw}x{vh}"]
             assert abs(box["width"] - target[0]) <= 1 and abs(box["height"] - target[1]) <= 1, (vw, box, target)
             assert box["x"] >= -1 and box["x"] + box["width"] <= vw + 1, box
             cta = page.locator(".today-main-action").bounding_box()
             assert box["y"] + box["height"] <= cta["y"] and cta["y"] + cta["height"] <= vh, (vw, box, cta)
+            assert abs(cta["x"] + cta["width"] / 2 - vw / 2) <= 1, cta
+            rail = page.locator(".today-journey-rail")
+            if vw >= 1024:
+                bounds = rail.bounding_box()
+                assert bounds["x"] < box["x"] and bounds["y"] >= box["y"], bounds
+                assert bounds["y"] + bounds["height"] <= box["y"] + box["height"], bounds
+            else:
+                expect(rail).to_be_hidden()
+                expect(page.locator(".today-mobile-journey")).to_be_visible()
+            notice = page.locator(".today-attention-card")
+            if notice.count():
+                assert notice.bounding_box()["y"] >= cta["y"] + cta["height"]
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             print(f"PASS BP01 artwork {vw}x{vh}: {box['width']:.1f}x{box['height']:.1f}, CTA bottom {cta['y'] + cta['height']:.1f}")
 
 
-        for vw, vh, expected_cols in [
-            (1440, 900, BASELINE["frames"]["BP01"]["desktop1440ColumnsPx"]),
-            (1366, 768, BASELINE["frames"]["BP01"]["laptop1280ColumnsPx"]),
-            (1280, 720, BASELINE["frames"]["BP01"]["laptop1280ColumnsPx"]),
-        ]:
+        for vw, vh in [(1920, 1080), (1536, 1024), (1440, 900), (1366, 768), (1280, 720)]:
             page.set_viewport_size({"width": vw, "height": vh})
             page.mouse.move(0, 0)
             page.wait_for_timeout(200)
@@ -179,11 +189,7 @@ def main() -> int:
             assert "Be Vietnam Pro" in metrics["uiFont"], f"Unexpected UI font: {metrics['uiFont']}"
             assert metrics["header"] == (56 if vw <= 1366 else 64), metrics
             assert metrics["gridCols"] and metrics["ctaBg"], metrics
-            if metrics["gridCols"]:
-                parts = metrics["gridCols"].split()
-                assert parts[0] == f"{expected_cols[0]}px" and parts[-1] == f"{expected_cols[1]}px", (
-                    f"BP01 {vw}x{vh} grid columns mismatch: got {metrics['gridCols']}, expected {expected_cols}"
-                )
+            assert len(metrics["gridCols"].split()) == 1, metrics
             if metrics["ctaBg"]:
                 assert metrics["ctaBg"] == hex_to_rgb(BASELINE["components"]["explorePrimaryButtonBg"]), f"Explore CTA bg mismatch: {metrics['ctaBg']}"
                 assert 10 <= metrics["ctaRadius"] <= 12, f"Explore CTA radius mismatch: {metrics['ctaRadius']}"

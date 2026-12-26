@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 646">
+  <!-- Window into the original Figma fill (x=236, y=100). Keep the left
+       labels outside the scene, following the edge of the open book. -->
+  <defs>
+    <filter id="soft"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <path fill="white" filter="url(#soft)"
+        d="M80 4H1276V610L750 620 690 644H625L600 620 6 610V568L84 378V287L48 200 65 116 77 98Z"/>
+</svg>

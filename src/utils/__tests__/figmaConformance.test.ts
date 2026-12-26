@@ -27,7 +27,7 @@ interface FigmaBaseline {
     footerPx: number;
   };
   frames: {
-    BP01: { desktop1440ColumnsPx: [number, number]; laptop1280ColumnsPx: [number, number] };
+    BP01: { referenceNode: string; artworkAsset: string; layout: string; panoramaPx: [number, number]; artworkPx: Record<string, [number, number]> };
     BP03: { defaultSplitPct: number; railWidthPx: number; headerMinHeightPx: number; maxIllustrationHeightAt720Px: number };
     BP04: { singleColumnMaxWidthPx: number };
   };
@@ -136,15 +136,28 @@ console.log('✓ Test 3 passed: no retired palettes or unbound UI variables and 
 
 // 4. Key blueprint frame metrics match Figma 55:2 baseline
 const todayCss = read('src/components/student/studentToday.css');
-assert.ok(todayCss.includes(`${baseline.frames.BP01.desktop1440ColumnsPx[0]}px minmax(0, 1fr) ${baseline.frames.BP01.desktop1440ColumnsPx[1]}px`));
-assert.ok(todayCss.includes(`${baseline.frames.BP01.laptop1280ColumnsPx[0]}px minmax(0, 1fr) ${baseline.frames.BP01.laptop1280ColumnsPx[1]}px`));
+const today = baseline.frames.BP01;
+assert.equal(today.referenceNode, '1:371', 'BP01 follows the approved Explore 2 reference');
+assert.equal(today.layout, 'panorama');
+assert.ok(fs.statSync(path.join(root, today.artworkAsset)).size > 0);
+assert.ok(read('src/components/student/StoryScene.tsx').includes(path.basename(today.artworkAsset)));
+for (const doc of ['docs/design-system.md', 'docs/repo-map.md']) {
+  assert.ok(read(doc).includes(`node-id=${today.referenceNode.replace(':', '-')}`), doc);
+}
+const [sceneWidth, sceneHeight] = today.panoramaPx;
+assert.ok(todayCss.includes(`aspect-ratio: ${sceneWidth} / ${sceneHeight};`));
+for (const [viewport, [w, h]] of Object.entries(baseline.frames.BP01.artworkPx)) {
+  const width = Number(viewport.split('x')[0]);
+  assert.ok(w >= width * (width < 1024 ? 0.99 : 0.79) && w <= width, viewport);
+  assert.ok(Math.abs(w * sceneHeight / sceneWidth - h) <= 1, viewport);
+}
 
 const readingCss = read('src/components/reading/readingPractice.css');
 assert.ok(readingCss.includes(`max-height: ${baseline.frames.BP03.maxIllustrationHeightAt720Px}px;`));
 assert.ok(readingCss.includes('width: 64px;'));
 assert.ok(readingCss.includes('min-height: 56px;'));
 assert.ok(readingCss.includes('max-width: 48.75rem;'));
-console.log('✓ Test 4 passed: blueprint frame dimensions match Figma 55:2 baseline');
+console.log('✓ Test 4 passed: frame dimensions match Explore 1:371 and the reading blueprints');
 
 // 5. tokens.css is strictly generated from tests/design-system/figma-baseline.json
 assert.equal(

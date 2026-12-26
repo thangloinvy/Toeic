@@ -118,14 +118,20 @@
   },
   "frames": {
     "BP01": {
-      "desktop1440ColumnsPx": [224, 248],
-      "laptop1280ColumnsPx": [196, 216],
+      "referencePage": "1:4",
+      "referenceNode": "1:371",
+      "referenceName": "Phương án 2 (Explore)",
+      "layout": "panorama",
+      "artworkAsset": "src/components/student/art/explore-harbor.jpg",
+      "panoramaPx": [1280, 646],
       "artworkPx": {
-        "1440x900": [736, 414],
-        "1366x768": [586, 330],
-        "1280x720": [586, 330],
-        "768x1024": [586, 330],
-        "390x844": [390, 219]
+        "1920x1080": [1530, 772],
+        "1536x1024": [1280, 646],
+        "1440x900": [1200, 606],
+        "1366x768": [1088, 549],
+        "1280x720": [1020, 515],
+        "768x1024": [768, 388],
+        "390x844": [390, 197]
       }
     },
     "BP03": {

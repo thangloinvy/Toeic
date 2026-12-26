@@ -13,7 +13,7 @@
 
 | BP | Màn hình | Component chính | CSS / Model | Test chính |
 |---|---|---|---|---|
-| **BP01** | Hôm nay (Explore) | `src/components/student/DailyGuidedSessionHeroCard.tsx`, `StoryScene.tsx`, `StudentHub.tsx` | `src/components/student/studentToday.css` | `src/utils/__tests__/studentTodaySceneCache.test.ts` |
+| **BP01** | Hôm nay · [Phương án 2 (Explore) · 1:371](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=1-371) · [Quy tắc](design-system.md#bp01-explore) | `src/components/student/DailyGuidedSessionHeroCard.tsx`, `StoryScene.tsx`, `StudentHub.tsx` | `src/components/student/studentToday.css`, `art/explore-harbor.jpg` | `scripts/figma_conformance_smoke.py`, `scripts/student_today_editorial_smoke.py` |
 | **BP02** | Tủ sách Đọc mở rộng | `src/components/reading/StudentReadingTab.tsx`, `ReadingBookCover.tsx` | `src/components/reading/readingPractice.css` | `src/utils/__tests__/studentReadingShelf.test.ts` |
 | **BP03** | Đọc mở rộng (Split 54/46) | `StudentReadingTab.tsx`, `ReadingQuestionNavigator.tsx`, `ReadingActivityRenderer.tsx` | `readingPractice.css`, `readingQuestionNavigator.css` | `src/components/reading/readingQuestionNavigator.test.ts` |
 | **BP04** | Bài tập 1 cột & Listening | `ReadingActivityRenderer.tsx`, `src/components/exam/ExerciseChoice.tsx`, `AudioPlayer.tsx` | `src/styles/exercise.css` | `src/utils/listeningReviewTimeline.test.ts` |

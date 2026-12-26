@@ -282,8 +282,10 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
 
   // Page Blueprints v4.4 (Figma 55:2) alignment checks
   const todayCss = read('src/components/student/studentToday.css');
-  assert.ok(todayCss.includes('196px minmax(0, 1fr) 216px'), 'BP01 laptop 1280 grid must be 196 / 1fr / 216');
-  assert.ok(todayCss.includes('224px minmax(0, 1fr) 248px'), 'BP01 desktop 1440 grid must be 224 / 1fr / 248');
+  assert.ok(todayCss.includes('explore-window.svg'), 'Explore uses only the artwork in the Figma image');
+  const todayHero = read('src/components/student/DailyGuidedSessionHeroCard.tsx');
+  assert.ok(todayHero.indexOf('today-follow-up') > todayHero.indexOf('today-journey-rail'));
+  assert.ok(todayHero.indexOf('today-attention-card') > todayHero.indexOf('today-follow-up'));
 
   assert.ok(readingTabSrc.includes('reading-fullscreen-toggle'), 'BP03 reading workspace must include fullscreen toggle');
   assert.ok(readingCss.includes('max-height: 156px;'), 'BP03 must cap illustration height to 156px on <=760px height viewports');

@@ -1,6 +1,8 @@
 # Fluency Coach — Design System v4.4 & Page Blueprints (`BP01–BP12`)
 
-*Nguồn thiết kế chuẩn: Figma `13 · Page Blueprints` (`55:2`) & `12 · Student Web v4.1` (`21:40`).*
+> **BP01 · Hôm nay của học sinh** dùng [Phương án 2 (Explore) · 03 Illustration Library · 1:371](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=1-371). Khi có khác biệt giữa các bản, ưu tiên mẫu này. Khung ba cột và `Media/ExploreEllisPopUp` (`2:2`) là tài liệu cũ. Xem [quy tắc hiển thị và kiểm tra](#bp01-explore).
+
+*Các màn hình khác dùng Figma `13 · Page Blueprints` (`55:2`) và `12 · Student Web v4.1` (`21:40`).*
 *Ba trạng thái trải nghiệm xuyên suốt: **Explore** (khám phá) · **Focus** (học tập) · **Reflect** (chữa bài).*
 
 ---
@@ -51,7 +53,7 @@
 
 | Khung gốc | Blueprint | Tên & mục đích | Mã nguồn chính |
 |---|---|---|---|
-| **Explore** | **BP01** | Hôm nay / Dashboard (`1440`: `224 / 1fr / 248`; `1280`: `196 / 1fr / 216`) | `src/components/student/StudentHub.tsx`, `DailyGuidedSessionHeroCard.tsx`, `StoryScene.tsx` |
+| **Explore** | **BP01** | Hôm nay / [Phương án 2 (Explore)](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=1-371) | `src/components/student/StudentHub.tsx`, `DailyGuidedSessionHeroCard.tsx`, `StoryScene.tsx` |
 | **Explore** | **BP02** | Tủ sách / Library (bìa gốc `2:3`, ruy băng đỏ, không cắt cạnh) | `src/components/reading/StudentReadingTab.tsx`, `ReadingBookCover.tsx`, `BeforeReadingWorkspace.tsx` |
 | **StudySplit** | **BP03** | Đọc mở rộng — mẫu chuẩn (`54/46`, rail `64`, header `56`, kéo chia cột, ẩn hình, fullscreen, ảnh `≤156px` ở `≤720px`) | `ReadingQuestionNavigator.tsx`, `readingQuestionNavModel.ts`, `ReadingStoryContents.tsx`, `ReadingActivityRenderer.tsx`, `UnifiedMatchingBoard.tsx` |
 | **StudySingle** | **BP04** | Bài tập một cột (`max-width: 780px` / `48.75rem`) | `ReadingActivityRenderer.tsx`, `ExerciseChoice.tsx`, `src/styles/exercise.css` |
@@ -70,9 +72,9 @@
 
 | Mốc màn hình | Quy tắc chính |
 |---|---|
-| `1440×900` | Header Explore `64px` (3 cột `224 / 1fr / 248`); Study rail `64`, header `56`, map `52`. |
+| `1440×900` | Header Explore `64px`, tranh `1200 × 606px`; Study rail `64`, header `56`, map `52`. |
 | `1366×768` | Chuẩn thiết kế chính cho laptop; `StudySplit` mặc định `54/46`. |
-| `1280×720` | Header Explore `56px` (3 cột `196 / 1fr / 216`); `StoryScene` `586 × 330px`; ảnh minh họa BP03 `≤156px`. |
+| `1280×720` | Header Explore `56px`, tranh `1020 × 515px`; ảnh minh họa BP03 `≤156px`. |
 | `1024×768` | Kiểm tra min-width hai cột, thu gọn công cụ phụ khi hẹp. |
 | `768×1024` | Tablet dọc, mỗi nửa cuộn độc lập hoặc sheet gọn. |
 | `390×844` / `360px` | 1 cột, tab `Đọc bài / Câu hỏi`, mục lục & công cụ mở dạng bottom sheet, vùng chạm `≥44×44px`, không tràn ngang. |
@@ -82,9 +84,15 @@
 
 ---
 
-### Vùng minh họa Hôm nay (BP01)
+<a id="bp01-explore"></a>
 
-Dùng chung khung 16∶9 cho cảnh tĩnh, cảnh nhiều lớp và sách 3D, kể cả khi chuyển sang Giảm chuyển động. Đo phần hình bên trong StoryScene theo các khung [1440](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-615), [1280](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-699) và [390](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=61-811). Ảnh có kích thước 736 × 414 px trên desktop, khoảng 586 × 330 px trên laptop và tablet dọc, 390 × 219 px trên điện thoại rộng 390 px. Giữ nguyên tỷ lệ ảnh và hiển thị trọn nút chính ở 1280 × 720. Đo cả vùng điểm ảnh có nội dung trên canvas sau khi mở sách.
+### Hôm nay · BP01 · Phương án 2 (Explore)
+
+Trang Hôm nay dùng [Phương án 2 (Explore), 03 · Illustration Library](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=1-371). Vùng tranh mặc định rộng khoảng 80–83% màn hình máy tính. Chỉ hiển thị vùng 1280 × 646 px từ tọa độ (236, 100) trong ảnh gốc 1536 × 1024 px. Lộ trình nằm trên nền bên trái. Tiêu đề, tiến độ và nút học căn giữa dưới tranh, dùng dữ liệu của học sinh. Mục Cần chú ý nằm bên dưới. Trên màn hình dưới 1024 px, tranh rộng hết màn hình và lộ trình chuyển thành hàng nút dưới nút chính.
+
+Ảnh gốc `src/components/student/art/explore-harbor.jpg` chứa cả chữ và điều khiển mẫu. Dùng `explore-window.svg` để chỉ hiện tranh. Khi thay đổi bố cục, kiểm tra `frames.BP01` trong `tests/design-system/figma-baseline.json` và chạy `pnpm run test:figma` trên bản xem thử. Ở 1440 × 900, vùng tranh rộng 1200 px. Ở 1280 × 720, vùng tranh rộng 1020 px để nút học hiện trọn.
+
+Giữ nguyên cảnh riêng do giáo viên cấu hình, gồm ảnh tĩnh, ảnh nhiều lớp và sách 3D trong khung 16∶9. Kiểm tra nút chính ở 1280 × 720, cả khi giảm chuyển động.
 
 ## 4. 10 quy chuẩn xuyên suốt Design System
 

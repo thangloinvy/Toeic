@@ -78,6 +78,11 @@ function resolveFriendlyTaskTitle(
   return title || 'Hoạt động tiếp theo';
 }
 
+// The full assignment name remains in the heading and the button's accessible name.
+function journeyLabel(title: string) {
+  return title.match(/^(?:part|unit|chapter|chương|phần|bài)\s+\d+(?=\s*[:·–—-])/i)?.[0] ?? title;
+}
+
 export function DailyGuidedSessionHeroCard({
   studentFirstName,
   onShowAssignments,
@@ -171,25 +176,33 @@ export function DailyGuidedSessionHeroCard({
     plan.stage1.totalDueCount > 0;
 
   const vocabDone = ready && dueVocabCount === 0 && !loading;
+  const primaryStepTitle = primary?.title ?? 'Hôm nay';
+  const primaryStepStatus = task?.status === 'needs_redo'
+    ? 'Cần sửa lại'
+    : heroReadingCover
+      ? 'Đang đọc'
+      : resume ? 'Đang làm dở' : 'Việc ưu tiên';
   const secondaryStepTitle = latestUnreadFeedback
     ? 'Góp ý từ thầy/cô'
     : secondaryTask
       ? friendlySecondaryTitle
       : activeShelfBook && !heroReadingCover
         ? activeShelfBook.title
-        : 'Bài tập của em';
+        : 'Bài tập';
   const secondaryStepMeta = latestUnreadFeedback
     ? latestUnreadFeedback.title
     : secondaryTask
-      ? secondaryTask.subtitle
+      ? secondaryTask.subtitle.split(' · ')[0]
       : activeShelfBook && !heroReadingCover
         ? `${activeShelfBook.completedSections}/${activeShelfBook.totalSections} mục`
-        : `${assignedCount} bài được giao`;
+        : assignedCount ? `${assignedCount} bài được giao` : 'Xem tất cả';
   const onSecondaryStep = latestUnreadFeedback
     ? latestUnreadFeedback.onOpen
     : secondaryTask
       ? secondaryTask.onOpen
-      : onShowAssignments;
+      : activeShelfBook && !heroReadingCover && onOpenReading
+        ? onOpenReading
+        : onShowAssignments;
 
   const readingProgressLabel = heroReadingCover?.nextSectionTitle
     ? (() => {
@@ -215,8 +228,138 @@ export function DailyGuidedSessionHeroCard({
   return (
     <section data-testid="daily-guided-session-hero" className="today-focus">
       <div className="today-explore-stage">
-        {/* CENTER CLUSTER — Primary in DOM order for a11y & mobile; visual col 2 on lg+ */}
         <div className="today-center-cluster">
+          <StoryScene
+            bookTitle={sceneBook?.title}
+            author={sceneBook?.author}
+            level={sceneBook?.level}
+            storySceneUrl={sceneBook?.storySceneUrl}
+            storySceneLayers={sceneBook?.storySceneLayers}
+            coverUrl={sceneBook?.coverUrl}
+            fallbackArtSrc={todaySunArt}
+            size="desktop"
+          />
+
+          {primary ? (
+            <>
+              <h1 className="today-masthead-title">{primary.title}</h1>
+              {('detail' in primary && (primary.detail || readingProgressLabel)) && (
+                <p className="today-masthead-detail">
+                  {readingProgressLabel ?? primary.detail}
+                </p>
+              )}
+            </>
+          ) : (
+            <h1 className="today-masthead-title" role="status">
+              {loading
+                ? 'Đang tìm bài phù hợp…'
+                : !ready
+                  ? 'Chưa đủ dữ liệu'
+                  : 'Hôm nay em đã xong'}
+            </h1>
+          )}
+
+          <div className="today-hero-actions">
+            {primary && (
+              <button
+                type="button"
+                ref={resumeCtaRef}
+                data-testid="recommended-task"
+                onClick={primary.onOpen}
+                className="today-main-action fc-press-btn"
+              >
+                <span>{primary.label}</span>
+                <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          {/* Mobile compact 3-step journey pill (matches Figma v4.1 Mobile 390×844) */}
+          <div className="today-mobile-journey lg:hidden" role="group" aria-label="Tóm tắt lộ trình hôm nay">
+            <button
+              type="button"
+              onClick={onOpenVocab ?? onExtra}
+              className={vocabDone ? 'is-done' : ''}
+            >
+              {vocabDone ? 'Ôn từ xong' : `${dueVocabCount} từ cần ôn`}
+            </button>
+            <button
+              type="button"
+              onClick={primary?.onOpen ?? onShowAssignments}
+              className="is-active"
+              aria-label={primaryStepTitle}
+            >
+              {heroReadingCover ? 'Đọc mở rộng' : journeyLabel(primaryStepTitle)}
+            </button>
+            <button type="button" onClick={onSecondaryStep}>
+              {latestUnreadFeedback ? 'Góp ý mới' : secondaryTask ? 'Tiếp theo' : activeShelfBook && !heroReadingCover ? 'Tủ sách' : 'Bài tập'}
+            </button>
+          </div>
+        </div>
+
+        <nav className="today-journey-rail hidden lg:flex" aria-label="Lộ trình hôm nay">
+          <p className="today-rail-kicker">Lộ trình hôm nay</p>
+          <ol className="today-rail-list">
+            <li>
+              <button
+                type="button"
+                onClick={onOpenVocab ?? onExtra}
+                className="today-rail-item"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`today-rail-dot ${vocabDone ? 'is-done' : 'is-idle'}`}
+                >
+                  {vocabDone ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
+                </span>
+                <span className="min-w-0 text-left">
+                  <span className="today-rail-title">Ôn từ vựng</span>
+                  {vocabDone ? <span className="sr-only">Đã xong hôm nay</span> : (
+                    <span className="today-rail-meta">
+                      {loading ? 'Đang cập nhật…' : `${dueVocabCount} từ đến hạn`}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={primary?.onOpen ?? onShowAssignments}
+                className="today-rail-item is-active"
+                aria-current="step"
+                aria-label={`${primaryStepTitle}, ${primaryStepStatus}`}
+              >
+                <span aria-hidden="true" className="today-rail-dot is-active" />
+                <span className="min-w-0 text-left">
+                  <span className="today-rail-title">{journeyLabel(primaryStepTitle)}</span>
+                  <span className="today-rail-meta">{primaryStepStatus}</span>
+                </span>
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={onSecondaryStep}
+                aria-label={`${secondaryStepTitle}, ${secondaryStepMeta}`}
+                className="today-rail-item"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`today-rail-dot ${latestUnreadFeedback ? 'is-alert' : 'is-idle'}`}
+                />
+                <span className="min-w-0 text-left">
+                  <span className="today-rail-title">{journeyLabel(secondaryStepTitle)}</span>
+                  <span className="today-rail-meta">{secondaryStepMeta}</span>
+                </span>
+              </button>
+            </li>
+          </ol>
+        </nav>
+      </div>
+
+      <div className="today-follow-up">
+        <div className="today-summary">
           <div className="today-hero-meta-row">
             <p className="today-hero-date">
               Chào {studentFirstName || 'em'}
@@ -254,19 +397,6 @@ export function DailyGuidedSessionHeroCard({
               </div>
             )}
           </div>
-
-          {/* Dynamic Per-Student StoryScene (16:9 TeacherScene -> FallbackCover -> FallbackTitle) */}
-          <StoryScene
-            bookTitle={sceneBook?.title}
-            author={sceneBook?.author}
-            level={sceneBook?.level}
-            storySceneUrl={sceneBook?.storySceneUrl}
-            storySceneLayers={sceneBook?.storySceneLayers}
-            coverUrl={sceneBook?.coverUrl}
-            fallbackArtSrc={todaySunArt}
-            size="desktop"
-          />
-
           {resume && !heroReadingCover?.nextSectionTitle && (
             <div className="mt-1">
               <BookmarkRibbon
@@ -276,78 +406,14 @@ export function DailyGuidedSessionHeroCard({
               />
             </div>
           )}
-
-          {(resume || task?.status === 'needs_redo') && (
-            <div className="today-masthead-kicker">
-              {resume && <span>Đang làm dở</span>}
-              {task?.status === 'needs_redo' && <span>Cần sửa lại</span>}
-            </div>
-          )}
-
-          {primary ? (
-            <>
-              <h1 className="today-masthead-title">{primary.title}</h1>
-              {('detail' in primary && (primary.detail || readingProgressLabel)) && (
-                <p className="today-masthead-detail">
-                  {readingProgressLabel ?? primary.detail}
-                </p>
-              )}
-            </>
-          ) : (
-            <h1 className="today-masthead-title" role="status">
-              {loading
-                ? 'Đang tìm bài phù hợp…'
-                : !ready
-                  ? 'Chưa đủ dữ liệu'
-                  : 'Hôm nay em đã xong'}
-            </h1>
-          )}
-
-          <div className="today-hero-actions">
-            {primary && (
-              <button
-                type="button"
-                ref={resumeCtaRef}
-                data-testid="recommended-task"
-                onClick={primary.onOpen}
-                className="today-main-action fc-press-btn"
-              >
-                <span>{primary.label}</span>
-                <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-              </button>
-            )}
-            <button
-              className="today-text-action today-hero-secondary"
-              type="button"
-              onClick={secondaryHeroCta.onClick}
-            >
-              {secondaryHeroCta.label} <ArrowUpRight className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* Mobile compact 3-step journey pill (matches Figma v4.1 Mobile 390×844) */}
-          <div className="today-mobile-journey lg:hidden" role="group" aria-label="Tóm tắt lộ trình hôm nay">
-            <button
-              type="button"
-              onClick={onOpenVocab ?? onExtra}
-              className={vocabDone ? 'is-done' : ''}
-            >
-              {vocabDone ? 'Ôn từ xong' : `${dueVocabCount} từ cần ôn`}
-            </button>
-            <button
-              type="button"
-              onClick={primary?.onOpen ?? onShowAssignments}
-              className="is-active"
-            >
-              {heroReadingCover ? friendlyHeroTitle : activeShelfBook?.title || 'Nhiệm vụ chính'}
-            </button>
-            <button type="button" onClick={onSecondaryStep}>
-              {latestUnreadFeedback ? 'Góp ý mới' : secondaryTask ? 'Tiếp theo' : 'Bài tập'}
-            </button>
-          </div>
+          <button
+            className="today-text-action today-hero-secondary"
+            type="button"
+            onClick={secondaryHeroCta.onClick}
+          >
+            {secondaryHeroCta.label} <ArrowUpRight className="size-4" aria-hidden="true" />
+          </button>
         </div>
-
-        {/* RIGHT CARD — `CẦN CHÚ Ý` (visual col 3 on lg+, DOM order 2 so mobile visible card precedes hidden lg rail) */}
         {showAttentionCard ? (
           <aside className="today-attention-card" aria-label="Cần chú ý hôm nay">
             <div className="today-attention-head">
@@ -506,76 +572,6 @@ export function DailyGuidedSessionHeroCard({
             )}
           </aside>
         ) : null}
-
-        {/* LEFT RAIL — 3-step Daily Journey (Figma v4.1 `LỘ TRÌNH HÔM NAY`, visual col 1 on lg+) */}
-        <nav className="today-journey-rail hidden lg:flex" aria-label="Lộ trình hôm nay">
-          <p className="today-rail-kicker">Lộ trình hôm nay</p>
-          <ol className="today-rail-list">
-            <li>
-              <button
-                type="button"
-                onClick={onOpenVocab ?? onExtra}
-                className="today-rail-item"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`today-rail-dot ${vocabDone ? 'is-done' : 'is-idle'}`}
-                >
-                  {vocabDone ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
-                </span>
-                <span className="min-w-0 text-left">
-                  <span className="today-rail-title">Ôn từ vựng</span>
-                  <span className="today-rail-meta">
-                    {loading ? 'Đang cập nhật…' : vocabDone ? 'Đã xong hôm nay' : `${dueVocabCount} từ đến hạn`}
-                  </span>
-                </span>
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                onClick={primary?.onOpen ?? onShowAssignments}
-                className="today-rail-item is-active"
-              >
-                <span aria-hidden="true" className="today-rail-dot is-active" />
-                <span className="min-w-0 text-left">
-                  <span className="today-rail-title">
-                    {heroReadingCover
-                      ? friendlyHeroTitle
-                      : primary
-                        ? primary.title
-                        : 'Hôm nay'}
-                  </span>
-                  <span className="today-rail-meta">
-                    {heroReadingCover?.nextSectionTitle
-                      ? `Đang đọc · ${heroReadingCover.nextSectionTitle}`
-                      : resume
-                        ? 'Đang làm dở'
-                        : task?.status === 'needs_redo'
-                          ? 'Cần sửa lại'
-                          : 'Việc ưu tiên'}
-                  </span>
-                </span>
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                onClick={onSecondaryStep}
-                className="today-rail-item"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`today-rail-dot ${latestUnreadFeedback ? 'is-alert' : 'is-idle'}`}
-                />
-                <span className="min-w-0 text-left">
-                  <span className="today-rail-title">{secondaryStepTitle}</span>
-                  <span className="today-rail-meta">{secondaryStepMeta}</span>
-                </span>
-              </button>
-            </li>
-          </ol>
-        </nav>
       </div>
     </section>
   );
