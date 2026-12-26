@@ -22,7 +22,10 @@ import {
   demoGetStudentAuditionShopState,
   demoPurchaseAuditionShopItem,
 } from '../../services/demoStore';
-import { makeDanceClipLoopSeamless } from '../mixamoVrmRetarget';
+import {
+  makeDanceClipLoopSeamless,
+  trimDeadMotionFromDanceClip,
+} from '../mixamoVrmRetarget';
 import { AUDITION_AVATAR_PRESETS } from '../vrmDanceChoreography';
 import { pathToFileURL } from 'node:url';
 import { resolveAuditionAssetFetchUrl } from '../auditionAssetCache';
@@ -384,6 +387,32 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
   assert.ok(stageSrc.includes('crossFadeTo(nextAction, fadeSec, false)'), 'Cross-fade must disable speed warping');
   assert.ok(stageSrc.includes('enteringMiss'));
   assert.ok(stageSrc.includes('attachedAccessoryGroups'));
+  assert.ok(stageSrc.includes('trimDeadEnds: slot !== \'idle\' && slot !== \'miss\''));
+  assert.ok(stageSrc.includes('onAvatarPreviewSnapshot'));
+
+  // Verify trimDeadMotionFromDanceClip removes dead standing lead-in and tail frames
+  const times: number[] = [];
+  const quats: number[] = [];
+  const q = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  for (let i = 0; i <= 40; i++) {
+    const t = i * 0.25; // 10s clip
+    times.push(t);
+    const active = t >= 2.0 && t <= 7.5;
+    const angle = active ? Math.sin((t - 2.0) * 6) * 0.9 : 0;
+    euler.set(angle, angle * 0.5, 0);
+    q.setFromEuler(euler);
+    quats.push(q.x, q.y, q.z, q.w);
+  }
+  const deadClip = new THREE.AnimationClip('test_dead_ends', 10, [
+    new THREE.QuaternionKeyframeTrack('Hips.quaternion', times, quats),
+  ]);
+  const trimmed = trimDeadMotionFromDanceClip(deadClip);
+  assert.ok(
+    trimmed.duration < 7.0 && trimmed.duration >= 4.5,
+    `Expected dead head (2s) + tail (2.5s) trimmed, got duration=${trimmed.duration}`
+  );
+  assert.equal(trimmed.tracks[0].times[0], 0);
 
   console.log('✓ Test 5 passed: UI wiring & smooth transition source guards verified');
 }

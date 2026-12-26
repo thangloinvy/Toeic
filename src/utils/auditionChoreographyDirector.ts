@@ -160,11 +160,11 @@ function escalateSlotForArc(params: {
   combo: number;
   isFever: boolean;
 }): AuditionDanceState {
-  const { baseState, arcPhase, beatFloat, combo, isFever } = params;
+  const { baseState, arcPhase, combo, isFever } = params;
   if (baseState === 'miss') return 'miss';
 
   if (arcPhase === 'intro') {
-    return beatFloat < 3.5 ? 'idle' : 'groove';
+    return 'groove';
   }
   if (arcPhase === 'outro') {
     return combo >= 3 ? 'fever' : 'perfect';

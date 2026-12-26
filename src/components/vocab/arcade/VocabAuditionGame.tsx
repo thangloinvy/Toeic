@@ -263,6 +263,12 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [selectedAvatarKey, setSelectedAvatarKey] = useState<string>(
     () => initialPrefsRef.current.avatarKey ?? 'shibu'
   );
+  const [avatarSnapshots, setAvatarSnapshots] = useState<Record<string, string>>({});
+  const handleAvatarPreviewSnapshot = useCallback((modelUrl: string, dataUrl: string) => {
+    setAvatarSnapshots((prev) =>
+      prev[modelUrl] === dataUrl ? prev : { ...prev, [modelUrl]: dataUrl }
+    );
+  }, []);
   const [teacherAvatars, setTeacherAvatars] = useState<AuditionAvatarAssetRecord[]>([]);
   const [teacherDanceClips, setTeacherDanceClips] = useState<AuditionDanceClipRecord[]>([]);
   const [shopLockHint, setShopLockHint] = useState<string | null>(null);
@@ -675,7 +681,10 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           tier: av.tier,
           priceCoins: av.price_coins,
           unlocked,
-          previewImageUrl: '/icons/audition-shop/shibu.webp',
+          previewImageUrl:
+            av.model_url && avatarSnapshots[av.model_url]
+              ? avatarSnapshots[av.model_url]
+              : '',
           shopTab: 'characters',
           outfitTint: null,
           isTeacherAsset: true,
@@ -683,7 +692,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       });
 
     return [...builtins, ...extras];
-  }, [shopState.ownedItemIds, teacherAvatars]);
+  }, [avatarSnapshots, shopState.ownedItemIds, teacherAvatars]);
 
   const activePlayerAvatar = useMemo<StudentAvatarOption>(
     () =>
@@ -2632,6 +2641,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       shopOrbitYaw={shopOrbitYaw}
       shopZoomFactor={shopZoomFactor}
       onShopOrbitDelta={handleShopOrbitDelta}
+      onAvatarPreviewSnapshot={handleAvatarPreviewSnapshot}
       reducedMotion={reduceMotion}
       allowDanceOverride={allowDanceOverride || !appReduceMotion}
       active={phase !== 'summary'}
@@ -3973,13 +3983,36 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         }`}
                       >
                         <div className={`relative h-32 sm:h-36 w-full overflow-hidden bg-[var(--fc-audition-bg)] bg-gradient-to-b ${rarityBorder}`}>
-                          <img
-                            src={entry.previewImageUrl}
-                            alt={entry.name}
-                            loading="lazy"
-                            className="w-full h-full object-contain object-center p-1 transition-transform duration-300 group-hover:scale-105"
-                          />
-                          {entry.avatarOption?.isTeacherAsset ? (
+                          {entry.previewImageUrl ? (
+                            <img
+                              src={entry.previewImageUrl}
+                              alt={entry.name}
+                              loading="lazy"
+                              className="w-full h-full object-contain object-center p-1 transition-transform duration-300 group-hover:scale-105"
+                            />
+                          ) : (
+                            <div
+                              data-audition-avatar-monogram="true"
+                              className="w-full h-full flex flex-col items-center justify-center gap-1.5 p-2 text-center"
+                              style={{
+                                background: `radial-gradient(circle at 50% 42%, ${entry.themeColor}38, transparent 70%)`,
+                              }}
+                            >
+                              <div
+                                className="w-14 h-14 rounded-2xl border-2 flex items-center justify-center text-2xl font-black text-white shadow-lg"
+                                style={{
+                                  borderColor: entry.themeColor,
+                                  backgroundColor: `${entry.themeColor}24`,
+                                }}
+                              >
+                                {entry.name.trim().charAt(0).toUpperCase() || '?'}
+                              </div>
+                              <span className="text-xs font-bold text-slate-200">
+                                {entry.unlocked ? 'Bấm để xem 3D' : 'Mẫu 3D riêng'}
+                              </span>
+                            </div>
+                          )}
+                          {entry.avatarOption?.isTeacherAsset && entry.previewImageUrl ? (
                             <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[var(--fc-audition-bg)]/85 border border-white/15 text-xs font-bold text-slate-200">
                               Xem 3D
                             </span>
@@ -4041,11 +4074,23 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               >
                 {selectedShopEntry ? (
                   <div className="flex items-center gap-2.5">
-                    <img
-                      src={selectedShopEntry.previewImageUrl}
-                      alt={selectedShopEntry.name}
-                      className="w-12 h-12 rounded-xl object-contain bg-[var(--fc-audition-bg)] border border-white/[0.12] shrink-0"
-                    />
+                    {selectedShopEntry.previewImageUrl ? (
+                      <img
+                        src={selectedShopEntry.previewImageUrl}
+                        alt={selectedShopEntry.name}
+                        className="w-12 h-12 rounded-xl object-contain bg-[var(--fc-audition-bg)] border border-white/[0.12] shrink-0"
+                      />
+                    ) : (
+                      <div
+                        className="w-12 h-12 rounded-xl border-2 flex items-center justify-center text-lg font-black text-white shrink-0"
+                        style={{
+                          borderColor: selectedShopEntry.themeColor,
+                          backgroundColor: `${selectedShopEntry.themeColor}28`,
+                        }}
+                      >
+                        {selectedShopEntry.name.trim().charAt(0).toUpperCase() || '?'}
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-black text-white truncate">
                         {selectedShopEntry.name}

@@ -633,6 +633,21 @@ import {
     'call_response'
   );
 
+  const introMove = resolveChoreographyMovePlan({
+    arcPhase: 'intro',
+    playerState: 'groove',
+    rivalState: 'groove',
+    turnNumber: 0,
+    beatFloat: 0,
+    combo: 0,
+    isFever: false,
+    hasRival: true,
+    playerVariantCounts: { groove: 2 },
+    rivalVariantCounts: { groove: 2 },
+  });
+  assert.equal(introMove.playerSlot, 'groove', 'Intro must dance immediately, never wait in idle');
+  assert.equal(introMove.rivalSlot, 'groove');
+
   console.log('✓ Test 7 passed: stepEnergyTierSmoothly & resolveDuoCoordinationMode verified');
 }
 

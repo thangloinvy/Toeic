@@ -101,6 +101,8 @@ interface Audition3DStageProps {
   shopOrbitYaw?: number;
   shopZoomFactor?: number;
   onShopOrbitDelta?: (delta: { yawDelta?: number; zoomDelta?: number }) => void;
+  /** Emits a real 3D portrait snapshot when a custom avatar renders on the turntable. */
+  onAvatarPreviewSnapshot?: (modelUrl: string, dataUrl: string) => void;
   /** When false the WebGL loop idles (stage kept alive but hidden, e.g. on the summary screen). */
   active?: boolean;
 }
@@ -457,13 +459,17 @@ async function attachMixamoClipsToVrm(
   const [primaryResults, variantResults] = await Promise.all([
     Promise.all(
       entries.map(async ([slot, url]) => {
-        const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}`);
+        const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}`, {
+          trimDeadEnds: slot !== 'idle' && slot !== 'miss',
+        });
         return { slot, clip };
       })
     ),
     Promise.all(
       variantEntries.map(async ({ slot, url, idx }) => {
-        const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}_v${idx + 1}`);
+        const clip = await loadAuditionDanceClipForVrm(url, vrm, `audition_${slot}_v${idx + 1}`, {
+          trimDeadEnds: slot !== 'idle' && slot !== 'miss',
+        });
         return { slot, clip };
       })
     ),
@@ -941,6 +947,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     shopOrbitYaw = 0,
     shopZoomFactor = 1,
     onShopOrbitDelta,
+    onAvatarPreviewSnapshot,
     active = true,
   } = props;
 
@@ -1021,11 +1028,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
   const callbacksRef = useRef({
     onMixamoStatusChange,
     onShopOrbitDelta,
+    onAvatarPreviewSnapshot,
   });
   callbacksRef.current = {
     onMixamoStatusChange,
     onShopOrbitDelta,
+    onAvatarPreviewSnapshot,
   };
+  const capturedSnapshotsRef = useRef<Set<string>>(new Set());
+  const snapshotSettleRef = useRef<{ url: string; frames: number } | null>(null);
 
   const burstRef = useRef(0);
   useEffect(() => {
@@ -1731,7 +1742,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               }
 
               const clipDur = Math.max(0.05, nextAction.getClip().duration);
-              const defaultEntryTime = clipDur >= 4.0 && nextAction !== actor.actions.miss ? 0.18 : 0;
+              const defaultEntryTime = 0;
               if (shouldFreezeDance) {
                 if (prevAction && prevAction !== nextAction) {
                   prevAction.stop();
@@ -2018,6 +2029,47 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         composer.render();
       } else {
         renderer.render(scene, camera);
+      }
+
+      // Capture a real 3D portrait snapshot once for custom avatars in Dressing Room
+      if (
+        isShopMode &&
+        playerActor &&
+        playerActor.hasAppliedPose &&
+        callbacksRef.current.onAvatarPreviewSnapshot
+      ) {
+        const rawUrl = playerActor.key.split('|')[0] ?? '';
+        if (rawUrl && !capturedSnapshotsRef.current.has(rawUrl)) {
+          const tracker = snapshotSettleRef.current;
+          if (!tracker || tracker.url !== rawUrl) {
+            snapshotSettleRef.current = { url: rawUrl, frames: 1 };
+          } else if (tracker.frames < 12) {
+            tracker.frames += 1;
+          } else {
+            capturedSnapshotsRef.current.add(rawUrl);
+            try {
+              const srcCanvas = renderer.domElement;
+              const size = Math.min(srcCanvas.width, srcCanvas.height);
+              if (size >= 64) {
+                const snapCanvas = document.createElement('canvas');
+                snapCanvas.width = 256;
+                snapCanvas.height = 256;
+                const ctx = snapCanvas.getContext('2d');
+                if (ctx) {
+                  const sx = Math.max(0, (srcCanvas.width - size) / 2);
+                  const sy = Math.max(0, (srcCanvas.height - size) * 0.25);
+                  ctx.drawImage(srcCanvas, sx, sy, size, size, 0, 0, 256, 256);
+                  const dataUrl = snapCanvas.toDataURL('image/webp', 0.84);
+                  if (dataUrl.startsWith('data:image/')) {
+                    callbacksRef.current.onAvatarPreviewSnapshot(rawUrl, dataUrl);
+                  }
+                }
+              }
+            } catch {
+              // Ignore snapshot failures on restricted WebGL contexts
+            }
+          }
+        }
       }
       rafId = window.requestAnimationFrame(renderFrame);
     };

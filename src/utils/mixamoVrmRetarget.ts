@@ -469,17 +469,131 @@ export function clearAuditionClipCache(): void {
 }
 
 /**
+ * Strips dead standing/waiting lead-in and cool-down tail frames from MoCap dance clips
+ * using total quaternion angular velocity so every dance starts immediately in motion
+ * and never pauses waiting between transitions.
+ */
+export function trimDeadMotionFromDanceClip(
+  clip: THREE.AnimationClip
+): THREE.AnimationClip {
+  const origDuration = clip.duration;
+  if (!Number.isFinite(origDuration) || origDuration < 2.6) {
+    return clip;
+  }
+
+  const quatTracks = clip.tracks.filter(
+    (t): t is THREE.QuaternionKeyframeTrack => t instanceof THREE.QuaternionKeyframeTrack
+  );
+  if (quatTracks.length === 0) {
+    return clip;
+  }
+
+  const binSec = 0.25;
+  const binCount = Math.max(1, Math.ceil(origDuration / binSec));
+  const energy = new Float64Array(binCount);
+
+  for (const track of quatTracks) {
+    const times = track.times;
+    const values = track.values;
+    for (let i = 1; i < times.length; i++) {
+      const binIdx = Math.min(binCount - 1, Math.max(0, Math.floor(times[i] / binSec)));
+      const pOff = (i - 1) * 4;
+      const cOff = i * 4;
+      const dot = Math.min(
+        1,
+        Math.abs(
+          values[pOff] * values[cOff] +
+            values[pOff + 1] * values[cOff + 1] +
+            values[pOff + 2] * values[cOff + 2] +
+            values[pOff + 3] * values[cOff + 3]
+        )
+      );
+      energy[binIdx] += Math.acos(dot) * 2;
+    }
+  }
+
+  let peak = 0;
+  for (let i = 0; i < binCount; i++) {
+    if (energy[i] > peak) peak = energy[i];
+  }
+  if (peak < 0.2) {
+    return clip;
+  }
+
+  const threshold = Math.max(peak * 0.25, quatTracks.length >= 6 ? 3.5 : 0.1);
+  let firstBin = 0;
+  while (firstBin < binCount && energy[firstBin] < threshold) firstBin++;
+  let lastBin = binCount - 1;
+  while (lastBin > firstBin && energy[lastBin] < threshold) lastBin--;
+
+  const trimStartSec = firstBin * binSec;
+  const trimEndSec = Math.min(origDuration, (lastBin + 1) * binSec);
+  const keptDuration = trimEndSec - trimStartSec;
+
+  const hasMeaningfulHead = trimStartSec >= 0.4;
+  const hasMeaningfulTail = origDuration - trimEndSec >= 0.5;
+  if ((!hasMeaningfulHead && !hasMeaningfulTail) || keptDuration < 2.0) {
+    return clip;
+  }
+
+  const actualStart = hasMeaningfulHead ? trimStartSec : 0;
+  const actualEnd = hasMeaningfulTail ? trimEndSec : origDuration;
+
+  const trimmedTracks: THREE.KeyframeTrack[] = [];
+  for (const track of clip.tracks) {
+    const times = track.times;
+    const values = track.values;
+    const stride = track.getValueSize();
+    if (stride <= 0 || times.length < 2) {
+      trimmedTracks.push(track);
+      continue;
+    }
+    const newTimes: number[] = [];
+    const newValues: number[] = [];
+    for (let i = 0; i < times.length; i++) {
+      const t = times[i];
+      if (t < actualStart - 1e-4 || t > actualEnd + 1e-4) continue;
+      newTimes.push(Math.max(0, t - actualStart));
+      const off = i * stride;
+      for (let s = 0; s < stride; s++) {
+        newValues.push(values[off + s]);
+      }
+    }
+    if (newTimes.length < 2) continue;
+    newTimes[0] = 0;
+    if (track instanceof THREE.QuaternionKeyframeTrack) {
+      trimmedTracks.push(new THREE.QuaternionKeyframeTrack(track.name, newTimes, newValues));
+    } else if (track instanceof THREE.VectorKeyframeTrack) {
+      trimmedTracks.push(new THREE.VectorKeyframeTrack(track.name, newTimes, newValues));
+    } else if (track instanceof THREE.NumberKeyframeTrack) {
+      trimmedTracks.push(new THREE.NumberKeyframeTrack(track.name, newTimes, newValues));
+    } else {
+      trimmedTracks.push(track);
+    }
+  }
+
+  if (trimmedTracks.length === 0) return clip;
+  const out = new THREE.AnimationClip(clip.name, actualEnd - actualStart, trimmedTracks);
+  out.resetDuration();
+  return out;
+}
+
+/**
  * Loads an official .vrma VRM Animation (glTF binary) OR a Mixamo .fbx clip (cached + parsed once),
- * retargets it onto the target VRM humanoid rig, and stabilizes horizontal root drift.
+ * retargets it onto the target VRM humanoid rig, trims dead standing lead-in/tail frames for dance
+ * slots, and stabilizes horizontal root drift.
  */
 export async function loadAuditionDanceClipForVrm(
   url: string,
   vrm: VRM,
-  clipName: string
+  clipName: string,
+  options?: { trimDeadEnds?: boolean }
 ): Promise<THREE.AnimationClip | null> {
   try {
     const source = await loadAuditionClipSource(url);
     if (!source) return null;
+
+    const shouldTrim = options?.trimDeadEnds !== false;
 
     if (source.kind === 'vrma') {
       ensureLookAtQuaternionProxy(vrm);
@@ -487,10 +601,14 @@ export async function loadAuditionDanceClipForVrm(
       vrmaClip.name = clipName;
       const hipsNodeName =
         vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Hips)?.name ?? '';
-      return makeDanceClipLoopSeamless(stabilizeDanceClipRootMotion(vrmaClip, hipsNodeName));
+      const stabilized = stabilizeDanceClipRootMotion(vrmaClip, hipsNodeName);
+      const ready = shouldTrim ? trimDeadMotionFromDanceClip(stabilized) : stabilized;
+      return makeDanceClipLoopSeamless(ready);
     }
 
-    return retargetMixamoClipToVrm(source.asset, vrm, clipName);
+    const retargeted = retargetMixamoClipToVrm(source.asset, vrm, clipName);
+    if (!retargeted) return null;
+    return shouldTrim ? trimDeadMotionFromDanceClip(retargeted) : retargeted;
   } catch {
     return null;
   }
