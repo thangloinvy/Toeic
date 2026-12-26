@@ -4342,16 +4342,18 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                         Điểm x{speedProfile.scoreMultiplier}
                       </span>
                     </div>
-                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-[var(--fc-audition-bg)]/70 border border-white/[0.08] p-0.5">
-                      {(['relaxed', 'normal', 'fast', 'crazy'] as const).map((pid) => {
+                    <div className="grid grid-cols-5 gap-1 rounded-xl bg-[var(--fc-audition-bg)]/70 border border-white/[0.08] p-0.5">
+                      {(['ultra_slow', 'relaxed', 'normal', 'fast', 'crazy'] as const).map((pid) => {
                         const prof = AUDITION_SPEED_PROFILES[pid];
                         const active = paceMode === pid;
                         return (
                           <button
                             key={pid}
                             type="button"
+                            data-audition-pace-option={pid}
+                            aria-pressed={active}
                             onClick={() => setPaceMode(pid)}
-                            className={`py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                            className={`py-1.5 px-1 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
                               active
                                 ? 'bg-[var(--fc-audition-primary)] text-white'
                                 : 'text-slate-300 hover:text-white'
@@ -4361,6 +4363,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                           </button>
                         );
                       })}
+                    </div>
+                    <div className="text-xs text-slate-300 truncate">
+                      {speedProfile.orbHint}
                     </div>
                   </div>
 

@@ -33,7 +33,7 @@ export type AuditionTrackId =
   | 'fever_club'
   | (string & {});
 export type AuditionPromptMode = 'full_visible' | 'warmup_hint' | 'battle_recall';
-export type AuditionPaceMode = 'relaxed' | 'normal' | 'fast' | 'crazy';
+export type AuditionPaceMode = 'ultra_slow' | 'relaxed' | 'normal' | 'fast' | 'crazy';
 export type AuditionBattleMode = 'solo' | 'rival_rookie' | 'rival_dancer' | 'rival_idol';
 export type AuditionGraphicsQuality = 'high' | 'medium' | 'lite_2d';
 export type AuditionGrade = 'PERFECT' | 'GREAT' | 'COOL' | 'BAD' | 'MISS';
@@ -73,6 +73,17 @@ export interface AuditionSpeedProfile {
 }
 
 export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProfile> = {
+  ultra_slow: {
+    id: 'ultra_slow',
+    label: 'Siêu chậm · Tập gõ',
+    shortLabel: 'Siêu chậm',
+    tempoMultiplier: 0.62,
+    danceTimeScale: 0.62,
+    stageEnergy: 0.58,
+    perfectWindow: 0.115,
+    scoreMultiplier: 0.7,
+    orbHint: 'Siêu chậm (~15 WPM) · Dư dả thời gian đọc nghĩa & tập gõ từng phím',
+  },
   relaxed: {
     id: 'relaxed',
     label: 'Chậm · Khởi động',
@@ -82,7 +93,7 @@ export const AUDITION_SPEED_PROFILES: Record<AuditionPaceMode, AuditionSpeedProf
     stageEnergy: 0.7,
     perfectWindow: 0.095,
     scoreMultiplier: 0.85,
-    orbHint: 'Theo tốc độ gõ ~26 WPM · Nhiều thời gian đọc & gõ chữ',
+    orbHint: 'Chậm (~23 WPM) · Thoải mái đọc & gõ chữ',
   },
   normal: {
     id: 'normal',
@@ -314,37 +325,45 @@ export interface HumanTypingBenchmark {
 export const AUDITION_HUMAN_TYPING_BENCHMARKS: Readonly<
   Record<AuditionPaceMode, HumanTypingBenchmark>
 > = {
+  ultra_slow: {
+    charsPerSec: 1.25, // ~15 WPM (beginner / gentle typing practice)
+    reactionSec: 1.9,
+    spaceAimSec: 1.3,
+    minBarSec: 7.2,
+    finishBonusSec: 1.8,
+    maxBeats: 40,
+  },
   relaxed: {
-    charsPerSec: 2.2, // ~26 WPM
-    reactionSec: 1.2,
-    spaceAimSec: 0.8,
-    minBarSec: 4.4,
-    finishBonusSec: 1.1,
-    maxBeats: 28,
+    charsPerSec: 1.9, // ~23 WPM
+    reactionSec: 1.4,
+    spaceAimSec: 0.95,
+    minBarSec: 5.2,
+    finishBonusSec: 1.3,
+    maxBeats: 32,
   },
   normal: {
     charsPerSec: 3.3, // ~40 WPM (average human typing speed)
-    reactionSec: 0.9,
-    spaceAimSec: 0.65,
-    minBarSec: 3.2,
-    finishBonusSec: 0.9,
-    maxBeats: 24,
+    reactionSec: 1.05,
+    spaceAimSec: 0.75,
+    minBarSec: 3.8,
+    finishBonusSec: 1.0,
+    maxBeats: 28,
   },
   fast: {
     charsPerSec: 4.6, // ~55 WPM
-    reactionSec: 0.65,
-    spaceAimSec: 0.48,
-    minBarSec: 2.5,
-    finishBonusSec: 0.7,
-    maxBeats: 20,
+    reactionSec: 0.7,
+    spaceAimSec: 0.52,
+    minBarSec: 2.7,
+    finishBonusSec: 0.75,
+    maxBeats: 22,
   },
   crazy: {
     charsPerSec: 6.2, // ~74 WPM
-    reactionSec: 0.45,
-    spaceAimSec: 0.35,
-    minBarSec: 1.9,
+    reactionSec: 0.5,
+    spaceAimSec: 0.38,
+    minBarSec: 2.1,
     finishBonusSec: 0,
-    maxBeats: 16,
+    maxBeats: 18,
   },
 };
 
@@ -377,7 +396,9 @@ export function computeTurnBeatBudget(
     measures = 2;
   }
 
-  if (pace === 'relaxed') {
+  if (pace === 'ultra_slow') {
+    measures += 2;
+  } else if (pace === 'relaxed') {
     measures += 1;
   } else if (pace === 'fast') {
     measures = Math.max(1, measures - 1);

@@ -78,7 +78,7 @@ try {
   });
   saveAuditionStudentPrefs('9999', {
     battleMode: 'solo',
-    paceMode: 'relaxed',
+    paceMode: 'ultra_slow',
   });
 
   const p5678 = loadAuditionStudentPrefs('5678');
@@ -98,7 +98,7 @@ try {
   // Other student remains completely isolated
   const p9999 = loadAuditionStudentPrefs('9999');
   assert.equal(p9999.battleMode, 'solo');
-  assert.equal(p9999.paceMode, 'relaxed');
+  assert.equal(p9999.paceMode, 'ultra_slow');
   assert.equal(p9999.trackId, null);
   assert.equal(p9999.musicMuted, false);
 

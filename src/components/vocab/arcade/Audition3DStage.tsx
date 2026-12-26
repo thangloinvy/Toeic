@@ -43,6 +43,7 @@ import {
   computeStageFormationPlan,
   resolveChoreographyMovePlan,
   resolveSongArcPhase,
+  stepEnergyTierSmoothly,
   type AuditionDancerPoseTarget,
 } from '../../../utils/auditionChoreographyDirector';
 import type {
@@ -106,7 +107,7 @@ interface Audition3DStageProps {
 
 const MIN_CLIP_HOLD_SEC = 6.0;
 const SHORT_CLIP_SEC = 3.0;
-const PHRASE_END_WINDOW_SEC = 0.85;
+const PHRASE_END_WINDOW_SEC = 1.25;
 
 interface LoadedDancerActor {
   /** Identity of the inputs this actor was built from (url + outfit tint + quality + clips). */
@@ -1632,14 +1633,71 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               isCurrentClipEnding &&
               (isShortCurrentClip || holdElapsed >= MIN_CLIP_HOLD_SEC);
 
-            const preferred = pickPreferredDanceCandidate(
-              actor,
-              resolvedMixamo.slot,
-              canAdvancePlayingClip ? variantIdx + 1 : variantIdx,
-              canAdvancePlayingClip ? actor.activeAction : null
-            );
+            // Logical energy-ladder progression (±1 tier per phrase, never abrupt jumps)
+            let targetSlot: AuditionDanceState = resolvedMixamo.slot;
+            if (snap.isPlayingHud && !enteringMiss && targetSlot !== 'idle') {
+              if (isRival && movePlan.duoMode === 'unison' && playerActor?.activeActionState && playerActor.activeActionState !== 'miss') {
+                targetSlot = playerActor.activeActionState;
+              } else if (isRival && movePlan.duoMode === 'call_response' && formation.spotlightOwner === 'player' && targetSlot !== 'miss') {
+                // Partner grooves supportively while spotlight leader takes the peak move
+                targetSlot = playerActor?.activeActionState === 'fever' ? 'great' : 'groove';
+              } else if (isRival && movePlan.duoMode === 'mirror' && playerActor?.activeActionState && playerActor.activeActionState !== 'miss') {
+                // Mirror partner stays in the same energy family as the player
+                targetSlot = playerActor.activeActionState;
+              } else if (canAdvancePlayingClip || recoveringFromMiss) {
+                targetSlot = stepEnergyTierSmoothly(actor.activeActionState, resolvedMixamo.slot);
+              } else if (actor.activeActionState && actor.activeActionState !== 'idle') {
+                targetSlot = actor.activeActionState;
+              }
+            }
+
+            // In unison mode, rival matches the player's EXACT clip when available
+            let preferred: { slot: AuditionDanceState; action: THREE.AnimationAction; key: string } | null = null;
+            if (
+              snap.isPlayingHud &&
+              isRival &&
+              movePlan.duoMode === 'unison' &&
+              !enteringMiss &&
+              playerActor?.activeAction &&
+              playerActor.activeActionState &&
+              playerActor.activeActionState !== 'miss'
+            ) {
+              const targetClipName = playerActor.activeAction.getClip().name;
+              const matchedAction = actor.allActions.find(
+                (a) => a.getClip().name === targetClipName
+              );
+              if (matchedAction) {
+                preferred = {
+                  slot: playerActor.activeActionState,
+                  action: matchedAction,
+                  key: playerActor.activeVariantKey ?? `${playerActor.activeActionState}:0`,
+                };
+              }
+            }
+            if (!preferred) {
+              const avoidForMirror =
+                snap.isPlayingHud && isRival && movePlan.duoMode === 'mirror'
+                  ? playerActor?.activeAction ?? null
+                  : canAdvancePlayingClip
+                    ? actor.activeAction
+                    : null;
+              preferred = pickPreferredDanceCandidate(
+                actor,
+                targetSlot,
+                canAdvancePlayingClip ? variantIdx + 1 : variantIdx,
+                avoidForMirror
+              );
+            }
             const nextAction = preferred?.action ?? resolvedMixamo.action;
-            const nextVariantKey = preferred?.key ?? `${resolvedMixamo.slot}:0`;
+            const nextVariantKey = preferred?.key ?? `${targetSlot}:0`;
+            const rivalNeedsUnisonJoin =
+              snap.isPlayingHud &&
+              isRival &&
+              movePlan.duoMode === 'unison' &&
+              !enteringMiss &&
+              Boolean(playerActor?.activeAction) &&
+              actor.activeAction?.getClip().name !== playerActor?.activeAction?.getClip().name &&
+              (isCurrentClipEnding || holdElapsed >= 3.2);
 
             const shouldSwitch =
               actor.activeAction === null ||
@@ -1647,6 +1705,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 ? enteringMiss ||
                   recoveringFromMiss ||
                   (actor.activeActionState === 'idle' && resolvedMixamo.slot !== 'idle') ||
+                  rivalNeedsUnisonJoin ||
                   (canAdvancePlayingClip && nextAction !== actor.activeAction)
                 : actor.activeVariantKey !== nextVariantKey);
 
@@ -1655,23 +1714,24 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               switchedThisFrame = true;
               const prevAction = actor.activeAction;
               const fadeSec = enteringMiss
-                ? 0.24
+                ? 0.3
                 : recoveringFromMiss
-                  ? 0.42
+                  ? 0.55
                   : snap.isPlayingHud
-                    ? 0.68
-                    : Math.max(0.42, movePlan.crossFadeSec);
+                    ? 0.85
+                    : Math.max(0.55, movePlan.crossFadeSec);
 
-              // Fade out / stop any stray running background actions cleanly
+              // Let any stray running background actions finish fading gracefully
               for (let i = 0; i < actor.allActions.length; i++) {
                 const bg = actor.allActions[i];
                 if (bg !== prevAction && bg !== nextAction && bg.isRunning()) {
                   if (shouldFreezeDance) bg.stop();
-                  else bg.fadeOut(0.32);
+                  else bg.fadeOut(0.45);
                 }
               }
 
               const clipDur = Math.max(0.05, nextAction.getClip().duration);
+              const defaultEntryTime = clipDur >= 4.0 && nextAction !== actor.actions.miss ? 0.18 : 0;
               if (shouldFreezeDance) {
                 if (prevAction && prevAction !== nextAction) {
                   prevAction.stop();
@@ -1684,15 +1744,14 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 nextAction.setEffectiveWeight(1);
                 nextAction.play();
               } else if (prevAction && prevAction !== nextAction) {
-                nextAction.stopFading();
+                nextAction.reset();
                 nextAction.enabled = true;
                 nextAction.setEffectiveTimeScale(1);
-                nextAction.setEffectiveWeight(1);
                 if (
                   isRival &&
                   movePlan.unisonSync &&
                   playerActor?.activeAction &&
-                  playerActor.activeAction.getClip() === nextAction.getClip()
+                  playerActor.activeAction.getClip().name === nextAction.getClip().name
                 ) {
                   nextAction.time =
                     (playerActor.activeAction.time + fadeSec * animTimeScale) %
@@ -1700,11 +1759,10 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                 } else if (phaseOffset > 0 && clipDur > 0.2 && !snap.isPlayingHud) {
                   nextAction.time = (clipDur * 0.25) % clipDur;
                 } else {
-                  nextAction.time = 0;
+                  nextAction.time = defaultEntryTime;
                 }
-                // Never warp clip speeds during cross-fade (prevents 1s-vs-27s speed snaps)
+                // Zero-pop cross-fade without warping clip playback speeds
                 nextAction.play();
-                prevAction.stopFading();
                 prevAction.crossFadeTo(nextAction, fadeSec, false);
               } else if (!prevAction) {
                 nextAction.reset();
@@ -1712,11 +1770,13 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
                   isRival &&
                   movePlan.unisonSync &&
                   playerActor?.activeAction &&
-                  playerActor.activeAction.getClip() === nextAction.getClip()
+                  playerActor.activeAction.getClip().name === nextAction.getClip().name
                 ) {
                   nextAction.time = playerActor.activeAction.time % clipDur;
                 } else if (phaseOffset > 0 && clipDur > 0.2) {
                   nextAction.time = (clipDur * 0.25) % clipDur;
+                } else {
+                  nextAction.time = defaultEntryTime;
                 }
                 nextAction.setEffectiveTimeScale(1);
                 nextAction.setEffectiveWeight(1);
@@ -1724,7 +1784,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               }
 
               actor.activeAction = nextAction;
-              actor.activeActionState = resolvedMixamo.slot;
+              actor.activeActionState = preferred?.slot ?? targetSlot;
               actor.activeVariantKey = nextVariantKey;
               actor.lastTransitionAtSec = elapsedTotal;
             }
@@ -1734,7 +1794,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
               if (
                 movePlan.unisonSync &&
                 playerActor?.activeAction &&
-                playerActor.activeAction.getClip() === actor.activeAction.getClip()
+                playerActor.activeAction.getClip().name === actor.activeAction.getClip().name
               ) {
                 const clipDur = Math.max(0.1, actor.activeAction.getClip().duration);
                 const pTime = playerActor.activeAction.time % clipDur;

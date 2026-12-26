@@ -525,7 +525,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
   );
   assert.ok(progressiveDeck[0].word.length <= progressiveDeck[3].word.length);
 
-  const speedModes = ['relaxed', 'normal', 'fast', 'crazy'] as const;
+  const speedModes = ['ultra_slow', 'relaxed', 'normal', 'fast', 'crazy'] as const;
   const bpms = speedModes.map((m) => computeEffectiveAuditionBpm(100, m));
   const timeScales = speedModes.map((m) => AUDITION_SPEED_PROFILES[m].danceTimeScale);
   const mults = speedModes.map((m) => AUDITION_SPEED_PROFILES[m].scoreMultiplier);

@@ -30,8 +30,71 @@ export interface AuditionCameraTargetPlan {
   lookZ: number;
 }
 
+export type AuditionDuoCoordinationMode = 'solo' | 'mirror' | 'unison' | 'call_response';
+
+const DANCE_ENERGY_LADDER: readonly AuditionDanceState[] = [
+  'idle',
+  'groove',
+  'great',
+  'perfect',
+  'fever',
+];
+
+/**
+ * Transitions organically along the energy ladder (at most ±1 tier per phrase) so dancers
+ * never whip abruptly between a calm sway and acrobatics. `miss` is always immediate, and
+ * recovering from `miss` lands gently on `groove`.
+ */
+export function stepEnergyTierSmoothly(
+  currentSlot: AuditionDanceState | null,
+  desiredSlot: AuditionDanceState
+): AuditionDanceState {
+  if (desiredSlot === 'miss') return 'miss';
+  if (!currentSlot || currentSlot === 'miss') {
+    return desiredSlot === 'idle' ? 'idle' : 'groove';
+  }
+  const curIdx = DANCE_ENERGY_LADDER.indexOf(currentSlot);
+  const dstIdx = DANCE_ENERGY_LADDER.indexOf(desiredSlot);
+  if (curIdx < 0 || dstIdx < 0 || curIdx === dstIdx) return desiredSlot;
+  const step = dstIdx > curIdx ? 1 : -1;
+  return DANCE_ENERGY_LADDER[curIdx + step];
+}
+
+/**
+ * Coordinates the relationship between dancers on the stage:
+ * - `unison`: exact same clip & beat phase during chorus / fever / outro
+ * - `call_response`: spotlight leader performs showcase peak while partner grooves supportively
+ * - `mirror`: complementary same-energy pair during intro / verse / buildup
+ */
+export function resolveDuoCoordinationMode(params: {
+  hasRival: boolean;
+  arcPhase: AuditionSongArcPhase;
+  playerState: AuditionDanceState;
+  rivalState: AuditionDanceState;
+  isFever: boolean;
+  combo: number;
+}): AuditionDuoCoordinationMode {
+  if (!params.hasRival) return 'solo';
+  if (params.playerState === 'miss' || params.rivalState === 'miss') {
+    return 'call_response';
+  }
+  if (
+    params.arcPhase === 'outro' ||
+    params.arcPhase === 'chorus' ||
+    params.isFever ||
+    params.combo >= 3
+  ) {
+    return 'unison';
+  }
+  if (params.arcPhase === 'finish_move') {
+    return 'call_response';
+  }
+  return 'mirror';
+}
+
 export interface AuditionChoreographyMovePlan {
   arcPhase: AuditionSongArcPhase;
+  duoMode: AuditionDuoCoordinationMode;
   playerSlot: AuditionDanceState;
   playerVariantIdx: number;
   rivalSlot: AuditionDanceState;
@@ -215,17 +278,27 @@ export function resolveChoreographyMovePlan(params: {
     }
   }
 
+  const duoMode = resolveDuoCoordinationMode({
+    hasRival: params.hasRival,
+    arcPhase: params.arcPhase,
+    playerState: params.playerState,
+    rivalState: params.rivalState,
+    isFever: params.isFever,
+    combo: params.combo,
+  });
+
   const crossFadeSec =
     playerSlot === 'miss' || rivalSlot === 'miss'
-      ? 0.32
+      ? 0.3
       : params.arcPhase === 'intro' || params.arcPhase === 'outro'
-        ? 0.56
+        ? 0.85
         : params.arcPhase === 'finish_move' || params.isFever
-          ? 0.42
-          : 0.48;
+          ? 0.78
+          : 0.85;
 
   return {
     arcPhase: params.arcPhase,
+    duoMode,
     playerSlot,
     playerVariantIdx,
     rivalSlot,

@@ -52,6 +52,7 @@ const VALID_PROMPT_MODES: ReadonlySet<AuditionPromptMode> = new Set([
 ]);
 
 const VALID_PACE_MODES: ReadonlySet<AuditionPaceMode> = new Set([
+  'ultra_slow',
   'relaxed',
   'normal',
   'fast',

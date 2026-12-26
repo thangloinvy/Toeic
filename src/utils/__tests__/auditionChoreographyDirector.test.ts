@@ -6,7 +6,9 @@ import {
   computeShopShowcaseCameraPlan,
   computeStageFormationPlan,
   resolveChoreographyMovePlan,
+  resolveDuoCoordinationMode,
   resolveSongArcPhase,
+  stepEnergyTierSmoothly,
 } from '../auditionChoreographyDirector';
 
 // 1. resolveSongArcPhase covers all 6 song arcs + Fever override
@@ -564,6 +566,74 @@ import {
   assert.ok(Math.abs(turned.camera.posX - turned.radius) < 1e-4, 'Yaw +90° rotates camera to side');
 
   console.log('✓ Test 6 passed: computeShopShowcaseCameraPlan auto-focus, orbit & zoom clamping verified');
+}
+
+// 7. Logical energy stepping & duo partner coordination
+{
+  assert.equal(stepEnergyTierSmoothly('groove', 'fever'), 'great', 'Must step up max +1 tier per phrase');
+  assert.equal(stepEnergyTierSmoothly('great', 'fever'), 'perfect');
+  assert.equal(stepEnergyTierSmoothly('perfect', 'fever'), 'fever');
+  assert.equal(stepEnergyTierSmoothly('fever', 'miss'), 'miss', 'Miss transition must be immediate');
+  assert.equal(stepEnergyTierSmoothly('miss', 'fever'), 'groove', 'Recovery from miss starts gently on groove');
+  assert.equal(stepEnergyTierSmoothly('fever', 'groove'), 'perfect', 'Must step down max -1 tier per phrase');
+
+  assert.equal(
+    resolveDuoCoordinationMode({
+      hasRival: false,
+      arcPhase: 'chorus',
+      playerState: 'fever',
+      rivalState: 'groove',
+      isFever: true,
+      combo: 5,
+    }),
+    'solo'
+  );
+  assert.equal(
+    resolveDuoCoordinationMode({
+      hasRival: true,
+      arcPhase: 'verse',
+      playerState: 'groove',
+      rivalState: 'groove',
+      isFever: false,
+      combo: 0,
+    }),
+    'mirror'
+  );
+  assert.equal(
+    resolveDuoCoordinationMode({
+      hasRival: true,
+      arcPhase: 'chorus',
+      playerState: 'great',
+      rivalState: 'great',
+      isFever: false,
+      combo: 2,
+    }),
+    'unison'
+  );
+  assert.equal(
+    resolveDuoCoordinationMode({
+      hasRival: true,
+      arcPhase: 'finish_move',
+      playerState: 'perfect',
+      rivalState: 'groove',
+      isFever: false,
+      combo: 1,
+    }),
+    'call_response'
+  );
+  assert.equal(
+    resolveDuoCoordinationMode({
+      hasRival: true,
+      arcPhase: 'chorus',
+      playerState: 'miss',
+      rivalState: 'great',
+      isFever: false,
+      combo: 0,
+    }),
+    'call_response'
+  );
+
+  console.log('✓ Test 7 passed: stepEnergyTierSmoothly & resolveDuoCoordinationMode verified');
 }
 
 console.log('ALL auditionChoreographyDirector TESTS PASSED!');
