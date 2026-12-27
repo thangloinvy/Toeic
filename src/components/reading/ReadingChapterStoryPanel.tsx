@@ -83,6 +83,8 @@ interface ReadingChapterStoryPanelProps {
   illustration?: string;
   hideIllustrations?: boolean;
   onToggleHideIllustrations?: () => void;
+  mobileOutlet?: HTMLDivElement | null;
+  onDismissTools?: () => void;
   toolOutlet?: HTMLDivElement | null;
   settingsContent?: React.ReactNode;
   onRevealStory?: () => void;
@@ -145,6 +147,8 @@ export const ReadingChapterStoryPanel: React.FC<
   illustration,
   hideIllustrations = false,
   onToggleHideIllustrations,
+  mobileOutlet,
+  onDismissTools,
   toolOutlet,
   settingsContent,
   onRevealStory,
@@ -880,6 +884,51 @@ export const ReadingChapterStoryPanel: React.FC<
   };
 
   const hasSectionImages = Boolean(illustration) || blocks.some((blk) => blk.kind === 'image');
+  const themePicker = (
+    <div className="inline-flex items-center gap-0.5 bg-white/80 p-0.5 rounded-lg border border-fc-divider">
+      <button
+        type="button"
+        aria-pressed={themeMode === 'light'}
+        onClick={() => changeThemeMode('light')}
+        className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
+          themeMode === 'light'
+            ? 'bg-fc-primary text-white'
+            : 'text-fc-muted hover:text-fc-text'
+        }`}
+        title="Nền sáng"
+      >
+        <Sun className="w-3 h-3" />
+        <span className="hidden sm:inline">Sáng</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={themeMode === 'sepia'}
+        onClick={() => changeThemeMode('sepia')}
+        className={`px-2 py-0.5 rounded text-xs font-bold ${
+          themeMode === 'sepia'
+            ? 'bg-fc-pending text-white'
+            : 'text-fc-pending/80 hover:text-fc-pending'
+        }`}
+        title="Giấy kem dịu mắt"
+      >
+        Sepia
+      </button>
+      <button
+        type="button"
+        aria-pressed={themeMode === 'dark'}
+        onClick={() => changeThemeMode('dark')}
+        className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
+          themeMode === 'dark'
+            ? 'bg-fc-rail text-white'
+            : 'text-fc-muted hover:text-fc-text'
+        }`}
+        title="Nền tối đọc ban đêm"
+      >
+        <Moon className="w-3 h-3" />
+        <span className="hidden sm:inline">Tối</span>
+      </button>
+    </div>
+  );
   const paperControls = isBook ? (
     <>
       {resolvedAudioUrl && (
@@ -926,6 +975,35 @@ export const ReadingChapterStoryPanel: React.FC<
       data-type-size={isBook ? fontSize : undefined}
       className={`border-2 rounded-2xl overflow-hidden shadow-2xs transition-colors ${themeCardClass}`}
     >
+      {isBook && mobileOutlet && createPortal(
+        <>
+          {themePicker}
+          {hasSectionImages && onToggleHideIllustrations && (
+            <button type="button" aria-pressed={hideIllustrations} onClick={onToggleHideIllustrations}>
+              {hideIllustrations ? <ImageIcon className="size-4" /> : <ImageOff className="size-4" />}
+              {hideIllustrations ? 'Hiện hình minh họa' : 'Ẩn hình minh họa'}
+            </button>
+          )}
+          {resolvedAudioUrl && (
+            <button type="button" onClick={() => {
+              onDismissTools?.();
+              onRevealStory?.();
+              setAudioControlsOpen(true);
+              void togglePlayChapterAudio();
+            }}>
+              {audioPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
+              {audioPlaying ? 'Tạm dừng' : 'Nghe chương'}
+            </button>
+          )}
+          <button type="button" onClick={() => {
+            onDismissTools?.();
+            onRevealStory?.();
+            setToolsOpen(true);
+            requestAnimationFrame(() => document.getElementById(toolsId)?.scrollIntoView({ block: 'center' }));
+          }}>
+            <BookOpen className="size-4" /> Mở công cụ trong bài đọc
+          </button>
+        </>, mobileOutlet)}
       {paperControls && (toolOutlet ? createPortal(paperControls, toolOutlet) : null)}
       {isBook && hasStoryContent && !storyExpanded && (
         <button type="button" onClick={() => setStoryExpanded(true)}>Mở bài đọc</button>
@@ -968,50 +1046,7 @@ export const ReadingChapterStoryPanel: React.FC<
             </button>
           ) : null}
 
-          {/* Theme Switcher: Sáng / Sepia / Tối */}
-          <div className="inline-flex items-center gap-0.5 bg-white/80 p-0.5 rounded-lg border border-fc-divider">
-            <button
-              type="button"
-              aria-pressed={themeMode === 'light'}
-              onClick={() => changeThemeMode('light')}
-              className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
-                themeMode === 'light'
-                  ? 'bg-fc-primary text-white'
-                  : 'text-fc-muted hover:text-fc-text'
-              }`}
-              title="Nền sáng"
-            >
-              <Sun className="w-3 h-3" />
-              <span className="hidden sm:inline">Sáng</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={themeMode === 'sepia'}
-              onClick={() => changeThemeMode('sepia')}
-              className={`px-2 py-0.5 rounded text-xs font-bold ${
-                themeMode === 'sepia'
-                  ? 'bg-fc-pending text-white'
-                  : 'text-fc-pending/80 hover:text-fc-pending'
-              }`}
-              title="Giấy kem dịu mắt"
-            >
-              Sepia
-            </button>
-            <button
-              type="button"
-              aria-pressed={themeMode === 'dark'}
-              onClick={() => changeThemeMode('dark')}
-              className={`px-2 py-0.5 rounded text-xs font-bold inline-flex items-center gap-1 ${
-                themeMode === 'dark'
-                  ? 'bg-fc-rail text-white'
-                  : 'text-fc-muted hover:text-fc-text'
-              }`}
-              title="Nền tối đọc ban đêm"
-            >
-              <Moon className="w-3 h-3" />
-              <span className="hidden sm:inline">Tối</span>
-            </button>
-          </div>
+          {themePicker}
 
           {onChangeSplitLayoutChoice && splitLayoutChoice ? (
             <div className="hidden lg:inline-flex items-center gap-0.5 bg-white/80 p-0.5 rounded-lg border border-fc-divider">

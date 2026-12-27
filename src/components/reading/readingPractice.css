@@ -676,7 +676,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
   .reading-edition .edition-spread [data-paper-footer] { padding-top: 1rem; }
   .reading-edition .edition-spread [data-question-actions] { padding-block: .5rem; }
 }
-.edition-mobile-tools-btn, .edition-tools-backdrop, .edition-tools-sheet { display: none; }
+.edition-mobile-tools-btn, .edition-tools-sheet { display: none; }
 @media (width < 64rem) {
   .student-portal-root .reading-edition { --fc-reader-padding: 1rem; --book-gutter: 0; overflow-x: clip; }
   .reading-edition .edition-spine {
@@ -727,7 +727,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
     font: 700 .9375rem/1 var(--fc-font-display);
     flex-shrink: 0;
   }
-  .reading-edition .edition-spine:has(.edition-tools-toggle) .edition-mobile-tools-btn { display: none; }
+  .reading-edition .edition-spine .edition-reader-tools { display: none; }
   .reading-edition .edition-book-menu > summary {
     width: 44px;
     min-width: 44px;
@@ -754,8 +754,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
   }
 
   /* Mobile TOC Bottom Sheet & Aa Utility Sheet */
-  .reading-edition .edition-book-menu[open] > .edition-toc-backdrop,
-  .edition-tools-backdrop {
+  .reading-edition .edition-book-menu[open] > .edition-toc-backdrop {
     display: block;
     position: fixed;
     inset: 0;
@@ -1149,4 +1148,27 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
     margin-top: .5rem;
     padding-top: .5rem;
   }
+}
+
+@media (width < 64rem) {
+  dialog.edition-tools-sheet[open] {
+    margin: auto auto 0;
+    max-width: 34rem;
+    color: var(--fc-study-text);
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+  .edition-tools-sheet::backdrop { background: color-mix(in srgb, var(--fc-study-text) 42%, transparent); }
+  .reading-quick-tools { display: grid; gap: .5rem; justify-items: start; }
+  .reading-quick-tools button { display: inline-flex; align-items: center; gap: .5rem; min-height: var(--fc-tap-min); font-size: .875rem; font-weight: 600; }
+  .reading-quick-tools button span { display: inline; }
+  .reading-quick-tools > div { flex-wrap: wrap; }
+  .reading-quick-tools > div button { min-width: var(--fc-tap-min); }
+  .edition-tools-sheet .edition-toc-sheet-header button { min-height: var(--fc-tap-min); min-width: var(--fc-tap-min); }
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(.fc-reduce-motion) .edition-tools-sheet[open] { animation: fc-reading-show-tools var(--fc-motion-select) var(--fc-ease-reveal); }
+  }
+}
+@keyframes fc-reading-show-tools {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }

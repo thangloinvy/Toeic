@@ -509,7 +509,7 @@ export function DailyGuidedSessionHeroCard({
                           <Progress
                             value={reviewPct}
                             aria-label="Mục ôn hôm nay"
-                            className="h-1.5 bg-white/15 [&_[data-slot=progress-indicator]]:bg-[var(--fc-explore-done)]"
+                            className="today-review-progress h-1.5 bg-white/15 [&_[data-slot=progress-indicator]]:bg-[var(--fc-explore-done)]"
                           />
                           {task && (
                             <button

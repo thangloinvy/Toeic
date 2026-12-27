@@ -154,6 +154,15 @@ export interface DailyGuidedSessionPlan {
   persisted: DailySessionPersistedProgress;
 }
 
+// A completed practice attempt counts even if the learner did not master the rule yet.
+export function dailyCompletedCounts(progress: DailySessionPersistedProgress) {
+  const vocab = progress.completedVocabCardIds.length;
+  const errors = progress.completedErrorIds.filter(id => !id.startsWith('redo-task:')).length
+    + progress.completedStage2TaskIds.length;
+  const reflex = Math.max(progress.reflexCompletedCount, progress.completedStage3Ids.length);
+  return { vocab, errors, reflex, total: vocab + errors + reflex };
+}
+
 function getStorageSafe(): Storage | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -510,7 +519,8 @@ export function buildDailyGuidedSessionPlan(
   }));
 
   const stage1Remaining = plannedVocabItems.length;
-  const stage1CompletedCount = persisted.completedVocabCardIds.length;
+  const completed = dailyCompletedCounts(persisted);
+  const stage1CompletedCount = completed.vocab;
   const stage1Minutes =
     stage1Remaining === 0
       ? 0
@@ -609,8 +619,7 @@ export function buildDailyGuidedSessionPlan(
     }
   }
 
-  const stage2CompletedCount =
-    persisted.completedErrorIds.filter(id => !id.startsWith('redo-task:')).length + persisted.completedStage2TaskIds.length;
+  const stage2CompletedCount = completed.errors;
   const stage2Minutes =
     stage2Remaining === 0
       ? 0
@@ -795,10 +804,7 @@ export function buildDailyGuidedSessionPlan(
     }
   }
 
-  const stage3CompletedCount = Math.max(
-    persisted.reflexCompletedCount,
-    persisted.completedStage3Ids.length
-  );
+  const stage3CompletedCount = completed.reflex;
   const stage3Minutes = stage3Remaining === 0 ? 0 : 4;
 
   const stage3Summary: DailyGuidedStageSummary = {

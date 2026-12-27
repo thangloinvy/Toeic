@@ -1457,6 +1457,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return groups;
   }, [unifiedSummary.tasks, trackFilter, readingShelf.shelfBookIds]);
 
+  const submittedTasks = todayTaskGroups.completed.length;
+  const shownTaskCount = submittedTasks + todayTaskGroups.todo.length + todayTaskGroups.redo.length;
+
   const handleOpenReadingBookshelf = useCallback(() => {
     setReadingFocusBookId(null);
     setReadingFocusSectionId(null);
@@ -3368,6 +3371,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <div className="today-feed-heading">
                     <h2 id="student-today-feed-title" tabIndex={-1}>Bài tập của em</h2>
                   </div>
+                  {extrasState === 'ready' && !loadingTasks && !hasIncompleteData && shownTaskCount > 0 && (
+                    <div className="mb-3 flex flex-wrap items-center gap-3 text-xs font-semibold tabular-nums">
+                      <span>Đã nộp hoặc hoàn thành {submittedTasks}/{shownTaskCount} bài</span>
+                      <div role="progressbar" aria-label="Bài tập đã nộp hoặc hoàn thành" aria-valuemin={0}
+                        aria-valuenow={submittedTasks} aria-valuemax={shownTaskCount}
+                        className="h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-[var(--fc-ui-divider)]">
+                        <div className="fc-session-fill h-full origin-left rounded-full bg-[var(--fc-ui-primary)]"
+                          style={{ transform: `scaleX(${submittedTasks / shownTaskCount})` }} />
+                      </div>
+                    </div>
+                  )}
                   <TodayTaskSwitcher
                     value={assignFilter}
                     groups={todayTaskGroups}

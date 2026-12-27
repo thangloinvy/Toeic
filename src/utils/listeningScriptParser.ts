@@ -1,3 +1,4 @@
+import { listeningText } from './listeningCues';
 export type ScriptResolutionSource =
   | 'audio_script'
   | 'group_script'
@@ -688,7 +689,7 @@ export function resolveListeningScript(
   question: ScriptResolvableQuestion,
   groupQuestions?: readonly ScriptResolvableQuestion[]
 ): ResolvedListeningScript {
-  const direct = (question.audio_script ?? '').trim();
+  const direct = listeningText((question.audio_script ?? '').trim());
   const passage = question.part <= 4 ? (question.passage_text ?? '').trim() : '';
   const ttsText =
     question.part <= 4 && question.audio_url?.startsWith('tts://')
@@ -852,7 +853,7 @@ export function resolveListeningScript(
         (Boolean(question.group_id) && mate.group_id === question.group_id) ||
         (Boolean(question.audio_url) && mate.audio_url === question.audio_url);
       if (!sameGroup) continue;
-      const mateScript = (mate.audio_script ?? '').trim();
+      const mateScript = listeningText((mate.audio_script ?? '').trim());
       if (mateScript) {
         return { script: mateScript, source: 'group_script' };
       }

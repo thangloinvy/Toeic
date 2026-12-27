@@ -419,7 +419,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       setIsReadingFullscreen(Boolean(fsEl && readingRootRef.current && fsEl === readingRootRef.current));
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isReadingFullscreen) {
+      if (e.key === 'Escape' && isReadingFullscreen && !toolsDialog.current?.open) {
         const doc = document as Document & { webkitFullscreenElement?: Element | null };
         if (!(doc.fullscreenElement ?? doc.webkitFullscreenElement)) {
           setIsReadingFullscreen(false);
@@ -556,19 +556,30 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     Record<string, { durationSeconds: number; wpm: number }>
   >({});
   const [paperTools, setPaperTools] = useState<HTMLDivElement | null>(null);
+  const toolsTrigger = useRef<HTMLButtonElement>(null);
+  const toolsDialog = useRef<HTMLDialogElement>(null);
+  const [mobileOutlet, setMobileOutlet] = useState<HTMLDivElement | null>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'story' | 'exercises'>('story');
   useEffect(() => {
     setMobilePane('story');
     setMobileToolsOpen(false);
   }, [activeSectionId]);
-  useEffect(() => {
-    if (!mobileToolsOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileToolsOpen(false);
+  React.useLayoutEffect(() => {
+    const dialog = toolsDialog.current;
+    if (!mobileToolsOpen || !dialog) return;
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => { if (desktop.matches) setMobileToolsOpen(false); };
+    dialog.showModal();
+    closeOnDesktop();
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => {
+      desktop.removeEventListener('change', closeOnDesktop);
+      dialog.close();
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) toolsTrigger.current?.focus({ preventScroll: true });
+      });
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
   }, [mobileToolsOpen]);
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
   const [highlightedEvidence, setHighlightedEvidence] = useState<{
@@ -2568,8 +2579,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             {!showSaveInMapBar && renderSaveStatusNode()}
             <button
               type="button"
+              ref={toolsTrigger}
               className="edition-mobile-tools-btn"
               aria-label="Cỡ chữ và tiện ích"
+              aria-haspopup="dialog"
               aria-expanded={mobileToolsOpen}
               onClick={() => setMobileToolsOpen(true)}
             >
@@ -3745,6 +3758,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 hideIllustrations={hideIllustrations}
                 onToggleHideIllustrations={!isWorksheet ? toggleHideIllustrations : undefined}
                 toolOutlet={paperTools}
+                mobileOutlet={mobileOutlet}
+                onDismissTools={() => setMobileToolsOpen(false)}
                 settingsContent={!isWorksheet ? sectionControlsNode : undefined}
                 onRevealStory={!isWorksheet ? () => setMobilePane('story') : undefined}
                 nonCopyableEvidenceLabels={isWorksheet}
@@ -4148,18 +4163,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       </section>
 
       {!isWorksheet && mobileToolsOpen && (
-        <>
-          <div
-            className="edition-tools-backdrop"
-            onClick={() => setMobileToolsOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            className="edition-tools-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Cỡ chữ và tiện ích đọc"
-          >
+          <dialog ref={toolsDialog} className="edition-tools-sheet" aria-label="Cỡ chữ và tiện ích đọc"
+            onCancel={() => setMobileToolsOpen(false)}
+            onClick={event => { if (event.target === event.currentTarget) setMobileToolsOpen(false); }}>
             <div className="edition-toc-sheet-header">
               <strong>Cỡ chữ &amp; Tiện ích</strong>
               <button
@@ -4170,7 +4176,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <X className="size-5" aria-hidden="true" />
               </button>
             </div>
-            <div className="space-y-4 p-4">
+            <div className="space-y-4 p-4 overflow-y-auto overscroll-contain">
               <div className="space-y-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-[var(--fc-ui-muted)]">
                   Cỡ chữ hiển thị
@@ -4196,6 +4202,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
               </div>
 
+              <div ref={setMobileOutlet} className="reading-quick-tools" />
+              <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-fc-primary"
+                onClick={() => { setMobileToolsOpen(false); setInsightsModalTab('vault'); }}>
+                <BookOpen className="size-4" aria-hidden /> Kho từ sách ({bookVaultCount})
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -4241,8 +4252,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </button>
               ) : null}
             </div>
-          </div>
-        </>
+          </dialog>
       )}
 
       {insightsModalTab ? (
@@ -4266,6 +4276,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               });
             }}
             onBulkSaveWordsToFlashcards={async (entries) => {
+              let failedCount = 0;
               let savedCount = 0;
               let skippedCount = 0;
               for (const entry of entries) {
@@ -4287,14 +4298,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     skippedCount += 1;
                   }
                 } catch {
-                  skippedCount += 1;
+                  failedCount += 1;
                 }
               }
               onNotify?.(
-                savedCount > 0
-                  ? `Đã lưu nhanh ${savedCount} từ vựng vào Kho SRS${skippedCount > 0 ? ` (${skippedCount} từ đã có sẵn)` : ''}!`
-                  : 'Tất cả từ vựng trong sách đều đã có trong Kho SRS của em.',
-                savedCount > 0 ? 'success' : 'info'
+                [`Đã lưu ${savedCount} từ mới vào SRS`, skippedCount ? `${skippedCount} từ đã có` : '',
+                  failedCount ? `${failedCount} từ chưa lưu được. Em hãy thử lại.` : ''].filter(Boolean).join(' · '),
+                failedCount ? 'error' : savedCount ? 'success' : 'info'
               );
               return { savedCount, skippedCount };
             }}

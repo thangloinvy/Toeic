@@ -170,3 +170,11 @@ Mỗi dòng chốt một phương án. Giữ quyền truy cập, cách tính đi
 | 17B | Đăng nhập giáo viên | Biểu mẫu tập trung hỗ trợ bàn phím và tự điền. |
 
 Chạy scripts/ab_release_smoke.py với thư mục build demo, build cấu hình giả và thư mục ảnh riêng để kiểm tra luồng vào trang. Kiểm tra riêng 14B bằng scripts/student_video_worksheet_smoke.py và scripts/student_video_worksheet_live_markdown_smoke.py với dữ liệu giả. Không dùng tài khoản lớp thật làm dữ liệu kiểm thử.
+
+### Tương tác học sinh bổ sung
+
+- Hôm nay hiển thị số bài đã nộp hoặc hoàn thành theo bộ lọc đang xem, gồm cả bài chờ chấm. Chỉ hiển thị khi tải đủ dữ liệu. Trong phiên ôn, thanh tiến độ dùng số mục đã luyện, còn tổng kết tách riêng số lỗi đã sửa đúng. Tắt hiệu ứng khi học sinh hoặc thiết bị yêu cầu giảm chuyển động.
+- Mở Tiến độ, lộ trình và nhận xét cũ. Kéo trên biểu đồ, bấm nút trước/sau hoặc dùng phím mũi tên để xem tối đa sáu bài tương đương. Chênh lệch tính bằng điểm phần trăm so với bài liền trước.
+- Khi đọc sách trên điện thoại, bấm Aa để đổi cỡ chữ, nền, mở tiện ích chương hoặc kho từ. Đánh dấu các từ cần ôn hoặc lưu vào SRS. Lựa chọn được giữ qua bộ lọc, kể cả những từ tạm ẩn.
+- Trong bài nghe chép lại, Ctrl + Space phát hoặc dừng, Tab chuyển đến điều khiển kế tiếp. Thanh nghe thu gọn giữ nguyên vị trí phát, tốc độ và vòng lặp A–B. Phòng thi vẫn giới hạn lượt nghe.
+- Với Part 3–4, giáo viên có thể nhập mỗi câu một dòng ở Audio Script chung, ví dụ `[00:01.25] W: Good morning!` rồi xuống dòng `[00:03] M: Hello.`. Dùng thời điểm bắt đầu từ đầu tệp, theo thứ tự tăng dần. Khi chữa bài, mở Lời thoại đồng bộ rồi chọn một câu để nghe từ mốc đó. Nếu thiếu mốc, sai thứ tự hoặc mốc vượt thời lượng, vẫn đọc được lời thoại ở phần giải thích. Mốc ước lượng của nút nghe lại từng câu hỏi không dùng để tô sáng lời thoại.

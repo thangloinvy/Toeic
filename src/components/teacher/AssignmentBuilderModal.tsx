@@ -1,3 +1,4 @@
+import { parseListeningCues } from '../../utils/listeningCues';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -96,6 +97,18 @@ import {
 } from '../../utils/dueDatePresets';
 import { audienceLabel } from './assignments/assignmentBank';
 import { resolveTargetStudentsForAssignment } from '../../services/modules/classTrackService';
+
+function ListeningTimeHint({ script }: { script: string }) {
+  const count = parseListeningCues(script).length;
+  const invalid = /^\s*\[\d+:/m.test(script) && !count;
+  return (
+    <p className={invalid ? 'text-xs text-fc-error' : 'text-xs text-fc-muted'}>
+      {invalid ? 'Chưa thể đồng bộ. Mỗi dòng cần một mốc tăng dần theo tệp âm thanh, ví dụ [00:03.50] Hello.'
+        : count ? `Đã nhận ${count} mốc. Kiểm tra thời gian theo tệp âm thanh trước khi giao bài.`
+        : 'Để đồng bộ khi chữa bài, thêm mốc đầu mỗi dòng theo tệp âm thanh, ví dụ [00:03.50] Hello.'}
+    </p>
+  );
+}
 
 interface AssignmentBuilderModalProps {
   open: boolean;
@@ -1851,6 +1864,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         Chèn mẫu chuẩn Part {mPart}
                       </button>
                     </div>
+                    {mPart >= 3 && mPart <= 4 && <ListeningTimeHint script={mAudioScript} />}
                     <textarea
                       rows={3}
                       value={mAudioScript}
@@ -2061,6 +2075,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       Chèn mẫu chuẩn
                     </button>
                   </div>
+                  <ListeningTimeHint script={grpAudioScript} />
                   <textarea
                     rows={3}
                     value={grpAudioScript}
@@ -2463,6 +2478,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       <label className="block text-[11px] font-semibold text-[var(--fc-study-primary)]">
                         Audio Script (Part {editingDraft.part})
                       </label>
+                      {editingDraft.part >= 3 && editingDraft.part <= 4 && <ListeningTimeHint script={editingDraft.audio_script ?? ''} />}
                       <textarea
                         rows={3}
                         value={editingDraft.audio_script ?? ''}

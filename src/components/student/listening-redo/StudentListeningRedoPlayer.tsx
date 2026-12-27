@@ -1,3 +1,5 @@
+import { TimedTranscript } from '../TimedTranscript';
+import { listeningText, parseListeningCues } from '../../../utils/listeningCues';
 import { ListeningAudioRetryNotice, type AudioRetryStatus } from './ListeningAudioRetryNotice';
 import { ListeningLoopControls, canMarkLoopEnd, canMarkLoopStart } from './ListeningLoopControls';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -167,6 +169,7 @@ export const StudentListeningRedoPlayer: React.FC<
   const [itemIdx, setItemIdx] = useState<number>(firstIncompleteIdx);
   const currentItem = items[itemIdx] ?? items[0];
 
+  const cues = useMemo(() => parseListeningCues(currentItem?.audio_script), [currentItem?.audio_script]);
   const sourceKey = JSON.stringify([currentItem?.question_id, currentItem?.audio_url]);
   const hasRealAudio = isRealHttpAudioUrl(currentItem?.audio_url);
   const {
@@ -196,6 +199,27 @@ export const StudentListeningRedoPlayer: React.FC<
   const [audioCurrentTime, setAudioCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<0.8 | 0.9 | 1>(1);
+  const fullPlayer = useRef<HTMLDivElement>(null);
+  const [miniTop, setMiniTop] = useState<number | null>(null);
+  useEffect(() => {
+    const player = fullPlayer.current;
+    if (!player || !hasRealAudio || typeof IntersectionObserver === 'undefined') return;
+    const scroller = player.closest<HTMLElement>('[data-session-body]');
+    const headers = scroller ? [] : Array.from(player.closest('.student-studio-shell')?.querySelectorAll(':scope > header') ?? []);
+    let observer: IntersectionObserver;
+    const measure = () => {
+      const top = Math.ceil(Math.max(0, ...headers.map(h => h.getBoundingClientRect().height)));
+      observer?.disconnect();
+      observer = new IntersectionObserver(([entry]) => {
+        setMiniTop(entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? top) ? top : null);
+      }, { root: scroller, rootMargin: `-${top}px 0px 0px 0px` });
+      observer.observe(player);
+    };
+    const resize = new ResizeObserver(measure);
+    headers.forEach(h => resize.observe(h));
+    measure();
+    return () => { resize.disconnect(); observer.disconnect(); };
+  }, [hasRealAudio, sourceKey]);
   const [loopA, setLoopA] = useState<number | null>(null);
   const [loopB, setLoopB] = useState<number | null>(null);
   const [replayCount, setReplayCount] = useState<number>(0);
@@ -720,7 +744,7 @@ export const StudentListeningRedoPlayer: React.FC<
       </div>
 
       {/* Dedicated Unlimited Real Audio Player (Zero TTS) */}
-      <div className="exercise-section space-y-3">
+      <div ref={fullPlayer} className="exercise-section space-y-3">
         <audio
           key={`${sourceKey}:${audioCandidateIndex}:${mediaVersion}`}
           ref={audioRef}
@@ -889,6 +913,27 @@ export const StudentListeningRedoPlayer: React.FC<
         )}
       </div>
 
+      {hasRealAudio && miniTop !== null && !isAudioUnavailable && (
+        <div className="sticky z-20 h-0" style={{ top: miniTop, margin: 0 }}>
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-fc-divider bg-white px-1 py-1 shadow-sm"
+            role="group" aria-label="Thanh nghe thu gọn">
+            <button type="button" onClick={togglePlayAudio} aria-label={isPlaying ? 'Tạm dừng' : 'Phát tiếp'}
+              className="grid size-11 place-items-center rounded-full bg-fc-primary text-white">
+              {isPlaying ? <Pause aria-hidden className="size-5"/> : <Play aria-hidden className="size-5"/>}
+            </button>
+            <button type="button" className="min-h-11 min-w-11 text-sm font-semibold text-fc-primary"
+              aria-label="Lùi 3 giây" disabled={!audioDuration} onClick={() => handleSeekOffset(-3)}>−3s</button>
+            <span className="flex-1 text-center text-xs tabular-nums text-fc-text">
+              {formatAudioClock(audioCurrentTime)}<span className="hidden sm:inline"> / {formatAudioClock(audioDuration)}</span>
+            </span>
+            <select className="min-h-11 rounded-lg bg-fc-workspace px-1 text-sm text-fc-text" aria-label="Tốc độ nghe"
+              value={playbackRate} onChange={e => setPlaybackRate(Number(e.target.value) as typeof playbackRate)}>
+              <option value={0.8}>0,8×</option><option value={0.9}>0,9×</option><option value={1}>1×</option>
+            </select>
+          </div>
+        </div>
+      )}
+
       {/* ===================== STEP 1: KEY SENTENCE DICTATION ===================== */}
       {step === 1 ? (
         <div className="exercise-section space-y-5">
@@ -901,10 +946,6 @@ export const StudentListeningRedoPlayer: React.FC<
               <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)]">
                 Mỗi câu chỉ cần chép đúng 1 câu then chốt gồm{' '}
                 <b className="text-[var(--fc-ui-text)]">{matchResult.totalWords} từ</b>. Nhấn phím{' '}
-                <kbd className="px-1.5 py-0.5 rounded border border-fc-control bg-fc-workspace text-[11px] font-bold">
-                  Tab
-                </kbd>{' '}
-                hoặc{' '}
                 <kbd className="px-1.5 py-0.5 rounded border border-fc-control bg-fc-workspace text-[11px] font-bold">
                   Ctrl + Space
                 </kbd>{' '}
@@ -1052,9 +1093,9 @@ export const StudentListeningRedoPlayer: React.FC<
                   onPaste={(e) => e.preventDefault()}
                   onDrop={(e) => e.preventDefault()}
                   onKeyDown={(e) => {
-                    if (e.key === 'Tab' || (e.ctrlKey && e.code === 'Space')) {
+                    if (e.ctrlKey && e.code === 'Space' && !e.nativeEvent.isComposing) {
                       e.preventDefault();
-                      togglePlayAudio();
+                      if (!e.repeat) togglePlayAudio();
                     } else if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
                       if (e.nativeEvent.isComposing || e.keyCode === 229) {
@@ -1064,7 +1105,10 @@ export const StudentListeningRedoPlayer: React.FC<
                     }
                   }}
                   onChange={(e) => setTypedSentence(e.target.value)}
-                  placeholder="Gõ chính xác câu em vừa nghe được (nhấn Tab để phát/dừng audio, Enter để kiểm tra)..."
+                  aria-label="Chép lại câu vừa nghe"
+                  aria-keyshortcuts="Control+Space"
+                  style={{ scrollMarginTop: (miniTop ?? 64) + 76 }}
+                  placeholder="Gõ câu vừa nghe. Ctrl + Space để phát hoặc dừng, Enter để kiểm tra."
                   className="w-full px-4 pt-3.5 pb-2.5 bg-transparent text-base sm:text-lg font-medium text-[var(--fc-ui-text)] placeholder:text-fc-muted resize-none focus:outline-none disabled:bg-fc-workspace"
                 />
 
@@ -1102,7 +1146,7 @@ export const StudentListeningRedoPlayer: React.FC<
                     Đã khớp <b>{matchResult.matchedCount}/{matchResult.totalWords}</b> từ — các khe{' '}
                     <code className="font-mono font-bold">_____</code> ở trên là những từ em chưa nghe ra, hãy bấm{' '}
                     <kbd className="px-1.5 py-0.5 rounded bg-white border border-fc-error/30 text-[11px] font-bold">
-                      Tab
+                      Ctrl + Space
                     </kbd>{' '}
                     nghe lại chỗ đó nhé!
                   </span>
@@ -1335,10 +1379,25 @@ export const StudentListeningRedoPlayer: React.FC<
                   </div>
                   <div className="text-fc-text whitespace-pre-line leading-relaxed">
                     {renderHighlightedScript(
-                      currentItem.audio_script,
+                      listeningText(currentItem.audio_script),
                       currentItem.target_dictation_sentence
                     )}
                   </div>
+                  {hasRealAudio && !isAudioUnavailable && (
+                    <TimedTranscript cues={cues} time={audioCurrentTime} duration={audioDuration}
+                      onPlay={start => {
+                        const el = audioRef.current;
+                        if (!el) return;
+                        handleResetLoop();
+                        el.currentTime = start;
+                        setAudioCurrentTime(start);
+                        if (el.paused) {
+                          void el.play().then(() => {
+                            if (audioRef.current === el) setReplayCount(c => c + 1);
+                          }, () => { if (audioRef.current === el) reportAudioFailure(el); });
+                        }
+                      }} />
+                  )}
                 </div>
               ) : null}
 

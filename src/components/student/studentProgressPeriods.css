@@ -141,3 +141,20 @@
   .student-period-line polyline { stroke: CanvasText; }
   .student-period-line circle { fill: Highlight; stroke: CanvasText; }
 }
+
+.student-period-plot { position: relative; }
+.student-period-plot svg { display: block; }
+.student-period-plot input {
+  position: absolute;
+  inset: 0 auto 0 calc(11.397% - 8px);
+  width: calc(84.56% + 16px);
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.student-period-plot:focus-within { outline: 2px solid currentColor; outline-offset: 4px; }
+.student-period-nav { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: space-between; align-items: center; font-size: .8125rem; }
+.student-period-nav button { min-height: var(--fc-tap-min); font-weight: 600; }
+.student-period-nav button:disabled { color: var(--fc-ui-muted); cursor: default; opacity: .65; }

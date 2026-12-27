@@ -1,3 +1,5 @@
+import { TimedTranscript } from './TimedTranscript';
+import type { ListeningCue } from '../../utils/listeningCues';
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Lock, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
 import { usePlayableAudioSrc } from '../../hooks/usePlayableAudioSrc';
@@ -27,6 +29,7 @@ interface AudioPlayerProps {
   evidenceEndRatio?: number | null;
   evidenceLabel?: string | null;
   markers?: AudioEvidenceMarker[];
+  reviewCues?: ListeningCue[];
 }
 
 type PlayStatus = 'idle' | 'playing' | 'ended';
@@ -51,6 +54,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   evidenceEndRatio = null,
   evidenceLabel = null,
   markers = [],
+  reviewCues = [],
 }) => {
   const isTts = audioUrl.startsWith('tts://');
   const { activeSrc, advanceOnError, resetFallback } = usePlayableAudioSrc(
@@ -94,7 +98,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setPlayStatus('idle');
     setProgress(0);
     setCurrentTimeSec(0);
-    setDurationSec(0);
+    const cachedDuration = audioRef.current?.duration;
+    setDurationSec(reviewMode && cachedDuration && Number.isFinite(cachedDuration) ? cachedDuration : 0);
     setHasStartedOnce(false);
     setPlayError(null);
     if (timerRef.current) {
@@ -452,21 +457,27 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         ) : null}
 
         {!isTts ? (
-          <audio
-            key={`${activeSrc}:${reloadNonce}`}
-            ref={audioRef}
-            controls
-            src={activeSrc}
-            onError={handleAudioMediaError}
-            onLoadedMetadata={() => {
-              setPlayError(null);
-              if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
-                setDurationSec(audioRef.current.duration);
-                audioRef.current.playbackRate = playbackRate;
-              }
-            }}
-            className="w-full h-9"
-          />
+          <>
+            <audio
+              key={`${activeSrc}:${reloadNonce}`}
+              ref={audioRef}
+              controls
+              preload={reviewCues.length ? 'metadata' : undefined}
+              onTimeUpdate={reviewCues.length ? e => setCurrentTimeSec(e.currentTarget.currentTime) : undefined}
+              onEmptied={() => { setDurationSec(0); setCurrentTimeSec(0); }}
+              src={activeSrc}
+              onError={handleAudioMediaError}
+              onLoadedMetadata={() => {
+                setPlayError(null);
+                if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
+                  setDurationSec(audioRef.current.duration);
+                  audioRef.current.playbackRate = playbackRate;
+                }
+              }}
+              className="w-full h-9"
+            />
+            <TimedTranscript cues={reviewCues} time={currentTimeSec} duration={durationSec} onPlay={seekAndPlay} />
+          </>
         ) : (
           <div className="flex items-center gap-3">
             <button

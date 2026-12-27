@@ -36,6 +36,7 @@ import type {
   DailyStage3Payload,
 } from '../../utils/dailySessionPlanner';
 import {
+  dailyCompletedCounts,
   loadDailySessionProgress,
   markDailySessionFinished,
   recordDailySessionItemDone,
@@ -149,6 +150,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
   const [snapshot, setSnapshot] = useState<{
     dateKey: string;
     activeStageOrder: DailyGuidedStageId[];
+    totalToday: number;
     stage1Items: DailyPlannedVocabItem[];
     stage2Payload: DailyStage2Payload;
     stage3Payload: DailyStage3Payload;
@@ -203,6 +205,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
     setSnapshot({
       dateKey: plan.dateKey,
       activeStageOrder: order,
+      totalToday: plan.completedTodayTotal + plan.remainingTodayTotal,
       stage1Items: plan.stage1.items,
       stage2Payload: plan.stage2.payload,
       stage3Payload: plan.stage3.payload,
@@ -255,14 +258,11 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
 
   const syncProgressToCloud = useCallback(
     (stats: DailySessionPersistedProgress, isFinished = false, onConfirmed?: () => void) => {
-      const completedTotal =
-        stats.vocabReviewedCount +
-        stats.errorsLockedCount +
-        stats.reflexCompletedCount;
+      const completedTotal = dailyCompletedCounts(stats).total;
       const isAllClear = isFinished || Boolean(stats.finishedAtIso);
       const remainingTotal = isAllClear
         ? 0
-        : Math.max(0, plan.remainingTodayTotal - completedTotal);
+        : Math.max(0, (snapshot?.totalToday ?? plan.remainingTodayTotal + plan.completedTodayTotal) - completedTotal);
       void momentumService
         .syncStudentDailySession({
           progress: stats,
@@ -274,7 +274,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
         .then(() => onConfirmed?.())
         .catch(() => undefined);
     },
-    [plan.budget, plan.remainingTodayTotal]
+    [plan.budget, plan.remainingTodayTotal, plan.completedTodayTotal, snapshot?.totalToday]
   );
 
   const advanceToNextStageOrSummary = useCallback(
@@ -607,6 +607,14 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
 
   if (!open || !snapshot) return null;
 
+  const done = dailyCompletedCounts(persistedStats).total;
+  const total = Math.max(done, snapshot.totalToday);
+  const started = Date.parse(persistedStats.startedAtIso ?? '');
+  const finished = Date.parse(persistedStats.finishedAtIso ?? '');
+  const sessionSeconds = initialMode === 'summary'
+    ? (finished >= started ? Math.round((finished - started) / 1000) : null)
+    : elapsedSeconds;
+
   return (
     <div
       className="fixed inset-0 z-50 bg-fc-rail/75 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
@@ -628,7 +636,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
               <div className="text-[11px] font-semibold text-fc-muted flex items-center gap-2 tabular-nums">
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3 h-3" />
-                  {formatElapsedClock(elapsedSeconds)}
+                  {sessionSeconds === null ? '—' : formatElapsedClock(sessionSeconds)}
                 </span>
                 <span>·</span>
                 <span>{student.name}</span>
@@ -686,8 +694,19 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
           </button>
         </header>
 
+        {total > 0 && (
+          <div className="flex shrink-0 items-center gap-3 bg-white px-4 py-2 sm:px-6">
+            <span className="text-xs font-semibold tabular-nums text-fc-text">Đã ôn {done}/{total} mục</span>
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-fc-workspace" role="progressbar"
+              aria-label="Mục ôn hôm nay" aria-valuemin={0} aria-valuenow={done} aria-valuemax={total}>
+              <div className="fc-session-fill h-full origin-left rounded-full bg-fc-primary"
+                style={{ transform: `scaleX(${done / total})` }} />
+            </div>
+          </div>
+        )}
+
         {/* Scrollable Stage Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div data-session-body className="flex-1 overflow-y-auto p-4 sm:p-6">
           {/* ================================================================
               CHẶNG 1: KHỞI ĐỘNG TỪ VỰNG SRS (<= 10 THẺ)
              ================================================================ */}
@@ -1352,32 +1371,35 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 text-left">
-                <div className="rounded-2xl bg-white border border-fc-divider p-4">
-                  <div className="text-[11px] font-bold text-fc-muted">Từ vựng SRS đã ôn</div>
+              <div className="fc-session-results grid grid-cols-2 gap-3 text-left sm:grid-cols-4">
+                <div className="rounded-2xl bg-white border border-fc-divider p-3">
+                  <div className="text-xs font-bold text-fc-muted">Từ vựng SRS đã ôn</div>
                   <div className="mt-1 text-2xl font-extrabold text-fc-hover tabular-nums">
                     {persistedStats.vocabReviewedCount} từ
                   </div>
-                  <div className="text-[11px] text-fc-muted mt-0.5 tabular-nums">
+                  <div className="text-xs text-fc-muted mt-0.5 tabular-nums">
                     {persistedStats.vocabActiveRecallCount} từ bật Việt→Anh
                   </div>
                 </div>
-                <div className="rounded-2xl bg-white border border-fc-divider p-4">
-                  <div className="text-[11px] font-bold text-fc-muted">Câu lỗi đã khóa</div>
+                <div className="rounded-2xl bg-white border border-fc-divider p-3">
+                  <div className="text-xs font-bold text-fc-muted">Câu lỗi đã khóa</div>
                   <div className="mt-1 text-2xl font-extrabold text-fc-success-ink tabular-nums">
                     {persistedStats.errorsLockedCount} câu
                   </div>
-                  <div className="text-[11px] text-fc-muted mt-0.5">
+                  <div className="text-xs text-fc-muted mt-0.5">
                     Đã chốt quy tắc
                   </div>
                 </div>
-                <div className="rounded-2xl bg-white border border-fc-divider p-4">
-                  <div className="text-[11px] font-bold text-fc-muted">Chặng phản xạ</div>
+                <div className="rounded-2xl bg-white border border-fc-divider p-3">
+                  <div className="text-xs font-bold text-fc-muted">Chặng phản xạ</div>
                   <div className="mt-1 text-2xl font-extrabold text-fc-hover tabular-nums">
                     {persistedStats.reflexCompletedCount} mục
                   </div>
-                  <div className="text-[11px] text-fc-muted mt-0.5 tabular-nums">
-                    Thời gian {formatElapsedClock(elapsedSeconds)}
+                </div>
+                <div className="rounded-2xl bg-white border border-fc-divider p-3">
+                  <div className="text-xs font-bold text-fc-muted">Thời gian phiên</div>
+                  <div className="mt-1 text-xl font-extrabold text-fc-text tabular-nums">
+                    {sessionSeconds === null ? '—' : formatElapsedClock(sessionSeconds)}
                   </div>
                 </div>
               </div>

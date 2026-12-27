@@ -11,7 +11,7 @@ STUDENT_ID = 'student-progress-synthetic'
 
 
 def fixtures(profile):
-    data = {'students': [{'id': STUDENT_ID, 'name': 'Kiểm thử tiến độ',
+    data = {'students': [{'id': STUDENT_ID, 'name': 'Kiểm thử tiến độ', 'is_test_student': True,
                           'pin_code': '4701', 'active_tracks': ['toeic', 'ielts', 'thptqg'],
                           'target_score': 600, 'current_listening': 0, 'current_reading': 0}],
             'assignments': [], 'submissions': [], 'questions': []}
@@ -118,6 +118,13 @@ def check(build, capture):
                 expect(chart).to_contain_text('Bài kiểm tra ngắn · 10 câu/bài')
                 expect(chart).to_contain_text('80%')
                 expect(series.locator('circle')).to_have_count(2)
+                scrub = chart.get_by_role('slider', name='Chọn bài để xem kết quả')
+                scrub.press('Home')
+                expect(scrub).to_have_value('0')
+                expect(chart.locator('.student-period-latest')).to_contain_text('5/10 câu đúng')
+                chart.get_by_role('button', name='Bài sau →').click()
+                expect(scrub).to_have_value('1')
+                expect(chart.locator('.student-period-latest')).to_contain_text('8/10 câu đúng')
                 chart.get_by_text('Xem 2 bài', exact=True).click()
                 expect(chart).to_contain_text('Ranh giới bảy ngày')
                 expect(chart.locator('li time').first).to_have_attribute('datetime', '2026-12-08')

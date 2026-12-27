@@ -30,7 +30,7 @@ def check(page, images):
         const snap = store.loadDemoSnapshot()
         const chapter = snap.readingSections.find(s => s.book_id === book.id && s.sort_order === 2)
         chapter.title = 'Chapter 1 – The Red Sketchbook'
-        chapter.content_markdown = story
+        chapter.content_markdown = story + '\\n\\n<small>1. sketchbook drawing book</small>\\n<small>2. luggage bags</small>'
         const a = snap.readingActivities.find(a => a.section_id === chapter.id)
         a.answer_key = {1:true,2:false,3:true,4:false,5:true,6:true}
         const extra = snap.readingSections.find(s => s.book_id === book.id && s.sort_order === 5)
@@ -187,6 +187,27 @@ def check(page, images):
     print('PASS compact navigation, keyboard return, filtering, group switch and long titles')
 
     open_section(2)
+    page.set_viewport_size({'width': 360, 'height': 640})
+    tools = page.get_by_role('button', name='Cỡ chữ và tiện ích', exact=True)
+    tools.click()
+    sheet = page.get_by_role('dialog', name='Cỡ chữ và tiện ích đọc')
+    expect(sheet).to_be_visible()
+    sheet.get_by_role('button', name='A+ Lớn').click()
+    expect(sheet.get_by_role('button', name='A+ Lớn')).to_have_attribute('aria-pressed', 'true')
+    sheet.get_by_role('button', name='Mặc định').click()
+    page.keyboard.press('Escape')
+    expect(tools).to_be_focused()
+    tools.click()
+    sheet.get_by_role('button', name='Kho từ sách').click()
+    for word in ['sketchbook', 'luggage']:
+        page.get_by_role('checkbox', name=word).check()
+    page.get_by_placeholder('Tìm từ vựng hoặc nghĩa...').fill('luggage')
+    expect(page.get_by_text('1 từ ngoài bộ lọc', exact=False)).to_be_visible()
+    page.get_by_role('button', name='Ôn 2 từ đã chọn').click()
+    expect(page.get_by_role('dialog').get_by_text('sketchbook', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    print('PASS mobile reading tools and selected vocabulary practice')
     expect(rail.get_by_role('button')).to_have_count(6)
     rows = page.locator('.book-judgment')
     expect(rows).to_have_count(6)

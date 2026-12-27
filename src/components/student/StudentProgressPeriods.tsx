@@ -54,6 +54,16 @@ export function StudentProgressPeriods({
       ? selectStudentProgressCustomRange(cohort, customStart, customEnd)
       : selectStudentProgressPeriod(cohort, today, period);
   const visible = attempts.slice(-MAX_POINTS);
+  const [selection, setSelection] = useState<{ series: string; id: string }>();
+  const series = JSON.stringify([period, customStart, customEnd, visible.map(point => point.id)]);
+  const chosen = selection?.series === series ? visible.findIndex(point => point.id === selection.id) : -1;
+  const index = chosen < 0 ? visible.length - 1 : chosen;
+  const selected = visible[index];
+  const previous = visible[index - 1];
+  const delta = previous ? selected.accuracy - previous.accuracy : null;
+  const select = (i: number) => {
+    if (visible[i]) setSelection({ series, id: visible[i].id });
+  };
   const latest = visible.at(-1);
   const points = visible.map((point, index) => ({
     id: point.id,
@@ -80,7 +90,7 @@ export function StudentProgressPeriods({
                 type="radio"
                 name={name}
                 checked={period === range.value}
-                onChange={() => setPeriod(range.value)}
+                onChange={() => { setPeriod(range.value); setSelection(undefined); }}
                 aria-controls={`${name}-result`}
               />
               <span>{range.label}</span>
@@ -132,26 +142,40 @@ export function StudentProgressPeriods({
         ) : (
           <>
             <p className="student-period-latest">
-              <strong>{FORMAT_PCT.format(latest.accuracy)}%</strong>
-              <span>câu đúng ở bài gần nhất · <time dateTime={latest.dateKey}>{FORMAT_DATE.format(latest.timestamp)}</time></span>
+              <strong>{FORMAT_PCT.format(selected.accuracy)}%</strong>
+              <span>{selected.correct}/{selected.total} câu đúng · <time dateTime={selected.dateKey}>{FORMAT_DATE.format(selected.timestamp)}</time></span>
+              {delta !== null && <span>{delta === 0 ? 'Bằng bài trước' :
+                `${delta > 0 ? '+' : ''}${FORMAT_PCT.format(delta)} điểm phần trăm so với bài trước`}</span>}
+              <span className="basis-full font-semibold [overflow-wrap:anywhere]">{selected.title}</span>
             </p>
             {points.length < 2 ? (
               <p className="student-period-empty">Cần ít nhất 2 bài tương đương để thấy thay đổi.</p>
             ) : (
               <>
-                <svg data-testid="student-progress-series" viewBox="0 0 272 96" className="student-period-line" aria-hidden="true">
-                  {[0, 50, 100].map(value => {
-                    const y = 10 + (100 - value) * 0.76;
-                    return <g key={value}><text x="0" y={y + 3}>{value}%</text><path d={`M28 ${y}H266`} className="student-period-grid" /></g>;
-                  })}
-                  <polyline points={points.map(point => `${point.x},${point.y}`).join(' ')} />
-                  {points.map(point => <circle key={point.id} cx={point.x} cy={point.y} r="3.5" />)}
-                </svg>
+                <div className="student-period-plot">
+                  <svg data-testid="student-progress-series" viewBox="0 0 272 96" className="student-period-line" aria-hidden="true">
+                    {[0, 50, 100].map(value => {
+                      const y = 10 + (100 - value) * 0.76;
+                      return <g key={value}><text x="0" y={y + 3}>{value}%</text><path d={`M28 ${y}H266`} className="student-period-grid" /></g>;
+                    })}
+                    <polyline points={points.map(point => `${point.x},${point.y}`).join(' ')} />
+                    <path d={`M${points[index].x} 10V86`} stroke="currentColor" strokeDasharray="3 3" />
+                    {points.map((point, i) => <circle key={point.id} cx={point.x} cy={point.y} r={i === index ? 5.5 : 3} />)}
+                  </svg>
+                  <input type="range" aria-label="Chọn bài để xem kết quả" min={0} max={visible.length - 1}
+                    step={1} value={index} onChange={e => select(e.target.valueAsNumber)}
+                    aria-valuetext={`${selected.title} · ${FORMAT_DATE.format(selected.timestamp)} · ${selected.correct}/${selected.total} câu đúng`} />
+                </div>
                 <p className="student-period-axis">
                   <time dateTime={visible[0].dateKey}>{FORMAT_DATE.format(visible[0].timestamp)}</time>
-                  <span>Theo thứ tự nộp bài</span>
+                  <span>Kéo để xem từng bài</span>
                   <time dateTime={latest.dateKey}>{FORMAT_DATE.format(latest.timestamp)}</time>
                 </p>
+                <div className="student-period-nav">
+                  <button type="button" onClick={() => select(index - 1)} disabled={!index}>← Bài trước</button>
+                  <span aria-live="polite">{index + 1}/{visible.length}<span className="sr-only"> · {selected.title} · {selected.correct}/{selected.total} câu đúng</span></span>
+                  <button type="button" onClick={() => select(index + 1)} disabled={index === visible.length-1}>Bài sau →</button>
+                </div>
               </>
             )}
             <details className="student-period-detail">

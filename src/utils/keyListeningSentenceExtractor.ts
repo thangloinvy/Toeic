@@ -1,3 +1,4 @@
+import { listeningText } from './listeningCues';
 import { splitAcademicSentences } from './academicSentenceSplitter';
 import {
   isPlaceholderListeningQuestionText,
@@ -232,7 +233,7 @@ export function listScriptCandidateSentences(
   rawScript: string | null | undefined,
   part: number
 ): ScriptCandidateSentence[] {
-  const script = (rawScript ?? '').trim();
+  const script = listeningText((rawScript ?? '').trim());
   if (!script) return [];
 
   if (part === 1) {
@@ -291,7 +292,7 @@ export function listScriptCandidateSentences(
 export function extractKeyListeningSentence(
   input: ExtractKeyListeningInput
 ): ExtractedKeyListeningSentence {
-  const rawScript = (input.audio_script ?? input.passage_text ?? '').trim();
+  const rawScript = listeningText((input.audio_script ?? input.passage_text ?? '').trim());
   const allSentences = splitScriptIntoCleanSentences(rawScript);
   const correctKey = (input.correct_option ?? '').trim().toUpperCase();
   const isAudioLetterLocked = input.part === 1 || input.part === 2;

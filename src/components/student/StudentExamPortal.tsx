@@ -1,3 +1,4 @@
+import { parseListeningCues } from '../../utils/listeningCues';
 import { recordFailure } from '../../utils/diagnostics';
 import { isLiveSupabaseMode } from '../../services/supabaseClient';
 import { ExamDebrief } from './StudyCoach';
@@ -2200,6 +2201,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 onIncrementReplay={() => {}}
                 reviewMode
                 markers={timelinePlan.markers}
+                reviewCues={parseListeningCues(item.audio_script || audioGroup.find(r => r.audio_script)?.audio_script)}
                 evidenceStartRatio={timelinePlan.primaryEvidence?.startRatio ?? null}
                 evidenceEndRatio={timelinePlan.primaryEvidence?.endRatio ?? null}
                 evidenceLabel={timelinePlan.primaryEvidence?.label ?? null}

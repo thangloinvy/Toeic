@@ -99,6 +99,7 @@ export const ReadingBookInsightsModal: React.FC<
   const [searchQuery, setSearchQuery] = useState('');
   const [sectionFilter, setSectionFilter] = useState<string>('all');
   const [unsavedOnly, setUnsavedOnly] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [analyticsRange, setAnalyticsRange] = useState<ProgressTimeRange>(() =>
     resolveProgressTimeRange(getAttemptDateKey(new Date().toISOString()), '30d')
@@ -125,6 +126,7 @@ export const ReadingBookInsightsModal: React.FC<
     setSearchQuery('');
     setSectionFilter('all');
     setUnsavedOnly(false);
+    setSelectedIds([]);
     setWarmupActive(false);
     const todayKey = getAttemptDateKey(new Date().toISOString());
     const dateKeys = submissions
@@ -199,14 +201,17 @@ export const ReadingBookInsightsModal: React.FC<
     [vaultEntries]
   );
 
+  const selected = vaultEntries.filter(entry => selectedIds.includes(entry.id));
+  const toSave = selected.length ? selected.filter(entry => !entry.isSavedInFlashcards) : unsavedVaultEntries;
+  const hiddenCount = selected.length - filteredVault.filter(entry => selectedIds.includes(entry.id)).length;
   const handleBulkSaveGlossary = async () => {
-    if (!onBulkSaveWordsToFlashcards || unsavedVaultEntries.length === 0 || bulkSaving) {
+    if (!onBulkSaveWordsToFlashcards || toSave.length === 0 || bulkSaving) {
       return;
     }
     setBulkSaving(true);
     try {
       await onBulkSaveWordsToFlashcards(
-        unsavedVaultEntries.map((entry) => ({
+        toSave.map((entry) => ({
           word: entry.word,
           meaning: entry.meaning,
           exampleSentence: entry.exampleSentence,
@@ -219,7 +224,7 @@ export const ReadingBookInsightsModal: React.FC<
   };
 
   const startQuickWarmup = () => {
-    const picked = pickQuickWarmupWords(vaultEntries, currentSectionId, 5);
+    const picked = selected.length ? selected : pickQuickWarmupWords(vaultEntries, currentSectionId, 5);
     if (picked.length === 0) return;
     setWarmupWords(picked);
     setWarmupIndex(0);
@@ -688,7 +693,7 @@ export const ReadingBookInsightsModal: React.FC<
                 <select
                   value={sectionFilter}
                   onChange={(e) => setSectionFilter(e.target.value)}
-                  className="rounded-xl border border-fc-control bg-white px-2.5 py-1.5 text-xs font-semibold text-fc-text"
+                  className="min-h-11 max-w-full rounded-xl border border-fc-control bg-white px-2.5 py-1.5 text-xs font-semibold text-fc-text"
                 >
                   <option value="all">Tất cả chương ({vaultEntries.length})</option>
                   {vaultSectionOptions.map((s) => (
@@ -709,17 +714,18 @@ export const ReadingBookInsightsModal: React.FC<
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {onBulkSaveWordsToFlashcards && unsavedVaultEntries.length > 0 ? (
+                {onBulkSaveWordsToFlashcards && toSave.length > 0 ? (
                   <button
                     type="button"
                     disabled={bulkSaving}
                     onClick={() => void handleBulkSaveGlossary()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs font-extrabold text-white shadow-xs disabled:opacity-60"
+                    className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-fc-primary hover:bg-fc-hover text-xs font-extrabold text-white shadow-xs disabled:opacity-60"
                   >
                     <Sparkles className="w-4 h-4" />
                     <span>
                       {bulkSaving
                         ? 'Đang lưu vào SRS...'
+                        : selected.length ? `Lưu ${toSave.length} từ đã chọn vào SRS`
                         : `Lưu nhanh tất cả ${unsavedVaultEntries.length} từ vào Kho SRS`}
                     </span>
                   </button>
@@ -728,15 +734,22 @@ export const ReadingBookInsightsModal: React.FC<
                   <button
                     type="button"
                     onClick={startQuickWarmup}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-fc-pending-bg hover:bg-fc-mark border border-fc-pending/30 text-xs font-extrabold text-fc-pending"
+                    className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-fc-pending-bg hover:bg-fc-mark border border-fc-pending/30 text-xs font-extrabold text-fc-pending"
                   >
                     <Zap className="w-4 h-4 text-fc-pending" />
-                    <span>Ôn nhanh 60s (5 từ)</span>
+                    <span>{selected.length ? `Ôn ${selected.length} từ đã chọn` : `Ôn nhanh 60s (${Math.min(5,vaultEntries.length)} từ)`}</span>
                   </button>
                 ) : null}
               </div>
             </div>
 
+            {selected.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-fc-text">
+                <span role="status">Đã chọn {selected.length} từ{hiddenCount > 0 && ` · ${hiddenCount} từ ngoài bộ lọc`}</span>
+                <button type="button" disabled={bulkSaving} onClick={() => setSelectedIds([])}
+                  className="min-h-11 text-fc-primary font-semibold">Bỏ chọn</button>
+              </div>
+            )}
             {filteredVault.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-fc-control bg-fc-workspace p-6 text-center text-sm text-fc-muted">
                 Không có từ vựng nào phù hợp bộ lọc hiện tại.
@@ -746,18 +759,25 @@ export const ReadingBookInsightsModal: React.FC<
                 {filteredVault.map((entry) => (
                   <div
                     key={entry.id}
-                    className="rounded-xl border border-fc-divider bg-white p-3 space-y-1.5 hover:border-fc-selected-border transition-colors"
+                    className={`rounded-xl border p-3 space-y-1.5 hover:border-fc-selected-border transition-colors ${selectedIds.includes(entry.id)
+                      ? 'bg-fc-selected border-fc-primary' : 'border-fc-divider bg-white'}`}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-extrabold text-fc-text">
+                          <label className="inline-flex min-h-11 min-w-11 items-center gap-2 cursor-pointer text-sm font-bold text-fc-text [overflow-wrap:anywhere]">
+                            <input type="checkbox" checked={selectedIds.includes(entry.id)} disabled={bulkSaving}
+                              className="size-5 shrink-0 accent-[var(--fc-study-primary)]"
+                              onChange={e => {
+                                const checked = e.target.checked;
+                                setSelectedIds(ids => checked ? [...ids, entry.id] : ids.filter(id => id !== entry.id));
+                              }} />
                             {entry.word}
-                          </span>
+                          </label>
                           <button
                             type="button"
                             onClick={() => void speakEnglishWord(entry.word)}
-                            className="p-1 rounded-full hover:bg-fc-selected text-fc-primary"
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-full hover:bg-fc-selected text-fc-primary"
                             title="Nghe phát âm"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
@@ -784,7 +804,7 @@ export const ReadingBookInsightsModal: React.FC<
                               sourceLabel: entry.sourceLabel,
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-[10px] font-bold text-fc-hover shrink-0"
+                          className="min-h-11 inline-flex items-center gap-1 px-2 py-0.5 rounded-xl bg-fc-selected hover:bg-fc-selected-border border border-fc-selected-border text-xs font-bold text-fc-hover shrink-0"
                         >
                           <Plus className="w-3 h-3" />
                           <span>Lưu Flashcard</span>
