@@ -74,6 +74,12 @@ def check_feedback(page):
     expect(box).to_be_in_viewport()
     unread = panel.get_by_role('button', name='Chưa xem 1')
     unread.click()
+    # Mobile header colors must not cover the sliding indicator or obscure selection.
+    assert unread.evaluate("""el => {
+        const other = el.parentElement.querySelector('button[aria-pressed="false"]');
+        const style = getComputedStyle(el);
+        return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.color !== getComputedStyle(other).color;
+    }""")
     expect(panel.get_by_text('Bài đọc số 1')).to_be_visible()
     expect(panel.get_by_text('Đoạn văn số 2')).to_have_count(0)
     unread.press('ArrowRight')

@@ -160,7 +160,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
         {open ? (
           <div
             data-testid="student-feedback-bell-popover"
-            className="fixed inset-x-3 top-[68px] md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:w-[400px] max-h-[min(75dvh,calc(100dvh-5rem))] flex flex-col text-fc-text rounded-2xl bg-white border border-fc-divider shadow-2xl overflow-hidden z-50"
+            className="student-feedback-panel fixed inset-x-3 top-[68px] md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:w-[400px] max-h-[min(75dvh,calc(100dvh-5rem))] flex flex-col text-fc-text rounded-2xl bg-white border border-fc-divider shadow-2xl overflow-hidden z-50"
           >
             <div className="shrink-0 px-4 py-2 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-fc-selected-border flex items-center justify-between gap-2">
               <div className="min-w-0">
