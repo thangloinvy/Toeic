@@ -131,6 +131,15 @@ begin
     raise exception 'Invalid page filter resilience failed';
   end if;
 
+  if public.teacher_grading_queue('{"compact":true}')->'pageIds' is distinct from
+       public.teacher_grading_queue('{}')->'pageIds'
+    or jsonb_array_length(public.teacher_grading_queue('{"compact":true}')->'items') > 19
+    or jsonb_path_exists(public.teacher_grading_queue('{"compact":true}'), '$.groups[*].ids[0]') then
+    raise exception 'Compact inbox returned unrelated bell cards or changed page order';
+  end if;
+  if jsonb_typeof(public.teacher_video_matrix()) is distinct from 'array' then
+    raise exception 'Invalid video matrix';
+  end if;
   if not (result @> '{"supportsSearch":true,"counts":{"partially_graded":1}}') then
     raise exception 'Missing partially_graded count or supportsSearch flag %', result->'counts';
   end if;

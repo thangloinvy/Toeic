@@ -183,6 +183,45 @@ end
 $$;
 reset role;
 
+-- A late auto-save must never replace a submitted or a graded answer.
+savepoint reading_race;
+set local role anon;
+select set_config('request.headers',jsonb_build_object('x-student-token',current_setting('worksheet.token_11'))::text,true);
+do $$
+declare
+  book uuid := '48000000-0000-4000-8000-000000000031';
+  section uuid := '48000000-0000-4000-8000-000000000042';
+  prior timestamptz;
+  sid uuid;
+begin
+  perform public.save_student_reading_section(null, book, section, '{"draft":true}', 'in_progress');
+  prior := (public.submit_reading_section_checked(book,section,'{"answer":"final"}') #>> '{submission,updated_at}')::timestamptz;
+  if prior is null then raise exception 'Receipt lacks version'; end if;
+  foreach sid in array array[section,'48000000-0000-4000-8000-000000000041'::uuid] loop
+    begin
+      perform public.save_student_reading_section(null,book,sid,'{"answer":"stale"}','in_progress');
+      raise exception 'Stale draft accepted';
+    exception when raise_exception then
+      if sqlerrm not like 'Bài đã được nộp.%' then raise; end if;
+    end;
+  end loop;
+  perform public.submit_reading_section_checked(book,section,'{"answer":"new"}',null,prior);
+  begin
+    perform public.submit_reading_section_checked(book,section,'{"answer":"old tab"}',null,prior);
+    raise exception 'Stale submission accepted';
+  exception when raise_exception then
+    if sqlerrm not like 'Bài đã thay đổi%' then raise; end if;
+  end;
+end $$;
+reset role;
+do $$
+begin
+  if not exists(select from public.reading_submissions where student_id='48000000-0000-4000-8000-000000000011'
+    and section_id='48000000-0000-4000-8000-000000000042' and answers='{"answer":"new"}' and status='submitted')
+    then raise exception 'Latest receipt missing'; end if;
+end $$;
+rollback to reading_race;
+
 update public.classes set is_archived=true where id='48000000-0000-4000-8000-000000000021';
 set local role anon;
 select set_config('request.headers',jsonb_build_object('x-student-token',current_setting('worksheet.token_11'))::text,true);
