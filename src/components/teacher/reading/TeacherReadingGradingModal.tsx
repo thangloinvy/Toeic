@@ -2360,8 +2360,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         id={`reading-activity-${act.id}`}
                         className="px-5 py-5 sm:px-7 sm:py-6 space-y-4 scroll-mt-4"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0 w-full sm:w-auto sm:flex-1 [overflow-wrap:anywhere]">
                             <p className="text-xs font-bold uppercase tracking-wider text-[var(--fc-study-primary)]">
                               {exLabel}
                             </p>
@@ -2470,8 +2470,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         id={`reading-activity-${act.id}`}
                         className="px-5 py-5 sm:px-7 sm:py-6 space-y-4 scroll-mt-4"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0 w-full sm:w-auto sm:flex-1 [overflow-wrap:anywhere]">
                             <p className="text-xs font-bold uppercase tracking-wider text-[var(--fc-study-primary)]">
                               {exLabel}
                             </p>

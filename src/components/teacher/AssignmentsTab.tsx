@@ -130,6 +130,7 @@ interface AssignmentsTabProps {
   onOpenWorksheet: (id: string) => void;
   workspace: WorkspaceSnapshot;
   selectedClassId?: string | 'all';
+  onOpenProgress?: (classId: string, id: string) => void;
   selectedTrack?: AssignmentTrack | 'all';
   onClearFilters?: () => void;
   onReloadWorkspace?: () => Promise<void>;
@@ -173,6 +174,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onOpenWorksheet,
   workspace,
   selectedClassId = 'all',
+  onOpenProgress,
   selectedTrack = 'all',
   onClearFilters,
   onReloadWorkspace,
@@ -861,7 +863,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 title={currentFolder} aria-label="Thư mục" onClick={() => setFoldersOpen(!foldersOpen)}>
                 <FolderOpen size={17} /><span>Thư mục</span><ChevronDown size={14} />
               </button>
-              <button type="button" title="Tiến độ lớp" aria-label="Tiến độ lớp"
+              <button type="button" title="Tiến độ theo đề" aria-label="Tiến độ theo đề"
                 disabled={!filteredAssignments.length} onClick={() => openProgress(filteredAssignments[0].id)}>
                 <ClipboardCheck size={18} />
               </button>
@@ -1938,6 +1940,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       </Modal>
 
       {progressId && <ClassroomProgressMatrix
+        selectedTrack={selectedTrack}
+        onOpenProgress={onOpenProgress}
         open
         onClose={() => openProgress(null)}
         assignments={filteredAssignments}

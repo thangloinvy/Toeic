@@ -190,7 +190,7 @@ export function AssignmentRow({
             )}
             <button type="button" onClick={audit}><KeyRound />Đáp án</button>
             <button type="button" onClick={showPreview}><FileText />Xem trước</button>
-            <button type="button" onClick={track}><Users />Tiến độ</button>
+            <button type="button" onClick={track}><Users />Tiến độ theo đề</button>
             <button type="button" onClick={open}><FlaskConical />Mở đề học sinh</button>
             {published ? (
               <>

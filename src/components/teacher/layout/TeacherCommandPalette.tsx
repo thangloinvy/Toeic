@@ -252,10 +252,10 @@ export const TeacherCommandPalette: React.FC<TeacherCommandPaletteProps> = ({
         scope: 'students',
         group: 'Học sinh',
         label: isTestStudentAccount(stu) ? `${stu.name} [TEST]` : stu.name,
-        subtitle: `PIN ${stu.pin_code} · TOEIC ${total} → ${stu.target_score}`,
+        subtitle: `TOEIC ${total} → ${stu.target_score}`,
         icon: User,
         searchHaystack: normalizeQueryText(
-          `${stu.name} ${stu.pin_code} ${(stu.active_tracks ?? []).join(' ')}`
+          `${stu.name} ${(stu.active_tracks ?? []).join(' ')}`
         ),
         onExecute: () => onSelectStudent(stu.id),
       });

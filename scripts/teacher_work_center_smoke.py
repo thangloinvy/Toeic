@@ -158,6 +158,11 @@ def check_landing(root, screenshots):
             desk = page.get_by_test_id('teacher-grading-desk')
             expect(desk.get_by_role('heading', name='Bàn chấm bài')).to_be_focused()
             expect(desk.get_by_role('button', name='Đóng bàn chấm', exact=True)).to_be_visible()
+            if width <= 390:
+                heading = desk.get_by_role('heading', name=re.compile(r'3\. RESEARCH: Find'))
+                expect(heading).to_be_visible()
+                box = heading.bounding_box()
+                assert box['width'] > 220 and box['height'] < 240, f'Exercise heading squeezed: {box}'
 
             # Single non-duplicated studio title in top bar (student name first)
             heading_text = desk.get_by_test_id('studio-top-bar').inner_text()

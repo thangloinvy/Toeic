@@ -1,3 +1,8 @@
+import '../teacherContextWorkbench.css';
+import { ReminderPreview, type Reminder } from '../ReminderPreview';
+import { matchesProgressTrack } from '../../../utils/classProgressMatrix';
+import type { AssignmentTrack } from '../../../types';
+import type { OpenStudentProgress } from '../inbox/useClassProgress';
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -25,6 +30,8 @@ import {
 import { Modal } from '../../ui/Modal';
 
 interface ClassroomProgressMatrixProps {
+  selectedTrack: AssignmentTrack | 'all';
+  onOpenProgress?: OpenStudentProgress;
   open: boolean;
   onClose: () => void;
   assignments: AssignmentRecord[];
@@ -39,6 +46,8 @@ interface ClassroomProgressMatrixProps {
 }
 
 export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = ({
+  selectedTrack,
+  onOpenProgress,
   open,
   onClose,
   assignments,
@@ -55,7 +64,22 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
     initialAssignmentId || assignments[0]?.id || ''
   );
   const [includeDemo, setIncludeDemo] = useState(false);
-  const [hidePins, setHidePins] = useState(false);
+  const [revealedId, setRevealedId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Reminder | null>(null);
+  React.useEffect(() => {
+    setRevealedId(null);
+    setPreview(null);
+  }, [open, focusedAssignmentId, selectedClassId, includeDemo]);
+  React.useEffect(() => {
+    if (!revealedId) return;
+    const timer = window.setTimeout(() => setRevealedId(null), 15000);
+    const hide = () => setRevealedId(null);
+    window.addEventListener('blur', hide);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('blur', hide);
+    };
+  }, [revealedId]);
 
   // Inline redo-note editor modal state
   const [redoModalSubmission, setRedoModalSubmission] = useState<{
@@ -167,21 +191,22 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
     }
   };
 
-  const handleCopyZaloReminder = async () => {
+  const previewReminder = () => {
     if (!selectedAssignment) return;
     const text = buildZaloClassReminderText({
       className: activeClass?.name ?? null,
       assignment: selectedAssignment,
-      students,
+      students: targetStudents,
       classMembers,
       submissions,
     });
-    try {
-      await navigator.clipboard.writeText(text);
-      onNotify('Đã copy tin nhắn nhắc bài chuẩn Zalo (những bạn Chưa nộp / Cần sửa).', 'success');
-    } catch {
-      onNotify('Trình duyệt chặn Clipboard, vui lòng copy thủ công.', 'error');
+    const recipients = rows.filter(row => !isTestStudentAccount(row.student)
+      && (row.status === 'needs_redo' || row.status === 'not_started')).length;
+    if (!recipients) {
+      onNotify('Không có học sinh cần nhắc cho đề này.', 'info');
+      return;
     }
+    setPreview({scope: (activeClass?.name ?? 'Tất cả lớp') + ' · ' + selectedAssignment.title, recipients, tasks: 1, text});
   };
 
   return (
@@ -189,7 +214,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       <Modal
         open={open}
         onClose={onClose}
-        title="Tiến độ lớp"
+        title="Tiến độ theo đề"
         subtitle="Theo dõi từng học sinh và sao chép lời nhắc gửi qua Zalo."
         maxWidthClass="max-w-5xl"
       >
@@ -201,6 +226,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                 Chọn bài tập cần theo dõi
               </label>
               <select
+                aria-label="Chọn bài tập cần theo dõi"
                 value={selectedAssignment?.id ?? ''}
                 onChange={(e) => setFocusedAssignmentId(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white border border-[var(--fc-ui-divider)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
@@ -226,29 +252,14 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                 Hiện HS Thử nghiệm
               </label>
 
-              <button
-                type="button"
-                aria-pressed={hidePins}
-                data-testid="toggle-hide-pins-btn"
-                onClick={() => setHidePins((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 border rounded-lg transition-colors ${
-                  hidePins
-                    ? 'border-[var(--fc-study-primary)] bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)]'
-                    : 'border-[var(--fc-ui-divider)] bg-white text-fc-muted hover:text-[var(--fc-ui-text)]'
-                }`}
-                title="Ẩn mã PIN khi chia sẻ màn hình"
-              >
-                {hidePins ? 'Hiện mã PIN' : 'Ẩn mã PIN'}
-              </button>
-
               {selectedAssignment && (
                 <button
                   type="button"
-                  onClick={handleCopyZaloReminder}
+                  onClick={previewReminder}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--fc-study-success)] text-white hover:bg-[var(--fc-study-success-ink)]"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  Copy nhắc bài Zalo
+                  Xem trước lời nhắc
                 </button>
               )}
             </div>
@@ -293,7 +304,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
             </div>
           ) : (
             <div className="border border-[var(--fc-ui-divider)] rounded-xl overflow-hidden">
-              <table className="w-full text-left border-collapse">
+              <table className="fc-assignment-progress w-full text-left border-collapse">
                 <thead className="bg-[var(--fc-study-workspace)] text-[11px] font-semibold uppercase tracking-wide text-fc-muted border-b border-[var(--fc-ui-divider)]">
                   <tr>
                     <th className="px-4 py-2.5">Học sinh</th>
@@ -320,9 +331,19 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-mono text-fc-muted">
-                            PIN: {hidePins ? '••••' : student.pin_code}
-                          </div>
+                          <button type="button" className="block min-h-10 text-xs text-fc-muted"
+                            aria-label={(revealedId === student.id ? 'Ẩn PIN của ' : 'Hiện PIN trong 15 giây của ') + student.name}
+                            onClick={() => setRevealedId(revealedId === student.id ? null : student.id)}>
+                            {revealedId === student.id ? 'PIN ' + student.pin_code + ' · Ẩn' : 'Hiện PIN · 15 giây'}
+                          </button>
+                          {onOpenProgress && !isTestStudentAccount(student) && classes.filter(group =>
+                            !group.is_archived && matchesProgressTrack(group, selectedTrack)
+                            && (selectedClassId === 'all' || group.id === selectedClassId)
+                            && classMembers.some(row => row.class_id === group.id && row.student_id === student.id)
+                          ).map(group => (
+                            <button key={group.id} type="button" className="block min-h-10 text-left text-xs font-semibold text-fc-pressed"
+                              onClick={() => onOpenProgress(group.id, student.id)}>Bài chưa hoàn thành · {group.name} →</button>
+                          ))}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -378,7 +399,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                         </td>
                         <td className="px-4 py-3 text-right">
                           {latestSubmission ? (
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex flex-wrap items-center gap-1.5">
                               {status !== 'completed' && (
                                 <button
                                   type="button"
@@ -424,6 +445,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
           )}
         </div>
       </Modal>
+      {preview && <ReminderPreview reminder={preview} onClose={() => setPreview(null)} />}
 
       {/* Redo feedback note modal */}
       <Modal

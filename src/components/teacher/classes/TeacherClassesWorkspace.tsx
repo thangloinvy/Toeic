@@ -1,4 +1,8 @@
+import type { ProgressSource, OpenStudentProgress } from '../inbox/useClassProgress';
+import { StudentProgressShortcut } from './StudentProgressShortcut';
 import '../teacherContextWorkbench.css';
+import { matchesProgressTrack } from '../../../utils/classProgressMatrix';
+import { normalizeInboxSearchText } from '../../../utils/inboxClassifier';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
@@ -48,6 +52,8 @@ interface TeacherClassesWorkspaceProps {
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
   students: StudentRecord[];
+  progressSource: ProgressSource;
+  onOpenProgress: OpenStudentProgress;
   pendingCountByStudentId?: Map<string, number>;
   selectedClassId: string | 'all';
   selectedTrack: AssignmentTrack | 'all';
@@ -77,6 +83,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   classes,
   classMembers,
   students,
+  progressSource,
+  onOpenProgress,
   pendingCountByStudentId,
   selectedClassId,
   selectedTrack,
@@ -90,6 +98,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   onNotify,
 }) => {
   const [showArchived, setShowArchived] = useState(false);
+  const profileRef = useRef<HTMLElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [rosterSearch, setRosterSearch] = useState('');
   const [profilePreviewId,setProfilePreviewId] = useState<string | null>(null);
   const visitSummary = useTeacherVisitSummary();
@@ -154,25 +164,16 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   const visibleClasses = useMemo(() => {
     return classes.filter((c) => {
       if (!showArchived && c.is_archived) return false;
-      if (
-        selectedTrack !== 'all' &&
-        selectedTrack !== 'speed_reading' &&
-        c.primary_track !== 'general' &&
-        c.primary_track !== selectedTrack &&
-        !c.supported_tracks.includes(selectedTrack as StudentTrackId)
-      ) {
-        return false;
-      }
-      return true;
+      return matchesProgressTrack(c, selectedTrack);
     });
   }, [classes, showArchived, selectedTrack]);
 
   const focusedClass = useMemo(() => {
     if (selectedClassId !== 'all') {
-      return classes.find((c) => c.id === selectedClassId) ?? null;
+      return visibleClasses.find((c) => c.id === selectedClassId) ?? null;
     }
     return visibleClasses.find((c) => !c.is_archived) ?? visibleClasses[0] ?? null;
-  }, [classes, selectedClassId, visibleClasses]);
+  }, [selectedClassId, visibleClasses]);
 
   const membersByClass = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -190,7 +191,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   );
 
   const rosterStudents = useMemo(() => {
-    const q = rosterSearch.trim().toLowerCase();
+    const q = normalizeInboxSearchText(rosterSearch);
     const basePool =
       selectedClassId !== 'all'
         ? realStudents.filter((s) =>
@@ -205,7 +206,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
       }
       if (q) {
         return (
-          s.name.toLowerCase().includes(q) ||
+          normalizeInboxSearchText(s.name).includes(q) ||
           s.pin_code.toLowerCase().includes(q)
         );
       }
@@ -488,7 +489,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
 
       setSingleStudentModalOpen(false);
       onNotify(
-        `Đã thêm học sinh "${savedStu.name}" (PIN: ${savedStu.pin_code})!`,
+        `Đã thêm học sinh "${savedStu.name}"!`,
         'success'
       );
       void onReloadWorkspace();
@@ -551,7 +552,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
     const memberIds = new Set(membersByClass.get(focusedClass.id) ?? []);
     const classStudents = realStudents.filter((s) => memberIds.has(s.id));
     if (classStudents.length === 0) {
-      onNotify('Lớp này chưa có học sinh để xuất danh sách PIN.', 'info');
+      onNotify('Lớp này chưa có học sinh để xuất danh sách.', 'info');
       return;
     }
     const text = buildClassRosterZaloMessage({
@@ -562,7 +563,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
     try {
       await navigator.clipboard.writeText(text);
       onNotify(
-        `Đã copy Danh sách ${classStudents.length} học sinh + PIN + Link Cổng HS chuẩn Zalo!`,
+        `Đã sao chép danh sách ${classStudents.length} học sinh và liên kết đăng nhập. Không kèm PIN.`,
         'success'
       );
     } catch {
@@ -623,7 +624,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               Không gian Lớp học &amp; Học viên
             </h1>
             <p className="text-xs text-fc-muted">
-              Tạo lớp đa hệ, nhập học sinh hàng loạt trong 10 giây, cấp mã PIN tự động và copy danh sách gửi nhóm Zalo.
+              Tạo lớp, nhập danh sách học sinh và cấp PIN tự động. Chỉ gửi mã đăng nhập riêng cho từng em.
             </p>
           </div>
         </div>
@@ -821,7 +822,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>Copy Danh sách Lớp + PIN gửi Zalo</span>
+                <span>Sao chép danh sách lớp (không kèm PIN)</span>
               </button>
             </div>
           </div>
@@ -892,15 +893,16 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               Danh sách Học viên ({rosterStudents.length})
             </h2>
             <p className="text-xs text-fc-muted">
-              {selectedClassId !== 'all'
-                ? `Đang lọc theo lớp "${classMap.get(selectedClassId)?.name ?? ''}"`
-                : 'Hiển thị toàn bộ học viên chính thức'}
+              {selectedClassId !== 'all' ? classMap.get(selectedClassId)?.name : 'Tất cả lớp'}
+              {' · '}{selectedTrack === 'all' || selectedTrack === 'speed_reading' ? 'Tất cả hệ' : TRACK_META[selectedTrack].label}
             </p>
           </div>
           <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-fc-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              ref={searchInput}
+              aria-label="Tìm tên hoặc mã PIN"
               value={rosterSearch}
               onChange={(e) => setRosterSearch(e.target.value)}
               placeholder="Tìm tên hoặc mã PIN..."
@@ -909,7 +911,19 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
           </div>
         </div>
 
-        {rosterStudents.length === 0 ? (
+        {rosterStudents.length === 0 && rosterSearch.trim() ? (
+          <div className="p-5 text-sm">
+            <p role="status">Không tìm thấy học viên phù hợp trong danh sách này.</p>
+            {(selectedClassId !== 'all' || selectedTrack !== 'all') && (
+              <button type="button" className="mr-4 min-h-11 font-semibold text-fc-pressed"
+                onClick={() => { onClearFilters(); searchInput.current?.focus(); }}>
+                Tìm trên tất cả lớp và hệ
+              </button>
+            )}
+            <button type="button" className="min-h-11 font-semibold text-fc-pressed"
+              onClick={() => { setRosterSearch(''); searchInput.current?.focus(); }}>Xóa tìm kiếm</button>
+          </div>
+        ) : rosterStudents.length === 0 ? (
           <div className="p-5">
             <FilteredEmptyBanner
               selectedClassId={selectedClassId}
@@ -949,7 +963,12 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                     <tr key={stu.id} className="hover:bg-[var(--fc-study-workspace)]/60">
                       <td className="py-3 px-4 font-semibold text-[var(--fc-ui-text)]">
                         <div className="flex flex-wrap items-center gap-2">
-                          <button type="button" className="fc-context-workbench__select text-left" aria-pressed={profilePreview?.id===stu.id} onClick={()=>setProfilePreviewId(stu.id)}>{stu.name}</button>
+                          <button type="button" className="fc-context-workbench__select text-left" aria-pressed={profilePreview?.id===stu.id} onClick={() => {
+                            setProfilePreviewId(stu.id);
+                            if (window.matchMedia('(max-width: 1150px)').matches) {
+                              requestAnimationFrame(() => profileRef.current?.focus());
+                            }
+                          }}>{stu.name}</button>
                           <VisitChip
                             row={visitSummary.byStudent.get(stu.id)}
                             onClick={() => {
@@ -976,14 +995,19 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <div className="inline-flex flex-wrap items-center gap-1.5">
+                        <div className="inline-flex flex-wrap items-center gap-1.5 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(stu.pin_code);
-                              onNotify(`Đã copy mã PIN của ${stu.name}`, 'info');
+                            aria-label={'Sao chép PIN riêng của ' + stu.name}
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(stu.pin_code);
+                                onNotify(`Đã sao chép PIN. Chỉ gửi riêng cho ${stu.name}.`, 'success');
+                              } catch {
+                                onNotify('Không thể sao chép PIN. Hãy kiểm tra quyền truy cập bảng nhớ tạm.', 'error');
+                              }
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-fc-workspace hover:bg-fc-divider font-mono font-bold text-fc-text"
+                            className="inline-flex min-h-9 items-center gap-1 px-2 py-0.5 rounded bg-fc-workspace hover:bg-fc-divider font-semibold text-fc-text"
                             title="Bấm để copy PIN"
                           >
                             <KeyRound className="w-3 h-3 text-fc-muted" />
@@ -996,7 +1020,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                                 .then(({ dataService }) => dataService.issueStudentQuickLoginLink(stu.id))
                                 .then((res) => {
                                   const msg = `Chào ${stu.name}, em bấm trực tiếp vào link này để vào Cổng Tự Học Fluency Coach (hiệu lực 7 ngày, không cần nhập PIN):\n${res.url}`;
-                                  return navigator.clipboard?.writeText(msg).then(() => {
+                                  return navigator.clipboard.writeText(msg).then(() => {
                                     onNotify(`Đã copy Link đăng nhập 1-chạm (7 ngày) cho ${stu.name}!`, 'success');
                                   });
                                 })
@@ -1052,7 +1076,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                           ))}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right">
                         <button
                           type="button"
                           onClick={() => setTrackProfileStudent(stu)}
@@ -1076,7 +1100,10 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
               </tbody>
             </table>
           </div>
-          {profilePreview && <aside className="fc-context-workbench__detail" aria-label="Hồ sơ học viên đang chọn" data-testid="roster-profile-preview"><span className="fc-context-workbench__kicker">HỒ SƠ · {selectedClassId==='all'?'Tất cả lớp':classMap.get(selectedClassId)?.name}</span><h3>{profilePreview.name}</h3><div className="fc-context-workbench__dark"><small>BÀI CHỜ CHẤM</small><p>{pendingCountByStudentId?.has(profilePreview.id) ? `${pendingCountByStudentId.get(profilePreview.id)} bài` : 'Chưa có số liệu'}</p></div><h4>Hoạt động gần đây</h4><VisitChip row={visitSummary.byStudent.get(profilePreview.id)} onClick={()=>{setFocusedVisitStudentId(profilePreview.id);visitPanelRef.current?.scrollIntoView({block:'start'});}}/><div className="flex flex-wrap gap-2"><button type="button" className="fc-button min-h-11 px-3" onClick={()=>setTrackProfileStudent(profilePreview)}>Chuyển lớp</button><button type="button" className="fc-button min-h-11 px-3" data-variant="primary" onClick={()=>onJumpToStudentAnalytics(profilePreview.id)}>Xem lộ trình</button></div></aside>}
+          {profilePreview && <aside ref={profileRef} tabIndex={-1} className="fc-context-workbench__detail" aria-label="Hồ sơ học viên đang chọn" data-testid="roster-profile-preview"><span className="fc-context-workbench__kicker">HỒ SƠ · {selectedClassId==='all'?'Tất cả lớp':classMap.get(selectedClassId)?.name}</span><h3>{profilePreview.name}</h3>
+            <StudentProgressShortcut key={profilePreview.id} source={progressSource} studentId={profilePreview.id}
+              selectedClassId={selectedClassId} onOpen={onOpenProgress} />
+            <h4>Hoạt động gần đây</h4><VisitChip row={visitSummary.byStudent.get(profilePreview.id)} onClick={()=>{setFocusedVisitStudentId(profilePreview.id);visitPanelRef.current?.scrollIntoView({block:'start'});}}/><div className="flex flex-wrap gap-2"><button type="button" className="fc-button min-h-11 px-3" onClick={()=>setTrackProfileStudent(profilePreview)}>Chuyển lớp</button><button type="button" className="fc-button min-h-11 px-3" onClick={()=>onJumpToStudentAnalytics(profilePreview.id)}>Xem lộ trình</button></div></aside>}
           </div>
         )}
       </div>
@@ -1213,9 +1240,6 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                         <Square className="w-3.5 h-3.5 text-fc-muted shrink-0" />
                       )}
                       <span className="truncate">{stu.name}</span>
-                      <span className="ml-auto text-[10px] font-mono text-fc-muted">
-                        {stu.pin_code}
-                      </span>
                     </button>
                   );
                 })
@@ -1504,9 +1528,6 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       <Square className="w-4 h-4 text-fc-muted" />
                     )}
                     <span>{stu.name}</span>
-                  </span>
-                  <span className="font-mono text-fc-muted">
-                    PIN {stu.pin_code}
                   </span>
                 </button>
               );

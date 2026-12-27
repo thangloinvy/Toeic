@@ -1,5 +1,10 @@
-import type { ClassroomProgressStatus, ContentDistributionRecord } from '../types';
+import type { AssignmentTrack, ClassRecord, ClassroomProgressStatus, ContentDistributionRecord } from '../types';
 import type { InboxSkillType } from './inboxClassifier';
+
+export function matchesProgressTrack(group: ClassRecord, track: AssignmentTrack | 'all') {
+  return track === 'all' || track === 'speed_reading' || group.primary_track === 'general'
+    || group.primary_track === track || group.supported_tracks.some(value => value === track);
+}
 
 export interface ProgressCell {
   status: ClassroomProgressStatus | 'not_assigned';

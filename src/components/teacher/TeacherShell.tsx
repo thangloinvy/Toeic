@@ -1,3 +1,4 @@
+import { matchesProgressTrack } from '../../utils/classProgressMatrix';
 import { TeacherCapture } from '../vocab/TeacherCapture';
 import { recordFailure } from '../../utils/diagnostics';
 import { WorkspaceCache } from '../../services/pagedQuery';
@@ -149,6 +150,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     null
   );
   const [openIssuesCount, setOpenIssuesCount] = useState<number>(0);
+  const [initialProgress, setInitialProgress] = useState<{classId: string; id: string}>();
   const [inboxInitialViewMode, setInboxInitialViewMode] = useState<
     'inbox' | 'matrix' | 'issues' | undefined
   >(undefined);
@@ -353,6 +355,21 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     onReloadWorkspace: loadWorkspace,
     onNotify,
   });
+
+  const setProgressActive = queueController?.setMatrix;
+  useEffect(() => {
+    if (activeTab !== 'classes' || !setProgressActive) return;
+    setProgressActive(true);
+    return () => setProgressActive(false);
+  }, [activeTab, setProgressActive]);
+
+  const openStudentProgress = (classId: string, id: string) => {
+    setSelectedClassId(classId);
+    setInboxFocusStudentId(null);
+    setInitialProgress({classId, id});
+    setInboxInitialViewMode('matrix');
+    setActiveTab('submissions');
+  };
 
   useEffect(() => {
     clearStudentFontScaleFromDocument();
@@ -1021,9 +1038,17 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           classMembers={workspace?.classMembers ?? []}
           students={workspace?.students ?? []}
           selectedClassId={selectedClassId}
-          onSelectClass={setSelectedClassId}
+          onSelectClass={id => {
+            const group = workspace?.classes?.find(c => c.id === id);
+            if (group && !matchesProgressTrack(group, selectedTrack)) setSelectedTrack('all');
+            setSelectedClassId(id);
+          }}
           selectedTrack={selectedTrack}
-          onSelectTrack={setSelectedTrack}
+          onSelectTrack={track => {
+            const group = workspace?.classes?.find(c => c.id === selectedClassId);
+            if (group && !matchesProgressTrack(group, track)) setSelectedClassId('all');
+            setSelectedTrack(track);
+          }}
           onOpenClassManager={() => setClassManagerOpen(true)}
           onOpenMobileSidebar={(origin) => {
             setMobileMenuOrigin(origin ?? null);
@@ -1112,6 +1137,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 }
               >
                 <TeacherClassesWorkspace
+                  progressSource={{workspace, moduleData: inboxModuleData, server: Boolean(queueController),
+                    loadingModules: loadingInboxModules, selectedTrack,
+                    matrixFailed: Boolean(loadError || workspace.progressIncomplete || failedModules.length)}}
+                  onOpenProgress={openStudentProgress}
                   teacherId={teacher.id}
                   classes={workspace.classes ?? []}
                   classMembers={workspace.classMembers ?? []}
@@ -1220,7 +1249,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   }}
                   onPendingTotalChange={setUnifiedPendingCount}
                   initialViewMode={inboxInitialViewMode}
-                  onInitialViewModeConsumed={() => setInboxInitialViewMode(undefined)}
+                  initialProgress={initialProgress}
+                  onInitialViewModeConsumed={() => {
+                    setInboxInitialViewMode(undefined);
+                    setInitialProgress(undefined);
+                  }}
                   onOpenIssuesCountChange={setOpenIssuesCount}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
@@ -1230,6 +1263,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             {activeTab === 'assignments' && !worksheetId ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Bài tập & Đề thi..." />}>
                 <AssignmentsTab
+                  onOpenProgress={openStudentProgress}
                   teacherId={teacher.id}
                   startOnWorksheets={returnToWorksheets}
                   onOpenWorksheet={setWorksheetId}

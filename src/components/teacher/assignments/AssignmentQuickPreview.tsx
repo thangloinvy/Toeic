@@ -400,9 +400,9 @@ export function AssignmentQuickPreview({
             <Maximize2 size={15} aria-hidden="true" />
             <span>Xem trước</span>
           </button>
-          <button type="button" className="qprev-btn-secondary" title="Tiến độ" onClick={onTrack}>
+          <button type="button" className="qprev-btn-secondary" title="Tiến độ theo đề" onClick={onTrack}>
             <Users size={15} aria-hidden="true" />
-            <span>Tiến độ</span>
+            <span>Tiến độ theo đề</span>
           </button>
           <button
             type="button"

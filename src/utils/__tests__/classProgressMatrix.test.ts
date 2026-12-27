@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import type { ContentDistributionRecord } from '../../types';
-import { classDistributionIndex, indexProgress, studentWork, type MatrixTaskColumn, type ProgressCell } from '../classProgressMatrix';
+import { buildClassRosterZaloMessage } from '../../services/modules/classTrackService';
+import type { ClassRecord, ContentDistributionRecord } from '../../types';
+import { matchesProgressTrack, classDistributionIndex, indexProgress, studentWork, type MatrixTaskColumn, type ProgressCell } from '../classProgressMatrix';
 
 const wave: ContentDistributionRecord = {
   id: 'one', notes: null, source_kind: 'worksheet', teacher_id: 't', source_id: 'w', target_class_ids: ['c'],
@@ -29,3 +30,12 @@ assert.equal(work.assigned, 4);
 assert.equal(work.pending, 1);
 assert.deepEqual(work.remaining.map(item => item.reason), ['Cần sửa', 'Đang làm dở']);
 assert.equal(studentWork(columns, 'b').remaining.length, 0);
+
+const toeic = {primary_track: 'toeic', supported_tracks: ['toeic']} as ClassRecord;
+assert.equal(matchesProgressTrack(toeic, 'ielts'), false);
+assert.equal(matchesProgressTrack(toeic, 'all'), true);
+assert.equal(matchesProgressTrack({...toeic, supported_tracks: ['ielts']}, 'ielts'), true);
+const roster = [{name: 'Khôi', pin_code: '908751'}];
+const groupMessage = buildClassRosterZaloMessage({className: 'Lớp 1', students: roster});
+assert.match(groupMessage, /Khôi/);
+assert.doesNotMatch(groupMessage, /908751|PIN/i);

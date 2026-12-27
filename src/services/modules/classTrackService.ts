@@ -816,23 +816,23 @@ export function generateUniquePin(existingPins: ReadonlySet<string>): string {
 export function buildClassRosterZaloMessage(params: {
   className: string;
   scheduleNote?: string | null;
-  students: readonly StudentRecord[];
+  students: readonly Pick<StudentRecord, 'name'>[];
 }): string {
   const hubUrl = buildStudentHubLink();
   const lines: string[] = [
-    `🎓 DANH SÁCH LỚP ${params.className.toUpperCase()} & MÃ PIN ĐĂNG NHẬP`,
+    `🎓 DANH SÁCH LỚP ${params.className.toUpperCase()}`,
   ];
   if (params.scheduleNote?.trim()) {
     lines.push(`🗓️ Lịch học: ${params.scheduleNote.trim()}`);
   }
   lines.push(`🔗 Link Cổng Học sinh: ${hubUrl}`);
   lines.push('');
-  lines.push('Danh sách mã PIN riêng của từng bạn:');
+  lines.push('Danh sách học sinh:');
   params.students.forEach((stu, idx) => {
-    lines.push(`${idx + 1}. ${stu.name} — PIN: ${stu.pin_code}`);
+    lines.push(`${idx + 1}. ${stu.name}`);
   });
   lines.push('');
-  lines.push('👉 Các bạn bấm Link trên và nhập đúng Mã PIN của mình để vào làm bài nhé!');
+  lines.push('Hãy dùng mã đăng nhập giáo viên gửi riêng cho từng bạn.');
   return lines.join('\n');
 }
 
