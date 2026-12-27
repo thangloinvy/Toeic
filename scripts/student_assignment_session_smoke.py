@@ -78,13 +78,23 @@ def run(build):
         page.get_by_role('button', name=re.compile('Chưa tải được bài video')).click(timeout=10000)
         expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
         for title in TITLES:
-            expect(page.get_by_role('heading', name=title, exact=True)).to_be_visible(timeout=10000)
+            expect(page.get_by_role('region', name='Bài tập của em', exact=True).get_by_role('heading', name=title, exact=True)).to_be_visible(timeout=10000)
         session = json.loads(page.evaluate('localStorage.getItem("toeic_student_session")'))
         assert session.get('pin') == '', 'The live session must not retain the plaintext PIN'
         page.reload()
         expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
         for title in TITLES:
-            expect(page.get_by_role('heading', name=title, exact=True)).to_be_visible(timeout=10000)
+            expect(page.get_by_role('region', name='Bài tập của em', exact=True).get_by_role('heading', name=title, exact=True)).to_be_visible(timeout=10000)
+
+        # A short viewport must keep both the feedback panel and sign-out usable.
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.get_by_role('button', name='Phản hồi', exact=True).click()
+        box = page.get_by_test_id('student-feedback-bell-popover').bounding_box()
+        assert box['x'] >= 0 and box['x'] + box['width'] <= 360, box
+        page.keyboard.press('Escape')
+        page.get_by_role('button', name='Mở bảng tùy chọn').click()
+        page.get_by_role('button', name=re.compile('Đăng xuất mã PIN')).click(trial=True)
+        page.keyboard.press('Escape')
 
         for rpc in data:
             entries = [(token, args) for name, token, args in seen if name == rpc]

@@ -1,3 +1,4 @@
+import { navigateButtonRow } from './horizontalNavigation';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface FcElasticTabItem<T extends string = string> {
@@ -97,7 +98,7 @@ export function FcElasticTabs<T extends string = string>({
   const desktopTrack = (
     <div
       ref={trackRef}
-      role="tablist"
+      role="tablist" onKeyDown={navigateButtonRow}
       className={`fc-elastic-track flex-nowrap overflow-x-auto no-scrollbar max-w-full ${className}`}
     >
       <span
@@ -132,7 +133,7 @@ export function FcElasticTabs<T extends string = string>({
             }}
             type="button"
             role="tab"
-            aria-selected={active}
+            aria-selected={active} tabIndex={active ? 0 : -1}
             onClick={() => onChange(item.id)}
             className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-[10px] font-bold whitespace-nowrap transition-colors duration-200 ${btnHeightClass} ${
               active
@@ -166,7 +167,7 @@ export function FcElasticTabs<T extends string = string>({
   return (
     <>
       <div
-        role="tablist"
+        role="tablist" onKeyDown={navigateButtonRow}
         className={`grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[var(--fc-ui-workspace)] border border-[var(--fc-ui-divider)] w-full md:hidden ${className}`}
       >
         {items.map((item) => {
@@ -183,7 +184,7 @@ export function FcElasticTabs<T extends string = string>({
               key={item.id}
               type="button"
               role="tab"
-              aria-selected={active}
+              aria-selected={active} tabIndex={active ? 0 : -1}
               onClick={() => onChange(item.id)}
               className={`min-h-[44px] px-2.5 py-2 rounded-[11px] inline-flex items-center justify-start gap-2 text-[13px] font-bold transition-all min-w-0 ${
                 active

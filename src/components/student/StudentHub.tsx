@@ -433,6 +433,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [studentIssueReports, setStudentIssueReports] = useState<QuestionIssueReportRecord[]>([]);
   const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
   const [videoWorksheets, setVideoWorksheets] = useState<{ studentId: string; items: StudentVideoWorksheetSummary[] } | null>(null);
+  const [videoLoading, setVideoLoading] = useState(true);
+  const [hasSpeedPractice, setHasSpeedPractice] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [videoWorksheetError, setVideoWorksheetError] = useState<string | null>(null);
   const pendingDeepVideoIdRef = useRef<string | null>(initialDeepLink.videoId);
   const [openVideoWorksheet, setOpenVideoWorksheet] = useState<{ studentId: string; id: string } | null>(null);
@@ -484,6 +487,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     const prev = studentUrlPrevRef.current;
     const enteringRoom = prev.room === null && activeFocusedRoomKind !== null;
     const switchingTab = prev.tab !== activeTab && activeFocusedRoomKind === null;
+    if (switchingTab || enteringRoom) window.scrollTo({ top: 0, behavior: 'instant' });
     const mode: 'push' | 'replace' = enteringRoom || switchingTab ? 'push' : 'replace';
     studentUrlPrevRef.current = { tab: activeTab, room: activeFocusedRoomKind };
     syncStudentHubUrlState(
@@ -607,12 +611,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       setExtrasState('loading');
       if (stuId) {
         setVideoWorksheetError(null);
+        setVideoLoading(true);
         void withTimeout(videoWorksheetService.listStudent(stuId), 8_000, 'Không tải được phiếu video.')
           .then((items) => {
             if (request === extrasRequest.current) setVideoWorksheets({ studentId: stuId, items });
           })
           .catch(() => {
             if (request === extrasRequest.current) setVideoWorksheetError(stuId);
+          }).finally(() => {
+            if (request === extrasRequest.current) setVideoLoading(false);
           });
         void journeyRailsService
           .fetchStudentRails(stuId)
@@ -679,6 +686,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setSpeakingTasks([]);
       }
 
+      setHasSpeedPractice(speedRes.status === 'fulfilled' && Boolean(speedRes.value?.self_practice_tasks?.length));
       if (speedRes.status === 'fulfilled' && speedRes.value) {
         setSpeedTasks(
           Array.isArray(speedRes.value.assigned_tasks) ? speedRes.value.assigned_tasks : []
@@ -865,6 +873,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           10_000,
           'Kết nối đăng nhập quá thời gian (10 giây). Vui lòng kiểm tra mạng và thử lại.'
         );
+        setRefreshFailed(false);
         setHubData({
           ...data,
           assignments: Array.isArray(data.assignments) ? data.assignments : [],
@@ -918,6 +927,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         // Phiên Học sinh chỉ được xóa duy nhất khi người dùng bấm nút Đăng xuất.
         if (silent || hasActiveStudentSession(getSavedStudentSessionSync())) {
           setRestoreError(msg);
+          setRefreshFailed(true);
         } else {
           setLoginError(msg);
         }
@@ -1409,12 +1419,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return Array.from(set);
   }, [unifiedSummary.tasks]);
 
-  const todoTasksCount = unifiedSummary.todoCount;
-
   const readingShelf = useMemo(
     () => selectStudentReadingShelf(scopedReadingBooks, feedbackNotifications),
     [scopedReadingBooks, feedbackNotifications]
   );
+
+  const todoTasksCount = unifiedSummary.tasks.filter(t =>
+    (t.status === 'not_started' || t.status === 'needs_redo') &&
+    !(t.kind === 'reading' && t.targetId && readingShelf.shelfBookIds.has(t.targetId))
+  ).length;
 
   // Preload returning/authenticated student's priority StoryScene image immediately in parallel to data fetches.
   const preloadStudentId = hubData?.student.id ?? savedSession?.studentId;
@@ -1495,6 +1508,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         return;
       }
       if (task.kind === 'writing') {
+        setWritingFocusTaskId(task.targetId ?? null);
         setWritingInitialSection('essays');
         setWritingInitialClinicId(null);
         setActiveTab('writing');
@@ -1507,10 +1521,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         return;
       }
       if (task.kind === 'speaking') {
+        setSpeakingFocusTaskId(task.targetId ?? null);
         setActiveTab('speaking');
         return;
       }
       if (task.kind === 'speed_reading') {
+        setSpeedReadingFocusTaskId(task.targetId ?? null);
         setActiveTab('speed-reading');
         return;
       }
@@ -2205,7 +2221,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       },
       {
         id: 'writing',
-        label: 'Writing',
+        label: 'Kỹ năng',
         icon: PenTool,
         badge:
           writingPendingCount + speakingPendingCount > 0
@@ -2242,7 +2258,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       },
       {
         id: 'writing',
-        label: 'Writing',
+        label: 'Kỹ năng',
         icon: PenTool,
         badge: writingPendingCount + speakingPendingCount,
       },
@@ -2265,14 +2281,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     () => [
       {
         id: 'srs',
-        label: 'Flashcard SRS',
+        label: 'Ôn thẻ',
         icon: Layers,
         badge: dueVocabCount > 0 ? dueVocabCount : null,
       },
-      { id: 'paraphrase', label: 'Bản đồ Paraphrase', icon: GitCompareArrows },
+      { id: 'paraphrase', label: 'Diễn đạt lại', icon: GitCompareArrows },
       {
         id: 'arcade',
-        label: 'Trò chơi Từ vựng',
+        label: 'Trò chơi',
         icon: Gamepad2,
       },
     ],
@@ -2285,13 +2301,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     () => [
       {
         id: 'writing',
-        label: 'Writing & Clinic',
+        label: 'Viết',
         icon: PenTool,
         badge: writingPendingCount > 0 ? writingPendingCount : null,
       },
       {
         id: 'speaking',
-        label: 'Speaking',
+        label: 'Nói',
         icon: Mic,
         badge: speakingPendingCount > 0 ? speakingPendingCount : null,
       },
@@ -2466,7 +2482,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     : null;
   const submittedCount = todayTaskGroups.completed.length;
   const assignedCount = submittedCount + todayTaskGroups.todo.length + todayTaskGroups.redo.length;
-  const practiceReady = extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile);
+  const hasIncompleteData = readingBooksState === 'error' || videoWorksheetError === hubData.student.id || refreshFailed;
+  const loadingTasks = videoLoading || readingBooksState === 'loading' || readingBooksState === 'idle' || extrasState === 'loading';
+  const practiceReady = !loadingTasks && !hasIncompleteData && extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile);
   const handleQuickPractice = () => {
     const batch = ownErrorItems.slice(0, 5);
     if (batch.length > 0) {
@@ -2493,6 +2511,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }).length;
 
   const unifiedProgress = buildUnifiedStudentProgress({
+    hasSpeedTasks: hasSpeedPractice || scopedSpeedTasks.length > 0,
     today,
     range: progressTimeRange,
     assignments: publishedAssignments,
@@ -2808,6 +2827,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }`}
       >
 
+        {!isFocusedRoom && activeTab !== 'assignments' && activeTab !== 'insights' && (
+          <h1 className="sr-only">{{ reading: 'Đọc mở rộng', speaking: 'Nói', writing: 'Viết', 'speed-reading': 'Đọc nhanh', arcade: 'Trò chơi', srs: 'Ôn thẻ', paraphrase: 'Diễn đạt lại' }[activeTab]}</h1>
+        )}
+        {refreshFailed && <div role="alert">Chưa cập nhật được. Em đang xem dữ liệu lần trước. <button type="button" className="min-h-11 underline" onClick={handleRefreshHub}>Thử lại</button></div>}
         {videoAssignmentId ? (
           <StudentErrorBoundary key={`video-${videoAssignmentId}`} scope="Xem video & trả lời" compact
             onGoHome={() => setOpenVideoWorksheet(null)}>
@@ -3243,6 +3266,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           <StudentErrorBoundary key="assignments" scope="Danh sách bài tập" compact>
             <div className="student-today">
               <div className="today-start">
+                  {readingBooksState === 'error' && (
+                    <button className="today-text-action" type="button" onClick={handleRefreshHub}>Chưa tải được sách · Thử lại</button>
+                  )}
                   {videoWorksheetError === hubData.student.id && (
                     <button className="today-text-action" type="button" onClick={handleRefreshHub}>
                       Chưa tải được bài video · Thử lại
@@ -3323,7 +3349,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   onExtra={() => setActiveTab('srs')}
                   ready={practiceReady}
                   onRefresh={handleRefreshHub}
-                  loading={loadingWeakness || extrasState === 'loading'}
+                  loading={loadingWeakness || loadingTasks}
                   onStartSession={() => {
                     startDailySession(dailySessionPlan);
                     setDailySessionNonce(n => n+1);
@@ -3362,14 +3388,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   >
                     {(filter, preview) => {
                       const tasks = todayTaskGroups[filter];
-                      const visibleTasks = filter === 'todo' && tasks.length > 1 && recommendation.task
-                        ? tasks.filter(task => task.id !== recommendation.task?.id) : tasks;
+                      const visibleTasks = tasks;
                       const expanded = showAllTodayTasks && !preview;
                       return visibleTasks.length === 0 ? (
                         <p className="today-feed-empty flex items-center gap-3" role="status">
                           {extrasState === 'ready' && <FluencyMascot variant="relaxed" />}
-                          {extrasState === 'loading' ? 'Đang cập nhật danh sách bài tập…'
-                            : extrasState === 'partial' ? 'Danh sách bài tập chưa tải đầy đủ.'
+                          {loadingTasks ? 'Đang cập nhật danh sách bài tập…'
+                            : extrasState === 'partial' || hasIncompleteData ? 'Danh sách bài tập chưa tải đầy đủ.'
                               : filter === 'completed' ? 'Chưa có bài đã nộp hoặc hoàn thành.'
                                 : filter === 'redo' ? 'Không có bài cần sửa trong danh sách này.'
                                   : 'Không có bài cần làm trong danh sách này.'}
@@ -3750,7 +3775,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 },
                 {
                   id: 'writing',
-                  label: 'Writing',
+                  label: 'Kỹ năng',
                   icon: PenTool,
                   badge:
                     writingPendingCount + speakingPendingCount > 0

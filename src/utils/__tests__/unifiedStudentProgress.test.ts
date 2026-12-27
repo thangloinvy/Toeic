@@ -150,8 +150,15 @@ function testBuildUnifiedStudentProgress(): void {
   assert.equal(res2.kpis.readingWpm.ready, false);
   assert.equal(res2.kpis.readingWpm.delta, null);
   assert.equal(res2.kpis.accuracy.avgPct, 83); // (80 + 100 + 70) / 3 = 83.33
-  assert.equal(res2.synthesis.action.kind, 'speed_reading');
+  assert.equal(res2.synthesis.action.kind, 'reading_book');
   assert.ok(res2.synthesis.detail.includes('2/3'));
+  for (const hasSpeedTasks of [false, true]) {
+    const result = buildUnifiedStudentProgress({
+      today: '2026-12-21', range: resolveProgressTimeRange('2026-12-21', '30d'),
+      assignments: [], readingBooks: [], speedAttempts: [], trackFilter: 'all', hasSpeedTasks,
+    });
+    assert.equal(result.synthesis.action.kind, hasSpeedTasks ? 'speed_reading' : 'assignments');
+  }
 
   // Adding a 3rd valid Speed Lab session unlocks WPM trend
   const speedAttempt: SpeedReadingAttemptRecord = {

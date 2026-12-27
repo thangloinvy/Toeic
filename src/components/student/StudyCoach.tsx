@@ -1,3 +1,4 @@
+import { extractQuestionNumber } from '../../utils/questionGrouping';
 import { useEffect, useState } from 'react';
 import { dataService } from '../../services/dataService';
 import { momentumService } from '../../services/modules/momentumService';
@@ -32,7 +33,7 @@ export function ExamDebrief({ result, studentId, pin }: {
       const lock = review && getSpacingLockState(review);
       return <details key={i.question_id}>
         <summary className="cursor-pointer py-1 font-semibold">
-          Câu {i.order_index} · {i.primary_tag ? getTagLabel(i.primary_tag) : 'Part ' + i.part}
+          Câu {extractQuestionNumber(i, i.order_index)} · {i.primary_tag ? getTagLabel(i.primary_tag) : 'Part ' + i.part}
           {!reviewAnswerText(i) ? ' · Bỏ trống' : i.is_correct ? ' · Đúng' : ' · Sai'}
           {i.is_lucky_guess && ' · Chưa chắc'}
           {lock && (lock.locked && lock.unlockAtIso

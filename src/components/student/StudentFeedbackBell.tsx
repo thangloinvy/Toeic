@@ -120,7 +120,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
         {open ? (
           <div
             data-testid="student-feedback-bell-popover"
-            className="absolute right-0 mt-2 w-[92vw] sm:w-[400px] max-h-[75vh] flex flex-col rounded-2xl bg-white border border-fc-divider shadow-2xl overflow-hidden z-50"
+            className="fixed inset-x-3 top-[68px] md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:w-[400px] max-h-[75vh] flex flex-col rounded-2xl bg-white border border-fc-divider shadow-2xl overflow-hidden z-50"
           >
             <div className="px-4 py-3 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-fc-selected-border flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -137,7 +137,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="w-7 h-7 rounded-lg text-fc-muted hover:bg-white inline-flex items-center justify-center"
+                className="size-11 rounded-lg text-fc-muted hover:bg-white inline-flex items-center justify-center"
                 aria-label="Đóng"
               >
                 <X className="w-4 h-4" />
@@ -228,7 +228,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                             setOpen(false);
                             onOpenNotification(n);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-fc-primary hover:text-white border border-fc-selected-border text-fc-hover text-[11px] font-extrabold transition-colors"
+                          className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-fc-primary hover:text-white border border-fc-selected-border text-fc-hover text-[11px] font-extrabold transition-colors"
                         >
                           <span>Mở xem chi tiết</span>
                           <ArrowRight className="w-3 h-3" />

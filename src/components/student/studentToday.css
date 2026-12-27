@@ -1353,3 +1353,56 @@ html.fc-explore-light .today-review [data-slot='progress'] {
   .today-hero-actions { margin-top: 1.2svh; }
   .today-main-action { font-size: clamp(1rem, 2.75svh, 2rem); }
 }
+
+/* Let the artwork yield space when a long assignment title wraps. */
+@media (min-width: 1024px) {
+  .today-center-cluster:has(.today-panorama) {
+    max-height: calc(100svh - var(--fc-bar-header));
+    padding-bottom: 1svh;
+  }
+  .today-center-cluster .today-panorama {
+    flex: 0 1 auto;
+    min-height: 12rem;
+    container-type: size;
+  }
+  .today-center-cluster .today-panorama > img {
+    width: min(120%, calc(100cqh * 1536 / 646));
+    left: 50%;
+    transform: translateX(-57.03125%);
+  }
+  .today-center-cluster:has(.today-panorama) > :not(.fc-story-scene) { flex-shrink: 0; }
+}
+html.fc-explore-light .today-mobile-journey button { color: var(--fc-study-muted); }
+html.fc-explore-light .today-mobile-journey button.is-done { color: var(--fc-study-success-ink); }
+.student-studio-shell .fc-mhdr-drawer-inner {
+  max-height: calc(100dvh - 10rem - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html:not(.fc-explore-light) .student-studio-shell[data-fc-mode="explore"] .fc-mhdr-drawer button.fc-mhdr-item {
+  background: var(--fc-explore-canvas);
+  color: var(--fc-explore-text);
+}
+.student-studio-shell .svw-back-btn, .speed-player button, .today-track-filters button {
+  min-height: var(--fc-tap-min);
+  min-width: var(--fc-tap-min);
+}
+@media (max-width: 767px) {
+  .student-studio-shell [data-testid="student-workspace-nav"] [role="tablist"] {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+  .student-studio-shell [data-testid="student-workspace-nav"] [role="tab"] {
+    padding-inline: 2px;
+    justify-content: center;
+    font-size: .8125rem;
+    white-space: normal;
+    gap: 2px;
+  }
+  .student-studio-shell [data-testid="student-workspace-nav"] [role="tab"] svg,
+  .student-studio-shell [data-testid="student-workspace-nav"] .fc-elastic-thumb { display: none; }
+  .student-studio-shell [data-testid="student-workspace-nav"] [role="tab"] .truncate { white-space: normal; }
+  .student-studio-shell [data-testid="student-workspace-nav"] .fc-elastic-track [aria-selected=true] {
+    box-shadow: inset 0 -3px currentColor;
+  }
+}

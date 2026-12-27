@@ -347,10 +347,32 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
     onLogout();
   }, [onClose, onLogout]);
 
+  useEffect(() => {
+    if (!open || !(resetConfirmOpen || unsavedConfirmOpen)) return;
+    const previous = document.activeElement;
+    rootRef.current?.querySelector<HTMLButtonElement>('[role=alertdialog] button')?.focus();
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open, resetConfirmOpen, unsavedConfirmOpen]);
+
   // Topmost Escape handling
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && rootRef.current) {
+        const scope = rootRef.current.querySelector<HTMLElement>('[role=alertdialog]') ?? rootRef.current;
+        const targets = Array.from(scope.querySelectorAll<HTMLElement>(
+          'button:enabled, input:enabled, select:enabled, a[href], [tabindex="0"]'
+        )).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
+        const first = targets[0], last = targets[targets.length - 1];
+        if (!scope.contains(document.activeElement) || document.activeElement === scope ||
+            document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+        return;
+      }
       if (e.key !== 'Escape' || e.isComposing) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -425,7 +447,7 @@ export const StudentSettingsModal: React.FC<StudentSettingsModalProps> = ({
               Cài đặt học tập · {studentName}
             </h2>
             <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)] truncate">
-              Chọn nhóm bên trái, xem trước trực tiếp rồi bấm Lưu thay đổi.
+              Chọn nhóm và lưu thay đổi.
             </p>
           </div>
           <button

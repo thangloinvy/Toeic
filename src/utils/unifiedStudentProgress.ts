@@ -77,6 +77,7 @@ export interface UnifiedStudentProgressResult {
 }
 
 export interface BuildUnifiedStudentProgressInput {
+  hasSpeedTasks?: boolean;
   today: string;
   range: ProgressTimeRange;
   assignments: readonly StudentHubAssignmentItem[];
@@ -308,6 +309,7 @@ export function buildUnifiedStudentProgress(
     recommendedTaskTitle: recommendedTaskTitle?.trim() || null,
     dueVocabCount,
     hasReadingBooks: readingBooks.length > 0,
+    hasSpeedTasks: Boolean(input.hasSpeedTasks),
   });
 
   return {
@@ -338,6 +340,7 @@ function buildSynthesis(ctx: {
   recommendedTaskTitle: string | null;
   dueVocabCount: number;
   hasReadingBooks: boolean;
+  hasSpeedTasks: boolean;
 }): UnifiedProgressSynthesis {
   const {
     sessionsInRange,
@@ -360,11 +363,13 @@ function buildSynthesis(ctx: {
       kind: 'error_drill',
       label: `Luyện ${readyErrorCount} câu cần sửa`,
     };
-  } else if (remainingForTrend > 0 && hasReadingBooks) {
+  } else if (remainingForTrend > 0 && ctx.hasSpeedTasks) {
     action = {
       kind: 'speed_reading',
       label: 'Luyện 1 buổi đọc bấm giờ',
     };
+  } else if (remainingForTrend > 0 && hasReadingBooks && !recommendedTaskTitle) {
+    action = { kind: 'reading_book', label: 'Mở tủ sách' };
   } else if (recommendedTaskTitle) {
     action = {
       kind: 'recommended_task',

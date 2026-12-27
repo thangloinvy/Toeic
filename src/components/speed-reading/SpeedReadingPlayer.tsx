@@ -501,7 +501,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   );
 
   return (
-    <div className="exercise-sheet student-portal-root">
+    <div className="exercise-sheet student-portal-root speed-player">
       {/* Player Header & Sequence Stepper */}
       <div className="exercise-mast space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

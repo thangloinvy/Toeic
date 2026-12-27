@@ -237,24 +237,6 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     }
   };
 
-  // Auto-save to localStorage (600ms debounce) + flush immediately on pagehide/beforeunload
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      persistDraftLocal(essayText);
-    }, 600);
-    const flushNow = () => {
-      window.clearTimeout(t);
-      persistDraftLocal(essayTextRef.current);
-    };
-    window.addEventListener('pagehide', flushNow);
-    window.addEventListener('beforeunload', flushNow);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener('pagehide', flushNow);
-      window.removeEventListener('beforeunload', flushNow);
-    };
-  }, [essayText, task.id, studentId]);
-
   const jumpToParagraphComment = (
     comment: (typeof paragraphComments)[number]
   ) => {
@@ -401,7 +383,10 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
-            onClick={onExit}
+            onClick={() => {
+              if (!draftSaveError || persistDraftLocal(essayTextRef.current) ||
+                  window.confirm('Bài chưa được lưu. Em muốn bỏ thay đổi và rời bài?')) onExit();
+            }}
             aria-label="Quay lại"
             className="min-h-[44px] min-w-[44px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-[var(--fc-radius-button)] text-sm font-bold bg-fc-workspace text-fc-text hover:bg-fc-divider border border-[var(--fc-study-control)]"
           >
@@ -734,6 +719,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                 burstInsertsRef.current += 1;
               }
               setEssayText(nextVal);
+              persistDraftLocal(nextVal);
             }}
             placeholder="Bắt đầu viết bài của em tại đây..."
             className={`exercise-field w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)] text-[var(--fc-ui-text)] transition-shadow ${

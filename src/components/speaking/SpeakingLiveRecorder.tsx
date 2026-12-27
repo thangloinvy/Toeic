@@ -338,7 +338,7 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
               Thu âm luyện tập
             </h3>
             <p className="text-xs text-[var(--fc-ui-muted)]">
-              Bản thu chỉ lưu tạm trên máy để em tự nghe lại hoặc tải xuống.
+              Bản thu chỉ lưu tạm. Hãy tải xuống để giữ lại, rồi dán liên kết bản thu vào ô bên dưới để nộp.
             </p>
           </div>
         </div>

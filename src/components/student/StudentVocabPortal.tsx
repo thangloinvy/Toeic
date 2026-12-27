@@ -219,13 +219,18 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     if (embedded) return;
     let cancelled = false;
     const session = getSavedStudentSessionSync();
-    if (session?.pin) {
+    if (session && hasActiveStudentSession(session) && (!studentId || studentId === session.studentId)) {
       setSavedSession(session);
       setLoading(true);
       setRestoreError('');
       setPin(session.pin);
-      dataService
-        .getStudentVocabDeck(session.pin, studentId ?? session.studentId)
+      const deck = session.sessionToken
+        ? dataService.loginStudentHub('').then(hub => {
+            if (hub.student.id !== session.studentId) throw new Error('Vui lòng đăng nhập lại.');
+            return { student: hub.student, cards: hub.vocab_cards, pending_cards: hub.pending_vocab_cards };
+          })
+        : dataService.getStudentVocabDeck(session.pin, session.studentId);
+      deck
         .then((payload) => {
           if (cancelled) return;
           setStudent(payload.student);
@@ -646,6 +651,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     handleGrade,
   ]);
 
+  const Content = embedded ? 'div' : 'main';
   if (!student && loading) {
     return (
       <div className="min-h-screen bg-[var(--fc-study-workspace)] flex items-center justify-center p-6 text-sm text-fc-muted">
@@ -681,7 +687,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             onSubmit={(e) => void handleLoadDeck(e)}
             className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-6 shadow-xs space-y-4"
           >
-            {savedSession?.pin && restoreError ? (
+            {savedSession && restoreError ? (
               <div className="p-3.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 space-y-2.5 text-xs">
                 <div className="font-bold text-[var(--fc-study-pending)]">
                   Không thể tải Kho Từ vựng ({savedSession.name || 'Học sinh'})
@@ -711,7 +717,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             <div>
               <h1 className="text-lg font-bold text-[var(--fc-ui-text)]">Mở bộ Flashcard của em</h1>
               <p className="text-xs text-fc-muted mt-1">
-                Nhập mã PIN 4 số học sinh do giáo viên cung cấp để ôn từ vựng tại nhà.
+                Nhập mã PIN học sinh do giáo viên cung cấp để ôn từ vựng tại nhà.
               </p>
             </div>
 
@@ -726,7 +732,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                 htmlFor="student-vocab-pin"
                 className="block text-xs font-semibold text-fc-text mb-1.5"
               >
-                Mã PIN 4 số
+                Mã PIN học sinh
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-fc-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -820,7 +826,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         </header>
       ) : null}
 
-      <main
+      <Content
         className={
           embedded
             ? 'w-full space-y-5'
@@ -1204,7 +1210,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             ) : null}
           </div>
         ) : null}
-      </main>
+      </Content>
 
       <StudentAddSharedVocabModal
         open={addSharedOpen}

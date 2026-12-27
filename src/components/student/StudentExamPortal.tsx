@@ -2229,7 +2229,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     [item.question_id]: !isExplainOpen,
                   }))
                 }
-                className={`fc-press-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs sm:text-sm font-semibold border transition-colors ${
+                className={`fc-press-btn min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs sm:text-sm font-semibold border transition-colors ${
                   isExplainOpen
                     ? 'bg-[var(--fc-study-workspace)] text-[var(--fc-ui-text)] border-[var(--fc-ui-divider)] hover:bg-[var(--fc-ui-divider)]/50'
                     : 'bg-white text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)] hover:bg-[var(--fc-study-selected)]'
@@ -2422,7 +2422,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       setShowAllExplanations(next);
                       setExpandedExplanations({});
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                    className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
                       showAllExplanations
                         ? 'bg-fc-selected text-fc-pressed border-fc-selected-border hover:bg-fc-selected'
                         : 'bg-white text-fc-text border-fc-divider hover:bg-fc-workspace'
@@ -3335,7 +3335,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleRestartFromScratch()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-fc-success-bg text-fc-success-ink border border-fc-success/30 font-bold"
+                className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-fc-success-bg text-fc-success-ink border border-fc-success/30 font-bold"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Làm lại từ đầu</span>
@@ -3343,7 +3343,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setRestoredBannerOpen(false)}
-                className="font-semibold text-fc-success-ink hover:underline"
+                className="font-semibold min-h-11 text-fc-success-ink hover:underline"
               >
                 Ẩn thông báo
               </button>

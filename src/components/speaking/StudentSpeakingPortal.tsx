@@ -119,6 +119,19 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     void loadHub();
   }, [loadHub]);
 
+  // Keep unsubmitted form fields in this tab, isolated by learner and task.
+  const draftKey = (id: string) => 'speaking-form:' + student.id + ':' + id;
+  useEffect(() => {
+    if (!activeTask) return;
+    try {
+      if (recordingUrl || externalScore || screenshotUrl || studentNote) {
+        sessionStorage.setItem(draftKey(activeTask.id), JSON.stringify({ recordingUrl, externalScore, screenshotUrl, studentNote }));
+      } else sessionStorage.removeItem(draftKey(activeTask.id));
+    } catch {
+      onNotify?.('Trình duyệt chưa lưu được nháp. Em hãy sao chép liên kết trước khi rời bài.', 'error');
+    }
+  }, [activeTask, recordingUrl, externalScore, screenshotUrl, studentNote, student.id]);
+
   const openTaskWorkspace = useCallback((task: StudentSpeakingHubTaskItem) => {
     setActiveTask(task);
     setSpeakingGuideDismissed(false);
@@ -129,15 +142,18 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     });
     setScratchpad('');
     sendF432({ type: 'RESET_ALL', rounds: FLUENCY_432_ROUNDS });
-    setRecordingUrl('');
-    setExternalScore('');
-    setScreenshotUrl('');
-    setStudentNote('');
+    let draft: Record<string, string> = {};
+    try { draft = JSON.parse(sessionStorage.getItem(draftKey(task.id)) || '{}') || {}; }
+    catch { /* Storage unavailable */ }
+    setRecordingUrl(draft.recordingUrl || '');
+    setExternalScore(draft.externalScore || '');
+    setScreenshotUrl(draft.screenshotUrl || '');
+    setStudentNote(draft.studentNote || '');
     const attempts = task.submission?.attempts ?? [];
     setSelectedAttemptNum(
       attempts.length > 0 ? attempts[attempts.length - 1].attempt_number : 1
     );
-  }, [sendP2, sendF432]);
+  }, [sendP2, sendF432, student.id]);
 
   useEffect(() => {
     if (!initialTaskId || !hub?.tasks || hub.tasks.length === 0) return;
@@ -220,6 +236,8 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
       setSelectedAttemptNum(
         updated.attempts[updated.attempts.length - 1]?.attempt_number ?? 1
       );
+      setExternalScore('');
+      setScreenshotUrl('');
       setRecordingUrl('');
       setStudentNote('');
       onNotify?.(
@@ -670,29 +688,29 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-xs font-bold text-fc-text mb-1">
+                  <label htmlFor="externalScore" className="block text-xs font-bold text-fc-text mb-1">
                     % Khớp web ngoài (nếu có)
                   </label>
-                  <input
+                  <input id="externalScore"
                     type="number"
                     min={0}
                     max={100}
                     value={externalScore}
                     onChange={(e) => setExternalScore(e.target.value)}
                     placeholder="VD: 86"
-                    className="w-full px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
+                    className="w-full min-h-11 px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-fc-text mb-1">
+                  <label htmlFor="screenshotUrl" className="block text-xs font-bold text-fc-text mb-1">
                     Link ảnh kết quả (tùy chọn)
                   </label>
-                  <input
+                  <input id="screenshotUrl"
                     type="url"
                     value={screenshotUrl}
                     onChange={(e) => setScreenshotUrl(e.target.value)}
                     placeholder="https://..."
-                    className="w-full px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
+                    className="w-full min-h-11 px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                   />
                 </div>
               </div>
@@ -706,7 +724,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   value={studentNote}
                   onChange={(e) => setStudentNote(e.target.value)}
                   placeholder="VD: Em còn hơi vấp chỗ nói về quá khứ ở đoạn cuối..."
-                  className="w-full px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
+                  className="w-full min-h-11 px-3 py-1.5 text-xs border border-[var(--fc-ui-divider)] rounded-xl"
                 />
               </div>
 

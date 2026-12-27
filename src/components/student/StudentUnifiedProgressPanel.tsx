@@ -384,7 +384,7 @@ export const StudentUnifiedProgressPanel: React.FC<
                         </div>
                         <div className="text-[13px] text-[var(--fc-study-muted)]">
                           <span className="sm:hidden">{FORMAT_SHORT_DATE.format(s.timestamp)} · </span>
-                          {SOURCE_LABELS[s.source]} · {s.subtitle}
+                          {SOURCE_LABELS[s.source]}{s.subtitle && s.subtitle !== SOURCE_LABELS[s.source] ? ' · ' + s.subtitle : ''}
                         </div>
                       </td>
                       <td className="hidden sm:table-cell px-2 sm:px-3 py-2.5 text-[var(--fc-study-muted)] whitespace-nowrap tabular-nums">
