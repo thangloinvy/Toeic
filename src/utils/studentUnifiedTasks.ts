@@ -374,7 +374,7 @@ export function buildUnifiedStudentTasks(params: {
   // 6. Extensive Reading Books
   for (const rb of params.readingBooks) {
     if (rb.total_sections <= 0) continue;
-    const worksheet = Boolean(rb.book.worksheet_class_id);
+    const worksheet = Boolean(rb.book.worksheet_class_id || rb.book.content_kind === 'worksheet');
     const hasRedo = (rb.redo_sections ?? 0) > 0;
     const isDone = !hasRedo && rb.completed_sections >= rb.total_sections;
     const pendingTeacherReview = worksheet && isDone && rb.section_progress.some(

@@ -6,9 +6,16 @@ import {
   type ReadingActivityRecord,
   type ReadingBookRecord,
   type ReadingSectionRecord,
+  type ReadingTeacherItemNotesMap,
   type StudentRecord,
   type WorkspaceSnapshot,
 } from '../types';
+import {
+  isReadingDraftReviewOnly,
+  isReadingSubmissionCompletedByStudent,
+  resolveExamProgressStatus,
+} from './progressStatusHelpers';
+import { getReadingWorkflowMeta } from './readingFeedbackCodec';
 
 export interface EffectiveRecipientsResult {
   uniqueStudentIds: string[];
@@ -292,23 +299,34 @@ function resolveWaveEffectiveStudentIds(
 }
 
 function resolveReadingStatusForStudent(
-  subs: readonly { status: string; grading_status?: string; section_id: string }[],
+  subs: readonly {
+    status: string;
+    grading_status?: string;
+    section_id: string;
+    submitted_at?: string | null;
+    reviewed_at?: string | null;
+    teacher_reviewed_at?: string | null;
+    teacher_feedback?: string | null;
+    teacher_item_notes?: ReadingTeacherItemNotesMap | null;
+  }[],
   totalSections: number,
   isScheduledFuture: boolean,
   isPastDue: boolean
 ): Exclude<DeliveryStudentStatus, 'none'> {
   if (subs.length > 0) {
-    const needsGrade = subs.some(
-      (s) => s.status === 'submitted' && s.grading_status === 'pending_review'
+    // Only a complete worksheet can leave the student reminder list.
+    const submitted = new Set(
+      subs.filter(isReadingSubmissionCompletedByStudent).map(s => s.section_id)
     );
-    if (needsGrade) return 'needs_grading';
-    const submittedCount = new Set(
-      subs.filter((s) => s.status === 'submitted' || s.status === 'reviewed').map((s) => s.section_id)
-    ).size;
-    if (submittedCount >= Math.max(1, totalSections) || subs.some((s) => s.status === 'reviewed')) {
-      return 'submitted';
-    }
-    return 'opened';
+    const waitingForRewrite = subs.some(s =>
+      s.status !== 'submitted' && getReadingWorkflowMeta(s.teacher_item_notes)?.redo_required
+    );
+    if (submitted.size < Math.max(1, totalSections) || waitingForRewrite) return 'opened';
+    const needsGrade = subs.some(s =>
+      s.status === 'submitted' && (getReadingWorkflowMeta(s.teacher_item_notes)?.redo_required ||
+        isReadingDraftReviewOnly(s))
+    );
+    return needsGrade ? 'needs_grading' : 'submitted';
   }
   if (isScheduledFuture) return 'scheduled';
   if (isPastDue) return 'overdue';
@@ -332,10 +350,24 @@ export function computeWorksheetStudentStatuses(
     (workspace.students ?? []).filter((s) => !isTestStudentAccount(s)).map((s) => s.id)
   );
   const members = workspace.classMembers ?? [];
-  const totalSections = (workspace.readingSections ?? []).filter((s) => s.book_id === book.id).length;
-  const subsByStudent = new Map<string, Array<{ status: string; grading_status?: string; section_id: string }>>();
+  const sections = new Set((workspace.readingSections ?? [])
+    .filter(s => s.book_id === book.id && s.is_unlocked !== false).map(s => s.id));
+  const totalSections = sections.size;
+  const subsByStudent = new Map<
+    string,
+    Array<{
+      status: string;
+      grading_status?: string;
+      section_id: string;
+      submitted_at?: string | null;
+      reviewed_at?: string | null;
+      teacher_reviewed_at?: string | null;
+      teacher_feedback?: string | null;
+      teacher_item_notes?: ReadingTeacherItemNotesMap | null;
+    }>
+  >();
   for (const sub of workspace.readingSubmissions ?? []) {
-    if (sub.book_id !== book.id || !realIdSet.has(sub.student_id)) continue;
+    if (sub.book_id !== book.id || !sections.has(sub.section_id) || !realIdSet.has(sub.student_id)) continue;
     const list = subsByStudent.get(sub.student_id) ?? [];
     list.push(sub);
     subsByStudent.set(sub.student_id, list);
@@ -358,7 +390,9 @@ export function computeWorksheetStudentStatuses(
       }
     }
   }
-  for (const sid of book.assigned_student_ids ?? []) {
+  // A master book's assigned_student_ids is a cached union, not a separate grant.
+  for (const sid of (book.worksheet_class_id || !waves.length) ? book.assigned_student_ids ?? [] : []) {
+    if (book.worksheet_class_id && !members.some(m => m.class_id === book.worksheet_class_id && m.student_id === sid)) continue;
     if (realIdSet.has(sid) && !studentMeta.has(sid)) {
       studentMeta.set(sid, { scheduledOnly: false, pastDue: false });
     }
@@ -370,7 +404,7 @@ export function computeWorksheetStudentStatuses(
     result.set(sid, resolveReadingStatusForStudent(subs, totalSections, meta.scheduledOnly, meta.pastDue));
   }
   for (const [sid, subs] of subsByStudent) {
-    if (!result.has(sid)) {
+    if (!result.has(sid) && !waves.length && !book.worksheet_class_id && !book.assigned_student_ids?.length) {
       result.set(sid, resolveReadingStatusForStudent(subs, totalSections, false, false));
     }
   }
@@ -463,9 +497,7 @@ export function computeWaveTrackingCounts(
         (s) => s.assignment_id === wave.source_id && s.student_id === sid
       );
       if (subs.length > 0) {
-        const needsGrade = subs.some(
-          (s) => s.status === 'needs_redo' || (s.status === 'submitted' && !s.teacher_reviewed_at)
-        );
+        const needsGrade = subs.some((s) => resolveExamProgressStatus(s) !== 'completed');
         if (needsGrade) counts.needs_grading += 1;
         else counts.submitted += 1;
       } else if (isFuture) {
@@ -479,13 +511,17 @@ export function computeWaveTrackingCounts(
     return counts;
   }
 
-  const totalSections = (workspace.readingSections ?? []).filter(
-    (s) => s.book_id === wave.source_id
-  ).length;
+  const sections = new Set((workspace.readingSections ?? [])
+    .filter(s => s.book_id === wave.source_id && s.is_unlocked !== false).map(s => s.id));
+  const totalSections = sections.size;
+  const byStudent = new Map<string, NonNullable<WorkspaceSnapshot['readingSubmissions']>>();
+  for (const sub of workspace.readingSubmissions ?? []) {
+    if (!sections.has(sub.section_id)) continue;
+    if (!byStudent.has(sub.student_id)) byStudent.set(sub.student_id, []);
+    byStudent.get(sub.student_id)!.push(sub);
+  }
   for (const sid of recipientIds) {
-    const subs = (workspace.readingSubmissions ?? []).filter(
-      (s) => s.book_id === wave.source_id && s.student_id === sid
-    );
+    const subs = byStudent.get(sid) ?? [];
     const st = resolveReadingStatusForStudent(subs, totalSections, isFuture, isPastDue);
     counts[st] += 1;
   }

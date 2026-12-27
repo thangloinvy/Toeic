@@ -132,7 +132,7 @@ function main() {
       status: 'in_progress',
       answers: { 'ra-1': { responses: { '1': 'New York Harbor' } } },
     }),
-    true
+    false
   );
   assert.equal(
     isReadingSubmissionCompleted({ status: 'in_progress', answers: {} }),

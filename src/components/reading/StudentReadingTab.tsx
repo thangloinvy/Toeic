@@ -17,7 +17,8 @@ import {
   type ReadingNavRow,
 } from './readingQuestionNavModel';
 import { ReadingPaperDisclosure, ReadingPaperMenu, ReadingPaperSwitch, ReadingPaperTitle } from './ReadingPaper';
-import { resolveWorksheetPassage } from '../../utils/classWorksheet';
+import { isWorksheetBook, resolveWorksheetPassage } from '../../utils/classWorksheet';
+import { isReadingSubmissionCompletedByStudent } from '../../utils/progressStatusHelpers';
 import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -236,6 +237,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [activeBookId, setActiveBookId] = useState<string | null>(initialBookId);
   const [bookDetail, setBookDetail] = useState<StudentReadingBookDetailPayload | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const detailRequest = useRef(0);
 
   const [activeSectionId, setActiveSectionId] = useState<string | null>(initialSectionId);
   const [cheerSection, setCheerSection] = useState<{ book: string; section: string } | null>(null);
@@ -284,8 +286,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         readingDraftBackupKey(bookId, sectionId),
         JSON.stringify({ answers, updatedAt: Date.now() })
       );
+      return true;
     } catch {
-      // Ignore quota / privacy mode failures; UI save state tracks server sync.
+      return false;
     }
   };
   const clearReadingDraftBackup = (bookId: string, sectionId: string) => {
@@ -639,7 +642,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     setLoadingBooks(true);
     try {
       const list = await dataService.getStudentReadingBooks(pin);
-      setBooks(list.filter(b => !b.book.worksheet_class_id && b.book.content_kind !== 'worksheet'));
+      setBooks(list.filter(b => !isWorksheetBook(b.book)));
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không thể tải danh sách sách đọc mở rộng.',
@@ -656,9 +659,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   const loadBookDetail = useCallback(
     async (bookId: string, preserveActiveSec = false) => {
+      const request = ++detailRequest.current;
       setLoadingDetail(true);
       try {
         const detail = await dataService.getReadingBookDetail(pin, bookId);
+        if (request !== detailRequest.current) return;
+        // Restoring receipts also exits the corresponding local edit sessions.
+        // Reopening an edit reads only the backup tied to the new receipt.
+        setRetryingSections({});
         setBookDetail(detail);
 
         const initialDrafts: Record<
@@ -679,7 +687,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             };
           }
           // Restore local backup if it is newer than server draft (e.g., offline / tab closed).
-          if (sub.status !== 'submitted' && sub.status !== 'reviewed') {
+          if (!isReadingSubmissionCompletedByStudent(sub)) {
             const localBackup = readReadingDraftBackup(bookId, sub.section_id);
             const serverTs = sub.updated_at ? Date.parse(sub.updated_at) : 0;
             if (localBackup && localBackup.updatedAt > serverTs) {
@@ -750,7 +758,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           // Nếu không có Redo, mở mục đầu tiên chưa nộp
           const submittedIds = new Set(
             detail.submissions
-              .filter((s) => s.status === 'submitted' || s.status === 'reviewed')
+              .filter(isReadingSubmissionCompletedByStudent)
               .map((s) => s.section_id)
           );
           const firstTodo = sortedDetailSecs.find(
@@ -790,16 +798,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           );
         }
       } catch (err) {
+        if (request !== detailRequest.current) return;
         onNotify?.(
           err instanceof Error ? err.message : 'Không thể mở chi tiết sách.',
           'error'
         );
         setActiveBookId(null);
       } finally {
-        setLoadingDetail(false);
+        if (request === detailRequest.current) setLoadingDetail(false);
       }
     },
-    [pin, initialBookId, initialSectionId, onNotify]
+    [pin, student.id, initialBookId, initialSectionId, onNotify]
   );
 
   useEffect(() => {
@@ -813,7 +822,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       void loadBookDetail(activeBookId, false);
     } else {
       setBookDetail(null);
+      setLoadingDetail(false);
     }
+    return () => { detailRequest.current++; };
   }, [activeBookId, loadBookDetail]);
 
   // Treat feedback links as one-time navigation requests, not a persistent section selection.
@@ -906,7 +917,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     [bookDetail?.activities, activeSectionId]
   );
 
-  const isWorksheet = Boolean(bookDetail?.book.worksheet_class_id);
+  const isWorksheet = Boolean(bookDetail && isWorksheetBook(bookDetail.book));
   const bookMenuRef = useRef<HTMLDetailsElement>(null);
   const bookTocId = useId();
   const [bookTocOpen, setBookTocOpen] = useState(false);
@@ -946,17 +957,19 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     : activeEvidenceQuestion || evidenceQuestionLabels[0] || 'Ghi chú chung';
 
   const activeSub = activeSectionId ? submissionBySecId.get(activeSectionId) : undefined;
+  const submittedVersion = activeSub && (activeSub.status !== 'in_progress' || activeSub.submitted_at)
+    ? activeSub.updated_at ?? activeSub.submitted_at ?? null : null;
+  const retrying = Boolean(activeSectionId && retryingSections[activeSectionId]);
+  // Local edits are tied to a specific receipt, never to the graded answer.
+  const retryDraftId = (sectionId: string) => sectionId + ':retry:' + (submittedVersion ?? activeSub?.id);
   const isActiveRedoPending = isSubmissionRedoPendingForStudent(activeSub);
   const isActiveRedoResubmitted = isSubmissionRedoResubmitted(activeSub);
-  const isSubmittedView =
-    Boolean(activeSub) &&
-    (activeSub?.status === 'submitted' || activeSub?.status === 'reviewed') &&
-    !(activeSectionId && retryingSections[activeSectionId]);
+  const isSubmittedView = isReadingSubmissionCompletedByStudent(activeSub) && !retrying;
   const worksheetPassage = useMemo(
-    () => bookDetail?.book.worksheet_class_id
+    () => isWorksheet
       ? resolveWorksheetPassage(activeSection?.content_markdown, activeActivities)
       : undefined,
-    [bookDetail?.book.worksheet_class_id, activeSection?.content_markdown, activeActivities]
+    [isWorksheet, activeSection?.content_markdown, activeActivities]
   );
   const activeSectionPlainPassage = useMemo(
     () =>
@@ -1050,6 +1063,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         sectionId: activeSectionId,
         answers: nextAnswers,
         status: 'submitted',
+        expectedVersion: submittedVersion,
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
         ...resolveTimedReadingPayload(activeSectionId, activeSection),
       });
@@ -1132,6 +1146,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         sectionId: activeSectionId,
         answers: nextAnswers,
         status: 'submitted',
+        expectedVersion: submittedVersion,
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
       });
       await loadBookDetail(activeBookId, true);
@@ -1236,11 +1251,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     return () => window.cancelAnimationFrame(frame);
   }, [activeSectionId, canJump, navSelection]);
 
+  const saveLocalRetry = (book: string, section: string, answers: Record<string, ReadingStudentActivityAnswer>) => {
+    const saved = writeReadingDraftBackup(book, retryDraftId(section), answers);
+    setDraftSaveStateBySec(prev => ({ ...prev, [section]: saved ? 'saved' : 'error' }));
+    if (saved) acknowledgeDraft(section, answers);
+    return saved;
+  };
+
   const handleActivityAnswerChange = (
     activityId: string,
     nextVal: ReadingStudentActivityAnswer
   ) => {
-    if (!activeSectionId || !activeBookId) return;
+    if (!activeSectionId || !activeBookId || submitting) return;
     const nextSecAnswers = {
       ...(draftAnswersBySec[activeSectionId] ?? {}),
       [activityId]: nextVal,
@@ -1250,6 +1272,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       [activeSectionId]: nextSecAnswers,
     }));
 
+    if (retrying) {
+      saveLocalRetry(activeBookId, activeSectionId, nextSecAnswers);
+      return;
+    }
     // Persist locally immediately so reload/tab close never loses work.
     writeReadingDraftBackup(activeBookId, activeSectionId, nextSecAnswers);
     pendingDraftRef.current = {
@@ -1282,7 +1308,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         .then((saved) => {
           if (saveSeqRef.current[capturedSecId] !== seq) return;
           setBookDetail((prev) => {
-            if (!prev) return prev;
+            if (!prev || prev.book.id !== capturedBookId) return prev;
             const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
             return {
               ...prev,
@@ -1293,7 +1319,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 : [...prev.submissions, saved],
             };
           });
-          pendingDraftRef.current = null;
+          if (pendingDraftRef.current?.sectionId === capturedSecId) pendingDraftRef.current = null;
           acknowledgeDraft(capturedSecId, nextSecAnswers);
           setDraftSaveStateBySec((prev) => ({ ...prev, [capturedSecId]: 'saved' }));
         })
@@ -1311,6 +1337,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
     const capturedSecId = activeSectionId;
     const capturedAnswers = currentSectionAnswers;
+    if (retrying) {
+      const ok = saveLocalRetry(activeBookId, capturedSecId, capturedAnswers);
+      onNotify?.(ok ? 'Đã lưu bản làm lại trên thiết bị này.' : 'Chưa lưu được bản làm lại trên thiết bị.', ok ? 'success' : 'error');
+      return;
+    }
     const seq = (saveSeqRef.current[capturedSecId] ?? 0) + 1;
     saveSeqRef.current[capturedSecId] = seq;
     writeReadingDraftBackup(activeBookId, capturedSecId, capturedAnswers);
@@ -1328,7 +1359,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       });
       if (saveSeqRef.current[capturedSecId] !== seq) return;
       setBookDetail((prev) => {
-        if (!prev) return prev;
+        if (!prev || prev.book.id !== activeBookId) return prev;
         const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
         return {
           ...prev,
@@ -1339,7 +1370,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             : [...prev.submissions, saved],
         };
       });
-      pendingDraftRef.current = null;
+      if (pendingDraftRef.current?.sectionId === capturedSecId) pendingDraftRef.current = null;
       acknowledgeDraft(capturedSecId, capturedAnswers);
       setDraftSaveStateBySec((prev) => ({ ...prev, [capturedSecId]: 'saved' }));
       onNotify?.('Đã lưu nháp mục hiện tại!');
@@ -1362,6 +1393,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       window.clearTimeout(autoSaveTimerRef.current);
     }
 
+    if (submitting) return;
+    saveSeqRef.current[activeSectionId] = (saveSeqRef.current[activeSectionId] ?? 0) + 1;
     const submittingSecTitle = activeSection.title;
     setSubmitting(true);
     try {
@@ -1381,11 +1414,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         sectionId: activeSectionId,
         answers: currentSectionAnswers,
         status: 'submitted',
+        expectedVersion: submittedVersion,
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
         ...wpmPayload,
       });
       setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
       clearReadingDraftBackup(activeBookId, activeSectionId);
+      if (retrying) clearReadingDraftBackup(activeBookId, retryDraftId(activeSectionId));
       pendingDraftRef.current = null;
       setDraftSaveStateBySec((prev) => ({ ...prev, [activeSectionId]: 'saved' }));
       setShowAllExplanations(true);
@@ -1396,7 +1431,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
       await loadBookDetail(activeBookId, true);
       void loadBooks();
-      if (bookDetail?.book.worksheet_class_id) onWorksheetSubmitted?.();
+      if (isWorksheet) onWorksheetSubmitted?.();
       if (!opts?.advanceToSectionId && (savedSubmission.status === 'submitted' || savedSubmission.status === 'reviewed')) {
         setCheerSection({ book: activeBookId, section: activeSectionId });
       }
@@ -1453,7 +1488,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       .every(section => {
         const sub = submissionBySecId.get(section.id);
         return section.is_unlocked && !retryingSections[section.id] &&
-          (sub?.status === 'submitted' || sub?.status === 'reviewed') &&
+          isReadingSubmissionCompletedByStudent(sub) &&
           !isSubmissionRedoPendingForStudent(sub);
       }));
   const cheerForCurrentSection = Boolean(isSubmittedView && cheerSection &&
@@ -2083,9 +2118,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     setActiveBookId(null);
     onExitBook?.();
   };
-  const completedCount = Array.from(submissionBySecId.values()).filter(
-    (s) => s.status === 'submitted' || s.status === 'reviewed'
-  ).length;
+  const completedCount = Array.from(submissionBySecId.values()).filter(isReadingSubmissionCompletedByStudent).length;
   const totalSectionsCount = bookDetail.sections.length;
   const progressPercent =
     totalSectionsCount > 0 ? Math.round((completedCount / totalSectionsCount) * 100) : 0;
@@ -2227,7 +2260,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
                 <div className="text-xs text-[var(--fc-ui-muted)]">
                   Hoàn thành <b>{completedCount}</b>/{totalSectionsCount} mục
-                  {lastAutoSavedAt ? ` • Tự động lưu nháp lúc ${lastAutoSavedAt}` : ''}
+                  {lastAutoSavedAt ? (retrying ? ' • Đã lưu trên máy lúc ' : ' • Tự động lưu nháp lúc ') + lastAutoSavedAt : ''}
                 </div>
               </div>
             </div>
@@ -2367,7 +2400,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       active ? 'text-fc-success' : 'text-fc-success'
                     }`}
                   />
-                ) : sub?.status === 'submitted' ? (
+                ) : isReadingSubmissionCompletedByStudent(sub) ? (
                   <CheckCircle2
                     className={`w-3.5 h-3.5 shrink-0 ${
                       active ? 'text-fc-selected' : 'text-fc-primary'
@@ -2450,7 +2483,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   >
                     GV đã chấm
                   </span>
-                ) : sub?.status === 'submitted' ? (
+                ) : sub && isReadingSubmissionCompletedByStudent(sub) ? (
                   <span
                     className={`px-1.5 py-0.5 rounded text-xs font-bold shrink-0 tabular-nums ${
                       active
@@ -2513,7 +2546,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   : activeSaveState === 'saving'
                     ? 'Đang lưu...'
                     : lastAutoSavedAt
-                      ? `Đã lưu · ${lastAutoSavedAt}`
+                      ? (retrying ? 'Lưu trên máy · ' : 'Đã lưu · ') + lastAutoSavedAt
                       : ''}
               </span>
             </div>
@@ -2971,7 +3004,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       : mapSaveState === 'saving'
                         ? 'Đang lưu...'
                         : lastAutoSavedAt
-                          ? `Đã lưu · ${lastAutoSavedAt}`
+                          ? (retrying ? 'Lưu trên máy · ' : 'Đã lưu · ') + lastAutoSavedAt
                           : ''}
                   </span>
                 </div>
@@ -3192,6 +3225,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 className="bg-white border border-fc-divider rounded-2xl p-3 sm:px-4 flex flex-wrap items-center justify-between gap-2.5"
                 data-reading-review={reviewPath ? true : undefined}
                 data-paper-footer={!isWorksheet || undefined}
+                data-question-actions={(!isWorksheet && hasActivities && !isSubmittedView && canJump) || undefined}
                 data-cta-state={
                   isSubmittedView
                     ? 'submitted'
@@ -3269,22 +3303,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           type="button"
                           disabled={!prevNavRow}
                           aria-label="Câu trước"
+                          title="Câu trước"
                           onClick={() => prevNavRow && selectNavigationRow(prevNavRow)}
                           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 px-2.5 sm:px-3.5 rounded-[var(--fc-radius-button)] border border-fc-divider bg-white hover:bg-fc-workspace text-sm font-semibold text-fc-text disabled:opacity-45 shrink-0"
                         >
-                          <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span className="hidden sm:inline">Câu trước</span>
+                          <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span className="reading-prev-label hidden sm:inline">Câu trước</span>
                         </button>
                       )}
                       <button
                         type="button"
                         disabled={savingDraft || submitting}
                         aria-label={savingDraft ? 'Đang lưu nháp' : 'Lưu nháp'}
+                        title={savingDraft ? 'Đang lưu nháp' : 'Lưu nháp'}
                         onClick={() => void handleSaveDraftManual()}
                         className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 min-[360px]:px-3 sm:px-3.5 rounded-[var(--fc-radius-button)] bg-fc-workspace hover:bg-fc-divider text-sm font-semibold text-fc-text disabled:opacity-50 shrink-0"
                       >
                         <Save className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span className="hidden sm:inline">{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
+                        <span className="reading-draft-label hidden sm:inline">{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
                         <span className="hidden min-[360px]:inline sm:hidden">{savingDraft ? 'Lưu...' : 'Lưu'}</span>
                       </button>
                       {canJump && blanks.length > 0 && (
@@ -3474,12 +3510,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     ) : (
                       <button
                         type="button"
-                        onClick={() =>
-                          setRetryingSections((prev) => ({
-                            ...prev,
-                            [activeSection.id]: true,
-                          }))
-                        }
+                        onClick={() => {
+                          const id = activeSection.id;
+                          const local = activeBookId && readReadingDraftBackup(activeBookId, retryDraftId(id));
+                          if (local) {
+                            setDraftAnswersBySec(prev => ({ ...prev, [id]: local.answers }));
+                            acknowledgeDraft(id, local.answers);
+                          }
+                          setRetryingSections(prev => ({ ...prev, [id]: true }));
+                          onNotify?.(local ? 'Đã mở bản làm lại lưu trên thiết bị.' : 'Bản làm lại được lưu trên thiết bị này đến khi em nộp.', 'info');
+                        }}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs font-bold text-fc-text"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -3769,22 +3809,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       [activeSection.id]: { durationSeconds, wpm },
                     };
                   });
-                  if (isFinalized && activeBookId) {
+                  if (isFinalized && activeBookId && !retrying && !isSubmittedView && !submitting) {
+                    const seq = saveSeqRef.current[activeSection.id] ?? 0;
                     void dataService
                       .saveStudentReadingSection({
                         pin,
                         bookId: activeBookId,
                         sectionId: activeSection.id,
                         answers: currentSectionAnswers,
-                        status: isSubmittedView ? 'submitted' : 'in_progress',
+                        status: 'in_progress',
                         timeSpentSeconds:
                           sectionElapsedRef.current[activeSection.id] ?? 0,
                         readingDurationSeconds: durationSeconds,
                         readingWpm: wpm,
                       })
                       .then((saved) => {
+                        if ((saveSeqRef.current[activeSection.id] ?? 0) !== seq) return;
                         setBookDetail((prev) => {
-                          if (!prev) return prev;
+                          if (!prev || prev.book.id !== activeBookId) return prev;
                           const exists = prev.submissions.some(
                             (s) => s.section_id === saved.section_id
                           );

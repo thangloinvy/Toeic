@@ -28,6 +28,7 @@ const COMPLETED_READING_STATUSES = new Set([
 export function isReadingSubmissionCompleted(sub: {
   status?: string | null;
   answers?: unknown;
+  submitted_at?: string | null;
 }): boolean {
   const statusNorm = String(sub.status ?? '')
     .trim()
@@ -35,6 +36,7 @@ export function isReadingSubmissionCompleted(sub: {
   if (COMPLETED_READING_STATUSES.has(statusNorm)) {
     return true;
   }
+  if (statusNorm === 'in_progress') return Boolean(sub.submitted_at);
   return hasNonEmptyReadingAnswers(sub.answers);
 }
 

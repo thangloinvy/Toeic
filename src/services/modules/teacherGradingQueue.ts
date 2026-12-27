@@ -58,6 +58,7 @@ type QueueResponse = {
   digest: { studentId: string; studentName: string; isTestStudent: boolean; skills: Record<string, number> }[];
   counts: Record<InboxReviewState | 'all' | 'needs_action', number> & { partially_graded?: number };
   supportsSearch?: boolean;
+  compact?: boolean;
 };
 
 const tabs: Record<InboxSkillType, TeacherTab> = {
@@ -185,12 +186,12 @@ export type TeacherQueueResult = ReturnType<typeof decodeTeacherQueue>;
 
 export async function fetchTeacherGradingQueue(
   filters: QueueFilters | null, workspace: WorkspaceSnapshot, conflicts: Map<string, number>,
-  reviewed: Record<string, string>, signal: AbortSignal
+  reviewed: Record<string, string>, signal: AbortSignal, bellStudentId?: string
 ) {
   // Local workspaces use the existing in-memory classifier in useTeacherInboxData.
   if (!isLiveSupabaseMode()) return undefined;
   const { data, error } = await getSupabaseClient()!.rpc('teacher_grading_queue', {
-    p_filters: { ...filters, conflicts: [...conflicts.keys()], reviewed: Object.keys(reviewed).filter(key => reviewed[key]) },
+    p_filters: { ...filters, compact: true, bellStudentId, conflicts: [...conflicts.keys()], reviewed: Object.keys(reviewed).filter(key => reviewed[key]) },
   }).abortSignal(signal);
   if (error) throw error;
   return decodeTeacherQueue(data, workspace, conflicts, reviewed);
@@ -200,16 +201,30 @@ export async function fetchTeacherGradingQueue(
 export async function fetchMatrixExams() {
   if (!isLiveSupabaseMode()) return [];
   const rows = await readAllPages(getSupabaseClient()!.from('submissions')
-    .select('assignment_id,student_id,submitted_at,status,score_correct,score_total', { count: 'exact' }).order('id'));
+    .select('id,assignment_id,student_id,submitted_at,status,score_correct,score_total,teacher_reviewed_at,teacher_feedback', { count: 'exact' }).order('id'));
   if (rows.error) throw rows.error;
-  return (rows.data ?? []) as Pick<SubmissionRecord, 'assignment_id' | 'student_id' | 'submitted_at' |
-    'status' | 'score_correct' | 'score_total'>[];
+  return (rows.data ?? []) as Pick<SubmissionRecord, 'id' | 'assignment_id' | 'student_id' | 'submitted_at' |
+    'status' | 'score_correct' | 'score_total' | 'teacher_reviewed_at' | 'teacher_feedback'>[];
 }
 
 export async function fetchMatrixReading() {
   if (!isLiveSupabaseMode()) return [];
   const rows = await readAllPages(getSupabaseClient()!.from('reading_submissions')
-    .select('section_id,student_id,status,auto_score,auto_total', { count: 'exact' }).order('id'));
+    .select('id,section_id,student_id,status,grading_status,auto_score,auto_total,submitted_at,reviewed_at,teacher_reviewed_at,teacher_feedback,teacher_item_notes', { count: 'exact' }).order('id'));
   if (rows.error) throw rows.error;
-  return (rows.data ?? []) as Pick<ReadingSubmissionRecord, 'section_id' | 'student_id' | 'status' | 'auto_score' | 'auto_total'>[];
+  return (rows.data ?? []) as Pick<
+    ReadingSubmissionRecord,
+    | 'id'
+    | 'section_id'
+    | 'student_id'
+    | 'status'
+    | 'grading_status'
+    | 'auto_score'
+    | 'auto_total'
+    | 'submitted_at'
+    | 'reviewed_at'
+    | 'teacher_reviewed_at'
+    | 'teacher_feedback'
+    | 'teacher_item_notes'
+  >[];
 }

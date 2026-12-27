@@ -391,7 +391,7 @@ export const WorksheetDeliveryDrawer: React.FC<WorksheetDeliveryDrawerProps> = (
       })
       .map((s) => s.id);
     if (unfinished.length === 0) {
-      onNotify('Tất cả học viên đã hoàn thành phiếu này!', 'info');
+      onNotify('Không có học viên cần nhắc trong dữ liệu hiện có.', 'info');
       return;
     }
     setSelectedClassIds([]);
@@ -765,6 +765,8 @@ export const WorksheetDeliveryDrawer: React.FC<WorksheetDeliveryDrawerProps> = (
                 {studentStatusMap.size > 0 ? (
                   <button
                     type="button"
+                    disabled={workspace.progressIncomplete || !sections.some(section => section.is_unlocked !== false)}
+                    title={workspace.progressIncomplete ? 'Hãy tải lại dữ liệu trước khi nhắc bài.' : undefined}
                     onClick={applyUnfinishedPreset}
                     className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--fc-ui-divider)] bg-white px-2.5 text-xs font-semibold text-[var(--fc-ui-text)] hover:bg-[var(--fc-study-selected)]"
                   >

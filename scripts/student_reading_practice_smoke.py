@@ -191,6 +191,30 @@ def check(page, images):
     rows = page.locator('.book-judgment')
     expect(rows).to_have_count(6)
     expect(page.locator('.book-illustration')).to_be_visible()
+    previous = page.get_by_role('button', name='Câu trước', exact=True)
+    expect(previous).to_be_disabled()
+    page.get_by_test_id('reading-primary-cta').click()
+    expect(previous).to_be_enabled()
+    divider = page.get_by_test_id('reading-split-resizer')
+    for width in (1440, 1024):
+        page.set_viewport_size({'width': width, 'height': 900})
+        if width == 1024:
+            for _ in range(4):
+                divider.press('ArrowRight')
+        # Right-aligned controls can overflow to the left without increasing scrollWidth.
+        assert page.locator('[data-paper-footer]').evaluate("""footer => {
+            const rect = footer.getBoundingClientRect()
+            return [...footer.querySelectorAll('button')].every(button => {
+                const b = button.getBoundingClientRect()
+                return !b.width || (b.left >= rect.left && b.right <= rect.right &&
+                    b.top >= rect.top && b.bottom <= rect.bottom)
+            })
+        }"""), f'Question controls outside footer at {width}px'
+    previous.press('Enter')
+    expect(previous).to_be_disabled()
+    expect(rail.locator('[aria-current]')).to_have_text('1')
+    divider.press('Home')
+    page.set_viewport_size({'width': 1440, 'height': 960})
     for i, answer in enumerate([0, 0, 0, 1, 0]):
         rows.nth(i).locator('button[aria-pressed]').nth(answer).click()
     expect(page.locator('.book-practice-heading progress')).to_have_attribute('value', '5')

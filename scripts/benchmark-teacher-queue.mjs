@@ -193,14 +193,28 @@ async function benchmark(n) {
       }
     }
     assert.equal((await db.query('select current_user')).rows[0].current_user, 'authenticated');
-    const bell = await sample(() => rpc(hints));
-    assertQueue(bell.data, n);
+    const bell = await sample(() => rpc({ ...hints, compact: true }));
+    const legacy = JSON.parse(await rpc(hints));
+    assert.deepEqual(bell.data.byStudent, legacy.byStudent);
+    assert.deepEqual(bell.data.pageIds, legacy.pageIds);
+    assert.ok(bell.data.groups.every(g => g.ids.length === 0));
+    assertQueue(legacy, n);
     assert.equal(bell.data.counts.all, n * 16);
     assert.equal(bell.data.hiddenTests, 16);
     assert.equal(bell.data.pageIds.length, 15);
     const readingFilters = { ...hints, classId: meta.class_id, skill: 'reading', status: 'needs_action', page: 1 };
-    const inbox = await sample(() => rpc({ ...readingFilters, page: 2 }));
-    assertQueue(inbox.data, n);
+    const inbox = await sample(() => rpc({ ...readingFilters, page: 2, compact: true }));
+    const full = JSON.parse(await rpc({ ...readingFilters, page: 2 }));
+    assertQueue(full, n);
+    assert.deepEqual(inbox.data.pageIds, full.pageIds);
+    assert.deepEqual(inbox.data.nextIds, full.nextIds);
+    assert.deepEqual(inbox.data.byStudent, full.byStudent);
+    assert.ok(inbox.data.groups.every(g => !g.ids.length));
+    assert.ok(inbox.data.items.length <= 19);
+    const selected = full.groups[0];
+    const detail = JSON.parse(await rpc({ ...readingFilters, compact: true, bellStudentId: selected.studentId }));
+    assert.deepEqual(detail.groups.flatMap(g => g.ids), selected.ids);
+    assert.ok(selected.ids.every(id => detail.items.some(item => item.id === id)));
     assert.equal(inbox.data.counts.all, 2 * Math.min(n,25));
     const first = JSON.parse(await rpc(readingFilters));
     assert.equal(first.pageIds.length + inbox.data.pageIds.length, Math.min(n,25));
@@ -219,9 +233,8 @@ async function benchmark(n) {
       return page.body;
     });
     assert.equal(reports.data.length, countIssues(n));
-    // The React bell uses all pending items referenced by the user groups. This
-    // is a logical payload subset, not a separate RPC or wire-transfer saving.
-    const b = bell.data;
+    // Keep the historical full-payload comparison separate from compact responses.
+    const b = legacy;
     const globalIds = new Set(b.groups.flatMap(group => group.ids));
     const bellFields = bytes(JSON.stringify({
       globalTotal: b.globalTotal, groups: b.groups,
@@ -251,7 +264,7 @@ async function benchmark(n) {
     const metrics = ({ data, ...rest }) => rest;
     return { students: n, classes: Math.ceil(n/25), queueRecords: n*16, pending: n*8, samples: repeats,
       postgres: meta.postgres, bellRpc: metrics(bell), inboxReadingPage2: metrics(inbox),
-      bellOpenReports: metrics(reports), bellFields, bellDecode };
+      bellOpenReports: metrics(reports), legacyBellFields: bellFields, legacyBellDecode: bellDecode };
   } finally { await db.close(); }
 }
 

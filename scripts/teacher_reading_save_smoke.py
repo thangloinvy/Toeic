@@ -17,6 +17,9 @@ BOOT = """
   import { getLocalReviewedMap } from '/src/services/modules/inboxReviewService.ts';
   import { loadDemoSnapshot } from '/src/services/demoStore.ts';
   import { saveSupabaseConfig, clearSupabaseConfig, isLiveSupabaseMode } from '/src/services/supabaseClient.ts';
+  // Keep the shell on its demo workspace during re-renders. Only the Reading
+  // writer switches to the controlled localhost transport below.
+  dataService.isLiveSupabase = () => false;
   const calls = [];
   const realReview = dataService.reviewReadingSubmission;
   let next, allowLocalRpc = false;
@@ -71,7 +74,7 @@ def check_rpc_rejection(page, origin, desk):
     count = home.get_by_text(re.compile(r'\d+ bài cần chấm tay · \d+ bài cần kiểm tra'))
     before = count.inner_text()
     primary.click()
-    expect(desk.get_by_role('heading', name=re.compile(r'Ellis Island · Chapter'))).to_be_visible()
+    expect(desk.get_by_test_id('studio-top-bar')).to_contain_text('Ellis Island · Chapter')
     complete = desk.get_by_role('button', name='Trả bài', exact=True)
     status = desk.get_by_test_id('reading-grade-save-status')
     rpc_url = 'http://127.0.0.1:54001/rest/v1/rpc/teacher_grade_reading_submission'

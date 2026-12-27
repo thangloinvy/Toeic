@@ -28,15 +28,16 @@ export function canAccessDemoWorksheet(
   studentId: string,
   nowMs: number = Date.now()
 ) {
-  // 1. Unified distribution wave check (grants real access across ANY class or individual student)
+  if (book.status !== 'published') return false;
   const waves = (workspace.contentDistributions ?? []).filter(
     (d) =>
       d.source_id === book.id &&
-      (d.source_kind === 'worksheet' || d.source_kind === 'reading_book') &&
-      d.status === 'published' &&
-      (!d.publish_at || new Date(d.publish_at).getTime() <= nowMs)
+      (d.source_kind === 'worksheet' || d.source_kind === 'reading_book')
   );
+  // A directly assigned master without distribution history has no legacy class.
+  if (!book.worksheet_class_id && !waves.length) return book.assigned_student_ids.includes(studentId);
   for (const wave of waves) {
+    if (wave.status !== 'published' || (wave.publish_at && !(Date.parse(wave.publish_at) <= nowMs))) continue;
     if ((wave.excluded_student_ids ?? []).includes(studentId)) continue;
     if ((wave.assigned_student_ids ?? []).includes(studentId)) return true;
     const inTargetClass = (wave.target_class_ids ?? []).some((cid) =>
@@ -45,8 +46,8 @@ export function canAccessDemoWorksheet(
     if (inTargetClass) return true;
   }
 
-  // 2. Legacy single-class fallback
-  return Boolean(book.worksheet_class_id && book.status === 'published' &&
+  // Legacy single-class fallback
+  return Boolean(book.worksheet_class_id &&
     book.assigned_student_ids.includes(studentId) &&
     getWorksheetRoster(workspace, book.worksheet_class_id).some(s => s.id === studentId));
 }

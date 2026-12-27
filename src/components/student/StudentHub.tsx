@@ -428,7 +428,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [progressCustomEnd, setProgressCustomEnd] = useState<string>('');
   const [readingBooks, setReadingBooks] = useState<StudentReadingBookSummary[]>([]);
   const worksheetIds = useMemo(() => new Set(readingBooks
-    .filter(r => r.book.worksheet_class_id).map(r => r.book.id)), [readingBooks]);
+    .filter(r => r.book.worksheet_class_id || r.book.content_kind === 'worksheet').map(r => r.book.id)), [readingBooks]);
   const inWorksheet = activeTab === 'reading' && Boolean(readingFocusBookId && worksheetIds.has(readingFocusBookId));
   const [studentIssueReports, setStudentIssueReports] = useState<QuestionIssueReportRecord[]>([]);
   const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);

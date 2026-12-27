@@ -59,8 +59,8 @@ def run():
         page.get_by_text('Giao bài & Kho đề', exact=True).click()
         page.get_by_role('navigation', name='Loại bài tập').get_by_role('button', name='Phiếu bài tập', exact=True).click()
         expect(page.get_by_text(TITLE, exact=True)).to_be_visible()
-        page.get_by_text('Mở phiếu', exact=True).first.click()
-        expect(page.get_by_role('heading', name=TITLE, exact=True)).to_be_visible()
+        page.get_by_role('button', name=TITLE, exact=True).click()
+        expect(page.get_by_role('heading', name=TITLE, exact=True, level=1)).to_be_visible()
         if page.get_by_text('Chỉnh sửa phiếu & đáp án', exact=True).count():
             page.get_by_text('Chỉnh sửa phiếu & đáp án', exact=True).last.click()
         verify_links(page)
@@ -94,6 +94,30 @@ def run():
         expect(field).to_have_value('My synthetic answer')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         print('PASS mobile student keyboard link opens new tab, answer preserved, no horizontal overflow', flush=True)
+        # A retry must remain local, even after the old 900ms autosave window.
+        page.locator('textarea').nth(1).fill('Second answer')
+        submit = page.get_by_role('button', name='Nộp bài', exact=True)
+        submit.click()
+        retry = page.get_by_role('button', name='Chỉnh sửa / Nộp lại mục này')
+        expect(retry).to_be_visible()
+        retry.click()
+        field.fill('New local retry')
+        page.wait_for_timeout(1100)
+        def saved_answers():
+            return page.evaluate("""async path => {
+                const store = await import('/src/services/demoStore.ts');
+                const section = new URL(path, location.href).searchParams.get('sectionId');
+                return JSON.stringify(store.loadDemoSnapshot().readingSubmissions.find(
+                    s => s.section_id === section && s.student_id === 'stu-01').answers);
+            }""", student_path)
+        assert 'My synthetic answer' in saved_answers() and 'New local retry' not in saved_answers()
+        page.goto(ORIGIN + student_path)
+        retry.click()
+        expect(field).to_have_value('New local retry')
+        submit.click()
+        expect(retry).to_be_visible()
+        assert 'New local retry' in saved_answers()
+        print('PASS retry draft isolated from original receipt, restored after reload, replaced only on submission')
         browser.close()
 
 

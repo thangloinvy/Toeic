@@ -1234,6 +1234,7 @@ export * from './writing';
 export * from './speaking';
 
 export interface WorkspaceSnapshot {
+  progressIncomplete?: boolean;
   paraphraseMappings?: import('../utils/paraphraseAlignmentEngine').ParaphraseMapping[];
   students: StudentRecord[];
   checkpoints: ScoreCheckpointRecord[];

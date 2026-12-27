@@ -1,3 +1,5 @@
+import { StudentOutstandingWork } from './StudentOutstandingWork';
+import { classDistributionIndex, indexProgress, studentWork, type MatrixTaskColumn } from '../../../utils/classProgressMatrix';
 import '../teacherContextWorkbench.css';
 import type { QueueFilters, QueueSortOrder, TeacherQueueResult } from '../../../services/modules/teacherGradingQueue';
 import { useGradingDetails } from '../../../hooks/useGradingDetails';
@@ -52,7 +54,13 @@ import { dataService } from '../../../services/dataService';
 import { isLiveSupabaseMode } from '../../../services/supabaseClient';
 import { issueReportService } from '../../../services/modules/issueReportService';
 import type { TeacherInboxModuleData } from '../../../hooks/useTeacherInboxData';
-import type { ReviewableInboxModule } from '../../../services/modules/inboxReviewService';
+import { getLocalReviewedMap, type ReviewableInboxModule } from '../../../services/modules/inboxReviewService';
+import {
+  resolveExamProgressStatus,
+  resolveReadingMatrixProgressStatus,
+} from '../../../utils/progressStatusHelpers';
+import { OPEN_ENDED_READING_TYPES } from '../../../utils/pendingGradingAuditor';
+import { isManualReadingGradingMode } from '../../../types';
 import { evaluateTaskForClassMatrix } from '../../../services/modules/classTrackService';
 import {
   extractReadingFeedbackPreview,
@@ -114,6 +122,7 @@ interface UnifiedGradingInboxProps {
     setMatrix: (active: boolean) => void;
     failed: boolean;
   };
+  matrixFailed?: boolean;
   loadingModules: boolean;
   selectedClassId: string | 'all';
   selectedTrack: AssignmentTrack | 'all';
@@ -225,6 +234,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   inboxItems,
   queueController,
   loadingModules,
+  matrixFailed,
   selectedClassId,
   selectedTrack,
   onSelectClass,
@@ -280,6 +290,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   }, [viewMode, setMatrix]);
   const matrixExams = queueController ? moduleData.matrixExams : workspace.submissions;
   const matrixReading = queueController ? moduleData.matrixReading : workspace.readingSubmissions;
+  const localReviewedMap = useMemo(
+    () => getLocalReviewedMap(),
+    [matrixExams, matrixReading, inboxItems]
+  );
   const [openIssuesCount, setOpenIssuesCount] = useState<number>(0);
 
   useEffect(() => {
@@ -441,7 +455,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     'active' | 'last_14d' | 'last_30d' | 'overdue_or_missing' | 'all'
   >('active');
   const [matrixSkillFilter, setMatrixSkillFilter] = useState<
-    'all' | 'writing_clinic' | 'speaking' | 'speed_reading' | 'exam' | 'reading' | 'listening_redo' | 'error_redo'
+    'all' | 'writing_clinic' | 'speaking' | 'speed_reading' | 'exam' | 'reading' | 'listening_redo' | 'error_redo' | 'video_worksheet'
   >('all');
   const [matrixSearch, setMatrixSearch] = useState('');
   const [matrixPage, setMatrixPage] = useState(0);
@@ -449,10 +463,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   useEffect(() => {
     if (selectedClassId !== 'all') {
       setMatrixClassId(selectedClassId);
-    } else if (!matrixClassId && activeClasses[0]) {
-      setMatrixClassId(activeClasses[0].id);
+    } else {
+      setMatrixClassId(current => activeClasses.some(c => c.id === current) ? current : activeClasses[0]?.id ?? '');
     }
-  }, [selectedClassId, activeClasses, matrixClassId]);
+  }, [selectedClassId, activeClasses]);
 
   useEffect(() => {
     setMatrixPage(0);
@@ -1209,25 +1223,38 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     );
   }, [matrixClass, workspace.classMembers, workspace.students]);
 
-  type MatrixCellStatus = ClassroomProgressStatus | 'not_assigned';
-
-  interface MatrixTaskColumn {
-    key: string;
-    skill: InboxSkillType;
-    title: string;
-    dueAt?: string | null;
-    createdAt?: string | null;
-    getCell: (studentId: string) => {
-      status: MatrixCellStatus;
-      label: string;
-      overdue: boolean;
-    };
-  }
-
+  const [matrixNow, setMatrixNow] = useState(Date.now);
+  useEffect(() => {
+    if (viewMode !== 'matrix') return;
+    setMatrixNow(Date.now());
+    const timer = window.setInterval(() => setMatrixNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [viewMode]);
+  const [studentScope, setStudentScope] = useState({ classId: '', id: '' });
+  const focusStudent = studentScope.classId === matrixClass?.id
+    ? matrixStudents.find(s => s.id === studentScope.id) : undefined;
+  const selectStudent = (id: string) => {
+    setStudentScope({ classId: matrixClass?.id ?? '', id });
+    setMatrixPage(0);
+    setMatrixSearch('');
+    setMatrixSkillFilter('all');
+    setMatrixTimeScope('active');
+    setIncludeIndividualTasks(true);
+  };
+  const matrixBusy = loadingModules || Boolean(queueController && (!matrixReading || !matrixExams || !moduleData.matrixVideos));
+  const matrixBlocked = matrixBusy || matrixFailed;
   const allMatrixColumns = useMemo<MatrixTaskColumn[]>(() => {
     if (!matrixClass || viewMode !== 'matrix') return [];
     const cols: MatrixTaskColumn[] = [];
-    const nowMs = Date.now();
+    const nowMs = matrixNow;
+    const distributions = classDistributionIndex(workspace.contentDistributions ?? [], matrixClass.id,
+      matrixStudents, includeIndividualTasks, nowMs);
+    const latestExam = indexProgress(matrixExams ?? [], s => s.assignment_id, s => s.submitted_at);
+    const writing = indexProgress(writingSubs, s => s.task_id);
+    const speaking = indexProgress(speakingSubs, s => s.task_id);
+    const clinic = indexProgress(clinicSubs, s => s.clinic_id);
+    const speed = indexProgress(speedAttempts, s => s.task_id, s => s.created_at);
+    const reading = indexProgress(matrixReading ?? [], s => s.section_id);
 
     // 1. Exams (Strictly scoped: legacy open links with empty class/student are excluded)
     for (const a of workspace.assignments) {
@@ -1243,9 +1270,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         },
         includeIndividualTasks,
       });
-      if (!scope.includeInMatrix) continue;
+      const recipients = distributions.get('exam:' + a.id);
+      if (recipients ? !recipients.size : !scope.includeInMatrix) continue;
 
-      const dueMs = a.due_at ? new Date(a.due_at).getTime() : NaN;
       cols.push({
         key: `ex-${a.id}`,
         skill: 'exam',
@@ -1253,25 +1280,23 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         dueAt: a.due_at,
         createdAt: a.created_at,
         getCell: (studentId) => {
-          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+          if (recipients ? !recipients.has(studentId) : !scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const latest = (matrixExams ?? [])
-            .filter((s) => s.assignment_id === a.id && s.student_id === studentId)
-            .sort((x, y) => y.submitted_at.localeCompare(x.submitted_at))[0];
-          const status: ClassroomProgressStatus = !latest
-            ? 'not_started'
-            : latest.status === 'needs_redo'
-              ? 'needs_redo'
-              : latest.status === 'reviewed'
-                ? 'completed'
-                : 'submitted_pending';
+          const dueAt = recipients ? recipients.get(studentId) ?? null : a.due_at;
+          const dueMs = dueAt ? Date.parse(dueAt) : NaN;
+          const latest = latestExam(a.id, studentId);
+          const status: ClassroomProgressStatus = resolveExamProgressStatus(
+            latest,
+            latest ? localReviewedMap[`exam:${latest.id}`] : null
+          );
           const overdue =
             !Number.isNaN(dueMs) &&
             nowMs > dueMs &&
             (status === 'not_started' || status === 'needs_redo');
           return {
             status,
+            dueAt,
             label: latest ? `${latest.score_correct}/${latest.score_total}` : '',
             overdue,
           };
@@ -1305,9 +1330,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const sub = writingSubs.find(
-            (s) => s.task_id === wt.id && s.student_id === studentId
-          );
+          const sub = writing(wt.id, studentId);
           const status: ClassroomProgressStatus = sub
             ? sub.workflow_status
             : 'not_started';
@@ -1351,9 +1374,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const sub = clinicSubs.find(
-            (s) => s.clinic_id === sc.id && s.student_id === studentId
-          );
+          const sub = clinic(sc.id, studentId);
           const status: ClassroomProgressStatus = sub
             ? sub.workflow_status
             : 'not_started';
@@ -1396,9 +1417,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const sub = speakingSubs.find(
-            (s) => s.task_id === spk.id && s.student_id === studentId
-          );
+          const sub = speaking(spk.id, studentId);
           const status: ClassroomProgressStatus = sub
             ? sub.workflow_status
             : 'not_started';
@@ -1442,9 +1461,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const latest = speedAttempts
-            .filter((a) => a.task_id === sr.id && a.student_id === studentId)
-            .sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
+          const latest = speed(sr.id, studentId);
           const status: ClassroomProgressStatus = latest
             ? 'completed'
             : 'not_started';
@@ -1462,52 +1479,52 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
-    // 6. Extensive Reading (scoped via parent book's assigned_student_ids)
+    // 6. Extensive Reading & Worksheets (scoped via assigned_student_ids, worksheet_class_id & published waves)
     const rBooksMap = new Map(
       (workspace.readingBooks ?? []).map((b) => [b.id, b])
     );
-    const rActs = workspace.readingActivities ?? [];
+    const manualSections = new Set((workspace.readingActivities ?? [])
+      .filter(a => isManualReadingGradingMode(a.grading_mode) ||
+        OPEN_ENDED_READING_TYPES.has(String(a.activity_type ?? '').toLowerCase()))
+      .map(a => a.section_id));
+    const rosterByBook = new Map<string, Map<string, string | null>>();
+    for (const book of rBooksMap.values()) {
+      if (book.status !== 'published') continue;
+      const waves = distributions.get('reading:' + book.id);
+      const roster = new Map(waves);
+      // Legacy class worksheets use a frozen roster, not all current members.
+      const legacy = book.worksheet_class_id ? book.worksheet_class_id === matrixClass.id
+        : !waves && includeIndividualTasks;
+      if (legacy) {
+        const direct = new Set(book.assigned_student_ids);
+        for (const { id } of matrixStudents) if (direct.has(id) && !roster.has(id)) roster.set(id, null);
+      }
+      if (roster.size) rosterByBook.set(book.id, roster);
+    }
     for (const sec of workspace.readingSections ?? []) {
       const book = rBooksMap.get(sec.book_id);
-      if (!book || book.status !== 'published') continue;
-      const scope = evaluateTaskForClassMatrix({
-        matrixClass,
-        classMembers: matrixStudents,
-        task: {
-          assignedStudentIds: book.assigned_student_ids,
-          track: 'general',
-        },
-        includeIndividualTasks,
-      });
-      if (!scope.includeInMatrix) continue;
-
-      const needsTeacher = rActs.some(
-        (a) => a.section_id === sec.id && a.grading_mode === 'teacher_review'
-      );
+      const roster = rosterByBook.get(sec.book_id);
+      if (!book || !roster || sec.is_unlocked === false) continue;
+      const needsTeacher = manualSections.has(sec.id);
       cols.push({
-        key: `rd-${sec.id}`,
+        key: 'rd-' + sec.id,
         skill: 'reading',
-        title: `${book.title} · ${sec.title}`,
-        dueAt: null,
+        title: book.title + ' · ' + sec.title,
         createdAt: book.created_at,
         getCell: (studentId) => {
-          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
-            return { status: 'not_assigned', label: '', overdue: false };
-          }
-          const sub = (matrixReading ?? []).find(
-            (s) => s.section_id === sec.id && s.student_id === studentId
-          );
-          const status: ClassroomProgressStatus = !sub
-            ? 'not_started'
-            : sub.status === 'submitted' && needsTeacher
-              ? 'submitted_pending'
-              : sub.status === 'submitted' || sub.status === 'reviewed'
-                ? 'completed'
-                : 'not_started';
+          if (!roster.has(studentId)) return { status: 'not_assigned', label: '', overdue: false };
+          const dueAt = roster.get(studentId) ?? null;
+          const sub = reading(sec.id, studentId);
+          const status = resolveReadingMatrixProgressStatus(sub, {
+            needsTeacher,
+            localReviewedAt: sub?.id ? localReviewedMap[`reading:${sub.id}`] : null,
+          });
           return {
             status,
             label: sub ? `${sub.auto_score ?? 0}/${sub.auto_total ?? 0}` : '',
-            overdue: false,
+            draft: sub?.status === 'in_progress' && !sub.submitted_at,
+            dueAt,
+            overdue: Boolean(dueAt && nowMs > Date.parse(dueAt) && (status === 'not_started' || status === 'needs_redo')),
           };
         },
       });
@@ -1550,6 +1567,33 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
+    if (includeIndividualTasks) {
+      const members = new Set(matrixStudents.map(s => s.id));
+      for (const task of errorRedos) {
+        if (!members.has(task.student_id)) continue;
+        const done = task.workflow_status === 'completed';
+        cols.push({
+          key: 'redo-' + task.id, skill: 'error_redo', title: task.title,
+          createdAt: task.created_at, dueAt: task.due_at,
+          getCell: id => ({
+            status: id !== task.student_id ? 'not_assigned' : done ? 'completed' : 'needs_redo',
+            label: done ? task.score_correct + '/' + task.score_total : '',
+            overdue: Boolean(!done && task.due_at && nowMs > Date.parse(task.due_at)),
+          }),
+        });
+      }
+    }
+    for (const video of moduleData.matrixVideos ?? []) {
+      if (video.class_id !== matrixClass.id) continue;
+      cols.push({
+        key: 'video-' + video.id, skill: 'video_worksheet', title: video.title, createdAt: video.created_at,
+        getCell: id => ({
+          status: !Object.hasOwn(video.progress, id) ? 'not_started'
+            : video.progress[id] ? 'completed' : 'submitted_pending',
+          label: '', overdue: false,
+        }),
+      });
+    }
     return cols.sort((a, b) => {
       const ta = new Date(a.dueAt || a.createdAt || 0).getTime();
       const tb = new Date(b.dueAt || b.createdAt || 0).getTime();
@@ -1562,10 +1606,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     includeIndividualTasks,
     workspace.assignments,
     matrixExams,
+    matrixNow,
+    moduleData.matrixVideos,
     workspace.readingBooks,
     workspace.readingSections,
     workspace.readingActivities,
+    workspace.contentDistributions,
     matrixReading,
+    localReviewedMap,
     writingTasks,
     writingSubs,
     speakingTasks,
@@ -1578,8 +1626,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     errorRedos,
   ]);
 
+  const personal = useMemo(() => focusStudent ? studentWork(allMatrixColumns, focusStudent.id) : null,
+    [focusStudent, allMatrixColumns]);
   const filteredMatrixColumns = useMemo(() => {
-    const nowMs = Date.now();
+    if (focusStudent) return [];
+    const nowMs = matrixNow;
     const q = matrixSearch.trim().toLowerCase();
 
     return allMatrixColumns.filter((col) => {
@@ -1625,6 +1676,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     });
   }, [
     allMatrixColumns,
+    matrixNow,
+    focusStudent,
     matrixStudents,
     matrixSkillFilter,
     matrixSearch,
@@ -1851,7 +1904,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   );
 
   const handleCopyMatrixZaloReminder = async () => {
-    if (!matrixClass) return;
+    if (!matrixClass || matrixBlocked || focusStudent) return;
     const lines: string[] = [
       `📌 NHẮC TIẾN ĐỘ BÀI TẬP LỚP ${matrixClass.name.toUpperCase()}`,
       `🔗 Cổng Học sinh: ${buildStudentHubLink()}`,
@@ -1864,12 +1917,13 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       for (const stu of matrixStudents) {
         const cell = col.getCell(stu.id);
         if (cell.status === 'not_assigned') continue;
-        if (cell.status === 'not_started') notDone.push(stu.name);
-        else if (cell.status === 'needs_redo') redo.push(stu.name);
+        const name = cell.dueAt ? stu.name + ' (hạn ' + new Date(cell.dueAt).toLocaleString('vi-VN') + ')' : stu.name;
+        if (cell.status === 'not_started') notDone.push(name);
+        else if (cell.status === 'needs_redo') redo.push(name);
       }
       if (notDone.length > 0 || redo.length > 0) {
         hasMissing = true;
-        const dueStr = col.dueAt
+        const dueStr = col.dueAt && col.skill !== 'exam'
           ? ` (Hạn ${new Date(col.dueAt).toLocaleDateString('vi-VN')})`
           : '';
         lines.push(`📘 ${col.title}${dueStr}:`);
@@ -1878,7 +1932,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       }
     }
     if (!hasMissing) {
-      lines.push('✅ Tuyệt vời! Cả lớp đã hoàn thành đầy đủ các bài tập đang giao.');
+      onNotify('Không có bài cần nhắc trong bộ lọc đang chọn.', 'info');
+      return;
     }
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
@@ -2433,22 +2488,24 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         {pendingCount} bài đang chờ
                       </p>
                     ) : null}
-                    <div className="hidden xl:flex items-center gap-1">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        aria-label="Ma trận tiến độ lớp"
                         onClick={() => setViewMode('matrix')}
                         className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-2.5 text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
                       >
                         <LayoutGrid className="w-3.5 h-3.5" />
-                        <span>Ma trận</span>
+                        <span className="hidden sm:inline">Ma trận</span>
                       </button>
                       <button
                         type="button"
+                        aria-label="Báo lỗi và góp ý"
                         onClick={() => setViewMode('issues')}
                         className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-2.5 text-xs font-semibold text-[var(--fc-ui-muted)] hover:text-[var(--fc-ui-text)] hover:bg-[var(--fc-ui-workspace)]"
                       >
                         <Flag className="w-3.5 h-3.5" />
-                        <span>Báo lỗi{openIssuesCount > 0 ? ` (${openIssuesCount})` : ''}</span>
+                        <span className="hidden sm:inline">Báo lỗi{openIssuesCount > 0 ? ` (${openIssuesCount})` : ''}</span>
                       </button>
                     </div>
                     <button
@@ -2969,7 +3026,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               {activeClasses.length > 0 ? (
                 <select
                   value={matrixClass?.id ?? ''}
-                  onChange={(e) => setMatrixClassId(e.target.value)}
+                  aria-label="Lớp trong sổ tiến độ"
+                  onChange={(e) => {
+                    selectStudent('');
+                    setMatrixClassId(e.target.value);
+                    onSelectClass?.(e.target.value);
+                  }}
                   className="px-3 py-1.5 text-xs font-semibold bg-white border border-[var(--fc-ui-divider)] rounded-lg"
                 >
                   {activeClasses.map((c) => (
@@ -2981,30 +3043,49 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               ) : (
                 <span className="text-xs text-fc-muted">Chưa có lớp học</span>
               )}
-              {matrixClass ? (
+              {matrixClass && matrixStudents.length > 0 && (
+                <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-fc-text">
+                  Bài chưa hoàn thành
+                  <select aria-label="Theo dõi bài chưa hoàn thành theo học sinh"
+                    value={focusStudent?.id ?? ''} onChange={e => selectStudent(e.target.value)}
+                    className="min-h-10 max-w-full rounded-lg border border-fc-divider bg-white px-3 text-sm">
+                    <option value="">Cả lớp</option>
+                    {matrixStudents.map(stu => <option key={stu.id} value={stu.id}>{stu.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {matrixClass && !focusStudent ? (
                 <span className="text-xs text-fc-muted">
                   ({matrixStudents.length} HS · {filteredMatrixColumns.length} đầu bài phù hợp)
                 </span>
               ) : null}
             </div>
 
-            {matrixClass ? (
+            {matrixClass && !focusStudent ? (
               <button
                 type="button"
+                disabled={matrixBlocked || !filteredMatrixColumns.length || !matrixStudents.length}
                 onClick={() => void handleCopyMatrixZaloReminder()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fc-study-selected)] border border-[var(--fc-study-selected-border)] text-xs font-semibold text-[var(--fc-study-primary)] hover:bg-[var(--fc-study-selected)]"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>Copy Nhắc bài Zalo theo Lớp</span>
+                <span>Sao chép lời nhắc cả lớp</span>
               </button>
             ) : null}
           </div>
 
-          {/* Anti-Overload Matrix Filters + Individual Toggle + Column Pagination */}
-          {matrixClass ? (
+          {matrixFailed ? (
+            <div role="alert" className="text-sm text-fc-error">Thiếu dữ liệu tiến độ. Hãy làm mới để kiểm tra trước khi nhắc bài.</div>
+          ) : matrixBusy ? <div role="status" className="text-sm text-fc-muted">Đang cập nhật tiến độ…</div> : null}
+          {focusStudent && personal && !matrixBlocked && (
+            <StudentOutstandingWork skillLabels={SKILL_BADGE_META} name={focusStudent.name} work={personal} onBack={() => selectStudent('')}
+              hubLink={buildStudentHubLink()} onNotify={onNotify} />
+          )}
+          {matrixClass && !focusStudent ? (
             <div className="bg-[var(--fc-study-workspace)]/80 border border-[var(--fc-ui-divider)]/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <select
+                  aria-label="Thời gian và tình trạng bài"
                   value={matrixTimeScope}
                   onChange={(e) =>
                     setMatrixTimeScope(e.target.value as typeof matrixTimeScope)
@@ -3019,6 +3100,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 </select>
 
                 <select
+                  aria-label="Kỹ năng của bài"
                   value={matrixSkillFilter}
                   onChange={(e) =>
                     setMatrixSkillFilter(e.target.value as typeof matrixSkillFilter)
@@ -3033,12 +3115,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   <option value="listening_redo">Làm lại Listening (2 bước)</option>
                   <option value="error_redo">Làm lại câu yếu chọn lọc</option>
                   <option value="reading">Đọc mở rộng</option>
+                  <option value="video_worksheet">Phiếu video</option>
                 </select>
 
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-fc-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    aria-label="Tìm tên bài trong ma trận"
                     value={matrixSearch}
                     onChange={(e) => setMatrixSearch(e.target.value)}
                     placeholder="Tìm nhanh tên bài..."
@@ -3072,7 +3156,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             </div>
           ) : null}
 
-          {!matrixClass ? (
+          {focusStudent || matrixBlocked ? null : !matrixClass ? (
             <div className="py-10 text-center space-y-2 text-xs text-fc-muted">
               <div>Bạn chưa tạo lớp học nào.</div>
               <button
@@ -3122,7 +3206,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                           <div className="text-[10px] font-bold text-[var(--fc-study-primary)]">
                             {sk.label}
                           </div>
-                          <div className="truncate max-w-[150px]" title={col.title}>
+                          <div className="max-w-[180px] break-words" title={col.title}>
                             {col.title}
                           </div>
                         </th>
@@ -3134,7 +3218,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   {matrixStudents.map((stu) => (
                     <tr key={stu.id} className="hover:bg-[var(--fc-study-workspace)]/60">
                       <td className="py-2.5 px-3 font-semibold text-[var(--fc-ui-text)] sticky left-0 z-10 bg-white shadow-[1px_0_0_0_#f1f5f9]">
-                        {stu.name}
+                        <button type="button" className="min-h-9 text-left font-bold text-fc-pressed hover:underline"
+                          aria-label={'Bài chưa hoàn thành của ' + stu.name}
+                          onClick={() => selectStudent(stu.id)}>{stu.name} →</button>
                       </td>
                       {matrixColumns.map((col) => {
                         const cell = col.getCell(stu.id);
@@ -3157,13 +3243,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${meta.badgeClass}`}
                               >
-                                <span>{meta.shortLabel}</span>
+                                <span>{cell.draft ? 'Đang làm dở' : meta.shortLabel}</span>
                                 {cell.label ? (
                                   <span className="tabular-nums">
                                     · {cell.label}
                                   </span>
                                 ) : null}
                               </span>
+                              {cell.dueAt && <span className="text-fc-muted">Hạn {new Date(cell.dueAt).toLocaleString('vi-VN')}</span>}
                               {cell.overdue ? (
                                 <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--fc-study-error)]">
                                   <AlertTriangle className="w-2.5 h-2.5" /> Quá hạn

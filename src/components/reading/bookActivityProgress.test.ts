@@ -30,4 +30,8 @@ assert.equal(hasActivityResponse(acts[1], { redo_rewrites: { '1': 'not original'
 assert.equal(hasActivityResponse(acts[4], { text: '  ' }), false);
 const noDraft = buildBookActivityProgress(chapters, acts, submittedSections, {});
 assert.equal(describeSectionActivityProgress(noDraft.bySection.get('one')!), '0/2 · Chưa làm');
+const legacy = buildBookActivityProgress(chapters, acts, new Map([['one', {
+  status: 'in_progress' as const, submitted_at: '2026-01-01', answers: { q1: { first: 'pair' } },
+}]]), { one: { q2: { text: 'stale local draft' } } });
+assert.equal(describeSectionActivityProgress(legacy.bySection.get('one')!), '1/2 · Đã nộp');
 console.log('Correct progress for submitted, partial, draft, locked, read-only and unknown sections.');

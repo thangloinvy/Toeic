@@ -218,7 +218,7 @@ def check_submit_retry(page, *, check_alert=False, auto_retry=True):
         kind = headers.get('x-toeic-signal')
         if kind == 'submission':
             signals.append(kind)
-            subprocess.run(['node', 'scripts/check_submission_alert.mjs'],
+            subprocess.run(['node', str(Path(__file__).resolve().with_name('check_submission_alert.mjs'))],
                            input=json.dumps({'host': urlparse(request.url).netloc,
                                              'origin': headers['origin'],
                                              'x-toeic-signal': kind}),

@@ -30,6 +30,7 @@ export interface UnseenFollowupQuestionBellItem {
 
 interface TeacherPendingGradingBellProps {
   totalPendingCount: number;
+  bellDetails?: { studentId?: string; select: (id?: string) => void; failed: boolean };
   groupedByStudent: PendingStudentGroup<UnifiedInboxItem>[];
   openIssueReports: QuestionIssueReportRecord[];
   unseenFollowupQuestions?: UnseenFollowupQuestionBellItem[];
@@ -59,6 +60,7 @@ const SKILL_ICON: Record<
 export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps> = ({
   totalPendingCount,
   groupedByStudent,
+  bellDetails,
   openIssueReports,
   unseenFollowupQuestions = [],
   onSelectInboxItem,
@@ -71,6 +73,10 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
   const [open, setOpen] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const selectGroup = bellDetails?.select;
+  useEffect(() => {
+    if (!open) selectGroup?.(undefined);
+  }, [open, selectGroup]);
   const effectiveBadgeCount = totalPendingCount + unseenFollowupQuestions.length;
 
   useEffect(() => {
@@ -237,7 +243,16 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                     </div>
 
                     <div className="divide-y divide-fc-divider/70">
-                      {group.items.map((item) => {
+                      {bellDetails && (
+                        <button type="button" aria-expanded={bellDetails.studentId === group.studentId}
+                          className="w-full min-h-10 px-3 text-left text-xs font-semibold text-fc-pressed hover:bg-fc-selected"
+                          onClick={() => bellDetails.select(bellDetails.studentId === group.studentId ? undefined : group.studentId)}>
+                          {bellDetails.studentId !== group.studentId ? 'Xem bài của ' + group.studentName
+                            : bellDetails.failed ? 'Tải thất bại · Thu gọn để thử lại'
+                            : group.items.length ? 'Thu gọn' : 'Đang tải bài…'}
+                        </button>
+                      )}
+                      {(!bellDetails || bellDetails.studentId === group.studentId) && group.items.map((item) => {
                         const Icon = SKILL_ICON[item.skill] ?? Sparkles;
                         const isHomework = item.reviewState === 'needs_homework_review';
                         const isReadingPartial =

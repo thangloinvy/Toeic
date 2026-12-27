@@ -1362,6 +1362,8 @@ isOneToOne: false
 "save_student_listening_redo_item":
 { Args: { "p_item_progress": Json,"p_question_id": string,"p_redo_task_id": string,"p_student_id": string }; Returns: Json
                            },
+"submit_reading_section_checked":
+{ Args: { p_answers: Json, p_book_id: string, p_section_id: string, p_expected_version?: string, p_pin?: string, p_reading_duration_seconds?: number, p_reading_wpm?: number, p_time_spent_seconds?: number }; Returns: Json },
 "save_student_reading_section":
 { Args: { "p_answers"?: Json,"p_book_id"?: string,"p_pin"?: string,"p_reading_duration_seconds"?: number,"p_reading_wpm"?: number,"p_section_id"?: string,"p_status"?: string,"p_time_spent_seconds"?: number }; Returns: Json
                            },
@@ -1441,6 +1443,7 @@ isOneToOne: false
 "teacher_grade_reading_submission":
 { Args: { "p_grading_status"?: string,"p_manual_evaluations"?: Json,"p_redo_required"?: boolean,"p_submission_id": string,"p_teacher_feedback"?: string,"p_teacher_item_notes"?: Json }; Returns: Json
                            },
+"teacher_video_matrix": { Args: never; Returns: Json },
 "teacher_grading_queue":
 { Args: { "p_filters": Json }; Returns: Json
                            },

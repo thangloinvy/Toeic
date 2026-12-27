@@ -180,23 +180,28 @@ const wave: ContentDistributionRecord = {
   created_at: '2026-12-24T00:00:00Z',
   updated_at: '2026-12-24T00:00:00Z',
 };
+const publishedMaster: ReadingBookRecord = { ...masterWs, status: 'published' };
 const wsSnap: WorkspaceSnapshot = {
   ...snap,
   classes,
   students,
   classMembers: members,
-  readingBooks: [masterWs],
+  readingBooks: [publishedMaster],
   contentDistributions: [wave],
 };
-assert.equal(canAccessDemoWorksheet(wsSnap, masterWs, 's1'), true);
-assert.equal(canAccessDemoWorksheet(wsSnap, masterWs, 's3'), false); // excluded!
+assert.equal(canAccessDemoWorksheet(wsSnap, publishedMaster, 's1'), true);
+assert.equal(canAccessDemoWorksheet(wsSnap, publishedMaster, 's3'), false); // excluded!
+const directMaster = { ...publishedMaster, assigned_student_ids: ['s3'] };
+assert.equal(canAccessDemoWorksheet({ ...wsSnap, contentDistributions: [] }, directMaster, 's3'), true);
+assert.equal(canAccessDemoWorksheet(wsSnap, directMaster, 's3'), false);
+assert.equal(canAccessDemoWorksheet(wsSnap, masterWs, 's1'), false);
 assert.equal(
   canAccessDemoWorksheet(
     {
       ...wsSnap,
       contentDistributions: [{ ...wave, publish_at: new Date(Date.now() + 3600_000).toISOString() }],
     },
-    masterWs,
+    publishedMaster,
     's1'
   ),
   false // scheduled in the future!
@@ -330,4 +335,28 @@ const futureWave: ContentDistributionRecord = {
 const futureCounts = computeWaveTrackingCounts(trackingSnap, futureWave, baseNow.getTime());
 assert.equal(futureCounts.scheduled, 1);
 
+
+// A reviewed first section must not hide an unfinished worksheet from reminders.
+const partial = structuredClone(trackingSnap);
+partial.readingSections!.push({ ...partial.readingSections![0], id: 'sec-2', sort_order: 2 });
+const first = partial.readingSubmissions![0];
+first.status = 'reviewed';
+first.grading_status = 'teacher_graded';
+const deliveryStatus = () => computeWorksheetStudentStatuses(partial, masterWs, [activeWave], baseNow.getTime()).get('s1');
+assert.equal(deliveryStatus(), 'opened');
+assert.equal(computeWaveTrackingCounts(partial, activeWave, baseNow.getTime()).opened, 1);
+partial.readingSubmissions!.push({ ...first, id: 'sub-2', section_id: 'sec-2' });
+assert.equal(deliveryStatus(), 'submitted');
+first.teacher_item_notes = { __meta_workflow: { redo_required: true } };
+assert.equal(deliveryStatus(), 'opened');
+first.status = 'submitted';
+assert.equal(deliveryStatus(), 'needs_grading');
+
+first.teacher_item_notes = {};
+first.status = 'reviewed';
+partial.readingSubmissions!.pop();
+partial.readingSections![1].is_unlocked = false;
+assert.equal(deliveryStatus(), 'submitted');
+partial.readingSections![1].is_unlocked = true;
+assert.equal(deliveryStatus(), 'opened');
 console.log('✓ All worksheetDeliveryModel tests passed!');

@@ -265,6 +265,7 @@ export const readingDomain = {
     sectionId: string;
     answers: Record<string, ReadingStudentActivityAnswer>;
     status: 'in_progress' | 'submitted';
+    expectedVersion?: string | null;
     timeSpentSeconds: number;
     readingDurationSeconds?: number;
     readingWpm?: number;
@@ -285,6 +286,15 @@ export const readingDomain = {
         ? Math.min(1200, Math.max(0, Math.round(params.readingWpm)))
         : null;
 
+    if (params.status === 'submitted' && params.expectedVersion !== undefined) {
+      const { data, error } = await sb.rpc('submit_reading_section_checked', {
+        p_pin: effectivePin || null, p_book_id: params.bookId, p_section_id: params.sectionId,
+        p_answers: params.answers, p_expected_version: params.expectedVersion,
+        p_time_spent_seconds: safeSpent, p_reading_duration_seconds: safeReadDur, p_reading_wpm: safeReadWpm,
+      });
+      if (error) throw new Error(error.message);
+      return (data as unknown as { submission: ReadingSubmissionRecord }).submission;
+    }
     let { data, error } = await sb.rpc('save_student_reading_section', {
       p_pin: effectivePin || null,
       p_book_id: params.bookId,

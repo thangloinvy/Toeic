@@ -260,7 +260,7 @@ export const studentAuthDomain = {
             .order('sort_order').order('id')))
         : cache.read('reading_activities', () => readAllPages(sb.from('reading_activities').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
       inboxOnly ? Promise.resolve({ data: [], error: null, count: 0 }) : cache.read('reading_submissions', () => readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
-      inboxOnly ? Promise.resolve({ data: [], error: null }) : cache.read('content_distributions', () => fetchContentDistributionsSafe(sb)),
+      cache.read('content_distributions', () => fetchContentDistributionsSafe(sb)),
       cache.read('classes', () => classTrackService.fetchClassesAndMembers()),
     ]);
 
@@ -347,6 +347,8 @@ export const studentAuthDomain = {
         ? []
         : ((foldersRes.data ?? []) as AssignmentFolderRecord[]),
       assignments: ((assignmentsRes.data ?? []) as AssignmentRecord[]).map((a) => ({ ...a, status: a.status ?? 'published', tags: Array.isArray(a.tags) ? a.tags : [] })),
+      progressIncomplete: Boolean(distributionsRes.error || rBooksRes.error || rSectionsRes.error ||
+        rActivitiesRes.error || rSubsRes.error),
       contentDistributions: distributionsRes.error ? [] : ((distributionsRes.data ?? []) as ContentDistributionRecord[]),
       questions: ((questionsRes.data ?? []) as QuestionRecord[]).map(normalizeQuestionRow),
       submissions: (submissionsRes.data ?? []) as SubmissionRecord[],

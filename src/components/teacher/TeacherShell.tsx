@@ -338,6 +338,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     pendingReadingActionCount,
     pendingCountByStudentId,
     pendingGroupsByStudent,
+    bellDetails,
     refreshModuleData,
     markItemReviewed,
     batchMarkReviewed,
@@ -599,6 +600,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           }
         : prev
     );
+    if (serverQueue) {
+      void refreshModuleData(['submissions']);
+    }
   };
 
   const openActivityDesk = (id: string) => {
@@ -970,6 +974,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           sidebarTheme={sidebarTheme}
           pendingGradingCount={sidebarInboxBadge}
           pendingGroupsByStudent={pendingGroupsByStudent}
+          bellDetails={bellDetails}
           openIssueReports={openIssueReports}
           unseenFollowupQuestions={unseenFollowupQuestions.map((r) => ({
             receipt: r,
@@ -1144,6 +1149,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   inboxItems={allInboxItems}
                   queueController={queueController}
                   loadingModules={loadingInboxModules}
+                  matrixFailed={Boolean(loadError || workspace.progressIncomplete || failedModules.length)}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}
                   onSelectClass={setSelectedClassId}
@@ -1170,7 +1176,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onRefresh={(scope) => {
                     if (scope === 'reading') {
                       void loadWorkspace(['reading_submissions']);
-                      void refreshModuleData(['receipts']);
+                      void refreshModuleData(['reading_submissions', 'receipts']);
                       return;
                     }
                     void loadWorkspace();

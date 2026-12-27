@@ -228,7 +228,27 @@ function sanitizeGradesPayload(grades: VideoWorksheetGradeMap, questionCount?: n
   return clean;
 }
 
+export type VideoMatrixRow = Pick<VideoWorksheet, 'id' | 'title' | 'class_id' | 'created_at'> & {
+  progress: Record<string, boolean>;
+};
+
 export const videoWorksheetService = {
+  async matrix(): Promise<VideoMatrixRow[]> {
+    if (isLiveSupabaseMode()) {
+      return requireList<VideoMatrixRow>(await rpc('teacher_video_matrix', {}));
+    }
+    const { worksheets, submissions } = readDemo();
+    const index = new Map<string, VideoMatrixRow>();
+    for (const { id, class_id, title, created_at, status } of worksheets) {
+      if (status === 'published') index.set(id, { id, class_id, title, created_at, progress: {} });
+    }
+    for (const sub of submissions) {
+      const row = index.get(sub.assignment_id);
+      if (row) row.progress[sub.student_id] = Boolean(sub.reviewed_at || sub.feedback?.trim());
+    }
+    return [...index.values()];
+  },
+
   async listTeacher(): Promise<VideoWorksheetSummary[]> {
     if (isLiveSupabaseMode()) {
       return requireList<VideoWorksheetSummary>(await rpc('video_worksheet_teacher_list', {}));

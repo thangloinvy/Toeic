@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import type {
   ContentDistributionInput,
   ContentDistributionRecord,
@@ -76,16 +77,8 @@ async function syncMasterRecipientsLive(
 export async function fetchContentDistributionsSafe(
   sb: NonNullable<ReturnType<typeof getSupabaseClient>>
 ): Promise<{ data: ContentDistributionRecord[]; error: { message: string } | null }> {
-  const res = await sb
-    .from('content_distributions')
-    .select('*')
-    .order('created_at', { ascending: false });
-  if (
-    res.error &&
-    /content_distributions|does not exist|schema cache/i.test(res.error.message)
-  ) {
-    return { data: [], error: null };
-  }
+  const res = await readAllPages(sb.from('content_distributions')
+    .select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'));
   return {
     data: (res.data ?? []) as ContentDistributionRecord[],
     error: res.error ? { message: res.error.message } : null,

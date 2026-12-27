@@ -53,6 +53,7 @@ interface TeacherTopbarProps {
   sidebarTheme?: 'light' | 'dark';
   onToggleSidebarTheme?: () => void;
   pendingGradingCount?: number;
+  bellDetails?: React.ComponentProps<typeof TeacherPendingGradingBell>["bellDetails"];
   pendingGroupsByStudent?: PendingStudentGroup<UnifiedInboxItem>[];
   openIssueReports?: QuestionIssueReportRecord[];
   unseenFollowupQuestions?: UnseenFollowupQuestionBellItem[];
@@ -109,6 +110,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   onToggleSidebarTheme: _onToggleSidebarTheme,
   pendingGradingCount = 0,
   pendingGroupsByStudent = [],
+  bellDetails,
   openIssueReports = [],
   unseenFollowupQuestions = [],
   pendingVocabCount = 0,
@@ -419,6 +421,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             <TeacherPendingGradingBell
               totalPendingCount={pendingGradingCount}
               groupedByStudent={pendingGroupsByStudent}
+              bellDetails={bellDetails}
               openIssueReports={openIssueReports}
               unseenFollowupQuestions={unseenFollowupQuestions}
               onSelectInboxItem={(item) => {

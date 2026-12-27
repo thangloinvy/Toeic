@@ -1,4 +1,5 @@
 import type { ReadingActivityRecord, ReadingSectionRecord, ReadingStudentActivityAnswer, ReadingSubmissionRecord } from '../../types/reading';
+import { isReadingSubmissionCompletedByStudent, type ReadingProgressInput } from '../../utils/progressStatusHelpers';
 
 export type BookActivityState = 'locked' | 'read_only' | 'idle' | 'draft' | 'submitted' | 'reviewed';
 
@@ -33,7 +34,7 @@ export function hasActivityResponse(activity: ReadingActivityRecord, answer: Rea
 export function buildBookActivityProgress(
   sections: readonly ReadingSectionRecord[],
   activities: readonly ReadingActivityRecord[],
-  submissions: ReadonlyMap<string, Pick<ReadingSubmissionRecord, 'status' | 'answers'>>,
+  submissions: ReadonlyMap<string, Pick<ReadingSubmissionRecord, 'status' | 'answers'> & ReadingProgressInput>,
   drafts: Readonly<Record<string, Record<string, ReadingStudentActivityAnswer>>>,
 ) {
   const bySection = new Map<string, BookSectionActivityProgress>();
@@ -59,7 +60,7 @@ export function buildBookActivityProgress(
       continue;
     }
     const sub = submissions.get(section.id);
-    const hasSubmitted = sub?.status === 'submitted' || sub?.status === 'reviewed';
+    const hasSubmitted = isReadingSubmissionCompletedByStudent(sub);
     const sectionDraft = drafts[section.id] ?? (sub?.status === 'in_progress' ? sub.answers : undefined);
     const answered = (responses: Record<string, ReadingStudentActivityAnswer> | undefined) =>
       sectionActivities.filter(act => hasActivityResponse(act, responses?.[act.id])).length;

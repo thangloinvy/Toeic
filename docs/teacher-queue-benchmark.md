@@ -47,3 +47,30 @@ Phần dữ liệu chuông sử dụng về mặt logic (tổng, nhóm, các m�
 Lọc hộp thư còn một lớp, một kỹ năng và tối đa 15 dòng không giới hạn được kích thước phản hồi: RPC trả thêm thông tin toàn bộ bài chờ chấm để nuôi chuông. Tại 500 học viên, cả hai luồng trả hơn 3 MB JSON thô (khoảng 400 kB gzip). Truy vấn báo lỗi riêng và vòng gom nhóm mô phỏng nhỏ hơn nhiều so với truy vấn chính trong phép đo; p95 của trường hợp lớn biến động giữa hai lượt chạy trên cùng máy. Ví dụ, p95 của RPC chuông là 875 ms ở lượt trong bảng và 4.149 ms ở lượt trước đó. Kích thước phản hồi gần như không đổi.
 
 Đây là đường cơ sở cục bộ để so sánh các phiên bản, không phải SLA production. Không thay đổi RPC hay triển khai dữ liệu dựa trên phép đo này. Nếu cần tối ưu tiếp, ưu tiên thử API tóm tắt riêng cho chuông (chỉ đếm/nhóm và tải chi tiết khi mở nhóm), đồng thời cho hộp thư chỉ nhận trang đã lọc và ứng viên “chấm tiếp”. Đo lại với cùng kịch bản và thử trên staging trước khi chọn phương án, vì cả hai màn hình hiện phụ thuộc vào tính nhất quán của các số tổng và danh sách.
+
+## Sau migration 087
+
+Các bảng phía trên là số đo lịch sử. Ứng dụng mới gửi `compact: true` để nhận tổng số, nhóm học sinh, thẻ của trang hiện tại và ứng viên chấm tiếp. Khi giáo viên mở một nhóm, `bellStudentId` yêu cầu thêm đúng các bài chờ của học sinh đó. Ứng dụng cũ vẫn có thể tải toàn bộ bằng cách bỏ qua hai trường này.
+
+`scripts/benchmark-teacher-queue.mjs` hiện đo hai truy vấn rút gọn. Kịch bản so sánh thứ tự trang, ứng viên chấm tiếp, tổng số của từng em và nội dung một nhóm với phản hồi đầy đủ. Hai trường `legacyBellFields` và `legacyBellDecode` là phép tính đối chiếu trên phản hồi cũ.
+
+Trên cùng bộ dữ liệu 500 học sinh và 8.000 bản ghi, trung vị 5 lượt cục bộ sau khởi động như sau.
+
+| Truy vấn | JSON trước | JSON sau | Trung vị sau |
+|---|---:|---:|---:|
+| Chuông khi chưa mở nhóm | 3.048.238 byte | 300.738 byte | 1.078,38 ms |
+| Đọc mở rộng, trang 2 | 2.932.379 byte | 184.603 byte | 687,44 ms |
+
+Giảm kích thước dữ liệu trả về lần lượt 90,1% và 93,7%. SQL vẫn cần tổng hợp trạng thái toàn cục. Số đo chạy cùng tác vụ khác nên chưa dùng để dự báo độ trễ ngoài thực tế.
+
+Đo riêng bộ tra cứu của ma trận bằng `node scripts/benchmark-class-progress.mjs`. Chương trình so sánh với cách quét và sắp xếp cũ, kiểm tra cùng ID, nhãn và trạng thái cho từng ô, tính cả thời gian dựng chỉ mục. React, mạng và cơ sở dữ liệu nằm ngoài phép đo này.
+
+Trung vị của 9 lượt chạy cục bộ trên dữ liệu đề thi giả lập, với kết quả trùng khớp ở mọi ô.
+
+| Học sinh × đề | Bản ghi | Quét từng ô | Dùng chỉ mục | Tăng tốc |
+|---|---:|---:|---:|---:|
+| 25 × 20 | 796 | 10,832 ms | 0,355 ms | 30,5 lần |
+| 50 × 100 | 7.996 | 748,821 ms | 3,064 ms | 244,4 lần |
+| 100 × 100 | 15.999 | 3.194,730 ms | 7,888 ms | 405 lần |
+
+Hệ số tăng tốc phụ thuộc kích thước lớp và số lượt nộp. Cần đo thời gian từ thao tác mở bảng đến khi hiển thị trên môi trường triển khai để đánh giá trải nghiệm thực tế.

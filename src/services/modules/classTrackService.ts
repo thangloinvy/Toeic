@@ -17,6 +17,7 @@ import {
 } from '../../types';
 import { buildStudentHubLink } from '../../utils/routing';
 import { generateUniqueSixDigitStudentPin } from '../../utils/pinGenerator';
+import { resolveExamProgressStatus } from '../../utils/progressStatusHelpers';
 import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
@@ -746,22 +747,49 @@ export const classTrackService = {
     status: SubmissionStatus,
     redoNote?: string | null
   ): Promise<void> {
-    if (!isLiveSupabase()) return;
+    const nowIso = new Date().toISOString();
+    const cleanRedoNote = status === 'needs_redo' ? (redoNote?.trim() || null) : null;
+    if (!isLiveSupabase()) {
+      const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
+      const snap = loadDemoSnapshot();
+      snap.submissions = snap.submissions.map((s) =>
+        s.id === submissionId
+          ? {
+              ...s,
+              status,
+              redo_note: cleanRedoNote,
+              teacher_reviewed_at: status === 'reviewed' ? nowIso : status === 'needs_redo' ? null : s.teacher_reviewed_at,
+            }
+          : s
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
     const sb = getSupabaseClient()!;
     const payload: Record<string, unknown> = {
       status,
-      redo_note: status === 'needs_redo' ? (redoNote?.trim() || null) : null,
+      redo_note: cleanRedoNote,
     };
+    if (status === 'reviewed') {
+      payload.teacher_reviewed_at = nowIso;
+    } else if (status === 'needs_redo') {
+      payload.teacher_reviewed_at = null;
+    }
 
     let { error } = await sb
       .from('submissions')
       .update(payload)
       .eq('id', submissionId);
 
-    if (error && /redo_note/i.test(error.message)) {
+    if (error && (/redo_note/i.test(error.message) || /teacher_reviewed_at/i.test(error.message))) {
+      const retryPayload: Record<string, unknown> = { status };
+      if (!/redo_note/i.test(error.message)) retryPayload.redo_note = cleanRedoNote;
+      if (!/teacher_reviewed_at/i.test(error.message) && 'teacher_reviewed_at' in payload) {
+        retryPayload.teacher_reviewed_at = payload.teacher_reviewed_at;
+      }
       const retry = await sb
         .from('submissions')
-        .update({ status })
+        .update(retryPayload)
         .eq('id', submissionId);
       error = retry.error;
     }
@@ -853,12 +881,7 @@ export function computeAssignmentStudentProgress(
 
   const latest = matching[0] ?? null;
 
-  let status: ClassroomProgressStatus = 'not_started';
-  if (latest) {
-    if (latest.status === 'needs_redo') status = 'needs_redo';
-    else if (latest.status === 'reviewed') status = 'completed';
-    else status = 'submitted_pending';
-  }
+  const status: ClassroomProgressStatus = resolveExamProgressStatus(latest);
 
   const dueMs = assignment.due_at ? new Date(assignment.due_at).getTime() : NaN;
   const isOverdue =

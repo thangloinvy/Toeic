@@ -1,5 +1,5 @@
-import { repeatMascotClip, useMascotVisibility } from './mascotVisibility';
-import { useEffect } from 'react';
+import { useMascotVisibility } from './mascotVisibility';
+import { useEffect, useRef } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import art from './mascot-success-cheer.webp';
 import './mascotSuccessCheer.css';
@@ -8,17 +8,17 @@ import './mascotSuccessCheer.css';
 export function MascotSuccessCheer() {
   const [targetRef, inView, element] = useMascotVisibility(true);
 
+  // A receipt plays once, even if visibility or the motion preference changes.
+  const played = useRef(false);
   useEffect(() => {
-    if (!inView) return;
+    if (!inView || played.current) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!element || motion.matches) return;
     let disposed = false;
     let playing = false;
     let clip: AnimationItem | undefined;
-    let cancelRepeat: (() => void) | undefined;
     const stop = () => {
       disposed = true;
-      cancelRepeat?.();
       element.removeAttribute('data-lottie-ready');
       clip?.destroy();
     };
@@ -37,9 +37,9 @@ export function MascotSuccessCheer() {
       clip = player.loadAnimation({
         container: element, renderer: 'svg', autoplay: false, loop: false, animationData,
       });
-      cancelRepeat = repeatMascotClip(clip, () => { clip?.goToAndPlay('success-cheer', true); });
       clip.addEventListener('DOMLoaded', () => {
         if (disposed || motion.matches) return;
+        played.current = true;
         playing = true;
         clip?.goToAndPlay('success-cheer', true);
       });

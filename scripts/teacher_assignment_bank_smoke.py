@@ -21,6 +21,20 @@ def check(page, origin, screenshots):
     rows = bank.get_by_role('list', name='Danh sách đề').get_by_role('listitem')
     search = bank.get_by_role('searchbox')
     expect(rows.first).to_be_visible()
+    # Seed a second page independently of the demo catalogue size.
+    page.evaluate('''async () => {
+        const store = await import('/src/services/demoStore.ts');
+        const snap = store.loadDemoSnapshot();
+        const sample = snap.assignments.find(a => a.folder_id && a.status !== 'archived');
+        for (let i = 0; i < 13; i++) {
+            snap.assignments.push({...sample, id:'qa-page-' + i, title:'Pagination ' + i,
+                code:'QA-PAGE-' + i, created_at:'2020-01-01T00:00:00Z'});
+        }
+        store.saveDemoSnapshot(snap);
+    }''')
+    page.reload()
+    page.get_by_text('Giao bài & Kho đề', exact=True).click()
+    expect(rows).to_have_count(12)
     initial_count = rows.count()
     assert initial_count >= 2
     page.wait_for_timeout(3500)
@@ -36,9 +50,9 @@ def check(page, origin, screenshots):
             if bounds:
                 assert bounds['x'] + bounds['width'] <= bell['x'] + 1, (w, bounds, bell)
         capture('bank-' + str(w))
-    assert initial_count == 6
+    assert initial_count == 12
     button('Trang sau').click()
-    expect(rows.first).not_to_contain_text('HW-460')
+    expect(rows.first).to_contain_text('QA-PAGE-')
     expect(button('Trang trước')).to_be_enabled()
     bank.get_by_role('combobox', name='Phần thi TOEIC').select_option('5')
     expect(rows.first).to_contain_text('HW-460')
@@ -73,7 +87,9 @@ def check(page, origin, screenshots):
     expect(preview.get_by_role('article').last).to_be_in_viewport()
     page.keyboard.press('Escape')
     expect(preview).to_have_count(0)
-    rows.nth(1).get_by_title('Xem trước đề').click()
+    # Desktop uses the split pane, where a double click opens the full preview.
+    rows.nth(1).locator('.bank-split-row-btn').dblclick()
+    page.set_viewport_size({'width': 960, 'height': 900})
     expect(preview.get_by_text('DRILL-P5', exact=True)).to_be_visible()
     capture('preview-mixed')
     preview.get_by_role('button', name=re.compile('^Sửa câu ')).first.click()
@@ -153,6 +169,7 @@ def check(page, origin, screenshots):
     expect(preview.get_by_text('Đề kiểm tra tháng 12', exact=True)).to_be_visible()
     preview.get_by_role('button', name='Soạn đề').click()
     expect(page.get_by_label('Mã đề', exact=True)).to_have_value('QA-BANK')
+    page.set_viewport_size({'width': 960, 'height': 930})
     button('Lưu bản nháp').click()
     draft = rows.filter(has_text='QA-BANK')
     expect(draft).to_contain_text('Bản nháp')

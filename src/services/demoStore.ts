@@ -1,4 +1,4 @@
-import { canAccessDemoWorksheet } from '../utils/classWorksheet';
+import { canAccessDemoWorksheet, isWorksheetBook } from '../utils/classWorksheet';
 import type { WorksheetTarget } from '../utils/classWorksheet';
 import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import {
@@ -510,6 +510,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
         !Array.isArray(parsed.auditionShopWallets)
           ? parsed.auditionShopWallets
           : {},
+      contentDistributions: Array.isArray(parsed.contentDistributions) ? parsed.contentDistributions : [],
       readingBooks:
         Array.isArray(parsed.readingBooks) && parsed.readingBooks.length > 0
           ? parsed.readingBooks
@@ -1261,6 +1262,7 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
       !Array.isArray(parsed.auditionShopWallets)
         ? parsed.auditionShopWallets
         : {},
+    contentDistributions: Array.isArray(parsed.contentDistributions) ? parsed.contentDistributions : [],
     readingBooks: Array.isArray(parsed.readingBooks) ? parsed.readingBooks : [],
     readingSections: Array.isArray(parsed.readingSections) ? parsed.readingSections : [],
     readingActivities: Array.isArray(parsed.readingActivities) ? parsed.readingActivities : [],
@@ -2401,7 +2403,7 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
   const books = (snap.readingBooks ?? []).filter(
     (b) =>
       b.status === 'published' &&
-      (b.worksheet_class_id
+      (isWorksheetBook(b)
         ? canAccessDemoWorksheet(snap, b, student.id)
         : isTestStu || isBookAssignedToStudent(b, student.id, submittedBookIds))
   );
@@ -2501,7 +2503,7 @@ export function demoGetReadingBookDetail(
 
   const book = (snap.readingBooks ?? []).find((b) => b.id === bookId);
   if (!book || book.status !== 'published' ||
-      (book.worksheet_class_id && !canAccessDemoWorksheet(snap, book, student.id))) {
+      (isWorksheetBook(book) && !canAccessDemoWorksheet(snap, book, student.id))) {
     throw new Error('Không tìm thấy cuốn sách hoặc sách chưa được mở.');
   }
 
@@ -2551,7 +2553,7 @@ export function demoGetReadingBookDetail(
     const maskedPayload =
       act.activity_type === 'multi_select' && !canRevealKey
         ? maskMultiSelectPayloadForPreSubmit(act.payload as MultiSelectPayload)
-        : book.worksheet_class_id && act.activity_type === 'short_answer' &&
+        : isWorksheetBook(book) && act.activity_type === 'short_answer' &&
           !(isSecSubmitted && isSecReviewed && (book.show_answers_after_submit ?? true))
           ? { ...act.payload, questions: (act.payload as ShortAnswerPayload).questions?.map(
               ({ sample_answer: _sample, ...question }) => question
@@ -2578,6 +2580,7 @@ export function demoGetReadingBookDetail(
 }
 
 export function demoSaveStudentReadingSection(params: {
+  expectedVersion?: string | null;
   pin: string;
   bookId: string;
   sectionId: string;
@@ -2596,7 +2599,7 @@ export function demoSaveStudentReadingSection(params: {
   }
 
   const book = snap.readingBooks?.find(b => b.id === params.bookId);
-  if (book?.worksheet_class_id && !canAccessDemoWorksheet(snap, book, student.id)) {
+  if (book && isWorksheetBook(book) && !canAccessDemoWorksheet(snap, book, student.id)) {
     throw new Error('Phiếu này chưa được giao cho bạn.');
   }
   const section = (snap.readingSections ?? []).find(
@@ -2619,6 +2622,18 @@ export function demoSaveStudentReadingSection(params: {
     (sub) => sub.student_id === student.id && sub.section_id === params.sectionId
   );
 
+  const version = existing && (existing.status !== 'in_progress' || existing.submitted_at)
+    ? existing.updated_at ?? existing.submitted_at ?? null : null;
+  if (params.status === 'submitted' && params.expectedVersion !== undefined && params.expectedVersion !== version) {
+    throw new Error('Bài đã thay đổi ở phiên khác. Hãy tải lại và kiểm tra trước khi nộp.');
+  }
+  if (params.status === 'in_progress' && existing && (
+    existing.status !== 'in_progress' || existing.submitted_at || existing.teacher_reviewed_at ||
+    existing.reviewed_at || existing.grading_status === 'teacher_graded'
+  )) {
+    throw new Error('Bài đã được nộp. Bản nháp này chưa được lưu lên máy chủ.');
+  }
+
   const incomingDuration = Math.max(0, Math.round(params.readingDurationSeconds ?? 0));
   const computedWpm =
     (section.word_count ?? 0) > 0 && incomingDuration >= 5
@@ -2633,25 +2648,37 @@ export function demoSaveStudentReadingSection(params: {
         ? computedWpm
         : existing?.reading_wpm ?? 0;
 
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date(Math.max(Date.now(), (Date.parse(version ?? '') || 0) + 1)).toISOString();
   const nextGradingStatus: ReadingSubmissionGradingStatus =
     evalRes.hasManualReviewItems ? 'pending_review' : 'auto_graded';
+  const existingRedoRequired = Boolean(
+    existing?.teacher_item_notes &&
+      typeof existing.teacher_item_notes === 'object' &&
+      (existing.teacher_item_notes as Record<string, unknown>).__meta_workflow &&
+      ((existing.teacher_item_notes as Record<string, { redo_required?: boolean }>).__meta_workflow?.redo_required === true)
+  );
+  const preserveReviewed =
+    existing?.status === 'reviewed' &&
+    !(params.status === 'submitted' && existingRedoRequired);
   const saved: ReadingSubmissionRecord = existing
     ? {
         ...existing,
         answers: params.answers,
         auto_score: evalRes.autoScore,
         auto_total: evalRes.autoTotal,
-        status: params.status,
-        grading_status:
-          params.status === 'submitted'
+        status: preserveReviewed ? 'reviewed' : params.status,
+        grading_status: preserveReviewed
+          ? existing.grading_status ?? 'teacher_graded'
+          : params.status === 'submitted'
             ? nextGradingStatus
             : existing.grading_status ?? 'auto_graded',
         time_spent_seconds: Math.max(existing.time_spent_seconds ?? 0, params.timeSpentSeconds),
         reading_duration_seconds: resolvedDuration,
         reading_wpm: resolvedWpm,
         submitted_at:
-          params.status === 'submitted' ? nowIso : existing.submitted_at,
+          !preserveReviewed && params.status === 'submitted'
+            ? nowIso
+            : existing.submitted_at,
         updated_at: nowIso,
       }
     : {

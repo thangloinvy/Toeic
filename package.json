@@ -5,6 +5,7 @@
   "description": "",
   "scripts": {
     "test": "node scripts/run-tests.mjs",
+    "test:progress": "python3 -B scripts/student_outstanding_smoke.py && python3 -B scripts/worksheet_links_smoke.py",
     "test:figma": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/figma_conformance_smoke.py",
     "design:sync": "node scripts/sync-design-tokens.mjs",
     "design:check": "node scripts/sync-design-tokens.mjs --check",

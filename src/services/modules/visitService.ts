@@ -1,3 +1,4 @@
+import { getReadingWorkflowMeta } from '../../utils/readingFeedbackCodec';
 import { getSupabaseClient, isLiveSupabaseMode } from '../supabaseClient';
 import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import { isTestStudentAccount } from '../../types';
@@ -307,10 +308,12 @@ export const visitService = {
         const sec = secMap.get(rs.section_id);
         assignments.push({
           id: `reading:${rs.id}`,
-          kind: book?.worksheet_class_id ? 'worksheet' : 'reading',
+          kind: book?.worksheet_class_id || book?.content_kind === 'worksheet' ? 'worksheet' : 'reading',
           title: book?.title ?? 'Sách đọc hiểu',
           subtitle: sec?.title ?? null,
-          status: rs.status,
+          status: getReadingWorkflowMeta(rs.teacher_item_notes)?.redo_required
+            ? rs.status === 'submitted' ? 'submitted_pending' : 'needs_redo'
+            : rs.status === 'in_progress' && rs.submitted_at ? 'submitted_pending' : rs.status,
           score_label:
             (rs.auto_total ?? 0) > 0
               ? `${rs.auto_score ?? 0}/${rs.auto_total} câu tự động`

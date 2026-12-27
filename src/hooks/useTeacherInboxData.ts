@@ -38,7 +38,10 @@ import {
 } from '../utils/inboxClassifier';
 import { auditPendingGradingSummary } from '../utils/pendingGradingAuditor';
 
+import type { VideoMatrixRow } from '../services/modules/videoWorksheetService';
+
 export interface TeacherInboxModuleData {
+  matrixVideos?: VideoMatrixRow[];
   matrixExams?: Awaited<ReturnType<typeof fetchMatrixExams>>;
   matrixReading?: Awaited<ReturnType<typeof fetchMatrixReading>>;
   writingTasks: QueueWritingTask[];
@@ -108,6 +111,7 @@ export function useTeacherInboxData(params: {
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }) {
   const { teacherId, workspace, onReloadWorkspace, onNotify, serverQueue, errorBank, readingTab, inboxActive, onMissingQueue } = params;
+  const [bellStudentId, setBellStudentId] = useState<string>();
   const [matrix, setMatrix] = useState(false);
   const [filters, setFilters] = useState<QueueFilters | null>(null);
   const [result, setResult] = useState<{ teacher: string; filters: QueueFilters | null; data: TeacherQueueResult }>();
@@ -157,6 +161,10 @@ export function useTeacherInboxData(params: {
     const loaders: Record<string, () => Promise<Partial<TeacherInboxModuleData> & {
       reports?: QuestionIssueReportRecord[];
     }>> = {
+      video_response_submissions: async () => {
+        const { videoWorksheetService } = await import('../services/modules/videoWorksheetService');
+        return { matrixVideos: await videoWorksheetService.matrix() };
+      },
       submissions: async () => ({ matrixExams: await fetchMatrixExams() }),
       reading_submissions: async () => ({ matrixReading: await fetchMatrixReading() }),
       writing_submissions: async () => {
@@ -181,6 +189,7 @@ export function useTeacherInboxData(params: {
     setLoadingModules(true);
     await Promise.all((tables ?? Object.keys(loaders)).map(async table => {
       if (!loaders[table]) return;
+      if (table === 'video_response_submissions' && serverQueue && !matrix) return;
       if (!serverQueue && (table === 'reading_submissions' || table === 'submissions')) return;
       if (serverQueue && table === 'receipts' && !readingTab) return;
       if (serverQueue && !matrix && !['issues', 'receipts'].includes(table) &&
@@ -214,7 +223,7 @@ export function useTeacherInboxData(params: {
     setQueueFailed(false);
 
     const runAttempt = (attempt: number) => {
-      void fetchTeacherGradingQueue(filters, workspace, conflicts, localReviewedMap, controller.signal)
+      void fetchTeacherGradingQueue(filters, workspace, conflicts, localReviewedMap, controller.signal, bellStudentId)
         .then(data => {
           if (data && !controller.signal.aborted) {
             setResult({ teacher: teacherId, filters, data });
@@ -249,7 +258,7 @@ export function useTeacherInboxData(params: {
       controller.abort();
       if (retryTimer !== undefined) clearTimeout(retryTimer);
     };
-  }, [serverQueue, teacherId, filters, workspace, conflicts, localReviewedMap, onMissingQueue, inboxActive, queueRetryNonce]);
+  }, [serverQueue, teacherId, filters, workspace, conflicts, localReviewedMap, onMissingQueue, inboxActive, queueRetryNonce, bellStudentId]);
 
   useEffect(() => {
     void refreshModuleData();
@@ -428,6 +437,34 @@ export function useTeacherInboxData(params: {
             er.id === submissionId ? { ...er, teacher_reviewed_at: nowIso } : er
           ),
         }));
+      } else if (module === 'exam') {
+        setModuleData((prev) => ({
+          ...prev,
+          matrixExams: prev.matrixExams?.map((s) =>
+            s.id === submissionId
+              ? {
+                  ...s,
+                  status: s.status === 'submitted' ? 'reviewed' : s.status,
+                  teacher_reviewed_at: nowIso,
+                  ...(teacherFeedback?.trim() ? { teacher_feedback: teacherFeedback.trim() } : {}),
+                }
+              : s
+          ),
+        }));
+      } else if (module === 'reading') {
+        setModuleData((prev) => ({
+          ...prev,
+          matrixReading: prev.matrixReading?.map((r) =>
+            r.id === submissionId
+              ? {
+                  ...r,
+                  status: r.status === 'submitted' ? 'reviewed' : r.status,
+                  reviewed_at: r.reviewed_at || nowIso,
+                  teacher_reviewed_at: nowIso,
+                }
+              : r
+          ),
+        }));
       }
       if (module === 'exam') await onReloadWorkspace(['submissions']);
       if (module === 'reading') await onReloadWorkspace(['reading_submissions']);
@@ -453,7 +490,13 @@ export function useTeacherInboxData(params: {
       const erIds = new Set(
         items.filter((i) => i.module === 'error_redo').map((i) => i.submissionId)
       );
-      if (srIds.size > 0 || lrIds.size > 0 || erIds.size > 0) {
+      const examIds = new Set(
+        items.filter((i) => i.module === 'exam').map((i) => i.submissionId)
+      );
+      const readingIds = new Set(
+        items.filter((i) => i.module === 'reading').map((i) => i.submissionId)
+      );
+      if (srIds.size > 0 || lrIds.size > 0 || erIds.size > 0 || examIds.size > 0 || readingIds.size > 0) {
         setModuleData((prev) => ({
           ...prev,
           speedAttempts: prev.speedAttempts.map((a) =>
@@ -472,6 +515,25 @@ export function useTeacherInboxData(params: {
           ),
           errorRedos: prev.errorRedos.map((er) =>
             erIds.has(er.id) ? { ...er, teacher_reviewed_at: nowIso } : er
+          ),
+          matrixExams: prev.matrixExams?.map((s) =>
+            examIds.has(s.id)
+              ? {
+                  ...s,
+                  status: s.status === 'submitted' ? 'reviewed' : s.status,
+                  teacher_reviewed_at: nowIso,
+                }
+              : s
+          ),
+          matrixReading: prev.matrixReading?.map((r) =>
+            readingIds.has(r.id)
+              ? {
+                  ...r,
+                  status: r.status === 'submitted' ? 'reviewed' : r.status,
+                  reviewed_at: r.reviewed_at || nowIso,
+                  teacher_reviewed_at: nowIso,
+                }
+              : r
           ),
         }));
       }
@@ -527,6 +589,7 @@ export function useTeacherInboxData(params: {
     pendingReadingActionCount,
     pendingCountByStudentId: pendingAuditSummary.pendingCountByStudentId,
     pendingGroupsByStudent: pendingAuditSummary.groupsByStudent,
+    bellDetails: queue?.compact ? { studentId: bellStudentId, select: setBellStudentId, failed: queueFailed } : undefined,
     refreshModuleData,
     markItemReviewed,
     batchMarkReviewed,
