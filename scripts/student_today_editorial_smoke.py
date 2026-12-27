@@ -31,6 +31,66 @@ def summary(number, title, cover):
                 total_sections=3, completed_sections=1, in_progress_sections=0)
 
 
+FEEDBACK = [
+    dict(id='note-1', module_type='exam', source_id='first', student_id=SID,
+         sent_at='2026-01-02T10:00:00Z', seen_at=None, requires_redo=False,
+         title='Bài đọc số 1', summary_preview='Em đã xác định đúng ý chính.'),
+    dict(id='note-2', module_type='writing', source_id='second', student_id=SID,
+         sent_at='2026-01-01T10:00:00Z', seen_at='2026-01-01T11:00:00Z', requires_redo=True,
+         title='Đoạn văn số 2', summary_preview='Em sửa lại thì quá khứ nhé.'),
+]
+
+
+def check_search(page, feed, filters):
+    toggle = feed.get_by_role('button', name='Tìm bài', exact=True)
+    toggle.click()
+    box = feed.get_by_role('searchbox', name='Tìm bài tập')
+    expect(box).to_be_focused()
+    order = feed.get_by_role('combobox', name='Sắp xếp bài tập', exact=True)
+    order.select_option('due')
+    expect(feed.locator('.today-ledger li').first).to_contain_text(EXAMS[0]['title'])
+    order.select_option('title')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    box.fill('lap BAY')
+    expect(filters.get_by_role('button', name='Cần sửa 1')).to_have_attribute('aria-pressed', 'true')
+    expect(feed.locator('.today-ledger li')).to_contain_text(EXAMS[2]['title'])
+    box.fill('design-3')
+    expect(filters.get_by_role('button', name='Đã xong 1')).to_have_attribute('aria-pressed', 'true')
+    expect(feed.get_by_role('progressbar')).to_have_attribute('aria-valuemax', '4')
+    box.fill('khong-co-bai-nay')
+    expect(feed.get_by_text('Không tìm thấy bài', exact=False)).to_be_visible()
+    box.press('Escape')
+    expect(box).to_have_value('')
+    expect(filters.get_by_role('button', name='Cần làm 2')).to_have_attribute('aria-pressed', 'true')
+    box.press('Escape')
+    expect(toggle).to_be_focused()
+
+
+def check_feedback(page):
+    bell = page.get_by_role('button', name='Phản hồi, 1 nhận xét mới', exact=True)
+    bell.click()
+    panel = page.get_by_test_id('student-feedback-bell-popover')
+    box = panel.get_by_role('searchbox', name='Tìm nhận xét')
+    expect(box).to_be_in_viewport()
+    unread = panel.get_by_role('button', name='Chưa xem 1')
+    unread.click()
+    expect(panel.get_by_text('Bài đọc số 1')).to_be_visible()
+    expect(panel.get_by_text('Đoạn văn số 2')).to_have_count(0)
+    unread.press('ArrowRight')
+    expect(panel.get_by_role('button', name='Cần sửa 1')).to_be_focused()
+    box.fill('QUA khu')
+    expect(panel.get_by_text('Đoạn văn số 2')).to_be_visible()
+    expect(panel.get_by_role('button', name='Chưa xem 0')).to_be_visible()
+    box.fill('zzz')
+    expect(panel.get_by_role('button', name='Xem tất cả nhận xét')).to_be_visible()
+    box.press('Escape')
+    expect(box).to_have_value('')
+    assert panel.evaluate('el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth')
+    box.press('Escape')
+    expect(panel).not_to_be_visible()
+    expect(bell).to_be_focused()
+
+
 def check_task_switching(page, filters, mobile, screenshots):
     buttons = filters.get_by_role('button')
     tasks = page.locator('#student-today-task-list')
@@ -134,10 +194,11 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
         if check_3d or check_ripple: sizes.insert(1, (1280, 800))
         cases = [(w, h, 'opening' if check_3d and not check_ripple else 'exam') for w,h in sizes]
         if not check_ripple and not check_3d:
+            cases.extend([(1440,900,'feedback'), (320,640,'feedback')])
             cases.extend([(1440,900,'layered'), (1280,720,'static'), (390,844,'layered')])
         bp01 = json.loads((Path(__file__).resolve().parents[1] / 'tests/design-system/figma-baseline.json').read_text())['frames']['BP01']
         for width, height, case in cases:
-            reading = case != 'exam'
+            reading = case not in ('exam', 'feedback')
             book = summary(2, 'Robin Hood' if reading else 'Bìa do giáo viên cung cấp', COVER)
             if case == 'static':
                 book['book'].update(story_scene_url=ORIGIN+'/fixtures/art.svg', story_scene_layers={'mode':'static'})
@@ -187,6 +248,8 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
                     result = dict(student=STUDENT, classes=[], assignments=[] if reading else EXAMS, vocab_cards=[],
                                   session_token=TOKEN, session_expires_at='2099-01-01T00:00:00Z',
                                   recent_game_sessions=[], pedagogy_settings={'mastery_streak_threshold': 3})
+                if rpc == 'get_student_feedback_notifications' and case == 'feedback':
+                    result = FEEDBACK
                 if rpc == 'get_student_reading_books':
                     result = [book] if reading else [book, broken, missing]
                 if rpc == 'get_student_weakness_profile':
@@ -206,6 +269,13 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             expect(hero.get_by_test_id('recommended-task')).to_have_count(1)
             expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
             cta = hero.get_by_test_id('recommended-task')
+            if case == 'feedback':
+                check_feedback(page)
+                assert not any('mark_student_feedback' in url for url in resources)
+                assert not errors, errors
+                print(f'PASS Feedback {width}px filters, search and read state')
+                ctx.close()
+                continue
             if not reading:
                 expect(hero.locator('.today-panorama')).to_be_visible()
             if case in ('layered', 'static'):
@@ -365,6 +435,9 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             expect(page.get_by_role('heading',name='Bài tập của em',exact=True)).to_be_focused()
             if width in (390, 1440):
                 check_task_switching(page, filters, width == 390, screenshots)
+            if width in (320, 390, 1440):
+                check_search(page, feed, filters)
+                print(f'PASS Search {width}px with keyboard and task counts')
             redo = filters.get_by_role('button', name='Cần sửa 1', exact=True)
             redo.click()
             expect(redo).to_have_attribute('aria-pressed', 'true')
@@ -387,7 +460,7 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             columns = grid.evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
             assert columns == expected, (width, columns, expected)
             print(f'PASS BP02 {width}px: {columns} columns')
-            search.fill('chưa có bìa')
+            search.fill('chua co BIA' if width < 768 else 'chưa có bìa')
             tiles = page.locator('.reading-shelf-tile')
             expect(tiles).to_have_count(1)
             expect(tiles.first).to_contain_text('Sách chưa có bìa')

@@ -659,6 +659,81 @@ html:not(.fc-explore-light) .student-studio-shell:has(.student-today) .student-t
 .today-feed h2 {
   scroll-margin-top: 5.5rem;
 }
+.today-find-toggle {
+  color: var(--fc-student-nav-accent);
+}
+.today-find-toggle:hover,
+.today-find-toggle[aria-expanded='true'] {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.student-list-search,
+.today-find-order {
+  background: var(--fc-study-surface);
+  border: 1px solid var(--fc-study-control);
+  color: var(--fc-study-text);
+}
+.student-list-search input:focus-visible {
+  outline: none;
+}
+.student-list-search input::placeholder {
+  color: var(--fc-study-muted);
+}
+.student-list-search:focus-within {
+  outline: 2px solid var(--fc-study-primary);
+  outline-offset: 1px;
+}
+#today-finder .student-list-search {
+  flex: 3 1 14rem;
+}
+.today-find-order {
+  flex: 1 1 13rem;
+  justify-content: space-between;
+}
+.today-find-order > span {
+  margin-right: auto;
+}
+.student-feedback-filters::before {
+  content: "";
+  position: absolute;
+  inset: 0.25rem auto 0.25rem 0.25rem;
+  width: calc((100% - 0.5rem) / 3);
+  background: var(--fc-study-surface);
+  border: 1px solid var(--fc-study-selected-border);
+  border-radius: 0.5rem;
+  transform: translateX(calc(var(--selected) * 100%));
+}
+@media (min-height: 560px) {
+  .student-feedback-tools {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .student-feedback-tools + div button {
+    scroll-margin-top: 8rem;
+  }
+}
+html:not(.fc-explore-light) #today-finder :is(.student-list-search, .today-find-order) {
+  color-scheme: dark;
+  background: var(--fc-explore-surface);
+  border-color: color-mix(in srgb, var(--fc-explore-muted) 62%, transparent);
+  color: var(--fc-explore-text);
+  outline-color: var(--fc-explore-gold);
+}
+html:not(.fc-explore-light) #today-finder input::placeholder {
+  color: var(--fc-explore-muted);
+}
+@keyframes fc-finder-open {
+  from { opacity: 0; clip-path: inset(0 0 0 30% round 1rem); }
+  to { opacity: 1; clip-path: inset(-4px round 0.75rem); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fc-reduce-motion) .student-feedback-filters::before {
+    transition: transform var(--fc-motion-select) var(--fc-ease-reveal);
+  }
+  html:not(.fc-reduce-motion) #today-finder {
+    animation: fc-finder-open var(--fc-motion-select) var(--fc-ease-reveal);
+  }
+}
 .today-task-switcher {
   --position: var(--selected);
 }

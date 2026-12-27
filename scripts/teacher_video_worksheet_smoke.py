@@ -46,6 +46,37 @@ def student_start(page, pin):
     expect(page.get_by_role('region', name='Bài tập của em', exact=True)).to_be_visible()
 
 
+def check_copy_recovery(page, row):
+    # Block both clipboard paths only in this isolated tab. Never use the system clipboard.
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+          writeText: async text => {window.qaInvite = text; throw Error('blocked')}
+        }});
+        document.execCommand = () => {throw Error('blocked')};
+    }""")
+    invite = row.get_by_role('button', name='Sao chép lời mời gửi Zalo')
+    invite.click()
+    dialog = page.get_by_role('dialog', name='Sao chép lời mời Zalo')
+    text = dialog.get_by_label('Lời mời kèm liên kết')
+    expect(dialog).to_contain_text('Bài đang ở bản nháp')
+    payload = text.input_value()
+    assert payload == page.evaluate('window.qaInvite')
+    assert TITLE in payload and 'videoId=' in payload and 'Mã PIN của em:' not in payload
+    dialog.get_by_role('button', name='Chọn tất cả').click()
+    assert text.evaluate('el => el.selectionStart === 0 && el.selectionEnd === el.value.length')
+    text.press('Escape')
+    expect(invite).to_be_focused()
+    expect(page.locator('body > textarea')).to_have_count(0)
+    page.evaluate("""() => {
+        navigator.clipboard.writeText = async text => {window.qaLink = text};
+    }""")
+    row.get_by_role('button', name='Copy link').click()
+    expect(row.get_by_text('Đã chép')).to_be_visible()
+    assert page.evaluate('window.qaLink') in payload
+    page.evaluate('() => {delete navigator.clipboard; delete document.execCommand}')
+    print('PASS clipboard success and manual recovery of the complete draft invitation')
+
+
 def check(build):
     def serve(route):
         url = urlparse(route.request.url)
@@ -160,6 +191,8 @@ def check(build):
         assert page.evaluate("k => JSON.parse(localStorage.getItem(k)).worksheets.length", DEMO_KEY) == 1
         assert page.evaluate("k => JSON.parse(localStorage.getItem(k)).worksheets[0].instructions", DEMO_KEY) == INSTRUCTIONS
         print('PASS teacher draft explicit class, HTTPS, exact Markdown/5 images/table, bulk prompts, lost ACK without duplicate')
+
+        check_copy_recovery(page, row)
 
         # Draft is absent for its actual student. Tab shares only the isolated browser fixture.
         learner = ctx.new_page()

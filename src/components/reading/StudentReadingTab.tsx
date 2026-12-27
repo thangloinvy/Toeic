@@ -1,3 +1,4 @@
+import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { BookshelfFirefly } from './BookshelfFirefly';
 import { chapterIllustration, CheckBeforeSubmit, PracticeHeading, ReadingReference } from './ReadingPractice';
@@ -1599,10 +1600,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     const availableLevels = sortShelfLevels(
       Array.from(new Set(uniqueBooks.flatMap((b) => extractBookLevels(b.book.level))))
     );
-    const query = shelfQuery.trim().toLocaleLowerCase('vi');
+    const query = normalizeSearchText(shelfQuery);
     const filtering = !!query || shelfFilter !== 'all' || shelfLevelFilter !== 'all';
     const matches = uniqueBooks.filter(({ book, completed_sections, total_sections, in_progress_sections }) => {
-      if (query && ![book.title, book.author, book.level].some(value => value?.toLocaleLowerCase('vi').includes(query))) return false;
+      if (!matchesSearch(query, book.title, book.author, book.level)) return false;
       if (shelfLevelFilter !== 'all' && !extractBookLevels(book.level).includes(shelfLevelFilter)) return false;
       const done = total_sections > 0 && completed_sections >= total_sections;
       const started = completed_sections > 0 || in_progress_sections > 0;

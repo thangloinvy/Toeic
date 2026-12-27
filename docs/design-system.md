@@ -93,6 +93,16 @@
 
 Chỉ lưu bộ lọc sau khi chọn xong. Dùng ←, →, Home hoặc End trên hàng nút để chuyển mục. Khi hệ điều hành hoặc cài đặt học sinh bật giảm chuyển động, nội dung đổi ngay khi xác nhận, không trượt ngang.
 
+### Tìm bài, đọc nhận xét và chia sẻ liên kết
+
+| Mẫu Open UI | Cách áp dụng |
+|---|---|
+| [Globetrotter · Tìm kiếm](https://github.com/21ar/open-ui/blob/main/guides/references/1130451690/DESIGN.md) và [Family · Sắp xếp](https://github.com/21ar/open-ui/blob/main/guides/references/1336465393/DESIGN.md) | Nút Tìm bài mở ô nhập ngay dưới tiêu đề. Có thể xếp theo hạn nộp hoặc tên trong từng nhóm. Bài thiếu hạn xếp sau cùng khi chọn Hạn sớm nhất. Thanh tiến độ giữ số liệu gốc. |
+| [JioHotstar · Lọc theo mục](https://github.com/21ar/open-ui/blob/main/guides/references/1060482617/DESIGN.md) và [Slack · Chưa đọc](https://github.com/21ar/open-ui/blob/main/guides/references/1281036628/DESIGN.md) | Trong chuông nhận xét, nền chọn trượt giữa ba nút cố định. Các số đếm theo nội dung tìm và có thể chồng lấp. Chỉ mở chi tiết mới ghi nhận đã xem. |
+| [Telegram · Sao chép](https://github.com/21ar/open-ui/blob/main/guides/references/1412971450/DESIGN.md) và [Family · Hộp thoại](https://github.com/21ar/open-ui/blob/main/guides/references/1151880988/DESIGN.md) | Giữ thao tác một chạm và phản hồi tại nút. Nếu trình duyệt chặn sao chép, hộp thoại cho giáo viên chọn toàn bộ liên kết hoặc lời mời gốc, kèm cảnh báo nếu bài còn ở bản nháp. |
+
+Tìm bài, sách và nhận xét đều hỗ trợ tiếng Việt không dấu. Từ khóa dùng trong phiên xem hiện tại, không lưu vào hồ sơ. Khi đang gõ, Esc xóa từ khóa trước rồi mới đóng ô tìm bài hoặc bảng nhận xét. Tắt hiệu ứng khi học sinh chọn giảm chuyển động.
+
 <a id="bp01-explore"></a>
 
 ### Hôm nay · BP01 · Phương án 2 (Explore)

@@ -157,14 +157,7 @@ export function computeWaitHours(isoDate: string): number {
   return Math.max(0, (Date.now() - ms) / 3_600_000);
 }
 
-export function normalizeInboxSearchText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase('vi')
-    .replaceAll('đ', 'd')
-    .trim();
-}
+export { normalizeSearchText as normalizeInboxSearchText } from './listSearch';
 
 export function formatCompactWaitDurationVi(isoDate: string): {
   label: string;

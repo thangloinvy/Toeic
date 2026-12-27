@@ -1,3 +1,6 @@
+import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
+import { navigateButtonRow } from '../ui/patterns/horizontalNavigation';
+import { StudentListSearch } from './StudentListSearch';
 import { ContextMascot } from '../mascots/ContextMascot';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -54,6 +57,13 @@ const MODULE_LABEL: Record<FeedbackNotificationModuleType, string> = {
   error_redo: 'Làm lại câu yếu',
 };
 
+const filters = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'unread', label: 'Chưa xem' },
+  { id: 'redo', label: 'Cần sửa' },
+] as const;
+type FeedbackFilter = typeof filters[number]['id'];
+
 export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
   notifications,
   toastNotification,
@@ -63,9 +73,36 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
   worksheetIds,
 }) => {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<FeedbackFilter>('all');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const unreadCount = notifications.filter((n) => !n.seen_at).length;
+  const unread = notifications.filter(n => !n.seen_at);
+  const unreadCount = unread.length;
+
+  const term = open ? normalizeSearchText(query) : '';
+  const moduleLabel = (n: StudentFeedbackNotificationRecord) =>
+    n.container_id && worksheetIds?.has(n.container_id) ? 'Phiếu bài tập' : MODULE_LABEL[n.module_type];
+  const matches = term
+    ? notifications.filter(n => matchesSearch(term, n.title, n.summary_preview, moduleLabel(n)))
+    : notifications;
+  const groups = {
+    all: matches,
+    unread: term ? matches.filter(n => !n.seen_at) : unread,
+    redo: open ? matches.filter(n => n.requires_redo) : [],
+  };
+  const visible = groups[filter];
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [filter, term]);
 
   useEffect(() => {
     if (!open) return;
@@ -75,12 +112,12 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape' && !e.isComposing) close();
     };
-    document.addEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
     };
   }, [open]);
@@ -90,7 +127,12 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
       <div className="relative shrink-0" ref={containerRef}>
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          ref={trigger}
+          onClick={() => {
+            setQuery('');
+            setFilter('all');
+            setOpen(v => !v);
+          }}
           data-testid="student-feedback-bell"
           aria-expanded={open}
           aria-label={unreadCount ? `Phản hồi, ${unreadCount} nhận xét mới` : 'Phản hồi'}
@@ -105,9 +147,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
               : 'Thông báo nhận xét từ Thầy/Cô'
           }
         >
-          <Bell
-            className={`w-4 h-4 shrink-0 ${unreadCount > 0 ? 'motion-safe:animate-pulse' : ''}`}
-          />
+          <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
           {unreadCount > 0 ? (
             <span className="tabular-nums">
               {unreadCount}{!compact && <span className="max-lg:sr-only"> nhận xét mới</span>}
@@ -120,9 +160,9 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
         {open ? (
           <div
             data-testid="student-feedback-bell-popover"
-            className="fixed inset-x-3 top-[68px] md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:w-[400px] max-h-[75vh] flex flex-col rounded-2xl bg-white border border-fc-divider shadow-2xl overflow-hidden z-50"
+            className="fixed inset-x-3 top-[68px] md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:w-[400px] max-h-[min(75dvh,calc(100dvh-5rem))] flex flex-col text-fc-text rounded-2xl bg-white border border-fc-divider shadow-2xl overflow-hidden z-50"
           >
-            <div className="px-4 py-3 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-fc-selected-border flex items-center justify-between gap-2">
+            <div className="shrink-0 px-4 py-2 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-fc-selected-border flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs sm:text-sm font-extrabold text-fc-text flex items-center gap-1.5">
                   <MessageSquareHeart className="w-4 h-4 text-fc-primary shrink-0" />
@@ -136,21 +176,48 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
-                className="size-11 rounded-lg text-fc-muted hover:bg-white inline-flex items-center justify-center"
+                onClick={close}
+                className="size-11 shrink-0 rounded-lg text-fc-muted hover:bg-white inline-flex items-center justify-center"
                 aria-label="Đóng"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-2.5 clean-scroll">
-              {notifications.length === 0 ? (
-                <div className="p-6 text-center text-xs text-fc-muted">
-                  Chưa có nhận xét nào từ Thầy/Cô — khi có góp ý bài mới sẽ hiện tại đây.
+            <div className="min-h-0 overflow-y-auto overscroll-contain clean-scroll" ref={list}>
+              {notifications.length > 0 && (
+                <div className="student-feedback-tools space-y-2 border-b border-fc-divider bg-white p-2">
+                  <StudentListSearch label="Tìm nhận xét" placeholder="Tên bài hoặc lời nhận xét"
+                    value={query} onChange={setQuery} />
+                  <fieldset aria-label="Lọc nhận xét" onKeyDown={navigateButtonRow}
+                    style={{ '--selected': filters.findIndex(item => item.id === filter) } as React.CSSProperties}
+                    className="student-feedback-filters relative grid min-w-0 grid-cols-3 rounded-xl bg-fc-workspace p-1">
+                    {filters.map(({ id, label }) => (
+                      <button key={id} type="button" aria-pressed={id === filter}
+                        className="relative flex min-h-11 flex-wrap items-center justify-center gap-x-1 rounded-lg px-0.5 text-xs font-bold text-fc-muted aria-pressed:text-fc-primary"
+                        onClick={() => setFilter(id)}>
+                        {label} <span className="tabular-nums">{groups[id].length}</span>
+                      </button>
+                    ))}
+                  </fieldset>
+                  <span className="sr-only" role="status">{visible.length} nhận xét</span>
                 </div>
-              ) : (
-                notifications.map((n) => {
+              )}
+              <div className="p-3 space-y-2.5">
+                {notifications.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-fc-muted">
+                    Chưa có nhận xét nào từ Thầy/Cô — khi có góp ý bài mới sẽ hiện tại đây.
+                  </div>
+                ) : visible.length === 0 ? (
+                  <div className="px-2 py-3 text-center text-sm text-fc-muted">
+                    <p>{term ? 'Không có nhận xét phù hợp trong mục này.'
+                      : filter === 'unread' ? 'Em đã xem hết nhận xét.' : 'Không có nhận xét yêu cầu sửa bài.'}</p>
+                    <button type="button" className="min-h-11 font-semibold text-fc-primary"
+                      onClick={() => { setQuery(''); setFilter('all'); }}>
+                      Xem tất cả nhận xét
+                    </button>
+                  </div>
+                ) : visible.map((n) => {
                   const Icon = MODULE_ICON[n.module_type] ?? MessageSquareHeart;
                   const isUnread = !n.seen_at;
                   return (
@@ -174,11 +241,11 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                             <Icon className="w-3.5 h-3.5" />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-fc-text truncate">
+                            <div className="text-xs font-extrabold text-fc-text [overflow-wrap:anywhere]">
                               {n.title}
                             </div>
                             <div className="text-[10px] text-fc-muted">
-                              {n.container_id && worksheetIds?.has(n.container_id) ? 'Phiếu bài tập' : MODULE_LABEL[n.module_type]} ·{' '}
+                              {moduleLabel(n)} ·{' '}
                               {new Date(n.sent_at).toLocaleString('vi-VN', {
                                 hour: '2-digit',
                                 minute: '2-digit',
@@ -209,12 +276,12 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                       </div>
 
                       {n.summary_preview ? (
-                        <p className="text-xs text-fc-text leading-relaxed line-clamp-2">
+                        <p className={`text-xs text-fc-text leading-relaxed [overflow-wrap:anywhere] ${term ? '' : 'line-clamp-2'}`}>
                           “{n.summary_preview}”
                         </p>
                       ) : null}
 
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                         {n.requires_redo ? (
                           <span className="text-[10px] font-extrabold text-fc-pending bg-fc-pending-bg px-2 py-0.5 rounded-md">
                             Cần sửa lại câu sai
@@ -236,8 +303,8 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                       </div>
                     </div>
                   );
-                })
-              )}
+                })}
+              </div>
             </div>
           </div>
         ) : null}

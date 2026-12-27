@@ -146,7 +146,7 @@ import { StudentErrorBoundary } from './StudentErrorBoundary';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
 import { StudentReadingShelfCard } from './StudentReadingShelfCard';
 import { StudentWorkspaceNavBar } from './StudentWorkspaceNavBar';
-import { TodayTaskSwitcher } from './TodayTaskSwitcher';
+import { TodayTaskFeed } from './TodayTaskFeed';
 import { selectStudentReadingShelf } from '../../utils/studentReadingShelf';
 import { Badge } from '../ui/badge';
 import './studentToday.css';
@@ -351,12 +351,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   function setAssignFilter(filter: AssignmentFilter) {
     if (!filterStudentId) return;
     setAssignmentFilterChoice({ studentId: filterStudentId, filter });
-    setShowAllTodayTasks(false);
     try { sessionStorage.setItem(`fluencycoach:today-filter:${filterStudentId}`, filter); }
     catch { /* The current view still works when storage is disabled. */ }
   }
   const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
-  const [showAllTodayTasks, setShowAllTodayTasks] = useState(false);
   const [writingInitialSection, setWritingInitialSection] = useState<
     'essays' | 'clinic' | undefined
   >(() =>
@@ -3368,25 +3366,23 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
               <div className="today-workbench">
                 <section className="today-feed" aria-labelledby="student-today-feed-title">
-                  <div className="today-feed-heading">
-                    <h2 id="student-today-feed-title" tabIndex={-1}>Bài tập của em</h2>
-                  </div>
-                  {extrasState === 'ready' && !loadingTasks && !hasIncompleteData && shownTaskCount > 0 && (
-                    <div className="mb-3 flex flex-wrap items-center gap-3 text-xs font-semibold tabular-nums">
-                      <span>Đã nộp hoặc hoàn thành {submittedTasks}/{shownTaskCount} bài</span>
-                      <div role="progressbar" aria-label="Bài tập đã nộp hoặc hoàn thành" aria-valuemin={0}
-                        aria-valuenow={submittedTasks} aria-valuemax={shownTaskCount}
-                        className="h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-[var(--fc-ui-divider)]">
-                        <div className="fc-session-fill h-full origin-left rounded-full bg-[var(--fc-ui-primary)]"
-                          style={{ transform: `scaleX(${submittedTasks / shownTaskCount})` }} />
+                  <TodayTaskFeed
+                    key={filterStudentId}
+                    progress={extrasState === 'ready' && !loadingTasks && !hasIncompleteData && shownTaskCount > 0 && (
+                      <div className="mb-3 flex flex-wrap items-center gap-3 text-xs font-semibold tabular-nums">
+                        <span>Đã nộp hoặc hoàn thành {submittedTasks}/{shownTaskCount} bài</span>
+                        <div role="progressbar" aria-label="Bài tập đã nộp hoặc hoàn thành" aria-valuemin={0}
+                          aria-valuenow={submittedTasks} aria-valuemax={shownTaskCount}
+                          className="h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-[var(--fc-ui-divider)]">
+                          <div className="fc-session-fill h-full origin-left rounded-full bg-[var(--fc-ui-primary)]"
+                            style={{ transform: `scaleX(${submittedTasks / shownTaskCount})` }} />
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  <TodayTaskSwitcher
+                    )}
                     value={assignFilter}
                     groups={todayTaskGroups}
                     onChange={setAssignFilter}
-                    trackFilters={activeTracks.length > 1 && (
+                    trackFilters={reset => activeTracks.length > 1 && (
                       <div className="today-track-filters">
                         <FcElasticTabs
                           size="sm"
@@ -3394,29 +3390,26 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           value={trackFilter}
                           onChange={(next) => {
                             setTrackFilter(next);
-                            setShowAllTodayTasks(false);
+                            reset();
                           }}
                         />
                       </div>
                     )}
                   >
-                    {(filter, preview) => {
-                      const tasks = todayTaskGroups[filter];
-                      const visibleTasks = tasks;
-                      const expanded = showAllTodayTasks && !preview;
+                    {(filter, preview, visibleTasks, searching) => {
                       return visibleTasks.length === 0 ? (
                         <p className="today-feed-empty flex items-center gap-3" role="status">
                           {extrasState === 'ready' && <FluencyMascot variant="relaxed" />}
                           {loadingTasks ? 'Đang cập nhật danh sách bài tập…'
                             : extrasState === 'partial' || hasIncompleteData ? 'Danh sách bài tập chưa tải đầy đủ.'
+                              : searching ? 'Không tìm thấy bài trong mục này. Em thử tên khác hoặc mã đề nhé.'
                               : filter === 'completed' ? 'Chưa có bài đã nộp hoặc hoàn thành.'
                                 : filter === 'redo' ? 'Không có bài cần sửa trong danh sách này.'
                                   : 'Không có bài cần làm trong danh sách này.'}
                         </p>
                       ) : (
-                        <>
-                          <ul className="today-ledger">
-                            {(expanded ? visibleTasks : visibleTasks.slice(0, 4)).map((task, idx) => {
+                        <ul className="today-ledger">
+                          {visibleTasks.map((task, idx) => {
                               const exam = task.kind === 'exam' && task.targetId ? examById.get(task.targetId) : undefined;
                               const examType = exam ? STUDENT_ASSIGNMENT_TYPE_META[exam.type] : null;
                               const kind = COCKPIT_KIND_META[task.kind];
@@ -3524,23 +3517,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 </li>
                               );
                           })}
-                          </ul>
-                          {visibleTasks.length > 4 && (
-                            <div className="mt-3 flex justify-center">
-                              <button
-                                type="button"
-                                data-testid={preview ? undefined : 'today-tasks-toggle'}
-                                onClick={() => setShowAllTodayTasks((v) => !v)}
-                                className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-[var(--fc-study-divider)] bg-[var(--fc-study-surface)] px-5 text-sm font-semibold text-[var(--fc-study-primary)] transition-colors hover:bg-[var(--fc-study-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fc-study-primary)]"
-                              >
-                                {expanded ? 'Thu gọn' : `Xem tất cả (${visibleTasks.length})`}
-                              </button>
-                            </div>
-                          )}
-                        </>
+                        </ul>
                       );
                     }}
-                  </TodayTaskSwitcher>
+                  </TodayTaskFeed>
 
                   <details className="today-secondary-practice">
                     <summary>Luyện thêm từ vựng và câu hay sai</summary>

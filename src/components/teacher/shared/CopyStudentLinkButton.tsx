@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Modal } from '../../ui/Modal';
 import { Check, Copy, Link2 } from 'lucide-react';
 import {
   buildStudentAssignmentInviteMessage,
@@ -44,6 +46,8 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
   className = '',
   onNotify,
 }) => {
+  const [manual, setManual] = useState<{ payload: string; invite: boolean } | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [copiedMode, setCopiedMode] = useState<'link' | 'invite' | null>(null);
 
   useEffect(() => {
@@ -57,6 +61,7 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
     mode: 'link' | 'invite'
   ) => {
     if (stopPropagation) e.stopPropagation();
+    const trigger = e.currentTarget;
     const link = buildStudentAssignmentLink(target);
     const payload =
       mode === 'invite'
@@ -92,8 +97,31 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
       return;
     }
 
-    onNotify?.(`Link bài tập: ${link}`, 'info');
+    setCopiedMode(null);
+    trigger.focus({ preventScroll: true });
+    setManual({ payload, invite: mode === 'invite' });
   };
+
+  const fallback = manual && createPortal(
+    <div onClick={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}>
+      <Modal open onClose={() => setManual(null)} maxWidthClass="max-w-lg"
+        title={manual.invite ? 'Sao chép lời mời Zalo' : 'Sao chép liên kết bài tập'}
+        subtitle="Trình duyệt chưa sao chép được. Hãy chọn nội dung bên dưới rồi dùng lệnh Sao chép.">
+        {isDraft && <p className="mb-3 text-sm font-semibold text-fc-pending">
+          Bài đang ở bản nháp. Hãy giao bài để học sinh mở được liên kết.
+        </p>}
+        <textarea ref={field} readOnly rows={manual.invite ? 7 : 3}
+          aria-label={manual.invite ? 'Lời mời kèm liên kết' : 'Liên kết bài tập'}
+          className="w-full resize-y rounded-xl border border-fc-divider bg-fc-workspace p-3 text-base text-fc-text"
+          value={manual.payload} onFocus={event => event.currentTarget.select()} />
+        <button type="button" className="mt-2 min-h-11 rounded-xl bg-fc-primary px-4 text-sm font-semibold text-white"
+          onClick={() => { field.current?.focus(); field.current?.select(); }}>
+          Chọn tất cả
+        </button>
+      </Modal>
+    </div>,
+    document.body
+  );
 
   if (variant === 'icon') {
     const done = copiedMode === 'link';
@@ -103,20 +131,23 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
         ? `Copy link gửi học sinh: ${subtitle.trim()}`
         : 'Copy link gửi học sinh';
     return (
-      <button
-        type="button"
-        data-testid={testId}
-        aria-label={iconTitle}
-        title={iconTitle}
-        onClick={(e) => void handleCopy(e, 'link')}
-        className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors ${
-          done
-            ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)]'
-            : 'bg-white border-[var(--fc-ui-divider)] text-fc-muted hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] hover:border-[var(--fc-study-selected-border)]'
-        } ${className}`}
-      >
-        {done ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-      </button>
+      <>
+        {fallback}
+        <button
+          type="button"
+          data-testid={testId}
+          aria-label={iconTitle}
+          title={iconTitle}
+          onClick={(e) => void handleCopy(e, 'link')}
+          className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors ${
+            done
+              ? 'bg-[var(--fc-study-success-bg)] border-[var(--fc-study-success)]/25 text-[var(--fc-study-success-ink)]'
+              : 'bg-white border-[var(--fc-ui-divider)] text-fc-muted hover:bg-[var(--fc-study-selected)] hover:text-[var(--fc-study-primary)] hover:border-[var(--fc-study-selected-border)]'
+          } ${className}`}
+        >
+          {done ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+        </button>
+      </>
     );
   }
 
@@ -130,6 +161,7 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
 
   return (
     <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
+      {fallback}
       <button
         type="button"
         data-testid={testId}
@@ -154,7 +186,7 @@ export const CopyStudentLinkButton: React.FC<CopyStudentLinkButtonProps> = ({
           type="button"
           data-testid={`${testId}-invite`}
           title="Sao chép lời mời kèm link để dán gửi qua Zalo"
-          aria-label="Sao chép lời mời gửi Zalo"
+          aria-label={inviteDone ? 'Đã sao chép lời mời Zalo' : 'Sao chép lời mời gửi Zalo'}
           onClick={(e) => void handleCopy(e, 'invite')}
           className={`inline-flex items-center gap-1 border font-semibold transition-colors whitespace-nowrap ${paddingClass} ${
             inviteDone
