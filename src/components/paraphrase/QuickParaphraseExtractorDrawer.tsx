@@ -1,27 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { GitCompareArrows, X } from 'lucide-react';
+import { anonymize, correctedPhrases, paraphraseDraft, wordKey } from '../../utils/studyCapture';
+import { cleanSelectedWord } from '../../utils/vocabSelection';
+import { CaptureDialog, captureField as field, capturePrimary, captureSecondary } from '../vocab/CaptureDialog';
+import { useTeacherCapture } from '../vocab/TeacherCapture';
+import { useRef, useState } from 'react';
+import { GitCompareArrows, Trash2 } from 'lucide-react';
 import { createOrUpdateParaphraseMapping, deleteParaphraseMapping } from '../../services/paraphraseService';
 import { parseAlignedSentence, stripAlignmentMarkers, type ParaphraseMapping, type TransformationType } from '../../utils/paraphraseAlignmentEngine';
 import { PARAPHRASE_ACTION } from './ParaphraseActiveDrillModal';
 import { TECHNIQUES } from './ParaphraseMatrixLibrary';
 
 export type ParaphraseEvidence = {
+  selectedText?: string; studentId?: string;
   source?: string; target?: string; distractor?: string; examRef?: string; questionId?: string;
-  sourceModule: 'error_bank' | 'submission' | 'extensive_reading' | 'writing' | 'speaking' | 'manual';
+  sourceModule: 'error_bank' | 'submission' | 'extensive_reading' | 'writing' | 'speaking' | 'video' | 'manual';
   track?: 'toeic' | 'ielts' | 'all';
   privateTerms?: string[];
 };
-
-function anonymize(text: string, privateTerms: readonly string[]) {
-  let value = text
-    .replace(/\b[\w.%+-]+@[\w.-]+\.[A-Z]{2,}\b/gi, '[đã ẩn email]')
-    .replace(/\+?\d(?:[ .()-]*\d){8,14}/g, '[đã ẩn số liên hệ]');
-  for (const name of privateTerms) {
-    if (!name.trim()) continue;
-    value = value.replace(new RegExp(name.trim().replace(/[.*+?^$`{}()|[\]\\]/g, '\\$&'), 'gi'), '[đã ẩn tên]');
-  }
-  return value;
-}
 
 export function QuickParaphraseButton({ evidence, onSaved }: { evidence: ParaphraseEvidence; onSaved?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -40,14 +34,18 @@ export function QuickParaphraseExtractorDrawer({
   conceptGroups?: string[];
 }) {
   const privateTerms = evidence?.privateTerms ?? [];
-  const learnerWork = evidence?.sourceModule === 'writing' || evidence?.sourceModule === 'speaking' || evidence?.sourceModule === 'extensive_reading';
-  const root = useRef<HTMLDialogElement>(null);
+  const capture = useTeacherCapture();
+  const module = editing?.source_module ?? evidence?.sourceModule ?? 'manual';
+  const learnerWork = ['writing', 'speaking', 'extensive_reading', 'video'].includes(module);
+  const [prepareCard, setPrepareCard] = useState(false);
+  const [marking, setMarking] = useState(false);
   const a = useRef<HTMLTextAreaElement>(null);
   const b = useRef<HTMLTextAreaElement>(null);
   const [rawSource, setRawSource] = useState(editing?.source_context_sentence ?? anonymize(evidence?.source ?? '', privateTerms));
   const [rawTarget, setRawTarget] = useState(editing?.target_context_sentence ?? anonymize(evidence?.target ?? '', privateTerms));
-  const [sourcePhrase, setSourcePhrase] = useState(editing?.source_phrase ?? '');
-  const [targetPhrase, setTargetPhrase] = useState(editing?.target_phrase ?? '');
+  const [suggestion] = useState(() => correctedPhrases(rawSource, learnerWork ? rawTarget : '', anonymize(evidence?.selectedText ?? '', privateTerms)));
+  const [sourcePhrase, setSourcePhrase] = useState(editing?.source_phrase ?? suggestion.source);
+  const [targetPhrase, setTargetPhrase] = useState(editing?.target_phrase ?? suggestion.target);
   const [concept, setConcept] = useState(editing?.concept_group ?? '');
   const [examRef, setExamRef] = useState(editing?.source_exam_ref ?? anonymize(evidence?.examRef ?? '', privateTerms));
   const [grammar, setGrammar] = useState(editing?.grammar_frame_note ?? '');
@@ -56,12 +54,15 @@ export function QuickParaphraseExtractorDrawer({
   const [technique, setTechnique] = useState<TransformationType>(editing?.transformation_type ?? 'synonym');
   const [purpose, setPurpose] = useState(editing?.purpose_mode ?? (learnerWork ? 'productive_upgrade' : 'receptive_decode'));
   const [track, setTrack] = useState(editing?.track ?? evidence?.track ?? 'all');
-  const [includeContext, setIncludeContext] = useState(Boolean(editing) || !learnerWork);
+  const [includeContext, setIncludeContext] = useState(!learnerWork || Boolean(editing?.source_context_sentence || editing?.target_context_sentence));
   const [privacyReviewed, setPrivacyReviewed] = useState(!learnerWork);
   const [isDeleting, setIsDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { root.current?.showModal(); }, []);
+  const clean = (value: string) => anonymize(value, privateTerms).trim();
+  const left = stripAlignmentMarkers(clean(sourcePhrase));
+  const right = stripAlignmentMarkers(clean(targetPhrase));
+  const same = Boolean(left && wordKey(left) === wordKey(right));
 
   function extract(side: 'a' | 'b', slot?: number) {
     const ref = side === 'a' ? a.current : b.current;
@@ -69,69 +70,114 @@ export function QuickParaphraseExtractorDrawer({
     const start = ref.selectionStart;
     const end = ref.selectionEnd;
     const fragment = ref.value.slice(start, end).trim();
-    if (!fragment) { setError('Bôi chọn cụm từ trước khi gán.'); return; }
+    if (!fragment) { if (slot) setError('Bôi chọn cụm từ trước khi gán.'); return; }
     setError('');
     if (slot) {
-      if (/[\[\]]/.test(fragment)) { setError('Chỉ tô màu cụm chưa có dấu đánh dấu.'); return; }
-      const next = ref.value.slice(0,start) + `[${slot}: ${fragment}]` + ref.value.slice(end);
+      if (/[\[\]]/.test(fragment) || ref.value.lastIndexOf('[',start) > ref.value.lastIndexOf(']',start)) { setError('Chỉ tô màu cụm chưa có dấu đánh dấu.'); return; }
+      const next = ref.value.slice(0,start) + ref.value.slice(start,end).replace(fragment, () => `[${slot}: ${fragment}]`) + ref.value.slice(end);
       (side === 'a' ? setRawSource : setRawTarget)(next);
       if (slot !== 1) { ref.focus(); return; }
     }
-    (side === 'a' ? setSourcePhrase : setTargetPhrase)(stripAlignmentMarkers(fragment));
-    ref.focus();
+    (side === 'a' ? setSourcePhrase : setTargetPhrase)(cleanSelectedWord(stripAlignmentMarkers(fragment)));
   }
   async function persist() {
+    if (busy || (!isDeleting && (!left || !right || same || !privacyReviewed))) return;
     setError(''); setBusy(true);
     try {
       if (isDeleting && editing) await deleteParaphraseMapping(editing.id);
       else {
-        const clean = (value: string) => anonymize(value, privateTerms).trim();
         const renderedA = includeContext ? clean(rawSource) : '';
         const renderedB = includeContext ? clean(rawTarget) : '';
-        const leftSlots = parseAlignedSentence(renderedA);
-        const rightSlots = parseAlignedSentence(renderedB);
+        const leftSlots = parseAlignedSentence(renderedA, left);
+        const rightSlots = parseAlignedSentence(renderedB, right);
         const alignment_pairs = [1,2,3,4].flatMap(slot => {
           const lhs = leftSlots.find(part => part.slot === slot), rhs = rightSlots.find(part => part.slot === slot);
           return lhs && rhs ? [{ slot, source: lhs.text, target: rhs.text }] : [];
         });
-        await createOrUpdateParaphraseMapping({
-          id: editing?.id, source_phrase: clean(sourcePhrase), target_phrase: clean(targetPhrase),
+        const saved = await createOrUpdateParaphraseMapping({
+          id: editing?.id, source_phrase: left, target_phrase: right,
           source_context_sentence: renderedA || null, target_context_sentence: renderedB || null,
           alignment_pairs, transformation_type: technique, purpose_mode: purpose, track,
           topic_tag: editing?.topic_tag ?? (clean(concept) || 'Tổng hợp'), concept_group: clean(concept) || null,
-          source_module: editing?.source_module ?? evidence?.sourceModule ?? 'manual',
+          source_module: module,
           source_exam_ref: clean(examRef) || null,
           source_question_id: learnerWork ? null : editing?.source_question_id ?? evidence?.questionId ?? null,
           grammar_frame_note: clean(grammar) || null, register_note: editing?.register_note,
           distractor_trap_note: clean(trap) || null, accepted_alternatives: editing?.accepted_alternatives,
           distractor_phrases: clean(distractor).split(/\n/).map(x => x.trim()).filter(Boolean),
         });
+        if (prepareCard) capture?.requestCard({ ...paraphraseDraft(saved), pairSaved: true }, evidence?.studentId);
       }
+      if (!prepareCard || isDeleting) capture?.notify(isDeleting ? 'Đã xóa cặp Paraphrase.' : 'Đã lưu cặp vào thư viện Paraphrase.');
       onSaved?.(); onClose();
-    } catch {
-      setError('Không lưu được thay đổi. Hãy kiểm tra kết nối và quyền sửa cặp này.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Chưa lưu được thay đổi. Kiểm tra kết nối và quyền sửa cặp này.');
     } finally { setBusy(false); }
   }
-  const field = 'block w-full rounded-lg border border-fc-control bg-transparent p-2 dark:border-fc-muted';
-  return <dialog ref={root} onCancel={event => {event.preventDefault();onClose();}}
-    className="fixed inset-y-0 left-auto right-0 m-0 h-[100dvh] max-h-none w-[min(100vw,520px)] max-w-none overflow-y-auto bg-white p-5 shadow-xl backdrop:bg-fc-rail/40 dark:bg-fc-rail dark:text-fc-on-primary">
-    <header className="mb-4 flex items-center justify-between gap-3">
-      <h2 className="text-lg font-bold">{editing ? 'Sửa cặp Paraphrase' : 'Trích Paraphrase'}</h2>
-      <button type="button" className={PARAPHRASE_ACTION} aria-label="Đóng trình trích" onClick={onClose}><X size={17} /></button>
-    </header>
-    <form className="grid gap-3 text-sm" onSubmit={event => {event.preventDefault();void persist();}}>
-      <label>Khung nguồn A<textarea ref={a} rows={4} className={field} value={rawSource} onChange={event => setRawSource(event.target.value)} /></label>
-      <div className="flex flex-wrap gap-1">
-        <button type="button" className={PARAPHRASE_ACTION} onClick={() => extract('a')}>Gán Vế 1</button>
-        {[1,2,3,4].map(slot => <button type="button" key={slot} className={PARAPHRASE_ACTION} onClick={() => extract('a',slot)}>Màu {slot}</button>)}
+
+  function context(side: 'a' | 'b') {
+    const source = side === 'a';
+    return <div className="min-w-0">
+      <label>{source ? 'Ngữ cảnh gốc' : 'Câu diễn đạt lại'}
+        <textarea ref={source ? a : b} rows={4} className={field}
+          placeholder={source ? 'Dán câu gốc…' : 'Dán câu sửa hoặc đáp án…'}
+          value={source ? rawSource : rawTarget}
+          onSelect={() => { if (!marking || !includeContext) extract(side); }}
+          onChange={e => (source ? setRawSource : setRawTarget)(e.target.value)} />
+      </label>
+      {marking && includeContext && <div className="flex gap-1">
+        {[1,2,3,4].map(slot => <button type="button" key={slot} className={PARAPHRASE_ACTION}
+          aria-label={`Đánh dấu cặp ${slot} trong câu ${source ? 'gốc' : 'diễn đạt lại'}`}
+          onClick={() => extract(side, slot)}>{slot}</button>)}
+      </div>}
+    </div>;
+  }
+  return <CaptureDialog title={editing ? 'Sửa cặp Paraphrase' : 'Trích Paraphrase'} icon={<GitCompareArrows size={20} />}
+    subtitle="Nhập hai cách diễn đạt cùng ý hoặc bôi đen trong từng câu để điền nhanh."
+    busy={busy} error={error} onClose={onClose} onSubmit={() => { if (!isDeleting) void persist(); }}
+    footer={isDeleting ? <>
+      <p role="alert">Xóa cặp này sẽ xóa cả thẻ ôn Paraphrase gắn với nó.</p>
+      <div className="flex justify-end gap-2">
+        <button type="button" disabled={busy} className={captureSecondary} onClick={() => setIsDeleting(false)}>Giữ lại</button>
+        <button type="button" disabled={busy} className={capturePrimary + ' bg-fc-error'} onClick={persist}>Xác nhận xóa cặp</button>
       </div>
-      <label>Khung nguồn B<textarea ref={b} rows={4} className={field} value={rawTarget} onChange={event => setRawTarget(event.target.value)} /></label>
-      <div className="flex flex-wrap gap-1">
-        <button type="button" className={PARAPHRASE_ACTION} onClick={() => extract('b')}>Gán Vế 2</button>
-        {[1,2,3,4].map(slot => <button type="button" key={slot} className={PARAPHRASE_ACTION} onClick={() => extract('b',slot)}>Màu {slot}</button>)}
+    </> : <>
+      {capture && <label className="flex min-h-10 items-center gap-2 text-sm">
+        <input type="checkbox" disabled={busy} checked={prepareCard} onChange={e => setPrepareCard(e.target.checked)} />
+        Soạn thẻ từ vựng SRS sau khi lưu cặp
+      </label>}
+      <div className="flex items-center justify-end gap-1">
+        {editing && <button type="button" aria-label="Xóa cặp" className={captureSecondary + ' mr-auto text-fc-error'} disabled={busy} onClick={() => setIsDeleting(true)}><Trash2 size={16} /></button>}
+        <button type="button" className={captureSecondary} onClick={onClose} disabled={busy}>Hủy</button>
+        <button type="submit" className={capturePrimary} disabled={busy || !privacyReviewed || !left || !right || same}>
+          {busy ? 'Đang lưu…' : prepareCard ? 'Lưu cặp và soạn thẻ' : 'Lưu vào thư viện'}
+        </button>
       </div>
-      <label>Vế 1<input className={field} required value={sourcePhrase} onChange={event => setSourcePhrase(event.target.value)} /></label>
-      <label>Vế 2<input className={field} required value={targetPhrase} onChange={event => setTargetPhrase(event.target.value)} /></label>
+    </>}>
+    <div className="grid min-w-0 gap-3 rounded-xl bg-fc-workspace p-3 dark:bg-fc-rail sm:grid-cols-2">
+      <label className="min-w-0">Cụm gốc
+        <input className={field} required data-initial-focus={!sourcePhrase || undefined} placeholder="put off" value={sourcePhrase} onChange={e => setSourcePhrase(e.target.value)} />
+      </label>
+      <label className="min-w-0">Cụm tương đương
+        <input className={field} required data-initial-focus={Boolean(sourcePhrase) || undefined} placeholder="postpone" value={targetPhrase} onChange={e => setTargetPhrase(e.target.value)} />
+      </label>
+      {same && <p role="alert" className="text-fc-error sm:col-span-2">Hai cụm đang giống nhau. Hãy chọn cách diễn đạt khác.</p>}
+    </div>
+    <details open={Boolean(evidence?.source || evidence?.target || editing?.source_context_sentence || editing?.target_context_sentence)}>
+      <summary className="cursor-pointer py-2 font-bold">Trích từ ngữ cảnh</summary>
+      <div className="grid gap-3 sm:grid-cols-2">{context('a')}{context('b')}</div>
+      <label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" checked={includeContext} onChange={e => setIncludeContext(e.target.checked)} />
+        Lưu cả ngữ cảnh vào thư viện chung
+      </label>
+      {includeContext && <label className="flex min-h-10 items-center gap-2 text-xs">
+        <input type="checkbox" checked={marking} onChange={e => setMarking(e.target.checked)} />
+        {marking ? 'Bôi đen rồi chọn cùng số ở hai câu. Số 1 là cặp chính.' : 'Đánh dấu nhiều cặp trong hai câu'}
+      </label>}
+    </details>
+    <details className="min-w-0">
+      <summary className="cursor-pointer py-2 font-bold">Phân loại, nguồn và phương án nhiễu</summary>
+      <div className="grid min-w-0 gap-3">
       <div className="grid grid-cols-2 gap-2">
         <label>Mục đích<select className={field} value={purpose} onChange={event => setPurpose(event.target.value as typeof purpose)}>
           <option value="receptive_decode">Đọc &amp; Nghe</option><option value="productive_upgrade">Viết &amp; Nói</option>
@@ -153,15 +199,11 @@ export function QuickParaphraseExtractorDrawer({
       }}>Đưa phương án sai làm bẫy đối chiếu</button>}
       <label>Phương án nhiễu (mỗi dòng một cụm)<textarea className={field} value={distractor} onChange={event => setDistractor(event.target.value)} /></label>
       <label>Giải thích bẫy<textarea className={field} value={trap} onChange={event => setTrap(event.target.value)} /></label>
-      <label><input type="checkbox" checked={includeContext} onChange={event => setIncludeContext(event.target.checked)} /> Lưu cả câu ngữ cảnh trong thư viện</label>
-      {learnerWork && <label><input type="checkbox" checked={privacyReviewed} onChange={event => setPrivacyReviewed(event.target.checked)} /> Tôi đã kiểm tra và bỏ chi tiết có thể nhận ra học sinh</label>}
-      {error && <p role="alert" className="text-fc-error dark:text-fc-error">{error}</p>}
-      {isDeleting && <p role="alert">Xóa cặp này sẽ xóa cả thẻ ôn gắn với nó.</p>}
-      <div className="flex flex-wrap gap-2">
-        {editing && !isDeleting && <button type="button" className={PARAPHRASE_ACTION} onClick={() => setIsDeleting(true)}>Xóa cặp…</button>}
-        {isDeleting && <button type="button" className={PARAPHRASE_ACTION} onClick={() => setIsDeleting(false)}>Giữ lại</button>}
-        <button type="submit" className={PARAPHRASE_ACTION} disabled={busy || !privacyReviewed}>{isDeleting ? 'Xác nhận xóa cặp' : 'Lưu vào thư viện'}</button>
       </div>
-    </form>
-  </dialog>;
+    </details>
+    {learnerWork && <label className="flex min-h-11 items-center gap-2 rounded-xl bg-fc-pending-bg px-3 py-2 text-fc-pending">
+      <input type="checkbox" checked={privacyReviewed} onChange={e => setPrivacyReviewed(e.target.checked)} />
+      Tôi đã bỏ thông tin nhận diện học sinh trước khi chia sẻ vào thư viện chung.
+    </label>}
+  </CaptureDialog>;
 }

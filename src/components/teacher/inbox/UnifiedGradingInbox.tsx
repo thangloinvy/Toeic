@@ -3573,10 +3573,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         vocabLibrary={workspace.vocabLibrary}
         onClose={() => setQuickVocabDraft(null)}
         onSave={async (card) => {
-          if (!onSaveVocabCard) return;
+          if (!onSaveVocabCard) throw new Error('Không thể lưu thẻ trong phiên này.');
           await onSaveVocabCard(card);
-          setQuickVocabDraft(null);
-          onNotify('Đã lưu thẻ từ vựng cho học sinh!', 'success');
         }}
       />
     </div>

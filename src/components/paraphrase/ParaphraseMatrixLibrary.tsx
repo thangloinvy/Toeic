@@ -1,3 +1,5 @@
+import { paraphraseDraft } from '../../utils/studyCapture';
+import { useTeacherCapture } from '../vocab/TeacherCapture';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ContextComparison } from './ContextComparison';
 import { BookmarkPlus, GitCompareArrows, Keyboard, Shuffle } from 'lucide-react';
@@ -39,6 +41,7 @@ export default function ParaphraseMatrixLibrary({
   onCreate?: () => void;
   version?: number;
 }) {
+  const capture = useTeacherCapture();
   const [records, setRecords] = useState<ParaphraseMapping[]>([]);
   const [srs, setSrs] = useState<Record<string, ParaphraseSrsRow>>({});
   const [track, setTrack] = useState<'all' | 'toeic' | 'ielts'>('all');
@@ -136,6 +139,8 @@ export default function ParaphraseMatrixLibrary({
             {card.distractor_trap_note && <p className="rounded-md bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 p-2 text-[var(--fc-study-pending)]">{card.distractor_trap_note}</p>}
             {personal && <button type="button" disabled={pinsBusy.includes(card.id)} onClick={() => void toggle(card)} className={`${PARAPHRASE_ACTION} inline-flex gap-1`}>
               <BookmarkPlus size={16} /> {srs[card.id] ? due(card) ? 'Đã ghim · Đến hạn' : 'Đã ghim' : 'Đưa vào SRS'}</button>}
+            {teacherMode && capture && <button type="button" className={PARAPHRASE_ACTION}
+              onClick={() => capture.requestCard(paraphraseDraft(card), studentId)}>Tạo thẻ từ vựng SRS</button>}
             {teacherMode && onEdit && <button type="button" className={PARAPHRASE_ACTION} onClick={() => onEdit(card)}>Sửa cặp</button>}
           </div>
         </article>

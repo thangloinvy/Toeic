@@ -51,6 +51,7 @@ import {
 } from '../ui/SmartAnswerLoopAudioPlayer';
 
 interface GradingQuestionOptionsPanelProps {
+  paraphraseStudentId?: string;
   paraphraseSource?: 'error_bank' | 'submission';
   part: ToeicPart;
   questionFormat?: QuestionFormat;
@@ -217,7 +218,7 @@ export const GradingQuestionOptionsPanel: React.FC<
   canEditAudioUrl = false,
   onSaveQuickAudioUrl,
   isCoSittingMode = false,
-  paraphraseSource,
+  paraphraseSource, paraphraseStudentId,
   questionId = null,
   errorItemId = null,
   canonicalCode = null,
@@ -588,8 +589,8 @@ export const GradingQuestionOptionsPanel: React.FC<
   return (
     <div className="space-y-3">
       {paraphraseSource && !isCoSittingMode && <QuickParaphraseButton evidence={{
-        sourceModule: paraphraseSource, track: 'toeic', questionId: questionId ?? undefined,
-        source: resolvedScript || audioScript || passageText || evidenceSentence || '',
+        sourceModule: paraphraseSource, studentId: paraphraseStudentId, track: 'toeic', questionId: questionId ?? undefined,
+        source: evidenceSentence || resolvedScript || audioScript || passageText || '',
         target: [questionText, options[correctOption?.toUpperCase() as AnswerOption]].filter(Boolean).join('\n'),
         distractor: selectedOption && selectedOption !== correctOption ? options[selectedOption.toUpperCase() as AnswerOption] : undefined,
         examRef: canonicalCode ?? undefined,

@@ -4466,6 +4466,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         students={students}
         defaultStudentId={activeReviewStudent?.id ?? trackedStudents[0]?.id ?? students[0]?.id}
         existingVocabCards={workspace.vocabCards}
+        vocabLibrary={workspace.vocabLibrary}
         onClose={() => setQuickVocabDraft(null)}
         onSave={onSaveVocabCard}
       />

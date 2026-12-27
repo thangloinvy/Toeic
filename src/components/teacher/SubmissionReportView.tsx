@@ -1702,6 +1702,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
         <HighlightVocabContainer
           enabled={Boolean(onSaveVocabCard)}
+          paraphraseEvidence={{ sourceModule: 'submission', studentId: student.id, track: 'toeic' }}
           onRequestQuickAdd={(draft) => setQuickVocabDraft(draft)}
           className="space-y-3"
         >
@@ -1833,6 +1834,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   return (
                     <GradingQuestionOptionsPanel
                       paraphraseSource="submission"
+                      paraphraseStudentId={student.id}
                       part={q.part}
                       questionFormat={q.question_format}
                       questionText={q.question_text}

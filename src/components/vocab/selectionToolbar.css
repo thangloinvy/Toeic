@@ -1,0 +1,46 @@
+/* <!-- Lucian UX/UI Prompt #220 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#220 --> */
+.fc-selection-tip {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: min(440px, 100vw - 16px);
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--fc-study-rail);
+  color: var(--fc-study-on-primary);
+  box-shadow: 0 10px 24px -10px var(--fc-scrim);
+  transform: translateX(-50%);
+  transform-origin: var(--selection-tip-x) 100%;
+}
+.fc-selection-tip::after {
+  content: "";
+  position: absolute;
+  left: var(--selection-tip-x);
+  bottom: -5px;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--fc-study-rail);
+}
+.fc-selection-tip[data-below="true"]::after {
+  bottom: 100%;
+  transform: rotate(180deg);
+}
+.fc-selection-tip button:focus-visible {
+  outline: 2px solid var(--fc-study-on-primary);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fc-selection-tip {
+    transition: opacity .15s, transform .25s cubic-bezier(.3,1.6,.5,1);
+    @starting-style {
+      opacity: 0;
+      transform: translate(-50%, 8px) scale(.85);
+    }
+  }
+}

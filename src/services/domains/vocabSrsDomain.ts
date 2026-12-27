@@ -33,7 +33,8 @@ export const vocabSrsDomain = {
   // --------------------------------------------------------------------------
   async upsertVocabCard(
     teacherId: string,
-    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string },
+    options: { preserveLibrary?: boolean } = {}
   ): Promise<VocabCardRecord> {
     if (!useLiveSupabase()) {
       const {
@@ -43,7 +44,10 @@ export const vocabSrsDomain = {
         upsertDemoLibraryEntryInSnap,
       } = await loadDemoStore();
       const snap = loadDemoSnapshot();
-      const libEntry = upsertDemoLibraryEntryInSnap(snap, {
+      const existing = options.preserveLibrary && snap.vocabLibrary?.find(
+        entry => entry.word_normalized === card.word.trim().toLowerCase()
+      );
+      const libEntry = existing || upsertDemoLibraryEntryInSnap(snap, {
         word: card.word,
         part_of_speech: card.part_of_speech,
         toeic_meaning: card.toeic_meaning,
@@ -86,6 +90,7 @@ export const vocabSrsDomain = {
 
     const sb = getSupabaseClient()!;
     const libEntry = await syncWordToSupabaseLibrary({
+      preserveExisting: options.preserveLibrary,
       word: card.word,
       part_of_speech: card.part_of_speech,
       toeic_meaning: card.toeic_meaning,

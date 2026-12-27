@@ -1,9 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BookPlus, Check, ChevronDown, GitCompareArrows, MessageSquarePlus, MoreHorizontal, PenLine, RotateCcw, X } from 'lucide-react';
 import { ChunkHighlightColor, QuestionChunkHighlight } from '../../types';
 import { CHUNK_PALETTE } from '../../utils/chunking';
 import { cleanSelectedWord, extractContainingSentence } from '../../utils/vocabSelection';
-import { QuickAddVocabDraft } from './QuickAddVocabModal';
+import './selectionToolbar.css';
+import type { ParaphraseEvidence } from '../paraphrase/QuickParaphraseExtractorDrawer';
+import type { QuickAddVocabDraft } from './QuickAddVocabModal';
+
+const Extractor = React.lazy(() => import('../paraphrase/QuickParaphraseExtractorDrawer')
+  .then(m => ({ default: m.QuickParaphraseExtractorDrawer })));
 
 export interface ReadingAnswerSelectionAction {
   activityId: string;
@@ -24,12 +29,15 @@ interface HighlightVocabContainerProps {
     questionId: string,
     highlight: Omit<QuestionChunkHighlight, 'id'>
   ) => void;
+  allowRedo?: boolean;
+  paraphraseEvidence?: ParaphraseEvidence;
   buttonLabel?: string;
   className?: string;
 }
 
 interface FloatingPopoverState {
   top: number;
+  bottom: number;
   left: number;
   word: string;
   rawSelectedText: string;
@@ -85,11 +93,15 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
   onRequestQuickAdd,
   onReadingAnswerSelection,
   onAddChunkHighlight,
+  allowRedo = true,
+  paraphraseEvidence,
   buttonLabel = '+ Lưu từ vựng',
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [popover, setPopover] = useState<FloatingPopoverState | null>(null);
+  const [pair, setPair] = useState<ParaphraseEvidence>();
+  const bar = useRef<HTMLDivElement>(null);
   const [editingPhrase, setEditingPhrase] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [replacementDraft, setReplacementDraft] = useState('');
@@ -140,13 +152,31 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
     };
   }, [enabled, popover, editingPhrase]);
 
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el || !popover) return;
+    const position = () => {
+      const halfWidth = el.offsetWidth / 2;
+      const x = Math.max(halfWidth + 8, Math.min(window.innerWidth - halfWidth - 8, popover.left));
+      const above = popover.top - el.offsetHeight - 10;
+      const below = above < 60;
+      const y = below ? Math.min(window.innerHeight - el.offsetHeight - 8, popover.bottom + 10) : above;
+      el.style.left = x + 'px';
+      el.style.top = Math.max(8, y) + 'px';
+      el.dataset.below = String(below);
+      el.style.setProperty('--selection-tip-x', Math.min(el.offsetWidth - 16, Math.max(16, popover.left - x + halfWidth)) + 'px');
+    };
+    position();
+    window.addEventListener('resize', position);
+    return () => window.removeEventListener('resize', position);
+  }, [popover, editingPhrase, moreMenuOpen]);
+
   if (!enabled) {
     return <div className={className}>{children}</div>;
   }
 
-  const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('[data-vocab-floating-btn="true"]')) return;
+  const readSelection = (target: HTMLElement | null) => {
+    if (target?.closest('[data-vocab-floating-btn], dialog[data-capture-dialog]')) return;
 
     const container = containerRef.current;
     if (!container) return;
@@ -181,7 +211,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       return;
     }
 
-    const rect = range.getBoundingClientRect();
+    const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
     if (!rect || (rect.width === 0 && rect.height === 0)) {
       dismiss();
       return;
@@ -212,7 +242,8 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
     }
 
     const blockEl =
-      startEl?.closest('[data-vocab-context], [data-reading-answer], p, div, li, span') ?? startEl;
+      startEl?.closest('[data-vocab-context], [data-reading-answer]') ??
+      startEl?.closest('p, li, div') ?? startEl;
     const surroundingText =
       blockEl?.getAttribute('data-vocab-context') ||
       blockEl?.textContent ||
@@ -242,28 +273,21 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       }
     }
 
+    // Match the actual occurrence in the selected block, even if the same word appears earlier.
+    const before = range.cloneRange();
+    if (blockEl) before.setStart(blockEl, 0);
+    before.setEnd(range.startContainer, range.startOffset);
     const exampleSentence = extractContainingSentence(
       surroundingText,
-      cleanedWord || rawSelectedText.trim()
+      cleanedWord || rawSelectedText.trim(),
+      surroundingText === blockEl?.textContent ? before.toString().length : 0
     );
-    const halfMargin = answerTarget ? 210 : 150;
-    const clampedLeft = Math.min(
-      Math.max(Math.min(halfMargin, window.innerWidth / 2 - 8), rect.left + rect.width / 2),
-      Math.max(Math.min(halfMargin, window.innerWidth / 2 - 8), window.innerWidth - halfMargin)
-    );
-    const preferredTop = rect.top - (answerTarget ? 54 : 46);
-    // Flip below the selection if it would collide with the 56px Studio top bar
-    const top =
-      preferredTop < 68
-        ? Math.min(window.innerHeight - 64, rect.bottom + 10)
-        : preferredTop;
-
     setEditingPhrase(false);
     setMoreMenuOpen(false);
     setReplacementDraft(rawSelectedText.trim());
     setPopover({
-      top,
-      left: clampedLeft,
+      top: rect.top, bottom: rect.bottom,
+      left: rect.left + rect.width / 2,
       word: cleanedWord || rawSelectedText.trim(),
       rawSelectedText: rawSelectedText.trim(),
       exampleSentence,
@@ -295,23 +319,24 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
   return (
     <div
       ref={containerRef}
-      onMouseUp={handleMouseUp}
+      onMouseUp={e => readSelection(e.target as HTMLElement)}
+      onTouchEnd={e => {
+        const target = e.target as HTMLElement;
+        window.requestAnimationFrame(() => readSelection(target));
+      }}
+      onKeyUp={e => { if (e.shiftKey && e.key.startsWith('Arrow')) readSelection(e.target as HTMLElement); }}
       className={`relative ${className}`}
     >
       {children}
 
+      {pair && <React.Suspense fallback={null}><Extractor evidence={pair} onClose={() => setPair(undefined)} /></React.Suspense>}
       {popover ? (
         <div
           data-vocab-floating-btn="true"
           data-testid="reading-selection-bar"
-          style={{
-            position: 'fixed',
-            top: `${popover.top}px`,
-            left: `${popover.left}px`,
-            transform: 'translateX(-50%)',
-            zIndex: 60,
-          }}
-          className="fc-studio-highlight-bar bg-fc-rail text-white rounded-xl shadow-xl border border-fc-muted px-2 py-1.5 flex flex-wrap items-center gap-1 max-w-[min(96vw,440px)]"
+          ref={bar}
+          role="group" aria-label="Thao tác với đoạn đã chọn"
+          className="fc-selection-tip"
         >
           {popover.answerTarget && onReadingAnswerSelection ? (
             editingPhrase ? (
@@ -428,9 +453,19 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                     <span>SRS</span>
                   </button>
                 ) : null}
+                <button type="button" onMouseDown={e => e.preventDefault()}
+                  className="inline-flex h-9 items-center gap-1 rounded-lg bg-white/15 px-2 text-xs font-semibold hover:bg-white/25"
+                  onClick={() => {
+                    onReadingAnswerSelection({ ...popover.answerTarget!, selectedText: popover.rawSelectedText, mode: 'paraphrase' });
+                    dismiss();
+                    window.getSelection()?.removeAllRanges();
+                  }}>
+                  <GitCompareArrows size={15} /> Paraphrase
+                </button>
                 <div className="relative">
                   <button
                     type="button"
+                    aria-label="Thêm"
                     aria-expanded={moreMenuOpen}
                     onMouseDown={(e) => {
                       e.preventDefault();
@@ -440,54 +475,36 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                     className="inline-flex h-9 items-center gap-1 rounded-lg bg-white/15 px-2 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
                   >
                     <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Thêm</span>
+
                     <ChevronDown className="w-3 h-3" aria-hidden="true" />
                   </button>
                   {moreMenuOpen ? (
                     <div
                       data-vocab-floating-btn="true"
-                      className="absolute right-0 top-full z-10 mt-1.5 w-48 rounded-xl border border-fc-muted bg-fc-rail p-1 shadow-xl space-y-0.5"
+                      className={`absolute right-0 z-10 w-48 rounded-xl border border-fc-muted bg-fc-rail p-1 shadow-xl space-y-0.5 ${popover.top > window.innerHeight - 120 ? 'bottom-full mb-1' : 'top-full mt-1'}`}
                     >
-                      <button
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                        }}
-                        onClick={() => {
-                          onReadingAnswerSelection({
-                            ...popover.answerTarget!,
-                            selectedText: popover.rawSelectedText,
-                            mode: 'paraphrase',
-                          });
-                          dismiss();
-                          window.getSelection()?.removeAllRanges();
-                        }}
-                        className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-white hover:bg-white/15"
-                      >
-                        <GitCompareArrows className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Trích Paraphrase</span>
-                      </button>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                        }}
-                        onClick={() => {
-                          onReadingAnswerSelection({
-                            ...popover.answerTarget!,
-                            selectedText: popover.rawSelectedText,
-                            mode: 'toggle_redo',
-                          });
-                          dismiss();
-                          window.getSelection()?.removeAllRanges();
-                        }}
-                        className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-white hover:bg-white/15"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Đánh dấu bắt sửa</span>
-                      </button>
+                      {allowRedo && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={() => {
+                            onReadingAnswerSelection({
+                              ...popover.answerTarget!,
+                              selectedText: popover.rawSelectedText,
+                              mode: 'toggle_redo',
+                            });
+                            dismiss();
+                            window.getSelection()?.removeAllRanges();
+                          }}
+                          className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-white hover:bg-white/15"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Đánh dấu bắt sửa</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onMouseDown={(e) => {
@@ -569,6 +586,15 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
                 <BookPlus className="w-3.5 h-3.5" />
                 <span>{buttonLabel}</span>
               </button>
+              {paraphraseEvidence && <button type="button" onMouseDown={e => e.preventDefault()}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold hover:bg-white/15"
+                onClick={() => {
+                  setPair({ ...paraphraseEvidence, source: popover.exampleSentence, selectedText: popover.word, examRef: popover.sourceLabel });
+                  dismiss();
+                  window.getSelection()?.removeAllRanges();
+                }}>
+                <GitCompareArrows size={15} /> Paraphrase
+              </button>}
             </>
           )}
         </div>

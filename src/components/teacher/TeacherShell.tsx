@@ -1,3 +1,4 @@
+import { TeacherCapture } from '../vocab/TeacherCapture';
 import { recordFailure } from '../../utils/diagnostics';
 import { WorkspaceCache } from '../../services/pagedQuery';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -849,16 +850,16 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   const handleSaveVocabCard = async (
-    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string },
+    preserveLibrary = false
   ) => {
-    const saved = await dataService.upsertVocabCard(teacher.id, card);
-    await loadWorkspace();
-    onNotify(
-      card.id
-        ? `Đã cập nhật "${saved.word}" trong bộ từ vựng.`
-        : `Đã thêm "${saved.word}" vào bộ từ vựng & Kho chung.`
-    );
+    const saved = await dataService.upsertVocabCard(teacher.id, card, { preserveLibrary });
+    await loadWorkspace(['vocab_cards', 'vocab_library']);
+    const recipient = workspace?.students.find(s => s.id === saved.student_id);
+    onNotify(`${card.id ? 'Đã cập nhật' : 'Đã thêm'} “${saved.word}” vào SRS${recipient ? ' của ' + recipient.name : ''}.`);
   };
+
+  const saveQuickCard = (card: Parameters<typeof handleSaveVocabCard>[0]) => handleSaveVocabCard(card, true);
 
   const handleBulkImportVocab = async (
     studentId: string,
@@ -1063,7 +1064,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             Đang tải dữ liệu Cổng Giáo viên...
           </div>
         ) : workspace && loadedCache === cache ? (
-          <>
+          <TeacherCapture workspace={workspace} onSave={saveQuickCard} notify={onNotify}>
             {dataService.isLiveSupabase() && workspace.students.length === 0 ? (
               <div className="mb-5 bg-fc-selected border border-fc-selected-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1187,7 +1188,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onUpdateErrorItem={handleUpdateErrorItem}
                   onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
                   onOpenErrorBankForStudent={handleOpenErrorBankForStudent}
-                  onSaveVocabCard={handleSaveVocabCard}
+                  onSaveVocabCard={saveQuickCard}
                   onQuestionsScriptsUpdated={(patchByQId) => {
                     setWorkspace((prev) =>
                       prev
@@ -1404,7 +1405,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   });
                 }}
                 onNotify={(m, t) => onNotify(m, t)}
-                onSaveVocabCard={handleSaveVocabCard}
+                onSaveVocabCard={saveQuickCard}
                 onCreateDrillFromPreset={(preset) => {
                   setDrillPreset(preset);
                   setPreselectedErrorIds(preset.errorBankIds);
@@ -1544,7 +1545,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   feedbackReceipts={feedbackReceipts}
                   onMarkFollowupSeen={markFollowupSeen}
                   onReloadWorkspace={loadWorkspace}
-                  onSaveVocabCard={handleSaveVocabCard}
+                  onSaveVocabCard={saveQuickCard}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
               </Suspense>
@@ -1603,7 +1604,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 />
               </Suspense>
             ) : null}
-          </>
+          </TeacherCapture>
         ) : null}
         </main>
       </div>

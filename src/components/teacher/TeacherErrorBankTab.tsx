@@ -3458,6 +3458,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             <div className="fc-context-workbench fc-context-workbench--error">
             <HighlightVocabContainer
               enabled={Boolean(onSaveVocabCard)}
+              paraphraseEvidence={isCoSittingMode ? undefined : { sourceModule: 'error_bank', studentId: activeStudent.id, track: 'toeic' }}
               onRequestQuickAdd={(draft) =>
                 setQuickVocabDraft({ ...draft, studentId: activeStudent.id })
               }
@@ -3652,6 +3653,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                             questionNumber={itemCanonical?.qKey ?? null}
                             isCoSittingMode={isCoSittingMode}
                             paraphraseSource="error_bank"
+                            paraphraseStudentId={activeStudent.id}
                             questionId={item.question_id ?? null}
                             errorItemId={item.id}
                             canonicalCode={
@@ -4058,7 +4060,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           draft={quickVocabDraft}
           students={students}
           defaultStudentId={
-            activeStudent?.id ?? sortedScopedStudents[0]?.id ?? students[0]?.id
+            quickVocabDraft?.studentId ?? activeStudent?.id
           }
           existingVocabCards={vocabCards}
           onClose={() => setQuickVocabDraft(null)}

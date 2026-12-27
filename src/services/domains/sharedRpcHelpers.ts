@@ -93,6 +93,7 @@ export function isMissingColumnOrTableError(message: string): boolean {
 }
 
 export async function syncWordToSupabaseLibrary(entry: {
+  preserveExisting?: boolean;
   word: string;
   part_of_speech?: string;
   toeic_meaning: string;
@@ -123,6 +124,8 @@ export async function syncWordToSupabaseLibrary(entry: {
 
     if (existing) {
       const prev = existing as VocabLibraryRecord;
+      // Adding a personal example or an English synonym must not replace the shared definition.
+      if (entry.preserveExisting) return prev;
       const mergedTags = Array.from(
         new Set([
           ...(Array.isArray(prev.tags) ? prev.tags : []),

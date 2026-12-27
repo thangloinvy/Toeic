@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BookPlus, Check, Sparkles, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { BookPlus, Check, Sparkles } from 'lucide-react';
 import {
   StudentRecord,
   VocabCardRecord,
@@ -8,7 +8,9 @@ import {
 } from '../../types';
 import { mergePosAndIpa } from '../../utils/flashcardClozeMasker';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
-import { Modal } from '../ui/Modal';
+import { CaptureDialog, captureField, capturePrimary, captureSecondary } from './CaptureDialog';
+import { anonymize, appendDistinct, wordKey } from '../../utils/studyCapture';
+import { cleanSelectedWord } from '../../utils/vocabSelection';
 import { ExampleLookupButton, VocabMediaInputField } from './VocabMediaInputField';
 
 export interface QuickAddVocabDraft {
@@ -18,6 +20,8 @@ export interface QuickAddVocabDraft {
   meaning?: string;
   part_of_speech?: string;
   ipa?: string;
+  privateTerms?: string[];
+  pairSaved?: boolean;
 }
 
 interface QuickAddVocabModalProps {
@@ -46,68 +50,45 @@ interface QuickAddVocabModalProps {
   }) => Promise<void>;
 }
 
-export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
-  open,
-  draft,
-  students,
-  defaultStudentId,
-  mode = 'teacher',
-  existingVocabCards,
-  vocabLibrary = [],
-  onClose,
-  onSave,
-}) => {
-  const [word, setWord] = useState('');
-  const [pos, setPos] = useState('');
-  const [studentId, setStudentId] = useState('');
+export function QuickAddVocabModal(props: QuickAddVocabModalProps) {
+  if (!props.open || !props.draft) return null;
+  return <CardEditor {...props} draft={props.draft} />;
+}
+
+function CardEditor({
+  draft, students, defaultStudentId, mode = 'teacher', existingVocabCards, vocabLibrary = [], onClose, onSave,
+}: QuickAddVocabModalProps & { draft: QuickAddVocabDraft }) {
+  const clean = (value: string) => anonymize(value, draft.privateTerms).trim();
+  const [word, setWord] = useState(() => clean(draft.word));
+  const [selectedExample, setSelectedExample] = useState('');
+  const [pos, setPos] = useState(() => draft.ipa ? mergePosAndIpa(draft.part_of_speech ?? '', draft.ipa) : draft.part_of_speech ?? '');
+  const [studentId, setStudentId] = useState(defaultStudentId ?? '');
   const [trapMeaning, setTrapMeaning] = useState('');
-  const [toeicMeaning, setToeicMeaning] = useState('');
-  const [exampleSentence, setExampleSentence] = useState('');
+  const [toeicMeaning, setToeicMeaning] = useState(() => clean(draft.meaning ?? ''));
+  const [exampleSentence, setExampleSentence] = useState(() => clean(draft.example_sentence));
+  const [includeExample, setIncludeExample] = useState(!draft.privateTerms);
   const [mediaUrl, setMediaUrl] = useState('');
   const [mediaType, setMediaType] = useState<VocabMediaType>('image');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const toeicInputRef = useRef<HTMLInputElement | null>(null);
+  const [confirmed, setConfirmed] = useState('');
+  const toeicInputRef = useRef<HTMLInputElement>(null);
+  const student = students.find(s => s.id === studentId);
+  const key = wordKey(clean(word));
 
-  useEffect(() => {
-    if (!open || !draft) return;
-    setWord(draft.word);
-    setPos('');
-    setExampleSentence(draft.example_sentence);
-    setStudentId(defaultStudentId || students[0]?.id || '');
-    setTrapMeaning('');
-    setToeicMeaning('');
-    setMediaUrl('');
-    setMediaType('image');
-    setError('');
-    const timer = window.setTimeout(() => {
-      toeicInputRef.current?.focus();
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [open, draft, defaultStudentId, students]);
-
-  const duplicateCard = useMemo(() => {
-    const clean = word.trim().toLowerCase();
-    if (!clean) return null;
-    return (
-      existingVocabCards.find(
-        (c) =>
-          (!studentId || c.student_id === studentId) &&
-          (c.status ?? 'approved') === 'approved' &&
-          c.word.trim().toLowerCase() === clean
-      ) ?? null
-    );
-  }, [existingVocabCards, studentId, word]);
+  const duplicateCard = useMemo(() => existingVocabCards.find(c =>
+    c.student_id === studentId && (c.status ?? 'approved') === 'approved' && wordKey(c.word) === key
+  ), [existingVocabCards, studentId, key]);
 
   const matchedLibraryItem = useMemo(() => {
-    const clean = word.trim().toLowerCase();
+    const clean = key;
     if (!clean) return null;
-    const fromLib = vocabLibrary.find((l) => l.word.trim().toLowerCase() === clean);
+    const fromLib = vocabLibrary.find((l) => wordKey(l.word) === clean);
     if (fromLib) return fromLib;
     const fromAnyApproved = existingVocabCards.find(
       (c) =>
         (c.status ?? 'approved') === 'approved' &&
-        c.word.trim().toLowerCase() === clean &&
+        wordKey(c.word) === clean &&
         Boolean(c.toeic_meaning?.trim())
     );
     if (!fromAnyApproved) return null;
@@ -121,13 +102,13 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
       media_url: fromAnyApproved.media_url ?? null,
       media_type: fromAnyApproved.media_type ?? null,
     };
-  }, [vocabLibrary, existingVocabCards, word]);
+  }, [vocabLibrary, existingVocabCards, key]);
 
   const applyLibraryMatch = () => {
     if (!matchedLibraryItem) return;
     setWord(matchedLibraryItem.word);
     if (matchedLibraryItem.part_of_speech) setPos(matchedLibraryItem.part_of_speech);
-    setToeicMeaning(matchedLibraryItem.toeic_meaning);
+    setToeicMeaning(previous => appendDistinct(previous, matchedLibraryItem.toeic_meaning, ' / '));
     setTrapMeaning(matchedLibraryItem.common_trap_meaning ?? '');
     if (!exampleSentence.trim() && matchedLibraryItem.example_sentence) {
       setExampleSentence(matchedLibraryItem.example_sentence);
@@ -141,263 +122,126 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent, isOverwrite = false) => {
-    e.preventDefault();
-    const cleanWord = word.trim();
-    const cleanMeaning = toeicMeaning.trim();
-    if (!cleanWord) {
-      setError('Vui lòng nhập từ hoặc cụm từ.');
-      return;
-    }
-    if (!cleanMeaning) {
-      setError('Vui lòng nhập Nghĩa công sở TOEIC.');
+  const existing = duplicateCard;
+  const meaning = existing ? appendDistinct(existing.toeic_meaning, clean(toeicMeaning), ' / ') : clean(toeicMeaning);
+  const example = includeExample ? clean(exampleSentence) : '';
+  const mergedExample = existing ? appendDistinct(existing.example_sentence ?? '', example, '\n• ') : example;
+  const unchanged = existing && existing.toeic_meaning === meaning && (existing.example_sentence ?? '') === mergedExample
+    && !pos.trim() && !trapMeaning.trim() && !mediaUrl.trim();
+  const needsConfirmation = existing && confirmed !== existing.id;
+
+  async function handleSubmit() {
+    if (!student || !key || needsConfirmation || unchanged || saving) return;
+    if (!meaning) {
+      setError('Nhập nghĩa hoặc cách diễn đạt tương đương.');
       toeicInputRef.current?.focus();
       return;
     }
-
     setSaving(true);
     setError('');
     try {
-      const targetStudentId = studentId || students[0]?.id || '';
-      if (duplicateCard && isOverwrite) {
-        const mergedExample =
-          exampleSentence.trim() &&
-          !duplicateCard.example_sentence
-            .toLowerCase()
-            .includes(exampleSentence.trim().toLowerCase())
-            ? duplicateCard.example_sentence
-              ? `${duplicateCard.example_sentence}\n• ${exampleSentence.trim()}`
-              : exampleSentence.trim()
-            : duplicateCard.example_sentence || exampleSentence.trim();
-
-        await onSave({
-          id: duplicateCard.id,
-          student_id: duplicateCard.student_id || targetStudentId,
-          word: cleanWord,
-          part_of_speech: pos.trim() || duplicateCard.part_of_speech || '',
-          common_trap_meaning:
-            trapMeaning.trim() || duplicateCard.common_trap_meaning,
-          toeic_meaning: cleanMeaning,
-          example_sentence: mergedExample,
-          media_url: mediaUrl.trim() || duplicateCard.media_url || null,
-          media_type: mediaUrl.trim()
-            ? mediaType
-            : (duplicateCard.media_type ?? null),
-          source_label: draft?.source_label || duplicateCard.source_label || 'Highlight',
-          cohort: duplicateCard.cohort,
-          next_review_at: duplicateCard.next_review_at,
-          mastery_level: duplicateCard.mastery_level,
-        });
-      } else {
-        await onSave({
-          student_id: targetStudentId,
-          word: cleanWord,
-          part_of_speech: pos.trim(),
-          common_trap_meaning: trapMeaning.trim(),
-          toeic_meaning: cleanMeaning,
-          example_sentence: exampleSentence.trim(),
-          media_url: mediaUrl.trim() || null,
-          media_type: mediaUrl.trim() ? mediaType : null,
-          source_label: draft?.source_label || 'Highlight',
-          cohort: 'recent',
-          next_review_at: new Date().toISOString(),
-          mastery_level: 1,
-        });
-      }
+      await onSave({
+        id: existing?.id, student_id: student.id,
+        word: existing?.word ?? clean(word).replace(/\s+/g, ' '),
+        part_of_speech: pos.trim() || existing?.part_of_speech || '',
+        common_trap_meaning: clean(trapMeaning) || existing?.common_trap_meaning || '',
+        toeic_meaning: meaning, example_sentence: mergedExample,
+        media_url: mediaUrl.trim() || existing?.media_url || null,
+        media_type: mediaUrl.trim() ? mediaType : existing?.media_type ?? null,
+        source_label: existing?.source_label || draft.source_label || 'Highlight',
+        cohort: existing?.cohort ?? 'recent',
+        next_review_at: existing?.next_review_at ?? new Date().toISOString(),
+        mastery_level: existing?.mastery_level ?? 1,
+      });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể lưu từ vựng.');
-    } finally {
-      setSaving(false);
-    }
-  };
+      setError(err instanceof Error ? err.message : 'Chưa lưu được thẻ. Hãy thử lại.');
+    } finally { setSaving(false); }
+  }
 
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Lưu nhanh vào Bộ từ vựng"
-      subtitle="Gõ nghĩa TOEIC và bấm Enter để lưu ngay mà không làm gián đoạn buổi dạy"
-      maxWidthClass="max-w-lg"
-    >
-      <form onSubmit={(e) => void handleSubmit(e, Boolean(duplicateCard))} className="space-y-3.5">
-        {duplicateCard ? (
-          <div className="p-3 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-xs text-fc-pending space-y-1.5">
-            <div className="flex items-center gap-1.5 font-bold text-fc-pending">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>Từ này đã có trong bộ từ vựng</span>
-            </div>
-            <p className="text-fc-pending">
-              Hiện tại: <b>{duplicateCard.word}</b> → {duplicateCard.toeic_meaning}
-            </p>
-          </div>
-        ) : null}
-
-        {matchedLibraryItem && !duplicateCard ? (
-          <div className="p-3 rounded-xl bg-fc-success-bg border border-fc-success/30 text-xs text-fc-success-ink flex flex-wrap items-center justify-between gap-2">
-            <div className="space-y-0.5 min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 font-bold text-fc-success-ink">
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Đã có sẵn trong Kho từ vựng chung</span>
-              </div>
-              <p className="text-fc-success-ink truncate">
-                <b>{matchedLibraryItem.word}</b>
-                {matchedLibraryItem.part_of_speech
-                  ? ` (${matchedLibraryItem.part_of_speech})`
-                  : ''}{' '}
-                → {matchedLibraryItem.toeic_meaning}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={applyLibraryMatch}
-              className="px-3 py-1.5 rounded-lg bg-fc-success hover:bg-fc-success-ink text-white font-bold text-xs shrink-0"
-            >
-              Tái sử dụng từ Kho chung
-            </button>
-          </div>
-        ) : null}
-
-        {error ? (
-          <div className="p-2.5 rounded-lg bg-fc-error-bg border border-fc-error/30 text-xs text-fc-error font-medium">
-            {error}
-          </div>
-        ) : null}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-fc-text mb-1">
-              Từ / Cụm từ *
-            </label>
-            <input
-              type="text"
-              value={word}
-              onChange={(e) => setWord(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-semibold border border-fc-divider rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
-            />
-          </div>
-
-          {mode !== 'student' && students.length > 0 ? (
-            <div>
-              <label className="block text-xs font-semibold text-fc-text mb-1">
-                Học sinh
-              </label>
-              <select
-                value={studentId}
-                onChange={(e) => setStudentId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-fc-divider rounded-lg bg-white"
-              >
-                {students.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-fc-text mb-1">
-            Nghĩa công sở TOEIC *{' '}
-            <span className="font-normal text-fc-muted">(Bấm Enter để lưu nhanh)</span>
-          </label>
-          <input
-            ref={toeicInputRef}
-            type="text"
-            value={toeicMeaning}
-            onChange={(e) => setToeicMeaning(e.target.value)}
-            placeholder="VD: giải quyết, xử lý (vấn đề)..."
-            required
-            className="w-full px-3 py-2 text-sm border border-fc-selected-border rounded-lg focus:outline-none focus:ring-2 focus:ring-fc-primary"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-fc-text mb-1">
-            Nghĩa phổ thông hay nhầm{' '}
-            <span className="font-normal text-fc-muted">(tùy chọn)</span>
-          </label>
-          <input
-            type="text"
-            value={trapMeaning}
-            onChange={(e) => setTrapMeaning(e.target.value)}
-            placeholder="VD: địa chỉ nhà"
-            className="w-full px-3 py-2 text-sm border border-fc-divider rounded-lg"
-          />
-        </div>
-
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-            <label className="block text-xs font-semibold text-fc-text">
-              Câu ví dụ gốc
-            </label>
-            <ExampleLookupButton
-              word={word}
-              onApply={({ example: suggestedEx, ipa, partOfSpeech }) => {
-                if (suggestedEx && !exampleSentence.trim()) {
-                  setExampleSentence(suggestedEx);
-                } else if (suggestedEx) {
-                  setExampleSentence(suggestedEx);
-                }
-                if (ipa) {
-                  setPos((prevPos) => mergePosAndIpa(prevPos || partOfSpeech || '', ipa));
-                } else if (partOfSpeech && !pos.trim()) {
-                  setPos(partOfSpeech);
-                }
-              }}
-            />
-          </div>
-          <textarea
-            rows={2}
-            value={exampleSentence}
-            onChange={(e) => setExampleSentence(e.target.value)}
-            placeholder="VD: They took over the firm last year. | Họ đã tiếp quản công ty năm ngoái."
-            className="w-full px-3 py-2 text-xs text-fc-text border border-fc-divider rounded-lg bg-fc-workspace/60"
-          />
-        </div>
-
-        <VocabMediaInputField
-          word={word}
-          mediaUrl={mediaUrl}
-          mediaType={mediaType}
-          onChangeMedia={(url, mt) => {
-            setMediaUrl(url);
-            setMediaType(mt);
-          }}
-        />
-
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-fc-divider">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-medium text-fc-muted bg-white border border-fc-divider rounded-lg hover:bg-fc-workspace"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>Hủy</span>
-          </button>
-
-          {duplicateCard ? (
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-fc-pending bg-fc-pending-bg rounded-lg hover:bg-fc-mark disabled:opacity-50"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{saving ? 'Đang cập nhật...' : 'Cập nhật thêm ví dụ/nghĩa mới'}</span>
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-fc-primary rounded-lg hover:bg-fc-hover disabled:opacity-50"
-            >
-              <BookPlus className="w-3.5 h-3.5" />
-              <span>{saving ? 'Đang lưu...' : 'Lưu từ vựng'}</span>
-            </button>
-          )}
-        </div>
-      </form>
-    </Modal>
-  );
-};
+  return <CaptureDialog title="Thêm từ vựng SRS" icon={<BookPlus size={20} />}
+    subtitle={draft.pairSaved
+      ? 'Đã lưu cặp vào thư viện. Kiểm tra hai mặt thẻ và học sinh trước khi thêm vào SRS.'
+      : 'Thẻ dành cho học sinh đã chọn. Từ mới cũng được lưu vào Kho chung.'}
+    onClose={onClose} onSubmit={handleSubmit} busy={saving} error={error}
+    footer={<div className="flex items-center justify-end gap-2">
+      <button type="button" disabled={saving} className={captureSecondary} onClick={onClose}>Hủy</button>
+      <button type="submit" disabled={saving || !student || !key || needsConfirmation || unchanged} className={capturePrimary}>
+        <Check size={16} />{saving ? 'Đang lưu…' : existing ? 'Cập nhật thẻ' : 'Thêm vào SRS'}
+      </button>
+    </div>}>
+    {draft.pairSaved && <p className="text-xs text-fc-muted dark:text-fc-divider">Từ mới cũng được lưu vào Kho chung.</p>}
+    {mode === 'teacher' && <label>Học sinh
+      <select required className={captureField} value={student?.id ?? ''} data-initial-focus={!defaultStudentId || undefined}
+        onChange={e => { setStudentId(e.target.value); setConfirmed(''); }}>
+        <option value="">{students.length ? 'Chọn học sinh nhận thẻ' : 'Chưa có học sinh'}</option>
+        {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+    </label>}
+    <label>Từ hoặc cụm từ
+      <input required className={captureField} value={word} placeholder="put off" data-initial-focus={!draft.word || undefined}
+        onChange={e => { setWord(e.target.value); setConfirmed(''); setError(''); }} />
+    </label>
+    {matchedLibraryItem && !existing && <div className="flex items-center gap-2 rounded-xl bg-fc-success-bg px-3 text-xs text-fc-success-ink">
+      <Sparkles size={16} className="shrink-0" />
+      <span className="min-w-0 flex-1 break-words">Kho chung · {matchedLibraryItem.toeic_meaning}</span>
+      <button type="button" className={captureSecondary} onClick={applyLibraryMatch}>Dùng gợi ý</button>
+    </div>}
+    <label>{existing ? 'Bổ sung nghĩa hoặc cách diễn đạt (tùy chọn)' : 'Nghĩa hoặc cách diễn đạt tương đương'}
+      <input ref={toeicInputRef} className={captureField} required={!existing} value={toeicMeaning}
+        data-initial-focus={Boolean(draft.word) || undefined} placeholder="trì hoãn / postpone"
+        onChange={e => { setToeicMeaning(e.target.value); setError(''); }} />
+    </label>
+    {existing && <div className="space-y-1 rounded-xl bg-fc-pending-bg p-3 text-sm text-fc-pending" role="status">
+      <p className="break-words"><b>Đã có thẻ</b> · {existing.word} → {existing.toeic_meaning}</p>
+      {unchanged ? <p>Chưa có nội dung mới. Thêm nghĩa hoặc ví dụ để cập nhật.</p> :
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={!needsConfirmation} onChange={e => setConfirmed(e.target.checked ? existing.id : '')} />
+          Bổ sung vào thẻ này, giữ lịch ôn và nghĩa cũ
+        </label>}
+    </div>}
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold">Câu ví dụ</span>
+        <ExampleLookupButton word={word} onApply={({ example: suggested, ipa, partOfSpeech }) => {
+          if (suggested) { setExampleSentence(suggested); setSelectedExample(''); setIncludeExample(true); }
+          if (ipa) setPos(prev => mergePosAndIpa(prev || partOfSpeech || '', ipa));
+          else if (partOfSpeech && !pos.trim()) setPos(partOfSpeech);
+        }} />
+      </div>
+      <textarea aria-label="Câu ví dụ" className={captureField} rows={3} value={exampleSentence}
+        onChange={e => { setExampleSentence(e.target.value); setSelectedExample(''); }}
+        onSelect={e => {
+          const el = e.currentTarget;
+          setSelectedExample(cleanSelectedWord(el.value.slice(el.selectionStart, el.selectionEnd)));
+        }} />
+      {selectedExample && wordKey(selectedExample) !== key ? (
+        <button type="button" className={captureSecondary + ' max-w-full text-fc-primary dark:text-fc-selected'}
+          onMouseDown={e => e.preventDefault()}
+          onClick={() => {
+            setWord(selectedExample);
+            setConfirmed('');
+            setSelectedExample('');
+            toeicInputRef.current?.focus();
+          }}>
+          <span className="truncate">Dùng cụm “{selectedExample}”</span>
+        </button>
+      ) : exampleSentence && (
+        <p className="mt-1 text-xs text-fc-muted dark:text-fc-divider">Bôi đen trong câu ví dụ để chọn cụm từ.</p>
+      )}
+      {draft.privateTerms && <label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" checked={includeExample} onChange={e => setIncludeExample(e.target.checked)} />
+        Lưu cả ví dụ đã bỏ thông tin riêng tư
+      </label>}
+    </div>
+    <details>
+      <summary className="cursor-pointer py-2 font-semibold">Từ loại, phiên âm, nghĩa dễ nhầm và hình ảnh</summary>
+      <div className="grid gap-3">
+        <label>Từ loại và phiên âm<input className={captureField} value={pos} onChange={e => setPos(e.target.value)} /></label>
+        <label>Nghĩa dễ nhầm<input className={captureField} value={trapMeaning} onChange={e => setTrapMeaning(e.target.value)} /></label>
+        <VocabMediaInputField word={word} mediaUrl={mediaUrl} mediaType={mediaType}
+          onChangeMedia={(url, mt) => { setMediaUrl(url); setMediaType(mt); }} />
+      </div>
+    </details>
+  </CaptureDialog>;
+}

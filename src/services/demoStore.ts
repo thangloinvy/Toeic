@@ -492,6 +492,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       studentTagMastery: Array.isArray(parsed.studentTagMastery)
         ? parsed.studentTagMastery
         : [],
+      paraphraseMappings: Array.isArray(parsed.paraphraseMappings) ? parsed.paraphraseMappings : [],
       vocabCards: hydrated.vocabCards,
       vocabLibrary: hydrated.vocabLibrary,
       vocabGameSessions: Array.isArray(parsed.vocabGameSessions)
@@ -1247,6 +1248,7 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
     submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
     submissionAnswers: Array.isArray(parsed.submissionAnswers) ? parsed.submissionAnswers : [],
     errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
+    paraphraseMappings: Array.isArray(parsed.paraphraseMappings) ? parsed.paraphraseMappings : [],
     vocabCards: Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
     vocabGameSessions: Array.isArray(parsed.vocabGameSessions) ? parsed.vocabGameSessions : [],
     auditionWordAttempts: Array.isArray(parsed.auditionWordAttempts)

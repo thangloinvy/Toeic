@@ -1331,7 +1331,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                 />
 
                 <QuickParaphraseButton evidence={{
-                  sourceModule: 'writing', source: activeSub.draft1_text, target: sampleUpgradeText,
+                  sourceModule: 'writing', studentId: activeStudent?.id, source: activeSub.draft1_text, target: sampleUpgradeText,
                   examRef: 'Bàn chấm Writing', privateTerms: activeStudent?.name ? [activeStudent.name] : [],
                 }} />
                 {/* Highlight & 7-Color Annotation Desk */}

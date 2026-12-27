@@ -1,3 +1,6 @@
+import { QuickParaphraseExtractorDrawer, type ParaphraseEvidence } from '../../paraphrase/QuickParaphraseExtractorDrawer';
+import { useTeacherCapture } from '../../vocab/TeacherCapture';
+
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
@@ -259,6 +262,8 @@ export function TeacherVideoSubmissions({
   assignment: VideoWorksheet;
   onDismiss: () => void;
 }) {
+  const capture = useTeacherCapture();
+  const [paraphrase, setParaphrase] = useState<ParaphraseEvidence>();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const labelId = useId();
   const descriptionId = useId();
@@ -656,6 +661,15 @@ export function TeacherVideoSubmissions({
     const original = activeSubmission.answers[idx] ?? '';
     const existing = activeLocalGrades[String(idx)];
 
+    if (action.mode === 'paraphrase') {
+      setParaphrase({
+        sourceModule: 'video', studentId: activeSubmission.student_id, privateTerms: [activeSubmission.student_name],
+        source: original, selectedText: action.selectedText, examRef: assignment.title,
+        target: existing?.corrected_answer?.trim() && existing.corrected_answer !== original
+          ? existing.corrected_answer : activeSummary.items.find(item => item.index === idx)?.correctAnswer,
+      });
+      return;
+    }
     if (action.mode === 'replace') {
       const nextCorrected = applyInlinePhraseCorrection({
         originalText: original,
@@ -1714,7 +1728,10 @@ export function TeacherVideoSubmissions({
                     <HighlightVocabContainer
                       enabled
                       onReadingAnswerSelection={handleReadingAnswerSelection}
-                      onRequestQuickAdd={() => undefined}
+                      onRequestQuickAdd={draft => capture?.requestCard({
+                        ...draft, privateTerms: [activeSubmission.student_name], source_label: assignment.title,
+                      }, activeSubmission.student_id)}
+                      allowRedo={false}
                       className="space-y-6"
                     >
                       {studioModel.sections.map((sec) => {
@@ -2308,6 +2325,7 @@ export function TeacherVideoSubmissions({
           </div>
         </Modal>
       )}
+      {paraphrase && <QuickParaphraseExtractorDrawer evidence={paraphrase} onClose={() => setParaphrase(undefined)} />}
     </dialog>
   );
 }

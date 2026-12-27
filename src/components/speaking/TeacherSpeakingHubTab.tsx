@@ -919,7 +919,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                   </div>
 
                   <QuickParaphraseButton evidence={{
-                    sourceModule: 'speaking', target: modelUpgrade,
+                    sourceModule: 'speaking', studentId: activeStudent?.id, target: modelUpgrade,
                     examRef: 'Bàn chấm Speaking', privateTerms: activeStudent?.name ? [activeStudent.name] : [],
                   }} />
 

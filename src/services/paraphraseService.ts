@@ -1,3 +1,5 @@
+import { loadDemoStore, useLiveSupabase } from './domains/sharedRpcHelpers';
+import { wordKey } from '../utils/studyCapture';
 import { getSupabaseClient } from './supabaseClient';
 import {
   stripAlignmentMarkers,
@@ -35,6 +37,20 @@ export async function fetchParaphraseMappings(filters: {
   offset?: number;
 } = {}): Promise<ParaphraseMapping[]> {
   const offset = Math.max(0, filters.offset ?? 0);
+  if (!useLiveSupabase()) {
+    const { loadDemoSnapshot } = await loadDemoStore();
+    const rows = loadDemoSnapshot().paraphraseMappings ?? [];
+    const keyword = wordKey(filters.keyword ?? '');
+    return rows.filter(row =>
+      (!filters.track || filters.track === 'all' || row.track === 'all' || row.track === filters.track) &&
+      (!filters.purpose || row.purpose_mode === filters.purpose) &&
+      (!filters.transformation || row.transformation_type === filters.transformation) &&
+      (!filters.conceptGroup || row.concept_group === filters.conceptGroup) &&
+      (!filters.questionId || row.source_question_id === filters.questionId) &&
+      (!keyword || [row.source_phrase, row.target_phrase, row.concept_group, row.topic_tag]
+        .some(text => wordKey(text ?? '').includes(keyword)))
+    ).slice(offset, offset + 100);
+  }
   let query = client().from('paraphrase_mappings').select('*')
     .order('created_at', { ascending: false }).order('id').range(offset, offset + 99);
   if (filters.track && filters.track !== 'all') query = query.in('track', [filters.track, 'all']);
@@ -52,14 +68,26 @@ export async function fetchParaphraseMappings(filters: {
 }
 
 export async function createOrUpdateParaphraseMapping(input: MappingInput): Promise<ParaphraseMapping> {
-  const db = client();
-  const { data: userData, error: authError } = await db.auth.getUser();
-  if (authError || !userData.user) throw new Error('Cần phiên giáo viên để lưu cặp Paraphrase.');
   const { id, ...fields } = input;
   const source_phrase = stripAlignmentMarkers(fields.source_phrase);
   const target_phrase = stripAlignmentMarkers(fields.target_phrase);
   if (!source_phrase || !target_phrase) throw new Error('Cần nhập đủ hai vế.');
   const payload = { ...fields, source_phrase, target_phrase };
+  if (wordKey(source_phrase) === wordKey(target_phrase)) throw new Error('Hai cụm phải khác nhau.');
+  if (!useLiveSupabase()) {
+    const { loadDemoSnapshot, saveDemoSnapshot, makeId } = await loadDemoStore();
+    const snapshot = loadDemoSnapshot();
+    const rows = snapshot.paraphraseMappings ?? [];
+    const previous = rows.find(row => row.id === id);
+    if (id && !previous) throw new Error('Cặp Paraphrase này đã bị xóa.');
+    const saved = { ...payload, id: id ?? makeId('pair'), created_at: previous?.created_at ?? new Date().toISOString() };
+    snapshot.paraphraseMappings = id ? rows.map(row => row.id === id ? saved : row) : [saved, ...rows];
+    saveDemoSnapshot(snapshot);
+    return saved;
+  }
+  const db = client();
+  const { data: userData, error: authError } = await db.auth.getUser();
+  if (authError || !userData.user) throw new Error('Cần phiên giáo viên để lưu cặp Paraphrase.');
   const table = db.from('paraphrase_mappings');
   const result = await (id ? table.update(payload).eq('id', id)
     : table.insert({ ...payload, teacher_id: userData.user.id })).select('*').single();
@@ -68,6 +96,13 @@ export async function createOrUpdateParaphraseMapping(input: MappingInput): Prom
 }
 
 export async function deleteParaphraseMapping(id: string): Promise<void> {
+  if (!useLiveSupabase()) {
+    const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
+    const snapshot = loadDemoSnapshot();
+    snapshot.paraphraseMappings = snapshot.paraphraseMappings?.filter(row => row.id !== id);
+    saveDemoSnapshot(snapshot);
+    return;
+  }
   const { error } = await client().from('paraphrase_mappings').delete().eq('id', id).select('id').single();
   if (error) throw error;
 }

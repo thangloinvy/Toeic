@@ -782,7 +782,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   useEffect(() => {
     if (!open || !submission || effectiveShortcutsPaused) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || reader.current?.open) return;
+      if (e.defaultPrevented || reader.current?.open || (e.target instanceof Element && e.target.closest('dialog[data-capture-dialog]'))) return;
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'Enter') {
         e.preventDefault();
         if (!savingReview) {
@@ -956,10 +956,17 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
     if (action.mode === 'paraphrase') {
       const existing = getQuestionFeedback(itemNotesDraft, action.activityId, action.itemKey);
+      const activity = orderedActivities.find(a => a.id === action.activityId);
+      const sample = activity?.activity_type === 'short_answer'
+        ? (activity.payload as ShortAnswerPayload).questions?.find(q => q.id === action.itemKey)?.sample_answer
+        : '';
+      const correction = existing?.corrected_sentence?.trim();
       setParaphraseEvidence({
         sourceModule: 'extensive_reading',
-        source: action.selectedText,
-        target: existing?.corrected_sentence || '',
+        studentId: student.id,
+        source: originalText,
+        selectedText: action.selectedText,
+        target: correction && correction !== originalText.trim() ? correction : sample || '',
         examRef: bookTitle,
         privateTerms: [student.name],
       });
@@ -1456,6 +1463,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         setOpenMoreMenuKey(null);
                         onRequestQuickVocab({
                           word: '',
+                          privateTerms: [student.name],
                           example_sentence: (correctedVal.trim() || originalText).trim(),
                           source_label: `${bookTitle} • ${section.title}`,
                         });
@@ -1474,8 +1482,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                           setOpenMoreMenuKey(null);
                           setParaphraseEvidence({
                             sourceModule: 'extensive_reading',
+                            studentId: student.id,
                             source: originalText,
-                            target: correctedVal || sampleAnswer || '',
+                            target: hasCorrectionDiff ? correctedVal : sampleAnswer || '',
                             examRef: bookTitle,
                             privateTerms: [student.name],
                           });
@@ -2043,6 +2052,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 onRequestQuickAdd={(draft) =>
                   onRequestQuickVocab({
                     ...draft,
+                    privateTerms: [student.name],
                     source_label: `${bookTitle} • ${section.title}`,
                   })
                 }

@@ -14,13 +14,19 @@ export function cleanSelectedWord(raw: string): string {
  */
 export function extractContainingSentence(
   surroundingText: string,
-  selectedWord: string
+  selectedWord: string,
+  selectionStart = 0
 ): string {
   const normalizedText = surroundingText.replace(/\s+/g, ' ').trim();
   if (!normalizedText) return selectedWord;
   if (!selectedWord) return normalizedText;
 
-  const idx = normalizedText.toLowerCase().indexOf(selectedWord.toLowerCase());
+  // Offsets from a DOM Range refer to the uncollapsed whitespace in textContent.
+  const prefix = surroundingText.slice(0, selectionStart).replace(/\s+/g, ' ').trimStart();
+  const text = normalizedText.toLowerCase();
+  const word = selectedWord.toLowerCase();
+  const atSelection = text.indexOf(word, prefix.length);
+  const idx = atSelection < 0 ? text.indexOf(word) : atSelection;
   if (idx === -1) {
     // Fallback nếu không khớp chính xác chuỗi
     return normalizedText.length <= 220

@@ -234,6 +234,29 @@ def check(build):
         submission.click()
         expect(reviews).to_contain_text('They shared groceries.')
         expect(reviews).to_contain_text('It helped a neighbour.')
+        # Both selection tools must open above the native video dialog and preserve the submission.
+        answer = reviews.locator('[data-reading-answer]').filter(has_text='They shared groceries.').first
+        for action, title, label in [
+            ('SRS', 'Thêm từ vựng SRS', 'Từ hoặc cụm từ'),
+            ('Paraphrase', 'Trích Paraphrase', 'Cụm gốc'),
+        ]:
+            answer.scroll_into_view_if_needed()
+            answer.evaluate("""el => {
+                const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+                const start = node.textContent.indexOf('shared');
+                const selection = getSelection();
+                selection.setBaseAndExtent(node, start, node, start + 6);
+                el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            }""")
+            reviews.get_by_test_id('reading-selection-bar').get_by_role('button', name=action).click()
+            editor = page.get_by_role('dialog', name=title)
+            expect(editor.get_by_label(label)).to_have_value('shared')
+            if action == 'SRS':
+                expect(editor.get_by_role('combobox')).to_have_value(STUDENT_ID)
+            page.keyboard.press('Escape')
+            expect(editor).not_to_be_visible()
+            expect(reviews).to_be_visible()
+        print('PASS video selection opens SRS and Paraphrase for the current learner')
         reviews.get_by_role('button', name='Xem phiếu gắn với bài nộp', exact=False).click()
         actual = reviews.get_by_role('region', name='Phiếu gắn với bài nộp')
         expect(actual).to_be_visible()

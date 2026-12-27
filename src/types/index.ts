@@ -1234,6 +1234,7 @@ export * from './writing';
 export * from './speaking';
 
 export interface WorkspaceSnapshot {
+  paraphraseMappings?: import('../utils/paraphraseAlignmentEngine').ParaphraseMapping[];
   students: StudentRecord[];
   checkpoints: ScoreCheckpointRecord[];
   studentScoreCheckpoints?: StudentScoreCheckpointRecord[];
