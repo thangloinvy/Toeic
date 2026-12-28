@@ -101,6 +101,7 @@ interface ReadingActivityRendererProps {
   presentation?: "paper";
   separateModel?: boolean;
   reviewEvidence?: readonly LabeledEvidenceMark[];
+  linkedAnswers?: { responses: Readonly<Record<string, string>>; onChange: (itemId: string, response: string) => void };
   itemNavigation?: {
     page?: number;
     activeItemId: string | null;
@@ -562,6 +563,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   passageInWorksheetPane = false,
   onQuickSaveVocabWord,
   itemNavigation,
+  linkedAnswers,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
@@ -1276,6 +1278,27 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // ==========================================================================
   // 3. FILL_WORD_BANK (sentence_list | replace_underlined | cloze_passage)
   // ==========================================================================
+  const linkedId = useId();
+  const renderLinkedAnswer = (itemId: string, index: number) => {
+    if (!linkedAnswers || !Object.hasOwn(linkedAnswers.responses, itemId)) return null;
+    const fieldId = linkedId + '-' + index;
+    return (
+      <div className="space-y-2 mt-2" data-paper-question={presentation === 'paper' || undefined}>
+        <label htmlFor={fieldId} className="block text-sm sm:text-base font-bold text-[var(--fc-ui-text)]">
+          Your answer
+        </label>
+        <textarea
+          id={fieldId}
+          aria-label={'Your answer ' + (index + 1)}
+          className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-[var(--fc-ui-divider)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
+          rows={2}
+          disabled={!interactive}
+          value={linkedAnswers.responses[itemId] ?? ''}
+          onChange={(event) => linkedAnswers.onChange(itemId, event.target.value)}
+        />
+      </div>
+    );
+  };
   const renderFillWordBank = () => {
     const p = activity.payload as FillWordBankPayload;
     const ansMap =
@@ -1499,6 +1522,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       onChange={(nextVal) => setBlankWord(item.id, nextVal)}
                     />
                   ) : null}
+                  {renderLinkedAnswer(item.id, idx)}
                 </div>
               );
             })}
@@ -1814,6 +1838,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 })}
               </span>
               <span>{after}</span>
+              {renderLinkedAnswer(item.id, idx)}
               {isReview &&
               evaluation.hasKey &&
               expected &&

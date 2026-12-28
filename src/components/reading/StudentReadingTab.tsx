@@ -1,3 +1,4 @@
+import { resolveLinkedQuestionAnswers, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
 import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { BookshelfFirefly } from './BookshelfFirefly';
@@ -1193,10 +1194,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const navWorkspace = useRef<HTMLDivElement>(null);
   const jumpRequest = useRef(0);
   const showAnswers = bookDetail?.book.show_answers_after_submit !== false;
+  const linkedQuestions = useMemo(
+    () => !isWorksheet && !isSubmittedView ? resolveLinkedQuestionAnswers(activeActivities) : null,
+    [activeActivities, isWorksheet, isSubmittedView]
+  );
   const navigationGroups = useMemo(() => {
     if (isWorksheet || activeActivities.length === 0) return [];
     const base = buildReadingNavigation(activeActivities, currentSectionAnswers);
-    if (!isSubmittedView) return base;
+    if (!isSubmittedView) return linkReadingNavigation(base, linkedQuestions);
     return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
       showAnswers,
       submissionStatus: activeSub?.status,
@@ -1208,6 +1213,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     isSubmittedView,
     activeActivities,
     currentSectionAnswers,
+    linkedQuestions,
     showAnswers,
     activeSub?.status,
     activeSub?.grading_status,
@@ -2817,7 +2823,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             );
 
             const exerciseSections = activeActivities.length > 0
-                    ? activeActivities.map((act, idx) => {
+                    ? activeActivities.filter(act => act.id !== linkedQuestions?.answerId).map((act, idx) => {
                         const rendererMode = isSubmittedView ? 'review' : 'taking';
                         const displayVal = currentSectionAnswers[act.id];
                         const movedPassage = beforeReadingEnabled ? getBeforeReadingPassage(act) : undefined;
@@ -2862,7 +2868,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 reviewEvidence={isSubmittedView && !isWorksheet && activeActivities.length === 1 && !isActiveRedoPending
                                   ? evidenceMarksBySec[activeSection.id] ?? [] : undefined}
                                 separateModel={Boolean(reference && model && act.id === writing?.id)}
-                                activity={movedPassage?.instruction ? { ...act, instruction: movedPassage.instruction } : act}
+                                activity={linkedActivityPresentation(movedPassage?.instruction ? { ...act, instruction: movedPassage.instruction } : act, linkedQuestions)}
+                                linkedAnswers={linkedQuestions?.choiceId === act.id ? {
+                                  responses: linkedAnswerValues(linkedQuestions, currentSectionAnswers[linkedQuestions.answerId]),
+                                  onChange: (itemId, response) => handleActivityAnswerChange(
+                                    linkedQuestions.answerId,
+                                    updateLinkedAnswer(linkedQuestions, currentSectionAnswers[linkedQuestions.answerId], itemId, response)
+                                  ),
+                                } : undefined}
                                 itemNavigation={navGroup ? {
                                   labels: navLabels,
                                   page: pageQuestions ? pageStart / 3 : undefined,
