@@ -1,4 +1,6 @@
+import { needsCorrection } from './readingContexts';
 import {
+  getTrueFalseReasonAnswerKey,
   isManualReadingGradingMode,
   type ReadingActivityRecord,
   type ReadingManualEvaluationEntry,
@@ -72,9 +74,12 @@ export function buildReadingNavigation(
       case 'inline_choice':
         rows = perItem(ids(p.items), id => isText(map[id]), true);
         break;
-      case 'true_false':
-        rows = perItem(ids(p.items), id => typeof map[id] === 'boolean', true);
+      case 'true_false': {
+        const corrections = needsCorrection(activity) ? record(answers[getTrueFalseReasonAnswerKey(activity.id)]) : null;
+        rows = perItem(ids(p.items), id => typeof map[id] === 'boolean' &&
+          (!corrections || map[id] || isText(corrections[id])), true);
         break;
+      }
       case 'fill_word_bank': {
         const link = links?.get(activity.id);
         if (link) {

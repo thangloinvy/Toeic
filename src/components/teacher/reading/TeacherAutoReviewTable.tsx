@@ -1,3 +1,4 @@
+import { needsCorrection } from '../../reading/readingContexts';
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, MinusCircle, XCircle } from 'lucide-react';
 import type {
@@ -28,6 +29,7 @@ export const TeacherAutoReviewTable: React.FC<TeacherAutoReviewTableProps> = ({
     () => buildAutoActivityReviewSummary(activity, value, falseReasons),
     [activity, value, falseReasons]
   );
+  const reasonLabel = needsCorrection(activity) ? 'Câu học sinh sửa' : 'Lý do HS';
   const [filter, setFilter] = useState<TableFilter>('all');
 
   const visibleRows = useMemo(
@@ -154,7 +156,7 @@ export const TeacherAutoReviewTable: React.FC<TeacherAutoReviewTableProps> = ({
                     {row.prompt}
                     {row.studentReason ? (
                       <span className="mt-1 block text-[11px] font-normal italic text-[var(--fc-ui-muted)]">
-                        Lý do HS: “{row.studentReason}”
+                        {reasonLabel} · “{row.studentReason}”
                       </span>
                     ) : null}
                   </span>
@@ -219,7 +221,7 @@ export const TeacherAutoReviewTable: React.FC<TeacherAutoReviewTableProps> = ({
                     {row.prompt}
                     {row.studentReason ? (
                       <span className="mt-1 block text-[11px] italic text-[var(--fc-ui-muted)]">
-                        Lý do HS: “{row.studentReason}”
+                        {reasonLabel} · “{row.studentReason}”
                       </span>
                     ) : null}
                   </td>

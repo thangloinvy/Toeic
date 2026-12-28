@@ -1,3 +1,5 @@
+import { needsCorrection, splitUnderlined, type ReadingContext } from './readingContexts';
+import { DecodeMeanings, Dialogue, InlineWord, OriginalPhrase, ResearchNotes, StorySequence } from './ReadingTemplates';
 import { ReadingJudgmentReview } from './ReadingJudgmentReview';
 import { ListeningTrueFalseTemplate } from './ListeningTrueFalseTemplate';
 import { isListeningTrueFalseActivity } from '../../utils/listeningTrueFalseTemplate';
@@ -96,6 +98,7 @@ export type ReadingRendererMode = 'taking' | 'review' | 'preview' | 'key_editor'
 interface ReadingActivityRendererProps {
   activity: ReadingActivityRecord;
   sentenceFlow?: SentenceFlow;
+  readingContext?: ReadingContext;
   mode: ReadingRendererMode;
   value: ReadingStudentActivityAnswer;
   onChange?: (next: ReadingStudentActivityAnswer) => void;
@@ -527,6 +530,7 @@ function renderUnderlinedSentence(raw: string) {
 export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = ({
   activity,
   sentenceFlow,
+  readingContext,
   mode,
   value,
   onChange,
@@ -1110,9 +1114,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (activity.answer_key as Record<string, boolean>)
         : {};
 
+    const correction = presentation === 'paper' && needsCorrection(activity);
     if (mode === 'review' && reviewEvidence && !showTeacherSamples) {
       return (
         <ReadingJudgmentReview
+          corrections={correction ? trueFalseReasons : undefined}
           items={p.items}
           answers={ansMap}
           answerKey={keyMap}
@@ -1214,6 +1220,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   })}
                 </div>
               </div>
+
+              {correction && picked === false && (
+                <label className="rt-correction">
+                  Sửa lại câu {itemNavigation?.labels.get(item.id) ?? idx + 1}
+                  {isReview ? <span>{trueFalseReasons[item.id] || 'Chưa sửa câu.'}</span> : (
+                    <textarea rows={2} lang="en" placeholder="Viết lại câu đúng bằng tiếng Anh…"
+                      value={trueFalseReasons[item.id] ?? ''}
+                      onChange={e => onTrueFalseReasonsChange?.({ ...trueFalseReasons, [item.id]: e.target.value })} />
+                  )}
+                </label>
+              )}
 
               {isReview ? (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-[var(--fc-ui-divider)]/70 text-xs">
@@ -1362,8 +1379,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     const handleWordChipClick = (word: string) => {
       if (!interactive || !onChange) return;
       if (!p.reusable && usedWordsLower.has(word.toLowerCase())) return;
-      const targetId =
-        activeBlankId && allBlankIds.includes(activeBlankId)
+      const targetId = itemNavigation?.standalone && itemNavigation.activeItemId
+        ? itemNavigation.activeItemId
+        : activeBlankId && allBlankIds.includes(activeBlankId)
           ? activeBlankId
           : allBlankIds.find((id) => !ansMap[id]) ?? allBlankIds[0];
       if (!targetId) return;
@@ -1547,10 +1565,33 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         {/* Variant 2: replace_underlined */}
         {p.variant === 'replace_underlined' && p.items ? (
           <div className="space-y-2.5">
-            {p.items.map((item, idx) => (
-              <div
+            {p.items.map((item, idx) => {
+              const parts = presentation === 'paper' && safeWordBank.length ? splitUnderlined(item.text) : null;
+              const label = itemNavigation?.labels.get(item.id) ?? String(idx + 1);
+              const word = ansMap[item.id] ?? '';
+              if (parts) {
+                const detail = isReview && evaluation.hasKey && keyMap[item.id]
+                  ? evaluateGapAnswerDetail(word, keyMap[item.id]) : null;
+                return (
+                  <div key={item.id} {...navAnchor(item.id)} className="rt-replacement">
+                    <div lang="en"><b>{label}.</b>{parts.before}
+                      {isReview ? <strong>{word || parts.original}</strong> : (
+                        <InlineWord label={'Câu ' + label} original={parts.original} value={word}
+                          words={safeWordBank} unavailable={p.reusable ? undefined : usedWordsLower}
+                          focus={() => setActiveBlankId(item.id)} change={next => setBlankWord(item.id, next)} />
+                      )}{parts.after}
+                    </div>
+                    {word && <OriginalPhrase text={parts.original}
+                      reset={isReview ? undefined : () => setBlankWord(item.id, '')} />}
+                    {detail && <span className={detail.isCorrect ? 'text-fc-success-ink' : 'text-fc-error'}>
+                      {detail.isCorrect ? 'Chính xác' : 'Đáp án đúng: ' + detail.primaryExpected}
+                    </span>}
+                  </div>
+                );
+              }
+              return <div
                 key={item.id}
-                  {...navAnchor(item.id)}
+                {...navAnchor(item.id)}
                 className="exercise-row flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
               >
                 <div className="text-sm text-fc-text leading-relaxed">
@@ -1561,8 +1602,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   <span className="text-xs font-bold text-fc-muted">→</span>
                   {renderSelectControl(item.id)}
                 </div>
-              </div>
-            ))}
+              </div>;
+            })}
           </div>
         ) : null}
 
@@ -1611,6 +1652,14 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       onChange(next);
     };
 
+    const renderSequence = (children: React.ReactNode) =>
+      presentation === 'paper' && activity.grading_mode !== 'opinion_only' && !p.top_label && !p.bottom_label
+        ? <StorySequence entries={currentOrder.map(id => itemById.get(id)?.text ?? '')}
+            confirm={!isReview && onChange && (!Array.isArray(value) || value.length !== currentOrder.length) ? () => onChange(currentOrder) : undefined}>
+            {children}
+          </StorySequence>
+        : children;
+
     return (
       <div className="space-y-2.5">
         {p.top_label ? (
@@ -1619,6 +1668,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </div>
         ) : null}
 
+        {renderSequence(
         <div className="space-y-2">
           {currentOrder.map((id, idx) => {
             const item = itemById.get(id);
@@ -1711,6 +1761,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           })}
         </div>
 
+        )}
         {p.bottom_label ? (
           <div className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs font-extrabold text-[var(--fc-study-success-ink)] inline-block">
             ↓ {p.bottom_label}
@@ -1730,6 +1781,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (value as Record<string, string>)
         : {};
     if (!isReview && (mode === 'taking' || mode === 'preview')) {
+      if (readingContext?.kind === 'decode' && onChange && p.left_items.length === p.right_items.length) {
+        return <DecodeMeanings context={readingContext} payload={p} value={ansMap} onChange={onChange} />;
+      }
       const template = sentenceFlow?.link.template ?? sentenceMatchingTemplate(activity, p);
       if (template) {
         return (
@@ -1814,6 +1868,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             >
               <span className="font-bold text-fc-muted mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}.</span>
               <span>{before}</span>
+              {presentation === 'paper' && picked && !isReview && onChange ? (
+                <InlineWord value={picked} label={'Câu ' + (itemNavigation?.labels.get(item.id) ?? idx + 1)}
+                  words={item.options} change={option => pickOption(item.id, option)} />
+              ) : (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded-xl bg-fc-workspace border border-[var(--fc-ui-divider)] align-baseline">
                 {item.options.map((opt, oIdx) => {
                   const isPicked = picked.toLowerCase() === opt.toLowerCase();
@@ -1853,6 +1911,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   );
                 })}
               </span>
+              )}
               <span>{after}</span>
               {renderLinkedAnswer(item.id, idx)}
               {isReview &&
@@ -2170,7 +2229,14 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ) : null}
 
         {/* Dialogue Block (Discussion Ex 1) */}
-        {p.dialogue_lines && p.dialogue_lines.length > 0 ? (
+        {readingContext?.kind === 'dialogue' && (
+          <Dialogue lines={readingContext.lines} responses={responses}
+            ids={p.questions?.map(q => q.id)}
+            change={isReview ? undefined : next => updateAnswer({ responses: next })} />
+        )}
+        {presentation === 'paper' && p.dialogue_lines?.length ? (
+          <Dialogue lines={p.dialogue_lines} />
+        ) : p.dialogue_lines && p.dialogue_lines.length > 0 ? (
           <div className="p-4 rounded-2xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] space-y-2.5">
             {p.dialogue_lines.map((line, idx) => (
               <div key={idx} className="flex items-start gap-2.5 text-sm">
@@ -2237,7 +2303,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 ? extractUnscrambleTokensFromPrompt(q.prompt)
                 : null;
               return (
-                <div key={q.id} {...navAnchor(q.id)} className="space-y-2" data-paper-question={presentation === "paper" || undefined}>
+                <div key={q.id} {...navAnchor(q.id, readingContext?.kind !== 'dialogue')} className="space-y-2" data-paper-question={presentation === "paper" || undefined}>
                   <label data-numbered={presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) || undefined}
                     htmlFor={interactive && !chipTokens ? `${openQuestionId}-${qIdx}` : undefined}
                     className="block text-sm sm:text-base font-bold text-[var(--fc-ui-text)] whitespace-pre-line break-words">
@@ -2331,6 +2397,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         : { text: '' };
 
     const wordCount = countWordsInText(ans.text ?? '');
+    const withNotes = (editor: React.ReactNode) => readingContext?.kind === 'research' ? (
+      <div className="rt-writing-wrap">
+        <div className="rt-writing"><ResearchNotes {...readingContext} />{editor}</div>
+      </div>
+    ) : editor;
 
     return (
       <div className="space-y-4">
@@ -2368,6 +2439,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </p>
         ) : null}
 
+        {withNotes(
         <div className="space-y-2">
           {interactive ? (
             <>
@@ -2413,6 +2485,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             </div>
           )}
         </div>
+        )}
       </div>
     );
   };

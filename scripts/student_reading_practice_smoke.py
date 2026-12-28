@@ -513,6 +513,94 @@ def check(page, images):
     expect(rows.nth(1).locator('.sc-blank')).to_have_text('because')
     print('PASS linked sentences, inline connectors, limits, missing pair, reload, mobile and swap')
 
+    # Reading templates: reuse the published demo's shapes and isolate the two new prompt styles.
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    open_section(11)
+    replacement = page.locator('.rt-replacement').first
+    replacement.locator('select').select_option('whispered')
+    expect(replacement.locator('.rt-word > span')).to_have_text('whispered')
+    expect(replacement).to_contain_text('said quietly')
+    replacement.get_by_text('Khôi phục').click()
+    expect(replacement.locator('.rt-word > span')).to_have_text('said quietly')
+    open_section(8)
+    inline = page.locator('[data-activity-format="inline_choice"]').first
+    inline.get_by_role('button', name='steerage', exact=True).first.click()
+    inline.locator('.rt-word select').first.select_option('first-class')
+    expect(inline.locator('.rt-word > span').first).to_have_text('first-class')
+    open_section(4)
+    timeline = page.locator('.rt-sequence')
+    timeline.locator('button[title="Đẩy xuống"]').first.click()
+    timeline.get_by_text('Đọc liền mạch').click()
+    expect(timeline.locator('blockquote')).to_contain_text('The family had breakfast. More passengers')
+    timeline.get_by_text('Sắp xếp lại').click()
+    expect(timeline.locator('.exercise-sort-row').first).to_contain_text('The family had breakfast.')
+    print('PASS inline replacement, reset, collapsed choice and event timeline')
+    open_section(12)
+    decode = page.locator('[data-activity-format="text_highlight"]')
+    decode.get_by_text('her', exact=True).first.click()
+    expect(page.locator('.rt-decode mark')).to_have_text(['her'])
+    page.locator('.rt-meaning select').first.select_option('2')
+    expect(page.locator('.rt-meaning select').nth(1).locator('option[value="2"]')).to_have_js_property('disabled', True)
+    open_section(12)
+    expect(page.locator('.rt-meaning select').first).to_have_value('2')
+    expect(page.locator('.rt-decode mark')).to_have_text(['her'])
+    open_section(13)
+    bubbles = page.locator('button.rt-line')
+    bubbles.nth(1).click()
+    bubbles.nth(4).click()
+    picked = page.locator('.rt-dialogue').last
+    expect(picked).to_contain_text('Đã điền 2/2')
+    bubbles.nth(1).click()
+    expect(picked).to_contain_text('Đã điền 1/2')
+    expect(bubbles.nth(4)).to_have_attribute('aria-pressed', 'true')
+    open_section(14)
+    page.locator('[data-activity-format="short_answer"]').last.locator('textarea').first.fill('Mia')
+    expect(page.locator('.rt-notes dd').first).to_have_text('Mia')
+    page.locator('.rt-writing textarea').fill('Mia lived in New York.')
+    expect(page.locator('.rt-writing')).to_contain_text('5 từ')
+    print('PASS marked word context, matching, dialogue and research notes')
+    page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const sec = snap.readingSections.find(s => s.id === 'rs-ellis-06')
+        const section_id = 'reading-templates'
+        snap.readingSections.push({...sec,id:section_id,sort_order:23,title:'Read again',content_markdown:''})
+        const base = {section_id,grading_mode:'auto'}
+        snap.readingActivities.push({...base,id:'correct-it',sort_order:1,title:'True or False',
+            instruction:'Correct the false sentences.',activity_type:'true_false',
+            payload:{items:[{id:'1',text:'Mia lived in Rome.'}]},answer_key:{1:false}},
+            {...base,id:'ask',sort_order:2,title:'Part A',instruction:'Choose the question word.',
+            activity_type:'inline_choice',payload:{items:[{id:'1',template:'{{Where|When}} did Mia live?',
+            options:['Where','When']}]},answer_key:{1:'Where'}},
+            {...base,id:'respond',sort_order:3,title:'Part B',instruction:'Answer the questions.',
+            activity_type:'short_answer',grading_mode:'teacher_review',
+            payload:{questions:[{id:'q1',prompt:'Where did Mia live?'}]},answer_key:null})
+        store.saveDemoSnapshot(snap)
+    }""")
+    open_section('reading-templates')
+    judgment = page.locator('.book-judgment').first
+    judgment.get_by_text('False', exact=True).click()
+    judgment.locator('textarea').fill('Mia lived in New York.')
+    judgment.get_by_text('True', exact=True).click()
+    expect(judgment.locator('textarea')).to_have_count(0)
+    judgment.get_by_text('False', exact=True).click()
+    expect(judgment.locator('textarea')).to_have_value('Mia lived in New York.')
+    inline.get_by_role('button', name='Where', exact=True).click()
+    inline.locator('textarea').fill('In New York.')
+    expect(page.locator('[data-activity-format="short_answer"]')).to_have_count(0)
+    open_section('reading-templates')
+    expect(inline.locator('textarea')).to_have_value('In New York.')
+    expect(judgment.locator('textarea')).to_have_value('Mia lived in New York.')
+    page.set_viewport_size({'width': 320, 'height': 720})
+    if page.locator('.edition-mobile-switch').is_visible():
+        page.locator('.edition-mobile-switch button').last.click()
+    expect(judgment.locator('textarea')).to_be_visible()
+    page.get_by_test_id('reading-exercise-bar').locator('.reading-nav-open').click()
+    page.locator('.reading-nav-dialog [data-reading-nav-tile]').last.click()
+    expect(inline.locator('textarea')).to_be_visible()
+    photo('question-and-answer-mobile')
+    print('PASS corrections, question pairing, persisted drafts and narrow navigation')
+
 
 if __name__ == '__main__':
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else None

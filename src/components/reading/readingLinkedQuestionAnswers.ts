@@ -9,9 +9,9 @@ import type {
 import type { ReadingNavGroup } from './readingQuestionNavModel';
 
 /**
- * Display-only links for the three approved Oxford question-word/answer pairs.
+ * Legacy books with incomplete prompt metadata keep their explicit links.
  * The database and answer/assessment identities stay separate. Never infer a
- * relationship based on adjacency or the exercise title.
+ * relationship from adjacency or the exercise title alone.
  */
 const PAIRS = [
   { choiceId: 'ae96cc6a-d8b5-4970-9114-e4176857a767', answerId: '8076fd0d-a575-4a08-8e79-037cbd73db18', type: 'inline_choice', count: 7, prefix: 'q' },
@@ -28,7 +28,7 @@ export interface LinkedQuestionAnswers {
 const record = (answer: ReadingStudentActivityAnswer): ShortAnswerStudentResponse =>
   answer && typeof answer === 'object' && !Array.isArray(answer) ? answer as ShortAnswerStudentResponse : {};
 
-export function resolveLinkedQuestionAnswers(activities: readonly ReadingActivityRecord[]): LinkedQuestionAnswers | null {
+function resolveLegacyPair(activities: readonly ReadingActivityRecord[]): LinkedQuestionAnswers | null {
   for (const pair of PAIRS) {
     const choice = activities.find(a => a.id === pair.choiceId);
     const answer = activities.find(a => a.id === pair.answerId);
@@ -53,6 +53,60 @@ export function resolveLinkedQuestionAnswers(activities: readonly ReadingActivit
     };
   }
   return null;
+}
+
+function normalizePrompt(text: string) {
+  return text.replace(/^\s*(?:\d+[.)]|[a-z][.)])\s+/iu, '').replace(/[’‘]/gu, "'")
+    .toLowerCase().replace(/\s+/gu, ' ').trim();
+}
+
+function inferPair(choice: ReadingActivityRecord, answer: ReadingActivityRecord): LinkedQuestionAnswers | null {
+  if (choice.section_id !== answer.section_id || choice.grading_mode !== 'auto' ||
+      !['inline_choice', 'fill_word_bank'].includes(choice.activity_type) ||
+      answer.activity_type !== 'short_answer' || !['manual', 'teacher_review'].includes(answer.grading_mode)) return null;
+  const source = choice.payload as FillWordBankPayload | InlineChoicePayload;
+  const target = answer.payload as ShortAnswerPayload;
+  if ('variant' in source && source.variant !== 'sentence_list') return null;
+  if (target.reading_box || target.dialogue_lines?.length || target.choice_prompt || target.checklist_label ||
+      answer.payload.audio_url || answer.payload.example_text) return null;
+  const questions = target.questions ?? [];
+  if (!source.items?.length || source.items.length !== questions.length ||
+      new Set(questions.map(q => q.id)).size !== questions.length) return null;
+  const ids = new Map<string, string>();
+  for (const item of source.items) {
+    const text = normalizePrompt('template' in item ? item.template : item.text);
+    const pieces = text.split(/\{\{[^}]+\}\}|_{2,}|\.{3,}/u);
+    if (pieces.length !== 2 || !text.endsWith('?') || !pieces[1].trim().replace('?', '')) return null;
+    const words = 'options' in item ? item.options : (source as FillWordBankPayload).word_bank;
+    if (!words?.length || !words.every(w => /^(?:who|whose|what|which|why|when|where|how|whom)\b/iu.test(w.trim()))) return null;
+    const prompts = new Set(words.map(word => normalizePrompt(pieces[0] + word + pieces[1])));
+    prompts.add(text);
+    const matches = questions.filter(q => prompts.has(normalizePrompt(q.prompt)));
+    if (matches.length !== 1 || !matches[0].id || !item.id) return null;
+    ids.set(item.id, matches[0].id);
+  }
+  if (ids.size !== questions.length || new Set(ids.values()).size !== questions.length) return null;
+  return { choiceId: choice.id, answerId: answer.id, responseIdByChoiceId: Object.fromEntries(ids) };
+}
+
+export function resolveQuestionPairs(activities: readonly ReadingActivityRecord[]) {
+  const pairs = new Map<string, LinkedQuestionAnswers>();
+  const used = new Set<string>();
+  function add(link: LinkedQuestionAnswers | null) {
+    if (!link || used.has(link.choiceId) || used.has(link.answerId)) return;
+    pairs.set(link.choiceId, link);
+    used.add(link.choiceId);
+    used.add(link.answerId);
+  }
+  for (const pair of PAIRS) {
+    add(resolveLegacyPair(activities.filter(a => a.id === pair.choiceId || a.id === pair.answerId)));
+  }
+  for (let i = 1; i < activities.length; i++) add(inferPair(activities[i - 1], activities[i]));
+  return pairs;
+}
+
+export function resolveLinkedQuestionAnswers(activities: readonly ReadingActivityRecord[]): LinkedQuestionAnswers | null {
+  return resolveQuestionPairs(activities).values().next().value ?? null;
 }
 
 export function linkedActivityPresentation(activity: ReadingActivityRecord, link: LinkedQuestionAnswers | null): ReadingActivityRecord {

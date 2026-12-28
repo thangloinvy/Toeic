@@ -1,4 +1,5 @@
-import { resolveLinkedQuestionAnswers, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
+import { buildReadingContexts } from './readingContexts';
+import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
 import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { BookshelfFirefly } from './BookshelfFirefly';
@@ -1188,23 +1189,29 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     && /^before reading$/iu.test(activeSection.title.trim()) && activeActivities.length > 0;
   const [beforeStep, setBeforeStep] = useState<{ section: string; stepId: string }>();
   const chosenBeforeStep = beforeStep?.section === activeSectionId ? beforeStep?.stepId : undefined;
-  const beforeIndex = chosenBeforeStep === '__review__' ? activeActivities.length
-    : Math.max(0, activeActivities.findIndex(act => act.id === chosenBeforeStep));
-
   const [navSelection, setNavSelection] = useState<{ section: string; key: string; request: number }>();
   const [readingPosition, setReadingPosition] = useState<{ section: string; value: number }>();
   const navWorkspace = useRef<HTMLDivElement>(null);
   const jumpRequest = useRef(0);
   const showAnswers = bookDetail?.book.show_answers_after_submit !== false;
-  const linkedQuestions = useMemo(
-    () => !isWorksheet && !isSubmittedView ? resolveLinkedQuestionAnswers(activeActivities) : null,
+  const readingContexts = useMemo(() => buildReadingContexts(isWorksheet ? [] : activeActivities, currentSectionAnswers),
+    [activeActivities, currentSectionAnswers, isWorksheet]);
+  const questionPairs = useMemo(
+    () => resolveQuestionPairs(!isWorksheet && !isSubmittedView ? activeActivities : []),
     [activeActivities, isWorksheet, isSubmittedView]
   );
+  const visibleActivities = useMemo(() => {
+    const combined = new Set([...questionPairs.values()].map(pair => pair.answerId));
+    return activeActivities.filter(act => !combined.has(act.id));
+  }, [activeActivities, questionPairs]);
+  const beforeIndex = chosenBeforeStep === '__review__' ? visibleActivities.length
+    : Math.max(0, visibleActivities.findIndex(act => act.id === chosenBeforeStep));
+
   const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet);
   const navigationGroups = useMemo(() => {
     if (isWorksheet || activeActivities.length === 0) return [];
     const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links);
-    if (!isSubmittedView) return linkReadingNavigation(base, linkedQuestions);
+    if (!isSubmittedView) return [...questionPairs.values()].reduce(linkReadingNavigation, base);
     return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
       showAnswers,
       submissionStatus: activeSub?.status,
@@ -1216,7 +1223,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     isSubmittedView,
     activeActivities,
     currentSectionAnswers,
-    linkedQuestions,
+    questionPairs,
     links,
     showAnswers,
     activeSub?.status,
@@ -1230,7 +1237,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   );
   const canJump = navigationRows.length > 0;
   const blanks = navigationRows.filter(row => !row.answered);
-  const beforeActivityId = beforeReadingEnabled ? activeActivities[beforeIndex]?.id : undefined;
+  const beforeActivityId = beforeReadingEnabled ? visibleActivities[beforeIndex]?.id : undefined;
   const selectedRow = navigationRows.find(row =>
     navSelection?.section === activeSectionId && readingNavKey(row) === navSelection.key
       && (!beforeActivityId || beforeActivityId === row.activityId)
@@ -2824,7 +2831,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             );
 
             const exerciseSections = activeActivities.length > 0
-                    ? activeActivities.filter(act => act.id !== linkedQuestions?.answerId).map((act, idx) => {
+                    ? visibleActivities.map((act, idx) => {
+                        const linkedQuestions = questionPairs.get(act.id) ?? null;
                         const rendererMode = isSubmittedView ? 'review' : 'taking';
                         const displayVal = currentSectionAnswers[act.id];
                         const movedPassage = beforeReadingEnabled ? getBeforeReadingPassage(act) : undefined;
@@ -2885,6 +2893,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 } : undefined}
                                 presentation={!isWorksheet ? 'paper' : undefined}
                                 mode={rendererMode}
+                                readingContext={readingContexts.get(act.id)}
                                 sentenceFlow={flowFor(act.id, id => {
                                   const group = navigationGroups.find(item => item.id === id);
                                   const row = group?.rows.find(item => !item.answered) ?? group?.rows[0];
@@ -3884,7 +3893,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             ) : null;
 
             if (beforeReadingEnabled) {
-              const activity = activeActivities[beforeIndex];
+              const activity = visibleActivities[beforeIndex];
               const passage = activity ? getBeforeReadingPassage(activity) : undefined;
               return <>
                 {activity && exerciseBar}
@@ -3894,10 +3903,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <BeforeReadingWorkspace key={activeSection.id} title={activeSection.title}
                   position={beforeIndex} review={isSubmittedView}
                   pane={mobilePane} onPaneChange={setMobilePane}
-                  onSelect={index => setBeforeStep({ section: activeSection.id, stepId: activeActivities[index]?.id ?? '__review__' })}
-                  steps={activeActivities.map((act, index) => ({
+                  onSelect={index => setBeforeStep({ section: activeSection.id, stepId: visibleActivities[index]?.id ?? '__review__' })}
+                  steps={visibleActivities.map((act, index) => ({
                     id: act.id, title: act.title?.trim() || `Hoạt động ${index + 1}`,
-                    answered: hasActivityResponse(act, currentSectionAnswers[act.id]),
+                    answered: questionPairs.has(act.id)
+                      ? Boolean(navigationGroups.find(group => group.id === act.id)?.rows.every(row => row.answered))
+                      : hasActivityResponse(act, currentSectionAnswers[act.id]),
                   }))}
                   passage={passage ? <>
                     <h3>{passage.title || 'Đoạn đọc'}</h3>

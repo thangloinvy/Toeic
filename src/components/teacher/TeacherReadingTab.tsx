@@ -1,4 +1,7 @@
-import { resolveLinkedQuestionAnswers, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer } from '../reading/readingLinkedQuestionAnswers';
+import { getTrueFalseReasonAnswerKey } from '../../types/reading';
+import { normalizeTrueFalseReasonsMap } from '../../utils/listeningTrueFalseTemplate';
+import { buildReadingContexts } from '../reading/readingContexts';
+import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer } from '../reading/readingLinkedQuestionAnswers';
 import './teacherContextWorkbench.css';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
@@ -4398,7 +4401,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         {activeEditorSection && selectedBook && (() => {
           const story = Boolean(previewPassage || activeEditorSection.content_markdown?.trim() ||
             resolveEffectiveSectionAudio(activeEditorSection, selectedBook.audio_url, bookSections));
-          const linkedQuestions = !worksheetId && !previewAnswers ? resolveLinkedQuestionAnswers(editorActivities) : null;
+          const questionPairs = resolveQuestionPairs(!worksheetId && !previewAnswers ? editorActivities : []);
+          const contexts = buildReadingContexts(worksheetId ? [] : editorActivities, previewLinkedDraft);
           const split = story && editorActivities.length > 0;
           const storyPanel = story ? (
             <ReadingChapterStoryPanel
@@ -4446,15 +4450,22 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     className={worksheetId ? 'lg:col-span-5 space-y-4 min-w-0' : 'edition-preview-exercises'}>
                     {!worksheetId && !story && <ReadingPaperHeading section={activeEditorSection} />}
                     {!worksheetId && <h3 className="edition-exercise-title">Bài tập đọc hiểu</h3>}
-                    {editorActivities.filter(act => act.id !== linkedQuestions?.answerId).map(act => (
+                    {editorActivities.filter(act => ![...questionPairs.values()].some(pair => pair.answerId === act.id)).map(act => {
+                      const linkedQuestions = questionPairs.get(act.id) ?? null;
+                      const reasonsKey = getTrueFalseReasonAnswerKey(act.id);
+                      return (
                       <div key={act.id} className={worksheetId ? 'bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 shadow-xs' : undefined}>
                         <ReadingActivityRenderer
                           activity={linkedActivityPresentation(act, linkedQuestions)}
                           presentation={!worksheetId ? 'paper' : undefined}
                           mode="preview"
                           value={previewLinkedDraft[act.id]}
+                          readingContext={contexts.get(act.id)}
+                          trueFalseReasons={normalizeTrueFalseReasonsMap(previewLinkedDraft[reasonsKey])}
+                          onTrueFalseReasonsChange={!worksheetId && !previewAnswers ? reasons =>
+                            setPreviewLinkedDraft(prev => ({ ...prev, [reasonsKey]: reasons })) : undefined}
                           sentenceFlow={flowFor(act.id)}
-                          onChange={previewLinks.has(act.id) || linkedQuestions?.choiceId === act.id ? next => setPreviewLinkedDraft(previous =>
+                          onChange={!worksheetId && !previewAnswers ? next => setPreviewLinkedDraft(previous =>
                             updateLinkedAnswers(previous, act.id, next, previewLinks.get(act.id))) : undefined}
                           linkedAnswers={linkedQuestions?.choiceId === act.id ? {
                             responses: linkedAnswerValues(linkedQuestions, previewLinkedDraft[linkedQuestions.answerId]),
@@ -4469,7 +4480,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                           sectionPassage={previewPassage ?? activeEditorSection.content_markdown ?? ''}
                         />
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

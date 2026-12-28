@@ -8,6 +8,7 @@ import { ReadingItemReflectionPanel } from './ReadingReflectionMatrixCard';
 type Props = {
   items: TrueFalsePayload['items'];
   answers: Record<string, boolean>;
+  corrections?: Record<string, string>;
   answerKey: Record<string, boolean>;
   explanations?: Record<string, string> | null;
   evidence: readonly LabeledEvidenceMark[];
@@ -25,6 +26,7 @@ type Props = {
 export function ReadingJudgmentReview({
   items,
   answers,
+  corrections,
   answerKey,
   explanations,
   evidence,
@@ -126,6 +128,9 @@ export function ReadingJudgmentReview({
           )}
         </div>
         <h4>{current.text}</h4>
+        {corrections && answers[current.id] === false && (
+          <p>Câu em sửa · {corrections[current.id] || 'Chưa sửa câu.'}</p>
+        )}
         <div className="book-answers">
           <span data-status={current.status}>
             {current.hasKey && (current.isCorrect ? <Check size={19} /> : <X size={19} />)}

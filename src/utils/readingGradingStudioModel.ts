@@ -151,7 +151,7 @@ export function buildAutoActivityReviewSummary(
         Boolean(evalRes.itemCorrectMap[st.id]),
         {
           speaker: st.speaker ?? null,
-          studentReason: falseReasons?.[st.id] ?? null,
+          studentReason: actual.toLowerCase() === 'false' ? falseReasons?.[st.id] ?? null : null,
         }
       );
     });
