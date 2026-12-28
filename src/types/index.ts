@@ -464,6 +464,9 @@ export interface AssignmentFolderRecord {
 export type ListeningMaskMode = 'off' | 'exam_standard' | 'stem_only';
 
 export interface AssignmentRecord {
+  wave_only?: boolean;
+  allow_pause?: boolean;
+  closes_at?: string | null;
   id: string;
   code: string;
   title: string;
@@ -610,6 +613,7 @@ export interface TimeLogByPartSeconds {
 }
 
 export interface SubmissionRecord {
+  distribution_id?: string | null;
   id: string;
   assignment_id: string;
   student_id: string;
@@ -1154,6 +1158,8 @@ export interface ResetAssignmentResult {
 }
 
 export interface StudentExamStartPayload {
+  previous_result?: StudentSubmissionResult | null;
+  attempt_block?: string | null;
   assignment: Omit<AssignmentRecord, 'student_id' | 'created_at'>;
   student: {
     id: string;
@@ -1272,6 +1278,7 @@ export interface WorkspaceSnapshot {
   readingSections?: ReadingSectionRecord[];
   readingActivities?: ReadingActivityRecord[];
   readingSubmissions?: ReadingSubmissionRecord[];
+  readingRevisions?: ReadingSubmissionRecord[];
   classes?: ClassRecord[];
   classMembers?: ClassMemberRecord[];
 }

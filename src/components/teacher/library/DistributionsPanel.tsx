@@ -33,6 +33,7 @@ interface DistributionsPanelProps {
   selectedClassId: string;
   initialQuery?: string;
   onManageSource: (item: UnifiedLibraryItem) => void;
+  onUpdateDistribution: (dist: ContentDistributionRecord) => Promise<void>;
   onDeleteDistribution: (dist: ContentDistributionRecord) => Promise<void>;
   onOpenSource?: (item: UnifiedLibraryItem) => void;
 }
@@ -44,9 +45,24 @@ export const DistributionsPanel: React.FC<DistributionsPanelProps> = ({
   selectedClassId,
   initialQuery = '',
   onManageSource,
+  onUpdateDistribution,
   onDeleteDistribution,
   onOpenSource,
 }) => {
+  const [updating, setUpdating] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState('');
+  const revealAnswers = async (dist: ContentDistributionRecord) => {
+    if (!dist.exam_rules || !window.confirm('Cho học sinh trong đợt này xem đáp án sau khi nộp bài?')) return;
+    setUpdating(dist.id);
+    setUpdateError('');
+    try {
+      await onUpdateDistribution({ ...dist, exam_rules: { ...dist.exam_rules, answerRevealPolicy: 'after_submit' } });
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : 'Chưa thể mở đáp án.');
+    } finally {
+      setUpdating(null);
+    }
+  };
   const [query, setQuery] = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState<ExtendedStatusFilter>('all');
   const [kindFilter, setKindFilter] = useState<'all' | ContentSourceKind>('all');
@@ -171,6 +187,7 @@ export const DistributionsPanel: React.FC<DistributionsPanelProps> = ({
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2.5">
+        {updateError && <p role="alert">{updateError}</p>}
         <label className="relative min-w-[200px] flex-1">
           <Search
             className="w-4 h-4 text-[var(--fc-ui-muted)] absolute left-3 top-1/2 -translate-y-1/2"
@@ -334,6 +351,12 @@ export const DistributionsPanel: React.FC<DistributionsPanelProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-[var(--fc-ui-divider)]">
+                  {source && dist.status === 'published' && dist.exam_rules?.answerRevealPolicy === 'manual' && (
+                    <button type="button" disabled={updating !== null} onClick={() => void revealAnswers(dist)}
+                      className="fc-button min-h-11 px-3 text-xs">
+                      {updating === dist.id ? 'Đang lưu…' : 'Cho xem đáp án'}
+                    </button>
+                  )}
                   {source && onOpenSource ? (
                     <button
                       type="button"

@@ -19,6 +19,7 @@ interface Props {
   questionCount: number;
   parts: ToeicPart[];
   targets: StudentRecord[];
+  deadlines?: ReadonlyMap<string, string | null>;
   submissions: SubmissionRecord[];
   tests: number;
   waveCount?: number;
@@ -46,7 +47,7 @@ interface Props {
 }
 
 export function AssignmentRow({
-  assignment: a, questionCount, parts, audience, targets, submissions, tests, waveCount = 0, folders, copied, pin,
+  assignment: a, questionCount, parts, audience, targets, deadlines, submissions, tests, waveCount = 0, folders, copied, pin,
   selected = false, split = false, onSelect,
   onDrag, move, onEditTags, onManageDistributions, preview, edit, audit, track, copy, invite, open, publish, change, reset, remove,
 }: Props) {
@@ -54,7 +55,7 @@ export function AssignmentRow({
   const status = a.status ?? 'published';
   const published = status === 'published';
   const trackId = a.track ?? 'toeic';
-  const progress = targets.map(s => computeAssignmentStudentProgress(a, s.id, submissions));
+  const progress = targets.map(s => computeAssignmentStudentProgress(a, s.id, submissions, Date.now(), deadlines));
   const done = progress.filter(p => p.status === 'completed').length;
   const submitted = progress.filter(p => p.latestSubmission).length;
   const redo = progress.filter(p => p.status === 'needs_redo').length;

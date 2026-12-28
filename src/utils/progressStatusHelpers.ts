@@ -99,7 +99,8 @@ export function isReadingTeacherCompleted(
   options?: { needsTeacher?: boolean; localReviewedAt?: string | null }
 ): boolean {
   if (!sub) return false;
-  if (options?.localReviewedAt) return true;
+  if (options?.localReviewedAt && (!sub.submitted_at ||
+    Date.parse(options.localReviewedAt) >= Date.parse(sub.submitted_at))) return true;
   if (isReadingDraftReviewOnly(sub)) return false;
   if (
     sub.status === 'reviewed' ||

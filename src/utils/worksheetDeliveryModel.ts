@@ -1,3 +1,4 @@
+import { indexProgress } from './classProgressMatrix';
 import {
   isManualReadingGradingMode,
   isTestStudentAccount,
@@ -390,10 +391,11 @@ export function computeWorksheetStudentStatuses(
       }
     }
   }
-  // A master book's assigned_student_ids is a cached union, not a separate grant.
-  for (const sid of (book.worksheet_class_id || !waves.length) ? book.assigned_student_ids ?? [] : []) {
+  // Legacy class rosters are frozen. New direct grants coexist with any scheduled waves.
+  const hasDirect = book.worksheet_class_id || !(book.wave_only ?? waves.some(w => w.status !== 'draft'));
+  for (const sid of hasDirect ? book.assigned_student_ids ?? [] : []) {
     if (book.worksheet_class_id && !members.some(m => m.class_id === book.worksheet_class_id && m.student_id === sid)) continue;
-    if (realIdSet.has(sid) && !studentMeta.has(sid)) {
+    if (realIdSet.has(sid) && !studentMeta.get(sid)?.pastDue) {
       studentMeta.set(sid, { scheduledOnly: false, pastDue: false });
     }
   }
@@ -404,7 +406,7 @@ export function computeWorksheetStudentStatuses(
     result.set(sid, resolveReadingStatusForStudent(subs, totalSections, meta.scheduledOnly, meta.pastDue));
   }
   for (const [sid, subs] of subsByStudent) {
-    if (!result.has(sid) && !waves.length && !book.worksheet_class_id && !book.assigned_student_ids?.length) {
+    if (!result.has(sid) && !book.wave_only && !waves.length && !book.worksheet_class_id && !book.assigned_student_ids?.length) {
       result.set(sid, resolveReadingStatusForStudent(subs, totalSections, false, false));
     }
   }
@@ -492,14 +494,14 @@ export function computeWaveTrackingCounts(
   };
 
   if (wave.source_kind === 'assignment') {
+    const latest = indexProgress(workspace.submissions ?? [], row => row.assignment_id, row => row.submitted_at);
     for (const sid of recipientIds) {
-      const subs = (workspace.submissions ?? []).filter(
-        (s) => s.assignment_id === wave.source_id && s.student_id === sid
-      );
-      if (subs.length > 0) {
-        const needsGrade = subs.some((s) => resolveExamProgressStatus(s) !== 'completed');
-        if (needsGrade) counts.needs_grading += 1;
-        else counts.submitted += 1;
+      const status = resolveExamProgressStatus(latest(wave.source_id, sid));
+      if (status === 'submitted_pending') counts.needs_grading++;
+      else if (status === 'completed') counts.submitted++;
+      else if (status === 'needs_redo') {
+        if (isPastDue) counts.overdue++;
+        else counts.opened++;
       } else if (isFuture) {
         counts.scheduled += 1;
       } else if (isPastDue) {

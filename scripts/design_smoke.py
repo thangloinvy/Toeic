@@ -1,5 +1,6 @@
 """Check the Fluency Coach design roles in an isolated local demo Chrome profile."""
 import argparse
+import json
 import re
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
@@ -44,6 +45,12 @@ def check_contrast():
 def assert_no_overflow(page, expected_width):
     assert page.locator('html').evaluate('el => el.scrollWidth') <= expected_width
 
+def design_rgb(token):
+    baseline = json.loads(Path('tests/design-system/figma-baseline.json').read_text())
+    color = baseline['tokens']['--fc-' + token].lstrip('#')
+    return 'rgb({}, {}, {})'.format(*(int(color[i:i+2], 16) for i in (0, 2, 4)))
+
+
 def check_app(origin, captures):
     check_contrast()
     with sync_playwright() as play:
@@ -73,30 +80,30 @@ def check_app(origin, captures):
             if width == 1440:
                 wait_color = "expected => getComputedStyle(document.querySelector('button[type=submit]')).backgroundColor === expected"
                 page.mouse.move(0, 0)
-                page.wait_for_function(wait_color, arg='rgb(13, 33, 67)')
+                page.wait_for_function(wait_color, arg=design_rgb('study-primary'))
                 action.hover()
-                page.wait_for_function(wait_color, arg='rgb(33, 74, 117)')
+                page.wait_for_function(wait_color, arg=design_rgb('study-hover'))
                 page.mouse.down()
-                page.wait_for_function(wait_color, arg='rgb(8, 23, 47)')
+                page.wait_for_function(wait_color, arg=design_rgb('study-pressed'))
                 # Release outside the control to avoid submitting the form before the screenshot.
                 page.mouse.move(0, 0)
                 page.mouse.up()
             if width == 1440:
-                index = page.locator('.fc-masthead .fc-entry-index')
+                index = page.get_by_role('heading', name='Đăng nhập bằng Mã PIN', exact=True)
                 expect(index).to_be_visible()
-                assert index.evaluate("el => getComputedStyle(el).color") == 'rgb(13, 33, 67)'
+                assert index.evaluate("el => getComputedStyle(el).color") == design_rgb('study-text')
                 if captures:
                     page.screenshot(path=captures / '01-student-entry-desktop.png', animations='disabled')
             action.click()
             hero = page.get_by_test_id('daily-guided-session-hero')
             expect(hero).to_be_visible()
-            expect(hero.get_by_role('heading', name=re.compile(r'^Chào .+!$'))).to_be_visible()
-            masthead = hero.locator('.today-masthead')
-            expect(masthead.get_by_text('Việc tiếp theo', exact=True)).to_be_visible()
+            expect(hero.get_by_text(re.compile(r'^Chào .+'))).to_be_visible()
+            expect(hero.get_by_role('heading', level=1, name=re.compile('Weakness Drill'))).to_be_visible()
+            expect(hero.get_by_role('button', name='Bắt đầu làm ngay', exact=True)).to_be_visible()
             expect(hero.locator('.fc-signal')).to_have_count(0)
-            next_task = masthead.get_by_test_id('recommended-task')
+            next_task = hero.get_by_test_id('recommended-task')
             expect(page.get_by_test_id('recommended-task')).to_have_count(1)
-            assert next_task.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(30, 37, 69)'
+            assert next_task.evaluate("el => getComputedStyle(el).backgroundColor") == design_rgb('explore-gold')
             expect(next_task).to_be_in_viewport(ratio=1)
             assert next_task.bounding_box()['height'] >= 44
             feed = page.get_by_role('region', name='Bài tập của em', exact=True)
@@ -147,10 +154,13 @@ def check_app(origin, captures):
         action = band.get_by_test_id('inbox-next-priority')
         expect(action).to_be_in_viewport(ratio=1)
         assert action.bounding_box()['height'] >= 44
-        assert band.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(13, 33, 67)'
-        assert action.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(254, 223, 23)'
-        marker = band.get_by_role('list', name='Tiến trình chấm bài').locator('.fc-marker').first
-        assert marker.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgb(128, 180, 227)'
+        expect(band).to_have_attribute('data-surface', 'dark')
+        gradient = band.evaluate("el => getComputedStyle(el).backgroundImage")
+        assert 'linear-gradient' in gradient and design_rgb('study-text') in gradient and design_rgb('study-pressed') in gradient, gradient
+        assert action.evaluate("el => getComputedStyle(el).backgroundColor") == design_rgb('study-surface')
+        assert action.evaluate("el => getComputedStyle(el).color") == design_rgb('study-text')
+        expect(band.get_by_test_id('teacher-open-queue')).to_be_visible()
+        expect(page.get_by_role('group', name='Lối tắt lọc bài')).to_be_visible()
         expect(page.get_by_text('2 bài cần chấm tay · 6 bài cần kiểm tra', exact=True)).to_be_visible()
         assert_no_overflow(page, 1440)
         if captures:

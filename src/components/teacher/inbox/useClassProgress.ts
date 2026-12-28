@@ -99,7 +99,8 @@ export function useClassProgress(
         includeIndividualTasks,
       });
       const recipients = distributions.get('exam:' + a.id);
-      if (recipients ? !recipients.size : !scope.includeInMatrix) continue;
+      const direct = !(a.wave_only ?? Boolean(recipients)) && scope.includeInMatrix;
+      if (!recipients?.size && !direct) continue;
 
       cols.push({
         key: `ex-${a.id}`,
@@ -108,10 +109,10 @@ export function useClassProgress(
         dueAt: a.due_at,
         createdAt: a.created_at,
         getCell: (studentId) => {
-          if (recipients ? !recipients.has(studentId) : !scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+          if (!recipients?.has(studentId) && !(direct && (scope.assignedToWholeClass || scope.assignedStudentIds.has(studentId)))) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const dueAt = recipients ? recipients.get(studentId) ?? null : a.due_at;
+          const dueAt = recipients?.has(studentId) ? recipients.get(studentId) ?? null : a.due_at;
           const dueMs = dueAt ? Date.parse(dueAt) : NaN;
           const latest = latestExam(a.id, studentId);
           const status: ClassroomProgressStatus = resolveExamProgressStatus(
@@ -326,7 +327,7 @@ export function useClassProgress(
       const roster = new Map(waves);
       // Legacy class worksheets use a frozen roster, not all current members.
       const legacy = book.worksheet_class_id ? book.worksheet_class_id === matrixClass.id
-        : !waves && includeIndividualTasks;
+        : !(book.wave_only ?? Boolean(waves)) && includeIndividualTasks;
       if (legacy) {
         const direct = new Set(book.assigned_student_ids);
         for (const { id } of matrixStudents) if (direct.has(id) && !roster.has(id)) roster.set(id, null);

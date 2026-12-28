@@ -1,3 +1,4 @@
+import { examDelivery, migrateDemoDelivery, studentWave } from '../utils/studentDelivery';
 import { canAccessDemoWorksheet, isWorksheetBook } from '../utils/classWorksheet';
 import type { WorksheetTarget } from '../utils/classWorksheet';
 import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
@@ -467,7 +468,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
       Array.isArray(parsed.vocabLibrary) ? parsed.vocabLibrary : undefined
     );
-    return hydrateDay02ForSnapshot({
+    return migrateDemoDelivery(hydrateDay02ForSnapshot({
       students: parsed.students.map(normalizeStudentRecord),
       checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
       studentScoreCheckpoints: Array.isArray(parsed.studentScoreCheckpoints)
@@ -523,6 +524,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
         Array.isArray(parsed.readingActivities) && parsed.readingActivities.length > 0
           ? parsed.readingActivities
           : structuredClone(INITIAL_DEMO_SNAPSHOT.readingActivities ?? []),
+      readingRevisions: parsed.readingRevisions ?? [],
       readingSubmissions: Array.isArray(parsed.readingSubmissions)
         ? parsed.readingSubmissions
         : [],
@@ -532,7 +534,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       classMembers: Array.isArray(parsed.classMembers)
         ? parsed.classMembers
         : structuredClone(INITIAL_DEMO_SNAPSHOT.classMembers ?? []),
-    });
+    }));
   } catch {
     const fallback = structuredClone(INITIAL_DEMO_SNAPSHOT);
     fallback.students = fallback.students.map(normalizeStudentRecord);
@@ -624,15 +626,79 @@ export function demoGetAssignmentPublicInfo(code: string): StudentPublicExamInfo
   };
 }
 
+function demoExamResult(
+  snap: WorkspaceSnapshot, assign: AssignmentRecord, student: StudentRecord,
+  assignQuestions: QuestionRecord[], existingSub: SubmissionRecord
+): StudentSubmissionResult {
+  const existingAnsByQ = new Map(
+    snap.submissionAnswers
+      .filter((sa) => sa.submission_id === existingSub.id)
+      .map((sa) => [sa.question_id, sa])
+  );
+  const replayReviewItems: StudentSubmissionResult['review_items'] = assign.show_result_immediately
+    ? assignQuestions.map((q) => {
+        const sa = existingAnsByQ.get(q.id);
+        const selected = sa?.selected_option ?? null;
+        const isCorrect = Boolean(sa?.is_correct);
+        const isLucky = Boolean(sa?.is_lucky_guess);
+        const latestErr =
+          !isCorrect || !selected || isLucky
+            ? snap.errorBank.find((eb) => eb.student_id === student.id && eb.question_id === q.id)
+            : undefined;
+        return {
+          question_id: q.id,
+          order_index: q.order_index,
+          part: q.part,
+          group_id: q.group_id ?? null,
+          source_label: q.source_label,
+          audio_url: q.audio_url ?? null,
+          audio_script: q.audio_script ?? null,
+          passage_text: q.passage_text ?? null,
+          question_text: q.question_text,
+          options: q.options,
+          selected_option: selected,
+          text_answer: sa?.text_answer ?? null,
+          multi_selected_options: sa?.multi_selected_options ?? null,
+          correct_option: q.correct_option,
+          accepted_answers: q.accepted_answers,
+          question_format: q.question_format,
+          word_limit_rule: q.word_limit_rule ?? null,
+          shared_options_pool: q.shared_options_pool ?? null,
+          is_correct: isCorrect,
+          is_lucky_guess: isLucky,
+          explanation: q.explanation,
+          evidence_sentence: q.evidence_sentence ?? null,
+          primary_tag: latestErr?.primary_tag ?? null,
+          auto_tag_reason: latestErr?.auto_tag_reason ?? null,
+          diagnostic_evidence: latestErr?.diagnostic_evidence ?? null,
+        };
+      })
+    : [];
+  return {
+    submission_id: existingSub.id,
+    assignment_title: assign.title,
+    student_name: student.name,
+    score_correct: existingSub.score_correct,
+    score_total: existingSub.score_total,
+    scaled_score: existingSub.scaled_score,
+    score_scale_type: existingSub.score_scale_type,
+    section_breakdown: existingSub.section_breakdown,
+    total_seconds: existingSub.total_seconds,
+    show_result_immediately: assign.show_result_immediately,
+    idempotent_replay: true,
+    review_items: replayReviewItems,
+  };
+}
+
 export function demoStartStudentExam(
   code: string,
   pin: string
 ): StudentExamStartPayload {
   const snap = loadDemoSnapshot();
-  const assign = snap.assignments.find(
+  const base = snap.assignments.find(
     (a) => a.code.toLowerCase() === code.trim().toLowerCase()
   );
-  if (!assign) {
+  if (!base) {
     throw new Error(`Không tìm thấy mã bài tập "${code}".`);
   }
 
@@ -645,34 +711,24 @@ export function demoStartStudentExam(
   }
 
   const isTestStu = isTestStudentAccount(pinStudent);
-  if ((assign.status ?? 'published') !== 'published' && !isTestStu) {
-    throw new Error('ASSIGNMENT_NOT_PUBLISHED');
-  }
-
-  const hasExplicitScope =
-    Boolean(assign.student_id) ||
-    (assign.assigned_student_ids?.length ?? 0) > 0 ||
-    (assign.target_class_ids?.length ?? 0) > 0;
-  const isInTargetClass = (snap.classMembers ?? []).some(
-    (m) =>
-      m.student_id === pinStudent.id &&
-      (assign.target_class_ids ?? []).includes(m.class_id)
-  );
-  const isExplicitlyAssigned =
-    assign.student_id === pinStudent.id ||
-    (assign.assigned_student_ids ?? []).includes(pinStudent.id) ||
-    isInTargetClass;
-
-  if (!isTestStu && hasExplicitScope && !isExplicitlyAssigned) {
-    throw new Error(
-      'ASSIGNMENT_NOT_ASSIGNED: Mã PIN hợp lệ nhưng bạn không nằm trong danh sách được giao bài này.'
-    );
+  const delivery = examDelivery(snap, base, pinStudent.id);
+  const { assignment: assign } = delivery;
+  if (!isTestStu) {
+    if ((assign.status ?? 'published') !== 'published') throw new Error('ASSIGNMENT_NOT_PUBLISHED');
+    if (!delivery.assigned && !delivery.openLink) {
+      throw new Error('ASSIGNMENT_NOT_ASSIGNED: Bạn không nằm trong danh sách được giao bài này.');
+    }
+    if (!delivery.previous) delivery.checkAttempt();
   }
   const student = pinStudent;
+  const blocked = !isTestStu ? delivery.attemptBlock : null;
 
-  const questions = snap.questions
+  const orderedQuestions = snap.questions
     .filter((q) => q.assignment_id === assign.id)
-    .sort((a, b) => a.order_index - b.order_index)
+    .sort((a, b) => a.order_index - b.order_index);
+  const previous = delivery.previous && (blocked || assign.show_result_immediately)
+    ? demoExamResult(snap, assign, student, orderedQuestions, delivery.previous) : null;
+  const questions = blocked ? [] : orderedQuestions
     .map(
       ({
         correct_option: _c,
@@ -692,6 +748,9 @@ export function demoStartStudentExam(
       type: assign.type,
       status: assign.status ?? 'published',
       folder_id: assign.folder_id ?? null,
+      due_at: assign.due_at,
+      closes_at: assign.closes_at,
+      allow_pause: assign.allow_pause,
       time_limit_minutes: assign.time_limit_minutes,
       show_result_immediately: assign.show_result_immediately,
       max_audio_replays: assign.max_audio_replays ?? null,
@@ -705,6 +764,8 @@ export function demoStartStudentExam(
       is_test_student: isTestStu,
       isTestStudent: isTestStu,
     },
+    previous_result: previous,
+    attempt_block: blocked,
     questions,
   };
 }
@@ -762,10 +823,10 @@ export function demoSubmitStudentExam(params: {
   nowIsoOverride?: string;
 }): StudentSubmissionResult {
   const snap = loadDemoSnapshot();
-  const assign = snap.assignments.find(
+  const base = snap.assignments.find(
     (a) => a.code.toLowerCase() === params.code.trim().toLowerCase()
   );
-  if (!assign) throw new Error('Không tìm thấy bài tập.');
+  if (!base) throw new Error('Không tìm thấy bài tập.');
 
   const cleanPin = params.pin.trim().toUpperCase();
   const pinStudent = snap.students.find(
@@ -773,25 +834,13 @@ export function demoSubmitStudentExam(params: {
   );
   if (!pinStudent) throw new Error('Mã PIN không hợp lệ.');
   const isTestStu = isTestStudentAccount(pinStudent);
-  if ((assign.status ?? 'published') !== 'published' && !isTestStu) {
-    throw new Error('ASSIGNMENT_NOT_PUBLISHED');
-  }
-  const hasExplicitScope =
-    Boolean(assign.student_id) ||
-    (assign.assigned_student_ids?.length ?? 0) > 0 ||
-    (assign.target_class_ids?.length ?? 0) > 0;
-  const isInTargetClass = (snap.classMembers ?? []).some(
-    (m) =>
-      m.student_id === pinStudent.id &&
-      (assign.target_class_ids ?? []).includes(m.class_id)
-  );
-  const isExplicitlyAssigned =
-    assign.student_id === pinStudent.id ||
-    (assign.assigned_student_ids ?? []).includes(pinStudent.id) ||
-    isInTargetClass;
-
-  if (!isTestStu && hasExplicitScope && !isExplicitlyAssigned) {
-    throw new Error('Mã PIN không hợp lệ.');
+  const delivery = examDelivery(snap, base, pinStudent.id);
+  const { assignment: assign } = delivery;
+  if (!isTestStu) {
+    if ((assign.status ?? 'published') !== 'published') throw new Error('ASSIGNMENT_NOT_PUBLISHED');
+    if (!delivery.assigned && !delivery.openLink) {
+      throw new Error('ASSIGNMENT_NOT_ASSIGNED: Bạn không nằm trong danh sách được giao bài này.');
+    }
   }
   const student = pinStudent;
 
@@ -808,67 +857,11 @@ export function demoSubmitStudentExam(params: {
         s.client_attempt_id === normalizedAttemptId
     );
     if (existingSub) {
-      const existingAnsByQ = new Map(
-        snap.submissionAnswers
-          .filter((sa) => sa.submission_id === existingSub.id)
-          .map((sa) => [sa.question_id, sa])
-      );
-      const replayReviewItems: StudentSubmissionResult['review_items'] = assign.show_result_immediately
-        ? assignQuestions.map((q) => {
-            const sa = existingAnsByQ.get(q.id);
-            const selected = sa?.selected_option ?? null;
-            const isCorrect = Boolean(sa?.is_correct);
-            const isLucky = Boolean(sa?.is_lucky_guess);
-            const latestErr =
-              !isCorrect || !selected || isLucky
-                ? snap.errorBank.find((eb) => eb.student_id === student.id && eb.question_id === q.id)
-                : undefined;
-            return {
-              question_id: q.id,
-              order_index: q.order_index,
-              part: q.part,
-              group_id: q.group_id ?? null,
-              source_label: q.source_label,
-              audio_url: q.audio_url ?? null,
-              audio_script: q.audio_script ?? null,
-              passage_text: q.passage_text ?? null,
-              question_text: q.question_text,
-              options: q.options,
-              selected_option: selected,
-              text_answer: sa?.text_answer ?? null,
-              multi_selected_options: sa?.multi_selected_options ?? null,
-              correct_option: q.correct_option,
-              accepted_answers: q.accepted_answers,
-              question_format: q.question_format,
-              word_limit_rule: q.word_limit_rule ?? null,
-              shared_options_pool: q.shared_options_pool ?? null,
-              is_correct: isCorrect,
-              is_lucky_guess: isLucky,
-              explanation: q.explanation,
-              evidence_sentence: q.evidence_sentence ?? null,
-              primary_tag: latestErr?.primary_tag ?? null,
-              auto_tag_reason: latestErr?.auto_tag_reason ?? null,
-              diagnostic_evidence: latestErr?.diagnostic_evidence ?? null,
-            };
-          })
-        : [];
-      return {
-        submission_id: existingSub.id,
-        assignment_title: assign.title,
-        student_name: student.name,
-        score_correct: existingSub.score_correct,
-        score_total: existingSub.score_total,
-        scaled_score: existingSub.scaled_score,
-        score_scale_type: existingSub.score_scale_type,
-        section_breakdown: existingSub.section_breakdown,
-        total_seconds: existingSub.total_seconds,
-        show_result_immediately: assign.show_result_immediately,
-        idempotent_replay: true,
-        review_items: replayReviewItems,
-      };
+      return demoExamResult(snap, assign, student, assignQuestions, existingSub);
     }
   }
 
+  if (!isTestStu) delivery.checkAttempt();
   const ansMap = new Map(params.answers.map((a) => [a.question_id, a]));
   const anaMap = new Map((params.autoAnalysis ?? []).map((a) => [a.question_id, a]));
   const tagAttMap = new Map((params.tagAttempts ?? []).map((t) => [t.question_id, t]));
@@ -1186,6 +1179,7 @@ export function demoSubmitStudentExam(params: {
   }
 
   const newSubmission: SubmissionRecord = {
+    distribution_id: delivery.wave?.id,
     id: subId,
     assignment_id: assign.id,
     student_id: student.id,
@@ -1266,10 +1260,12 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
     readingBooks: Array.isArray(parsed.readingBooks) ? parsed.readingBooks : [],
     readingSections: Array.isArray(parsed.readingSections) ? parsed.readingSections : [],
     readingActivities: Array.isArray(parsed.readingActivities) ? parsed.readingActivities : [],
+    readingRevisions: parsed.readingRevisions ?? [],
     readingSubmissions: Array.isArray(parsed.readingSubmissions) ? parsed.readingSubmissions : [],
     classes: Array.isArray(parsed.classes) ? parsed.classes : [],
     classMembers: Array.isArray(parsed.classMembers) ? parsed.classMembers : [],
   };
+  migrateDemoDelivery(normalized);
   saveDemoSnapshot(normalized);
   return normalized;
 }
@@ -1299,22 +1295,17 @@ function buildDemoStudentHubPayload(
 
   const submittedAssignIds = new Set(
     snap.submissions
-      .filter((s) => s.student_id === student.id)
+      .filter((s) => s.student_id === student.id && !s.distribution_id)
       .map((s) => s.assignment_id)
   );
 
   const isTestStu = isTestStudentAccount(student);
   const publishedAssignments: StudentHubAssignmentItem[] = snap.assignments
-    .filter((a) => {
-      if ((a.status ?? 'published') !== 'published') return false;
-      if (isTestStu) return true;
-      const isDirectStudent = a.student_id === student.id;
-      const isInStudentList = (a.assigned_student_ids ?? []).includes(student.id);
-      const isInStudentClass = (a.target_class_ids ?? []).some((cid) =>
-        studentClassIds.has(cid)
-      );
-      const hasSubmitted = submittedAssignIds.has(a.id);
-      return isDirectStudent || isInStudentList || isInStudentClass || hasSubmitted;
+    .flatMap((base) => {
+      if ((base.status ?? 'published') !== 'published') return [];
+      const delivery = examDelivery(snap, base, student.id);
+      return isTestStu || delivery.assigned || (!delivery.waveOnly && submittedAssignIds.has(base.id))
+        ? [delivery.assignment] : [];
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((a) => {
@@ -1322,7 +1313,7 @@ function buildDemoStudentHubPayload(
       const latestSub =
         snap.submissions
           .filter((s) => s.assignment_id === a.id && s.student_id === student.id)
-          .sort((x, y) => y.submitted_at.localeCompare(x.submitted_at))[0] ?? null;
+          .sort((x, y) => Date.parse(y.submitted_at) - Date.parse(x.submitted_at))[0] ?? null;
 
       return {
         id: a.id,
@@ -2403,7 +2394,7 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
   const books = (snap.readingBooks ?? []).filter(
     (b) =>
       b.status === 'published' &&
-      (isWorksheetBook(b)
+      (isWorksheetBook(b) || b.wave_only || studentWave(snap, 'reading', b.id, student.id).managed
         ? canAccessDemoWorksheet(snap, b, student.id)
         : isTestStu || isBookAssignedToStudent(b, student.id, submittedBookIds))
   );
@@ -2411,9 +2402,10 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
 
   return books.map((book) => {
     const bSections = allSections
-      .filter((s) => s.book_id === book.id)
+      .filter((s) => s.book_id === book.id && (!isWorksheetBook(book) || s.is_unlocked !== false))
       .sort((a, b) => a.sort_order - b.sort_order);
-    const bSubs = allSubs.filter((sub) => sub.book_id === book.id);
+    const visibleIds = new Set(bSections.map(s => s.id));
+    const bSubs = allSubs.filter((sub) => visibleIds.has(sub.section_id));
     const completedSet = new Set(
       bSubs
         .filter((sub) => isReadingSubmissionCompleted(sub))
@@ -2458,7 +2450,8 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
       null;
     const completedCount = bSections.filter((s) => completedSet.has(s.id)).length;
     return {
-      book,
+      book: { ...book, assigned_student_ids: [student.id] },
+      due_at: studentWave(snap, 'reading', book.id, student.id).wave?.due_at,
       total_sections: bSections.length,
       completed_sections: completedCount,
       reviewed_sections: bSubs.filter((sub) => sub.status === 'reviewed').length,
@@ -2503,7 +2496,7 @@ export function demoGetReadingBookDetail(
 
   const book = (snap.readingBooks ?? []).find((b) => b.id === bookId);
   if (!book || book.status !== 'published' ||
-      (isWorksheetBook(book) && !canAccessDemoWorksheet(snap, book, student.id))) {
+      ((isWorksheetBook(book) || book.wave_only || studentWave(snap, 'reading', book.id, student.id).managed) && !canAccessDemoWorksheet(snap, book, student.id))) {
     throw new Error('Không tìm thấy cuốn sách hoặc sách chưa được mở.');
   }
 
@@ -2599,7 +2592,7 @@ export function demoSaveStudentReadingSection(params: {
   }
 
   const book = snap.readingBooks?.find(b => b.id === params.bookId);
-  if (book && isWorksheetBook(book) && !canAccessDemoWorksheet(snap, book, student.id)) {
+  if (book && (isWorksheetBook(book) || book.wave_only || studentWave(snap, 'reading', book.id, student.id).managed) && !canAccessDemoWorksheet(snap, book, student.id)) {
     throw new Error('Phiếu này chưa được giao cho bạn.');
   }
   const section = (snap.readingSections ?? []).find(
@@ -2657,20 +2650,47 @@ export function demoSaveStudentReadingSection(params: {
       (existing.teacher_item_notes as Record<string, unknown>).__meta_workflow &&
       ((existing.teacher_item_notes as Record<string, { redo_required?: boolean }>).__meta_workflow?.redo_required === true)
   );
-  const preserveReviewed =
-    existing?.status === 'reviewed' &&
-    !(params.status === 'submitted' && existingRedoRequired);
+  // Adding evidence to an existing answer is not a new graded attempt.
+  const serialize = (value: unknown) =>
+    JSON.stringify(value, (_, field) => field && typeof field === 'object' && !Array.isArray(field)
+      ? Object.fromEntries(Object.entries(field).sort(([a], [b]) => a.localeCompare(b))) : field);
+  const gradedAnswers = (values: ReadingSubmissionRecord['answers']) =>
+    serialize(Object.fromEntries(Object.entries(values).filter(([key]) => !key.startsWith('__ms_remediation__'))));
+  const revised = existing && params.status === 'submitted' &&
+    (existing.status !== 'in_progress' || existing.submitted_at) &&
+    (gradedAnswers(existing.answers) !== gradedAnswers(params.answers) ||
+      (existing.status === 'reviewed' && existingRedoRequired));
+  const retainedNotes: ReadingSubmissionRecord['teacher_item_notes'] = {};
+  const retainedGrades: NonNullable<ReadingSubmissionRecord['manual_evaluations']> = {};
+  if (revised) {
+    snap.readingRevisions = [...(snap.readingRevisions ?? []), existing];
+    if (existingRedoRequired) retainedNotes.__meta_workflow = existing.teacher_item_notes.__meta_workflow;
+    for (const [id, answer] of Object.entries(params.answers)) {
+      if (id.startsWith('__') || serialize(answer) !== serialize(existing.answers[id])) continue;
+      const grade = existing.manual_evaluations?.[id];
+      if (grade) retainedGrades[id] = grade;
+      for (const [key, note] of Object.entries(existing.teacher_item_notes ?? {})) {
+        if (key === id || key === '__graded_ex__' + id || key.startsWith('__q__' + id + '__')) retainedNotes[key] = note;
+      }
+    }
+  }
+  const preserveReviewed = existing && !revised &&
+    (existing.status === 'reviewed' || existing.grading_status === 'teacher_graded');
   const saved: ReadingSubmissionRecord = existing
     ? {
         ...existing,
+        ...(revised ? {
+          reviewed_at: null, teacher_reviewed_at: null,
+          teacher_feedback: null, manual_evaluations: retainedGrades, teacher_item_notes: retainedNotes,
+        } : {}),
         answers: params.answers,
         auto_score: evalRes.autoScore,
         auto_total: evalRes.autoTotal,
-        status: preserveReviewed ? 'reviewed' : params.status,
+        status: preserveReviewed ? existing.status : params.status,
         grading_status: preserveReviewed
           ? existing.grading_status ?? 'teacher_graded'
           : params.status === 'submitted'
-            ? nextGradingStatus
+            ? existingRedoRequired ? 'pending_review' : nextGradingStatus
             : existing.grading_status ?? 'auto_graded',
         time_spent_seconds: Math.max(existing.time_spent_seconds ?? 0, params.timeSpentSeconds),
         reading_duration_seconds: resolvedDuration,

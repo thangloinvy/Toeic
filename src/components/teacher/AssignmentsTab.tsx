@@ -1,3 +1,4 @@
+import { examAudienceIndex } from '../../utils/studentDelivery';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -303,10 +304,19 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     );
   }, [workspace.classMembers, selectedClassId]);
 
+  const [deliveryNow, setDeliveryNow] = useState(Date.now);
+  React.useEffect(() => {
+    const timer = window.setInterval(() => setDeliveryNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const deadlines = useMemo(() => examAudienceIndex(workspace, deliveryNow), [workspace, deliveryNow]);
+
   const scoped = useMemo(() => workspace.assignments.filter(a =>
     (selectedTrack === 'all' || (a.track ?? 'toeic') === selectedTrack) &&
-    matchesClass(a, selectedClassId, selectedClassMemberIds)
-  ), [workspace.assignments, selectedTrack, selectedClassId, selectedClassMemberIds]);
+    (selectedClassMemberIds && deadlines.has(a.id)
+      ? [...selectedClassMemberIds].some(id => deadlines.get(a.id)?.has(id))
+      : matchesClass(a, selectedClassId, selectedClassMemberIds))
+  ), [deadlines, workspace.assignments, selectedTrack, selectedClassId, selectedClassMemberIds]);
 
   const distBySource = useMemo(
     () => groupDistributionsBySource(workspace.contentDistributions),
@@ -337,8 +347,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     const recipients = new Map<string, StudentRecord[]>();
     const searchable = new Map<string, string>();
     for (const a of workspace.assignments) {
-      const label = audienceLabel(a, workspace.classes ?? [], workspace.students, workspace.classMembers);
-      const targets = resolveTargetStudentsForAssignment(a, workspace.students, workspace.classMembers ?? []);
+      const assigned = deadlines.get(a.id);
+      const targets = assigned
+        ? workspace.students.filter(s => assigned.has(s.id) && !isTestStudentAccount(s))
+        : resolveTargetStudentsForAssignment(a, workspace.students, workspace.classMembers ?? []);
+      const label = assigned ? `${targets.length} học sinh đang được giao`
+        : audienceLabel(a, workspace.classes ?? [], workspace.students, workspace.classMembers);
       const folderName = formatFolderPath(workspace.folders ?? [], a.folder_id);
       const tagWords = normalizeTagList(a.tags).map((t) => parseStructuredTag(t).value).join(' ');
       audiences.set(a.id, label);
@@ -346,7 +360,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       searchable.set(a.id, [label, folderName, tagWords, ...targets.map(student => student.name)].join(' '));
     }
     return { audiences, recipients, searchable };
-  }, [workspace.assignments, workspace.classes, workspace.students, workspace.classMembers, workspace.folders]);
+  }, [deadlines, workspace.assignments, workspace.classes, workspace.students, workspace.classMembers, workspace.folders]);
 
   const questionInfo = useMemo(() => {
     const result = new Map<string, { count: number; parts: ToeicPart[] }>();
@@ -803,6 +817,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           initialQuery={distributionQuery}
           onManageSource={(item) => setDistModalTarget(item)}
           onDeleteDistribution={handleDeleteDistribution}
+          onUpdateDistribution={handleSaveDistribution}
           onOpenSource={(item) => {
             if (item.kind === 'assignment' && item.assignment) {
               setSection('bank');
@@ -1415,7 +1430,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                             audience={audiences.get(a.id) ?? ''}
                             questionCount={info?.count ?? 0}
                             parts={info?.parts ?? []}
-                            targets={targets}
+                            targets={targets} deadlines={deadlines.get(a.id)}
                             submissions={subs}
                             tests={subs.filter((s) => testStudentIdSet.has(s.student_id)).length}
                             waveCount={(distBySource.get(`assignment:${a.id}`) ?? []).length}
@@ -1493,7 +1508,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                         questions={qs}
                         parts={info?.parts ?? []}
                         audience={audiences.get(activeAssignment.id) ?? ''}
-                        targets={targets}
+                        targets={targets} deadlines={deadlines.get(activeAssignment.id)}
                         submissions={subs}
                         tests={subs.filter((s) => testStudentIdSet.has(s.student_id)).length}
                         waveCount={(distBySource.get(`assignment:${activeAssignment.id}`) ?? []).length}
@@ -1545,7 +1560,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     const targets = (recipients.get(a.id) ?? []).filter(s => !selectedClassMemberIds || selectedClassMemberIds.has(s.id));
                     return (
                       <AssignmentRow key={a.id} assignment={a} audience={audiences.get(a.id) ?? ''}
-                        questionCount={info?.count ?? 0} parts={info?.parts ?? []} targets={targets} submissions={subs}
+                        questionCount={info?.count ?? 0} parts={info?.parts ?? []} targets={targets} deadlines={deadlines.get(a.id)} submissions={subs}
                         tests={subs.filter(s => testStudentIdSet.has(s.student_id)).length}
                         waveCount={(distBySource.get(`assignment:${a.id}`) ?? []).length}
                         folders={allFolderNodes} copied={copiedExamCode === a.code}
@@ -1945,6 +1960,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         open
         onClose={() => openProgress(null)}
         assignments={filteredAssignments}
+        deadlines={deadlines}
         students={workspace.students}
         classes={workspace.classes ?? []}
         classMembers={workspace.classMembers ?? []}

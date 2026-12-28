@@ -1,3 +1,4 @@
+import { studentWave } from './studentDelivery';
 import { isTestStudentAccount, type WorkspaceSnapshot, type ReadingBookRecord, type ReadingActivityRecord } from '../types';
 
 export type WorksheetTarget = { classId: string; studentIds: string[] };
@@ -29,21 +30,10 @@ export function canAccessDemoWorksheet(
   nowMs: number = Date.now()
 ) {
   if (book.status !== 'published') return false;
-  const waves = (workspace.contentDistributions ?? []).filter(
-    (d) =>
-      d.source_id === book.id &&
-      (d.source_kind === 'worksheet' || d.source_kind === 'reading_book')
-  );
-  // A directly assigned master without distribution history has no legacy class.
-  if (!book.worksheet_class_id && !waves.length) return book.assigned_student_ids.includes(studentId);
-  for (const wave of waves) {
-    if (wave.status !== 'published' || (wave.publish_at && !(Date.parse(wave.publish_at) <= nowMs))) continue;
-    if ((wave.excluded_student_ids ?? []).includes(studentId)) continue;
-    if ((wave.assigned_student_ids ?? []).includes(studentId)) return true;
-    const inTargetClass = (wave.target_class_ids ?? []).some((cid) =>
-      getWorksheetRoster(workspace, cid).some((s) => s.id === studentId)
-    );
-    if (inTargetClass) return true;
+  const { wave, managed } = studentWave(workspace, 'reading', book.id, studentId, nowMs);
+  if (wave) return true;
+  if (!book.worksheet_class_id) {
+    return !(book.wave_only ?? managed) && book.assigned_student_ids.includes(studentId);
   }
 
   // Legacy single-class fallback

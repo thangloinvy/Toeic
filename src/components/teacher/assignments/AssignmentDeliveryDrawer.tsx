@@ -1,3 +1,4 @@
+import { examAudienceIndex } from '../../../utils/studentDelivery';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -118,10 +119,14 @@ export const AssignmentDeliveryDrawer: React.FC<AssignmentDeliveryDrawerProps> =
     [students]
   );
 
-  const { alreadyAssignedIds, completedStudentIds } = useMemo(
-    () => getExistingRecipientSets(assignment, workspace.submissions, classMembers, students),
-    [assignment, workspace.submissions, classMembers, students]
-  );
+  const { alreadyAssignedIds, completedStudentIds } = useMemo(() => {
+    const result = getExistingRecipientSets(assignment, workspace.submissions, classMembers, students);
+    const deadlines = examAudienceIndex(workspace).get(assignment.id);
+    if (deadlines) {
+      result.alreadyAssignedIds = new Set(realStudents.filter(s => deadlines.has(s.id)).map(s => s.id));
+    }
+    return result;
+  }, [assignment, workspace, classMembers, students, realStudents]);
 
   const initKeyRef = useRef<string | null>(null);
   useEffect(() => {
@@ -478,6 +483,15 @@ export const AssignmentDeliveryDrawer: React.FC<AssignmentDeliveryDrawerProps> =
       return;
     }
 
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 0 || maxAttempts > 20 ||
+        !Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1 || timeLimitMinutes > 240) {
+      setError('Nhập số nguyên từ 0 đến 20 lượt và từ 1 đến 240 phút.');
+      return;
+    }
+    if (answerRevealPolicy === 'after_due' && !dueAtLocal) {
+      setError('Cần đặt hạn nộp để hiện đáp án sau hạn.');
+      return;
+    }
     const audienceSummary =
       effective.selectedActiveClassesCount > 0
         ? selectedClassIds
@@ -522,6 +536,7 @@ export const AssignmentDeliveryDrawer: React.FC<AssignmentDeliveryDrawerProps> =
         due_at: dueAtLocal ? new Date(dueAtLocal).toISOString() : null,
         status: asDraft ? 'draft' : 'published',
         notes: rulesNote,
+        exam_rules: { maxAttempts, timeLimitMinutes, allowPause, answerRevealPolicy, allowLateSubmit, autoCloseAtDue },
       });
 
       for (const cid of selectedClassIds) {

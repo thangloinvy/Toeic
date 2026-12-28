@@ -61,8 +61,8 @@ def run():
         page.get_by_text('Giao bài & Kho đề', exact=True).click()
         page.get_by_role('navigation',name='Loại bài tập').get_by_role('button',name='Phiếu bài tập',exact=True).click()
         expect(page.get_by_text(TITLE,exact=True)).to_be_visible()
-        page.get_by_text('Mở phiếu',exact=True).first.click()
-        expect(page.get_by_role('heading',name=TITLE,exact=True)).to_be_visible()
+        page.get_by_role('button',name=TITLE,exact=True).click()
+        expect(page.get_by_role('heading',name=TITLE,level=1,exact=True)).to_be_visible()
         if page.get_by_text('Chỉnh sửa phiếu & đáp án',exact=True).count():
             page.get_by_text('Chỉnh sửa phiếu & đáp án',exact=True).last.click()
         expect(page.get_by_role('button',name='Làm thử như học sinh')).to_be_visible()

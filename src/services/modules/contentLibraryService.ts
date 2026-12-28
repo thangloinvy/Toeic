@@ -6,10 +6,7 @@ import type {
 } from '../../types/library';
 import type { ClassMemberRecord, ReadingBookRecord } from '../../types';
 import { getSupabaseClient } from '../supabaseClient';
-import {
-  computeActiveRecipientsFromDistributions,
-  normalizeTagList,
-} from '../../utils/contentLibrary';
+import { normalizeTagList } from '../../utils/contentLibrary';
 import { loadDemoStore, useLiveSupabase } from '../domains/sharedRpcHelpers';
 
 function isMissingColumnOrTableError(msg: string | undefined | null): boolean {
@@ -19,59 +16,6 @@ function isMissingColumnOrTableError(msg: string | undefined | null): boolean {
 
 function makeDemoId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-async function syncMasterRecipientsLive(
-  sourceKind: ContentSourceKind,
-  sourceId: string,
-  allDistributions: readonly ContentDistributionRecord[],
-  classMembers: readonly ClassMemberRecord[],
-  readingBook?: ReadingBookRecord
-): Promise<void> {
-  const sb = getSupabaseClient();
-  if (!sb) return;
-  const { targetClassIds, assignedStudentIds, hasPublishedWave } =
-    computeActiveRecipientsFromDistributions(
-      allDistributions,
-      sourceKind,
-      sourceId,
-      classMembers
-    );
-
-  if (sourceKind === 'assignment') {
-    const { error } = await sb
-      .from('assignments')
-      .update({
-        target_class_ids: targetClassIds,
-        assigned_student_ids: assignedStudentIds,
-        ...(hasPublishedWave ? { status: 'published' } : {}),
-      })
-      .eq('id', sourceId);
-    if (error) {
-      throw new Error(`Không thể đồng bộ người nhận cho đề: ${error.message}`);
-    }
-    return;
-  }
-
-  // Unified sync:
-  // - Extensive reading books AND library worksheets (worksheet_class_id is NULL) accept the deduplicated union directly.
-  // - Legacy single-class worksheets (worksheet_class_id is NOT NULL) keep trigger-protected scope intact;
-  //   real multi-class access is enforced directly via `content_distributions` in migration 082 + 083.
-  if (
-    (sourceKind === 'reading_book' || sourceKind === 'worksheet') &&
-    !readingBook?.worksheet_class_id
-  ) {
-    const { error } = await sb
-      .from('reading_books')
-      .update({
-        assigned_student_ids: assignedStudentIds,
-        ...(hasPublishedWave ? { status: 'published' } : {}),
-      })
-      .eq('id', sourceId);
-    if (error) {
-      throw new Error(`Không thể đồng bộ quyền truy cập phiếu: ${error.message}`);
-    }
-  }
 }
 
 export async function fetchContentDistributionsSafe(
@@ -89,7 +33,7 @@ export const contentLibraryDomain = {
   async upsertContentDistribution(
     teacherId: string,
     input: ContentDistributionInput,
-    options?: {
+    _options?: {
       existingDistributions?: readonly ContentDistributionRecord[];
       classMembers?: readonly ClassMemberRecord[];
       readingBook?: ReadingBookRecord;
@@ -101,11 +45,14 @@ export const contentLibraryDomain = {
       source_id: input.source_id,
       target_class_ids: [...new Set((input.target_class_ids ?? []).filter(Boolean))],
       assigned_student_ids: [...new Set((input.assigned_student_ids ?? []).filter(Boolean))],
-      excluded_student_ids: [...new Set((input.excluded_student_ids ?? []).filter(Boolean))],
+      ...(!input.id || input.excluded_student_ids !== undefined
+        ? { excluded_student_ids: [...new Set((input.excluded_student_ids ?? []).filter(Boolean))] }
+        : {}),
       label: input.label.trim() || 'Lượt giao mới',
-      publish_at: input.publish_at || null,
+      ...(!input.id || input.publish_at !== undefined ? { publish_at: input.publish_at || null } : {}),
       due_at: input.due_at || null,
       status: input.status,
+      ...(input.source_kind === 'assignment' && input.exam_rules ? { exam_rules: input.exam_rules } : {}),
       notes: input.notes?.trim() || null,
     };
 
@@ -139,39 +86,27 @@ export const contentLibraryDomain = {
         };
         list.unshift(saved);
       }
-      snap.contentDistributions = list;
 
-      const { targetClassIds, assignedStudentIds, hasPublishedWave } =
-        computeActiveRecipientsFromDistributions(
-          list,
-          input.source_kind,
-          input.source_id,
-          snap.classMembers ?? options?.classMembers ?? []
-        );
-
-      if (input.source_kind === 'assignment') {
-        snap.assignments = snap.assignments.map((a) =>
-          a.id === input.source_id
-            ? {
-                ...a,
-                target_class_ids: targetClassIds,
-                assigned_student_ids: assignedStudentIds,
-                ...(hasPublishedWave ? { status: 'published' as const } : {}),
-              }
-            : a
-        );
-      } else if (input.source_kind === 'reading_book' || input.source_kind === 'worksheet') {
-        snap.readingBooks = (snap.readingBooks ?? []).map((b) =>
-          b.id === input.source_id
-            ? {
-                ...b,
-                ...(!b.worksheet_class_id ? { assigned_student_ids: assignedStudentIds } : {}),
-                ...(hasPublishedWave ? { status: 'published' as const } : {}),
-              }
-            : b
-        );
+      // The master keeps direct grants only. Scheduled and excluded recipients
+      // are resolved when a student opens the hub or submits an attempt.
+      const previous = snap.contentDistributions?.find(row => row.id === saved.id);
+      if (saved.status === 'published' && (previous?.status !== 'published' ||
+          previous.source_id !== saved.source_id || previous.source_kind !== saved.source_kind)) {
+        if (saved.source_kind === 'assignment') {
+          const a = snap.assignments.find(row => row.id === saved.source_id);
+          if (a) {
+            a.wave_only ||= !(a.student_id || a.assigned_student_ids?.length || a.target_class_ids?.length);
+            a.status = 'published';
+          }
+        } else if (['worksheet', 'reading_book'].includes(saved.source_kind)) {
+          const b = snap.readingBooks?.find(row => row.id === saved.source_id);
+          if (b) {
+            b.wave_only ||= !b.worksheet_class_id && !b.assigned_student_ids?.length;
+            b.status = 'published';
+          }
+        }
       }
-
+      snap.contentDistributions = list;
       saveDemoSnapshot(snap);
       return saved;
     }
@@ -179,89 +114,18 @@ export const contentLibraryDomain = {
     const sb = getSupabaseClient()!;
     const { data: authData } = await sb.auth.getUser().catch(() => ({ data: { user: null } }));
     const effectiveTeacherId = authData.user?.id || teacherId;
-    const basePayload = {
-      source_kind: cleanPayload.source_kind,
-      source_id: cleanPayload.source_id,
-      target_class_ids: cleanPayload.target_class_ids,
-      assigned_student_ids: cleanPayload.assigned_student_ids,
-      label: cleanPayload.label,
-      due_at: cleanPayload.due_at,
-      status: cleanPayload.status,
-      notes: cleanPayload.notes,
-    };
-
-    let saved: ContentDistributionRecord;
-    if (input.id) {
-      let { data, error } = await sb
-        .from('content_distributions')
-        .update(cleanPayload)
-        .eq('id', input.id)
-        .eq('teacher_id', effectiveTeacherId)
-        .select()
-        .single();
-      if (error && /publish_at|excluded_student_ids/i.test(error.message)) {
-        const retry = await sb
-          .from('content_distributions')
-          .update(basePayload)
-          .eq('id', input.id)
-          .eq('teacher_id', effectiveTeacherId)
-          .select()
-          .single();
-        data = retry.data;
-        error = retry.error;
-      }
-      if (error || !data) {
-        if (isMissingColumnOrTableError(error?.message)) {
-          throw new Error(
-            `Không thể cập nhật lượt giao bài (database chưa đồng bộ schema mới): ${error?.message ?? ''}`
-          );
-        }
-        throw new Error(error?.message || 'Không thể cập nhật lượt giao bài.');
-      }
-      saved = data as ContentDistributionRecord;
-    } else {
-      let { data, error } = await sb
-        .from('content_distributions')
-        .insert({ ...cleanPayload, teacher_id: effectiveTeacherId })
-        .select()
-        .single();
-      if (error && /publish_at|excluded_student_ids/i.test(error.message)) {
-        const retry = await sb
-          .from('content_distributions')
-          .insert({ ...basePayload, teacher_id: effectiveTeacherId })
-          .select()
-          .single();
-        data = retry.data;
-        error = retry.error;
-      }
-      if (error || !data) {
-        if (isMissingColumnOrTableError(error?.message)) {
-          throw new Error(
-            `Không thể tạo lượt giao bài (database chưa đồng bộ schema mới): ${error?.message ?? ''}`
-          );
-        }
-        throw new Error(error?.message || 'Không thể tạo lượt giao bài mới.');
-      }
-      saved = data as ContentDistributionRecord;
-    }
-
-    const mergedList = [
-      saved,
-      ...(options?.existingDistributions ?? []).filter((d) => d.id !== saved.id),
-    ];
-    await syncMasterRecipientsLive(
-      saved.source_kind,
-      saved.source_id,
-      mergedList,
-      options?.classMembers ?? [],
-      options?.readingBook
-    );
-    return saved;
+    const table = sb.from('content_distributions');
+    const query = input.id
+      ? table.update(cleanPayload).eq('id', input.id)
+      : table.insert({ ...cleanPayload, teacher_id: effectiveTeacherId });
+    const { data, error } = await query.select('*').single();
+    if (error) throw new Error(error.message);
+    return data as ContentDistributionRecord;
   },
 
   async deleteContentDistribution(
     distribution: ContentDistributionRecord,
-    options?: {
+    _options?: {
       existingDistributions?: readonly ContentDistributionRecord[];
       classMembers?: readonly ClassMemberRecord[];
       readingBook?: ReadingBookRecord;
@@ -273,32 +137,6 @@ export const contentLibraryDomain = {
       const next = (snap.contentDistributions ?? []).filter((d) => d.id !== distribution.id);
       snap.contentDistributions = next;
 
-      // Only overwrite master recipient union if there are still waves or it was wave-managed
-      const remaining = next.filter(
-        (d) =>
-          d.source_kind === distribution.source_kind && d.source_id === distribution.source_id
-      );
-      if (remaining.length > 0) {
-        const { targetClassIds, assignedStudentIds } = computeActiveRecipientsFromDistributions(
-          next,
-          distribution.source_kind,
-          distribution.source_id,
-          snap.classMembers ?? options?.classMembers ?? []
-        );
-        if (distribution.source_kind === 'assignment') {
-          snap.assignments = snap.assignments.map((a) =>
-            a.id === distribution.source_id
-              ? { ...a, target_class_ids: targetClassIds, assigned_student_ids: assignedStudentIds }
-              : a
-          );
-        } else if (distribution.source_kind === 'reading_book') {
-          snap.readingBooks = (snap.readingBooks ?? []).map((b) =>
-            b.id === distribution.source_id && !b.worksheet_class_id
-              ? { ...b, assigned_student_ids: assignedStudentIds }
-              : b
-          );
-        }
-      }
       saveDemoSnapshot(snap);
       return;
     }
@@ -309,23 +147,6 @@ export const contentLibraryDomain = {
       .delete()
       .eq('id', distribution.id);
     if (error) throw new Error(error.message);
-
-    const remaining = (options?.existingDistributions ?? []).filter(
-      (d) => d.id !== distribution.id
-    );
-    const stillHasWave = remaining.some(
-      (d) =>
-        d.source_kind === distribution.source_kind && d.source_id === distribution.source_id
-    );
-    if (stillHasWave) {
-      await syncMasterRecipientsLive(
-        distribution.source_kind,
-        distribution.source_id,
-        remaining,
-        options?.classMembers ?? [],
-        options?.readingBook
-      );
-    }
   },
 
   async updateContentTags(

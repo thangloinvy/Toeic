@@ -358,7 +358,7 @@ export function auditReadingSubmissionPendingParts(
     sub.status === 'reviewed' ||
     sub.grading_status === 'teacher_graded' ||
     Boolean(sub.teacher_reviewed_at) ||
-    Boolean(localReviewedAt) ||
+    Boolean(localReviewedAt && (!sub.submitted_at || Date.parse(localReviewedAt) >= Date.parse(sub.submitted_at))) ||
     Boolean(notes[READING_SECTION_REVIEWED_KEY]) ||
     Boolean(sub.teacher_feedback?.trim());
 

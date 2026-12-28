@@ -377,6 +377,7 @@ export function DailyGuidedSessionHeroCard({
                 <span className="today-hero-submitted font-semibold">
                   Đã nộp {recentSubmission.label}
                 </span>
+                {assignedCount > 0 && <span>· Bài đã nộp: {submittedCount}/{assignedCount}</span>}
                 {recentSubmission.status && <span>· {recentSubmission.status}</span>}
                 {recentSubmission.onReview && (
                   <>

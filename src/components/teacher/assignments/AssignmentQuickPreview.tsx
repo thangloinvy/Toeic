@@ -43,6 +43,7 @@ interface Props {
   parts: ToeicPart[];
   audience: string;
   targets: StudentRecord[];
+  deadlines?: ReadonlyMap<string, string | null>;
   submissions: SubmissionRecord[];
   tests: number;
   waveCount?: number;
@@ -121,7 +122,7 @@ export function AssignmentQuickPreview({
   questions,
   parts,
   audience,
-  targets,
+  targets, deadlines,
   submissions,
   tests,
   waveCount = 0,
@@ -158,8 +159,8 @@ export function AssignmentQuickPreview({
   const toeic = trackId === 'toeic';
 
   const progressRows = useMemo(
-    () => targets.map((s) => computeAssignmentStudentProgress(a, s.id, submissions)),
-    [a, targets, submissions]
+    () => targets.map((s) => computeAssignmentStudentProgress(a, s.id, submissions, Date.now(), deadlines)),
+    [a, targets, submissions, deadlines]
   );
   const submitted = progressRows.filter((p) => p.latestSubmission).length;
   const redo = progressRows.filter((p) => p.status === 'needs_redo').length;

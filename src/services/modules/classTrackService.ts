@@ -869,7 +869,8 @@ export function computeAssignmentStudentProgress(
   assignment: Pick<AssignmentRecord, 'id' | 'due_at'>,
   studentId: string,
   submissions: readonly SubmissionRecord[],
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  deadlines?: ReadonlyMap<string, string | null>
 ): {
   status: ClassroomProgressStatus;
   latestSubmission: SubmissionRecord | null;
@@ -877,13 +878,14 @@ export function computeAssignmentStudentProgress(
 } {
   const matching = submissions
     .filter((s) => s.assignment_id === assignment.id && s.student_id === studentId)
-    .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
+    .sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at));
 
   const latest = matching[0] ?? null;
 
   const status: ClassroomProgressStatus = resolveExamProgressStatus(latest);
 
-  const dueMs = assignment.due_at ? new Date(assignment.due_at).getTime() : NaN;
+  const due = deadlines?.has(studentId) ? deadlines.get(studentId) : assignment.due_at;
+  const dueMs = due ? Date.parse(due) : NaN;
   const isOverdue =
     !Number.isNaN(dueMs) &&
     nowMs > dueMs &&
@@ -893,13 +895,16 @@ export function computeAssignmentStudentProgress(
 }
 
 export function buildZaloClassReminderText(params: {
+  deadlines?: ReadonlyMap<string, string | null>;
   className?: string | null;
   assignment: Pick<AssignmentRecord, 'id' | 'code' | 'title' | 'track' | 'due_at'>;
   students: readonly StudentRecord[];
   classMembers: readonly ClassMemberRecord[];
   submissions: readonly SubmissionRecord[];
 }): string {
-  const targetStudents = resolveTargetStudentsForAssignment(
+  const targetStudents = params.deadlines
+    ? params.students.filter(s => !isTestStudentAccount(s) && params.deadlines?.has(s.id))
+    : resolveTargetStudentsForAssignment(
     {
       student_id: null,
       ...params.assignment,
@@ -924,8 +929,10 @@ export function buildZaloClassReminderText(params: {
 
   const trackLabel =
     TRACK_META[params.assignment.track ?? 'toeic']?.label ?? 'TOEIC';
-  const dueText = params.assignment.due_at
-    ? new Date(params.assignment.due_at).toLocaleString('vi-VN', {
+  const dates = new Set(targetStudents.map(s => params.deadlines ? params.deadlines.get(s.id) : params.assignment.due_at));
+  const [due] = dates;
+  const dueText = dates.size > 1 ? 'Xem hạn của em trong Cổng học sinh' : due
+    ? new Date(due).toLocaleString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
         day: '2-digit',

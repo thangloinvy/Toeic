@@ -13,6 +13,7 @@ import { readAllPages } from '../pagedQuery';
 export type QueueSortOrder = 'priority' | 'oldest' | 'newest' | 'student';
 
 export type QueueFilters = {
+  bookId?: string;
   classId: string;
   track: string;
   studentId: string | null;
@@ -191,7 +192,7 @@ export async function fetchTeacherGradingQueue(
   // Local workspaces use the existing in-memory classifier in useTeacherInboxData.
   if (!isLiveSupabaseMode()) return undefined;
   const { data, error } = await getSupabaseClient()!.rpc('teacher_grading_queue', {
-    p_filters: { ...filters, compact: true, bellStudentId, conflicts: [...conflicts.keys()], reviewed: Object.keys(reviewed).filter(key => reviewed[key]) },
+    p_filters: { ...filters, compact: true, bellStudentId, reviewedAt: reviewed, conflicts: [...conflicts.keys()], reviewed: Object.keys(reviewed).filter(key => reviewed[key]) },
   }).abortSignal(signal);
   if (error) throw error;
   return decodeTeacherQueue(data, workspace, conflicts, reviewed);

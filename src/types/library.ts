@@ -4,7 +4,17 @@ export type ContentSourceKind = 'assignment' | 'worksheet' | 'reading_book' | 'v
 
 export type DistributionStatus = 'draft' | 'published' | 'archived';
 
+export interface ExamDeliveryRules {
+  maxAttempts: number;
+  timeLimitMinutes: number;
+  allowPause: boolean;
+  answerRevealPolicy: 'after_submit' | 'after_due' | 'manual';
+  allowLateSubmit: boolean;
+  autoCloseAtDue: boolean;
+}
+
 export interface ContentDistributionRecord {
+  exam_rules?: ExamDeliveryRules | null;
   id: string;
   teacher_id: string;
   source_kind: ContentSourceKind;
@@ -22,6 +32,7 @@ export interface ContentDistributionRecord {
 }
 
 export interface ContentDistributionInput {
+  exam_rules?: ExamDeliveryRules | null;
   id?: string;
   source_kind: ContentSourceKind;
   source_id: string;

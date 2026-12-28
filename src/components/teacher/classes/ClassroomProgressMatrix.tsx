@@ -35,6 +35,7 @@ interface ClassroomProgressMatrixProps {
   open: boolean;
   onClose: () => void;
   assignments: AssignmentRecord[];
+  deadlines: ReadonlyMap<string, ReadonlyMap<string, string | null>>;
   students: StudentRecord[];
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
@@ -51,6 +52,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
   open,
   onClose,
   assignments,
+  deadlines,
   students,
   classes,
   classMembers,
@@ -107,9 +109,12 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       ? classes.find((c) => c.id === selectedClassId) ?? null
       : null;
 
+  const assigned = selectedAssignment && deadlines.get(selectedAssignment.id);
   const targetStudents = useMemo(() => {
     if (!selectedAssignment) return [];
-    let list = resolveTargetStudentsForAssignment(
+    let list = assigned
+      ? students.filter(s => assigned.has(s.id) && (includeDemo || !isTestStudentAccount(s)))
+      : resolveTargetStudentsForAssignment(
       selectedAssignment,
       students,
       classMembers,
@@ -124,15 +129,15 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       list = list.filter((s) => classMemberIds.has(s.id));
     }
     return list;
-  }, [selectedAssignment, students, classMembers, includeDemo, selectedClassId]);
+  }, [selectedAssignment, students, classMembers, includeDemo, selectedClassId, assigned]);
 
   const rows = useMemo(() => {
     if (!selectedAssignment) return [];
     return targetStudents.map((stu) => ({
       student: stu,
-      ...computeAssignmentStudentProgress(selectedAssignment, stu.id, submissions),
+      ...computeAssignmentStudentProgress(selectedAssignment, stu.id, submissions, Date.now(), assigned ?? undefined),
     }));
-  }, [selectedAssignment, targetStudents, submissions]);
+  }, [selectedAssignment, targetStudents, submissions, assigned]);
 
   const counts = useMemo(() => {
     return {
@@ -197,6 +202,7 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       className: activeClass?.name ?? null,
       assignment: selectedAssignment,
       students: targetStudents,
+      deadlines: assigned ?? undefined,
       classMembers,
       submissions,
     });

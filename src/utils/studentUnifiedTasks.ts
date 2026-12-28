@@ -216,7 +216,7 @@ export function buildUnifiedStudentTasks(params: {
       isOverdue: isDateOverdue(a.due_at, status),
       teacherNote:
         status === 'needs_redo' ? a.redo_note || sub?.redo_note || null : null,
-      scoreLabel: sub ? `${sub.score_correct}/${sub.score_total} câu` : null,
+      scoreLabel: sub && a.show_result_immediately ? `${sub.score_correct}/${sub.score_total} câu` : null,
       actionLabel:
         status === 'needs_redo'
           ? 'Làm lại theo góp ý GV'
@@ -375,10 +375,12 @@ export function buildUnifiedStudentTasks(params: {
   for (const rb of params.readingBooks) {
     if (rb.total_sections <= 0) continue;
     const worksheet = Boolean(rb.book.worksheet_class_id || rb.book.content_kind === 'worksheet');
-    const hasRedo = (rb.redo_sections ?? 0) > 0;
+    // Older RPCs counted the redo flag even after a rewrite was submitted.
+    const hasRedo = (rb.redo_sections ?? 0) > 0 &&
+      (!rb.section_progress.length || rb.section_progress.some(section => section.status === 'reviewed'));
     const isDone = !hasRedo && rb.completed_sections >= rb.total_sections;
     const pendingTeacherReview = worksheet && isDone && rb.section_progress.some(
-      section => section.status === 'submitted' && section.grading_status === 'pending_review'
+      section => section.status === 'submitted' && section.grading_status !== 'auto_graded' && section.grading_status !== 'teacher_graded'
     );
     const pct =
       rb.total_sections > 0
@@ -409,8 +411,8 @@ export function buildUnifiedStudentTasks(params: {
         : worksheet && !hasRedo ? `Phiếu bài tập · ${rb.total_sections} phần` : subtitle,
       track: worksheet ? 'communication' : 'ielts',
       status,
-      dueAt: null,
-      isOverdue: false,
+      dueAt: rb.due_at ?? null,
+      isOverdue: isDateOverdue(rb.due_at, status),
       teacherNote: hasRedo
         ? rb.latest_teacher_note ||
           `Thầy/cô đã chấm và yêu cầu em viết lại câu cần chỉnh trong ${(rb.redo_section_titles ?? []).join(', ') || 'bài đọc'}.`

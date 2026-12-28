@@ -140,13 +140,16 @@ isOneToOne: false
                   ]
                 },"assignments": {
                   Row: {
+                    "wave_only": boolean,
                     "allow_student_toggle_mask": boolean,"assigned_student_ids": NonNullable<Json>,"code": string,"created_at": string,"due_at": string | null,"folder_id": string | null,"id": string,"is_template": boolean,"listening_mask_mode": string,"max_audio_replays": number | null,"module_type": string,"pre_read_seconds": number | null,"show_result_immediately": boolean,"source_template_id": string | null,"status": string,"student_id": string | null,"tags": (string)[],"target_class_ids": NonNullable<Json>,"teacher_id": string,"time_limit_minutes": number,"title": string,"track": string,"type": string
                   }
                   ComputedFields: never
                   Insert: {
+                    "wave_only"?: boolean,
                     "allow_student_toggle_mask"?: boolean,"assigned_student_ids"?: NonNullable<Json>,"code": string,"created_at"?: string,"due_at"?: string | null,"folder_id"?: string | null,"id"?: string,"is_template"?: boolean,"listening_mask_mode"?: string,"max_audio_replays"?: number | null,"module_type"?: string,"pre_read_seconds"?: number | null,"show_result_immediately"?: boolean,"source_template_id"?: string | null,"status"?: string,"student_id"?: string | null,"tags"?: (string)[],"target_class_ids"?: NonNullable<Json>,"teacher_id"?: string,"time_limit_minutes"?: number,"title": string,"track"?: string,"type": string
                   }
                   Update: {
+                    "wave_only"?: boolean,
                     "allow_student_toggle_mask"?: boolean,"assigned_student_ids"?: NonNullable<Json>,"code"?: string,"created_at"?: string,"due_at"?: string | null,"folder_id"?: string | null,"id"?: string,"is_template"?: boolean,"listening_mask_mode"?: string,"max_audio_replays"?: number | null,"module_type"?: string,"pre_read_seconds"?: number | null,"show_result_immediately"?: boolean,"source_template_id"?: string | null,"status"?: string,"student_id"?: string | null,"tags"?: (string)[],"target_class_ids"?: NonNullable<Json>,"teacher_id"?: string,"time_limit_minutes"?: number,"title"?: string,"track"?: string,"type"?: string
                   }
                   Relationships: [
@@ -172,13 +175,16 @@ isOneToOne: false
                   ]
                 },"content_distributions": {
                   Row: {
+                    "exam_rules": Json | null,
                     "assigned_student_ids": (string)[],"created_at": string,"due_at": string | null,"excluded_student_ids": (string)[],"id": string,"label": string,"notes": string | null,"publish_at": string | null,"source_id": string,"source_kind": string,"status": string,"target_class_ids": (string)[],"teacher_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
+                    "exam_rules"?: Json | null,
                     "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"excluded_student_ids"?: (string)[],"id"?: string,"label"?: string,"notes"?: string | null,"publish_at"?: string | null,"source_id": string,"source_kind": string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
                   }
                   Update: {
+                    "exam_rules"?: Json | null,
                     "assigned_student_ids"?: (string)[],"created_at"?: string,"due_at"?: string | null,"excluded_student_ids"?: (string)[],"id"?: string,"label"?: string,"notes"?: string | null,"publish_at"?: string | null,"source_id"?: string,"source_kind"?: string,"status"?: string,"target_class_ids"?: (string)[],"teacher_id"?: string,"updated_at"?: string
                   }
                   Relationships: []
@@ -428,13 +434,16 @@ isOneToOne: false
                   ]
                 },"reading_books": {
                   Row: {
+                    "wave_only": boolean,
                     "assigned_student_ids": Json | null,"audio_url": string | null,"author": string | null,"content_kind": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"folder_id": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"story_scene_layers": Json | null,"story_scene_url": string | null,"tags": (string)[],"teacher_id": string | null,"title": string,"worksheet_class_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
+                    "wave_only"?: boolean,
                     "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"content_kind"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title": string,"worksheet_class_id"?: string | null
                   }
                   Update: {
+                    "wave_only"?: boolean,
                     "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"author"?: string | null,"content_kind"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"folder_id"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"story_scene_layers"?: Json | null,"story_scene_url"?: string | null,"tags"?: (string)[],"teacher_id"?: string | null,"title"?: string,"worksheet_class_id"?: string | null
                   }
                   Relationships: [
@@ -804,13 +813,16 @@ isOneToOne: false
                   ]
                 },"submissions": {
                   Row: {
+                    "distribution_id": string | null,
                     "assignment_id": string,"client_attempt_id": string | null,"id": string,"redo_note": string | null,"scaled_score": number | null,"score_correct": number,"score_scale_type": string,"score_total": number,"section_breakdown": NonNullable<Json>,"started_at": string,"status": string,"student_id": string,"submitted_at": string,"tab_switch_count": number,"teacher_feedback": string | null,"teacher_reviewed_at": string | null,"time_log_by_part": NonNullable<Json>,"total_seconds": number
                   }
                   ComputedFields: never
                   Insert: {
+                    "distribution_id"?: string | null,
                     "assignment_id": string,"client_attempt_id"?: string | null,"id"?: string,"redo_note"?: string | null,"scaled_score"?: number | null,"score_correct"?: number,"score_scale_type"?: string,"score_total"?: number,"section_breakdown"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"student_id": string,"submitted_at"?: string,"tab_switch_count"?: number,"teacher_feedback"?: string | null,"teacher_reviewed_at"?: string | null,"time_log_by_part"?: NonNullable<Json>,"total_seconds"?: number
                   }
                   Update: {
+                    "distribution_id"?: string | null,
                     "assignment_id"?: string,"client_attempt_id"?: string | null,"id"?: string,"redo_note"?: string | null,"scaled_score"?: number | null,"score_correct"?: number,"score_scale_type"?: string,"score_total"?: number,"section_breakdown"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"student_id"?: string,"submitted_at"?: string,"tab_switch_count"?: number,"teacher_feedback"?: string | null,"teacher_reviewed_at"?: string | null,"time_log_by_part"?: NonNullable<Json>,"total_seconds"?: number
                   }
                   Relationships: [

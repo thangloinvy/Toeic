@@ -34,7 +34,8 @@ export function indexProgress<T extends { student_id: string }>(
     const students = tasks.get(id)!;
     const prev = students.get(row.student_id);
     // First row wins on ties, matching the original stable sort.
-    if (!prev || (time && time(row).localeCompare(time(prev)) > 0)) students.set(row.student_id, row);
+    if (!prev || (time && (Number.isFinite(Date.parse(time(row))) && Number.isFinite(Date.parse(time(prev)))
+      ? Date.parse(time(row)) > Date.parse(time(prev)) : time(row).localeCompare(time(prev)) > 0))) students.set(row.student_id, row);
   }
   return (task: string, student: string) => tasks.get(task)?.get(student);
 }
@@ -46,7 +47,7 @@ export function classDistributionIndex(
   // An empty map means a known source with no active recipients here.
   const sources = new Map<string, Map<string, string | null>>();
   for (const wave of waves) {
-    if (wave.source_kind === 'video_worksheet') continue;
+    if (wave.source_kind === 'video_worksheet' || wave.status === 'draft') continue;
     const key = (wave.source_kind === 'assignment' ? 'exam:' : 'reading:') + wave.source_id;
     if (!sources.has(key)) sources.set(key, new Map());
     if (wave.status !== 'published' || (wave.publish_at && !(Date.parse(wave.publish_at) <= now))) continue;

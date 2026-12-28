@@ -467,11 +467,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     [workspace.students]
   );
   const filters = useMemo<QueueFilters>(() => ({
+    bookId: bookFilter === 'all' ? undefined : bookFilter,
     classId: selectedClassId, track: selectedTrack, studentId: selectedStudentId,
     showTests: showDemoItems, skill: skillFilter, status: statusTab, unseen: onlyUnseenFeedback, page: inboxPage,
     search: debouncedQueueSearch || undefined,
     sort: sortBy !== 'priority' ? sortBy : undefined,
-  }), [selectedClassId, selectedTrack, selectedStudentId, showDemoItems, skillFilter, statusTab, onlyUnseenFeedback, inboxPage, debouncedQueueSearch, sortBy]);
+  }), [selectedClassId, selectedTrack, selectedStudentId, showDemoItems, skillFilter, statusTab, onlyUnseenFeedback, inboxPage, debouncedQueueSearch, sortBy, bookFilter]);
   const setServerFilters = queueController?.setFilters;
   useEffect(() => { setServerFilters?.(filters); }, [setServerFilters, filters]);
   const server = queueController?.filters === filters ? queueController.data : undefined;
@@ -509,12 +510,13 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   // Class + Track scoped items (before Demo & Student filters)
   const classAndTrackScopedItems = useMemo(() => {
     return localItems.filter((item) => {
+      if (bookFilter !== 'all' && (item.skill !== 'reading' || item.readingBookId !== bookFilter)) return false;
       if (classMemberStudentIds && !classMemberStudentIds.has(item.studentId)) {
         return false;
       }
       return matchesTrackFilter(item.track);
     });
-  }, [localItems, classMemberStudentIds, selectedTrack]);
+  }, [localItems, classMemberStudentIds, selectedTrack, bookFilter]);
 
   const localDemoCount = useMemo(
     () => classAndTrackScopedItems.filter((i) => i.isDemoStudent).length,
@@ -1311,14 +1313,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   );
 
   const availableReadingBooks = useMemo(() => {
-    const names = new Set<string>();
+    const books = new Map((workspace.readingBooks ?? []).map(b => [b.id, b.title]));
     for (const item of inboxItems) {
-      if (item.skill === 'reading' && item.readingBookTitle?.trim()) {
-        names.add(item.readingBookTitle.trim());
-      }
+      if (item.readingBookId && item.readingBookTitle) books.set(item.readingBookId, item.readingBookTitle);
     }
-    return Array.from(names).sort((a, b) => a.localeCompare(b, 'vi'));
-  }, [inboxItems]);
+    return [...books].sort((a, b) => a[1].localeCompare(b[1], 'vi'));
+  }, [workspace.readingBooks, inboxItems]);
 
   const queueItems = useMemo(() => {
     let base = pagedInboxItems;
@@ -1327,11 +1327,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         normalizeInboxSearchText(`${item.studentName} ${item.title}`).includes(normalizedQueueQuery)
       );
     }
-    if (bookFilter !== 'all') {
-      base = base.filter((item) => item.skill === 'reading' && item.readingBookTitle?.trim() === bookFilter);
-    }
     return server && !server.supportsSearch ? [...base].sort(compareQueueItems) : base;
-  }, [server, pagedInboxItems, normalizedQueueQuery, bookFilter, compareQueueItems]);
+  }, [server, pagedInboxItems, normalizedQueueQuery, compareQueueItems]);
   useEffect(() => {
     if (inboxSurface !== 'queue' || !focusRow) return;
     const card = document.getElementById(`inbox-item-${focusRow}`);
@@ -1500,7 +1497,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
   useEffect(() => {
     setInboxPage(1);
-  }, [statusTab, skillFilter, selectedStudentId, showDemoItems, selectedClassId, selectedTrack, onlyUnseenFeedback, debouncedQueueSearch, sortBy]);
+  }, [bookFilter, statusTab, skillFilter, selectedStudentId, showDemoItems, selectedClassId, selectedTrack, onlyUnseenFeedback, debouncedQueueSearch, sortBy]);
 
   const MATRIX_PAGE_SIZE = 8;
   const totalMatrixPages = Math.max(
@@ -2239,9 +2236,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                       className="h-9 shrink-0 rounded-lg border border-[var(--fc-ui-divider)] bg-[var(--fc-ui-surface)] px-2.5 text-xs font-semibold text-[var(--fc-ui-text)] max-w-[170px]"
                     >
                       <option value="all">Sách: Tất cả</option>
-                      {availableReadingBooks.map((book) => (
-                        <option key={book} value={book}>
-                          {book}
+                      {availableReadingBooks.map(([id, title]) => (
+                        <option key={id} value={id}>
+                          {title}
                         </option>
                       ))}
                     </select>

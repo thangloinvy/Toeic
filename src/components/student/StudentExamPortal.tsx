@@ -1,3 +1,4 @@
+import { effectiveExamElapsed } from '../../utils/studentDelivery';
 import { parseListeningCues } from '../../utils/listeningCues';
 import { recordFailure } from '../../utils/diagnostics';
 import { isLiveSupabaseMode } from '../../services/supabaseClient';
@@ -374,7 +375,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           Math.max(0, examPayload.questions.length - 1)
         )
       );
-      setElapsedTotal(pendingDraftState.elapsedTotal ?? 0);
+      setElapsedTotal(effectiveExamElapsed(pendingDraftState.elapsedTotal ?? 0,
+        pendingDraftState.startedAt, examPayload.assignment.allow_pause));
       setAnswers(pendingDraftState.answers ?? {});
       setTextAnswers(pendingDraftState.textAnswers ?? {});
       setMultiAnswers(pendingDraftState.multiAnswers ?? {});
@@ -603,7 +605,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         Math.max(0, payload.questions.length - 1),
       ),
     );
-    setElapsedTotal(derivedElapsed);
+    setElapsedTotal(effectiveExamElapsed(derivedElapsed, draft.startedAt, payload.assignment.allow_pause));
     setAnswers(draft.answers ?? {});
     setTextAnswers(draft.textAnswers ?? {});
     setMultiAnswers(draft.multiAnswers ?? {});
@@ -714,6 +716,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             });
             if (persisted) setSavedSession(persisted);
 
+            if (payload.attempt_block && payload.previous_result) {
+              setSubmitResult(payload.previous_result);
+              setPhase('submitted');
+              return;
+            }
             const idbDraft = await examDraftStore.loadExamDraft({
               studentId: payload.student.id,
               assignmentCode: payload.assignment.code,
@@ -837,7 +844,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   useEffect(() => {
     if (phase !== 'taking' || isClockPaused) return;
     const interval = window.setInterval(() => {
-      setElapsedTotal((t) => t + 1);
+      setElapsedTotal((t) => effectiveExamElapsed(t + 1, startedAt, examPayload?.assignment.allow_pause));
       const unit = activeUnitRef.current;
       const q = activeQuestionRef.current;
       if (unit && unit.kind === 'group' && unit.questions.length > 0) {
@@ -865,7 +872,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       }
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [phase, isClockPaused, examPayload]);
+  }, [phase, isClockPaused, examPayload, startedAt]);
 
   useEffect(() => {
     if (phase === 'taking' && !isClockPaused && elapsedTotal > 0 && elapsedTotal % 2 === 0 &&
@@ -971,6 +978,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       });
       if (persisted) setSavedSession(persisted);
 
+      if (payload.attempt_block && payload.previous_result) {
+        setSubmitResult(payload.previous_result);
+        setPhase('submitted');
+        return;
+      }
       const idbDraft = await examDraftStore.loadExamDraft({
         studentId: payload.student.id,
         assignmentCode: payload.assignment.code,
@@ -1001,7 +1013,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }
   };
 
-  const activeLimitSec = examPayload ? Math.max(0, examPayload.assignment.time_limit_minutes * 60) : 0;
+  const timeLimit = (examPayload?.assignment.time_limit_minutes ?? 0) * 60;
+  const closesAt = examPayload?.assignment.closes_at;
+  // Start the automatic submission just before the server stops accepting attempts.
+  const activeLimitSec = closesAt
+    ? Math.min(timeLimit || Infinity, Math.max(1, elapsedTotal + Math.floor((Date.parse(closesAt) - Date.now()) / 1000) - 2))
+    : timeLimit;
   const timeoutState = resolveExamTimeoutStage({
     limitSec: activeLimitSec,
     elapsedSec: elapsedTotal,
@@ -1431,7 +1448,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   // Tự động nộp khi hết giờ làm bài
   useEffect(() => {
     if (phase !== 'taking' || !examPayload || submitting || offlineSyncState.active) return;
-    const limitSecNow = examPayload.assignment.time_limit_minutes * 60;
+    const limitSecNow = activeLimitSec;
     const activeAttemptId = clientAttemptIdRef.current || clientAttemptId;
     if (
       limitSecNow > 0 &&
@@ -1778,7 +1795,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       ? Object.keys(pendingDraftState.answers ?? {}).length
       : 0;
     const draftRemainingSec = pendingDraftState
-      ? Math.max(0, limitSecondsTotal - (pendingDraftState.elapsedTotal ?? 0))
+      ? Math.max(0, limitSecondsTotal - effectiveExamElapsed(pendingDraftState.elapsedTotal ?? 0, pendingDraftState.startedAt, examPayload.assignment.allow_pause))
       : limitSecondsTotal;
 
     return (
@@ -1926,12 +1943,24 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             ) : null}
 
             <div id="exam-ready-conditions" className="space-y-1 rounded-[10px] bg-[var(--fc-study-selected)] p-3">
-              <p className="text-[13px] font-semibold leading-5 text-[var(--fc-ui-text)]">Chưa bắt đầu tính giờ</p>
+              <p className="text-[13px] font-semibold leading-5 text-[var(--fc-ui-text)]">{pendingDraftState && examPayload.assignment.allow_pause === false
+                ? 'Đồng hồ vẫn đang chạy' : 'Chưa bắt đầu tính giờ'}</p>
               <p className="text-xs leading-[18px] text-[var(--fc-ui-text)]">
-                Đồng hồ chạy sau khi em bấm nút bên dưới. Hệ thống sẽ ghi nhận khi em chuyển tab trong lúc làm bài.
+                {examPayload.assignment.allow_pause === false
+                  ? 'Sau khi bắt đầu, thời gian làm bài vẫn tính khi đóng trang. '
+                  : 'Đồng hồ chạy sau khi em bấm nút bên dưới. '}
+                Hệ thống sẽ ghi nhận khi em chuyển tab trong lúc làm bài.
               </p>
             </div>
 
+            {examPayload.previous_result?.show_result_immediately && (
+              <button type="button" className="fc-button min-h-11 w-full" onClick={() => {
+                setSubmitResult(examPayload.previous_result ?? null);
+                setPhase('submitted');
+              }}>
+                Xem lại lần nộp gần nhất
+              </button>
+            )}
             {pendingDraftState ? (
               <div className="space-y-3">
                 <div className="p-3.5 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-xs sm:text-sm text-fc-pending flex flex-wrap items-center justify-between gap-2">
@@ -1958,7 +1987,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   </span>
                 </button>
 
-                <div className="text-center">
+                {examPayload.assignment.allow_pause !== false && <div className="text-center">
                   <button
                     type="button"
                     onClick={() => void handleBeginTakingExam(false)}
@@ -1966,7 +1995,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   >
                     Xóa bản nháp này và làm mới từ đầu
                   </button>
-                </div>
+                </div>}
               </div>
             ) : (
               <button
@@ -2038,7 +2067,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 : 'Hiện chưa có điểm hoặc đáp án để hiển thị.';
 
     const leaveResults = () => {
-      if (onReturnAfterSubmission && examPayload && !recentReview) {
+      if (onReturnAfterSubmission && examPayload && !recentReview && submitResult !== examPayload.previous_result) {
         const parts = new Set(examPayload.questions.map(question => question.part));
         const part = parts.size === 1 ? Array.from(parts)[0] : undefined;
         const canSeeResult = resultsReleased && !hasManualAnswers && (hasReview || hasScore);
@@ -2295,8 +2324,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               {resultsLocked ? 'Kết quả chưa công bố' : 'Đã ghi nhận bài làm'}
             </p>
             <h1 ref={resultHeadingRef} tabIndex={-1} className="fc-display">
-              Đã nộp bài thành công!
+              {submitResult === examPayload?.previous_result ? 'Xem lại bài đã nộp' : 'Đã nộp bài thành công!'}
             </h1>
+            {examPayload?.attempt_block && <p className="text-sm">{examPayload.attempt_block}</p>}
             {(counts || breakdown) && (
               <p data-testid="exam-result-counts" className="text-sm font-semibold">
                 {counts
@@ -2551,7 +2581,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   // --------------------------------------------------------------------------
   if (!examPayload || !currentQuestion || !activeUnit) return null;
 
-  const limitSec = examPayload.assignment.time_limit_minutes * 60;
+  const limitSec = activeLimitSec;
   const remainingSec = Math.max(0, limitSec - elapsedTotal);
   const isOverTime = elapsedTotal > limitSec;
   const isGroupUnit = activeUnit.kind === 'group';

@@ -100,6 +100,17 @@ def run():
         submit.click()
         retry = page.get_by_role('button', name='Chỉnh sửa / Nộp lại mục này')
         expect(retry).to_be_visible()
+        page.evaluate('''async path => {
+            const store = await import('/src/services/demoStore.ts');
+            const section = new URL(path, location.href).searchParams.get('sectionId');
+            const sub = store.loadDemoSnapshot().readingSubmissions.find(
+                s => s.section_id === section && s.student_id === 'stu-01');
+            const marks = Object.fromEntries(Object.keys(sub.answers).map(k =>
+                [k, {score: 8, max_score: 10, verdict: 'pass'}]));
+            store.demoReviewReadingSubmission({submissionId: sub.id, teacherFeedback: 'Original',
+                teacherItemNotes: {}, manualEvaluations: marks, gradingStatus: 'teacher_graded', redoRequired: false});
+        }''', student_path)
+        page.reload()
         retry.click()
         field.fill('New local retry')
         page.wait_for_timeout(1100)
@@ -118,6 +129,20 @@ def run():
         expect(retry).to_be_visible()
         assert 'New local retry' in saved_answers()
         print('PASS retry draft isolated from original receipt, restored after reload, replaced only on submission')
+        review = page.evaluate('''async path => {
+            const store = await import('/src/services/demoStore.ts');
+            const section = new URL(path, location.href).searchParams.get('sectionId');
+            const data = store.loadDemoSnapshot();
+            const sub = data.readingSubmissions.find(s => s.section_id === section && s.student_id === 'stu-01');
+            const activity = text => Object.keys(sub.answers).find(id => JSON.stringify(sub.answers[id]).includes(text));
+            const changed = activity('New local retry');
+            const same = activity('Second answer');
+            const original = data.readingRevisions.find(s => s.id === sub.id);
+            return [sub.status, sub.grading_status, sub.teacher_feedback, sub.manual_evaluations[changed],
+                sub.manual_evaluations[same]?.score, original.manual_evaluations[changed]?.score];
+        }''', student_path)
+        assert review == ['submitted', 'pending_review', None, None, 8, 8], review
+        print('PASS revised answer awaits grading, unchanged answer and archived version retain scores')
         browser.close()
 
 
