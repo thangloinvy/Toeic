@@ -49,6 +49,8 @@ import {
 import { normalizeReadingImageUrl } from '../../utils/readingSectionImageEditor';
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
 import { SentenceMatching } from './SentenceMatching';
+import { SentenceConnectors } from './SentenceConnectors';
+import type { SentenceFlow } from './useSentenceLinks';
 import { sentenceMatchingTemplate } from './sentenceMatchModel';
 import { ReadingWordSearchBoard } from './ReadingWordSearchBoard';
 import {
@@ -93,6 +95,7 @@ export type ReadingRendererMode = 'taking' | 'review' | 'preview' | 'key_editor'
 
 interface ReadingActivityRendererProps {
   activity: ReadingActivityRecord;
+  sentenceFlow?: SentenceFlow;
   mode: ReadingRendererMode;
   value: ReadingStudentActivityAnswer;
   onChange?: (next: ReadingStudentActivityAnswer) => void;
@@ -523,6 +526,7 @@ function renderUnderlinedSentence(raw: string) {
 
 export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = ({
   activity,
+  sentenceFlow,
   mode,
   value,
   onChange,
@@ -1312,6 +1316,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (activity.answer_key as Record<string, string>)
         : {};
 
+    if (sentenceFlow?.link.targetId === activity.id) {
+      return (
+        <SentenceConnectors
+          flow={sentenceFlow}
+          value={ansMap}
+          onChange={isReview ? undefined : onChange}
+          answerKey={isReview && evaluation.hasKey ? keyMap : undefined}
+        />
+      );
+    }
+
     const normalizedCloze =
       p.variant === 'cloze_passage' && p.passage
         ? normalizeClozePassageTokens(p.passage)
@@ -1715,12 +1730,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (value as Record<string, string>)
         : {};
     if (!isReview && (mode === 'taking' || mode === 'preview')) {
-      const template = sentenceMatchingTemplate(activity, p);
+      const template = sentenceFlow?.link.template ?? sentenceMatchingTemplate(activity, p);
       if (template) {
         return (
           <SentenceMatching
             key={activity.id}
             template={template}
+            flow={sentenceFlow}
             value={ansMap}
             onChange={onChange}
           />

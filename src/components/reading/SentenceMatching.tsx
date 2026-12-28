@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Link2, ListChecks, PawPrint, Pencil, Undo2 } from 'lucide-react';
 import { commitMatchingPair, findNextUnpairedLeftId, normalizeMatchingAnswerMap } from '../../utils/matchingBoardHelper';
 import type { SentenceTemplate } from './sentenceMatchModel';
+import type { SentenceFlow } from './useSentenceLinks';
 import snow from './buck-snow.svg';
 import './sentenceMatching.css';
 
@@ -21,8 +22,9 @@ function Sentence({ start, ending }: {
   );
 }
 
-export function SentenceMatching({ template, value, onChange }: {
+export function SentenceMatching({ template, value, onChange, flow }: {
   template: SentenceTemplate;
+  flow?: SentenceFlow;
   value: AnswerMap;
   onChange?: (answer: AnswerMap) => void;
 }) {
@@ -41,6 +43,14 @@ export function SentenceMatching({ template, value, onChange }: {
   const next = findNextUnpairedLeftId(starts, pairs, active.id);
   const board = useRef<HTMLElement>(null);
   const focusRequested = useRef(false);
+  const request = flow?.request;
+
+  useLayoutEffect(() => {
+    if (!request) return;
+    if (request.leftId) setCurrent(request.leftId);
+    setView(request.leftId ? 'choose' : 'list');
+    focusRequested.current = true;
+  }, [request]);
 
   useLayoutEffect(() => {
     if (!focusRequested.current || !board.current) return;
@@ -89,9 +99,16 @@ export function SentenceMatching({ template, value, onChange }: {
               </button>
             ))}
           </div>
-          <button type="button" className="sm-action" onClick={() => show('choose', next ?? active.id)}>
-            <ArrowLeft size={18} />Quay lại bài làm
-          </button>
+          <div className="sm-line sm-footer">
+            <button type="button" className="sm-action" onClick={() => show('choose', next ?? active.id)}>
+              <ArrowLeft size={18} />Quay lại bài làm
+            </button>
+            {flow && (
+              <button type="button" className="sm-action sm-next" onClick={() => flow.navigate()}>
+                Sang {flow.link.targetLabel}<ArrowRight size={17} />
+              </button>
+            )}
+          </div>
         </>
       ) : (
         <>

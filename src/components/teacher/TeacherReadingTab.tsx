@@ -96,6 +96,8 @@ import {
 import {
   ReadingActivityRenderer
 } from '../reading/ReadingActivityRenderer';
+import { useSentenceLinks } from '../reading/useSentenceLinks';
+import { updateLinkedAnswers } from '../reading/sentenceConnectorModel';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
@@ -622,6 +624,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         .filter((a) => a.section_id === selectedEditorSecId)
         .sort((a, b) => a.sort_order - b.sort_order),
     [activities, selectedEditorSecId]
+  );
+  const { links: previewLinks, flowFor } = useSentenceLinks(
+    editorActivities, previewLinkedDraft, studentPreviewOpen && !worksheetId && !previewAnswers,
   );
 
   useEffect(() => {
@@ -4447,8 +4452,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                           activity={linkedActivityPresentation(act, linkedQuestions)}
                           presentation={!worksheetId ? 'paper' : undefined}
                           mode="preview"
-                          value={linkedQuestions?.choiceId === act.id ? previewLinkedDraft[act.id] : undefined}
-                          onChange={linkedQuestions?.choiceId === act.id ? next => setPreviewLinkedDraft(prev => ({ ...prev, [act.id]: next })) : undefined}
+                          value={previewLinkedDraft[act.id]}
+                          sentenceFlow={flowFor(act.id)}
+                          onChange={previewLinks.has(act.id) || linkedQuestions?.choiceId === act.id ? next => setPreviewLinkedDraft(previous =>
+                            updateLinkedAnswers(previous, act.id, next, previewLinks.get(act.id))) : undefined}
                           linkedAnswers={linkedQuestions?.choiceId === act.id ? {
                             responses: linkedAnswerValues(linkedQuestions, previewLinkedDraft[linkedQuestions.answerId]),
                             onChange: (itemId, response) => setPreviewLinkedDraft(prev => ({

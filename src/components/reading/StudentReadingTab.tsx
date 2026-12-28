@@ -96,6 +96,8 @@ import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { ReadingActivityRenderer, renderRichTextWithInlineImages } from './ReadingActivityRenderer';
+import { useSentenceLinks } from './useSentenceLinks';
+import { updateLinkedAnswers } from './sentenceConnectorModel';
 import { getBeforeReadingPassage } from './beforeReadingPassage';
 import { BeforeReadingWorkspace } from './BeforeReadingWorkspace';
 import { ReadingBookCover } from './ReadingBookCover';
@@ -1198,9 +1200,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     () => !isWorksheet && !isSubmittedView ? resolveLinkedQuestionAnswers(activeActivities) : null,
     [activeActivities, isWorksheet, isSubmittedView]
   );
+  const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet);
   const navigationGroups = useMemo(() => {
     if (isWorksheet || activeActivities.length === 0) return [];
-    const base = buildReadingNavigation(activeActivities, currentSectionAnswers);
+    const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links);
     if (!isSubmittedView) return linkReadingNavigation(base, linkedQuestions);
     return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
       showAnswers,
@@ -1214,6 +1217,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     activeActivities,
     currentSectionAnswers,
     linkedQuestions,
+    links,
     showAnswers,
     activeSub?.status,
     activeSub?.grading_status,
@@ -1281,10 +1285,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     nextVal: ReadingStudentActivityAnswer
   ) => {
     if (!activeSectionId || !activeBookId || submitting) return;
-    const nextSecAnswers = {
-      ...(draftAnswersBySec[activeSectionId] ?? {}),
-      [activityId]: nextVal,
-    };
+    const nextSecAnswers = updateLinkedAnswers(currentSectionAnswers, activityId, nextVal, links.get(activityId));
     setDraftAnswersBySec((prev) => ({
       ...prev,
       [activeSectionId]: nextSecAnswers,
@@ -2884,6 +2885,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 } : undefined}
                                 presentation={!isWorksheet ? 'paper' : undefined}
                                 mode={rendererMode}
+                                sentenceFlow={flowFor(act.id, id => {
+                                  const group = navigationGroups.find(item => item.id === id);
+                                  const row = group?.rows.find(item => !item.answered) ?? group?.rows[0];
+                                  if (row) selectNavigationRow(row);
+                                })}
                                 bookId={bookDetail.book.id}
                                 bookTitle={bookDetail.book.title}
                                 sectionTitle={activeSection.title}

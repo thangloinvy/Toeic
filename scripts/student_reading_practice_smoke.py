@@ -438,6 +438,81 @@ def check(page, images):
     assert board.evaluate('el => el.scrollWidth <= el.clientWidth')
     print('PASS sentence matching, change, review, resume, swap, remove and Part B gap')
 
+    # Paired sentences use the student's matches, including mismatches, across reloads.
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const sec = snap.readingSections.find(s => s.id === 'rs-ellis-06')
+        const act = snap.readingActivities.find(a => a.id === 'ra-ellis-06-1')
+        const section_id = 'paired-section'
+        const starts = ['Buck stopped', 'Spitz hated Buck', 'The pack waited', 'The dogs ran']
+        const ends = ['the snow was deep.', 'watched the trail.',
+            'he knew that Buck wanted to be lead dog.', 'pulled the sledge.']
+        snap.readingSections.push({...sec,id:section_id,sort_order:22,title:'After Reading',
+            category:'post_reading',content_markdown:''})
+        snap.readingActivities.push({...act,section_id,id:'match-start',sort_order:1,title:'Activity 2 — Part A',
+            instruction:'Match these halves of sentences about Buck and Spitz. Add the connecting words in Part B.',
+            payload:{left_items:starts.map((text,i)=>({id:String(i+1),text})),
+                right_items:ends.map((text,i)=>({id:String(i+9),text:'___ '+text}))},
+            answer_key:{1:'9',2:'11',3:'10',4:'12'}},
+            {...act,section_id,id:'connector-bank',sort_order:2,title:'Activity 2 — Part B',
+            activity_type:'fill_word_bank',instruction:'Use these words to join your sentences. Use each twice.',
+            payload:{variant:'sentence_list',word_bank:['because','and'],reusable:true,
+                items:ends.map((text,i)=>({id:String(i+1),text:(i+9)+'. ___ '+text}))},
+            answer_key:{1:'because',2:'and',3:'because',4:'and'}})
+        store.saveDemoSnapshot(snap)
+    }""")
+    open_section('paired-section')
+    board = page.locator('.sentence-match').first
+    options = board.locator('.sm-options button')
+    connectors = page.locator('.sentence-connectors')
+    rows = connectors.locator('.sc-row')
+    because = connectors.locator('.sc-options button').filter(has_text='because')
+    for i in [0, 2, 1]:
+        options.nth(i).click()
+        if i != 1:
+            board.get_by_text('Câu tiếp theo').click()
+    board.get_by_text('Xem lại', exact=True).click()
+    board.get_by_text('Sang bài 2B').click()
+    expect(rows).to_have_count(4)
+    for i in [0, 1]:
+        rows.nth(i).locator('.sc-blank').click()
+        because.click()
+    expect(rows.nth(1).locator('.sc-sentence')).to_have_text(
+        'Spitz hated Buck because he knew that Buck wanted to be lead dog.')
+    rows.nth(2).locator('.sc-blank').click()
+    expect(because).to_be_disabled()
+    page.keyboard.press('Escape')
+    expect(connectors.locator('.sc-picker')).to_have_count(0)
+    rows.nth(3).get_by_text('Ghép câu này ở bài 2A').click()
+    expect(board.locator('.sm-number')).to_have_text('Câu 4')
+    options.last.click()
+    board.get_by_text('Xem lại bài', exact=True).click()
+    open_section('paired-section')
+    board.get_by_text('Sang bài 2B').click()
+    expect(connectors).to_contain_text('Đã điền 2/4')
+    page.set_viewport_size({'width': 320, 'height': 720})
+    if page.locator('.edition-mobile-switch').is_visible():
+        page.locator('.edition-mobile-switch button').last.click()
+    rows.nth(1).locator('.sc-blank').click()
+    assert connectors.evaluate('el => el.scrollWidth <= el.clientWidth')
+    expect(because).to_be_in_viewport(ratio=0.95)
+    photo('connectors-mobile')
+    connectors.get_by_text('Xóa từ').click()
+    rows.nth(1).locator('.sc-blank').click()
+    expect(because.locator('.sc-count')).to_have_text('1')
+    because.click()
+    connectors.get_by_text('Sửa câu đã ghép ở bài 2A').click()
+    board.locator('.sm-list button').first.click()
+    options.nth(1).click()
+    board.get_by_text('Xem lại bài', exact=True).click()
+    board.get_by_text('Sang bài 2B').click()
+    expect(connectors).to_contain_text('Đã điền 1/4')
+    expect(rows.first.locator('.sc-sentence')).to_have_text('Buck stopped ____ watched the trail.')
+    expect(rows.nth(1).locator('.sc-blank')).to_have_text('because')
+    print('PASS linked sentences, inline connectors, limits, missing pair, reload, mobile and swap')
+
 
 if __name__ == '__main__':
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else None

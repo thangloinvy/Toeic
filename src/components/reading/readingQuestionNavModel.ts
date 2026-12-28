@@ -10,6 +10,7 @@ import {
   evaluateReadingActivity,
   normalizeClozePassageTokens,
 } from '../../utils/readingEngine';
+import type { SentenceLink } from './sentenceConnectorModel';
 
 export type ReadingReviewStatus = 'correct' | 'needs_fix' | 'pending' | 'neutral';
 
@@ -40,7 +41,8 @@ const ids = (x: unknown): string[] => Array.isArray(x)
   : [];
 
 export function buildReadingNavigation(
-  activities: readonly ReadingActivityRecord[], answers: Record<string, ReadingStudentActivityAnswer>
+  activities: readonly ReadingActivityRecord[], answers: Record<string, ReadingStudentActivityAnswer>,
+  links?: ReadonlyMap<string, SentenceLink>,
 ): ReadingNavGroup[] {
   return activities.flatMap((activity, index) => {
     const title = activity.title?.trim();
@@ -74,6 +76,11 @@ export function buildReadingNavigation(
         rows = perItem(ids(p.items), id => typeof map[id] === 'boolean', true);
         break;
       case 'fill_word_bank': {
+        const link = links?.get(activity.id);
+        if (link) {
+          rows = link.rows.map(row => make(row.blankId, row.leftId, Boolean(row.ending) && isText(map[row.blankId])));
+          break;
+        }
         const cloze = p.variant === 'cloze_passage';
         const blankIds = cloze && typeof p.passage === 'string' ? normalizeClozePassageTokens(p.passage).blankIds : [];
         rows = perItem(cloze ? blankIds : ids(p.items), id => isText(map[id]), !cloze);
