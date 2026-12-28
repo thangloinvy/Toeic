@@ -93,6 +93,14 @@
 
 Chỉ lưu bộ lọc sau khi chọn xong. Dùng ←, →, Home hoặc End trên hàng nút để chuyển mục. Khi hệ điều hành hoặc cài đặt học sinh bật giảm chuyển động, nội dung đổi ngay khi xác nhận, không trượt ngang.
 
+### Lộ trình và chuông nhận xét của học sinh
+
+| Mẫu Open UI | Quan sát trong bản ghi | Áp dụng trong Fluency Coach |
+|---|---|---|
+| [Airlearn · Tiến độ bài học](https://github.com/21ar/open-ui/blob/main/guides/references/1214963423/DESIGN.md) | Thanh tiến độ dài ra trong khi vị trí số bài và nút học giữ nguyên. | Nút Bài tập trong lộ trình hiển thị số bài đã nộp hoặc hoàn thành trên tổng số bài theo bộ lọc chương trình. Chạm vào nút để chuyển tiêu điểm tới danh sách. Chỉ hiện thanh khi đã tải đủ dữ liệu và có bài. |
+| [Bump · Chuông](https://github.com/21ar/open-ui/blob/main/guides/references/1056637342/DESIGN.md) | Chuông đung đưa quanh điểm treo, phần chữ bên dưới đứng yên. | Khi có nhận xét mới, chuông lắc một lần trong 660 ms. Huy hiệu đỏ giữ nguyên vị trí. Khi giảm chuyển động, chỉ đổi biểu tượng, màu và số đếm. |
+| [Slack · Số chưa đọc](https://github.com/21ar/open-ui/blob/main/guides/references/1439201877/DESIGN.md) | Nội dung nút đổi ngay tại chỗ trên danh sách tin nhắn. | Nút giữ nguyên kích thước khi số chưa xem thay đổi. Dưới 72 rem, chỉ hiện chuông và số. Huy hiệu hiển thị tối đa 99+, tên trợ năng đọc số đầy đủ. Nhận xét chưa xem đứng đầu mục Tất cả. |
+
 ### Tìm bài, đọc nhận xét và chia sẻ liên kết
 
 | Mẫu Open UI | Cách áp dụng |

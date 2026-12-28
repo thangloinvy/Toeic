@@ -248,7 +248,7 @@ import {
 } from '../../utils/studentTodaySceneCache';
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
-import { StudentFeedbackBell } from './StudentFeedbackBell';
+import { StudentFeedbackBell, StudentFeedbackToast } from './StudentFeedbackBell';
 import {
   StudentFeedbackDetailModal,
   type StudentFeedbackDetailContext,
@@ -734,12 +734,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   useEffect(() => {
     const stuId = hubData?.student.id;
     if (!stuId) return;
+    let disposed = false;
     const unsub = feedbackReceiptService.subscribeStudentNotifications(
       stuId,
       (payload) => {
         void feedbackReceiptService
           .fetchStudentFeedbackNotifications(stuId)
           .then((rows) => {
+            if (disposed) return;
             const newlyArrivedUnseen = rows.find(
               (r) => !r.seen_at && !knownNotifKeysRef.current.has(`${r.id}:${r.sent_at}`)
             );
@@ -759,7 +761,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }
       }
     );
-    return unsub;
+    return () => {
+      disposed = true;
+      unsub();
+    };
   }, [hubData?.student.id]);
 
   const weaknessRequest = useRef(0);
@@ -1029,6 +1034,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     setReadingBooks([]); setSpeedTasks([]); setSpeedAttempts([]);
     setReadingFocusBookId(null); setReadingFocusSectionId(null); setActiveTab('assignments');
     setFeedbackNotifications([]); setStudentIssueReports([]);
+    setLiveFeedbackToast(null);
+    setActiveFeedbackDetail(null);
+    knownNotifKeysRef.current.clear();
     setListeningRedos([]); setErrorRedos([]); setJourneyRails([]);
     setOpenVideoWorksheet(null); setVideoWorksheets(null); setVideoWorksheetError(null);
     clearVideoWorksheetDrafts();
@@ -1454,9 +1462,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     }
     return groups;
   }, [unifiedSummary.tasks, trackFilter, readingShelf.shelfBookIds]);
-
-  const submittedTasks = todayTaskGroups.completed.length;
-  const shownTaskCount = submittedTasks + todayTaskGroups.todo.length + todayTaskGroups.redo.length;
 
   const handleOpenReadingBookshelf = useCallback(() => {
     setReadingFocusBookId(null);
@@ -2471,6 +2476,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   };
 
   const firstUnreadFeedback = feedbackNotifications.find((n) => !n.seen_at) ?? null;
+  const toastFeedback = liveFeedbackToast && feedbackNotifications.find(n =>
+    !n.seen_at && n.id === liveFeedbackToast.id && n.sent_at === liveFeedbackToast.sent_at
+  );
   const recent = recentExamReceipt?.studentId === hubData?.student.id &&
     recentExamReceipt && getAttemptDateKey(recentExamReceipt.submittedAt) === today
     ? recentExamReceipt : null;
@@ -2485,6 +2493,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const assignedCount = submittedCount + todayTaskGroups.todo.length + todayTaskGroups.redo.length;
   const hasIncompleteData = readingBooksState === 'error' || videoWorksheetError === hubData.student.id || refreshFailed;
   const loadingTasks = videoLoading || readingBooksState === 'loading' || readingBooksState === 'idle' || extrasState === 'loading';
+  const showTaskProgress = extrasState === 'ready' && !loadingTasks && !hasIncompleteData && assignedCount > 0;
   const practiceReady = !loadingTasks && !hasIncompleteData && extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile);
   const handleQuickPractice = () => {
     const batch = ownErrorItems.slice(0, 5);
@@ -2714,10 +2723,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <StudentFeedbackBell
               worksheetIds={worksheetIds}
               notifications={feedbackNotifications}
-              toastNotification={liveFeedbackToast}
               onDismissToast={() => setLiveFeedbackToast(null)}
               onOpenNotification={handleOpenFeedbackNotification}
-              compact
             />
             <button
               type="button"
@@ -2780,7 +2787,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             {!videoAssignmentId && <StudentFeedbackBell
               worksheetIds={worksheetIds}
               notifications={feedbackNotifications}
-              toastNotification={liveFeedbackToast}
               onDismissToast={() => setLiveFeedbackToast(null)}
               onOpenNotification={handleOpenFeedbackNotification}
             />}
@@ -2812,6 +2818,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           </div>
         </div>
       </header>
+      )}
+
+      {!isAuditionPlaying && !videoAssignmentId && toastFeedback && (
+        <StudentFeedbackToast
+          notification={toastFeedback}
+          onDismiss={() => setLiveFeedbackToast(null)}
+          onOpen={() => {
+            setLiveFeedbackToast(null);
+            handleOpenFeedbackNotification(toastFeedback);
+          }}
+        />
       )}
 
       {/* Main Content */}
@@ -3295,7 +3312,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   }}
                   plan={dailySessionPlan}
                   submittedCount={submittedCount}
-                  assignedCount={assignedCount}
+                  assignedCount={showTaskProgress ? assignedCount : 0}
                   recentSubmission={recent ? {
                     label: recent.label,
                     status: recent.canSeeResult ? '' : 'Chờ giáo viên duyệt',
@@ -3371,14 +3388,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 <section className="today-feed" aria-labelledby="student-today-feed-title">
                   <TodayTaskFeed
                     key={filterStudentId}
-                    progress={extrasState === 'ready' && !loadingTasks && !hasIncompleteData && shownTaskCount > 0 && (
+                    progress={showTaskProgress && (
                       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs font-semibold tabular-nums">
-                        <span>Đã nộp hoặc hoàn thành {submittedTasks}/{shownTaskCount} bài</span>
+                        <span>Đã nộp hoặc hoàn thành {submittedCount}/{assignedCount} bài</span>
                         <div role="progressbar" aria-label="Bài tập đã nộp hoặc hoàn thành" aria-valuemin={0}
-                          aria-valuenow={submittedTasks} aria-valuemax={shownTaskCount}
+                          aria-valuenow={submittedCount} aria-valuemax={assignedCount}
                           className="h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-[var(--fc-ui-divider)]">
                           <div className="fc-session-fill h-full origin-left rounded-full bg-[var(--fc-ui-primary)]"
-                            style={{ transform: `scaleX(${submittedTasks / shownTaskCount})` }} />
+                            style={{ transform: `scaleX(${submittedCount / assignedCount})` }} />
                         </div>
                       </div>
                     )}

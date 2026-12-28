@@ -36,7 +36,7 @@ FEEDBACK = [
          sent_at='2026-01-02T10:00:00Z', seen_at=None, requires_redo=False,
          title='Bài đọc số 1', summary_preview='Em đã xác định đúng ý chính.'),
     dict(id='note-2', module_type='writing', source_id='second', student_id=SID,
-         sent_at='2026-01-01T10:00:00Z', seen_at='2026-01-01T11:00:00Z', requires_redo=True,
+         sent_at='2026-01-03T10:00:00Z', seen_at='2026-01-03T11:00:00Z', requires_redo=True,
          title='Đoạn văn số 2', summary_preview='Em sửa lại thì quá khứ nhé.'),
 ]
 
@@ -66,12 +66,38 @@ def check_search(page, feed, filters):
     expect(toggle).to_be_focused()
 
 
-def check_feedback(page):
+def check_feedback(page, resources, mobile):
     bell = page.get_by_role('button', name='Phản hồi, 1 nhận xét mới', exact=True)
-    bell.click()
+    expect(bell.locator('.student-feedback-count')).to_have_text('1')
+    expect(bell.locator('.student-feedback-count')).to_be_in_viewport(ratio=1)
+    before = bell.bounding_box()
+    assert before['width'] >= 44 and before['height'] >= 44
+    refresh = page.get_by_role('button', name='Làm mới dữ liệu', exact=True)
+    # Header rules must not mask the unread color on either surface.
+    def background(button):
+        return button.evaluate('el => getComputedStyle(el).backgroundColor')
+    assert background(bell) != background(refresh)
+    icon = bell.locator('svg')
+    expect(icon).to_have_css('animation-name', 'fc-feedback-ring')
+    expect(icon).to_have_css('animation-iteration-count', '1')
+    page.emulate_media(reduced_motion='reduce')
+    expect(icon).to_have_css('animation-name', 'none')
+    page.evaluate("document.documentElement.classList.add('fc-reduce-motion', 'fc-explore-light')")
+    page.emulate_media(reduced_motion='no-preference')
+    expect(icon).to_have_css('animation-name', 'none')
+    assert background(bell) != background(refresh)
+    assert bell.bounding_box() == before
+    if not mobile:
+        expect(bell.get_by_text('Nhận xét mới', exact=True)).to_be_visible()
+        page.evaluate("document.documentElement.classList.remove('fc-explore-light')")
+        bell.press('Enter')
+    else:
+        bell.tap()
     panel = page.get_by_test_id('student-feedback-bell-popover')
     box = panel.get_by_role('searchbox', name='Tìm nhận xét')
     expect(box).to_be_in_viewport()
+    # The most recent comment has already been read. Unread feedback comes first.
+    assert panel.get_by_text('Bài đọc số 1').bounding_box()['y'] < panel.get_by_text('Đoạn văn số 2').bounding_box()['y']
     unread = panel.get_by_role('button', name='Chưa xem 1')
     unread.click()
     # Mobile header colors must not cover the sliding indicator or obscure selection.
@@ -95,6 +121,20 @@ def check_feedback(page):
     box.press('Escape')
     expect(panel).not_to_be_visible()
     expect(bell).to_be_focused()
+    assert not any('mark_student_feedback' in url for url in resources)
+    bell.click()
+    panel.get_by_role('button', name='Mở xem chi tiết').first.click()
+    detail = page.get_by_test_id('student-feedback-detail-modal')
+    expect(detail).to_be_visible()
+    expect(bell).to_be_visible()
+    quiet = page.get_by_role('button', name='Phản hồi', exact=True)
+    expect(quiet).to_be_visible()
+    expect(quiet.locator('.student-feedback-count')).to_have_count(0)
+    assert quiet.bounding_box() == before
+    assert background(quiet) == background(refresh)
+    assert sum('mark_student_feedback_seen' in url for url in resources) == 1
+    detail.get_by_text('Đóng', exact=True).click()
+    expect(detail).not_to_be_visible()
 
 
 def check_task_switching(page, filters, mobile, screenshots):
@@ -224,6 +264,7 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
 
             errors = []
             resources = []
+            unread_note = FEEDBACK[0].copy()
             page.on('request', lambda request: resources.append(request.url))
             if check_3d:
                 page.add_init_script("Object.defineProperty(navigator, 'hardwareConcurrency', {value:8})")
@@ -255,7 +296,11 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
                                   session_token=TOKEN, session_expires_at='2099-01-01T00:00:00Z',
                                   recent_game_sessions=[], pedagogy_settings={'mastery_streak_threshold': 3})
                 if rpc == 'get_student_feedback_notifications' and case == 'feedback':
-                    result = FEEDBACK
+                    result = [FEEDBACK[1], unread_note]
+                if rpc == 'mark_student_feedback_seen' and case == 'feedback':
+                    assert route.request.post_data_json['p_source_id'] == unread_note['source_id']
+                    unread_note['seen_at'] = datetime.now(timezone.utc).isoformat()
+                    result = unread_note
                 if rpc == 'get_student_reading_books':
                     result = [book] if reading else [book, broken, missing]
                 if rpc == 'get_student_weakness_profile':
@@ -276,8 +321,7 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             expect(hero.get_by_test_id('recommended-task')).to_be_in_viewport(ratio=1)
             cta = hero.get_by_test_id('recommended-task')
             if case == 'feedback':
-                check_feedback(page)
-                assert not any('mark_student_feedback' in url for url in resources)
+                check_feedback(page, resources, width < 768)
                 assert not errors, errors
                 print(f'PASS Feedback {width}px filters, search and read state')
                 ctx.close()
@@ -437,7 +481,15 @@ def run(build, screenshots, check_3d=False, check_ripple=False):
             if screenshots:
                 page.evaluate('window.scrollTo(0,0)')
                 page.screenshot(path=screenshots/f'p{width}.png',animations='disabled')
-            hero.get_by_role('button',name='Đến Bài tập của em').click()
+            shortcut = hero.get_by_role('button', name='Đến Bài tập của em', exact=True)
+            expect(shortcut).to_contain_text('1/4')
+            assert shortcut.bounding_box()['height'] >= 44
+            assert shortcut.locator('.fc-session-fill').evaluate(
+                'el => Math.abs(el.getBoundingClientRect().width / el.parentElement.clientWidth - 0.25) < 0.01')
+            if width < 768:
+                shortcut.tap()
+            else:
+                shortcut.press('Enter')
             expect(page.get_by_role('heading',name='Bài tập của em',exact=True)).to_be_focused()
             if width in (390, 1440):
                 check_task_switching(page, filters, width == 390, screenshots)

@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  MessageCircle,
   PenTool,
   RotateCcw,
 } from 'lucide-react';
@@ -203,7 +204,20 @@ export function DailyGuidedSessionHeroCard({
     ? { label: 'Xem góp ý mới', onClick: latestUnreadFeedback.onOpen }
     : resume && heroReadingCover && onOpenReading
       ? { label: 'Mở Tủ sách đọc', onClick: onOpenReading }
-      : { label: 'Đến Bài tập của em', onClick: onShowAssignments };
+      : assignedCount ? null : { label: 'Đến Bài tập của em', onClick: onShowAssignments };
+
+  const progressLabel = `Đã nộp hoặc hoàn thành ${submittedCount}/${assignedCount} bài`;
+  const assignmentShortcut = assignedCount > 0 && (
+    <button type="button" className="today-assignment-shortcut" onClick={onShowAssignments}
+      aria-label="Đến Bài tập của em" aria-description={progressLabel} title={progressLabel}>
+      <span>Bài tập</span>
+      <span className="today-assignment-track" aria-hidden="true">
+        <span className="fc-session-fill" style={{ transform: `scaleX(${submittedCount / assignedCount})` }} />
+      </span>
+      <span className="tabular-nums">{submittedCount}/{assignedCount}</span>
+      <ChevronDown size={16} aria-hidden="true" />
+    </button>
+  );
 
   const showAttentionCard =
     Boolean(latestUnreadFeedback) || Boolean(secondaryTask) || displayReview;
@@ -259,6 +273,7 @@ export function DailyGuidedSessionHeroCard({
 
           {/* Mobile compact 3-step journey pill (matches Figma v4.1 Mobile 390×844) */}
           <div className="today-mobile-journey lg:hidden" role="group" aria-label="Tóm tắt lộ trình hôm nay">
+            {assignmentShortcut}
             <button
               type="button"
               onClick={onOpenVocab ?? onExtra}
@@ -274,14 +289,17 @@ export function DailyGuidedSessionHeroCard({
             >
               {heroReadingCover ? 'Đọc mở rộng' : journeyLabel(primaryStepTitle)}
             </button>
-            <button type="button" onClick={onSecondaryStep}>
+            <button type="button" onClick={onSecondaryStep} className={latestUnreadFeedback ? 'is-alert' : ''}>
               {latestUnreadFeedback ? 'Góp ý mới' : secondaryTask ? 'Tiếp theo' : activeShelfBook && !heroReadingCover ? 'Tủ sách' : 'Bài tập'}
             </button>
           </div>
         </div>
 
         <nav className="today-journey-rail hidden lg:flex" aria-label="Lộ trình hôm nay">
-          <p className="today-rail-kicker">Lộ trình hôm nay</p>
+          <div>
+            <p className="today-rail-kicker">Lộ trình hôm nay</p>
+            {assignmentShortcut}
+          </div>
           <ol className="today-rail-list">
             <li>
               <button
@@ -330,7 +348,9 @@ export function DailyGuidedSessionHeroCard({
                 <span
                   aria-hidden="true"
                   className={`today-rail-dot ${latestUnreadFeedback ? 'is-alert' : 'is-idle'}`}
-                />
+                >
+                  {latestUnreadFeedback && <MessageCircle size="65%" strokeWidth={2.5} />}
+                </span>
                 <span className="min-w-0 text-left">
                   <span className="today-rail-title">{journeyLabel(secondaryStepTitle)}</span>
                   <span className="today-rail-meta">{secondaryStepMeta}</span>
@@ -374,9 +394,6 @@ export function DailyGuidedSessionHeroCard({
                 {recentSubmission.reviewTime && (
                   <span>· Ôn tiếp lúc {recentSubmission.reviewTime}</span>
                 )}
-                {assignedCount > 0 && (
-                  <span>· Bài đã nộp: {submittedCount}/{assignedCount}</span>
-                )}
               </div>
             )}
           </div>
@@ -389,13 +406,15 @@ export function DailyGuidedSessionHeroCard({
               />
             </div>
           )}
-          <button
-            className="today-text-action today-hero-secondary"
-            type="button"
-            onClick={secondaryHeroCta.onClick}
-          >
-            {secondaryHeroCta.label} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </button>
+          {secondaryHeroCta && (
+            <button
+              className="today-text-action today-hero-secondary"
+              type="button"
+              onClick={secondaryHeroCta.onClick}
+            >
+              {secondaryHeroCta.label} <ArrowUpRight className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
         {showAttentionCard ? (
           <aside className="today-attention-card" aria-label="Cần chú ý hôm nay">

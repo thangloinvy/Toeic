@@ -698,13 +698,13 @@ html:not(.fc-explore-light) .student-studio-shell[data-fc-mode="explore"] .stude
   background-color: color-mix(in srgb, var(--fc-study-surface) 96%, transparent);
 }
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button,
-.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button {
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button:not(:where(.student-feedback-bell[data-unread])) {
   background-color: var(--fc-explore-surface);
   border-color: var(--fc-explore-divider);
   color: var(--fc-explore-text);
 }
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button:hover,
-.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button:hover {
+.student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button:not(:where(.student-feedback-bell[data-unread])):hover {
   background-color: var(--fc-explore-hover);
 }
 .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="group"] {
@@ -808,7 +808,7 @@ html:not(.fc-explore-light) .student-studio-shell[data-fc-mode="explore"] .stude
   color: var(--fc-explore-muted);
 }
 .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .fc-mhdr-toggle,
-.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .flex.items-center.gap-1\.5 button:not(:where(.student-feedback-panel *)) {
+.student-studio-shell[data-fc-mode="explore"] header.md\:hidden .flex.items-center.gap-1\.5 button:not(:where(.student-feedback-panel *, .student-feedback-bell[data-unread])) {
   background-color: var(--fc-explore-surface);
   border-color: var(--fc-explore-divider);
   color: var(--fc-explore-text);
@@ -850,7 +850,7 @@ html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-top
   border-bottom-color: var(--fc-ui-divider);
 }
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > button,
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button,
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions > div > button:not(:where(.student-feedback-bell[data-unread])),
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] .student-topbar-actions [role="group"] {
   background-color: var(--fc-ui-surface);
   border-color: var(--fc-ui-divider);
@@ -876,7 +876,7 @@ html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:h
 html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden .text-\[var\(--fc-ui-muted\)\] {
   color: var(--fc-ui-muted);
 }
-html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden button:not(:where(.student-feedback-panel *)) {
+html.fc-explore-light .student-studio-shell[data-fc-mode="explore"] header.md\:hidden button:not(:where(.student-feedback-panel *, .student-feedback-bell[data-unread])) {
   background-color: var(--fc-study-surface);
   border-color: var(--fc-ui-divider);
   color: var(--fc-ui-text);
