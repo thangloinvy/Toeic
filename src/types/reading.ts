@@ -174,6 +174,7 @@ export interface TrueFalsePayload {
 }
 
 export interface MultipleChoiceOption {
+  image_url?: string;
   id: string;
   text: string;
 }
@@ -192,6 +193,7 @@ export interface MultipleChoicePayload {
 export type FillWordBankVariant = 'sentence_list' | 'replace_underlined' | 'cloze_passage';
 
 export interface FillWordBankPayload {
+  columns?: [string, string];
   variant: FillWordBankVariant;
   reusable: boolean;
   word_bank: string[];
@@ -204,7 +206,7 @@ export interface FillWordBankPayload {
 export interface OrderingPayload {
   top_label?: string;
   bottom_label?: string;
-  items: Array<{ id: string; label?: string; text: string }>;
+  items: Array<{ id: string; label?: string; text: string; image_url?: string }>;
 }
 
 export interface MatchingPayload {
@@ -348,6 +350,8 @@ export interface ShortAnswerStudentResponse {
 }
 
 export interface WritingProjectStudentResponse {
+  fields?: string[];
+  notes?: string[];
   text: string;
   redo_rewrite?: string;
 }

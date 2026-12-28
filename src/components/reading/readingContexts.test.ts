@@ -11,7 +11,8 @@ const contexts = buildReadingContexts(activities, {
   'ra-ellis-12-2': ['7', '14'],
   'ra-ellis-14-2': { responses: { name: 'Mia' } },
 });
-assert.equal(contexts.size, 3);
+assert.equal(contexts.size, 4);
+assert.equal(contexts.get('ra-ellis-13-4')?.kind, 'reference');
 const decode = contexts.get('ra-ellis-12-3');
 assert.ok(decode?.kind === 'decode');
 assert.deepEqual(highlightedWords(decode.passage, decode.selected).filter(t => t.marked).map(t => t.wordCore), ['her', 'her']);

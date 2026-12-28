@@ -1210,7 +1210,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet);
   const navigationGroups = useMemo(() => {
     if (isWorksheet || activeActivities.length === 0) return [];
-    const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links);
+    const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links, isSubmittedView ? undefined : readingContexts);
     if (!isSubmittedView) return [...questionPairs.values()].reduce(linkReadingNavigation, base);
     return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
       showAnswers,
@@ -1224,6 +1224,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     activeActivities,
     currentSectionAnswers,
     questionPairs,
+    readingContexts,
     links,
     showAnswers,
     activeSub?.status,

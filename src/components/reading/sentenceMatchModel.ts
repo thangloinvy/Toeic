@@ -1,8 +1,9 @@
 import type { MatchingPayload, ReadingActivityRecord } from '../../types/reading';
 import { normalizeMatchingItems } from '../../utils/matchingBoardHelper';
 
-const ellipsis = /(?:\.{2,}|…)\s*$/u;
+const ellipsis = /(?:(?:\.\s*){2,}|…)\s*$/u;
 const directions = [
+  /\b(?:join|match) (?:the )?(?:two )?parts of (?:the )?sentences?\b/iu,
   /\b(?:sentence halves|halves of (?:the )?sentences?)\b/iu,
   /\b(?:match|join) (?:the )?halves to (?:complete|make) (?:each |the )?sentences?\b/iu,
   /\bsentence beginnings? (?:with|to) (?:the )?(?:correct )?endings?\b/iu,
@@ -23,7 +24,7 @@ export function sentenceMatchingTemplate(
   const right = normalizeMatchingItems(payload.right_items, 'right');
   if (!left.length || right.length < left.length) return null;
 
-  const quoted = instruction.match(/(?:beginning|starting)(?: with)?\s*:?\s*[“"‘'](.+?)(?:\.{2,}|…)\s*[”"’']/iu);
+  const quoted = instruction.match(/(?:beginning|starting)(?: with)?\s*:?\s*[“"‘'](.+?)(?:(?:\.\s*){2,}|…)\s*[”"’']/iu);
   const titleStem = title.split(/\s+[—–-]\s+/u).at(-1) ?? '';
   const prefix = (quoted?.[1] ?? (ellipsis.test(titleStem) ? titleStem.replace(ellipsis, '') : '')).trim();
   const starts = left.map(item => {
@@ -34,7 +35,7 @@ export function sentenceMatchingTemplate(
   const endings = right.map(item => ({
     ...item,
     gap: /^_{2,}/u.test(item.text),
-    text: item.text.replace(/^(?:_{2,}|\.{2,}|…)\s*/u, ''),
+    text: item.text.replace(/^(?:_{2,}|(?:\.\s*){2,}|…)\s*/u, ''),
   }));
   return {
     starts, endings,

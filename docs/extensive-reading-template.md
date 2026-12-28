@@ -24,3 +24,14 @@ Dùng **Xem như Học sinh** để kiểm tra sau khi nhập. Các lựa chọn
 | Hoàn thành câu hỏi rồi trả lời | Phần A dùng `inline_choice` hoặc `fill_word_bank` dạng `sentence_list`, ví dụ “___ did Mia live?” với Where và When. Phần B dùng `short_answer` do giáo viên chấm, ví dụ “Where did Mia live?” Mỗi câu hỏi phải đối chiếu duy nhất được với một dòng A bằng nội dung. Thứ tự câu B có thể thay đổi. Nếu không khớp hoặc B có nội dung đọc, âm thanh hay hội thoại riêng, hai hoạt động vẫn hiển thị độc lập. |
 
 Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connectors.md).
+
+## Nối tiếp kết quả giữa các bài
+
+- Sau cặp ghép câu và điền từ nối, thêm bài xếp thứ tự chứa đúng các vế đầu, mỗi vế một lần. Thẻ và chế độ đọc liền mạch hiển thị câu học sinh ghép. Chỗ chưa làm vẫn để trống.
+- Sau bài xếp hội thoại, đặt bài trắc nghiệm có chữ “speakers” trong hướng dẫn. Mỗi câu hỏi chứa nguyên văn một lượt. Khi đủ cặp duy nhất, thứ tự hiện theo bài trước và mã chấm vẫn giữ nguyên.
+- Bài chọn từ hỏi nhận cả trắc nghiệm nhiều phương án. Phải đối chiếu được mỗi câu với đúng một câu mở ở hoạt động sau. Dùng đề đầy đủ có dấu hỏi.
+- Sau Đúng/Sai, tạo một câu trả lời mở có hướng dẫn “Rewrite the false sentences”. Phần sửa giữ số câu gốc và lưu vào ô trả lời chung cho giáo viên. Có thể dùng mẫu sửa trực tiếp trong một hoạt động nếu không chia phần.
+- Dùng mẫu thay từ gạch chân với ngân hàng trống để cho gõ trực tiếp. Với bài dùng từ có giới hạn, liệt kê đủ số lần trong hướng dẫn “Use each occurrence once: so / so / but.” hoặc lặp từ trong ngân hàng. Tổng số lượt phải khớp số chỗ trống.
+- Dùng hai nhãn trong trường columns của bài điền theo danh sách để tạo bảng từ hoặc phiếu nghe. Ảnh trong từng lựa chọn và từng thẻ xếp được đặt ở image_url. Với bài chú thích ngay sau xếp tranh, viết “each picture” và dùng đúng nhãn của từng tranh làm câu hỏi.
+- Với bài viết có nhiều khoảng trống, dùng “Complete this passage” và model_profile.text có ít nhất hai cụm ba dấu gạch dưới. Bản lưu giữ cả nội dung đã ghép và các cụm học sinh nhập. Bài viết tự do đã lưu tiếp tục dùng ô viết cũ.
+- Muốn ghim lại câu hỏi thảo luận, dùng “Use the questions in exercise 2” và đặt tên bài nguồn là “Exercise 2”. Với dự án “Choose one of the books from exercise 1”, danh sách lấy từ bài 1, các câu ở bài liền trước dùng làm gợi ý ghi chú mới.

@@ -91,18 +91,18 @@ export function ResearchNotes({ notes }: Context<'research'>) {
   );
 }
 
-export function StorySequence({ entries, children, confirm }: {
-  entries: string[]; children: React.ReactNode; confirm?: () => void;
+export function StorySequence({ entries, children, confirm, dialogue, letter }: {
+  entries: string[]; dialogue?: boolean; letter?: string; children: React.ReactNode; confirm?: () => void;
 }) {
   const [reading, setReading] = useState(false);
   return (
     <section className="rt-sequence">
-      <div className="rt-head"><h4>Trình tự sự kiện</h4>
+      <div className="rt-head"><h4>{dialogue ? 'Thứ tự lời thoại' : letter ? 'Sắp xếp lá thư' : 'Trình tự sự kiện'}</h4>
         <button type="button" onClick={() => setReading(!reading)} aria-expanded={reading}>
           {reading ? <><PencilLine size={16} />Sắp xếp lại</> : <><BookOpen size={16} />Đọc liền mạch</>}
         </button>
       </div>
-      {reading ? <blockquote lang="en">{entries.join(' ')}</blockquote> : <div className="rt-events">{children}</div>}
+      {reading ? <blockquote lang="en" className="rt-lines">{letter && letter + '\n'}{entries.join(dialogue ? '\n\n' : ' ')}</blockquote> : <div className="rt-events">{children}</div>}
       {confirm && <button type="button" className="rt-accept" onClick={confirm}><Check size={17} />Giữ thứ tự này</button>}
     </section>
   );

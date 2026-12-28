@@ -31,7 +31,7 @@ function suffix(text: string) {
   return wordKey(text).replace(/[‘’]/gu, "'").replace(/[.!?]+$/u, '').trim();
 }
 
-function wordLimits(bank: FillWordBankPayload, instruction: string) {
+export function wordLimits(bank: FillWordBankPayload, instruction: string) {
   const counts = new Map<string, { word: string; limit: number }>();
   for (const raw of bank.word_bank ?? []) {
     const key = wordKey(raw);
@@ -41,6 +41,11 @@ function wordLimits(bank: FillWordBankPayload, instruction: string) {
     else counts.set(key, { word: raw.trim(), limit: 1 });
   }
   const options = [...counts.values()];
+  const list = instruction.match(/use each occurrence[^:]*:\s*([^.\n]+)/iu)?.[1].split('/').map(wordKey);
+  if (list && list.every(w => counts.has(w)) && options.every(o => list.includes(wordKey(o.word))) &&
+      list.length === (bank.blank_ids?.length || bank.items?.length)) {
+    return options.map(o => ({ ...o, limit: list.filter(w => w === wordKey(o.word)).length }));
+  }
   const twice = /\beach\b[^.!?]{0,30}\btwice\b|mỗi (?:từ|cụm từ)[^.]{0,24}(?:hai|2) lần/iu.test(instruction);
   if (twice) return options.map(item => ({ ...item, limit: 2 }));
   if (bank.reusable && options.every(item => item.limit === 1)) {

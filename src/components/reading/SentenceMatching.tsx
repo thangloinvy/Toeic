@@ -9,6 +9,8 @@ import './sentenceMatching.css';
 type AnswerMap = Record<string, string>;
 type View = 'choose' | 'read' | 'list';
 
+const label = (id: string) => id.replace(/^[lr](\d+)$/iu, '$1');
+
 function Sentence({ start, ending }: {
   start: string;
   ending?: SentenceTemplate['endings'][number];
@@ -93,7 +95,7 @@ export function SentenceMatching({ template, value, onChange, flow }: {
           <div className="sm-list">
             {starts.map(s => (
               <button type="button" key={s.id} onClick={() => show('choose', s.id)}>
-                <span className="sm-code">{s.id}</span>
+                <span className="sm-code">{label(s.id)}</span>
                 <Sentence start={s.start} ending={byId.get(pairs[s.id])} />
                 <Pencil size={17} aria-hidden />
               </button>
@@ -117,9 +119,9 @@ export function SentenceMatching({ template, value, onChange, flow }: {
               <div className="sm-steps" role="group" aria-label="Chọn câu">
                 {starts.map(s => (
                   <button key={s.id} type="button" aria-current={s.id === active.id ? 'step' : undefined}
-                    aria-label={'Câu ' + s.id + (pairs[s.id] ? ', đã nối' : ', chưa nối')}
+                    aria-label={'Câu ' + label(s.id) + (pairs[s.id] ? ', đã nối' : ', chưa nối')}
                     data-paired={Boolean(pairs[s.id])} onClick={() => show('choose', s.id)}>
-                    {s.id}
+                    {label(s.id)}
                   </button>
                 ))}
               </div>
@@ -128,7 +130,7 @@ export function SentenceMatching({ template, value, onChange, flow }: {
           )}
           <div className="sm-focus" aria-live="polite" aria-atomic="true">
             <div className="sm-wording">
-              <span className="sm-number"><Mark size={17} aria-hidden />Câu {active.id}</span>
+              <span className="sm-number"><Mark size={17} aria-hidden />Câu {label(active.id)}</span>
               <Sentence start={active.start} ending={selected} />
             </div>
             {partB && (selected?.gap ?? endings.some(e => e.gap)) &&
@@ -140,11 +142,11 @@ export function SentenceMatching({ template, value, onChange, flow }: {
               <h5>Hai vế đã chọn</h5>
               <div className="sm-parts">
                 <div className="sm-part">
-                  <span className="sm-code">{active.id}</span><span lang="en">{active.text}</span>
+                  <span className="sm-code">{label(active.id)}</span><span lang="en">{active.text}</span>
                 </div>
                 <Link2 size={22} aria-hidden />
                 <div className="sm-part">
-                  <span className="sm-code">{selected.id}</span><span lang="en">{selected.text}</span>
+                  <span className="sm-code">{label(selected.id)}</span><span lang="en">{selected.text}</span>
                 </div>
               </div>
             </div>
@@ -162,10 +164,10 @@ export function SentenceMatching({ template, value, onChange, flow }: {
                     <button key={item.id} type="button" aria-pressed={chosen}
                       disabled={Boolean(owner && !selected)} data-used={Boolean(owner)}
                       onClick={() => choose(item.id, owner?.id)}>
-                      <span className="sm-code">{item.id}</span>
+                      <span className="sm-code">{label(item.id)}</span>
                       <span lang="en">{item.text}</span>
                       {chosen && <CheckCircle2 size={19} aria-hidden />}
-                      {owner && <small>{selected ? 'Đổi với câu ' : 'Câu '}{owner.id}</small>}
+                      {owner && <small>{selected ? 'Đổi với câu ' : 'Câu '}{label(owner.id)}</small>}
                     </button>
                   );
                 })}

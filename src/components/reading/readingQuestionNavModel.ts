@@ -1,3 +1,5 @@
+import { correctionLines } from './readingCarryOver';
+import type { ReadingContext } from './readingContexts';
 import { needsCorrection } from './readingContexts';
 import {
   getTrueFalseReasonAnswerKey,
@@ -44,7 +46,7 @@ const ids = (x: unknown): string[] => Array.isArray(x)
 
 export function buildReadingNavigation(
   activities: readonly ReadingActivityRecord[], answers: Record<string, ReadingStudentActivityAnswer>,
-  links?: ReadonlyMap<string, SentenceLink>,
+  links?: ReadonlyMap<string, SentenceLink>, contexts?: ReadonlyMap<string, ReadingContext>,
 ): ReadingNavGroup[] {
   return activities.flatMap((activity, index) => {
     const title = activity.title?.trim();
@@ -70,7 +72,13 @@ export function buildReadingNavigation(
     };
     const activityRow = (done: boolean) => [make(null, explicit?.[0].match(/^[A-Z]\d*/)?.[0] || 'Bài', done)];
     switch (activity.activity_type) {
-      case 'multiple_choice':
+      case 'multiple_choice': {
+        const ctx = contexts?.get(activity.id);
+        rows = ctx?.kind === 'speakers'
+          ? ctx.items.map((item, i) => make(item.id, String(i + 1), isText(map[item.id]), false))
+          : perItem(ids(p.items), id => isText(map[id]), true);
+        break;
+      }
       case 'inline_choice':
         rows = perItem(ids(p.items), id => isText(map[id]), true);
         break;
@@ -91,10 +99,25 @@ export function buildReadingNavigation(
         rows = perItem(cloze ? blankIds : ids(p.items), id => isText(map[id]), !cloze);
         break;
       }
-      case 'short_answer':
+      case 'short_answer': {
+        const context = contexts?.get(activity.id);
+        if (context?.kind === 'pictures') {
+          rows = context.images.map(({ id },i) => make(id,String(i+1),isText(record(map.responses)[id]),false));
+          break;
+        }
         if (record(p.choice_prompt).label) rows.push(make(null, 'Lựa chọn', isText(map.choice)));
-        rows.push(...perItem(ids(p.questions), id => isText(record(map.responses)[id]), true));
+        rows.push(...perItem(ids(p.questions), id => {
+          const value = record(map.responses)[id];
+          const ctx = context;
+          if (ctx?.kind !== 'corrections') return isText(value) &&
+            !(typeof value === 'string' && /(?:^|\n)___ · /u.test(value));
+          if (ctx.pending) return false;
+          if (!ctx.statements.length) return true;
+          const corrections = correctionLines(String(value ?? ''));
+          return corrections ? ctx.statements.every(s => isText(corrections.get(s.number))) : isText(value);
+        }, true));
         break;
+      }
       case 'matching': {
         const left = ids(p.left_items);
         if (left.length) rows = activityRow(left.every(id => isText(map[id])));
@@ -106,7 +129,7 @@ export function buildReadingNavigation(
         rows = activityRow(Array.isArray(answer) && answer.length > 0);
         break;
       case 'writing_project':
-        rows = activityRow(isText(map.text));
+        rows = activityRow(isText(map.text) && (!Array.isArray(map.fields) || map.fields.every(isText)));
         break;
     }
     return rows.length ? [{ id: activity.id, label: groupLabel, rows }] : [];

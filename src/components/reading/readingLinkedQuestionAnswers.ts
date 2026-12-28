@@ -1,6 +1,7 @@
 import type {
   FillWordBankPayload,
   InlineChoicePayload,
+  MultipleChoicePayload,
   ReadingActivityRecord,
   ReadingStudentActivityAnswer,
   ShortAnswerPayload,
@@ -62,9 +63,9 @@ function normalizePrompt(text: string) {
 
 function inferPair(choice: ReadingActivityRecord, answer: ReadingActivityRecord): LinkedQuestionAnswers | null {
   if (choice.section_id !== answer.section_id || choice.grading_mode !== 'auto' ||
-      !['inline_choice', 'fill_word_bank'].includes(choice.activity_type) ||
+      !['inline_choice', 'fill_word_bank', 'multiple_choice'].includes(choice.activity_type) ||
       answer.activity_type !== 'short_answer' || !['manual', 'teacher_review'].includes(answer.grading_mode)) return null;
-  const source = choice.payload as FillWordBankPayload | InlineChoicePayload;
+  const source = choice.payload as FillWordBankPayload | InlineChoicePayload | MultipleChoicePayload;
   const target = answer.payload as ShortAnswerPayload;
   if ('variant' in source && source.variant !== 'sentence_list') return null;
   if (target.reading_box || target.dialogue_lines?.length || target.choice_prompt || target.checklist_label ||
@@ -74,10 +75,10 @@ function inferPair(choice: ReadingActivityRecord, answer: ReadingActivityRecord)
       new Set(questions.map(q => q.id)).size !== questions.length) return null;
   const ids = new Map<string, string>();
   for (const item of source.items) {
-    const text = normalizePrompt('template' in item ? item.template : item.text);
+    const text = normalizePrompt('template' in item ? item.template : 'prompt' in item ? item.prompt : item.text);
     const pieces = text.split(/\{\{[^}]+\}\}|_{2,}|\.{3,}/u);
     if (pieces.length !== 2 || !text.endsWith('?') || !pieces[1].trim().replace('?', '')) return null;
-    const words = 'options' in item ? item.options : (source as FillWordBankPayload).word_bank;
+    const words = 'options' in item ? item.options.map(o => typeof o === 'string' ? o : o.text) : (source as FillWordBankPayload).word_bank;
     if (!words?.length || !words.every(w => /^(?:who|whose|what|which|why|when|where|how|whom)\b/iu.test(w.trim()))) return null;
     const prompts = new Set(words.map(word => normalizePrompt(pieces[0] + word + pieces[1])));
     prompts.add(text);
@@ -114,7 +115,7 @@ export function linkedActivityPresentation(activity: ReadingActivityRecord, link
   return {
     ...activity,
     title: activity.title?.replace(/\bPart A\b|\bquestion words\b/iu, 'Questions and answers'),
-    instruction: activity.instruction.trim() + '\nThen answer each question in the box below it.',
+    instruction: activity.instruction.trim().replace(/\s*then answer the questions in part b\.?$/iu, '') + '\nThen answer each question in the box below it.',
   };
 }
 

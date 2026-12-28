@@ -74,3 +74,12 @@
   .rt-events .exercise-sort-row > div:last-child { justify-content:flex-end; }
   .rt-line { max-width:100%; }
 }
+.rt-input { font:500 1rem/1.5 var(--fc-font-ui); padding:.4rem .6rem; max-width:100%; border-radius:.65rem; border:1px solid var(--fc-study-selected-border); background:var(--fc-ui-surface); color:var(--fc-ui-text); }
+.rt-input:focus-visible { outline:2px solid var(--fc-study-primary); }
+.rt-input::placeholder { color:var(--fc-ui-muted); }
+.rt-turn { display:flex; align-items:center; gap:.6rem; padding:.8rem; border-radius:.8rem; background:var(--fc-study-workspace); flex-wrap:wrap; }
+.rt-turn button { min-width:var(--fc-tap-min); min-height:var(--fc-tap-min); display:grid; place-items:center; }
+.rt-turn button:disabled { opacity:.35; }
+.rt-turn p, .rt-notes p { margin-top:.4rem; overflow-wrap:anywhere; }
+.rt-sequence .rt-lines { white-space:pre-line; }
+.rt-turn img, .rt-picture { max-width:min(100%,16rem); max-height:13rem; object-fit:contain; border-radius:.6rem; }

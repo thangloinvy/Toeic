@@ -1,3 +1,4 @@
+import { carryOver, type Continuation } from './readingCarryOver';
 import type {
   ReadingActivityRecord, ReadingStudentActivityAnswer, ShortAnswerPayload,
   ShortAnswerStudentResponse, TextHighlightPayload,
@@ -6,7 +7,7 @@ import { isListeningTrueFalseActivity } from '../../utils/listeningTrueFalseTemp
 import { tokenizeHighlightPassage } from '../../utils/readingEngine';
 
 type Dialogue = NonNullable<ShortAnswerPayload['dialogue_lines']>;
-export type ReadingContext =
+export type ReadingContext = Continuation
   | { kind: 'dialogue'; lines: Dialogue }
   | { kind: 'research'; notes: { id: string; prompt: string; answer: string }[] }
   | { kind: 'decode'; passage: string; selected: string[] };
@@ -26,8 +27,9 @@ export function buildReadingContexts(
   activities: readonly ReadingActivityRecord[],
   answers: Record<string, ReadingStudentActivityAnswer>,
 ) {
-  const contexts = new Map<string, ReadingContext>();
+  const contexts = new Map<string, ReadingContext>(carryOver(activities, answers));
   for (const [index, target] of activities.entries()) {
+    if (contexts.has(target.id)) continue;
     const source = activities[index - 1];
     if (!source || target.section_id !== source.section_id) continue;
     const instruction = target.instruction ?? '';

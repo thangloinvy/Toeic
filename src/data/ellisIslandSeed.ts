@@ -45,7 +45,7 @@ const ELLIS_ISLAND_SECTIONS: SeedSectionDef[] = [
             { id: '4', text: 'Rosalia makes friends on the ship.' },
           ],
         },
-        answer_key: null,
+        answer_key: ['1', '3', '4'],
       },
       {
         id: 'ra-ellis-01-2',
@@ -467,7 +467,7 @@ const ELLIS_ISLAND_SECTIONS: SeedSectionDef[] = [
           passage:
             'Rosalia and {{1}} married and now live with their children, Giovanna and {{2}}. When {{3}} looks at her sketchbook, she thinks that the journey to New York feels like a very long time ago. She often sees her friends from the ship: {{4}} visited the new apartment today and {{5}} will visit tomorrow.',
         },
-        answer_key: null,
+        answer_key: { '1': 'Vincenzo', '2': 'Matteo', '3': 'Rosalia', '4': 'Carolina', '5': 'Angelina' },
       },
     ],
   },
