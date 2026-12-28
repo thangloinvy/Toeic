@@ -48,6 +48,8 @@ import {
 } from '../../utils/audioPlaybackHelper';
 import { normalizeReadingImageUrl } from '../../utils/readingSectionImageEditor';
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
+import { SentenceMatching } from './SentenceMatching';
+import { sentenceMatchingTemplate } from './sentenceMatchModel';
 import { ReadingWordSearchBoard } from './ReadingWordSearchBoard';
 import {
   FillWordBankPayload,
@@ -1680,7 +1682,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   };
 
   // ==========================================================================
-  // 5. MATCHING (Unified Vocab Match Tile Design: Drag & Drop + Bidirectional Click)
+  // 5. MATCHING
   // ==========================================================================
   const renderMatching = () => {
     const p = activity.payload as MatchingPayload;
@@ -1688,6 +1690,19 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       value && !Array.isArray(value) && typeof value === 'object'
         ? (value as Record<string, string>)
         : {};
+    if (!isReview && (mode === 'taking' || mode === 'preview')) {
+      const template = sentenceMatchingTemplate(activity, p);
+      if (template) {
+        return (
+          <SentenceMatching
+            key={activity.id}
+            template={template}
+            value={ansMap}
+            onChange={onChange}
+          />
+        );
+      }
+    }
     const keyMap =
       activity.answer_key &&
       !Array.isArray(activity.answer_key) &&

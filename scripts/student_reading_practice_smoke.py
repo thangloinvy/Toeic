@@ -377,6 +377,67 @@ def check(page, images):
         page.set_viewport_size({'width': 1440, 'height': 960})
         print('PASS', kind)
 
+    # Exercise the same renderer in a saved draft with a shared stem and with a Part B gap.
+    page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const act = snap.readingActivities.find(a => a.id === 'ra-ellis-06-1')
+        Object.assign(act, {title:'Buck learnt to …',
+            instruction:'Match the halves to complete each sentence beginning “Buck learnt to …”.',
+            payload:{left_items:[{id:'1',text:'wear a harness'}, {id:'2',text:'dig a hole in the snow'}],
+                right_items:[{id:'c',text:'to pull a sledge.'}, {id:'d',text:'to sleep in.'}]},
+            answer_key:{1:'c',2:'d'}})
+        store.saveDemoSnapshot(snap)
+    }""")
+    open_section(6)
+    board = page.locator('.sentence-match').first
+    sentence = board.locator('.sm-focus .sm-sentence')
+    options = board.locator('.sm-options button')
+    options.last.click()
+    expect(sentence).to_have_text('Buck learnt to wear a harness to sleep in.')
+    expect(sentence.locator('strong')).to_have_text('to sleep in.')
+    board.get_by_text('Đổi vế sau').click()
+    options.first.click()
+    expect(sentence).to_have_text('Buck learnt to wear a harness to pull a sledge.')
+    board.get_by_text('Câu tiếp theo').click()
+    expect(options.first).to_be_disabled()
+    options.last.click()
+    board.get_by_text('Xem lại bài', exact=True).click()
+    expect(board.locator('.sm-list strong')).to_have_text(['to pull a sledge.', 'to sleep in.'])
+    open_section(6)
+    board.get_by_text('Xem lại', exact=True).or_(board.locator('.sm-list')).first.wait_for()
+    if not board.locator('.sm-list').is_visible():
+        board.get_by_text('Xem lại', exact=True).click()
+    expect(board.locator('.sm-list strong')).to_have_text(['to pull a sledge.', 'to sleep in.'])
+    board.locator('.sm-list button').first.click()
+    options.last.click()
+    board.get_by_text('Xem lại bài', exact=True).click()
+    expect(board.locator('.sm-list strong')).to_have_text(['to sleep in.', 'to pull a sledge.'])
+    board.locator('.sm-list button').first.click()
+    board.get_by_text('Gỡ vế đã chọn').click()
+    expect(board.locator('.sm-progress')).to_have_text('Đã nối 1/2')
+    page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const act = snap.readingActivities.find(a => a.id === 'ra-ellis-06-1')
+        Object.assign(act, {title:'Part A',
+            instruction:'Match these halves of sentences about Buck and Spitz. Add the connecting words in Part B.',
+            payload:{left_items:[{id:'2',text:'Spitz hated Buck'}],
+                right_items:[{id:'11',text:'___ he knew that Buck wanted to be lead dog.'}]},
+            answer_key:{2:'11'}})
+        store.saveDemoSnapshot(snap)
+    }""")
+    open_section(6)
+    page.set_viewport_size({'width': 320, 'height': 720})
+    if page.locator('.edition-mobile-switch').is_visible():
+        page.locator('.edition-mobile-switch button').last.click()
+    options.first.click()
+    expect(sentence).to_have_text('Spitz hated Buck ___ he knew that Buck wanted to be lead dog.')
+    expect(board.locator('.sm-note')).to_be_visible()
+    expect(sentence).to_be_in_viewport()
+    assert board.evaluate('el => el.scrollWidth <= el.clientWidth')
+    print('PASS sentence matching, change, review, resume, swap, remove and Part B gap')
+
 
 if __name__ == '__main__':
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else None
