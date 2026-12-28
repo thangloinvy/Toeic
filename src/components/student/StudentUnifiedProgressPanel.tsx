@@ -29,9 +29,14 @@ import type {
   UnifiedStudentProgressResult,
 } from '../../utils/unifiedStudentProgress';
 import { ProgressTimeRangeFilter } from './ProgressTimeRangeFilter';
+import type { VocabCardRecord } from '../../types';
+import { StudentVocabularyProgress } from './StudentVocabularyProgress';
 
 interface StudentUnifiedProgressPanelProps {
   result: UnifiedStudentProgressResult;
+  vocabCards: readonly VocabCardRecord[];
+  dueVocabCount: number;
+  currentLevel?: string | null;
   range: ProgressTimeRange;
   onPresetChange: (preset: ProgressTimePreset) => void;
   onCustomChange: (startDate: string, endDate: string) => void;
@@ -59,7 +64,7 @@ function isCompactViewport(): boolean {
 
 export const StudentUnifiedProgressPanel: React.FC<
   StudentUnifiedProgressPanelProps
-> = ({ result, range, onPresetChange, onCustomChange, onAction }) => {
+> = ({ result, vocabCards, dueVocabCount, currentLevel, range, onPresetChange, onCustomChange, onAction }) => {
   // Mobile-first: default to compact table on < 768px, chart on desktop >= 768px.
   const [viewMode, setViewMode] = useState<'table' | 'chart'>(() =>
     isCompactViewport() ? 'table' : 'chart'
@@ -162,7 +167,7 @@ export const StudentUnifiedProgressPanel: React.FC<
             <p className="text-xs text-[var(--fc-study-muted)] tabular-nums">
               {FORMAT_SHORT_DATE.format(Date.parse(`${range.startDate}T00:00:00+07:00`))} –{' '}
               {FORMAT_SHORT_DATE.format(Date.parse(`${range.endDate}T00:00:00+07:00`))} ·
-              Tổng hợp Đọc mở rộng, Speed Lab và Bài kiểm tra
+              Đọc mở rộng, Speed Lab, Bài kiểm tra và Từ vựng
             </p>
           </div>
           <ProgressTimeRangeFilter
@@ -221,6 +226,14 @@ export const StudentUnifiedProgressPanel: React.FC<
             </p>
           </div>
         </div>
+
+        <StudentVocabularyProgress
+          cards={vocabCards}
+          dueCount={dueVocabCount}
+          currentLevel={currentLevel}
+          range={range}
+          onOpen={() => onAction('vocab_srs')}
+        />
 
         {/* View toggle: compact table first on mobile, chart on desktop */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

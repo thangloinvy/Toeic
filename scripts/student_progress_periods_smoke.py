@@ -199,9 +199,21 @@ def check_unified_progress(browser, serve):
         errors = []
         page.on('pageerror', lambda exc: errors.append(str(exc)))
         page.goto(ORIGIN + '/student')
+        data = fixtures('main')
+        data['students'][0]['active_tracks'].append('communication')
+        data['students'][0]['track_targets'] = {'communication': {'current_level': 'A2/B1'}}
+        data['vocabCards'] = [
+            {'id': word, 'word': word, 'student_id': STUDENT_ID, 'mastery_level': level,
+             'created_at': created, 'next_review_at': due, 'status': status}
+            for word, level, created, due, status in [
+                ('budget', 2, '2026-12-07T17:00:00Z', NOW, 'approved'),
+                ('follow up', 1, '2026-12-07T16:59:59Z', '2026-12-18T10:00:00Z', 'approved'),
+                ('unapproved', 5, NOW, NOW, 'pending'),
+            ]
+        ]
         page.evaluate(
             "(data) => localStorage.setItem('toeic_cbt_platform_demo_v1', JSON.stringify(data))",
-            fixtures('main'),
+            data,
         )
         page.get_by_label('Mã PIN học sinh', exact=True).fill('4701')
         page.get_by_role('button', name='Vào Cổng Học sinh', exact=True).click()
@@ -218,10 +230,23 @@ def check_unified_progress(browser, serve):
         tf = page.get_by_test_id('progress-time-filter')
         expect(tf.locator('[data-range-preset="7d"]')).to_be_visible()
         expect(tf.locator('[data-range-preset="30d"]')).to_be_visible()
+        vocab = page.get_by_role('region', name='Tiến độ từ vựng')
+        expect(vocab).to_contain_text('1/2 thẻ đã nhớ')
+        expect(vocab).to_contain_text('Đã thêm 2 thẻ trong kỳ')
+        expect(vocab.get_by_role('button', name='Ôn 1 thẻ đến hạn')).to_be_visible()
+        expect(vocab).to_contain_text('Bậc tiếp theo · B1')
+        vocab.get_by_role('button', name='B2').click()
+        expect(vocab).to_contain_text('Thay đổi cách diễn đạt')
+        tf.locator('[data-range-preset="7d"]').click()
+        expect(vocab).to_contain_text('Đã thêm 1 thẻ trong kỳ')
+        expect(vocab).to_contain_text('1/2 thẻ đã nhớ')
         tf.locator('[data-range-preset="custom"]').click()
         expect(tf.get_by_label('Từ ngày')).to_be_visible()
         expect(tf.get_by_label('Đến ngày')).to_be_visible()
+        tf.get_by_label('Từ ngày').fill('2026-12-09')
+        expect(vocab).to_contain_text('Đã thêm 0 thẻ trong kỳ')
         tf.locator('[data-range-preset="30d"]').click()
+        expect(vocab).to_contain_text('Đã thêm 2 thẻ trong kỳ')
         # With 0 timed reading sessions in fixtures('main'), WPM card must NOT invent a trend
         expect(kpis).to_contain_text('Cần ≥ 3 buổi')
         expect(page.get_by_test_id('progress-compact-table')).to_be_visible()
@@ -232,9 +257,11 @@ def check_unified_progress(browser, serve):
         else:
             expect(page.get_by_test_id('progress-chart-panel')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), f'Overflow at {width}px'
+        vocab.get_by_role('button', name='Ôn 1 thẻ đến hạn').click()
+        expect(page.get_by_test_id('vocab-due-hero')).to_contain_text('1 từ đến hạn')
         assert not errors, errors
         ctx.close()
-    print('PASS BP09 unified progress: synthesis+action, 3 KPIs, 7d/30d/custom, >=3 WPM gate, mobile table-first & no overflow')
+    print('PASS BP09 unified progress: synthesis+action, 3 KPIs, vocab+CEFR, 7d/30d/custom, >=3 WPM gate, mobile table-first & no overflow')
 
 
 if __name__ == '__main__':

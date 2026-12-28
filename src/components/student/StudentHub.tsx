@@ -1053,9 +1053,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     if (!hubData) return 0;
     const nowMs = Date.now();
     return hubData.vocab_cards.filter(
-      (c) => new Date(c.next_review_at).getTime() <= nowMs
+      (c) => (c.status ?? 'approved') === 'approved' && Date.parse(c.next_review_at) <= nowMs
     ).length;
-  }, [hubData]);
+  }, [hubData, insightsClock]);
 
   const publishedAssignments = useMemo(() => {
     if (!hubData) return [];
@@ -2997,6 +2997,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Phân tích tiến bộ..." />}>
                 <StudentUnifiedProgressPanel
                   result={unifiedProgress}
+                  vocabCards={hubData.vocab_cards}
+                  dueVocabCount={dueVocabCount}
+                  currentLevel={studentTrackGoals.find((goal) => goal.track === 'communication')?.currentLabel}
                   range={progressTimeRange}
                   onPresetChange={(preset) => setProgressTimePreset(preset)}
                   onCustomChange={(start, end) => {
