@@ -1,3 +1,4 @@
+import { resolveLinkedQuestionAnswers, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer } from '../reading/readingLinkedQuestionAnswers';
 import './teacherContextWorkbench.css';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
@@ -360,6 +361,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [previewTools, setPreviewTools] = useState<HTMLDivElement | null>(null);
   const [previewPane, setPreviewPane] = useState<'story' | 'exercises'>('story');
   const [previewAnswers, setPreviewAnswers] = useState(false);
+  const [previewLinkedDraft, setPreviewLinkedDraft] = useState<Record<string, ReadingStudentActivityAnswer>>({});
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false);
   const [secAudioDraft, setSecAudioDraft] = useState('');
   const [savingSecAudio, setSavingSecAudio] = useState(false);
@@ -4382,7 +4384,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
       <Modal
         open={studentPreviewOpen && Boolean(activeEditorSection)}
-        onClose={() => { setStudentPreviewOpen(false); setPreviewAnswers(false); setPreviewPane('story'); }}
+        onClose={() => { setStudentPreviewOpen(false); setPreviewAnswers(false); setPreviewPane('story'); setPreviewLinkedDraft({}); }}
         title={`${worksheetId ? "Xem lời giải" : "Xem thử như Học sinh"} — ${activeEditorSection?.title ?? ''}`}
         subtitle={selectedBook ? `${worksheetId ? 'Phiếu' : 'Sách'}: ${selectedBook.title}` : undefined}
         maxWidthClass={worksheetId ? 'max-w-6xl' : 'max-w-[96rem]'}
@@ -4391,6 +4393,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         {activeEditorSection && selectedBook && (() => {
           const story = Boolean(previewPassage || activeEditorSection.content_markdown?.trim() ||
             resolveEffectiveSectionAudio(activeEditorSection, selectedBook.audio_url, bookSections));
+          const linkedQuestions = !worksheetId && !previewAnswers ? resolveLinkedQuestionAnswers(editorActivities) : null;
           const split = story && editorActivities.length > 0;
           const storyPanel = story ? (
             <ReadingChapterStoryPanel
@@ -4438,13 +4441,21 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     className={worksheetId ? 'lg:col-span-5 space-y-4 min-w-0' : 'edition-preview-exercises'}>
                     {!worksheetId && !story && <ReadingPaperHeading section={activeEditorSection} />}
                     {!worksheetId && <h3 className="edition-exercise-title">Bài tập đọc hiểu</h3>}
-                    {editorActivities.map(act => (
+                    {editorActivities.filter(act => act.id !== linkedQuestions?.answerId).map(act => (
                       <div key={act.id} className={worksheetId ? 'bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 shadow-xs' : undefined}>
                         <ReadingActivityRenderer
-                          activity={act}
+                          activity={linkedActivityPresentation(act, linkedQuestions)}
                           presentation={!worksheetId ? 'paper' : undefined}
                           mode="preview"
-                          value={undefined}
+                          value={linkedQuestions?.choiceId === act.id ? previewLinkedDraft[act.id] : undefined}
+                          onChange={linkedQuestions?.choiceId === act.id ? next => setPreviewLinkedDraft(prev => ({ ...prev, [act.id]: next })) : undefined}
+                          linkedAnswers={linkedQuestions?.choiceId === act.id ? {
+                            responses: linkedAnswerValues(linkedQuestions, previewLinkedDraft[linkedQuestions.answerId]),
+                            onChange: (itemId, response) => setPreviewLinkedDraft(prev => ({
+                              ...prev,
+                              [linkedQuestions.answerId]: updateLinkedAnswer(linkedQuestions, prev[linkedQuestions.answerId], itemId, response),
+                            })),
+                          } : undefined}
                           showAnswerPreview={Boolean(worksheetId) || previewAnswers}
                           showTeacherSamples={!worksheetId && previewAnswers}
                           passageInWorksheetPane={Boolean(previewPassage)}
