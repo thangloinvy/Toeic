@@ -51,3 +51,11 @@ Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connect
 - Trong trang sách, `ReadingTimeline` tự nhận bài xếp sự kiện. Bài xếp hạng theo quan điểm, hội thoại, thư, tranh hoặc thang có nhãn đầu và cuối tiếp tục dùng giao diện riêng.
 - Học sinh kéo thẻ, bấm nút lên xuống hoặc dùng phím mũi tên khi mốc đang được chọn. Nếu giữ nguyên thứ tự đề bài, bấm “Giữ thứ tự này” để ghi nhận câu trả lời. “Đọc liền mạch” chỉ thay đổi cách xem.
 - Khi giáo viên cho xem đáp án, “Bài của em” giữ nguyên thứ tự đã nộp. Mỗi mốc sai ghi vị trí đích của chính sự kiện đó. “Thứ tự đúng” chỉ để đối chiếu, không đổi bài làm hoặc điểm. Với câu nối tiếp từ các bài trước, điểm ở đây chỉ tính thứ tự.
+
+## Timeline tham khảo
+
+[Mẫu máy tính](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=138-2) · [Mẫu điện thoại](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=138-799)
+
+- Tạo mục đọc có tiêu đề `Timeline`, không thêm hoạt động. Trong nội dung, ghi ít nhất hai năm theo thứ tự tăng dần. Mỗi sự kiện bắt đầu bằng dấu •, ngày nếu có, tên tháng tiếng Anh đầy đủ rồi đến câu mô tả. Ví dụ `1929 • 12 June Anne is born. • October World economy crashes.`
+- `referenceTimelineModel` đọc trực tiếp văn bản, giữ riêng các sự kiện trùng tháng và trả về bản đọc thông thường nếu không tách được các mốc. Với Anne Frank, mẫu còn có chú giải gia đình và lịch sử, minh họa Amsterdam và từ vựng theo câu.
+- “Đánh dấu đã đọc” lưu tiến độ mục theo luồng đọc tham khảo. Học sinh có thể xem lại hoặc bấm “Tiếp tục” nếu mục kế tiếp đã mở. Không tạo câu hỏi, đáp án hay điểm cho Timeline tham khảo.

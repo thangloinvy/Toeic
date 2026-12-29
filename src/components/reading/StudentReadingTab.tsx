@@ -1,3 +1,5 @@
+import { ReadingReferenceTimeline } from './ReadingReferenceTimeline';
+import { referenceTimeline } from './referenceTimelineModel';
 import { buildReadingContexts } from './readingContexts';
 import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
 import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
@@ -935,6 +937,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   );
 
   const isWorksheet = Boolean(bookDetail && isWorksheetBook(bookDetail.book));
+  const timeline = useMemo(() => !isWorksheet && bookDetail && activeSection?.is_unlocked
+    ? referenceTimeline(bookDetail.book.title, activeSection, activeActivities.length) : null,
+    [isWorksheet, bookDetail, activeSection, activeActivities.length]);
   const bookMenuRef = useRef<HTMLDetailsElement>(null);
   const bookTocId = useId();
   const [bookTocOpen, setBookTocOpen] = useState(false);
@@ -1428,7 +1433,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     const submittingSecTitle = activeSection.title;
     setSubmitting(true);
     try {
-      const wpmPayload = resolveTimedReadingPayload(activeSectionId, activeSection);
+      const wpmPayload = timeline ? {} : resolveTimedReadingPayload(activeSectionId, activeSection);
       if (wpmPayload.readingWpm && wpmPayload.readingDurationSeconds) {
         setTimedReadingBySec((prev) => ({
           ...prev,
@@ -1462,10 +1467,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       await loadBookDetail(activeBookId, true);
       void loadBooks();
       if (isWorksheet) onWorksheetSubmitted?.();
-      if (!opts?.advanceToSectionId && (savedSubmission.status === 'submitted' || savedSubmission.status === 'reviewed')) {
+      if (!timeline && !opts?.advanceToSectionId && (savedSubmission.status === 'submitted' || savedSubmission.status === 'reviewed')) {
         setCheerSection({ book: activeBookId, section: activeSectionId });
       }
-      if (opts?.advanceToSectionId) {
+      if (timeline) {
+        onNotify?.('Đã đánh dấu đọc xong dòng thời gian.');
+      } else if (opts?.advanceToSectionId) {
         openReadingSection(opts.advanceToSectionId);
         onNotify?.(`Đã hoàn tất "${submittingSecTitle}" và chuyển sang mục tiếp theo!`);
       } else {
@@ -1473,7 +1480,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       }
     } catch (err) {
       onNotify?.(
-        err instanceof Error ? err.message : 'Không thể nộp mục này.',
+        err instanceof Error ? err.message : (timeline ? 'Chưa lưu được tiến độ đọc.' : 'Không thể nộp mục này.'),
         'error'
       );
     } finally {
@@ -1541,6 +1548,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   useEffect(() => {
     if (!sectionDestination || sectionDestination.section !== activeSectionId) return;
     const frame = window.requestAnimationFrame(() => {
+      const reference = readingRootRef.current?.querySelector<HTMLElement>('.ref-timeline');
+      if (reference) {
+        reference.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+        reference.scrollIntoView({ block: 'start', behavior: 'instant' });
+        return;
+      }
       const story = storyContainerRef.current;
       const scrollers = sectionContentRef.current?.querySelectorAll<HTMLElement>(
         '[data-edition], .editorial-reading-prose, [data-reader-pane], [data-paper-exercise-scroll]'
@@ -2153,6 +2166,31 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const progressPercent =
     totalSectionsCount > 0 ? Math.round((completedCount / totalSectionsCount) * 100) : 0;
 
+  const lookupSelection = (selectedText: string, contextSentence: string) => {
+    if (!activeSection) return;
+    const cleanTerm =
+      normalizeLookupTerm(selectedText) || selectedText.trim();
+    const fallbackSentence =
+      contextSentence?.trim() ||
+      extractSentenceContextAroundSelection(
+        worksheetPassage ?? activeSection.content_markdown ?? '',
+        cleanTerm
+      );
+    const sourceLabel = `${bookDetail.book.title} • ${activeSection.title}`;
+    triggerSelToast(`Đang tra nhanh "${cleanTerm}"...`);
+    void lookupEnglishWordDefinition(cleanTerm).then((looked) => {
+      setStudentProposeDraft({
+        word: looked.word || cleanTerm,
+        part_of_speech: looked.partOfSpeech || undefined,
+        ipa: looked.phonetic || undefined,
+        meaning: looked.definitionEn || '',
+        example_sentence:
+          fallbackSentence || looked.exampleSentence || cleanTerm,
+        source_label: sourceLabel,
+      });
+    });
+  };
+
   const scrollTocStrip = (dir: 'left' | 'right') => {
     const el = tocStripRef.current;
     if (!el) return;
@@ -2168,7 +2206,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       data-fullscreen={isReadingFullscreen && !isWorksheet ? 'true' : undefined}
       className={isWorksheet ? 'space-y-4' : 'reading-edition reading-edition--with-rail space-y-3'}
     >
-      {!isWorksheet && onNavigateTab && (
+      {!timeline && !isWorksheet && onNavigateTab && (
         <aside className="reading-siderail" aria-label="Điều hướng nhanh">
           <button
             type="button"
@@ -2503,6 +2541,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   >
                     Đã gửi lại
                   </span>
+                ) : /^timeline$/i.test(sec.title.trim()) && !isWorksheet &&
+                  !bookDetail.activities.some(a => a.section_id === sec.id) && isReadingSubmissionCompletedByStudent(sub) ? (
+                  <span className="text-xs font-semibold">Đã đọc</span>
                 ) : sub?.status === 'reviewed' ? (
                   <span
                     className={`px-1.5 py-0.5 rounded text-xs font-bold shrink-0 ${
@@ -2549,6 +2590,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       </div>
 
         );
+        if (timeline && activeSection) {
+          return <ReadingReferenceTimeline key={activeSection.id} timeline={timeline} book={bookDetail.book.title}
+            font={reviewFont} onFont={changeReviewFont} onBack={goBack}
+            read={isSubmittedView} saving={submitting} onRead={() => void handleSubmitSection()}
+            onNext={nextReadable ? () => openReadingSection(nextReadable.id) : undefined}
+            onLookup={lookupSelection} toast={selToast}
+            contents={<ReadingPaperMenu detailsRef={bookMenuRef} onOpenChange={setBookTocOpen}>
+              <div id={bookTocId} className="edition-toc-body">{bookContents}</div>
+            </ReadingPaperMenu>} />;
+        }
         const activeSaveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
         const showSaveInMapBar = Boolean(canJump && splitLayoutChoice !== 'story_full');
         const renderSaveStatusNode = () => {
@@ -2670,7 +2721,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
       {/* Main Workspace: Split-Screen Left (Story + Images) / Right (Exercises) */}
       <section className="space-y-4" ref={sectionContentRef}>
-        {activeSection ? (
+        {activeSection && !timeline ? (
           (() => {
             const hasStoryPanel =
               Boolean(activeSection.content_markdown?.trim()) ||
@@ -4027,27 +4078,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         icon: BookOpen,
                         accentHex: 'var(--fc-study-primary)',
                         onSelect: (ctx) => {
-                          const cleanTerm =
-                            normalizeLookupTerm(ctx.selectedText) || ctx.selectedText.trim();
-                          const fallbackSentence =
-                            ctx.contextSentence?.trim() ||
-                            extractSentenceContextAroundSelection(
-                              worksheetPassage ?? activeSection.content_markdown ?? '',
-                              cleanTerm
-                            );
-                          const sourceLabel = `${bookDetail.book.title} • ${activeSection.title}`;
-                          triggerSelToast(`Đang tra nhanh "${cleanTerm}"...`);
-                          void lookupEnglishWordDefinition(cleanTerm).then((looked) => {
-                            setStudentProposeDraft({
-                              word: looked.word || cleanTerm,
-                              part_of_speech: looked.partOfSpeech || undefined,
-                              ipa: looked.phonetic || undefined,
-                              meaning: looked.definitionEn || '',
-                              example_sentence:
-                                fallbackSentence || looked.exampleSentence || cleanTerm,
-                              source_label: sourceLabel,
-                            });
-                          });
+                          lookupSelection(ctx.selectedText, ctx.contextSentence);
                         },
                       },
                       {

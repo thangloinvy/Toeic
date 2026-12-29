@@ -62,6 +62,9 @@ def check(page, images):
             snap.readingSections.push({...chapter,id,book_id:'robin',sort_order:index+2,
                 title:'Forest '+id, is_unlocked:id!=='locked'})
         }
+        snap.readingBooks.push({...book,id:'anne',title:'The Life and Diaries of Anne Frank'})
+        snap.readingSections.push({...chapter,id:'dates',book_id:'anne',title:'Timeline',category:'discussion',
+            content_markdown:"64 Timeline 1929 • 12' June Anne is born • October World economy crashes 1942 • June Anne starts to write her diary. 1944 * August The annexe is discovered • August Paris is liberated 1980 • August Otto Frank dies"})
         store.saveDemoSnapshot(snap)
         return student.pin_code
     }""", STORY)
@@ -340,6 +343,25 @@ def check(page, images):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.set_viewport_size({'width': 1440, 'height': 960})
     print(f'PASS BP07 review bar ({bar_h:.0f}px), breakdown, Bằng chứng/Lời giải, 2x2 matrix & responsive widths')
+
+    open_section('dates', 'anne')
+    reference = page.get_by_test_id('reading-reference-timeline')
+    expect(reference.locator('li.ref-personal')).to_have_count(4)
+    expect(reference.locator('li.ref-history')).to_have_count(2)
+    expect(page.locator('.reading-timeline, .book-submit, .reading-exercise-bar')).to_have_count(0)
+    page.set_viewport_size({'width': 390, 'height': 844})
+    reference.get_by_role('button', name='1944').click()
+    expect(reference.get_by_role('heading', name='1944')).to_be_in_viewport()
+    reference.get_by_role('button', name='Tra từ', exact=True).click()
+    expect(page.get_by_role('dialog')).to_contain_text('nhật ký')
+    page.keyboard.press('Escape')
+    reference.get_by_role('button', name='Đánh dấu đã đọc').click()
+    expect(reference.get_by_text('Đã đọc xong')).to_be_visible()
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    open_section('dates', 'anne')
+    expect(reference.get_by_text('Đã đọc xong')).to_be_visible()
+    expect(reference.get_by_role('button', name='Đánh dấu đã đọc')).to_have_count(0)
+    print('PASS reference timeline, repeated dates, glossary and persisted reading status')
 
     open_section('note', 'robin')
     page.get_by_role('button', name='Đánh dấu đã đọc & Tiếp tục').click()
