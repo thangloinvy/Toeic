@@ -1,6 +1,7 @@
 import { correctionLines } from './readingCarryOver';
 import type { ReadingContext } from './readingContexts';
-import { needsCorrection } from './readingContexts';
+import { needsCorrection, validCorrection } from '../../utils/trueFalse';
+import type { TrueFalsePayload } from '../../types/reading';
 import {
   getTrueFalseReasonAnswerKey,
   isManualReadingGradingMode,
@@ -94,8 +95,9 @@ export function buildReadingNavigation(
         break;
       case 'true_false': {
         const corrections = needsCorrection(activity) ? record(answers[getTrueFalseReasonAnswerKey(activity.id)]) : null;
+        const statements = new Map((activity.payload as TrueFalsePayload).items.map(item => [item.id, item.text]));
         rows = perItem(ids(p.items), id => typeof map[id] === 'boolean' &&
-          (!corrections || map[id] || isText(corrections[id])), true);
+          (!corrections || map[id] || validCorrection(corrections[id], statements.get(id) ?? '')), true);
         break;
       }
       case 'fill_word_bank': {

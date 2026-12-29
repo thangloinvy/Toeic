@@ -1,3 +1,5 @@
+import { TrueFalseResponse } from '../shared/TrueFalseResponse';
+import { formatVideoChoice, submittedVideoAnswer, videoAnswerComplete, videoChoice, videoPrompt } from '../../utils/videoTrueFalse';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import {
   ArrowLeft,
@@ -201,9 +203,9 @@ export function StudentVideoWorksheet({
   const displayHidden = latest ? latest.hidden : item?.assignment.hidden_answer_indexes;
   const hiddenIndexes = useMemo(() => new Set(displayHidden ?? []), [displayHidden]);
   const visibleCount = (item?.assignment.questions.length ?? 0) - hiddenIndexes.size;
-  const answeredCount = answers.filter(
-    (answer, index) => !hiddenIndexes.has(index) && answer.trim()
-  ).length;
+  const complete = useMemo(() => answers.map((answer, i) =>
+    videoAnswerComplete(item?.assignment.questions[i] ?? '', answer)), [item?.assignment.questions, answers]);
+  const answeredCount = complete.filter((done, i) => done && !hiddenIndexes.has(i)).length;
   const dirty = !item?.submission && answers.some((answer) => answer.length > 0);
 
   const displaySource = latest?.instructions ?? item?.assignment.instructions ?? '';
@@ -232,7 +234,8 @@ export function StudentVideoWorksheet({
     [displaySource, displayGuidance, separateReceipt, displayLayout, item?.assignment.questions, item?.submission, displayHidden]
   );
 
-  const useTemplate = Boolean(template.isStructuredTemplate && !separateReceipt && item);
+  const useTemplate = Boolean(template.isStructuredTemplate && !separateReceipt && item &&
+    !item.assignment.questions.some(q => videoPrompt(q).type));
   const media = useMemo(() => resolveVideoWorksheetMedia(item?.assignment.video_url), [item?.assignment.video_url]);
   const questionOrder = useMemo(() => {
     const slots = useTemplate
@@ -271,7 +274,7 @@ export function StudentVideoWorksheet({
         document.getElementById(`worksheet-choice-${slot}`);
       if (target) {
         target.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('fc-reduce-motion') ? 'auto' : 'smooth' });
-        target.focus({ preventScroll: true });
+        (target.querySelector<HTMLElement>('textarea, button') ?? target).focus({ preventScroll: true });
       }
     });
   }, [activeStageIdx, listeningPass, expanded2bSlot, jumpRequest]);
@@ -527,7 +530,7 @@ export function StudentVideoWorksheet({
     event.preventDefault();
     if (!item || item.submission || accessDenied || inFlight.current || answeredCount !== visibleCount) return;
     const revision = item.assignment.revision ?? 1;
-    const outgoing = answers.map((answer, i) => (hiddenIndexes.has(i) ? '' : answer));
+    const outgoing = answers.map((answer, i) => (hiddenIndexes.has(i) ? '' : submittedVideoAnswer(item.assignment.questions[i], answer)));
     inFlight.current = true;
     setSending(true);
     setSubmitFailed(false);
@@ -597,9 +600,9 @@ export function StudentVideoWorksheet({
     const order = useTemplate
       ? template.orderedSlotIndexes
       : item.assignment.questions.map((_, i) => i).filter((i) => !hiddenIndexes.has(i));
-    return order.filter((i) => !getValue(i).trim());
+    return order.filter((i) => !complete[i]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, useTemplate, template.orderedSlotIndexes, answers, hiddenIndexes]);
+  }, [item, useTemplate, template.orderedSlotIndexes, complete, hiddenIndexes]);
 
   const jumpToSlot = (slotIndex: number) => {
     if (!questionOrder.includes(slotIndex)) return;
@@ -715,7 +718,17 @@ export function StudentVideoWorksheet({
       );
     }
     if (!item.submission && hiddenIndexes.has(i)) return null;
-    const field = (
+    const prompt = videoPrompt(item.assignment.questions[i]);
+    const { picked, rewrite } = videoChoice(getValue(i));
+    const field = prompt.type ? (
+      <div id={'worksheet-answer-' + i} tabIndex={-1} className="my-2 min-w-0">
+        <TrueFalseResponse label={String(i + 1)} statement={prompt.statement} picked={picked}
+          correction={prompt.correction} rewrite={rewrite} review={Boolean(item.submission)} disabled={sending}
+          maxLength={VIDEO_WORKSHEET_LIMITS.answer - 6}
+          onPick={choice => setAnswerAt(i, formatVideoChoice(choice, rewrite))}
+          onRewrite={text => setAnswerAt(i, formatVideoChoice(false, text))} />
+      </div>
+    ) : (
       <textarea
         id={'worksheet-answer-' + i}
         rows={placement === 'blank' ? 1 : 3}
@@ -1293,9 +1306,9 @@ export function StudentVideoWorksheet({
   // Use original slot IDs even when a stage hides questions or changes their order.
   const questionButton = (slot: number) => (
     <button key={slot} type="button" className="svw-question-number" disabled={sending}
-      aria-label={`Câu ${slot + 1} · ${getValue(slot).trim() ? 'Đã trả lời' : 'Chưa trả lời'}`}
+      aria-label={`Câu ${slot + 1} · ${complete[slot] ? 'Đã trả lời' : 'Chưa trả lời'}`}
       aria-current={slot === currentSlot ? 'step' : undefined}
-      data-answered={Boolean(getValue(slot).trim())}
+      data-answered={complete[slot]}
       onClick={() => jumpToSlot(slot)}>{slot + 1}</button>
   );
   const firstShortcut = Math.max(0, Math.min(currentPosition - 2, questionOrder.length - 6));
@@ -1903,7 +1916,7 @@ export function StudentVideoWorksheet({
                           className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]"
                         >
                           <span className="exercise-kicker mb-2 block">Câu {i + 1}</span>
-                          {separateReceipt ? historicalLabels.get(i) || question : question}
+                          {videoPrompt(separateReceipt ? historicalLabels.get(i) || question : question).statement}
                         </label>
                         {answerField(i)}
                       </li>

@@ -1,3 +1,4 @@
+import { videoPrompt, videoTruthToken } from './videoTrueFalse';
 import type {
   VideoWorksheetAnswerKeyEntry,
   VideoWorksheetAnswerKeyMap,
@@ -190,6 +191,13 @@ export function matchVideoObjectiveAnswer(
   const stuRaw = String(studentAnswer ?? '').trim();
   const keyRaw = String(correctAnswer ?? '').trim();
   if (!stuRaw || !keyRaw) return { matched: false, matchType: 'none' };
+
+  if (options?.questionPrompt && videoPrompt(options.questionPrompt).type) {
+    const choice = videoTruthToken(stuRaw.split('\n', 1)[0]);
+    return choice && choice === videoTruthToken(keyRaw)
+      ? { matched: true, matchType: 'exact', matchedVariant: keyRaw }
+      : { matched: false, matchType: 'none' };
+  }
 
   const normStu = normalizeVideoMcqToken(stuRaw);
   const stuLetter = extractVideoMcqChoiceLetter(stuRaw);

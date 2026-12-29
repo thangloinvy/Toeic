@@ -3,7 +3,6 @@ import type {
   ReadingActivityRecord, ReadingStudentActivityAnswer, ShortAnswerPayload,
   ShortAnswerStudentResponse, TextHighlightPayload,
 } from '../../types/reading';
-import { isListeningTrueFalseActivity } from '../../utils/listeningTrueFalseTemplate';
 import { tokenizeHighlightPassage } from '../../utils/readingEngine';
 
 type Dialogue = NonNullable<ShortAnswerPayload['dialogue_lines']>;
@@ -11,11 +10,6 @@ export type ReadingContext = Continuation
   | { kind: 'dialogue'; lines: Dialogue }
   | { kind: 'research'; notes: { id: string; prompt: string; answer: string }[] }
   | { kind: 'decode'; passage: string; selected: string[] };
-
-export function needsCorrection(activity: ReadingActivityRecord) {
-  return activity.activity_type === 'true_false' && !isListeningTrueFalseActivity(activity)
-    && /\b(?:correct|rewrite|change|fix)\s+(?:(?:all|the|any|each|these|those)\s+)*(?:false|wrong|incorrect|untrue)\b|\bmake (?:the )?false (?:sentences|statements) true\b|\b(?:if (?:it is |they are )?false|false statements?)[, :–-]+(?:please )?(?:correct|rewrite)\b|(?:sửa|viết lại)\s+(?:các |những )?câu (?:trả lời )?sai/iu.test(activity.instruction);
-}
 
 export function splitUnderlined(text: string) {
   const match = /^([^]*?)<u>(.+?)<\/u>([^]*)$/iu.exec(text);

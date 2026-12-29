@@ -1,3 +1,4 @@
+import { videoPrompt, videoTruthToken } from '../../../utils/videoTrueFalse';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CheckSquare, FileText, KeyRound, Sparkles } from 'lucide-react';
 import { videoWorksheetService } from '../../../services/modules/videoWorksheetService';
@@ -38,21 +39,13 @@ type RowKeyState = {
 };
 
 function toRowStates(
-  questionCount: number,
+  questions: readonly string[],
   keys: VideoWorksheetAnswerKeyMap
 ): RowKeyState[] {
-  return Array.from({ length: questionCount }, (_, idx) => {
+  return Array.from({ length: questions.length }, (_, idx) => {
     const entry = keys[String(idx)];
-    if (entry?.kind === 'mcq') {
-      return {
-        kind: 'mcq',
-        answer: entry.correct_answer ?? '',
-        acceptedVariants: (entry.accepted_variants ?? []).join(' | '),
-        gradingTier: entry.grading_tier,
-      };
-    }
     return {
-      kind: 'open',
+      kind: videoPrompt(questions[idx]).type ? 'mcq' : entry?.kind ?? 'open',
       answer: entry?.correct_answer ?? '',
       acceptedVariants: (entry?.accepted_variants ?? []).join(' | '),
       gradingTier: entry?.grading_tier,
@@ -68,7 +61,7 @@ function toAnswerKeyMap(rows: readonly RowKeyState[]): VideoWorksheetAnswerKeyMa
       .split(/[|;]/)
       .map((v) => v.trim())
       .filter(Boolean);
-    if (row.kind === 'mcq' || clean) {
+    if (clean) {
       out[String(idx)] = {
         kind: row.kind,
         correct_answer: clean,
@@ -91,7 +84,7 @@ export function TeacherVideoAnswerKeyModal({
 }) {
   const prefix = useId();
   const [rows, setRows] = useState<RowKeyState[]>(() =>
-    toRowStates(assignment.questions.length, {})
+    toRowStates(assignment.questions, {})
   );
   const [savedSnapshot, setSavedSnapshot] = useState<VideoWorksheetAnswerKeyMap>({});
   const [labels, setLabels] = useState<string[]>(assignment.questions);
@@ -135,7 +128,7 @@ export function TeacherVideoAnswerKeyModal({
       if (!active) return;
 
       setSavedSnapshot(keyRecord.keys);
-      setRows(toRowStates(questionList.length, keyRecord.keys));
+      setRows(toRowStates(questionList, keyRecord.keys));
       setWorksheetSource(src);
       setWorksheetLayout(resolvedLayout);
       if (revDetail) {
@@ -204,7 +197,7 @@ export function TeacherVideoAnswerKeyModal({
         const incoming = parsed.entries[String(idx)];
         return incoming !== undefined
           ? {
-              kind: incoming.kind,
+              kind: videoPrompt(assignment.questions[idx]).type ? 'mcq' : incoming.kind,
               answer: incoming.correct_answer,
               acceptedVariants: (incoming.accepted_variants ?? []).join(' | '),
               gradingTier: incoming.grading_tier,
@@ -233,19 +226,13 @@ export function TeacherVideoAnswerKeyModal({
   }
 
   function setAllKind(kind: VideoWorksheetQuestionKind) {
-    setRows(prev => prev.map(row => ({ ...row, kind })));
+    setRows(prev => prev.map((row, i) => videoPrompt(assignment.questions[i]).type ? row : { ...row, kind }));
     setSavedMsg('');
     setError('');
   }
 
   function clearAllKeys() {
-    setRows(
-      Array.from({ length: assignment.questions.length }, () => ({
-        kind: 'open',
-        answer: '',
-        acceptedVariants: '',
-      }))
-    );
+    setRows(toRowStates(assignment.questions, {}));
     setSavedMsg('');
     setError('');
     setBulkStatus('');
@@ -255,6 +242,11 @@ export function TeacherVideoAnswerKeyModal({
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || loading) return;
+    if (rows.some((row, i) => !hiddenSet.has(i) && videoPrompt(assignment.questions[i]).type &&
+        (row.kind !== 'mcq' || !videoTruthToken(row.answer)))) {
+      setError('Hãy chọn True hoặc False cho từng câu Đúng/Sai.');
+      return;
+    }
     if (missingMcqIndexes.length > 0) {
       setError(
         `Câu ${missingMcqIndexes.map(i => i + 1).join(', ')} đang chọn Trắc nghiệm nhưng chưa nhập đáp án đúng.`
@@ -267,7 +259,7 @@ export function TeacherVideoAnswerKeyModal({
     try {
       const saved = await videoWorksheetService.saveTeacherAnswerKeys(assignment.id, currentMap);
       setSavedSnapshot(saved.keys);
-      setRows(toRowStates(assignment.questions.length, saved.keys));
+      setRows(toRowStates(assignment.questions, saved.keys));
       setSavedMsg('Đã lưu đáp án. Các bài trắc nghiệm sẽ được chấm nhanh tự động; câu tự luận luôn chờ giáo viên chấm & xác nhận.');
       onSaved?.(saved.keys);
     } catch (reason) {
@@ -360,7 +352,8 @@ export function TeacherVideoAnswerKeyModal({
               {assignment.questions.map((rawQuestion, idx) => {
                 const row = rows[idx] ?? { kind: 'open', answer: '', acceptedVariants: '' };
                 const isMcq = row.kind === 'mcq';
-                const label = labels[idx] || rawQuestion;
+                const tf = videoPrompt(rawQuestion).type;
+                const label = videoPrompt(labels[idx] || rawQuestion).statement;
                 const missingMcq = !hiddenSet.has(idx) && isMcq && !row.answer.trim();
                 const isHidden = hiddenSet.has(idx);
                 const sectionBadge = slotSections.bySlot.get(idx)?.label;
@@ -397,7 +390,7 @@ export function TeacherVideoAnswerKeyModal({
                         </div>
                         <p className="mt-0.5 break-words text-sm font-semibold [overflow-wrap:anywhere]">{label}</p>
                       </div>
-                      <div role="group" aria-label={`Loại câu ${idx + 1}`} className="inline-flex shrink-0 rounded-lg border border-[var(--fc-ui-divider)] p-0.5 bg-[var(--fc-ui-paper)]">
+                      {!tf && <div role="group" aria-label={`Loại câu ${idx + 1}`} className="inline-flex shrink-0 rounded-lg border border-[var(--fc-ui-divider)] p-0.5 bg-[var(--fc-ui-paper)]">
                         <button
                           type="button"
                           aria-pressed={isMcq}
@@ -422,10 +415,18 @@ export function TeacherVideoAnswerKeyModal({
                           }`}>
                           Tự luận
                         </button>
-                      </div>
+                      </div>}
                     </div>
 
-                    {isMcq ? (
+                    {tf ? (
+                      <select className={videoTeacherInput} aria-label={`Đáp án câu ${idx + 1}`} disabled={saving}
+                        value={videoTruthToken(row.answer) ?? ''}
+                        onChange={e => updateRow(idx, { kind: 'mcq', answer: e.target.value, acceptedVariants: '' })}>
+                        <option value="">Chọn đáp án</option>
+                        <option value="true">True</option>
+                        <option value="false">False</option>
+                      </select>
+                    ) : isMcq ? (
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-xs text-[var(--fc-ui-muted)] mr-1">Chọn nhanh:</span>

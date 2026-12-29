@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { buildEllisIslandSeedBundle } from '../../data/ellisIslandSeed';
 import { getTrueFalseReasonAnswerKey, type ReadingActivityRecord } from '../../types/reading';
 import { buildAutoActivityReviewSummary } from '../../utils/readingGradingStudioModel';
-import { buildReadingContexts, highlightedWords, needsCorrection, selectDialogueLine, splitUnderlined } from './readingContexts';
+import { needsCorrection } from '../../utils/trueFalse';
+import { buildReadingContexts, highlightedWords, selectDialogueLine, splitUnderlined } from './readingContexts';
 import { resolveQuestionPairs, linkReadingNavigation } from './readingLinkedQuestionAnswers';
 import { buildReadingNavigation } from './readingQuestionNavModel';
 
@@ -37,7 +38,7 @@ const tf: ReadingActivityRecord = {
 assert.ok(needsCorrection(tf));
 assert.ok(needsCorrection({ ...tf, instruction: 'Hãy sửa các câu sai.' }));
 assert.ok(!needsCorrection({ ...tf, instruction: 'Choose the correct answer. True or false?' }));
-assert.ok(!needsCorrection({ ...tf, payload: { ...tf.payload, audio_url: 'audio.mp3' } }));
+assert.ok(needsCorrection({ ...tf, payload: { ...tf.payload, audio_url: 'audio.mp3' } }));
 const response = { x: 'Mia walked.' };
 assert.equal(buildReadingNavigation([tf], { tf: { x: false } })[0].rows[0].answered, false);
 assert.equal(buildReadingNavigation([tf], { tf: { x: true } })[0].rows[0].answered, true);

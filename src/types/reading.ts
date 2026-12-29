@@ -169,7 +169,7 @@ export interface TrueFalseItem {
 
 export interface TrueFalsePayload {
   items: TrueFalseItem[];
-  /** Tùy chọn chống đoán bừa 50/50: mở ô nhập ngắn khi học viên chọn False */
+  /** True / False & Correction requires a rewrite for every False selection. */
   require_false_reason?: boolean;
 }
 

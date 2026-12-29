@@ -1,3 +1,5 @@
+import { trueFalseTemplates, type TrueFalseType } from '../../../utils/trueFalse';
+import { formatVideoPrompt, videoPrompt } from '../../../utils/videoTrueFalse';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Eye, FileUp, Plus, Trash2 } from 'lucide-react';
 import type { ClassRecord } from '../../../types';
@@ -37,6 +39,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
   const markerReplacementRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [bulkPrompts, setBulkPrompts] = useState('');
+  const [bulkType, setBulkType] = useState<TrueFalseType>();
   const [bulkStatus, setBulkStatus] = useState('');
   const [pendingImport, setPendingImport] = useState<{ source: string; name: string } | null>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
@@ -141,7 +144,8 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
   }
 
   function appendPrompts() {
-    const incoming = bulkPrompts.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const incoming = bulkPrompts.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+      .map(line => bulkType ? formatVideoPrompt(bulkType, videoPrompt(line).statement) : line);
     const existing = questions.length === 1 && !questions[0].text ? [] : questions;
     if (!incoming.length) return;
     if (incoming.length + existing.length > VIDEO_WORKSHEET_LIMITS.questions) {
@@ -191,10 +195,14 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
       markerReplacementRef.current?.focus();
       return;
     }
-    const firstBlank = promptTexts.findIndex(question => !question);
+    if (promptTexts.some(q => q.length > VIDEO_WORKSHEET_LIMITS.question)) {
+      setError('Câu hỏi quá dài. Hãy rút ngắn nội dung trước khi lưu.');
+      return;
+    }
+    const firstBlank = promptTexts.findIndex(question => !videoPrompt(question).statement.trim());
     if (firstBlank !== -1) {
       setError('Điền nội dung từng câu hỏi hoặc xóa ô không dùng.');
-      const target = questionRefs.current.get(questions[firstBlank].key);
+      const target = authoredLayout.kind === 'inline' ? instructionsRef.current : questionRefs.current.get(questions[firstBlank].key);
       const section = target?.closest('details');
       if (section) section.open = true;
       target?.focus();
@@ -291,6 +299,19 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 Đặt con trỏ ở cuối câu hoặc cuối ô bảng (trước dấu |), rồi bấm <strong>Chèn ô trả lời</strong>.
                 Dấu <code>[[answer]]</code> tạo một ô ngay tại đó, theo thứ tự đọc của phiếu.
               </p>}
+              {!published && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {trueFalseTemplates.map(({ type, label }) => (
+                    <button key={type} type="button" className={videoTeacherButton}
+                      onClick={() => {
+                        const snippet = formatVideoPrompt(type, 'Mia lives in London. [[answer]]');
+                        setInstructions(prev => [prev.trimEnd(), snippet].filter(Boolean).join('\n\n'));
+                        requestAnimationFrame(() => instructionsRef.current?.focus());
+                      }}>+ {label}</button>
+                  ))}
+                  <span>Đặt đáp án True hoặc False riêng trong phần Đáp án.</span>
+                </div>
+              )}
               {pendingImport && (
                 <div className="space-y-2 rounded-lg border border-[var(--fc-ui-divider)] p-2">
                   <p role="status" className="text-sm">Thay nội dung đang soạn bằng tệp <strong className="break-all">{pendingImport.name}</strong>?</p>
@@ -336,7 +357,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 Câu hỏi bổ sung ngoài phiếu
               </summary>
             <div className="space-y-2 pb-3" role="group" aria-labelledby={`${prefix}-questions`}>
-              <h3 id={`${prefix}-questions`} className="text-sm font-bold">Câu hỏi trả lời mở</h3>
+              <h3 id={`${prefix}-questions`} className="text-sm font-bold">Câu hỏi và dạng trả lời</h3>
               <p className="text-xs text-[var(--fc-ui-muted)]">
                 {published ? 'Không đổi câu hỏi đã giao, để giữ nguyên bài nộp của học viên.' : 'Mỗi câu hỏi có một ô trả lời riêng. Học viên không bị giới hạn thời gian.'}
               </p>
@@ -346,6 +367,11 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                     Dán nhiều câu hỏi
                   </summary>
                   <div className="space-y-2 pb-2">
+                    <select className={videoTeacherInput} aria-label="Dạng câu hỏi khi dán nhiều dòng" value={bulkType ?? ''}
+                      onChange={e => setBulkType(e.target.value as TrueFalseType || undefined)}>
+                      <option value="">Trả lời mở</option>
+                      {trueFalseTemplates.map(({ type, label }) => <option key={type} value={type}>{label}</option>)}
+                    </select>
                     <label htmlFor={`${prefix}-bulk-prompts`} className="text-xs font-semibold">Mỗi dòng một câu hỏi</label>
                     <textarea id={`${prefix}-bulk-prompts`} rows={3} className={videoTeacherInput} value={bulkPrompts}
                       maxLength={(VIDEO_WORKSHEET_LIMITS.question + 1) * VIDEO_WORKSHEET_LIMITS.questions}
@@ -359,11 +385,19 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
               {questions.map((question, index) => (
                 <div key={question.key} className="space-y-1">
                   <label htmlFor={`${prefix}-q-${question.key}`} className="text-xs font-bold">Câu hỏi {index + 1}</label>
+                  <select className={videoTeacherInput} aria-label={`Dạng câu hỏi ${index + 1}`}
+                    disabled={published} value={videoPrompt(question.text).type ?? ''}
+                    onChange={event => setQuestions(list => list.map(item => item.key === question.key
+                      ? { ...item, text: formatVideoPrompt(event.target.value as TrueFalseType || undefined, videoPrompt(item.text).statement) }
+                      : item))}>
+                    <option value="">Trả lời mở</option>
+                    {trueFalseTemplates.map(({ type, label }) => <option key={type} value={type}>{label}</option>)}
+                  </select>
                   <div className="flex items-start gap-2">
                     <textarea id={`${prefix}-q-${question.key}`} rows={2} readOnly={published}
                       ref={element => { if (element) questionRefs.current.set(question.key, element); else questionRefs.current.delete(question.key); }}
-                      maxLength={VIDEO_WORKSHEET_LIMITS.question} className={`${videoTeacherInput} min-w-0 resize-y`} value={question.text}
-                      onChange={event => setQuestions(list => list.map(item => item.key === question.key ? { ...item, text: event.target.value } : item))} />
+                      maxLength={VIDEO_WORKSHEET_LIMITS.question} className={`${videoTeacherInput} min-w-0 resize-y`} value={videoPrompt(question.text).statement}
+                      onChange={event => setQuestions(list => list.map(item => item.key === question.key ? { ...item, text: formatVideoPrompt(videoPrompt(item.text).type, event.target.value) } : item))} />
                     {!published && questions.length > 1 && (
                       <button type="button" aria-label={`Xóa câu hỏi ${index + 1}`} className={`${videoTeacherButton} min-w-11 px-2`}
                         onClick={() => {

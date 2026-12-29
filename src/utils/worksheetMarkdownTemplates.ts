@@ -29,6 +29,18 @@ export const WORKSHEET_MARKDOWN_TEMPLATES: readonly WorksheetMarkdownTemplate[] 
 2. Money grows on trees. (F)`,
   },
   {
+    id: 'tpl-true-false-correction',
+    type: 'true_false',
+    label: 'True / False & Correction',
+    shortDesc: 'Chọn False phải viết lại câu đúng ngay bên dưới',
+    snippet: `## True / False & Correction
+[type: true_false_correction]
+Correct the false statements.
+
+1. A week has seven days. (T)
+2. A year has ten months. (F)`,
+  },
+  {
     id: 'tpl-mcq',
     type: 'multiple_choice',
     label: 'Trắc nghiệm',

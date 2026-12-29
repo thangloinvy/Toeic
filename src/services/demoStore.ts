@@ -1,3 +1,4 @@
+import { firstMissingCorrection } from '../utils/trueFalse';
 import { examDelivery, migrateDemoDelivery, studentWave } from '../utils/studentDelivery';
 import { canAccessDemoWorksheet, isWorksheetBook } from '../utils/classWorksheet';
 import type { WorksheetTarget } from '../utils/classWorksheet';
@@ -2608,6 +2609,9 @@ export function demoSaveStudentReadingSection(params: {
   const secActivities = (snap.readingActivities ?? []).filter(
     (a) => a.section_id === params.sectionId
   );
+  if (params.status === 'submitted' && firstMissingCorrection(secActivities, params.answers)) {
+    throw new Error('Em cần viết lại các câu đã chọn False trước khi nộp bài.');
+  }
   const evalRes = evaluateReadingSection(secActivities, params.answers);
 
   const existingList = snap.readingSubmissions ?? [];

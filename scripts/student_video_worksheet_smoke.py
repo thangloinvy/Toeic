@@ -654,6 +654,38 @@ def run(build: Path, screenshots: Path | None = None):
         expect(form.locator('#worksheet-answer-1')).to_have_attribute('readonly', '')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         print('PASS inline original prompts/table, no duplicate list, preserved ordered payload and acknowledged receipt')
+        saved = None
+        original = assignment.copy()
+        questions = ['[type: true_false] It is winter.', '[type: true_false_correction] Mia ran.',
+                     '[type: true_false_correction] It is raining.']
+        assignment.update(title='True or False', questions=questions,
+                          instructions='\n\n'.join(q + ' [[answer]]' for q in questions))
+        open_prepared_room()
+        expect(form.get_by_text('[type:', exact=False)).to_have_count(0)
+        plain, rewrite, last = [form.locator(f'#worksheet-answer-{i}') for i in range(3)]
+        plain.get_by_role('button', name='False').click()
+        expect(plain.locator('textarea')).to_have_count(0)
+        last.get_by_role('button', name='True').click()
+        rewrite.get_by_role('button', name='False').click()
+        send = form.get_by_role('button', name='Nộp bài cho giáo viên')
+        expect(send).to_be_disabled()
+        rewrite.locator('textarea').fill('   ')
+        expect(send).to_be_disabled()
+        rewrite.locator('textarea').fill('Mia ran.')
+        expect(send).to_be_disabled()
+        rewrite.locator('textarea').fill('Mia walked.')
+        expect(send).to_be_enabled()
+        rewrite.get_by_role('button', name='True').click()
+        expect(rewrite.locator('textarea')).to_have_count(0)
+        rewrite.get_by_role('button', name='False').click()
+        expect(rewrite.locator('textarea')).to_have_value('Mia walked.')
+        send.click()
+        expect(form.get_by_role('alert')).to_contain_text('Chưa xác nhận được bài đã nộp')
+        assert attempts[-1] == ['False', 'False\nMia walked.', 'True']
+        form.get_by_role('button', name='Thử nộp lại').click()
+        expect(rewrite).to_contain_text('Mia walked.')
+        print('PASS both True/False templates, required correction and review')
+        assignment.update(original)
         rollout = True
         saved = None
         assignment['title'] = 'Synthetic rollout with v1 RPC only'

@@ -1,3 +1,5 @@
+import { TrueFalseResponse } from '../shared/TrueFalseResponse';
+import { needsCorrection, validCorrection } from '../../utils/trueFalse';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -81,7 +83,7 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
     audio_max_plays?: number | null;
   };
   const items = payload.items ?? [];
-  const requireFalseReason = Boolean(payload.require_false_reason);
+  const requireFalseReason = mode !== 'key_editor' && needsCorrection(activity);
   const rawAudioUrl = payload.audio_url?.trim() || '';
   const resolvedAudioUrl = useMemo(
     () => (rawAudioUrl ? resolveAudioUrl(rawAudioUrl) ?? rawAudioUrl : ''),
@@ -89,8 +91,8 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
   );
   const audioLabel = payload.audio_label?.trim() || 'Audio bài nghe True / False';
   const maxPlays = validateAudioMaxPlays(payload.audio_max_plays);
-  const isInteractive = mode === 'taking' && Boolean(onChangeAnswers);
-  const isReview = mode === 'review' || mode === 'preview' || showTeacherSamples;
+  const isInteractive = (mode === 'taking' || mode === 'key_editor') && Boolean(onChangeAnswers);
+  const isReview = mode === 'review' || mode === 'preview';
   const keyMap = useMemo(
     () =>
       activity.answer_key &&
@@ -367,7 +369,7 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
   const missingFalseReasonsCount = useMemo(() => {
     if (!requireFalseReason || !isInteractive) return 0;
     return items.filter(
-      (it) => answers[it.id] === false && !(falseReasons[it.id]?.trim())
+      (it) => answers[it.id] === false && !validCorrection(falseReasons[it.id], it.text)
     ).length;
   }, [answers, falseReasons, isInteractive, items, requireFalseReason]);
 
@@ -669,14 +671,14 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
             </span>
             <span
               className="ltf-progress-meter"
-              data-complete={progress.complete}
+              data-complete={progress.complete && !missingFalseReasonsCount}
               aria-hidden="true"
             >
               <span style={{ width: `${progress.percent}%` }} />
             </span>
             {missingFalseReasonsCount > 0 ? (
               <span className="text-xs font-semibold text-[var(--fc-study-error)]">
-                · Còn {missingFalseReasonsCount} lý do False
+                · Còn {missingFalseReasonsCount} câu False cần sửa
               </span>
             ) : null}
           </div>
@@ -719,7 +721,6 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
                   const review = resolveTrueFalseItemReview(answers[item.id], keyMap[item.id]);
                   const picked = review.studentAnswer;
                   const reasonVal = falseReasons[item.id] ?? '';
-                  const isReasonOpen = requireFalseReason && isInteractive && picked === false;
                   const anchorProps = getNavAnchorProps ? getNavAnchorProps(item.id) : {};
                   const evidencePlays = evidencePlayCounts[item.id] ?? 0;
                   const hasClip = hasEvidenceWindow(item) && Boolean(resolvedAudioUrl);
@@ -739,7 +740,7 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
                       }}
                       tabIndex={0}
                       data-ltf-row={item.id}
-                      data-answered={typeof picked === 'boolean'}
+                      data-answered={picked !== null && (!requireFalseReason || picked || validCorrection(reasonVal, item.text))}
                       data-focused={focusedIndex === globalIndex || undefined}
                       data-page-hidden={
                         page !== undefined && Math.floor(globalIndex / 3) !== page
@@ -753,88 +754,19 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
                       onKeyDown={(e) => handleKeyDown(e, globalIndex, item.id)}
                       className="ltf-row"
                     >
-                      <div className="ltf-row-main">
+                      <TrueFalseResponse
+                        listeningId={item.id} label={numberLabel} statement={item.text}
+                        picked={picked} correction={requireFalseReason} rewrite={reasonVal}
+                        fieldId={`tf-${activity.id}-${item.id}`}
+                        disabled={!isInteractive} review={isReview} correct={review.correctAnswer}
+                        onPick={choice => { setFocusedIndex(globalIndex); setChoice(item.id, choice); }}
+                        onRewrite={text => setReason(item.id, text)}
+                      >
                         <div className="ltf-statement">
                           <span className="ltf-num">{numberLabel}</span>
                           <span>{item.text}</span>
                         </div>
-
-                        <div className="ltf-pills" role="group" aria-label={`Chọn True hoặc False cho câu ${numberLabel}`}>
-                          {(
-                            [
-                              [true, 'True'],
-                              [false, 'False'],
-                            ] as const
-                          ).map(([boolVal, label]) => {
-                            const isPickedBtn = picked === boolVal;
-                            const isCorrectBtn = review.hasKey && review.correctAnswer === boolVal;
-                            let reviewState: string | undefined;
-                            if (isReview && review.hasKey) {
-                              if (isPickedBtn && review.isCorrect) reviewState = 'correct-pick';
-                              else if (isPickedBtn && !review.isCorrect) reviewState = 'wrong-pick';
-                              else if (isCorrectBtn && !review.isCorrect) reviewState = 'correct-answer';
-                              else reviewState = 'muted';
-                            }
-
-                            return (
-                              <button
-                                key={label}
-                                type="button"
-                                disabled={!isInteractive}
-                                aria-pressed={isPickedBtn}
-                                data-value={String(boolVal)}
-                                data-selected={isPickedBtn && !isReview}
-                                data-review-state={reviewState}
-                                data-testid={`listening-tf-choice-${item.id}-${label.toLowerCase()}`}
-                                onClick={() => {
-                                  setFocusedIndex(globalIndex);
-                                  setChoice(item.id, boolVal);
-                                }}
-                                className="ltf-pill"
-                              >
-                                {isReview && review.hasKey && isCorrectBtn ? (
-                                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                ) : isReview && review.hasKey && isPickedBtn && !review.isCorrect ? (
-                                  <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                ) : isPickedBtn && !isReview ? (
-                                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                ) : null}
-                                <span>{label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* 4. Anti-guess 50/50 smooth slide-down reason input (taking mode) */}
-                      {requireFalseReason && isInteractive ? (
-                        <div
-                          className="ltf-reason-collapse"
-                          data-open={isReasonOpen}
-                          aria-hidden={!isReasonOpen}
-                        >
-                          <div className="ltf-reason-inner">
-                            <div className="ltf-reason-box">
-                              <label
-                                htmlFor={`ltf-reason-${activity.id}-${item.id}`}
-                                className="ltf-reason-label"
-                              >
-                                Vì sao câu này sai? / Sửa lại cho đúng (1 dòng ngắn)
-                              </label>
-                              <input
-                                id={`ltf-reason-${activity.id}-${item.id}`}
-                                type="text"
-                                tabIndex={isReasonOpen ? 0 : -1}
-                                value={reasonVal}
-                                data-testid={`listening-tf-reason-${item.id}`}
-                                onChange={(e) => setReason(item.id, e.target.value)}
-                                placeholder="VD: Không phải Thứ 2 mà là Thứ 4..."
-                                className="ltf-reason-input"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ) : null}
+                      </TrueFalseResponse>
 
                       {/* 5. Review details + evidence replay + 2nd-play transcript reveal */}
                       {isReview ? (
@@ -864,15 +796,6 @@ export const ListeningTrueFalseTemplate: React.FC<ListeningTrueFalseTemplateProp
                               </span>
                             ) : null}
                           </div>
-
-                          {reasonVal.trim() ? (
-                            <div className="ltf-student-reason-note">
-                              <strong className="text-[var(--fc-ui-muted)] mr-1.5">
-                                {showTeacherSamples ? 'Giải thích của HS:' : 'Em sửa lại:'}
-                              </strong>
-                              <span>{reasonVal.trim()}</span>
-                            </div>
-                          ) : null}
 
                           {isWrongOrMissed && (hasClip || hasTranscript) ? (
                             <div className="ltf-evidence-row">

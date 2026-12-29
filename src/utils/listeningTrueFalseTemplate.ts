@@ -76,7 +76,6 @@ export function isListeningTrueFalseActivity(
   }) | null;
   if (!payload) return false;
   if (typeof payload.audio_url === 'string' && payload.audio_url.trim().length > 0) return true;
-  if (payload.require_false_reason === true) return true;
   if (typeof payload.audio_max_plays === 'number' && payload.audio_max_plays > 0) return true;
   return (payload.items ?? []).some(
     (item) =>

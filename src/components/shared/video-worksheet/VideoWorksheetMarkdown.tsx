@@ -1,3 +1,4 @@
+import { videoPrompt } from '../../../utils/videoTrueFalse';
 import { Fragment, memo, useMemo, useState, type ReactNode } from 'react';
 import { parseVideoWorksheetMarkdown, safeWorksheetLink } from '../../../utils/videoWorksheetMarkdown';
 import {
@@ -72,7 +73,7 @@ export function VideoWorksheetMarkdown({ source, answers, hiddenAnswerIndexes, r
   };
   const textAt = (text: string, anchor: string) => {
     const slots = at(anchor);
-    const shown = slots && answers?.removeMarkers ? stripWorksheetAnswerMarker(text) : text;
+    const shown = slots && answers?.removeMarkers ? videoPrompt(stripWorksheetAnswerMarker(text)).statement : text;
     if (!slots || slots[0]?.placement !== 'blank') return <InlineText text={shown} />;
     const fragments = splitWorksheetBlanks(shown);
     return fragments.map((part, i) => (

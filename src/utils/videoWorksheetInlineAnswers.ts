@@ -1,3 +1,4 @@
+import { videoPrompt } from './videoTrueFalse';
 import { parseVideoWorksheetMarkdown, type VideoMarkdownBlock } from './videoWorksheetMarkdown';
 
 export const VIDEO_WORKSHEET_ANSWER_MARKER = '[[answer]]';
@@ -175,7 +176,7 @@ function buildNumberedWorksheetLayout(source: string, parsed?: VideoMarkdownBloc
     if (tokens.some(token => /:image\]\]$/.test(token[0]) || (authorCheck && location.text.charAt(token.index - 1) === '\\') || protectedRanges.some(range =>
       token.index >= range.index && token.index < range.index + range[0].length))) return { kind: 'invalid', error };
     const label = labelText(location.text);
-    const combinedLabel = location.context ? location.context + (label ? ': ' + label : '') : label;
+    const combinedLabel = videoPrompt(label).type ? label : location.context ? location.context + (label ? ': ' + label : '') : label;
     const blank = tokens.every(token => /_{3,}[ \t]*$/.test(location.text.slice(0, token.index)));
     if (blank) {
       if (!combinedLabel || splitWorksheetBlanks(stripWorksheetAnswerMarker(location.text)).length - 1 !== tokens.length) {
@@ -342,7 +343,7 @@ export function buildWorksheetAuthorLayout(source: string): WorksheetAuthorLayou
   }
   const generated = marked.map((location, index) => {
     const label = labelText(location.text);
-    return location.context ? location.context + (label ? ': ' + label : '') : label || 'Mục trả lời ' + (index + 1);
+    return videoPrompt(label).type ? label : location.context ? location.context + (label ? ': ' + label : '') : label || 'Mục trả lời ' + (index + 1);
   });
   if (generated.some(question => question.length > MAX_LABEL_LENGTH)) {
     return { kind: 'invalid', error: 'Dòng có ô trả lời quá dài. Giữ mỗi câu trong 2.000 ký tự.' };

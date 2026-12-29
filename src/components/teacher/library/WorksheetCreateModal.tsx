@@ -529,7 +529,7 @@ export const WorksheetCreateModal: React.FC<WorksheetCreateModalProps> = ({
                   Chế độ nâng cao (cú pháp [type: ...] / JSON)
                 </summary>
                 <p className="mt-1 leading-relaxed">
-                  Khai báo dạng bài trực tiếp bằng <code>[type: true_false]</code>, <code>[type: multiple_choice]</code>, <code>[type: fill_word_bank]</code>, <code>[type: matching]</code>, <code>[type: ordering]</code>, <code>[type: multi_select]</code>, <code>[type: short_answer]</code>. Tự nhận diện <code>True/False</code>, <code>True or False</code>, <code>T/F</code>, <code>Đúng/Sai</code>, <code>(T)/(F)</code>, <code>(Đúng)/(Sai)</code> và <code>Answer: A</code>.
+                  Khai báo dạng bài trực tiếp bằng <code>[type: true_false]</code>, <code>[type: true_false_correction]</code>, <code>[type: multiple_choice]</code>, <code>[type: fill_word_bank]</code>, <code>[type: matching]</code>, <code>[type: ordering]</code>, <code>[type: multi_select]</code>, <code>[type: short_answer]</code>. Tự nhận diện <code>True/False</code>, <code>True or False</code>, <code>T/F</code>, <code>Đúng/Sai</code>, <code>(T)/(F)</code>, <code>(Đúng)/(Sai)</code> và <code>Answer: A</code>.
                 </p>
               </details>
 

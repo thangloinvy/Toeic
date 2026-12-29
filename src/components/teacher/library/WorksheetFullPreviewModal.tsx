@@ -1,3 +1,5 @@
+import { getTrueFalseReasonAnswerKey } from '../../../types/reading';
+import { normalizeTrueFalseReasonsMap } from '../../../utils/listeningTrueFalseTemplate';
 import React, { useMemo, useState } from 'react';
 import { Eye, EyeOff, Monitor, Pencil, Smartphone, X } from 'lucide-react';
 import type {
@@ -219,6 +221,10 @@ export const WorksheetFullPreviewModal: React.FC<WorksheetFullPreviewModalProps>
                           mode={showAnswers ? 'preview' : 'taking'}
                           showAnswerPreview={showAnswers}
                           value={sandboxAnswers[act.id]}
+                          trueFalseReasons={normalizeTrueFalseReasonsMap(sandboxAnswers[getTrueFalseReasonAnswerKey(act.id)])}
+                          onTrueFalseReasonsChange={next => setSandboxAnswers(prev => ({
+                            ...prev, [getTrueFalseReasonAnswerKey(act.id)]: next,
+                          }))}
                           onChange={(next) =>
                             setSandboxAnswers((prev) => ({ ...prev, [act.id]: next }))
                           }

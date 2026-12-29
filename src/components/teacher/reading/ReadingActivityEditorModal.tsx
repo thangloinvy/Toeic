@@ -1,3 +1,4 @@
+import { requiresCorrection, trueFalseTemplates } from '../../../utils/trueFalse';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Code2,
@@ -430,7 +431,7 @@ export const ReadingActivityEditorModal: React.FC<
       finalPayload = {
         ...tfPayload,
         items: (tfPayload.items ?? []).map(sanitizeTrueFalseItem),
-        require_false_reason: Boolean(tfPayload.require_false_reason),
+        require_false_reason: requiresCorrection(tfPayload, instruction),
       };
     }
 
@@ -694,23 +695,17 @@ export const ReadingActivityEditorModal: React.FC<
           </button>
         </div>
 
-        <label className="flex items-start gap-2 px-3 py-2 rounded-xl border border-[var(--fc-study-selected-border)] bg-[var(--fc-study-selected)]/45 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={Boolean(p.require_false_reason)}
-            onChange={(e) =>
-              updatePayload({
-                ...p,
-                require_false_reason: e.target.checked,
-              })
-            }
-            className="mt-0.5 rounded border-[var(--fc-ui-divider)] text-[var(--fc-study-primary)]"
-          />
-          <span className="text-xs text-fc-text leading-snug">
-            <strong className="font-bold text-[var(--fc-study-primary)]">
-              Chống đoán bừa 50/50:
-            </strong>{' '}
-            Khi học viên chọn False, mở ô nhập 1 dòng ngắn giải thích vì sao sai / sửa lại cho đúng (giáo viên xem trực tiếp khi chấm).
+        <label className="grid gap-1.5 text-sm font-semibold">
+          Mẫu True / False
+          <select className="fc-field min-h-11 w-full px-3"
+            value={requiresCorrection(p, instruction) ? 'true_false_correction' : 'true_false'}
+            onChange={e => updatePayload({ ...p, require_false_reason: e.target.value === 'true_false_correction' })}>
+            {trueFalseTemplates.map(({ type, label }) => <option key={type} value={type}>{label}</option>)}
+          </select>
+          <span className="text-xs font-normal text-fc-muted">
+            {requiresCorrection(p, instruction)
+              ? 'Khi chọn False, học sinh phải viết lại câu đúng ngay bên dưới. Giáo viên xem câu sửa khi chấm.'
+              : 'Học sinh chỉ cần chọn True hoặc False.'}
           </span>
         </label>
 

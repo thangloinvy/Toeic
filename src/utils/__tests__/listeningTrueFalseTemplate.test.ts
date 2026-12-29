@@ -59,7 +59,7 @@ assert.equal(
       items: [{ id: '1', text: 'Anti-guess item' }],
     },
   }),
-  true
+  false
 );
 assert.equal(
   isListeningTrueFalseActivity({

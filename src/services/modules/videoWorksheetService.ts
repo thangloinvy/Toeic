@@ -1,3 +1,4 @@
+import { videoAnswerComplete, submittedVideoAnswer } from '../../utils/videoTrueFalse';
 import { loadDemoStore } from '../domains/sharedRpcHelpers';
 import type { WorkspaceSnapshot } from '../../types';
 import { getSupabaseClient, isLiveSupabaseMode } from '../supabaseClient';
@@ -530,6 +531,11 @@ export const videoWorksheetService = {
       if (answers.some((value, index) => hidden.includes(index) ? Boolean(value) : !value)) {
         throw new Error('Trả lời đủ các câu đang hiển thị và bỏ qua các câu đã ẩn.');
       }
+    }
+    if (answers.some((answer, i) => !hidden.includes(i) &&
+        (!videoAnswerComplete(assignment.questions[i], answer) ||
+          submittedVideoAnswer(assignment.questions[i], answer) !== answer))) {
+      throw new Error('Kiểm tra lựa chọn và viết lại các câu False trước khi nộp.');
     }
     const row: VideoWorksheetSubmission = {
       revision, display_revision: displayRevision ?? null, hidden_answer_indexes: hidden,

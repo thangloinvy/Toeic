@@ -2,7 +2,9 @@ import { ReadingTimeline } from './ReadingTimeline';
 import { usesReadingTimeline, moveEvent } from './readingTimelineModel';
 import { wordKey, wordLimits } from './sentenceConnectorModel';
 import { FollowUpNotes, ListEditor, numberedList, CorrectionFields, PassageFields } from './ReadingFollowUp';
-import { needsCorrection, splitUnderlined, type ReadingContext } from './readingContexts';
+import { TrueFalseResponse } from '../shared/TrueFalseResponse';
+import { needsCorrection, validCorrection } from '../../utils/trueFalse';
+import { splitUnderlined, type ReadingContext } from './readingContexts';
 import { DecodeMeanings, Dialogue, InlineWord, OriginalPhrase, ResearchNotes, StorySequence } from './ReadingTemplates';
 import { ReadingJudgmentReview } from './ReadingJudgmentReview';
 import { ListeningTrueFalseTemplate } from './ListeningTrueFalseTemplate';
@@ -1116,7 +1118,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       return (
         <ListeningTrueFalseTemplate
           activity={activity}
-          mode={mode}
+          mode={mode === 'preview' && !showAnswerPreview ? 'taking' : mode}
           answers={ansMap}
           onChangeAnswers={interactive && onChange ? (next) => onChange(next) : undefined}
           falseReasons={trueFalseReasons}
@@ -1138,7 +1140,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (activity.answer_key as Record<string, boolean>)
         : {};
 
-    const correction = presentation === 'paper' && needsCorrection(activity);
+    const correction = mode !== 'key_editor' && needsCorrection(activity);
     if (mode === 'review' && reviewEvidence && !showTeacherSamples) {
       return (
         <ReadingJudgmentReview
@@ -1184,77 +1186,22 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               key={item.id}
               {...navAnchor(item.id)}
               data-page-hidden={itemNavigation?.page !== undefined && Math.floor(idx / 3) !== itemNavigation.page || undefined}
-              data-answered={typeof picked === 'boolean'}
+              data-answered={picked !== null && (!correction || picked || validCorrection(trueFalseReasons[item.id], item.text))}
               className={`exercise-row book-judgment flex flex-col gap-2.5 ${cardTone}`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <TrueFalseResponse
+                label={itemNavigation?.labels.get(item.id) ?? String(idx + 1)}
+                statement={item.text} picked={picked} correction={correction}
+                rewrite={trueFalseReasons[item.id] ?? ''} fieldId={`tf-${activity.id}-${item.id}`}
+                disabled={!interactive} review={isReview} correct={review.correctAnswer}
+                onPick={choice => setChoice(item.id, choice)}
+                onRewrite={text => onTrueFalseReasonsChange?.({ ...trueFalseReasons, [item.id]: text })}
+              >
                 <div className="book-statement text-sm text-fc-text leading-relaxed">
                   <span className="font-bold text-fc-muted mr-1.5">{itemNavigation?.labels.get(item.id) ?? idx + 1}{presentation !== 'paper' && '.'}</span>
                   {item.text}
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {(
-                    [
-                      [true, 'True'],
-                      [false, 'False'],
-                    ] as const
-                  ).map(([boolVal, label]) => {
-                    const isPickedBtn = picked === boolVal;
-                    const isCorrectBtn = review.hasKey && review.correctAnswer === boolVal;
-
-                    let btnClass =
-                      'bg-[var(--fc-study-workspace)] text-fc-text border-[var(--fc-ui-divider)] hover:bg-fc-workspace';
-                    let btnPrefix = '';
-
-                    if (isReview && review.hasKey) {
-                      if (isPickedBtn && review.isCorrect) {
-                        btnClass =
-                          'bg-[var(--fc-study-success)] text-white border-[var(--fc-study-success)] shadow-2xs';
-                        btnPrefix = '✓ ';
-                      } else if (isPickedBtn && !review.isCorrect) {
-                        btnClass =
-                          'bg-[var(--fc-study-error)] text-white border-[var(--fc-study-error)] line-through shadow-2xs';
-                        btnPrefix = '✗ ';
-                      } else if (isCorrectBtn && !review.isCorrect) {
-                        btnClass =
-                          'bg-[var(--fc-study-success-bg)] text-[var(--fc-study-success-ink)] border-[var(--fc-study-success)] ring-2 ring-fc-success/50';
-                        btnPrefix = '✓ ';
-                      } else {
-                        btnClass = 'bg-white/70 text-fc-muted border-[var(--fc-ui-divider)]';
-                      }
-                    } else if (isPickedBtn) {
-                      btnClass = 'bg-[var(--fc-study-selected)] text-[var(--fc-study-primary)] border-[var(--fc-study-selected-border)]';
-                      btnPrefix = '✓ ';
-                    }
-
-                    return (
-                      <button
-                        key={label}
-                        type="button"
-                        disabled={!interactive}
-                        aria-pressed={isPickedBtn}
-                        onClick={() => setChoice(item.id, boolVal)}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${btnClass}`}
-                      >
-                        {btnPrefix}
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {correction && picked === false && (
-                <label className="rt-correction">
-                  Sửa lại câu {itemNavigation?.labels.get(item.id) ?? idx + 1}
-                  {isReview ? <span>{trueFalseReasons[item.id] || 'Chưa sửa câu.'}</span> : (
-                    <textarea rows={2} lang="en" placeholder="Viết lại câu đúng bằng tiếng Anh…"
-                      value={trueFalseReasons[item.id] ?? ''}
-                      onChange={e => onTrueFalseReasonsChange?.({ ...trueFalseReasons, [item.id]: e.target.value })} />
-                  )}
-                </label>
-              )}
+              </TrueFalseResponse>
 
               {isReview ? (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-[var(--fc-ui-divider)]/70 text-xs">

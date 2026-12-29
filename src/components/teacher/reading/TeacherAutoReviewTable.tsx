@@ -1,4 +1,4 @@
-import { needsCorrection } from '../../reading/readingContexts';
+import { needsCorrection } from '../../../utils/trueFalse';
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, MinusCircle, XCircle } from 'lucide-react';
 import type {

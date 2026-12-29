@@ -1,3 +1,4 @@
+import { firstMissingCorrection } from '../../utils/trueFalse';
 import { ReadingReferenceTimeline } from './ReadingReferenceTimeline';
 import { referenceTimeline } from './referenceTimelineModel';
 import { buildReadingContexts } from './readingContexts';
@@ -1422,8 +1423,28 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
   };
 
+  const missingCorrection = useMemo(() => firstMissingCorrection(activeActivities, currentSectionAnswers),
+    [activeActivities, currentSectionAnswers]);
+  const goToCorrection = () => {
+    if (!missingCorrection) return;
+    const { activityId, itemId } = missingCorrection;
+    const row = navigationRows.find(r => r.activityId === activityId && r.itemId === itemId);
+    if (row) selectNavigationRow(row);
+    else setMobilePane('exercises');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const field = document.getElementById(`tf-${activityId}-${itemId}`);
+      field?.scrollIntoView({ block: 'center' });
+      field?.focus({ preventScroll: true });
+    }));
+  };
+
   const handleSubmitSection = async (opts?: { advanceToSectionId?: string | null }) => {
     if (!activeBookId || !activeSectionId || !activeSection) return;
+    if (missingCorrection) {
+      goToCorrection();
+      onNotify?.('Em cần viết lại các câu đã chọn False trước khi nộp bài.', 'info');
+      return;
+    }
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
     }
@@ -3421,7 +3442,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <span className="reading-draft-label hidden sm:inline">{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
                         <span className="hidden min-[360px]:inline sm:hidden">{savingDraft ? 'Lưu...' : 'Lưu'}</span>
                       </button>
-                      {canJump && blanks.length > 0 && (
+                      {canJump && !missingCorrection && blanks.length > 0 && (
                         <span className="hidden sm:inline-flex">
                           <CheckBeforeSubmit
                             missing={blanks.length}
@@ -3436,7 +3457,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 ml-auto">
-                      {canJump && blanks.length > 0 ? (
+                      {missingCorrection ? (
+                        <button type="button" data-testid="reading-primary-cta"
+                          className="fc-button min-h-11 px-4 font-semibold" data-variant="primary"
+                          onClick={goToCorrection}>Sửa câu False</button>
+                      ) : canJump && blanks.length > 0 ? (
                         nextNavRow ? (
                           <button
                             type="button"

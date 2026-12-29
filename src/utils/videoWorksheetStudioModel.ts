@@ -1,3 +1,4 @@
+import { videoPrompt } from './videoTrueFalse';
 import type { VideoWorksheetGradeStatus } from '../types/videoWorksheet';
 import type { SubmissionGradingSummary } from './videoWorksheetGrading';
 import {
@@ -107,7 +108,7 @@ export function parseVideoTimestamp(raw: string | null | undefined): number | nu
 }
 
 function cleanDisplayText(raw: string): string {
-  return stripWorksheetAnswerMarker(raw)
+  return videoPrompt(stripWorksheetAnswerMarker(raw)).statement
     .replace(/\[\[answer(?::[1-9]\d{0,2}(?::image)?)?\]\]/g, '')
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/(?<!\*)\*([^*\n]+)\*/g, '$1')
@@ -221,7 +222,7 @@ export function buildVideoWorksheetStudioModel(params: {
                   slotIndexes: visibleSlots,
                   creativeItems: visibleSlots.map((idx) => ({
                     slotIndex: idx,
-                    promptText: questions[idx] ?? `Câu ${idx + 1}`,
+                    promptText: videoPrompt(questions[idx] ?? `Câu ${idx + 1}`).statement,
                   })),
                 },
               ],
@@ -598,7 +599,7 @@ export function buildVideoStudentPreviewModel(params: {
 
     allVisibleItems.push({
       index: item.index,
-      label: questions[item.index] ?? `Câu ${item.index + 1}`,
+      label: videoPrompt(questions[item.index] ?? `Câu ${item.index + 1}`).statement,
       studentAnswer: answers[item.index] ?? '',
       correctedAnswer: item.correctedAnswer,
       status: item.status,

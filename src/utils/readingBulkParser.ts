@@ -285,6 +285,7 @@ const EXPLICIT_TYPE_LINE_RE = /^\[\s*(?:type|dạng|dang|format)\s*:\s*([a-zA-Z0
 
 const EXPLICIT_TYPE_ALIAS_MAP: Record<string, ReadingActivityType> = {
   true_false: 'true_false',
+  true_false_correction: 'true_false',
   'true/false': 'true_false',
   'true-false': 'true_false',
   tf: 'true_false',
@@ -332,9 +333,11 @@ const EXPLICIT_TYPE_ALIAS_MAP: Record<string, ReadingActivityType> = {
 
 function resolveExplicitTypeDirective(lines: readonly string[]): {
   explicitType?: ReadingActivityType;
+  correction?: boolean;
   cleanedLines: string[];
 } {
   let explicitType: ReadingActivityType | undefined;
+  let correction: boolean | undefined;
   const cleanedLines: string[] = [];
   for (const line of lines) {
     const m = line.trim().match(EXPLICIT_TYPE_LINE_RE);
@@ -345,12 +348,13 @@ function resolveExplicitTypeDirective(lines: readonly string[]): {
         EXPLICIT_TYPE_ALIAS_MAP[m[1].trim().toLowerCase()];
       if (resolved) {
         explicitType = resolved;
+        if (resolved === 'true_false') correction = key === 'true_false_correction';
         continue;
       }
     }
     cleanedLines.push(line);
   }
-  return { explicitType, cleanedLines };
+  return { explicitType, correction, cleanedLines };
 }
 
 /**
@@ -362,6 +366,7 @@ interface RawActivityBlock {
   bodyLines: string[];
   rawBlock: string;
   explicitType?: ReadingActivityType;
+  correction?: boolean;
 }
 
 function stripCheckboxAndBulletPrefix(raw: string): {
@@ -806,7 +811,7 @@ function splitSectionIntoActivities(
   }
 
   if (subStartIndices.length === 0) {
-    const { explicitType, cleanedLines } = resolveExplicitTypeDirective(nonEmpty);
+    const { explicitType, correction, cleanedLines } = resolveExplicitTypeDirective(nonEmpty);
     const firstNonEmptyIdx = cleanedLines.findIndex((l) => l.trim().length > 0);
     if (firstNonEmptyIdx === -1 && !inlineInstruction) return [];
     const firstLineTrimmed = firstNonEmptyIdx >= 0 ? cleanedLines[firstNonEmptyIdx].trim() : '';
@@ -829,7 +834,7 @@ function splitSectionIntoActivities(
         title: `${sectionTitle} Check`,
         instruction,
         bodyLines,
-        explicitType,
+        explicitType, correction,
         rawBlock: [inlineInstruction, ...nonEmpty].filter(Boolean).join('\n').trim(),
       },
     ];
@@ -1312,7 +1317,8 @@ function parseSingleActivityBlock(
       );
     }
 
-    const payload: TrueFalsePayload = { items };
+    const correction = block.correction ?? directiveResolved.correction;
+    const payload: TrueFalsePayload = { items, ...(correction !== undefined ? { require_false_reason: correction } : {}) };
     return {
       draft: {
         tempId: nextTempId('act'),
@@ -2605,7 +2611,8 @@ export function parseBulkTypedActivityContent(
   rawText: string,
   instructionHint = ''
 ): ParsedBulkTypedActivityResult | null {
-  const raw = String(rawText ?? '').trim();
+  const directive = activityType === 'true_false' ? resolveExplicitTypeDirective(rawText.split(/\r?\n/)) : null;
+  const raw = (directive?.explicitType === 'true_false' ? directive.cleanedLines.join('\n') : rawText).trim();
   if (!raw) return null;
 
   const preExample = extractLeadingExampleSentence(
@@ -2707,7 +2714,7 @@ export function parseBulkTypedActivityContent(
     return {
       itemCount: items.length,
       keyedCount: Object.keys(ansMap).length,
-      payload: attachBodyExample({ items } satisfies TrueFalsePayload),
+      payload: attachBodyExample({ items, ...(directive?.correction !== undefined ? { require_false_reason: directive.correction } : {}) } satisfies TrueFalsePayload),
       answerKey: ansMap,
       gradingMode: 'auto',
       ...(leadingExample ? { exampleText: leadingExample } : {}),
@@ -3123,6 +3130,7 @@ export function mergeBulkTypedActivityContent(params: {
     }
     return {
       payload: {
+        ...(activityType === 'true_false' ? currentPayload : {}),
         ...parsed.payload,
         ...audioFields,
         ...replaceExampleFields,
@@ -3183,7 +3191,7 @@ export function mergeBulkTypedActivityContent(params: {
       return { ...it, id };
     });
     return {
-      payload: { ...audioFields, ...appendExampleFields, items: [...curItems, ...appended] },
+      payload: { ...currentPayload, ...parsed.payload, ...appendExampleFields, items: [...curItems, ...appended] } as TrueFalsePayload,
       answerKey: curKey,
     };
   }
