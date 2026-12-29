@@ -106,6 +106,7 @@ interface ReadingChapterStoryPanelProps {
   nonCopyableEvidenceLabels?: boolean;
   evidenceMarks?: readonly LabeledEvidenceMark[];
   allowListeningCloze?: boolean;
+  rememberPreferences?: boolean;
   liveTimerRef?: React.MutableRefObject<LiveTimedReadingSnapshot>;
   onQuickSaveGlossaryWord?: (draft: {
     word: string;
@@ -168,6 +169,7 @@ export const ReadingChapterStoryPanel: React.FC<
   highlightedEvidence = null,
   evidenceMarks = [],
   allowListeningCloze = false,
+  rememberPreferences = true,
   liveTimerRef,
   onQuickSaveGlossaryWord,
   onTimedReadingUpdate,
@@ -192,6 +194,7 @@ export const ReadingChapterStoryPanel: React.FC<
   });
   const changeThemeMode = (next: ReadingThemeMode) => {
     setThemeMode(next);
+    if (!rememberPreferences) return;
     try {
       localStorage.setItem(READING_THEME_STORAGE_KEY, next);
     } catch {
@@ -327,6 +330,7 @@ export const ReadingChapterStoryPanel: React.FC<
   };
 
   const persistAudioPos = (sec: number) => {
+    if (!rememberPreferences) return;
     try {
       window.localStorage.setItem(audioPosStorageKey, String(Math.floor(sec)));
     } catch {
@@ -335,6 +339,7 @@ export const ReadingChapterStoryPanel: React.FC<
   };
 
   const clearSavedAudioPos = () => {
+    if (!rememberPreferences) return;
     try {
       window.localStorage.removeItem(audioPosStorageKey);
     } catch {
@@ -343,6 +348,7 @@ export const ReadingChapterStoryPanel: React.FC<
   };
 
   const readSavedAudioPos = (maxEnd: number): number | null => {
+    if (!rememberPreferences) return null;
     try {
       const raw = window.localStorage.getItem(audioPosStorageKey);
       if (!raw) return null;

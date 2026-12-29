@@ -1,4 +1,4 @@
-"""Check both reference readers with identical local book data and isolated sessions."""
+"""Compare student and teacher book templates with identical local book data and isolated sessions."""
 import os
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
@@ -35,6 +35,15 @@ def seed(page, teacher):
             snap.readingSections.push({...section, id, title: name, category:'discussion',
                 content_markdown:body, sort_order:order, is_unlocked:!teacher})
         }
+        snap.readingSections.push({...section, id:'exercise', title:'Chapter 1: The notebook',
+            category:'chapter_check', content_markdown:'Anne had a red notebook.', sort_order:102,
+            is_unlocked:!teacher})
+        snap.readingActivities.push({
+            id:'notebook-colour', section_id:'exercise', activity_type:'multiple_choice',
+            sort_order:1, grading_mode:'auto', title:'Colour', instruction:'Choose one colour.',
+            payload:{items:[{id:'1',prompt:'What colour was the notebook?',
+                options:[{id:'A',text:'Red'},{id:'B',text:'Blue'}]}]}, answer_key:{1:'A'}
+        })
         demo.saveDemoSnapshot(snap)
         return student?.pin_code
     }""", [teacher, TITLE, TREE, DATES])
@@ -104,6 +113,16 @@ def receipts(page):
         .readingSubmissions.filter(s => s.section_id === 'tree')""")
 
 
+def check_exercise(reader):
+    expect(reader.get_by_test_id('reading-exercise-bar')).to_be_visible()
+    expect(reader.get_by_test_id('reading-split-workspace')).to_be_visible()
+    expect(reader.locator('.editorial-reading-prose')).to_contain_text('Anne had a red notebook.')
+    expect(reader.locator('.exercise-choice')).to_have_count(2)
+    expect(reader.locator('.exercise-choice[data-outcome]')).to_have_count(0)
+    expect(reader.locator('.exercise-choice[aria-pressed=true]')).to_have_count(0)
+    return reader.get_by_test_id('reading-multiple-choice').inner_text()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='chrome', headless=True)
     options = dict(viewport={'width': 1440, 'height': 960}, reduced_motion='reduce', service_workers='block')
@@ -126,6 +145,44 @@ with sync_playwright() as pw:
     teacher.locator('div.truncate').filter(has_text='Timeline').last.click()
     launch.click()
     expect(teacher.get_by_test_id('reading-reference-timeline')).to_be_visible()
+    teacher.keyboard.press('Escape')
+    teacher.locator('div.truncate').filter(has_text='The notebook').last.click()
+    launch.click()
+    preview = teacher.locator('[data-book-preview]')
+    exercise = check_exercise(preview)
+    expect(preview.get_by_role('button', name='Lưu nháp')).to_have_count(0)
+    teacher.set_viewport_size({'width': 390, 'height': 844})
+    preview.get_by_role('button', name='Cỡ chữ và tiện ích', exact=True).click()
+    tools = teacher.get_by_role('dialog', name='Cỡ chữ và tiện ích đọc')
+    expect(tools).to_be_visible()
+    teacher.keyboard.press('Escape')
+    expect(preview).to_be_visible()
+    preview.get_by_role('button', name='Cỡ chữ và tiện ích', exact=True).click()
+    tools.get_by_role('button', name='Lưu từ mới vào Kho chung', exact=True).click()
+    expect(teacher.get_by_role('button', name='Chỉ xem thử')).to_be_disabled()
+    teacher.keyboard.press('Escape')
+    preview.get_by_role('button', name='Câu hỏi', exact=True).click()
+    red = preview.locator('.exercise-choice').filter(has_text='Red')
+    red.click()
+    preview.get_by_role('button', name='Hiện đáp án').click()
+    expect(red).to_have_attribute('data-outcome', 'correct')
+    preview.get_by_role('button', name='Ẩn đáp án').click()
+    expect(red).to_have_attribute('aria-pressed', 'true')
+    expect(preview.locator('.exercise-choice[data-outcome]')).to_have_count(0)
+    teacher.set_viewport_size({'width': 1280, 'height': 800})
+    preview.get_by_role('button', name='Kiểm tra bài', exact=True).click()
+    preview.get_by_role('button', name='Nộp thử', exact=True).click()
+    expect(preview.get_by_test_id('reading-review-breakdown')).to_contain_text('1/1 điểm')
+    preview.get_by_role('button', name='Tiếp tục làm thử').click()
+    expect(red).to_have_attribute('aria-pressed', 'true')
+    teacher.keyboard.press('Escape')
+    launch.click()
+    check_exercise(preview)
+    assert teacher.evaluate("""async () => {
+        const data = (await import('/src/services/demoStore.ts')).loadDemoSnapshot()
+        return !data.readingSubmissions.some(s => s.section_id === 'exercise') &&
+            !Object.keys(localStorage).some(k => k.startsWith('fc:reading-draft:') && k.endsWith(':exercise'))
+    }""")
     teacher.close()
     print('PASS teacher preview: Family Tree, local-only read state, Timeline')
 
@@ -144,4 +201,11 @@ with sync_playwright() as pw:
     student.get_by_role('button', name='Continue', exact=True).click()
     expect(student.get_by_test_id('reading-reference-timeline')).to_be_visible()
     print('PASS matching tree, translation, saved read status, no points, continue to Timeline')
+    student.goto(url.replace('sectionId=tree', 'sectionId=exercise'))
+    live = student.locator('.reading-edition')
+    current = check_exercise(live)
+    assert current == exercise
+    expect(live.get_by_role('button', name='Hiện đáp án')).to_have_count(0)
+    expect(live.get_by_role('button', name='Lưu nháp')).to_be_visible()
+    print('PASS shared chapter, mobile tools, scoped answer reveal, local submission and preview reset')
     browser.close()

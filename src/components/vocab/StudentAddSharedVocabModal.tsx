@@ -21,16 +21,17 @@ import {
 } from '../../utils/vocabMediaHelper';
 import { speakEnglishWord } from '../../utils/vocabStudy';
 
-interface StudentAddSharedVocabModalProps {
+type StudentAddSharedVocabModalProps = {
   open: boolean;
   draft?: QuickAddVocabDraft | null;
-  pin: string;
-  studentId?: string | null;
   defaultSourceLabel?: string;
   onClose: () => void;
   onSaved?: (result: StudentVocabRequestResult) => void;
   onSwitchToBulk?: () => void;
-}
+} & (
+  | { preview?: false; pin: string; studentId?: string | null }
+  | { preview: true; pin?: never; studentId?: never }
+);
 
 const POS_QUICK_OPTIONS = [
   { value: '(n)', label: '(n) Danh từ' },
@@ -45,6 +46,7 @@ export const StudentAddSharedVocabModal: React.FC<
 > = ({
   open,
   draft = null,
+  preview,
   pin,
   studentId = null,
   defaultSourceLabel = 'Kho từ vựng chung',
@@ -175,6 +177,7 @@ export const StudentAddSharedVocabModal: React.FC<
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (preview) return;
     const cleanWord = word.trim();
     if (!cleanWord) {
       setError('Vui lòng nhập Từ / Cụm từ tiếng Anh.');
@@ -237,7 +240,9 @@ export const StudentAddSharedVocabModal: React.FC<
       open={open}
       onClose={onClose}
       title="➕ Thêm từ mới vào Kho Từ vựng chung"
-      subtitle="Từ sẽ được kích hoạt ngay lập tức vào bộ Flashcard SRS hôm nay và chia sẻ cùng kho của lớp"
+      subtitle={preview
+        ? 'Bản xem thử không lưu từ vào kho chung hay thẻ ôn tập của học sinh.'
+        : 'Từ sẽ được kích hoạt ngay lập tức vào bộ Flashcard SRS hôm nay và chia sẻ cùng kho của lớp'}
       maxWidthClass="max-w-xl"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
@@ -468,7 +473,7 @@ export const StudentAddSharedVocabModal: React.FC<
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={preview || submitting}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-fc-primary rounded-lg hover:bg-fc-hover disabled:opacity-50 shadow-2xs"
           >
             {submitting ? (
@@ -477,7 +482,7 @@ export const StudentAddSharedVocabModal: React.FC<
               <Plus className="w-3.5 h-3.5" />
             )}
             <span>
-              {submitting ? 'Đang lưu...' : 'Lưu ngay vào Kho chung & SRS'}
+              {preview ? 'Chỉ xem thử' : submitting ? 'Đang lưu...' : 'Lưu ngay vào Kho chung & SRS'}
             </span>
           </button>
         </div>

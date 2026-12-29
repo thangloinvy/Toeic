@@ -69,8 +69,16 @@ Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connect
 - Văn bản trích xuất ở trang 63 đã mất đường nối. `familyTreeModel.ts` lưu riêng các quan hệ đã xác định cho bản sách này. Khi nội dung thay đổi ngoài khoảng trắng, dấu nháy hoặc tiêu đề đầu trang, cả hai màn hình trở về văn bản để giáo viên và học sinh thấy phần vừa sửa.
 - Để dùng lại mẫu ba thế hệ cho một sách khác, khai báo dữ liệu `FamilyTree` và cách nhận diện bản sách trong `familyTreeFor`. Các hộ gia đình dùng chung đối tượng cho cùng một người. Trong `adults`, xếp hai vợ chồng kề nhau theo thứ tự `parents` và xếp anh chị em cùng nhánh liền nhau. Kiểm tra sơ đồ với bản gốc trước khi giao.
 
-## Đồng bộ mục tham khảo
+## Đồng bộ với Xem như Học sinh
 
-Trang học sinh và **Xem như Học sinh** cùng gọi `resolveReadingReference` và dùng `ReferenceReader`. Khi thêm dạng tham khảo, đăng ký điều kiện nhận diện và giao diện tại hai điểm dùng chung này. Các mục có bài tập và phiếu bài tập vẫn dùng luồng riêng.
+Trang học sinh và bản xem trước của giáo viên đều mở `ReadingWorkspace` trong `StudentReadingTab.tsx`. Khi thêm dạng bài, chỉ cần cài đặt trong luồng đọc chung, gồm bố cục trang, bản đồ câu hỏi, tương tác và kết quả. Không tạo nhánh hiển thị riêng theo vai trò trong trang biên tập sách. Mục **Xem lời giải** của phiếu bài tập có luồng riêng.
 
-Giáo viên có thể xem thử cả mục đang khóa. Nút đánh dấu đã đọc chỉ thay đổi trạng thái trong cửa sổ xem trước. Với học sinh, ứng dụng kiểm tra quyền truy cập và lưu tiến độ đọc, không tính điểm. `pnpm run test:progress` chạy kiểm thử đối chiếu hai màn hình trên máy chủ Vite demo cổng 4726.
+- Bản xem trước lấy nội dung mục đã lưu, kể cả sách nháp và chương khóa. Bài đọc, mẫu viết, từ vựng, Before Reading và các cặp hoạt động dùng cùng dữ liệu, thứ tự và cách chọn giao diện như trang học sinh.
+- **Hiện đáp án** là công cụ riêng của giáo viên. Khi ẩn lại, các lựa chọn trước đó vẫn còn. **Nộp thử** dùng bộ chấm tại máy và hiển thị kết quả theo cài đặt của sách. Câu tự luận vẫn ở trạng thái chờ chấm.
+- Không truyền mã PIN, hồ sơ hay bài nộp của học sinh vào cửa sổ xem thử. Câu trả lời, kết quả và tiến độ thử chỉ nằm trong bộ nhớ cho tới khi đóng cửa sổ. Không thể lưu từ vào kho chung từ bản xem thử.
+- `readingActivityForStudent` dùng chung quy tắc ẩn đáp án cho bản xem trước và tài khoản demo. Khi sử dụng trực tuyến, máy chủ kiểm soát dữ liệu mà học sinh được nhận.
+- `pnpm run test:progress` kiểm tra hai vai trò trên máy chủ Vite demo cổng 4726, gồm mở bài, chuyển khung, ẩn và hiện đáp án, thử xem điểm, đóng và mở lại.
+
+### Mục tham khảo
+
+Đăng ký điều kiện nhận diện trong `resolveReadingReference` và giao diện trong `ReferenceReader`. Nút đánh dấu đã đọc chỉ lưu tiến độ cho học sinh. Các mục có bài tập đi qua luồng làm bài chung.

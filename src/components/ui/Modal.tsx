@@ -64,7 +64,7 @@ export const Modal: React.FC<ModalProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       const isTopmost = activeModalStack[activeModalStack.length - 1] === modalToken;
-      if (!isTopmost || (e.target instanceof Element && e.target.closest('dialog[data-capture-dialog]'))) return;
+      if (!isTopmost || (e.target instanceof Element && e.target.closest('dialog[data-capture-dialog], dialog[open]:modal'))) return;
 
       if (e.key === 'Escape' && !e.isComposing) {
         // A nested disclosure can opt into handling its own Escape before this dialog closes.

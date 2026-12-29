@@ -1,9 +1,3 @@
-import { resolveReadingReference } from '../reading/readingReferenceModel';
-import { ReferencePreview } from '../reading/ReadingReference';
-import { getTrueFalseReasonAnswerKey } from '../../types/reading';
-import { normalizeTrueFalseReasonsMap } from '../../utils/listeningTrueFalseTemplate';
-import { buildReadingContexts } from '../reading/readingContexts';
-import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer } from '../reading/readingLinkedQuestionAnswers';
 import './teacherContextWorkbench.css';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
@@ -101,8 +95,6 @@ import {
 import {
   ReadingActivityRenderer
 } from '../reading/ReadingActivityRenderer';
-import { useSentenceLinks } from '../reading/useSentenceLinks';
-import { updateLinkedAnswers } from '../reading/sentenceConnectorModel';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
@@ -141,7 +133,6 @@ import {
   extractAutoActivitiesFromExerciseMarkdown,
   extractReferencedChapterNumbers,
 } from '../../utils/readingZipSmartOrganizer';
-import { ReadingPaperHeading, ReadingPaperSwitch, ReadingPaperTitle } from '../reading/ReadingPaper';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
 import {
   assertNoBase64MediaUrl,
@@ -159,6 +150,11 @@ import {
 } from '../../utils/readingProgressHelper';
 import type { ReadingBookEditorTab } from './reading/ReadingBookEditorModal';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
+
+const ReadingBookPreview = lazyWithRetry(
+  () => import('../reading/StudentReadingTab').then(m => ({ default: m.ReadingBookPreview })),
+  'ReadingBookPreview',
+);
 
 const ReadingAudioManagerModal = lazyWithRetry(
   () =>
@@ -365,10 +361,6 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     null
   );
   const pendingSelectSecIdRef = useRef<string | null>(null);
-  const [previewTools, setPreviewTools] = useState<HTMLDivElement | null>(null);
-  const [previewPane, setPreviewPane] = useState<'story' | 'exercises'>('story');
-  const [previewAnswers, setPreviewAnswers] = useState(false);
-  const [previewLinkedDraft, setPreviewLinkedDraft] = useState<Record<string, ReadingStudentActivityAnswer>>({});
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false);
   const [secAudioDraft, setSecAudioDraft] = useState('');
   const [savingSecAudio, setSavingSecAudio] = useState(false);
@@ -630,9 +622,6 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         .sort((a, b) => a.sort_order - b.sort_order),
     [activities, selectedEditorSecId]
   );
-  const { links: previewLinks, flowFor } = useSentenceLinks(
-    editorActivities, previewLinkedDraft, studentPreviewOpen && !worksheetId && !previewAnswers,
-  );
 
   useEffect(() => {
     const nextDrafts: Record<string, ReadingStudentActivityAnswer> = {};
@@ -649,16 +638,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     [bookSections, selectedEditorSecId]
   );
 
-  const previewReference = useMemo(() =>
-    studentPreviewOpen && !worksheetId && selectedBook && activeEditorSection
-      ? resolveReadingReference(selectedBook, activeEditorSection, editorActivities.length) : null,
-  [studentPreviewOpen, worksheetId, selectedBook, activeEditorSection, editorActivities.length]);
-  const closeStudentPreview = () => {
-    setStudentPreviewOpen(false);
-    setPreviewAnswers(false);
-    setPreviewPane('story');
-    setPreviewLinkedDraft({});
-  };
+  const closeStudentPreview = () => setStudentPreviewOpen(false);
   const previewPassage = useMemo(
     () => worksheetId
       ? resolveWorksheetPassage(activeEditorSection?.content_markdown, editorActivities)
@@ -4406,104 +4386,51 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         open={studentPreviewOpen && Boolean(activeEditorSection)}
         onClose={closeStudentPreview}
         title={`${worksheetId ? "Xem lời giải" : "Xem thử như Học sinh"} — ${activeEditorSection?.title ?? ''}`}
-        subtitle={previewReference ? 'Thao tác thử không lưu vào tiến độ của học sinh.' : selectedBook ? `${worksheetId ? 'Phiếu' : 'Sách'}: ${selectedBook.title}` : undefined}
+        subtitle={worksheetId ? selectedBook?.title : 'Thao tác thử không lưu vào tiến độ của học sinh.'}
         maxWidthClass={worksheetId ? 'max-w-6xl' : 'max-w-[96rem]'}
         bodyClassName={worksheetId ? 'p-4 sm:p-5 overflow-y-auto' : 'edition-preview'}
       >
-        {activeEditorSection && selectedBook && (() => {
-          if (previewReference) {
-            return <ReferencePreview key={activeEditorSection.id} reference={previewReference}
-              book={selectedBook.title} onBack={closeStudentPreview} />;
-          }
+        {activeEditorSection && selectedBook && (worksheetId ? (() => {
+          // Worksheet solutions belong to the teacher editor, outside extensive reading.
           const story = Boolean(previewPassage || activeEditorSection.content_markdown?.trim() ||
             resolveEffectiveSectionAudio(activeEditorSection, selectedBook.audio_url, bookSections));
-          const questionPairs = resolveQuestionPairs(!worksheetId && !previewAnswers ? editorActivities : []);
-          const contexts = buildReadingContexts(worksheetId ? [] : editorActivities, previewLinkedDraft);
           const split = story && editorActivities.length > 0;
-          const storyPanel = story ? (
-            <ReadingChapterStoryPanel
-              plainPassage={previewPassage}
-              paper={!worksheetId}
-              toolOutlet={previewTools}
-              onRevealStory={() => setPreviewPane('story')}
-              layoutMode={split ? 'split' : 'full'}
-              section={activeEditorSection}
-              bookAudioUrl={selectedBook.audio_url}
-              allBookSections={bookSections}
-              characterSections={bookSections.filter(
-                (s) => isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
-              )}
-              isSubmittedView={false}
-            />
-          ) : null;
           return (
-            <>
-              {!worksheetId && (
-                <div className="edition-spine">
-                  <ReadingPaperTitle title={selectedBook.title} />
-                  <div className="edition-reader-tools" ref={setPreviewTools} />
-                  {editorActivities.length > 0 && (
-                    <button className="edition-answer-toggle" type="button" aria-pressed={previewAnswers}
-                      onClick={() => { setPreviewAnswers(value => !value); setPreviewPane('exercises'); }}>
-                      {previewAnswers ? 'Ẩn đáp án' : 'Hiện đáp án'}
-                    </button>
-                  )}
+            <div className={split ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}>
+              {story && (
+                <div className={split ? 'lg:col-span-7 min-w-0' : 'min-w-0'}>
+                  <ReadingChapterStoryPanel
+                    plainPassage={previewPassage}
+                    layoutMode={split ? 'split' : 'full'}
+                    section={activeEditorSection}
+                    bookAudioUrl={selectedBook.audio_url}
+                    allBookSections={bookSections}
+                    characterSections={bookSections.filter(
+                      s => isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
+                    )}
+                    isSubmittedView={false}
+                  />
                 </div>
               )}
-              {!worksheetId && split && <ReadingPaperSwitch pane={previewPane} onChange={setPreviewPane} />}
-              <div data-reader-panes={!worksheetId && split || undefined}
-                data-mobile-pane={!worksheetId && split ? previewPane : undefined}
-                className={worksheetId ? split ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'
-                  : split ? 'edition-spread' : 'edition-single'}>
-                {storyPanel ? (
-                  <div data-reader-pane={worksheetId ? undefined : 'story'}
-                    className={worksheetId && split ? 'lg:col-span-7 min-w-0' : 'min-w-0'}>
-                    {storyPanel}
-                  </div>
-                ) : null}
-                {editorActivities.length > 0 && (
-                  <div data-reader-pane={worksheetId ? undefined : 'exercises'}
-                    className={worksheetId ? 'lg:col-span-5 space-y-4 min-w-0' : 'edition-preview-exercises'}>
-                    {!worksheetId && !story && <ReadingPaperHeading section={activeEditorSection} />}
-                    {!worksheetId && <h3 className="edition-exercise-title">Bài tập đọc hiểu</h3>}
-                    {editorActivities.filter(act => ![...questionPairs.values()].some(pair => pair.answerId === act.id)).map(act => {
-                      const linkedQuestions = questionPairs.get(act.id) ?? null;
-                      const reasonsKey = getTrueFalseReasonAnswerKey(act.id);
-                      return (
-                      <div key={act.id} className={worksheetId ? 'bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 shadow-xs' : undefined}>
-                        <ReadingActivityRenderer
-                          activity={linkedActivityPresentation(act, linkedQuestions)}
-                          presentation={!worksheetId ? 'paper' : undefined}
-                          mode="preview"
-                          value={previewLinkedDraft[act.id]}
-                          readingContext={contexts.get(act.id)}
-                          trueFalseReasons={normalizeTrueFalseReasonsMap(previewLinkedDraft[reasonsKey])}
-                          onTrueFalseReasonsChange={!worksheetId && !previewAnswers ? reasons =>
-                            setPreviewLinkedDraft(prev => ({ ...prev, [reasonsKey]: reasons })) : undefined}
-                          sentenceFlow={flowFor(act.id)}
-                          onChange={!worksheetId && !previewAnswers ? next => setPreviewLinkedDraft(previous =>
-                            updateLinkedAnswers(previous, act.id, next, previewLinks.get(act.id))) : undefined}
-                          linkedAnswers={linkedQuestions?.choiceId === act.id ? {
-                            responses: linkedAnswerValues(linkedQuestions, previewLinkedDraft[linkedQuestions.answerId]),
-                            onChange: (itemId, response) => setPreviewLinkedDraft(prev => ({
-                              ...prev,
-                              [linkedQuestions.answerId]: updateLinkedAnswer(linkedQuestions, prev[linkedQuestions.answerId], itemId, response),
-                            })),
-                          } : undefined}
-                          showAnswerPreview={Boolean(worksheetId) || previewAnswers}
-                          showTeacherSamples={!worksheetId && previewAnswers}
-                          passageInWorksheetPane={Boolean(previewPassage)}
-                          sectionPassage={previewPassage ?? activeEditorSection.content_markdown ?? ''}
-                        />
-                      </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </>
+              {editorActivities.length > 0 && (
+                <div className="lg:col-span-5 space-y-4 min-w-0">
+                  {editorActivities.map(act => (
+                    <div key={act.id} className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-4 shadow-xs">
+                      <ReadingActivityRenderer activity={act} value={undefined} mode="preview" showAnswerPreview
+                        passageInWorksheetPane={Boolean(previewPassage)}
+                        sectionPassage={previewPassage ?? activeEditorSection.content_markdown ?? ''} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           );
-        })()}
+        })() : (
+          <Suspense fallback={<p role="status" className="p-4">Đang mở trang đọc…</p>}>
+            <ReadingBookPreview key={activeEditorSection.id} book={selectedBook} section={activeEditorSection}
+              sections={bookSections} activities={editorActivities} onClose={closeStudentPreview} onNotify={onNotify} />
+          </Suspense>
+        ))}
       </Modal>
 
       <QuickAddVocabModal

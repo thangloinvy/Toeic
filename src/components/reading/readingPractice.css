@@ -1,8 +1,8 @@
 /* The reading desk owns its header only while a student has a book open. */
 .student-studio-shell:has(main .reading-edition) > :is(header, div:has(.fc-dock-tab)),
-main:has(.reading-edition) [data-testid="student-workspace-nav"] { display: none; }
-main:has(.reading-edition) { padding: 0; }
-.student-portal-root .reading-edition {
+main:has(.reading-edition:not([data-book-preview])) [data-testid="student-workspace-nav"] { display: none; }
+main:has(.reading-edition:not([data-book-preview])) { padding: 0; }
+:is(.student-portal-root, .edition-preview) .reading-edition {
   --fc-reader-padding: clamp(1.25rem, 5.56vw, 5rem);
   --book-gutter: clamp(1.5rem, 3.61vw, 3.25rem);
   background: var(--fc-study-paper);
@@ -11,6 +11,7 @@ main:has(.reading-edition) { padding: 0; }
   font-family: var(--fc-font-ui);
   overflow-wrap: anywhere;
 }
+.edition-preview .reading-edition[data-book-preview] { min-height: 0; }
 .reading-edition .edition-spine {
   min-height: 56px;
   gap: .25rem .75rem;
@@ -678,7 +679,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
 }
 .edition-mobile-tools-btn, .edition-tools-sheet { display: none; }
 @media (width < 64rem) {
-  .student-portal-root .reading-edition { --fc-reader-padding: 1rem; --book-gutter: 0; overflow-x: clip; }
+  :is(.student-portal-root, .edition-preview) .reading-edition { --fc-reader-padding: 1rem; --book-gutter: 0; overflow-x: clip; }
   .reading-edition .edition-spine {
     position: sticky;
     top: 0;
@@ -892,6 +893,13 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
     white-space: nowrap;
     flex-shrink: 0;
   }
+  .reading-edition [data-paper-footer] .reading-skip-to-next {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+  .reading-edition [data-paper-footer] .reading-skip-to-next svg { flex: none; }
   .reading-edition [data-paper-footer] .book-missing {
     flex: 1 1 auto;
     min-width: 0;

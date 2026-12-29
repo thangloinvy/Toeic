@@ -1,5 +1,6 @@
 import { firstMissingCorrection } from '../../utils/trueFalse';
-import { ReferenceReader } from './ReadingReference';
+import { useReadingBookPreview, type PreviewSource } from './useReadingBookPreview';
+import { ReferencePreview, ReferenceReader } from './ReadingReference';
 import { resolveReadingReference } from './readingReferenceModel';
 import { buildReadingContexts } from './readingContexts';
 import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
@@ -214,7 +215,25 @@ function getStudentShelfHeading(name?: string | null): string {
   return `Tủ sách của ${display}`;
 }
 
-export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
+type WorkspaceProps = Omit<StudentReadingTabProps, 'student' | 'pin'> & (
+  | { preview?: never; student: StudentReadingTabProps['student']; pin: string }
+  | { preview: ReturnType<typeof useReadingBookPreview>; student?: never; pin?: never }
+);
+
+export const StudentReadingTab: React.FC<StudentReadingTabProps> = props => <ReadingWorkspace {...props} />;
+
+export function ReadingBookPreview(props: PreviewSource & {
+  onClose: () => void;
+  onNotify?: StudentReadingTabProps['onNotify'];
+}) {
+  const preview = useReadingBookPreview(props);
+  return <ReadingWorkspace preview={preview} vocabCards={[]} onExitBook={props.onClose}
+    initialBookId={props.book.id} initialSectionId={props.section.id} onNotify={props.onNotify} />;
+}
+
+// Both entry points render the exact same section. Only students have a PIN and a storage identity.
+const ReadingWorkspace: React.FC<WorkspaceProps> = ({
+  preview,
   student,
   pin,
   onWorksheetExit,
@@ -244,7 +263,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [pendingTocBookId, setPendingTocBookId] = useState<string | null>(null);
   const shelfReturn = useRef<{ id: string; top: number } | null>(null);
   const [activeBookId, setActiveBookId] = useState<string | null>(initialBookId);
-  const [bookDetail, setBookDetail] = useState<StudentReadingBookDetailPayload | null>(null);
+  const [loadedBook, setBookDetail] = useState<StudentReadingBookDetailPayload | null>(null);
+  const bookDetail = preview?.detail ?? loadedBook;
+  const previewKeys = Boolean(preview?.showKeys);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const detailRequest = useRef(0);
 
@@ -283,8 +304,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const acknowledgeDraft = (section: string, answers: Record<string, ReadingStudentActivityAnswer>) =>
     setDraftReceipt({ section, answers, time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) });
 
-  const readingDraftBackupKey = (bookId: string, sectionId: string) =>
-    `fc:reading-draft:v1:${student.id}:${bookId}:${sectionId}`;
+  const readingDraftBackupKey = (bookId: string, sectionId: string) => {
+    if (!student) throw new Error('Preview has no student draft storage');
+    return `fc:reading-draft:v1:${student.id}:${bookId}:${sectionId}`;
+  };
   const writeReadingDraftBackup = (
     bookId: string,
     sectionId: string,
@@ -330,6 +353,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   // Flush any pending draft to localStorage immediately if tab closes/hides.
   useEffect(() => {
+    if (!student) return;
     const flushPending = () => {
       const p = pendingDraftRef.current;
       if (p) writeReadingDraftBackup(p.bookId, p.sectionId, p.answers);
@@ -340,7 +364,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       window.removeEventListener('pagehide', flushPending);
       window.removeEventListener('beforeunload', flushPending);
     };
-  }, [student.id]);
+  }, [student?.id]);
 
   // Highlight-to-Add Vocab & Labeled Evidence Snippets (#220)
   const [studentProposeDraft, setStudentProposeDraft] =
@@ -389,6 +413,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   });
   const changeReviewFont = (k: 'sm' | 'md' | 'lg') => {
     setReviewFont(k);
+    if (preview) return;
     try {
       localStorage.setItem('toeic_review_font', k);
     } catch {
@@ -487,16 +512,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   }, []);
 
   const updateSplitRatioPct = useCallback((nextRaw: number) => {
+    if (preview) return setSplitRatioPct(nextRaw);
     const saved = saveStudentDisplayPrefs({ splitRatioPct: nextRaw });
     setSplitRatioPct(saved.splitRatioPct);
-  }, []);
+  }, [preview]);
 
   const toggleHideIllustrations = useCallback(() => {
     setHideIllustrations((prev) => {
+      if (preview) return !prev;
       const saved = saveStudentDisplayPrefs({ hideIllustrations: !prev });
       return saved.hideIllustrations;
     });
-  }, []);
+  }, [preview]);
 
   const handleChangeSplitLayoutChoice = useCallback(
     (next: SplitLayoutChoice) => {
@@ -659,6 +686,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   }, [activeSectionId]);
 
   const loadBooks = useCallback(async () => {
+    if (pin === undefined) return;
     setLoadingBooks(true);
     try {
       const list = await dataService.getStudentReadingBooks(pin);
@@ -679,6 +707,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   const loadBookDetail = useCallback(
     async (bookId: string, preserveActiveSec = false) => {
+      if (pin === undefined) return;
       const request = ++detailRequest.current;
       setLoadingDetail(true);
       try {
@@ -828,7 +857,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         if (request === detailRequest.current) setLoadingDetail(false);
       }
     },
-    [pin, student.id, initialBookId, initialSectionId, onNotify]
+    [pin, student?.id, initialBookId, initialSectionId, onNotify]
   );
 
   useEffect(() => {
@@ -938,9 +967,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   );
 
   const isWorksheet = Boolean(bookDetail && isWorksheetBook(bookDetail.book));
-  const referencePage = useMemo(() => bookDetail && activeSection?.is_unlocked
+  const referencePage = useMemo(() => bookDetail && activeSection && (activeSection.is_unlocked || preview)
     ? resolveReadingReference(bookDetail.book, activeSection, activeActivities.length) : null,
-    [bookDetail, activeSection, activeActivities.length]);
+    [bookDetail, activeSection, activeActivities.length, preview]);
   const bookMenuRef = useRef<HTMLDetailsElement>(null);
   const bookTocId = useId();
   const [bookTocOpen, setBookTocOpen] = useState(false);
@@ -1074,6 +1103,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     nextState: MultiSelectRemediationState
   ) => {
     if (!activeBookId || !activeSectionId || !activeSub) return;
+    if (preview) {
+      const answers = { ...activeSub.answers, [getMultiSelectRemediationAnswerKey(actId)]: nextState };
+      setDraftAnswersBySec(prev => ({ ...prev, [activeSectionId]: answers }));
+      preview.submit(answers);
+      return;
+    }
     setSavingRemediationActId(actId);
     try {
       const nextAnswers: Record<string, ReadingStudentActivityAnswer> = {
@@ -1106,7 +1141,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   };
 
   const handleSubmitRedoRewrites = async () => {
-    if (!activeBookId || !activeSectionId || !activeSection || !activeSub) return;
+    if (preview || !activeBookId || !activeSectionId || !activeSection || !activeSub) return;
     const missingItems: string[] = [];
     const nextAnswers: Record<string, ReadingStudentActivityAnswer> = {
       ...(activeSub.answers ?? {}),
@@ -1192,7 +1227,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   const lastAutoSavedAt = draftReceipt?.section === activeSectionId && draftReceipt?.answers === currentSectionAnswers
     ? draftReceipt.time : null;
-  const beforeReadingEnabled = progressBookEnabled && !isSubmittedView && activeSection?.category === 'pre_reading'
+  const beforeReadingEnabled = progressBookEnabled && !isSubmittedView && !previewKeys && activeSection?.category === 'pre_reading'
     && /^before reading$/iu.test(activeSection.title.trim()) && activeActivities.length > 0;
   const [beforeStep, setBeforeStep] = useState<{ section: string; stepId: string }>();
   const chosenBeforeStep = beforeStep?.section === activeSectionId ? beforeStep?.stepId : undefined;
@@ -1204,8 +1239,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const readingContexts = useMemo(() => buildReadingContexts(isWorksheet ? [] : activeActivities, currentSectionAnswers),
     [activeActivities, currentSectionAnswers, isWorksheet]);
   const questionPairs = useMemo(
-    () => resolveQuestionPairs(!isWorksheet && !isSubmittedView ? activeActivities : []),
-    [activeActivities, isWorksheet, isSubmittedView]
+    () => resolveQuestionPairs(!isWorksheet && !isSubmittedView && !previewKeys ? activeActivities : []),
+    [activeActivities, isWorksheet, isSubmittedView, previewKeys]
   );
   const visibleActivities = useMemo(() => {
     const combined = new Set([...questionPairs.values()].map(pair => pair.answerId));
@@ -1214,9 +1249,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const beforeIndex = chosenBeforeStep === '__review__' ? visibleActivities.length
     : Math.max(0, visibleActivities.findIndex(act => act.id === chosenBeforeStep));
 
-  const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet, isSubmittedView && showAnswers);
+  const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet && !previewKeys, isSubmittedView && showAnswers);
   const navigationGroups = useMemo(() => {
-    if (isWorksheet || activeActivities.length === 0) return [];
+    if (isWorksheet || previewKeys || activeActivities.length === 0) return [];
     const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links, readingContexts);
     if (!isSubmittedView) return [...questionPairs.values()].reduce(linkReadingNavigation, base);
     return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
@@ -1227,6 +1262,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     });
   }, [
     isWorksheet,
+    previewKeys,
     isSubmittedView,
     activeActivities,
     currentSectionAnswers,
@@ -1308,6 +1344,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       [activeSectionId]: nextSecAnswers,
     }));
 
+    if (preview) return;
     if (retrying) {
       saveLocalRetry(activeBookId, activeSectionId, nextSecAnswers);
       return;
@@ -1367,6 +1404,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   };
 
   const handleSaveDraftManual = async () => {
+    if (preview) return;
     if (!activeBookId || !activeSectionId) return;
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
@@ -1450,6 +1488,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
 
     if (submitting) return;
+    if (preview) {
+      preview.submit(currentSectionAnswers);
+      setNavSelection(undefined);
+      return;
+    }
     saveSeqRef.current[activeSectionId] = (saveSeqRef.current[activeSectionId] ?? 0) + 1;
     const submittingSecTitle = activeSection.title;
     setSubmitting(true);
@@ -1531,7 +1574,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   // The immediate successor is shared by reading, submission and review.
   // A locked chapter must not silently jump to a later activity.
-  const readingPath = !isWorksheet && activeSection
+  const readingPath = !preview && !isWorksheet && activeSection
     ? getReadingJourney(orderedSections, activeSection.id) : undefined;
   const nextReadable = isWorksheet ? nextUnlockedSection
     : readingPath?.next?.is_unlocked ? readingPath.next : null;
@@ -1622,7 +1665,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   // ==========================================================================
   // VIEW 1: BOOKSHELF LIST
   // ==========================================================================
+  if (preview && referencePage && onExitBook) {
+    return <ReferencePreview reference={referencePage} book={preview.detail.book.title} onBack={onExitBook} />;
+  }
   if (!activeBookId) {
+    if (!student) return null;
     if (loadingBooks) {
       return (
         <div className="reading-shelf-empty rounded-2xl p-10 text-center text-sm">
@@ -2175,6 +2222,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   }
 
   const goBack = () => {
+    if (preview) return onExitBook?.();
     if (isWorksheet && onWorksheetExit) {
       onWorksheetExit();
       return;
@@ -2224,6 +2272,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   return (
     <div
       ref={readingRootRef}
+      data-book-preview={preview ? true : undefined}
       data-fullscreen={isReadingFullscreen && !isWorksheet ? 'true' : undefined}
       className={isWorksheet ? 'space-y-4' : 'reading-edition reading-edition--with-rail space-y-3'}
     >
@@ -2284,7 +2333,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               onClick={onOpenSettings}
               className="reading-siderail-avatar"
             >
-              {studentInitials || student.name.trim().slice(0, 2).toUpperCase() || 'HS'}
+              {studentInitials || student?.name.trim().slice(0, 2).toUpperCase() || 'HS'}
             </button>
           )}
         </aside>
@@ -2655,7 +2704,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         };
         return isWorksheet ? bookContents : (
           <div className="edition-spine">
-            <button
+            {!preview && <button
               type="button"
               data-testid="reading-back-to-shelf-btn"
               onClick={goBack}
@@ -2664,9 +2713,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             >
               <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
               <span>Tủ sách</span>
-            </button>
-            <ReadingPaperTitle title={bookDetail.book.title} onBack={goBack} />
-            {!showSaveInMapBar && renderSaveStatusNode()}
+            </button>}
+            <ReadingPaperTitle title={bookDetail.book.title} onBack={preview ? undefined : goBack} />
+            {!preview && !showSaveInMapBar && renderSaveStatusNode()}
             <button
               type="button"
               ref={toolsTrigger}
@@ -2679,6 +2728,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <span aria-hidden="true">Aa</span>
             </button>
             <div className="edition-reader-tools" ref={setPaperTools} />
+            {preview && activeActivities.length > 0 && (
+              <button type="button" className="edition-answer-toggle" aria-pressed={previewKeys}
+                onClick={() => {
+                  preview.setShowKeys(!previewKeys);
+                  setMobilePane('exercises');
+                }}>
+                {previewKeys ? 'Ẩn đáp án' : 'Hiện đáp án'}
+              </button>
+            )}
+            {!preview && <>
             <ReadingPaperMenu detailsRef={bookMenuRef} onOpenChange={setBookTocOpen}>
               <div className="edition-menu-actions">
                 <button type="button" onClick={() => { if (bookMenuRef.current) bookMenuRef.current.open = false; setInsightsModalTab('analytics'); }}>
@@ -2735,6 +2794,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               )}
               <span className="hidden md:inline">{isReadingFullscreen ? 'Thu gọn' : 'Toàn màn hình'}</span>
             </button>
+            </>}
           </div>
         );
       })()}
@@ -2885,7 +2945,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         </p>
                       ) : null}
 
-                      {feedbackTrackerSourceId ? (
+                      {feedbackTrackerSourceId && student ? (
                         <FeedbackReadTracker
                           studentId={student.id}
                           moduleType={activeNotif?.module_type ?? 'reading'}
@@ -2908,7 +2968,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             const exerciseSections = activeActivities.length > 0
                     ? visibleActivities.map((act, idx) => {
                         const linkedQuestions = questionPairs.get(act.id) ?? null;
-                        const rendererMode = isSubmittedView ? 'review' : 'taking';
+                        const rendererMode = previewKeys ? 'preview' : isSubmittedView ? 'review' : 'taking';
                         const displayVal = currentSectionAnswers[act.id];
                         const movedPassage = beforeReadingEnabled ? getBeforeReadingPassage(act) : undefined;
                         const sameReadingBox = act.activity_type === 'short_answer' && !!reference &&
@@ -2970,6 +3030,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 } : undefined}
                                 presentation={!isWorksheet ? 'paper' : undefined}
                                 mode={rendererMode}
+                                showAnswerPreview={previewKeys}
+                                showTeacherSamples={previewKeys}
                                 readingContext={readingContexts.get(act.id)}
                                 sentenceFlow={flowFor(act.id, id => {
                                   const group = navigationGroups.find(item => item.id === id);
@@ -2979,10 +3041,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 bookId={bookDetail.book.id}
                                 bookTitle={bookDetail.book.title}
                                 sectionTitle={activeSection.title}
-                                studentId={student.id}
-                                studentName={student.name}
+                                studentId={student?.id}
+                                studentName={student?.name}
                                 value={displayVal}
-                                onChange={(next) => handleActivityAnswerChange(act.id, next)}
+                                onChange={previewKeys ? undefined : (next) => handleActivityAnswerChange(act.id, next)}
                                 teacherItemNote={getActivityGeneralNote(
                                   activeSub?.grading_status !== 'pending_review' ? activeSub?.teacher_item_notes : undefined,
                                   act.id
@@ -3045,7 +3107,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 trueFalseReasons={normalizeTrueFalseReasonsMap(
                                   currentSectionAnswers[getTrueFalseReasonAnswerKey(act.id)]
                                 )}
-                                onTrueFalseReasonsChange={(nextReasons) =>
+                                onTrueFalseReasonsChange={previewKeys ? undefined : (nextReasons) =>
                                   handleActivityAnswerChange(
                                     getTrueFalseReasonAnswerKey(act.id),
                                     nextReasons
@@ -3338,7 +3400,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <ReadingContinuation next={reviewPath.next} onNext={openJourneyNext}
                 onExit={goBack} onContents={openBookProgress} />
             );
-            const actionFooterNode = (
+            const actionFooterNode = previewKeys ? null : (
               <div
                 className="bg-white border border-fc-divider rounded-2xl p-3 sm:px-4 flex flex-wrap items-center justify-between gap-2.5"
                 data-reading-review={reviewPath ? true : undefined}
@@ -3368,7 +3430,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           <button
                             type="button"
                             onClick={() => openReadingSection(nextReadable.id)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs sm:text-sm font-bold text-fc-text"
+                            className="reading-skip-to-next inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-fc-workspace hover:bg-fc-divider text-xs sm:text-sm font-bold text-fc-text"
                           >
                             <span>Bỏ qua, xem: {nextReadable.title}</span>
                             <ArrowRight className="w-4 h-4" />
@@ -3429,7 +3491,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           <span className="reading-prev-label hidden sm:inline">Câu trước</span>
                         </button>
                       )}
-                      <button
+                      {!preview && <button
                         type="button"
                         disabled={savingDraft || submitting}
                         aria-label={savingDraft ? 'Đang lưu nháp' : 'Lưu nháp'}
@@ -3440,7 +3502,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <Save className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="reading-draft-label hidden sm:inline">{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
                         <span className="hidden min-[360px]:inline sm:hidden">{savingDraft ? 'Lưu...' : 'Lưu'}</span>
-                      </button>
+                      </button>}
                       {canJump && !missingCorrection && blanks.length > 0 && (
                         <span className="hidden sm:inline-flex">
                           <CheckBeforeSubmit
@@ -3502,7 +3564,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <CheckBeforeSubmit
                           missing={blanks.length}
                           disabled={submitting}
-                          label="Nộp bài"
+                          label={preview ? "Nộp thử" : "Nộp bài"}
                           onReturn={() => blanks[0] && selectNavigationRow(blanks[0])}
                           onSubmit={() => void handleSubmitSection()}
                         />
@@ -3514,7 +3576,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap disabled:opacity-50"
                         >
                           <Send className="w-4 h-4" aria-hidden="true" />
-                          <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
+                          <span>{submitting ? 'Đang nộp...' : preview ? 'Nộp thử' : 'Nộp bài'}</span>
                         </button>
                       )}
                     </div>
@@ -3578,7 +3640,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           </button>
                         );
                       }
-                      if (reviewPath) return null;
+                      if (preview || reviewPath) return null;
                       if (nextUnlockedSection) {
                         return (
                           <button
@@ -3604,7 +3666,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         </button>
                       );
                     })()}
-                    {multiSelectRemediationInfo.hasAnyRemediation ? (
+                    {preview ? (
+                      <button type="button" className="edition-answer-toggle" onClick={() => {
+                        preview.resume();
+                        setNavSelection(undefined);
+                        setMobilePane('exercises');
+                      }}>Tiếp tục làm thử</button>
+                    ) : multiSelectRemediationInfo.hasAnyRemediation ? (
                       multiSelectRemediationInfo.allRemediationCompleted ? (
                         <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fc-success-bg border border-fc-success/30 text-xs font-extrabold text-fc-success-ink">
                           <CheckCircle2 className="w-4 h-4" />
@@ -3814,7 +3882,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         <Plus className="w-3.5 h-3.5" />
                         <span>{isWorksheet ? 'Lưu từ mới vào Kho chung' : 'Lưu từ mới'}</span>
                       </button>
-                      <div className="relative inline-flex items-center">
+                      {!preview && <div className="relative inline-flex items-center">
                         <button
                           type="button"
                           data-testid="reading-vocab-hint-btn"
@@ -3844,7 +3912,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                             </button>
                           </div>
                         )}
-                      </div>
+                      </div>}
                     </div>
                   )}
                 </div>
@@ -3859,6 +3927,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               ) ? (
               <div ref={storyContainerRef}>
               <ReadingChapterStoryPanel
+                rememberPreferences={!preview}
                 vocabCards={vocabCards}
                 section={activeSection}
                 plainPassage={worksheetPassage}
@@ -3933,7 +4002,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       [activeSection.id]: { durationSeconds, wpm },
                     };
                   });
-                  if (isFinalized && activeBookId && !retrying && !isSubmittedView && !submitting) {
+                  if (!preview && isFinalized && activeBookId && !retrying && !isSubmittedView && !submitting) {
                     const seq = saveSeqRef.current[activeSection.id] ?? 0;
                     void dataService
                       .saveStudentReadingSection({
@@ -4294,10 +4363,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               </div>
 
               <div ref={setMobileOutlet} className="reading-quick-tools" />
-              <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-fc-primary"
+              {!preview && <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-fc-primary"
                 onClick={() => { setMobileToolsOpen(false); setInsightsModalTab('vault'); }}>
                 <BookOpen className="size-4" aria-hidden /> Kho từ sách ({bookVaultCount})
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={() => {
@@ -4346,7 +4415,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           </dialog>
       )}
 
-      {insightsModalTab ? (
+      {student && insightsModalTab ? (
         <Suspense fallback={null}>
           <ReadingBookInsightsModal
             open={Boolean(insightsModalTab)}
@@ -4406,8 +4475,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       <StudentAddSharedVocabModal
         open={Boolean(studentProposeDraft)}
         draft={studentProposeDraft}
-        pin={pin}
-        studentId={student.id}
+        {...(student ? { pin, studentId: student.id } : { preview: true })}
         defaultSourceLabel={`${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`}
         onClose={() => setStudentProposeDraft(null)}
         onSaved={(res) => {
