@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import {
-  AArrowDown, AArrowUp, ArrowUp, BookA, BookOpen, CalendarDays, Check, ChevronRight,
+  AArrowDown, AArrowUp, ArrowUp, BookA, CalendarDays, Check, ChevronRight,
   Globe2, NotebookPen, Type, Volume2,
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
@@ -9,29 +9,12 @@ import { speakEnglishWord } from '../../utils/vocabStudy';
 import type { ReferenceTimeline } from './referenceTimelineModel';
 import amsterdam from './amsterdam.svg';
 import smallAmsterdam from './amsterdam-mobile.svg';
-import './referenceTimeline.css';
+import { ReferenceToolbar, ReferenceProgress, type ReaderControls } from './ReferenceControls';
 
 const sizes = [['sm', 'Nhỏ', AArrowDown], ['md', 'Mặc định', Type], ['lg', 'Lớn', AArrowUp]] as const;
-type FontSize = typeof sizes[number][0];
 
-interface Props {
-  timeline: ReferenceTimeline;
-  book: string;
-  contents: ReactNode;
-  font: FontSize;
-  onFont: (size: FontSize) => void;
-  onBack: () => void;
-  read: boolean;
-  saving: boolean;
-  onRead: () => void;
-  onNext?: () => void;
-  onLookup?: (word: string, example: string) => void;
-  toast: string | null;
-}
-
-export function ReadingReferenceTimeline({
-  timeline, book, contents, font, onFont, onBack, read, saving, onRead, onNext, onLookup, toast,
-}: Props) {
+export function ReadingReferenceTimeline({ timeline, ...controls }: ReaderControls & { timeline: ReferenceTimeline }) {
+  const { font, onFont, onLookup, toast } = controls;
   const { years, total, personalLabel, shortTitle, glossary } = timeline;
   const [panel, setPanel] = useState<'words' | 'font' | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -49,16 +32,8 @@ export function ReadingReferenceTimeline({
   };
   const first = years[0].year;
   const close = () => setPanel(null);
-  return <div className="ref-timeline" data-font={font} data-testid="reading-reference-timeline">
-    <header className="ref-toolbar">
-      <button type="button" className="ref-back" aria-label={onLookup ? 'Quay về Tủ sách Đọc mở rộng' : 'Đóng xem trước'}
-        data-testid="reading-back-to-shelf-btn" onClick={onBack}>
-        <BookOpen aria-hidden /><span>Đọc mở rộng</span>
-      </button>
-      <ChevronRight size={16} aria-hidden className="ref-wide" />
-      <div className="ref-book"><span className="ref-wide">{book}</span>
-        <span className="ref-small">{shortTitle || book}</span></div>
-      {contents}
+  return <div className="ref-timeline" data-reading-reference="timeline" data-font={font} data-testid="reading-reference-timeline">
+    <ReferenceToolbar {...controls} shortTitle={shortTitle}>
       <button type="button" className="ref-lookup" aria-label="Tra từ" onClick={() => setPanel('words')}>
         <BookA size={20} aria-hidden /><span className="ref-wide">Tra từ</span>
       </button>
@@ -66,7 +41,7 @@ export function ReadingReferenceTimeline({
       <button type="button" aria-label="Cỡ chữ" onClick={() => setPanel('font')}>
         <Type size={20} aria-hidden /><span className="ref-wide">Cỡ chữ</span>
       </button>
-    </header>
+    </ReferenceToolbar>
     <div className="ref-banner">
       <div>
         <strong>Đọc tham khảo</strong>
@@ -137,13 +112,7 @@ export function ReadingReferenceTimeline({
               <ArrowUp size={17} aria-hidden /><span className="ref-wide">Về đầu dòng thời gian</span>
               <span className="ref-small">Lên đầu</span>
             </button>
-            <div aria-live="polite">
-              {read ? <><span><Check size={16} aria-hidden />Đã đọc xong</span>
-                {onNext && <button type="button" className="ref-done" onClick={onNext}>Tiếp tục</button>}</>
-                : <button type="button" className="ref-done" disabled={saving} onClick={onRead}>
-                  {saving ? 'Đang lưu…' : 'Đánh dấu đã đọc'}
-                </button>}
-            </div>
+            <ReferenceProgress {...controls} />
           </footer>
         </div>
       </div>
@@ -162,13 +131,4 @@ export function ReadingReferenceTimeline({
         </>}
     </Modal>
   </div>;
-}
-
-// Keep preview interactions local to this modal, including the read receipt and font.
-export function ReferenceTimelinePreview({ timeline, book, onBack }: Pick<Props, 'timeline' | 'book' | 'onBack'>) {
-  const [font, setFont] = useState<FontSize>('md');
-  const [read, setRead] = useState(false);
-  return <ReadingReferenceTimeline timeline={timeline} book={book} onBack={onBack}
-    contents={null} toast={null} font={font} onFont={setFont}
-    read={read} saving={false} onRead={() => setRead(true)} />;
 }

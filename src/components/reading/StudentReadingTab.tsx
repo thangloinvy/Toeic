@@ -1,6 +1,6 @@
 import { firstMissingCorrection } from '../../utils/trueFalse';
-import { ReadingReferenceTimeline } from './ReadingReferenceTimeline';
-import { referenceTimeline } from './referenceTimelineModel';
+import { ReferenceReader } from './ReadingReference';
+import { resolveReadingReference } from './readingReferenceModel';
 import { buildReadingContexts } from './readingContexts';
 import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
 import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
@@ -938,9 +938,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   );
 
   const isWorksheet = Boolean(bookDetail && isWorksheetBook(bookDetail.book));
-  const timeline = useMemo(() => !isWorksheet && bookDetail && activeSection?.is_unlocked
-    ? referenceTimeline(bookDetail.book.title, activeSection, activeActivities.length) : null,
-    [isWorksheet, bookDetail, activeSection, activeActivities.length]);
+  const referencePage = useMemo(() => bookDetail && activeSection?.is_unlocked
+    ? resolveReadingReference(bookDetail.book, activeSection, activeActivities.length) : null,
+    [bookDetail, activeSection, activeActivities.length]);
   const bookMenuRef = useRef<HTMLDetailsElement>(null);
   const bookTocId = useId();
   const [bookTocOpen, setBookTocOpen] = useState(false);
@@ -1454,7 +1454,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     const submittingSecTitle = activeSection.title;
     setSubmitting(true);
     try {
-      const wpmPayload = timeline ? {} : resolveTimedReadingPayload(activeSectionId, activeSection);
+      const wpmPayload = referencePage ? {} : resolveTimedReadingPayload(activeSectionId, activeSection);
       if (wpmPayload.readingWpm && wpmPayload.readingDurationSeconds) {
         setTimedReadingBySec((prev) => ({
           ...prev,
@@ -1488,11 +1488,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       await loadBookDetail(activeBookId, true);
       void loadBooks();
       if (isWorksheet) onWorksheetSubmitted?.();
-      if (!timeline && !opts?.advanceToSectionId && (savedSubmission.status === 'submitted' || savedSubmission.status === 'reviewed')) {
+      if (!referencePage && !opts?.advanceToSectionId && (savedSubmission.status === 'submitted' || savedSubmission.status === 'reviewed')) {
         setCheerSection({ book: activeBookId, section: activeSectionId });
       }
-      if (timeline) {
-        onNotify?.('Đã đánh dấu đọc xong dòng thời gian.');
+      if (referencePage) {
+        onNotify?.('Đã lưu tiến độ đọc.');
       } else if (opts?.advanceToSectionId) {
         openReadingSection(opts.advanceToSectionId);
         onNotify?.(`Đã hoàn tất "${submittingSecTitle}" và chuyển sang mục tiếp theo!`);
@@ -1501,7 +1501,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       }
     } catch (err) {
       onNotify?.(
-        err instanceof Error ? err.message : (timeline ? 'Chưa lưu được tiến độ đọc.' : 'Không thể nộp mục này.'),
+        err instanceof Error ? err.message : (referencePage ? 'Chưa lưu được tiến độ đọc.' : 'Không thể nộp mục này.'),
         'error'
       );
     } finally {
@@ -1569,7 +1569,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   useEffect(() => {
     if (!sectionDestination || sectionDestination.section !== activeSectionId) return;
     const frame = window.requestAnimationFrame(() => {
-      const reference = readingRootRef.current?.querySelector<HTMLElement>('.ref-timeline');
+      const reference = readingRootRef.current?.querySelector<HTMLElement>('[data-reading-reference]');
       if (reference) {
         reference.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
         reference.scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -2227,7 +2227,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       data-fullscreen={isReadingFullscreen && !isWorksheet ? 'true' : undefined}
       className={isWorksheet ? 'space-y-4' : 'reading-edition reading-edition--with-rail space-y-3'}
     >
-      {!timeline && !isWorksheet && onNavigateTab && (
+      {!referencePage && !isWorksheet && onNavigateTab && (
         <aside className="reading-siderail" aria-label="Điều hướng nhanh">
           <button
             type="button"
@@ -2415,9 +2415,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             const sub = submissionBySecId.get(sec.id);
             const active = sec.id === activeSectionId;
             const locked = !sec.is_unlocked;
-            const secHasActivityAudio = bookDetail.activities.some(
-              (a) => a.section_id === sec.id && Boolean(a.payload?.audio_url?.trim())
-            );
+            const secActivities = bookDetail.activities.filter(a => a.section_id === sec.id);
+            const secHasActivityAudio = secActivities.some(a => Boolean(a.payload?.audio_url?.trim()));
             const secHasAudio =
               Boolean(
                 resolveEffectiveSectionAudio(
@@ -2562,8 +2561,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   >
                     Đã gửi lại
                   </span>
-                ) : /^timeline$/i.test(sec.title.trim()) && !isWorksheet &&
-                  !bookDetail.activities.some(a => a.section_id === sec.id) && isReadingSubmissionCompletedByStudent(sub) ? (
+                ) : isReadingSubmissionCompletedByStudent(sub) &&
+                  resolveReadingReference(bookDetail.book, sec, secActivities.length) ? (
                   <span className="text-xs font-semibold">Đã đọc</span>
                 ) : sub?.status === 'reviewed' ? (
                   <span
@@ -2611,8 +2610,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       </div>
 
         );
-        if (timeline && activeSection) {
-          return <ReadingReferenceTimeline key={activeSection.id} timeline={timeline} book={bookDetail.book.title}
+        if (referencePage && activeSection) {
+          return <ReferenceReader key={activeSection.id} reference={referencePage} book={bookDetail.book.title}
             font={reviewFont} onFont={changeReviewFont} onBack={goBack}
             read={isSubmittedView} saving={submitting} onRead={() => void handleSubmitSection()}
             onNext={nextReadable ? () => openReadingSection(nextReadable.id) : undefined}
@@ -2742,7 +2741,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
       {/* Main Workspace: Split-Screen Left (Story + Images) / Right (Exercises) */}
       <section className="space-y-4" ref={sectionContentRef}>
-        {activeSection && !timeline ? (
+        {activeSection && !referencePage ? (
           (() => {
             const hasStoryPanel =
               Boolean(activeSection.content_markdown?.trim()) ||

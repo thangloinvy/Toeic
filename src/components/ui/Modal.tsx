@@ -19,7 +19,7 @@ const FOCUSABLE_SELECTOR = [
 interface ModalProps {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title: string | React.ReactElement;
   subtitle?: string;
   maxWidthClass?: string;
   footer?: React.ReactNode;

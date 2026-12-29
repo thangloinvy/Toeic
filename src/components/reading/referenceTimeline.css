@@ -125,15 +125,15 @@
 .ref-scroll footer button { gap: 6px; min-height: var(--fc-tap-min); }
 .ref-scroll footer div { gap: 12px; flex-wrap: wrap; color: var(--fc-study-success-ink); }
 .ref-scroll footer div > span { gap: 5px; }
-.ref-scroll .ref-done {
+.ref-progress .ref-done {
   background: var(--fc-study-primary);
   color: var(--fc-study-on-primary);
   padding: 13px 24px;
   border-radius: 12px;
   font: 600 15px/22px var(--fc-font-ui);
 }
-.ref-scroll .ref-done:hover { background: var(--fc-study-hover); }
-.ref-scroll .ref-done:disabled { opacity: .7; cursor: wait; }
+.ref-progress .ref-done:hover { background: var(--fc-study-hover); }
+.ref-progress .ref-done:disabled { opacity: .7; cursor: wait; }
 .ref-options { display: grid; gap: 14px; padding: 16px 22px 22px; font: 500 14px/20px var(--fc-font-ui); }
 .ref-options button { gap: 14px; min-height: 52px; padding: 0 16px; background: var(--fc-study-paper); border-radius: 12px; font-weight: 600; }
 .ref-options button:is(:hover, [aria-pressed="true"]) { background: var(--fc-study-selected); }
@@ -189,8 +189,8 @@
 }
 
 /* Share the available dialog height with the teacher preview heading. */
-.edition-preview:has(> .ref-timeline) { display: flex; flex-direction: column; height: 85dvh; overflow: hidden; min-height: 0; }
-.edition-preview > .ref-timeline { flex: 1; min-height: 0; height: auto; }
+.edition-preview:has(> [data-reading-reference]) { display: flex; flex-direction: column; height: 85dvh; overflow: hidden; min-height: 0; }
+.edition-preview > [data-reading-reference] { flex: 1; min-height: 0; height: auto; }
 @media (max-height: 760px) {
   .edition-preview .ref-banner { display: none; }
   .edition-preview .ref-legend { min-height: 42px; }

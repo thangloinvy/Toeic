@@ -59,3 +59,18 @@ Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connect
 - Tạo mục đọc có tiêu đề `Timeline`, không thêm hoạt động. Trong nội dung, ghi ít nhất hai năm theo thứ tự tăng dần. Mỗi sự kiện bắt đầu bằng dấu •, ngày nếu có, tên tháng tiếng Anh đầy đủ rồi đến câu mô tả. Ví dụ `1929 • 12 June Anne is born. • October World economy crashes.`
 - `referenceTimelineModel` đọc trực tiếp văn bản, giữ riêng các sự kiện trùng tháng và trả về bản đọc thông thường nếu không tách được các mốc. Với Anne Frank, mẫu còn có chú giải gia đình và lịch sử, minh họa Amsterdam và từ vựng theo câu.
 - “Đánh dấu đã đọc” lưu tiến độ mục theo luồng đọc tham khảo. Học sinh có thể xem lại hoặc bấm “Tiếp tục” nếu mục kế tiếp đã mở. Không tạo câu hỏi, đáp án hay điểm cho Timeline tham khảo.
+
+## Family Tree tham khảo
+
+[Mẫu máy tính](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=141-171) · [Mẫu điện thoại](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=142-199)
+
+- Trong sách *The Life and Diaries of Anne Frank*, mở mục **Anne Frank’s Family Tree**. Màn hình rộng hiển thị ba thế hệ. Khung hẹp chia thành gia đình Anne, bên nội và bên ngoại.
+- Chọn một người để xem họ tên, vai trò và câu mô tả bằng tiếng Anh. **Xem bản dịch** trên thanh công cụ hiện tiếng Việt cho toàn sơ đồ. Trong cửa sổ chi tiết, nút này chỉ áp dụng cho nội dung đang xem. **Reading guide** giải thích các đường nối, ký hiệu “m.” và hai cách gọi bà của Anne.
+- Văn bản trích xuất ở trang 63 đã mất đường nối. `familyTreeModel.ts` lưu riêng các quan hệ đã xác định cho bản sách này. Khi nội dung thay đổi ngoài khoảng trắng, dấu nháy hoặc tiêu đề đầu trang, cả hai màn hình trở về văn bản để giáo viên và học sinh thấy phần vừa sửa.
+- Để dùng lại mẫu ba thế hệ cho một sách khác, khai báo dữ liệu `FamilyTree` và cách nhận diện bản sách trong `familyTreeFor`. Các hộ gia đình dùng chung đối tượng cho cùng một người. Trong `adults`, xếp hai vợ chồng kề nhau theo thứ tự `parents` và xếp anh chị em cùng nhánh liền nhau. Kiểm tra sơ đồ với bản gốc trước khi giao.
+
+## Đồng bộ mục tham khảo
+
+Trang học sinh và **Xem như Học sinh** cùng gọi `resolveReadingReference` và dùng `ReferenceReader`. Khi thêm dạng tham khảo, đăng ký điều kiện nhận diện và giao diện tại hai điểm dùng chung này. Các mục có bài tập và phiếu bài tập vẫn dùng luồng riêng.
+
+Giáo viên có thể xem thử cả mục đang khóa. Nút đánh dấu đã đọc chỉ thay đổi trạng thái trong cửa sổ xem trước. Với học sinh, ứng dụng kiểm tra quyền truy cập và lưu tiến độ đọc, không tính điểm. `pnpm run test:progress` chạy kiểm thử đối chiếu hai màn hình trên máy chủ Vite demo cổng 4726.
