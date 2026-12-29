@@ -1,3 +1,5 @@
+import { ReadingTimeline } from './ReadingTimeline';
+import { usesReadingTimeline, moveEvent } from './readingTimelineModel';
 import { wordKey, wordLimits } from './sentenceConnectorModel';
 import { FollowUpNotes, ListEditor, numberedList, CorrectionFields, PassageFields } from './ReadingFollowUp';
 import { needsCorrection, splitUnderlined, type ReadingContext } from './readingContexts';
@@ -1668,6 +1670,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // ==========================================================================
   // 4. ORDERING (Drag & Drop + Up/Down Arrows + Auto vs Opinion Scale)
   // ==========================================================================
+  const timeline = presentation === 'paper' && mode !== 'key_editor' && usesReadingTimeline(activity);
   const renderOrdering = () => {
     const raw = activity.payload as OrderingPayload;
     const p = readingContext?.kind === 'sentences' ? { ...raw, items: readingContext.items } : raw;
@@ -1687,10 +1690,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     const moveItem = (fromIdx: number, toIdx: number) => {
       if (!interactive || !onChange) return;
       if (toIdx < 0 || toIdx >= currentOrder.length || fromIdx === toIdx) return;
-      const next = [...currentOrder];
-      const [moved] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, moved);
-      onChange(next);
+      onChange(moveEvent(currentOrder, fromIdx, toIdx));
     };
 
     const renderSequence = (children: React.ReactNode) =>
@@ -1711,7 +1711,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </div>
         ) : null}
 
-        {renderSequence(
+        {timeline ? <ReadingTimeline key={activity.id + mode}
+          items={p.items} instruction={activity.instruction} value={value} review={isReview}
+          expected={isReview && evaluation.hasKey ? expectedOrder : undefined} onChange={onChange} />
+          : renderSequence(
         <div className="space-y-2">
           {currentOrder.map((id, idx) => {
             const item = itemById.get(id);
@@ -2623,7 +2626,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : ''
       }`}
     >
-      {!hideCompactReviewHeader && (
+      {!hideCompactReviewHeader && !timeline && (
       <div
         data-activity-instruction
         className={
@@ -2693,6 +2696,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       {activity.activity_type === 'true_false' ? renderTrueFalse() : null}
       {activity.activity_type === 'fill_word_bank' ? renderFillWordBank() : null}
       {activity.activity_type === 'ordering' ? renderOrdering() : null}
+      {timeline && !isCompactPaperReview && (
+        <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
+          {activity.title && <strong>{activity.title}</strong>}
+          {activityMeta}
+        </ReadingPaperDisclosure>
+      )}
       {activity.activity_type === 'matching' ? renderMatching() : null}
       {activity.activity_type === 'inline_choice' ? renderInlineChoice() : null}
       {activity.activity_type === 'text_highlight' ? renderTextHighlight() : null}

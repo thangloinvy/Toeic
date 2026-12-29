@@ -42,3 +42,12 @@ Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connect
 - Một ô điều hướng có thể đại diện cho cả bài. Ví dụ, xếp đúng 4 trong 6 vị trí hiện “4/6 điểm” và “1 mục cần sửa”. Số mục cần sửa giúp học sinh tìm lại bài. Phần chờ giáo viên chấm được ghi riêng.
 - Với bài có cả dự đoán và câu có đáp án, chỉ khai báo trong khóa chấm những mã câu tính điểm. Câu không có khóa mang nhãn “Không tính điểm”. Câu đã có khóa mà học sinh bỏ trống vẫn cần sửa. Khi giáo viên ẩn đáp án, thanh kết quả và bảng điều hướng không công bố điểm tự động.
 - Phần nối câu đánh giá riêng cặp ghép và từ nối của vế sau. Khi xem lại hội thoại, hiển thị theo thứ tự đã xếp và đối chiếu đáp án theo mã câu gốc.
+
+## Timeline sự kiện
+
+[Mẫu Timeline đã duyệt trên Figma](https://www.figma.com/design/3p9HuoatyEjQ1GN3MGvqXs?node-id=131-3)
+
+- Tạo hoạt động `ordering` với ít nhất hai sự kiện dạng chữ. Mỗi phần tử trong `payload.items` có `id` riêng và `text`. Khóa chấm là mảng mã sự kiện theo trình tự đúng. Khi sửa câu chữ, giữ nguyên mã để bài đã lưu vẫn khớp.
+- Trong trang sách, `ReadingTimeline` tự nhận bài xếp sự kiện. Bài xếp hạng theo quan điểm, hội thoại, thư, tranh hoặc thang có nhãn đầu và cuối tiếp tục dùng giao diện riêng.
+- Học sinh kéo thẻ, bấm nút lên xuống hoặc dùng phím mũi tên khi mốc đang được chọn. Nếu giữ nguyên thứ tự đề bài, bấm “Giữ thứ tự này” để ghi nhận câu trả lời. “Đọc liền mạch” chỉ thay đổi cách xem.
+- Khi giáo viên cho xem đáp án, “Bài của em” giữ nguyên thứ tự đã nộp. Mỗi mốc sai ghi vị trí đích của chính sự kiện đó. “Thứ tự đúng” chỉ để đối chiếu, không đổi bài làm hoặc điểm. Với câu nối tiếp từ các bài trước, điểm ở đây chỉ tính thứ tự.

@@ -1,7 +1,7 @@
 import { Clock, RotateCcw } from 'lucide-react';
 import type { ReadingNavGroup, ReadingReviewBreakdown, ReadingPoints } from './readingQuestionNavModel';
 
-function Points({ points }: { points: ReadingPoints }) {
+export function Points({ points }: { points: ReadingPoints }) {
   return <span className={'book-bd-chip ' + (points.score === points.total ? 'is-correct' : 'is-score')}
     aria-label={`Điểm tự động ${points.score} trên ${points.total}`}>
     {points.score}/{points.total} điểm

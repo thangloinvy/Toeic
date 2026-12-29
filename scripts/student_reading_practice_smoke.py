@@ -38,6 +38,7 @@ def check(page, images):
         Object.assign(mcq, {activity_type:'multiple_choice', instruction:'Choose one answer.',
             payload:{items:[{id:'1',prompt:'What did Rosalia find?',options:[
                 {id:'A',text:'A sketchbook'}, {id:'B',text:'A map'}]}]}, answer_key:{1:'A'}})
+        snap.readingActivities.find(a => a.id === 'ra-ellis-04-1').answer_key = ['e','c','f','b','d','a']
         // Four activities in Think Ahead, with counts 1 + 3 + 3 + 4.
         const intro = snap.readingSections.find(s => s.book_id === book.id && s.sort_order === 1)
         const research = snap.readingActivities.find(a => a.section_id === intro.id && a.sort_order === 3)
@@ -580,13 +581,54 @@ def check(page, images):
     inline.locator('.rt-word select').first.select_option('first-class')
     expect(inline.locator('.rt-word > span').first).to_have_text('first-class')
     open_section(4)
-    timeline = page.locator('.rt-sequence')
+    timeline = page.locator('.reading-timeline')
+    events = timeline.locator('li')
+    expect(events).to_have_count(6)
+    expect(timeline.get_by_text('Giữ thứ tự này')).to_be_visible()
     timeline.locator('button[title="Đẩy xuống"]').first.click()
     timeline.get_by_text('Đọc liền mạch').click()
     expect(timeline.locator('blockquote')).to_contain_text('The family had breakfast. More passengers')
-    timeline.get_by_text('Sắp xếp lại').click()
-    expect(timeline.locator('.exercise-sort-row').first).to_contain_text('The family had breakfast.')
-    print('PASS inline replacement, reset, collapsed choice and event timeline')
+    timeline.get_by_role('button', name='Sắp xếp', exact=True).click()
+    expect(events.first).to_contain_text('The family had breakfast.')
+    timeline.get_by_role('button', name='Hoàn tác').click()
+    expect(events.first).to_contain_text('More passengers')
+    events.first.press('ArrowDown')
+    expect(events.first).to_contain_text('The family had breakfast.')
+    events.nth(1).locator('.timeline-card').drag_to(events.first)
+    expect(events.first).to_contain_text('More passengers')
+    for width in [320, 390, 768, 1440]:
+        page.set_viewport_size({'width':width,'height':880})
+        if page.locator('.edition-mobile-switch').is_visible():
+            page.locator('.edition-mobile-switch button').last.click()
+        expect(timeline).to_be_visible()
+        page.wait_for_function('''() => {
+            const el = document.querySelector('.reading-timeline')
+            return el && el.scrollWidth <= el.clientWidth + 1
+        }''')
+        assert timeline.locator('.timeline-move button').first.bounding_box()['width'] >= 44
+    page.set_viewport_size({'width':1440,'height':1150})
+    # From a b c d e f to c e f b d a. Only the first two positions are wrong.
+    for start, end in [(0,5), (1,0), (3,1), (4,2)]:
+        events.nth(start).locator('.timeline-card').drag_to(events.nth(end))
+    assert events.evaluate_all('rows=>rows.map(r=>r.dataset.eventId).join("")') == 'cefbda'
+    open_section(4)
+    expect(events.first).to_contain_text('Rosalia went to the cabin')
+    expect(events.nth(1)).to_contain_text('The ship left Palermo.')
+    page.get_by_test_id('reading-primary-cta').click()
+    page.locator('button.book-submit:visible').first.click()
+    expect(timeline.locator('.book-bd-chip')).to_have_text('4/6 điểm')
+    expect(timeline.locator('[data-state=wrong]')).to_have_count(2)
+    expect(events.first).to_contain_text('Chuyển đến vị trí 2')
+    expect(events.nth(1)).to_contain_text('Chuyển đến vị trí 1')
+    expect(timeline.locator('.timeline-move')).to_have_count(0)
+    timeline.get_by_role('button', name='Thứ tự đúng').click()
+    expect(events.first).to_contain_text('The ship left Palermo.')
+    expect(timeline.locator('[data-state=correct]')).to_have_count(6)
+    expect(timeline.locator('.book-bd-chip')).to_have_text('4/6 điểm')
+    timeline.get_by_role('button', name='Bài của em').click()
+    expect(events.first).to_contain_text('Rosalia went to the cabin')
+    print('PASS event timeline, drag, undo, keys, mobile, restored draft, submit and comparison')
+    page.set_viewport_size({'width':1440,'height':960})
     open_section(12)
     decode = page.locator('[data-activity-format="text_highlight"]')
     decode.get_by_text('her', exact=True).first.click()
