@@ -2977,6 +2977,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
             const exerciseSections = activeActivities.length > 0
                     ? visibleActivities.map((act, idx) => {
                         const story = isSubmittedView ? undefined : sentenceStories.get(act.id);
+                        const context = readingContexts.get(act.id);
                         const linkedQuestions = questionPairs.get(act.id) ?? null;
                         const rendererMode = previewKeys ? 'preview' : isSubmittedView ? 'review' : 'taking';
                         const displayVal = currentSectionAnswers[act.id];
@@ -2991,7 +2992,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
 
                         return {
                           id: act.id,
-                          label: story?.title || act.title?.trim() || `Phần ${idx + 1}`,
+                          label: story?.title || (context?.kind === 'opinion' && context.title) || act.title?.trim() || `Phần ${idx + 1}`,
                           content: (
                             <div
                               data-reading-nav-activity={canJump ? act.id : undefined}
@@ -3042,7 +3043,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                                 mode={rendererMode}
                                 showAnswerPreview={previewKeys}
                                 showTeacherSamples={previewKeys}
-                                readingContext={readingContexts.get(act.id)}
+                                readingContext={context}
                                 sentenceStory={story ? {
                                   story,
                                   onChange: change => saveSectionAnswers(changeStory(currentSectionAnswers, story, change)),
@@ -3541,15 +3542,18 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                       ) : canJump && blanks.length > 0 ? (
                         activeStory && !selectedRow.answered && !nextNavRow && blanks.length === 1 ? (
                           <span className="text-sm font-semibold text-fc-muted">
-                            {remainingSentences ? `Còn ${remainingSentences} câu cần ghép`
-                              : activeStory.order && activeStory.opinion ? 'Viết tiếp phần cảm nghĩ' : 'Xếp các câu theo thứ tự'}
+                            {remainingSentences ? `Còn ${remainingSentences} câu cần ghép` : 'Xếp các câu theo thứ tự'}
                           </span>
                         ) : nextNavRow ? (
                           <button
                             type="button"
                             data-testid="reading-primary-cta"
                             onClick={() => selectNavigationRow(nextNavRow)}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap"
+                            className={`inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] text-sm font-semibold whitespace-nowrap ${
+                              activeStory && !selectedRow.answered
+                                ? 'bg-fc-workspace hover:bg-fc-divider text-fc-text'
+                                : 'bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-white'
+                            }`}
                           >
                             <span>{activeStory
                               ? selectedRow.answered ? 'Bài tiếp theo' : 'Để sau'

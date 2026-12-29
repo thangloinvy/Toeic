@@ -1,4 +1,5 @@
 import { carryOver, type Continuation } from './readingCarryOver';
+import { buckOpinion, type StoryOpinion } from './storyOpinionModel';
 import type {
   ReadingActivityRecord, ReadingStudentActivityAnswer, ShortAnswerPayload,
   ShortAnswerStudentResponse, TextHighlightPayload,
@@ -6,7 +7,7 @@ import type {
 import { tokenizeHighlightPassage } from '../../utils/readingEngine';
 
 type Dialogue = NonNullable<ShortAnswerPayload['dialogue_lines']>;
-export type ReadingContext = Continuation
+export type ReadingContext = Continuation | StoryOpinion
   | { kind: 'dialogue'; lines: Dialogue }
   | { kind: 'research'; notes: { id: string; prompt: string; answer: string }[] }
   | { kind: 'decode'; passage: string; selected: string[] };
@@ -24,6 +25,11 @@ export function buildReadingContexts(
   const contexts = new Map<string, ReadingContext>(carryOver(activities, answers));
   for (const [index, target] of activities.entries()) {
     if (contexts.has(target.id)) continue;
+    const opinion = buckOpinion(target, answers[target.id]);
+    if (opinion) {
+      contexts.set(target.id, opinion);
+      continue;
+    }
     const source = activities[index - 1];
     if (!source || target.section_id !== source.section_id) continue;
     const instruction = target.instruction ?? '';

@@ -113,6 +113,9 @@ export function buildReadingNavigation(
       }
       case 'short_answer': {
         const context = contexts?.get(activity.id);
+        if (context?.kind === 'opinion') {
+          return [{ id: activity.id, label: context.title, rows: [make(context.questionId, '3', context.written)] }];
+        }
         if (context?.kind === 'pictures') {
           rows = context.images.map(({ id },i) => make(id,String(i+1),isText(record(map.responses)[id]),false));
           break;

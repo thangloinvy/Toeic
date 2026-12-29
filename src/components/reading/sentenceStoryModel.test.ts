@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import type { ReadingActivityRecord, ReadingStudentActivityAnswer } from '../../types/reading';
 import { evaluateReadingActivity } from '../../utils/readingEngine';
+import { buildReadingContexts } from './readingContexts';
+import { buckOpinion } from './storyOpinionModel';
 import { buildReadingNavigation } from './readingQuestionNavModel';
 import { buildSentenceStories, changeStory, remainingUses, storyChildren, storyNavigation, storyReviewActivities } from './sentenceStoryModel';
 
@@ -80,40 +82,40 @@ const opinion: ReadingActivityRecord = {
   activity_type: 'short_answer', instruction: "What did you think about the characters in this story? Were they nice or nasty, clever or stupid? Did you feel sorry for any of them? Were they brave? Choose some characters, and complete some of these sentences.\n\nBuck / the fat man / Manuel / François / Perrault / Hal / Mercedes / John Thornton",
   payload: { questions: [{ id: 'reply', prompt: "Choose and complete some of these sentences:\n1. I feel sorry for ___ because ___.\n2. I think ___ was right/wrong to ___.\n3. I think ___ did a very bad/good/brave thing when ___.\n4. I think ___ did a very clever/stupid/brave thing when ___.\n5. I think ___ was stupider/nicer/nastier than ___ because ___." }] }, answer_key: null,
 };
-const combined = [...activities, opinion];
-const join = (answers: Answers) => buildSentenceStories(combined, answers).get('m')!;
-const combinedNav = (a: Answers) => storyNavigation(buildReadingNavigation(combined, a), buildSentenceStories(combined, a));
-assert.deepEqual([...storyChildren(buildSentenceStories(combined, done))], ['b','o','w']);
-assert.equal(combinedNav(done).length, 1);
-assert.equal(combinedNav(done)[0].rows[0].label, '2–3');
-assert.equal(combinedNav(done)[0].rows[0].answered, false);
-assert.equal(join(done).opinion?.patterns.length, 5);
+const section = [...activities, opinion];
+const sectionNav = (a: Answers) => storyNavigation(
+  buildReadingNavigation(section, a, undefined, buildReadingContexts(section, a)), buildSentenceStories(section, a)
+);
+const answered = (a: Answers) => sectionNav(a).map(group => group.rows[0].answered);
+assert.deepEqual([...storyChildren(buildSentenceStories(section, done))], ['b','o']);
+assert.deepEqual(sectionNav(done).map(g => [g.id, g.label, g.rows[0].label]), [
+  ['m', 'Bài 2 · Buck và Spitz', '2'], ['w', 'Bài 3 · Nêu cảm nghĩ', '3'],
+]);
+assert.deepEqual(answered(done), [true, false]);
+assert.equal(buildReadingContexts([opinion], {}).get('w')?.kind, 'opinion');
+assert.equal(buckOpinion(opinion, undefined)?.patterns.length, 5);
 const draft = { ...done, w: { responses: { reply: 'I feel sorry for Hal because ' }, redo_rewrites: { reply: 'Keep' } } };
-assert.equal(join(draft).opinion?.text, draft.w.responses.reply);
-assert.equal(combinedNav(draft)[0].rows[0].answered, false);
-assert.equal(join({ ...done, w: { responses: { reply: 'Buck knew what he had to do and who to turn to' } } }).opinion?.written, true);
-assert.equal(join({ ...done, w: { responses: { reply: 'I think John Thornton was nicer than Hal because ' } } }).opinion?.written, false);
-const written = changeStory(draft, join(draft), { type: 'opinion', text: 'Buck was brave.' });
-const expected: Answers = { ...draft, w: { ...draft.w, responses: { reply: 'Buck was brave.' } } };
-assert.deepEqual(written, expected);
-assert.equal(combinedNav(written)[0].rows[0].answered, true);
-const editStory = changeStory(written, join(written), { type: 'remove', leftId: 'l2' });
-assert.equal(combinedNav(editStory)[0].rows[0].answered, false);
+assert.equal(buckOpinion(opinion, draft.w)?.text, draft.w.responses.reply);
+assert.deepEqual(answered(draft), [true, false]);
+assert.deepEqual(answered({ w: { responses: { reply: 'Buck knew what he had to do and who to turn to' } } }), [false, true]);
+assert.deepEqual(answered({ w: { responses: { reply: 'I think John Thornton was nicer than Hal because ' } } }), [false, false]);
+const written: Answers & typeof draft = { ...draft, w: { ...draft.w, responses: { reply: 'Buck was brave.' } } };
+assert.deepEqual(answered(written), [true, true]);
+const editStory = changeStory(written, read(written), { type: 'remove', leftId: 'l2' });
+assert.deepEqual(answered(editStory), [false, true]);
 assert.deepEqual(editStory.w, written.w);
-const recent = changeStory(editStory, join(editStory), { type: 'opinion', text: 'Buck was loyal.' });
-assert.deepEqual(changeStory(recent, join(recent), { type: 'undo', previous: join(written) }), { ...written, w: recent.w });
-const grades = storyReviewActivities(combined, buildSentenceStories(combined, written));
+const recent = { ...editStory, w: { ...written.w, responses: { reply: 'Buck was loyal.' } } };
+assert.deepEqual(changeStory(recent, read(recent), { type: 'undo', previous: read(written) }), { ...written, w: recent.w });
+const grades = storyReviewActivities(section, buildSentenceStories(section, written));
 assert.deepEqual(grades.map(a => a.id), ['m', 'b', 'o', 'w']);
-assert.equal(grades[3].grading_mode, 'teacher_review');
-assert.equal(grades[3].title, 'Bài 2–3 · Nêu cảm nghĩ');
+assert.equal(grades[3], opinion);
 assert.deepEqual(grades.slice(0,3).map(a => evaluateReadingActivity(a, written[a.id]).score), [2,2,2]);
 for (const other of [
-  { ...opinion, section_id: 'elsewhere' }, { ...opinion, title: 'Activity 4 — Your opinion' },
+  { ...opinion, title: 'Activity 4 — Your opinion' },
   { ...opinion, instruction: 'Tell us about another story' },
   { ...opinion, payload: { questions: [{ id: 'q1', prompt: 'What do you think?' }] } },
   { ...opinion, payload: { ...opinion.payload, audio_url: 'sound.mp3' } },
 ]) {
-  const groups = buildSentenceStories([...activities, other], done);
-  assert.equal(groups.get('m')?.opinion, undefined);
-  assert.equal(storyChildren(groups).has(other.id), false);
+  assert.equal(buckOpinion(other, undefined), undefined);
+  assert.equal(storyChildren(buildSentenceStories([...activities, other], done)).has(other.id), false);
 }

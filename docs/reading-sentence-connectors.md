@@ -7,9 +7,9 @@ Trong cùng một mục sách, đặt ba hoạt động tự chấm liền nhau 
 | Vế đầu | Từ nối | Vế sau |
 | --- | --- | --- |
 | Mia smiled | **when** | she saw snow. |
-| We left | Chọn từ nối | Vế sau |
+| We left | Từ nối | **Chọn vế sau** |
 
-Câu đầu là ví dụ ngoài bài, có thể ẩn hoặc mở lại. Học sinh chọn từ nối ở ô giữa, sau đó mới chọn vế sau. Với “because”, hãy tìm lý do. Với “when”, hãy tìm thời điểm. Học sinh có thể chạm vào phần có màu để đổi lựa chọn trước khi bấm **Thêm vào câu chuyện**.
+Câu đầu là ví dụ ngoài bài, có thể ẩn hoặc mở lại. Danh sách vế sau hiện ngay dưới vế đầu. Học sinh chọn **the bell rang.** để thấy “We left ___ the bell rang.”, rồi chọn **when** ở giữa hai vế. Nút **Đổi vế sau** cho phép chọn lại. Học sinh có thể chạm vào phần có màu để sửa trước khi bấm **Thêm vào câu chuyện**. Các vế sau đã dùng sẽ biến mất khỏi danh sách.
 
 Mỗi lần thêm, ứng dụng lưu cặp ghép và từ nối cùng nhau. **Gỡ** trả lại lượt dùng và cho phép ghép lại câu. Khi đủ câu, dùng mũi tên để xếp các sự kiện. Bấm **Hoàn thành** để xác nhận kể cả khi giữ thứ tự hiện có. Học sinh vẫn cần nộp toàn bộ mục sách như bình thường.
 
@@ -50,9 +50,11 @@ Chọn **Xem như Học sinh** để kiểm tra trước khi giao. Thử đổi 
 
 ## The Call of the Wild · After Reading
 
-**Bài 2–3 · Theo dấu Buck** có một ô điều hướng và hai phần. Trong **Kể lại câu chuyện**, học sinh ghép và sắp xếp tám câu về Buck và Spitz. Trong **Nêu cảm nghĩ**, học sinh tự viết hoặc chọn nhân vật và từ miêu tả trong năm mẫu của sách. **Dùng mẫu** thêm đầu câu ở dòng mới. Học sinh viết tiếp bằng lời của mình. Các em có thể chuyển qua lại giữa hai phần.
+**Bài 2 · Buck và Spitz** hiện tám vế sau ngay từ câu đầu. Học sinh chọn vế sau, điền từ nối rồi đọc lại câu. Sau khi ghép đủ tám câu, các em sắp xếp sự kiện và bấm **Hoàn thành bài 2**. Kết quả gồm điểm ghép hai vế, từ nối và thứ tự sự kiện.
 
-Ứng dụng chỉ ghép thêm **Activity 3 — Your opinion** khi hoạt động này nằm ngay sau ba phần của bài 2 trong cùng mục, có danh sách nhân vật, năm mẫu câu và một câu trả lời do giáo viên chấm. Nếu đề thay đổi cấu trúc, phần viết vẫn hiện riêng. Bản nháp dùng lại mã câu hỏi cũ. Khi xem kết quả, học sinh vẫn thấy ba điểm tự động và nhận xét riêng cho phần viết. Không cần đổi dữ liệu bài tập hay bài đã nộp.
+**Bài 3 · Nêu cảm nghĩ** là bài viết do giáo viên chấm. Học sinh có thể mở trực tiếp từ bản đồ, tự viết hoặc chọn nhân vật và từ miêu tả trong năm mẫu của sách. **Dùng mẫu** thêm đầu câu ở dòng mới. Học sinh cần viết tiếp bằng lời của mình để hoàn thành câu. Nếu đề thay đổi cấu trúc, bài viết dùng ô trả lời thông thường.
+
+Hai bài có ô điều hướng và trạng thái hoàn thành riêng. Học sinh có thể làm bài nào trước cũng được. Các bản nháp và bài đã nộp vẫn dùng mã câu hỏi cũ. Khi nộp, học sinh nộp cả mục After Reading như trước.
 
 ## Khi chỉ có hai hoạt động
 

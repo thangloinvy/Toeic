@@ -1,5 +1,4 @@
-import type { OrderingPayload, ReadingActivityRecord, ReadingStudentActivityAnswer, ShortAnswerStudentResponse } from '../../types/reading';
-import { buckOpinion, type StoryOpinion } from './storyOpinionModel';
+import type { OrderingPayload, ReadingActivityRecord, ReadingStudentActivityAnswer } from '../../types/reading';
 import { alignByText } from './readingCarryOver';
 import type { ReadingNavGroup } from './readingQuestionNavModel';
 import { timelineOrder, usesReadingTimeline } from './readingTimelineModel';
@@ -22,13 +21,11 @@ export type SentenceStory = {
   buck: boolean;
   rows: StoryRow[];
   order?: string[];
-  opinion?: StoryOpinion;
 };
 export type StoryChange =
   | { type: 'add'; leftId: string; endingId: string; word: string }
   | { type: 'remove'; leftId: string }
   | { type: 'order'; ids: string[] }
-  | { type: 'opinion'; text: string }
   | { type: 'undo'; previous: SentenceStory };
 
 function textMap(value: ReadingStudentActivityAnswer): Record<string, string> {
@@ -68,29 +65,26 @@ export function buildSentenceStories(
       const first = rows.findIndex(r => /^Spitz hated Buck$/iu.test(r.start));
       if (first > 0) rows.unshift(...rows.splice(first, 1));
     }
-    const opinion = buck && numbers[0] === '2' ? buckOpinion(activities[i + 1], source.section_id, answers) : undefined;
-    const number = opinion ? '2–3' : numbers[0];
-    const title = opinion ? 'Bài 2–3 · Theo dấu Buck' : (number ? 'Bài ' + number + ' · ' : '') + (buck ? 'Buck và Spitz' : 'Ghép câu kể chuyện');
-    stories.set(source.id, { link, orderId: order.id, rows, buck, number, title, opinion,
+    const number = numbers[0];
+    const title = (number ? 'Bài ' + number + ' · ' : '') + (buck ? 'Buck và Spitz' : 'Ghép câu kể chuyện');
+    stories.set(source.id, { link, orderId: order.id, rows, buck, number, title,
       order: timelineOrder(items.map(item => item.id), answers[order.id]) });
   }
   return stories;
 }
 
 export function storyChildren(stories: ReadonlyMap<string, SentenceStory>) {
-  return new Set([...stories.values()].flatMap(s => s.opinion
-    ? [s.link.targetId, s.orderId, s.opinion.activityId] : [s.link.targetId, s.orderId]));
+  return new Set([...stories.values()].flatMap(s => [s.link.targetId, s.orderId]));
 }
 
 // Show the grading detail for each skill under the same exercise number.
 export function storyReviewActivities(activities: ReadingActivityRecord[], stories: ReadonlyMap<string, SentenceStory>) {
   if (!stories.size) return activities;
   const labels = new Map<string, { title: string; instruction: string }>();
-  for (const { number, link, orderId, opinion } of stories.values()) {
+  for (const { number, link, orderId } of stories.values()) {
     const prefix = number ? 'Bài ' + number + ' · ' : '';
     labels.set(link.sourceId, { title: prefix + 'Ghép hai vế', instruction: 'Xem lại các cặp câu em đã ghép.' });
     labels.set(link.targetId, { title: prefix + 'Từ nối', instruction: 'Đọc lại mỗi câu với từ nối em đã chọn.' });
-    if (opinion) labels.set(opinion.activityId, { title: prefix + 'Nêu cảm nghĩ', instruction: opinion.instruction });
     labels.set(orderId, { title: prefix + 'Thứ tự sự kiện', instruction: 'Xem lại thứ tự các sự kiện trong câu chuyện.' });
   }
   return activities.map(a => labels.has(a.id) ? { ...a, ...labels.get(a.id) } : a);
@@ -103,7 +97,7 @@ export function storyNavigation(groups: ReadingNavGroup[], stories: ReadonlyMap<
     if (!story) return group;
     return { id: group.id, label: story.title, rows: [{
       activityId: group.id, itemId: null, label: story.number || 'Bài',
-      answered: Boolean(story.order) && story.rows.every(completeSentence) && (!story.opinion || story.opinion.written),
+      answered: Boolean(story.order) && story.rows.every(completeSentence),
     }] };
   });
 }
@@ -117,12 +111,6 @@ export function remainingUses(story: SentenceStory, word: string) {
 export function changeStory(answers: Answers, story: SentenceStory, change: StoryChange): Answers {
   const { link, rows, orderId } = story;
   const { sourceId, targetId } = link;
-  if (change.type === 'opinion') {
-    if (!story.opinion) return answers;
-    const { activityId, questionId } = story.opinion;
-    const old = answers[activityId] as ShortAnswerStudentResponse | undefined;
-    return { ...answers, [activityId]: { ...old, responses: { ...old?.responses, [questionId]: change.text } } };
-  }
   if (change.type === 'order') {
     const order = timelineOrder(rows.map(r => r.orderId), change.ids);
     return order && rows.every(completeSentence) ? { ...answers, [orderId]: order } : answers;

@@ -19,15 +19,16 @@ Dùng **Xem như Học sinh** để kiểm tra sau khi nhập. Các lựa chọn
 | Đúng/Sai và sửa câu | Với bài đọc `true_false`, thêm “Correct the false statements.” hoặc “Sửa các câu sai.” Học sinh chọn False sẽ có ô viết lại và bản đồ câu hỏi chờ học sinh nhập câu sửa. Giáo viên đọc phần sửa khi chấm. Điểm tự động vẫn dựa trên lựa chọn Đúng/Sai. Bài nghe giữ cơ chế giải thích riêng. |
 | Chọn lời thoại | Đặt hội thoại `dialogue_lines` ở bài trả lời ngắn đầu. Bài trả lời ngắn tiếp theo có các ô trả lời và hướng dẫn “Which two questions in the conversation ask for more information?” Bấm lời thoại để điền ô trống tiếp theo, bấm lại để gỡ. Học sinh vẫn có thể gõ câu trả lời. |
 | Ghi chú và viết | Đặt các câu hỏi nghiên cứu ở `short_answer` trước `writing_project`. Dùng hướng dẫn “Use your answers to write a short profile.” Ghi chú hiển thị câu trả lời của chính học sinh, có thể thu gọn khi viết. |
+| Ghép câu kể chuyện | Đặt liền nhau `matching`, `fill_word_bank` dạng `sentence_list` và `ordering` trong cùng một bài. Mỗi thẻ xếp thứ tự ghi đúng một vế đầu. Học sinh thấy ngay các vế sau để chọn, sau đó điền từ nối giữa hai vế, đọc lại và thêm câu vào truyện. Khi đủ câu, học sinh xếp lại và xác nhận thứ tự. |
 | Trình tự sự kiện | Dùng `ordering` không có nhãn hai đầu. Học sinh đổi vị trí, đọc lại đoạn đã xếp hoặc giữ thứ tự ban đầu. Xếp hạng quan điểm vẫn có thang riêng. |
 | Chọn từ trong câu | Dùng `inline_choice`. Sau khi chọn, chỉ từ đã chọn xuất hiện trong câu. Bấm từ đó để đổi hoặc xóa lựa chọn. |
 | Hoàn thành câu hỏi rồi trả lời | Phần A dùng `inline_choice` hoặc `fill_word_bank` dạng `sentence_list`, ví dụ “___ did Mia live?” với Where và When. Phần B dùng `short_answer` do giáo viên chấm, ví dụ “Where did Mia live?” Mỗi câu hỏi phải đối chiếu duy nhất được với một dòng A bằng nội dung. Thứ tự câu B có thể thay đổi. Nếu không khớp hoặc B có nội dung đọc, âm thanh hay hội thoại riêng, hai hoạt động vẫn hiển thị độc lập. |
 
-Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connectors.md).
+Xem [cách nhập mẫu ghép câu kể chuyện, quy tắc nhận diện và bài mẫu](reading-sentence-connectors.md).
 
 ## Nối tiếp kết quả giữa các bài
 
-- Sau cặp ghép câu và điền từ nối, thêm bài xếp thứ tự chứa đúng các vế đầu, mỗi vế một lần. Thẻ và chế độ đọc liền mạch hiển thị câu học sinh ghép. Chỗ chưa làm vẫn để trống.
+- Dùng cùng số bài cho ba hoạt động tự chấm của bài kể chuyện. Trong **Xem như Học sinh**, kiểm tra rằng danh sách vế sau hiện ngay. Chọn một vế sau để thấy cả hai vế và ô điền từ nối ở giữa. Bản đồ có một mục cho bài kể chuyện. Bài viết cảm nghĩ kế tiếp có mục và tiến độ riêng.
 - Sau bài xếp hội thoại, đặt bài trắc nghiệm có chữ “speakers” trong hướng dẫn. Mỗi câu hỏi chứa nguyên văn một lượt. Khi đủ cặp duy nhất, thứ tự hiện theo bài trước và mã chấm vẫn giữ nguyên.
 - Bài chọn từ hỏi nhận cả trắc nghiệm nhiều phương án. Phải đối chiếu được mỗi câu với đúng một câu mở ở hoạt động sau. Dùng đề đầy đủ có dấu hỏi.
 - Sau Đúng/Sai, tạo một câu trả lời mở có hướng dẫn “Rewrite the false sentences”. Phần sửa giữ số câu gốc và lưu vào ô trả lời chung cho giáo viên. Có thể dùng mẫu sửa trực tiếp trong một hoạt động nếu không chia phần.
@@ -41,7 +42,8 @@ Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connect
 - Dùng `ReadingResults` cho toàn mục và `ReadingActivityResult` cho từng hoạt động trong mục có nhiều bài. Điểm ở thanh trên lấy từ bài nộp. Điểm từng hoạt động và bảng điều hướng dùng chung kết quả của `evaluateReadingActivity`.
 - Một ô điều hướng có thể đại diện cho cả bài. Ví dụ, xếp đúng 4 trong 6 vị trí hiện “4/6 điểm” và “1 mục cần sửa”. Số mục cần sửa giúp học sinh tìm lại bài. Phần chờ giáo viên chấm được ghi riêng.
 - Với bài có cả dự đoán và câu có đáp án, chỉ khai báo trong khóa chấm những mã câu tính điểm. Câu không có khóa mang nhãn “Không tính điểm”. Câu đã có khóa mà học sinh bỏ trống vẫn cần sửa. Khi giáo viên ẩn đáp án, thanh kết quả và bảng điều hướng không công bố điểm tự động.
-- Phần nối câu đánh giá riêng cặp ghép và từ nối của vế sau. Khi xem lại hội thoại, hiển thị theo thứ tự đã xếp và đối chiếu đáp án theo mã câu gốc.
+- Khi xem kết quả bài ghép câu kể chuyện, học sinh thấy ba tiêu chí dưới cùng số bài gồm **Ghép hai vế**, **Từ nối** và **Thứ tự sự kiện**. Từng tiêu chí giữ nguyên mã chấm và điểm của hoạt động gốc.
+- Khi xem lại hội thoại, hiển thị theo thứ tự đã xếp và đối chiếu đáp án theo mã câu gốc.
 
 ## Timeline sự kiện
 

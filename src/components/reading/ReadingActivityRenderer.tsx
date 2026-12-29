@@ -58,6 +58,7 @@ import { normalizeReadingImageUrl } from '../../utils/readingSectionImageEditor'
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
 import { SentenceMatching } from './SentenceMatching';
 import { SentenceStoryBoard, type SentenceStoryProps } from './SentenceStory';
+import { StoryOpinionPanel } from './StoryOpinionPanel';
 import { SentenceConnectors } from './SentenceConnectors';
 import type { SentenceFlow } from './useSentenceLinks';
 import { sentenceMatchingTemplate } from './sentenceMatchModel';
@@ -2196,6 +2197,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // 8. SHORT_ANSWER (Hội thoại / Reading Box / Trả lời câu hỏi mở / Thảo luận)
   // ==========================================================================
   const openQuestionId = useId();
+  const opinion = readingContext?.kind === 'opinion' && mode === 'taking' && onChange ? readingContext : undefined;
   const renderShortAnswer = () => {
     const raw = activity.payload as ShortAnswerPayload;
     const photos = readingContext?.kind === 'pictures' && !isReview ? readingContext.images : undefined;
@@ -2210,6 +2212,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       if (!interactive || !onChange) return;
       onChange({ ...ans, ...patch });
     };
+
+    if (opinion) return (
+      <section {...navAnchor(opinion.questionId)} className="sb-card story-opinion" aria-label={opinion.title}>
+        <article>
+          <header><h2>{opinion.title}</h2></header>
+          <StoryOpinionPanel opinion={opinion} onWrite={text => updateAnswer({
+            responses: { ...responses, [opinion.questionId]: text },
+          })} />
+        </article>
+      </section>
+    );
 
     return (
       <div className="space-y-4">
@@ -2577,7 +2590,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : ''
       }`}
     >
-      {!hideCompactReviewHeader && !timeline && !sentenceStory && (
+      {!hideCompactReviewHeader && !timeline && !sentenceStory && !opinion && (
       <div
         data-activity-instruction
         className={
@@ -2654,12 +2667,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         </ReadingPaperDisclosure>
       )}
       {activity.activity_type === 'matching' ? renderMatching() : null}
-      {sentenceStory && <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
-        {activityMeta}
-      </ReadingPaperDisclosure>}
       {activity.activity_type === 'inline_choice' ? renderInlineChoice() : null}
       {activity.activity_type === 'text_highlight' ? renderTextHighlight() : null}
       {activity.activity_type === 'short_answer' ? renderShortAnswer() : null}
+      {(sentenceStory || opinion) && <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
+        {activityMeta}
+      </ReadingPaperDisclosure>}
       {activity.activity_type === 'writing_project' ? renderWritingProject() : null}
 
       {/* Nút Xem / Ẩn giải thích & nhận xét khi ở chế độ Xem lại */}

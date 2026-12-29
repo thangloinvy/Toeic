@@ -3,7 +3,6 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, ChevronDown
 import { moveEvent } from './readingTimelineModel';
 import { completeSentence, remainingUses, type SentenceStory, type StoryChange, type StoryRow } from './sentenceStoryModel';
 import { wordKey } from './sentenceConnectorModel';
-import { StoryOpinionPanel } from './StoryOpinionPanel';
 import snow from './buck-snow.svg';
 import './sentenceStory.css';
 
@@ -58,19 +57,18 @@ function Sentence({ row }: { row: StoryRow }) {
 }
 
 export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }: SentenceStoryProps) {
-  const { rows, link, title, buck, number, opinion } = story;
+  const { rows, link, title, buck, number } = story;
   const { choices, template } = link;
   const board = useRef<HTMLElement>(null);
   const requestedFocus = useRef<string | null>(null);
   const [example, setExample] = useState(() => !rows.some(completeSentence));
   const [expanded, setExpanded] = useState(false);
   const [reading, setReading] = useState(() => Boolean(story.order));
-  const [writing, setWriting] = useState(() => Boolean(opinion && story.order && rows.every(completeSentence)));
   const [undo, setUndo] = useState<SentenceStory>();
   const [current, setCurrent] = useState<string>();
   const [word, setWord] = useState('');
   const [endingId, setEndingId] = useState<string>();
-  const [slot, setSlot] = useState<Slot>('word');
+  const [editing, setEditing] = useState<Slot>();
   const [sequence, setSequence] = useState(() => story.order ?? rows.map(row => row.orderId));
   const [notice, setNotice] = useState('');
   const placed = sequence.flatMap(id => {
@@ -80,10 +78,10 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
   const total = rows.length, count = placed.length;
   const active = rows.find(r => r.leftId === current && !completeSentence(r)) ?? rows.find(r => !completeSentence(r));
   const ending = template.endings.find(e => e.id === (endingId ?? active?.endingId));
-  const ready = Boolean(ending && word);
+  const slot = !ending ? 'end' : editing ?? (word ? 'read' : 'word');
   const showList = !active || expanded;
   const displayText = !active && reading && story.order;
-  const action = opinion ? 'Viết cảm nghĩ' : number ? 'Hoàn thành bài ' + number : 'Hoàn thành câu chuyện';
+  const action = number ? 'Hoàn thành bài ' + number : 'Hoàn thành câu chuyện';
 
   // The options can be taller than the phone viewport. Bring the active sentence back into view.
   useLayoutEffect(() => {
@@ -95,13 +93,13 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
     node.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   });
 
-  function openOpinion() {
-    setWriting(true);
-    requestedFocus.current = '.sb-steps button:last-child';
-  }
-
   function show(next: Slot) {
-    setSlot(next);
+    if (slot === next) {
+      const target = next === 'end' ? '.sb-half' : '.sb-word:not(:disabled)';
+      board.current?.querySelector<HTMLButtonElement>(target)?.focus();
+      return;
+    }
+    setEditing(next);
     requestedFocus.current = next === 'read' ? '.sb-sentence' : '.sb-prompt';
   }
 
@@ -109,7 +107,7 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
     setCurrent(undefined);
     setWord('');
     setEndingId(undefined);
-    setSlot('word');
+    setEditing(undefined);
     setUndo(undefined);
     requestedFocus.current = '.sb-prompt';
   }
@@ -126,10 +124,9 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
 
   function remove(row: StoryRow) {
     setUndo(story);
-    if (!word) {
+    if (!endingId && !word) {
       setCurrent(row.leftId);
-      setEndingId(undefined);
-      setSlot('word');
+      setEditing(undefined);
     }
     setExpanded(true);
     setReading(false);
@@ -151,24 +148,21 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
   function prompt(row: StoryRow) {
     return <div className="sb-prompt" tabIndex={-1}>
       {example && <Example />}
-      {ready && ending ? (
+      {ending ? (
         <div className="sb-sentence" lang="en" tabIndex={-1}>
           {row.start}{' '}
-          <button type="button" className="sb-join" aria-label={'Đổi từ nối ' + word} onClick={() => show('word')}>{word}</button>{' '}
+          {word ? <button type="button" className="sb-join" aria-label={'Đổi từ nối ' + word}
+            onClick={() => show('word')}>{word}</button> :
+            <button type="button" className="sb-join sb-gap" lang="vi" onClick={() => show('word')}>Chọn từ nối</button>}{' '}
           <button type="button" className="sb-end" aria-label={'Đổi vế sau, ' + ending.text} onClick={() => show('end')}>{ending.text}</button>
         </div>
       ) : (
         <div className={'sb-line' + (row.start.length > 20 ? ' sb-long-start' : '')}>
           <div className="sb-start" lang="en">{row.start}</div>
-          <button type="button" className={'sb-slot sb-join ' + (word ? 'chosen' : 'empty') + (slot === 'word' ? ' open' : '')}
-            aria-label={word ? 'Đổi từ nối ' + word : 'Chọn từ nối'} onClick={() => show('word')}>
-            {word ? <><span lang="en">{word}</span><Pencil size={14} aria-hidden /></> :
-              <><span><span className="sb-long">Chọn </span>từ nối</span><ChevronDown size={16} aria-hidden /></>}
-          </button>
-          <button type="button" disabled={!word} onClick={() => show('end')}
-            className={'sb-slot sb-end empty' + (!word ? ' wait' : slot === 'end' ? ' open' : '')}>
-            {ending ? <span lang="en">{ending.text}</span> : word ?
-              <><span><span className="sb-long">Chọn </span>vế sau</span><ChevronDown size={16} aria-hidden /></> : 'Vế sau'}
+          <span className="sb-slot sb-join sb-wait">Từ nối</span>
+          <button type="button" className="sb-slot sb-end" aria-label="Chọn vế sau"
+            onClick={() => show('end')}>
+            <span>Chọn vế sau</span><ChevronDown size={16} aria-hidden />
           </button>
         </div>
       )}
@@ -180,7 +174,7 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
       const twice = choices.every(choice => choice.limit === 2);
       return <div className="sb-chooser sb-join">
         <div className="sb-context">
-          <h3>{word ? 'Chọn lại ' : 'Chọn '}<span>từ nối</span>{word || ending ? '.' : ' trước, rồi chọn vế sau.'}</h3>
+          <h3>{word ? 'Đổi ' : 'Chọn '}<span>từ nối</span> giữa hai vế.</h3>
           {twice && <span className="sb-help">Mỗi từ dùng 2 lần</span>}
         </div>
         <div className="sb-words">
@@ -193,26 +187,30 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
               aria-pressed={word === choice.word} onClick={() => {
                 setWord(choice.word);
                 setCurrent(row.leftId);
-                show(ending ? 'read' : 'end');
+                show('read');
               }}>
               <b lang="en">{choice.word}</b>{hint && <small>{hint}</small>}
             </button>;
           })}
         </div>
+        <button type="button" className="sb-link sb-change-end" onClick={() => show('end')}>
+          <Pencil size={14} aria-hidden />Đổi vế sau
+        </button>
       </div>;
     }
     if (slot === 'end') {
-      const meaning = meanings.get(wordKey(word));
       return <div className="sb-chooser sb-end">
         <div className="sb-context">
-          <h3>Chọn <span>vế sau</span> cho câu này.</h3>
-          <button type="button" className="sb-link" onClick={() => show('word')}><Pencil size={14} />Đổi từ nối</button>
+          <h3>{ending ? 'Chọn lại ' : 'Chọn '}<span>vế sau</span>{ending ? '.' : ' trước, rồi điền từ nối.'}</h3>
         </div>
-        <div className="sb-note"><b lang="en">{word}</b>{meaning && ' · ' + meaning}　{cue(word, row.start)}</div>
         <div className="sb-ends">
           {template.endings.filter(e => !placed.some(r => r.endingId === e.id)).map(e => (
             <button type="button" className="sb-half" key={e.id} lang="en" aria-pressed={ending?.id === e.id}
-              onClick={() => { setEndingId(e.id); show('read'); }}>
+              onClick={() => {
+                setCurrent(row.leftId);
+                setEndingId(e.id);
+                show(word ? 'read' : 'word');
+              }}>
               {ending?.id === e.id ? <Check size={16} /> : <Plus size={16} />}<span>{e.text}</span>
             </button>
           ))}
@@ -220,36 +218,23 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
       </div>;
     }
     return <div className="sb-actions">
-      <div><h3>Câu này đã đúng ý em chưa?</h3><div className="sb-note">Chạm vào phần có màu để sửa.</div></div>
+      <div><h3>Đọc lại cả câu.</h3>
+        <div className="sb-note">{cue(word, row.start)} Chạm vào phần có màu để sửa.</div></div>
       <button type="button" className="sb-main" onClick={save}>Thêm vào câu chuyện <ArrowRight size={18} /></button>
     </div>;
   }
 
-  return <section className="sentence-story" ref={board} aria-label={title} tabIndex={-1}>
+  return <section className="sb-card sentence-story" ref={board} aria-label={title} tabIndex={-1}>
     <article>
       <header>
         <div className="sb-titles">
           <div className="sb-series"><BookOpen size={15} aria-hidden />{[bookTitle, sectionTitle].filter(Boolean).join(' · ')}</div>
           <h2>{title}</h2>
-          {opinion ? <div>{writing ? 'Chọn nhân vật và giải thích cảm nghĩ của em.' : `Ghép và sắp xếp ${total} câu về Buck và Spitz.`}</div>
-            : <div>Ghép {total} câu để kể lại {buck ? 'cuộc đối đầu' : 'câu chuyện'} theo đúng thứ tự.</div>}
+          <div>Ghép {total} câu để kể lại {buck ? 'cuộc đối đầu' : 'câu chuyện'} theo đúng thứ tự.</div>
         </div>
         {buck && <div className="sb-art"><img src={snow} alt="" width="260" height="132" /></div>}
       </header>
-      {opinion && <>
-        <div className="sb-steps" role="group" aria-label="Các phần của bài">
-          <button type="button" aria-pressed={!writing} onClick={() => setWriting(false)}>
-            <span>{story.order && !active ? <Check size={15} aria-label="Đã làm" /> : '1'}</span>Kể lại câu chuyện
-          </button>
-          <button type="button" aria-pressed={writing} onClick={openOpinion}>
-            <span>{opinion.written ? <Check size={15} aria-label="Đã làm" /> : '2'}</span>Nêu cảm nghĩ
-          </button>
-        </div>
-        <div hidden={!writing}>
-          <StoryOpinionPanel opinion={opinion} onWrite={text => onChange({ type: 'opinion', text })} />
-        </div>
-      </>}
-      <div className="sb-body" hidden={Boolean(opinion && writing)}>
+      <div className="sb-body">
         <div className="sb-bar">
           <div className="sb-metric">Đã ghép {count}/{total} câu
             <div className="sb-meter" aria-hidden>{rows.map((r,i) =>
@@ -275,7 +260,6 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
           </div>
           <div className="sb-actions">
             <button type="button" className="sb-link" onClick={() => setReading(false)}><ArrowLeft size={16} />Sửa câu chuyện</button>
-            {opinion && <button type="button" className="sb-main" onClick={openOpinion}>{action}<ArrowRight size={18} /></button>}
           </div>
         </> : count > 0 && <div className={'sb-collection' + (active ? '' : ' single')} tabIndex={-1}>
           {active ? <button type="button" className="sb-caption" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -307,9 +291,8 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
               <button type="button" className="sb-main" onClick={() => {
                 onChange({ type: 'order', ids: sequence });
                 setReading(true);
-                if (opinion) openOpinion();
-                else requestedFocus.current = '.sb-finished';
-              }}>{action}{opinion ? <ArrowRight size={18} /> : <Check size={18} />}</button>
+                requestedFocus.current = '.sb-finished';
+              }}>{action}<Check size={18} /></button>
             </div>}
           </>}
         </div>}

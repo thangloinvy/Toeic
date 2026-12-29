@@ -2,7 +2,8 @@ import type { ReadingActivityRecord, ReadingStudentActivityAnswer, ShortAnswerPa
 
 type Part = string | { field: 'character' | 'comparison' | 'word'; choices: string[] };
 export type StoryOpinion = {
-  activityId: string;
+  kind: 'opinion';
+  title: string;
   questionId: string;
   instruction: string;
   prompt: string;
@@ -23,10 +24,9 @@ function isStarter(line: string, pattern: Part[]) {
 }
 
 // Use the book's sentence frames and names, never a model answer or a teacher reference.
-export function buckOpinion(activity: ReadingActivityRecord | undefined, sectionId: string,
-  answers: Record<string, ReadingStudentActivityAnswer>): StoryOpinion | undefined {
-  if (!activity || activity.section_id !== sectionId || activity.activity_type !== 'short_answer' ||
-      activity.grading_mode !== 'teacher_review' || !/^Activity\s+3\b.*Your opinion$/iu.test(activity.title?.trim() ?? '')) return;
+export function buckOpinion(activity: ReadingActivityRecord, answer: ReadingStudentActivityAnswer): StoryOpinion | undefined {
+  if (activity.activity_type !== 'short_answer' || activity.grading_mode !== 'teacher_review' ||
+      !/^(?:Activity|Exercise)\s+3\b.*Your opinion$/iu.test(activity.title?.trim() ?? '')) return;
   const payload = activity.payload as ShortAnswerPayload;
   if (payload.questions?.length !== 1 || payload.reading_box || payload.dialogue_lines || payload.choice_prompt ||
       payload.checklist_label || payload.reference_note || activity.payload.audio_url || activity.payload.example_text) return;
@@ -46,8 +46,8 @@ export function buckOpinion(activity: ReadingActivityRecord | undefined, section
       return { field, choices: names };
     });
   });
-  const saved = (answers[activity.id] as ShortAnswerStudentResponse | undefined)?.responses?.[id];
+  const saved = (answer as ShortAnswerStudentResponse | undefined)?.responses?.[id];
   const text = typeof saved === 'string' ? saved : '';
   const written = Boolean(text.trim()) && !text.split('\n').some(line => patterns.some(pattern => isStarter(line, pattern)));
-  return { activityId: activity.id, questionId: id, instruction: activity.instruction, prompt, patterns, text, written };
+  return { kind: 'opinion', title: 'Bài 3 · Nêu cảm nghĩ', questionId: id, instruction: activity.instruction, prompt, patterns, text, written };
 }
