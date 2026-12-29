@@ -35,3 +35,10 @@ Xem thêm [Mẫu nối hai vế và điền từ nối](reading-sentence-connect
 - Dùng hai nhãn trong trường columns của bài điền theo danh sách để tạo bảng từ hoặc phiếu nghe. Ảnh trong từng lựa chọn và từng thẻ xếp được đặt ở image_url. Với bài chú thích ngay sau xếp tranh, viết “each picture” và dùng đúng nhãn của từng tranh làm câu hỏi.
 - Với bài viết có nhiều khoảng trống, dùng “Complete this passage” và model_profile.text có ít nhất hai cụm ba dấu gạch dưới. Bản lưu giữ cả nội dung đã ghép và các cụm học sinh nhập. Bài viết tự do đã lưu tiếp tục dùng ô viết cũ.
 - Muốn ghim lại câu hỏi thảo luận, dùng “Use the questions in exercise 2” và đặt tên bài nguồn là “Exercise 2”. Với dự án “Choose one of the books from exercise 1”, danh sách lấy từ bài 1, các câu ở bài liền trước dùng làm gợi ý ghi chú mới.
+
+## Kết quả sau khi nộp
+
+- Dùng `ReadingResults` cho toàn mục và `ReadingActivityResult` cho từng hoạt động trong mục có nhiều bài. Điểm ở thanh trên lấy từ bài nộp. Điểm từng hoạt động và bảng điều hướng dùng chung kết quả của `evaluateReadingActivity`.
+- Một ô điều hướng có thể đại diện cho cả bài. Ví dụ, xếp đúng 4 trong 6 vị trí hiện “4/6 điểm” và “1 mục cần sửa”. Số mục cần sửa giúp học sinh tìm lại bài. Phần chờ giáo viên chấm được ghi riêng.
+- Với bài có cả dự đoán và câu có đáp án, chỉ khai báo trong khóa chấm những mã câu tính điểm. Câu không có khóa mang nhãn “Không tính điểm”. Câu đã có khóa mà học sinh bỏ trống vẫn cần sửa. Khi giáo viên ẩn đáp án, thanh kết quả và bảng điều hướng không công bố điểm tự động.
+- Phần nối câu đánh giá riêng cặp ghép và từ nối của vế sau. Khi xem lại hội thoại, hiển thị theo thứ tự đã xếp và đối chiếu đáp án theo mã câu gốc.

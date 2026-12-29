@@ -25,9 +25,19 @@ type Row = {
   answered: boolean;
   standalone?: boolean;
   reviewStatus?: ReadingReviewStatus;
+  unscored?: boolean;
 };
 export type ReadingNavRow = Row;
-export type ReadingNavGroup = { id: string; label: string; rows: Row[] };
+export type ReadingPoints = { score: number; total: number };
+export type ReadingNavGroup = { id: string; label: string; rows: Row[]; points?: ReadingPoints };
+
+export function reviewProgress(group: ReadingNavGroup): string {
+  if (group.points) return group.points.score + '/' + group.points.total + ' điểm';
+  if (group.rows.some(row => row.reviewStatus === 'pending')) return 'Chờ chấm';
+  if (group.rows.some(row => row.reviewStatus === 'needs_fix')) return 'Cần sửa';
+  if (group.rows.some(row => row.reviewStatus === 'correct')) return 'Đã chấm';
+  return group.rows.every(row => row.unscored) ? 'Không tính điểm' : 'Đã nộp';
+}
 
 export interface ReadingReviewBreakdown {
   correct: number;
@@ -177,7 +187,7 @@ export function attachReadingReviewStatuses(
     }
 
     if (activity.grading_mode === 'opinion_only') {
-      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: 'neutral' })) };
+      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: 'neutral', unscored: true })) };
     }
 
     if (!options.showAnswers) {
@@ -191,8 +201,13 @@ export function attachReadingReviewStatuses(
 
     return {
       ...group,
+      points: { score: ev.score, total: ev.total },
       rows: group.rows.map((row) => {
         if (row.itemId !== null) {
+          // Prediction prompts can share a list with keyed questions. A keyed blank is still wrong.
+          if (!Object.hasOwn(ev.itemCorrectMap, row.itemId)) {
+            return { ...row, reviewStatus: 'neutral', unscored: true };
+          }
           return {
             ...row,
             reviewStatus: ev.itemCorrectMap[row.itemId] ? 'correct' : 'needs_fix',

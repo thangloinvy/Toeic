@@ -97,9 +97,12 @@ export function SentenceConnectors({ flow, value, onChange, answerKey }: {
                 </button>
               )}
               {!ending && !onChange && <span>Chưa ghép câu ở {sourceLabel}.</span>}
+              {ending && !onChange && flow.pairResults?.[leftId] === false && (
+                <p className="text-fc-error">Hai vế chưa khớp. Xem lại câu {leftId} ở {sourceLabel}.</p>
+              )}
               {detail && (
                 <span className={detail.isCorrect ? 'text-fc-success-ink' : 'text-fc-error'}>
-                  {detail.isCorrect ? 'Chính xác' : 'Đáp án đúng: ' + detail.primaryExpected}
+                  {detail.isCorrect ? 'Đúng từ nối' : 'Từ nối đúng cho vế sau là “' + detail.primaryExpected + '”.'}
                 </span>
               )}
             </div>

@@ -914,7 +914,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
   const renderMultipleChoice = () => {
     const p = activity.payload as MultipleChoicePayload;
-    const speakers = readingContext?.kind === 'speakers' && !isReview;
+    const speakers = readingContext?.kind === 'speakers';
     const items = speakers ? readingContext.items : p?.items ?? [];
     const ansMap =
       value && !Array.isArray(value) && typeof value === 'object'
@@ -942,7 +942,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {speakers && <div className="rt-head"><h4>Hội thoại em đã xếp</h4><span>Đã chọn {items.filter(i => ansMap[i.id]).length}/{items.length}</span></div>}
         {items.map((item, qIdx) => {
-          if (speakers || linkedAnswers) {
+          if ((speakers && !isReview) || linkedAnswers) {
             const chunks = item.prompt.split(/_{2,}|\.{3,}|\{\{[^}]+\}\}/u);
             const picker = <select className="rt-input" value={ansMap[item.id] ?? ''} disabled={!interactive}
               aria-label={(speakers ? 'Người nói lượt ' : 'Từ hỏi câu ') + (qIdx + 1)}
@@ -988,6 +988,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                       <XCircle className="w-3.5 h-3.5" /> Sai
                     </span>
                   )
+                ) : isReview && evaluation.hasKey && presentation === 'paper' ? (
+                  <span className="book-bd-chip is-neutral">Không tính điểm</span>
                 ) : null}
               </div>
 

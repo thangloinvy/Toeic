@@ -129,6 +129,17 @@
   line-height: 1.15;
   white-space: nowrap;
 }
+.book-activity-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .625rem;
+  color: var(--fc-study-text);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.book-bd-chip.is-score { background: var(--fc-study-selected); color: var(--fc-study-primary); }
 .book-bd-chip.is-correct { background: var(--fc-study-success-bg); color: var(--fc-study-success-ink); }
 .book-bd-chip.is-fix { background: var(--fc-study-error-bg); color: var(--fc-study-error); }
 .book-bd-chip.is-pending { background: var(--fc-study-pending-bg); color: var(--fc-study-pending); }
@@ -199,8 +210,8 @@
   .reading-edition .reading-exercise-bar .book-review-breakdown {
     flex: 1 1 auto;
     min-width: 0;
-    gap: 0.25rem;
-    overflow: hidden;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.25rem;
   }
   .reading-edition .reading-exercise-bar .book-bd-chip {
     padding: 0.2rem 0.45rem;

@@ -1,14 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, List, X } from 'lucide-react';
 import { QuestionMapTile, type QuestionMapItemStatus } from '../ui/QuestionMap';
-import { nextNeedsFix, nextUnanswered, readingNavKey, type ReadingNavGroup, type ReadingNavRow } from './readingQuestionNavModel';
+import { nextNeedsFix, nextUnanswered, readingNavKey, reviewProgress, type ReadingPoints, type ReadingNavGroup, type ReadingNavRow } from './readingQuestionNavModel';
 import './readingQuestionNavigator.css';
 
-export function ReadingQuestionNavigator({ groups, current, onSelect, reviewMode = false }: {
+export function ReadingQuestionNavigator({ groups, current, onSelect, points, reviewMode = false }: {
   groups: ReadingNavGroup[];
   current: ReadingNavRow | undefined;
   onSelect: (row: ReadingNavRow) => void;
   reviewMode?: boolean;
+  points?: ReadingPoints;
 }) {
   const [pendingOnly, setPendingOnly] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -53,7 +54,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, reviewMode
   const needsFixCount = rows.filter(row => row.reviewStatus === 'needs_fix').length;
   const groupProgress = (g: ReadingNavGroup) =>
     reviewMode
-      ? `${g.rows.filter(row => row.reviewStatus === 'correct').length}/${g.rows.length}`
+      ? reviewProgress(g)
       : `${g.rows.filter(row => row.answered).length}/${g.rows.length}`;
   const page = (direction: number) => {
     const el = rail.current;
@@ -71,7 +72,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, reviewMode
     if (row.reviewStatus === 'correct') return 'đúng';
     if (row.reviewStatus === 'needs_fix') return 'cần sửa';
     if (row.reviewStatus === 'pending') return 'chờ chấm';
-    return 'đã nộp';
+    return row.unscored ? 'không tính điểm' : 'đã nộp';
   };
   const tile = (g: ReadingNavGroup, row: ReadingNavRow, idx?: number) => {
     const active = readingNavKey(row) === currentKey;
@@ -135,7 +136,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, reviewMode
         {(overflow.left || overflow.right) && <button type="button" disabled={!overflow.right} className="reading-nav-pan" aria-label="Xem các câu sau"
           onClick={() => page(1)}><ChevronRight size={16} aria-hidden /></button>}
       </div>
-      {(!reviewMode || needsFixCount > 0 || !hasPending) && (
+      {(!reviewMode || needsFixCount > 0 || (!hasPending && rows.some(row => row.reviewStatus === 'correct'))) && (
         <button type="button" className="reading-nav-next" disabled={!next}
           aria-label={reviewMode ? (next ? 'Đến câu cần sửa' : 'Đã đúng hết') : (next ? 'Đến câu chưa làm' : 'Đã làm hết')}
           onClick={() => { if (next) select(next); }}>
@@ -152,7 +153,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, reviewMode
     <dialog className="reading-nav-dialog" ref={dialogRef} aria-label="Danh sách câu"
       onClose={() => { if (dialogRef.current?.returnValue !== 'jump') openRef.current?.focus(); }}>
       <div className="reading-nav-dialog-title">
-        <strong>Danh sách câu</strong><span>{reviewMode ? `${rows.filter(r => r.reviewStatus === 'correct').length}/${rows.length}` : `${answered}/${rows.length}`}</span>
+        <strong>Danh sách câu</strong><span>{reviewMode ? (points ? `${points.score}/${points.total} điểm` : hasPending ? 'Chờ chấm' : 'Đã nộp') : `${answered}/${rows.length}`}</span>
         <button type="button" aria-label="Đóng danh sách câu" onClick={() => dialogRef.current?.close('cancel')}>
           <X aria-hidden size={18} />
         </button>

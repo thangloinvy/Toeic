@@ -1,7 +1,8 @@
 import { useRef } from 'react';
-import { ArrowRight, Check, Clock, ListChecks, Send, X } from 'lucide-react';
+import { ArrowRight, ListChecks, Send } from 'lucide-react';
 import type { ReadingBookRecord, ReadingSectionRecord } from '../../types/reading';
-import type { ReadingNavRow, ReadingReviewBreakdown } from './readingQuestionNavModel';
+import type { ReadingNavRow, ReadingPoints, ReadingReviewBreakdown } from './readingQuestionNavModel';
+import { ReadingResults } from './ReadingResults';
 import { ReadingPaperHeading } from './ReadingPaper';
 import { renderRichTextWithInlineImages } from './ReadingActivityRenderer';
 import harbor from './ellis-harbor.webp';
@@ -37,37 +38,20 @@ export function ReadingReference({ section, title, text, art, model, hideArt = f
   </article>;
 }
 
-export function PracticeHeading({ section, title, rows, review, score, manual, breakdown, showAnswers = true }: {
+export function PracticeHeading({ section, title, rows, review, points, manual, breakdown }: {
   section: ReadingSectionRecord; title: string; rows: ReadingNavRow[];
-  review: boolean; score?: string; manual: boolean;
+  review: boolean; points?: ReadingPoints; manual: boolean;
   breakdown?: ReadingReviewBreakdown;
-  showAnswers?: boolean;
 }) {
   const completed = rows.filter(row => row.answered).length;
   const unit = rows.some(row => row.itemId === null) ? 'mục' : 'câu';
-  const hasAutoCounts = showAnswers && Boolean(breakdown && breakdown.autoTotal > 0);
-  const showPendingCount = Boolean((breakdown && breakdown.pending > 0) || manual);
   return <div className="book-practice-heading">
     <div>
       <p>{review ? 'Đã nộp' : categories[section.category]}{manual && ' · Chờ giáo viên chấm'}</p>
-      <h3>{review ? (title || score || 'Xem lại bài làm') : title}</h3>
+      <h3>{review ? (title || 'Xem lại bài làm') : title}</h3>
     </div>
     {review ? (
-      <div className="book-review-breakdown" data-testid="reading-review-breakdown" role="status">
-        <span className="sr-only">Đã nộp</span>
-        {hasAutoCounts && breakdown && (
-          <>
-            <span className="book-bd-chip is-correct"><Check size={13} aria-hidden />{breakdown.correct} đúng</span>
-            <span className="book-bd-chip is-fix"><X size={13} aria-hidden />{breakdown.needsFix} cần sửa</span>
-          </>
-        )}
-        {showPendingCount && (
-          <span className="book-bd-chip is-pending"><Clock size={13} aria-hidden />{breakdown?.pending || 1} chờ chấm</span>
-        )}
-        {!hasAutoCounts && !showPendingCount && (
-          <span className="book-bd-chip is-neutral">Đã nộp</span>
-        )}
-      </div>
+      <ReadingResults points={points} breakdown={breakdown} manual={manual} />
     ) : !review && rows.length > 0 && <label aria-label={`Đã làm ${completed}/${rows.length} ${unit}`}>
       <span className="book-practice-count">{completed}/{rows.length}</span>
       <progress aria-label="Tiến độ bài tập" max={rows.length} value={completed} />

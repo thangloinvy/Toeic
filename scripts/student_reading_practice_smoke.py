@@ -268,8 +268,10 @@ def check(page, images):
     page.get_by_test_id('reading-primary-cta').click()
     page.locator('.book-submit').first.click()
     expect(page.locator('.book-practice-heading')).to_contain_text('Đã nộp')
-    expect(page.get_by_test_id('reading-review-breakdown')).to_contain_text('5 đúng')
-    expect(page.get_by_test_id('reading-review-breakdown')).to_contain_text('1 cần sửa')
+    results = page.get_by_test_id('reading-review-breakdown')
+    expect(results).to_be_visible()
+    expect(results).to_contain_text('5/6 điểm')
+    expect(results).to_contain_text('1 mục cần sửa')
     # Mobile (< 768px) switch labels become Bằng chứng / Lời giải in review mode
     expect(page.get_by_role('button', name='Bằng chứng', exact=True)).to_be_visible()
     expect(page.get_by_role('button', name='Lời giải', exact=True)).to_be_visible()
@@ -512,6 +514,56 @@ def check(page, images):
     expect(rows.first.locator('.sc-sentence')).to_have_text('Buck stopped ____ watched the trail.')
     expect(rows.nth(1).locator('.sc-blank')).to_have_text('because')
     print('PASS linked sentences, inline connectors, limits, missing pair, reload, mobile and swap')
+
+    # Reopen submitted answers, including a correct connector attached to a wrong pair.
+    page.evaluate("""async pin => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const choice = snap.readingActivities.find(a => a.id === 'match-start')
+        const options = [{id:'a',text:'Hal'}, {id:'b',text:'Mercedes'}]
+        const lines = [{id:'x',text:'Where?'},{id:'y',text:'Here.'}]
+        snap.readingActivities.push(
+            {...choice,id:'lines',sort_order:3,title:'Activity 4 — Part A',activity_type:'ordering',
+                payload:{items:lines},instruction:'Arrange the conversation.',answer_key:['x','y']},
+            {...choice,id:'speakers',sort_order:4,title:'Activity 4 — Part B',activity_type:'multiple_choice',
+                instruction:'Choose the speakers.',answer_key:{one:'a',two:'b'},
+                payload:{items:lines.map((l,i)=>({id:i?'two':'one',prompt:l.text,options}))}},
+            {...choice,id:'predict',sort_order:5,title:'Predictions',activity_type:'multiple_choice',
+                instruction:'Predict.',answer_key:{one:'a'},payload:{items:[
+                    {id:'one',prompt:'Who travels?',options},{id:'two',prompt:'Who might return?',options}]}})
+        store.saveDemoSnapshot(snap)
+        store.demoSaveStudentReadingSection({pin,bookId:choice.book_id || 'rb-ellis-island',
+            sectionId:choice.section_id,status:'submitted',timeSpentSeconds:55,
+            answers:{'match-start':{1:'11',2:'9',3:'10',4:'12'},
+                'connector-bank':{1:'because',2:'and',3:'because',4:'and'},
+                lines:['y','x'],speakers:{one:'a',two:'b'},predict:{one:'a',two:'b'}}})
+    }""", pin)
+    open_section('paired-section')
+    expect(results).to_contain_text('9/13 điểm')
+    expect(results).to_contain_text('2 mục cần sửa')
+    expect(rows.first).to_contain_text('Hai vế chưa khớp')
+    expect(rows.first).to_contain_text('Đúng từ nối')
+    expect(rows.nth(2)).not_to_contain_text('Hai vế chưa khớp')
+    expect(page.locator('[data-reading-nav-activity="match-start"]')).to_contain_text('2/4 điểm')
+    speaker = page.locator('[data-reading-nav-activity="speakers"] [data-reading-nav-anchor]').first
+    expect(speaker).to_have_attribute('data-reading-nav-anchor','two')
+    expect(speaker).to_contain_text('Here.')
+    expect(speaker).to_contain_text('Đáp án đúng: ✓ B')
+    expect(page.locator('[data-reading-nav-activity="predict"]')).to_contain_text('Không tính điểm')
+    for width in [320, 390, 768, 1024, 1440]:
+        page.set_viewport_size({'width':width,'height':900})
+        expect(results).to_be_visible()
+        assert results.evaluate('el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= 52'), width
+    header.locator('.reading-nav-open').click()
+    groups = page.locator('.reading-nav-dialog .reading-nav-list section')
+    expect(groups.first).to_contain_text('2/4 điểm')
+    expect(groups.last).to_contain_text('1/1 điểm')
+    expect(groups.last.locator('[data-review-status="neutral"]')).to_have_count(1)
+    expect(groups.nth(3).locator('[data-reading-nav-tile]').first).to_have_attribute('data-review-status','correct')
+    page.locator('.reading-nav-dialog input[type=checkbox]').check()
+    expect(groups).to_have_count(2)
+    page.keyboard.press('Escape')
+    print('PASS points, unscored predictions, linked connector feedback and ordered speaker review')
 
     # Reading templates: reuse the published demo's shapes and isolate the two new prompt styles.
     page.set_viewport_size({'width': 1440, 'height': 960})

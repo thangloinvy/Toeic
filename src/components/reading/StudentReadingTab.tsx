@@ -10,6 +10,7 @@ import { ReadingJourney } from './ReadingJourney';
 import { getReadingJourney } from './readingJourneyModel';
 import './bookActivityProgress.css';
 import { buildBookActivityProgress, describeSectionActivityProgress, hasActivityResponse } from './bookActivityProgress';
+import { ReadingActivityResult } from './ReadingResults';
 import { ReadingQuestionNavigator } from './ReadingQuestionNavigator';
 import {
   attachReadingReviewStatuses,
@@ -1207,10 +1208,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const beforeIndex = chosenBeforeStep === '__review__' ? visibleActivities.length
     : Math.max(0, visibleActivities.findIndex(act => act.id === chosenBeforeStep));
 
-  const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet);
+  const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet, isSubmittedView && showAnswers);
   const navigationGroups = useMemo(() => {
     if (isWorksheet || activeActivities.length === 0) return [];
-    const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links, isSubmittedView ? undefined : readingContexts);
+    const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links, readingContexts);
     if (!isSubmittedView) return [...questionPairs.values()].reduce(linkReadingNavigation, base);
     return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
       showAnswers,
@@ -1236,6 +1237,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     () => (isSubmittedView ? computeReadingReviewBreakdown(navigationRows) : undefined),
     [isSubmittedView, navigationRows]
   );
+  const reviewPoints = isSubmittedView && showAnswers && activeSub && activeSub.auto_total > 0
+    ? { score: activeSub.auto_score, total: activeSub.auto_total } : undefined;
   const canJump = navigationRows.length > 0;
   const blanks = navigationRows.filter(row => !row.answered);
   const beforeActivityId = beforeReadingEnabled ? visibleActivities[beforeIndex]?.id : undefined;
@@ -2873,6 +2876,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   : undefined
                               }
                             >
+                              {isSubmittedView && navGroup && visibleActivities.length > 1 &&
+                                <ReadingActivityResult group={navGroup} />}
                               <ReadingActivityRenderer
                                 key={act.id}
                                 reviewEvidence={isSubmittedView && !isWorksheet && activeActivities.length === 1 && !isActiveRedoPending
@@ -3020,9 +3025,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   title={activeSection.category === 'chapter_check' && isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
                   review={isSubmittedView} rows={navigationRows}
                   breakdown={reviewBreakdown}
-                  showAnswers={showAnswers}
-                  score={activeSub && activeSub.auto_total > 0 && showAnswers
-                    ? `Đúng ${activeSub.auto_score}/${activeSub.auto_total} câu` : undefined}
+                  points={reviewPoints}
                   manual={isSubmittedView && activeSub?.grading_status === 'pending_review'} /> : undefined;
             const mapSaveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
             const mapSaveNode = !isWorksheet ? (
@@ -3061,6 +3064,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   current={selectedRow}
                   onSelect={selectNavigationRow}
                   reviewMode={isSubmittedView}
+                  points={reviewPoints}
                 />
                 {mapSaveNode}
                 {hasStoryPanel && !beforeReadingEnabled && <span className="reading-nav-position">
