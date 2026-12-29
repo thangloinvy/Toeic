@@ -57,7 +57,7 @@ export function TrueFalseResponse({
       </div>
       {correction && picked === false && (
         <label className="rt-correction mt-2 grid min-w-0 gap-1 text-sm font-semibold text-[var(--fc-study-hover)]">
-          Sửa lại câu {label}{!review && ' (bắt buộc)'}
+          Sửa lại câu {label}
           {review ? <span className="whitespace-pre-wrap break-words">{rewrite || 'Chưa sửa câu.'}</span> : (
             <>
               <textarea id={fieldId} rows={2} lang="en" required disabled={disabled} maxLength={maxLength}
