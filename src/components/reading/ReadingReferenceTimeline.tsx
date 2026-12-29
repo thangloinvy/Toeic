@@ -25,7 +25,7 @@ interface Props {
   saving: boolean;
   onRead: () => void;
   onNext?: () => void;
-  onLookup: (word: string, example: string) => void;
+  onLookup?: (word: string, example: string) => void;
   toast: string | null;
 }
 
@@ -51,7 +51,7 @@ export function ReadingReferenceTimeline({
   const close = () => setPanel(null);
   return <div className="ref-timeline" data-font={font} data-testid="reading-reference-timeline">
     <header className="ref-toolbar">
-      <button type="button" className="ref-back" aria-label="Quay về Tủ sách Đọc mở rộng"
+      <button type="button" className="ref-back" aria-label={onLookup ? 'Quay về Tủ sách Đọc mở rộng' : 'Đóng xem trước'}
         data-testid="reading-back-to-shelf-btn" onClick={onBack}>
         <BookOpen aria-hidden /><span>Đọc mở rộng</span>
       </button>
@@ -107,10 +107,10 @@ export function ReadingReferenceTimeline({
             if (target && (target.getBoundingClientRect().bottom <= view.getBoundingClientRect().top ||
               target.getBoundingClientRect().top >= view.getBoundingClientRect().bottom)) setCurrent(undefined);
           }}>
-          <FcSelectionTooltip toastMessage={toast} actions={[
+          <FcSelectionTooltip toastMessage={toast} actions={onLookup ? [
             { id: 'lookup', label: 'Tra & Lưu SRS', icon: BookA, onSelect: ctx => onLookup(ctx.selectedText, ctx.contextSentence) },
             { id: 'speak', label: 'Đọc to', icon: Volume2, onSelect: ctx => void speakEnglishWord(ctx.selectedText) },
-          ]}>
+          ] : []} enabled={!!onLookup}>
             {years.map(({year, events}) => <section key={year} className="ref-year" data-year={year}
               tabIndex={-1} aria-label={year}>
               <div className="ref-year-heading"><h2>{year}</h2><span />{events.length} sự kiện</div>
@@ -158,8 +158,17 @@ export function ReadingReferenceTimeline({
             <p><strong lang="en">{item.term}</strong>{item.meaning}</p>
             <p lang="en">{item.example}</p>
           </div>)}
-          <p>Bôi đen một từ trong bài rồi chọn “Tra &amp; Lưu SRS” để xem nghĩa và lưu từ.</p>
+          {onLookup && <p>Bôi đen một từ trong bài rồi chọn “Tra &amp; Lưu SRS” để xem nghĩa và lưu từ.</p>}
         </>}
     </Modal>
   </div>;
+}
+
+// Keep preview interactions local to this modal, including the read receipt and font.
+export function ReferenceTimelinePreview({ timeline, book, onBack }: Pick<Props, 'timeline' | 'book' | 'onBack'>) {
+  const [font, setFont] = useState<FontSize>('md');
+  const [read, setRead] = useState(false);
+  return <ReadingReferenceTimeline timeline={timeline} book={book} onBack={onBack}
+    contents={null} toast={null} font={font} onFont={setFont}
+    read={read} saving={false} onRead={() => setRead(true)} />;
 }

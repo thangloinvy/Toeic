@@ -1,3 +1,5 @@
+import { referenceTimeline } from '../reading/referenceTimelineModel';
+import { ReferenceTimelinePreview } from '../reading/ReadingReferenceTimeline';
 import { getTrueFalseReasonAnswerKey } from '../../types/reading';
 import { normalizeTrueFalseReasonsMap } from '../../utils/listeningTrueFalseTemplate';
 import { buildReadingContexts } from '../reading/readingContexts';
@@ -647,6 +649,16 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     [bookSections, selectedEditorSecId]
   );
 
+  const previewTimeline = useMemo(() =>
+    studentPreviewOpen && !worksheetId && selectedBook && activeEditorSection
+      ? referenceTimeline(selectedBook.title, activeEditorSection, editorActivities.length) : null,
+  [studentPreviewOpen, worksheetId, selectedBook, activeEditorSection, editorActivities.length]);
+  const closeStudentPreview = () => {
+    setStudentPreviewOpen(false);
+    setPreviewAnswers(false);
+    setPreviewPane('story');
+    setPreviewLinkedDraft({});
+  };
   const previewPassage = useMemo(
     () => worksheetId
       ? resolveWorksheetPassage(activeEditorSection?.content_markdown, editorActivities)
@@ -4392,13 +4404,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
       <Modal
         open={studentPreviewOpen && Boolean(activeEditorSection)}
-        onClose={() => { setStudentPreviewOpen(false); setPreviewAnswers(false); setPreviewPane('story'); setPreviewLinkedDraft({}); }}
+        onClose={closeStudentPreview}
         title={`${worksheetId ? "Xem lời giải" : "Xem thử như Học sinh"} — ${activeEditorSection?.title ?? ''}`}
-        subtitle={selectedBook ? `${worksheetId ? 'Phiếu' : 'Sách'}: ${selectedBook.title}` : undefined}
+        subtitle={previewTimeline ? 'Thao tác thử không lưu vào tiến độ của học sinh.' : selectedBook ? `${worksheetId ? 'Phiếu' : 'Sách'}: ${selectedBook.title}` : undefined}
         maxWidthClass={worksheetId ? 'max-w-6xl' : 'max-w-[96rem]'}
         bodyClassName={worksheetId ? 'p-4 sm:p-5 overflow-y-auto' : 'edition-preview'}
       >
         {activeEditorSection && selectedBook && (() => {
+          if (previewTimeline) {
+            return <ReferenceTimelinePreview key={activeEditorSection.id} timeline={previewTimeline}
+              book={selectedBook.title} onBack={closeStudentPreview} />;
+          }
           const story = Boolean(previewPassage || activeEditorSection.content_markdown?.trim() ||
             resolveEffectiveSectionAudio(activeEditorSection, selectedBook.audio_url, bookSections));
           const questionPairs = resolveQuestionPairs(!worksheetId && !previewAnswers ? editorActivities : []);
