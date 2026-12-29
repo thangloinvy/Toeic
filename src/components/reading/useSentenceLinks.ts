@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { ReadingActivityRecord, ReadingStudentActivityAnswer } from '../../types/reading';
 import { evaluateReadingActivity } from '../../utils/readingEngine';
 import { buildSentenceLinks, type SentenceLink } from './sentenceConnectorModel';
+import { buildSentenceStories } from './sentenceStoryModel';
 
 type Jump = { activityId: string; leftId?: string };
 
@@ -20,6 +21,8 @@ export function useSentenceLinks(
 ) {
   const links = useMemo(() => buildSentenceLinks(enabled ? activities : [], answers),
     [activities, answers, enabled]);
+  const sentenceStories = useMemo(() => buildSentenceStories(activities, answers, links),
+    [activities, answers, links]);
   const pairResults = useMemo(() => {
     const results = new Map<string, Record<string, boolean>>();
     if (reviewPairs) for (const activity of activities) {
@@ -37,7 +40,8 @@ export function useSentenceLinks(
     if (!link) return;
     const destination = link.sourceId === activityId ? link.targetId : link.sourceId;
     return {
-      link,
+      link: sentenceStories.has(link.sourceId)
+        ? { ...link, sourceLabel: 'phần ghép hai vế', targetLabel: 'phần từ nối' } : link,
       pairResults: pairResults.get(activityId),
       request: request?.activityId === activityId ? request : undefined,
       navigate(leftId) {
@@ -46,5 +50,5 @@ export function useSentenceLinks(
       },
     };
   }
-  return { links, flowFor };
+  return { links, flowFor, sentenceStories };
 }

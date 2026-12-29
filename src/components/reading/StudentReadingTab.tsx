@@ -104,6 +104,7 @@ import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal'
 import { ReadingActivityRenderer, renderRichTextWithInlineImages } from './ReadingActivityRenderer';
 import { useSentenceLinks } from './useSentenceLinks';
 import { updateLinkedAnswers } from './sentenceConnectorModel';
+import { changeStory, completeSentence, storyChildren, storyNavigation, storyReviewActivities } from './sentenceStoryModel';
 import { getBeforeReadingPassage } from './beforeReadingPassage';
 import { BeforeReadingWorkspace } from './BeforeReadingWorkspace';
 import { ReadingBookCover } from './ReadingBookCover';
@@ -1242,18 +1243,23 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     () => resolveQuestionPairs(!isWorksheet && !isSubmittedView && !previewKeys ? activeActivities : []),
     [activeActivities, isWorksheet, isSubmittedView, previewKeys]
   );
+  const { links, flowFor, sentenceStories } = useSentenceLinks(
+    activeActivities, currentSectionAnswers, !isWorksheet && !previewKeys, isSubmittedView && showAnswers
+  );
   const visibleActivities = useMemo(() => {
-    const combined = new Set([...questionPairs.values()].map(pair => pair.answerId));
+    if (isSubmittedView) return storyReviewActivities(activeActivities, sentenceStories);
+    const combined = storyChildren(sentenceStories);
+    for (const pair of questionPairs.values()) combined.add(pair.answerId);
     return activeActivities.filter(act => !combined.has(act.id));
-  }, [activeActivities, questionPairs]);
+  }, [activeActivities, isSubmittedView, questionPairs, sentenceStories]);
+  const exerciseCount = visibleActivities.length - (isSubmittedView ? storyChildren(sentenceStories).size : 0);
   const beforeIndex = chosenBeforeStep === '__review__' ? visibleActivities.length
     : Math.max(0, visibleActivities.findIndex(act => act.id === chosenBeforeStep));
 
-  const { links, flowFor } = useSentenceLinks(activeActivities, currentSectionAnswers, !isWorksheet && !previewKeys, isSubmittedView && showAnswers);
   const navigationGroups = useMemo(() => {
     if (isWorksheet || previewKeys || activeActivities.length === 0) return [];
-    const base = buildReadingNavigation(activeActivities, currentSectionAnswers, links, readingContexts);
-    if (!isSubmittedView) return [...questionPairs.values()].reduce(linkReadingNavigation, base);
+    const base = buildReadingNavigation(isSubmittedView ? visibleActivities : activeActivities, currentSectionAnswers, links, readingContexts);
+    if (!isSubmittedView) return storyNavigation([...questionPairs.values()].reduce(linkReadingNavigation, base), sentenceStories);
     return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
       showAnswers,
       submissionStatus: activeSub?.status,
@@ -1267,6 +1273,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     activeActivities,
     currentSectionAnswers,
     questionPairs,
+    sentenceStories,
+    visibleActivities,
     readingContexts,
     links,
     showAnswers,
@@ -1336,9 +1344,10 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
   const handleActivityAnswerChange = (
     activityId: string,
     nextVal: ReadingStudentActivityAnswer
-  ) => {
+  ) => saveSectionAnswers(updateLinkedAnswers(currentSectionAnswers, activityId, nextVal, links.get(activityId)));
+
+  const saveSectionAnswers = (nextSecAnswers: Record<string, ReadingStudentActivityAnswer>) => {
     if (!activeSectionId || !activeBookId || submitting) return;
-    const nextSecAnswers = updateLinkedAnswers(currentSectionAnswers, activityId, nextVal, links.get(activityId));
     setDraftAnswersBySec((prev) => ({
       ...prev,
       [activeSectionId]: nextSecAnswers,
@@ -2967,6 +2976,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
 
             const exerciseSections = activeActivities.length > 0
                     ? visibleActivities.map((act, idx) => {
+                        const story = isSubmittedView ? undefined : sentenceStories.get(act.id);
                         const linkedQuestions = questionPairs.get(act.id) ?? null;
                         const rendererMode = previewKeys ? 'preview' : isSubmittedView ? 'review' : 'taking';
                         const displayVal = currentSectionAnswers[act.id];
@@ -2981,7 +2991,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
 
                         return {
                           id: act.id,
-                          label: act.title?.trim() || `Phần ${idx + 1}`,
+                          label: story?.title || act.title?.trim() || `Phần ${idx + 1}`,
                           content: (
                             <div
                               data-reading-nav-activity={canJump ? act.id : undefined}
@@ -3033,6 +3043,10 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                                 showAnswerPreview={previewKeys}
                                 showTeacherSamples={previewKeys}
                                 readingContext={readingContexts.get(act.id)}
+                                sentenceStory={story ? {
+                                  story,
+                                  onChange: change => saveSectionAnswers(changeStory(currentSectionAnswers, story, change)),
+                                } : undefined}
                                 sentenceFlow={flowFor(act.id, id => {
                                   const group = navigationGroups.find(item => item.id === id);
                                   const row = group?.rows.find(item => !item.answered) ?? group?.rows[0];
@@ -3213,7 +3227,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 paperHeading={canJump ? false : practiceHeading}
                 badge={
                   isSplitLayout
-                    ? `${activeActivities.length} hoạt động`
+                    ? `${exerciseCount} hoạt động`
                     : isWorksheet ? 'Phiếu bài tập' : READING_CATEGORY_LABELS[activeSection.category]
                 }
                 subtitle={
@@ -3395,6 +3409,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 ? navigationRows[currentRowIndex + 1]
                 : undefined;
             const isSectionReviewConfirmed = Boolean(reviewConfirmedBySection[activeSection.id]);
+            const activeStory = !isSubmittedView && selectedRow ? sentenceStories.get(selectedRow.activityId) : undefined;
+            const remainingSentences = activeStory?.rows.filter(row => !completeSentence(row)).length;
 
             const continuation = reviewPath && (
               <ReadingContinuation next={reviewPath.next} onNext={openJourneyNext}
@@ -3523,14 +3539,21 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                           className="fc-button min-h-11 px-4 font-semibold" data-variant="primary"
                           onClick={goToCorrection}>Sửa câu False</button>
                       ) : canJump && blanks.length > 0 ? (
-                        nextNavRow ? (
+                        activeStory && !selectedRow.answered && !nextNavRow && blanks.length === 1 ? (
+                          <span className="text-sm font-semibold text-fc-muted">
+                            {remainingSentences ? `Còn ${remainingSentences} câu cần ghép`
+                              : activeStory.order && activeStory.opinion ? 'Viết tiếp phần cảm nghĩ' : 'Xếp các câu theo thứ tự'}
+                          </span>
+                        ) : nextNavRow ? (
                           <button
                             type="button"
                             data-testid="reading-primary-cta"
                             onClick={() => selectNavigationRow(nextNavRow)}
                             className="inline-flex min-h-[44px] items-center gap-1.5 px-5 rounded-[var(--fc-radius-button)] bg-[var(--fc-study-primary)] hover:bg-[var(--fc-study-hover)] text-sm font-semibold text-white whitespace-nowrap"
                           >
-                            <span>Câu tiếp theo</span>
+                            <span>{activeStory
+                              ? selectedRow.answered ? 'Bài tiếp theo' : 'Để sau'
+                              : 'Câu tiếp theo'}</span>
                             <ArrowRight className="w-4 h-4" aria-hidden="true" />
                           </button>
                         ) : (
@@ -4054,8 +4077,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   pane={mobilePane} onPaneChange={setMobilePane}
                   onSelect={index => setBeforeStep({ section: activeSection.id, stepId: visibleActivities[index]?.id ?? '__review__' })}
                   steps={visibleActivities.map((act, index) => ({
-                    id: act.id, title: act.title?.trim() || `Hoạt động ${index + 1}`,
-                    answered: questionPairs.has(act.id)
+                    id: act.id, title: exerciseSections[index].label,
+                    answered: questionPairs.has(act.id) || sentenceStories.has(act.id)
                       ? Boolean(navigationGroups.find(group => group.id === act.id)?.rows.every(row => row.answered))
                       : hasActivityResponse(act, currentSectionAnswers[act.id]),
                   }))}
@@ -4278,7 +4301,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                               onClick={() => setSplitLayoutChoice('balanced')}
                               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fc-primary hover:bg-fc-hover text-white text-sm font-extrabold shadow-xs"
                             >
-                              <span>{isSubmittedView ? 'Xem lời giải' : 'Làm bài tập chương này'} ({activeActivities.length})</span>
+                              <span>{isSubmittedView ? 'Xem lời giải' : 'Làm bài tập chương này'} ({exerciseCount})</span>
                               <ArrowRight className="w-4 h-4" />
                             </button>
                           </div>

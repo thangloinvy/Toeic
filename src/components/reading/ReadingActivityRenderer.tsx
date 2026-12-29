@@ -57,6 +57,7 @@ import {
 import { normalizeReadingImageUrl } from '../../utils/readingSectionImageEditor';
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
 import { SentenceMatching } from './SentenceMatching';
+import { SentenceStoryBoard, type SentenceStoryProps } from './SentenceStory';
 import { SentenceConnectors } from './SentenceConnectors';
 import type { SentenceFlow } from './useSentenceLinks';
 import { sentenceMatchingTemplate } from './sentenceMatchModel';
@@ -104,6 +105,7 @@ export type ReadingRendererMode = 'taking' | 'review' | 'preview' | 'key_editor'
 interface ReadingActivityRendererProps {
   activity: ReadingActivityRecord;
   sentenceFlow?: SentenceFlow;
+  sentenceStory?: SentenceStoryProps;
   readingContext?: ReadingContext;
   mode: ReadingRendererMode;
   value: ReadingStudentActivityAnswer;
@@ -536,6 +538,7 @@ function renderUnderlinedSentence(raw: string) {
 export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = ({
   activity,
   sentenceFlow,
+  sentenceStory,
   readingContext,
   mode,
   value,
@@ -1770,6 +1773,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // 5. MATCHING
   // ==========================================================================
   const renderMatching = () => {
+    if (sentenceStory) return <SentenceStoryBoard {...sentenceStory} bookTitle={bookTitle} sectionTitle={sectionTitle} />;
     const p = activity.payload as MatchingPayload;
     const ansMap =
       value && !Array.isArray(value) && typeof value === 'object'
@@ -2573,7 +2577,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : ''
       }`}
     >
-      {!hideCompactReviewHeader && !timeline && (
+      {!hideCompactReviewHeader && !timeline && !sentenceStory && (
       <div
         data-activity-instruction
         className={
@@ -2650,6 +2654,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         </ReadingPaperDisclosure>
       )}
       {activity.activity_type === 'matching' ? renderMatching() : null}
+      {sentenceStory && <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
+        {activityMeta}
+      </ReadingPaperDisclosure>}
       {activity.activity_type === 'inline_choice' ? renderInlineChoice() : null}
       {activity.activity_type === 'text_highlight' ? renderTextHighlight() : null}
       {activity.activity_type === 'short_answer' ? renderShortAnswer() : null}

@@ -717,6 +717,139 @@ def check(page, images):
     photo('question-and-answer-mobile')
     print('PASS corrections, question pairing, persisted drafts and narrow navigation')
 
+    # One story and reflection, four independently graded records. All three ID sets differ.
+    page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const sec = snap.readingSections.find(s => s.id === 'rs-ellis-06')
+        const book = snap.readingBooks.find(b => b.id === sec.book_id)
+        snap.readingBooks.push({...book,id:'story-wild',title:'The Call of the Wild'})
+        const base = {...snap.readingActivities.find(a => a.id === 'ra-ellis-06-1'),
+            title:'Activity 2 — Part A', activity_type:'matching', grading_mode:'auto',
+            instruction:'Match these halves of sentences about Buck and Spitz. Add the connecting words in Part B.'}
+        const section_id = 'story-builder'
+        const starts = ['After that, he broke Spitz’s right front leg,', 'Spitz hated Buck',
+            'The fight finished', 'He started to help the other dogs',
+            'After a few minutes, Buck bit Spitz’s left front leg', 'Buck hated Spitz too,',
+            'Then one night Spitz caught a rabbit', 'Each time Buck attacked, Spitz moved']
+        const ends = ['the bone broke.', 'the two dogs started to fight.', 'he knew that Buck wanted to be lead dog.',
+            'Spitz disappeared under the waiting pack of dogs.', 'bit him on the side.', 'he made his final attack.',
+            'Spitz punished them.', 'he remembered him laughing when Curly died.']
+        snap.readingSections.push({...sec,id:section_id,book_id:'story-wild',sort_order:1,
+            title:'After Reading',category:'post_reading',content_markdown:''})
+        snap.readingActivities.push({...base,section_id,id:'story-match',sort_order:1,
+            payload:{left_items:starts.map((text,i)=>({id:String(i+1),text})),
+                right_items:ends.map((text,i)=>({id:String(i+9),text:'___ '+text}))},
+            answer_key:{1:'14',2:'11',3:'12',4:'15',5:'9',6:'16',7:'10',8:'13'}},
+            {...base,section_id,id:'story-bank',sort_order:2,activity_type:'fill_word_bank',
+            title:'Activity 2 — Part B',instruction:'Use each twice.',
+            payload:{variant:'sentence_list',word_bank:['and','and then','because','when'],reusable:true,
+                items:ends.map((text,i)=>({id:'gap'+i,text:(i+9)+'. ___ '+text})).reverse()},
+            answer_key:{gap0:'and',gap1:'and',gap2:'because',gap3:'when',gap4:'and then',
+                gap5:'and then',gap6:'when',gap7:'because'}},
+            {...base,section_id,id:'story-order',sort_order:3,activity_type:'ordering',title:'Activity 2 — Part C',
+            instruction:'Put the sentence beginnings in story order.',
+            payload:{items:starts.map((text,i)=>({id:'event'+(i+1),text})).reverse()},
+            answer_key:[2,6,4,7,8,5,1,3].map(i=>'event'+i)},
+            {...base,section_id,id:'story-opinion',sort_order:4,activity_type:'short_answer',
+            title:'Activity 3 — Your opinion',grading_mode:'teacher_review',answer_key:null,
+            instruction:"What did you think about the characters in this story? Were they nice or nasty, clever or stupid? Did you feel sorry for any of them? Were they brave? Choose some characters, and complete some of these sentences.\\n\\nBuck / the fat man / Manuel / François / Perrault / Hal / Mercedes / John Thornton",
+            payload:{questions:[{id:'q1',prompt:"Choose and complete some of these sentences:\\n1. I feel sorry for ___ because ___.\\n2. I think ___ was right/wrong to ___.\\n3. I think ___ did a very bad/good/brave thing when ___.\\n4. I think ___ did a very clever/stupid/brave thing when ___.\\n5. I think ___ was stupider/nicer/nastier than ___ because ___."}]}})
+        store.saveDemoSnapshot(snap)
+    }""")
+    page.set_viewport_size({'width': 1440, 'height': 920})
+    open_section('story-builder', 'story-wild')
+    story = page.locator('.sentence-story')
+    expect(story).to_have_count(1)
+    expect(page.locator('[data-reading-nav-activity]')).to_have_count(1)
+    expect(story.locator('.sb-start')).to_have_text('Spitz hated Buck')
+    expect(page.get_by_text('Còn 8 câu cần ghép')).to_be_visible()
+    expect(story.locator('.sb-model em')).to_have_text(['Mia smiled','when','she saw snow.'])
+    expect(story.locator('.sb-slot.sb-end')).to_be_disabled()
+    expect(story.locator('.sb-half')).to_have_count(0)
+    expect(story.locator('h2')).to_have_text('Bài 2–3 · Theo dấu Buck')
+    reflect = story.get_by_role('button', name='Nêu cảm nghĩ')
+    tell = story.get_by_role('button', name='Kể lại câu chuyện')
+    answer = story.get_by_role('textbox')
+    photo('story-desktop')
+    story.locator('.sb-word').nth(3).click()
+    expect(story).to_contain_text('Spitz ghét Buck khi nào?')
+    story.locator('.sb-slot.sb-join').click()
+    story.locator('.sb-word').nth(2).click()
+    expect(story).to_contain_text('Vì sao Spitz ghét Buck?')
+    expect(story.locator('.sb-half')).to_have_count(8)
+    page.set_viewport_size({'width': 320, 'height': 850})
+    if page.locator('.edition-mobile-switch').is_visible():
+        page.locator('.edition-mobile-switch button').last.click()
+    assert story.evaluate('el => el.scrollWidth <= el.clientWidth')
+    assert story.locator('.sb-slot.sb-join span').evaluate(
+        'el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight < 32')
+    reflect.click()
+    expect(answer).to_be_visible()
+    story.get_by_role('button', name='Mẫu trước').click()
+    expect(story.locator('.sb-starter select')).to_have_count(3)
+    story.get_by_label('Nhân vật', exact=True).select_option('John Thornton')
+    story.get_by_label('Từ miêu tả').select_option('nicer')
+    story.get_by_label('So sánh với').select_option('Manuel')
+    assert story.evaluate('el => el.scrollWidth <= el.clientWidth')
+    story.get_by_role('button', name='Dùng mẫu').click()
+    expect(answer).to_have_value('I think John Thornton was nicer than Manuel because ')
+    expect(story.get_by_role('button', name='Dùng mẫu')).to_be_disabled()
+    thought = 'I think John Thornton was nicer than Manuel because he protected Buck.'
+    answer.fill(thought)
+    photo('story-mobile')
+    tell.click()
+    expect(story.locator('.sb-half')).to_have_count(8)
+    story.locator('.sb-half').filter(has_text='he knew that').click()
+    story.locator('.sb-sentence .sb-join').click()
+    story.locator('.sb-word').nth(2).click()
+    expect(story.locator('.sb-sentence')).to_have_text(
+        'Spitz hated Buck because he knew that Buck wanted to be lead dog.')
+    story.get_by_text('Thêm vào câu chuyện').click()
+    expect(story).to_contain_text('Đã ghép 1/8 câu')
+    assert story.locator('.sb-start').bounding_box()['width'] > story.locator('.sb-slot.sb-join').bounding_box()['width']
+    page.set_viewport_size({'width': 1440, 'height': 920})
+    open_section('story-builder', 'story-wild')
+    expect(story).to_contain_text('Đã ghép 1/8 câu')
+    for choice, suffix in [(1,'final attack'),(3,'disappeared'),(3,'punished'),(0,'bone broke'),
+                           (2,'he remembered'),(0,'started to fight'),(1,'on the side')]:
+        story.locator('.sb-word').nth(choice).click()
+        story.locator('.sb-half').filter(has_text=suffix).click()
+        story.get_by_text('Thêm vào câu chuyện').click()
+    expect(story.locator('.sb-row')).to_have_count(8)
+    story.get_by_role('button', name='Gỡ câu 1 để ghép lại').click()
+    expect(story.locator('.sb-word').nth(2)).to_be_enabled()
+    expect(story.locator('.sb-word').nth(3)).to_be_disabled()
+    story.get_by_text('Hoàn tác').click()
+    order = [2,1,3,4,5,6,7,8]
+    for dest, source in enumerate([2,6,4,7,8,5,1,3]):
+        index = order.index(source)
+        while index > dest:
+            story.get_by_role('button', name=f'Đưa câu {index+1} lên').click()
+            order[index-1], order[index] = order[index], order[index-1]
+            index -= 1
+    story.get_by_role('button', name='Viết cảm nghĩ').click()
+    expect(answer).to_have_value(thought)
+    story.get_by_role('button', name='Dùng mẫu').click()
+    expect(answer).to_have_value(thought + '\nI feel sorry for Buck because ')
+    expect(page.get_by_text('Viết tiếp phần cảm nghĩ')).to_be_visible()
+    completed = thought + '\nI feel sorry for Buck because he lost his home.'
+    answer.fill(completed)
+    tell.click()
+    expect(story.locator('.sb-finished')).to_contain_text('lead dog. Buck hated Spitz too,')
+    open_section('story-builder', 'story-wild')
+    expect(answer).to_have_value(completed)
+    tell.click()
+    expect(story.locator('.sb-finished')).to_contain_text('attack. The fight finished')
+    page.get_by_test_id('reading-primary-cta').click()
+    page.locator('button.book-submit:visible').first.click()
+    expect(results).to_contain_text('24/24 điểm')
+    expect(results).to_contain_text('1 chờ chấm')
+    expect(page.locator('.reading-edition')).not_to_contain_text('Activity 2 — Part')
+    expect(page.locator('.reading-edition')).to_contain_text('Bài 2–3 · Nêu cảm nghĩ')
+    expect(page.locator('.reading-edition')).to_contain_text('he protected Buck.')
+    print('PASS joined story and reflection, mobile, drafts, undo, ordering and independent scores')
+
 
 if __name__ == '__main__':
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else None

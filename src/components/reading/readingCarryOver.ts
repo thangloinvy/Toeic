@@ -18,7 +18,7 @@ const exercise = (a: Activity) => a.title?.match(/(?:exercises?|activity|bài)\s
 
 // Only a bijection of the actual prompts can carry work across activities.
 // IDs remain those of the target activity even when the printed numbers differ.
-function align<T>(texts: string[], rows: T[], getText: (row: T) => string) {
+export function alignByText<T>(texts: string[], rows: T[], getText: (row: T) => string) {
   const byText = new Map(rows.map(row => [normalize(getText(row)), row]));
   if (!texts.length || texts.length !== rows.length || byText.size !== rows.length ||
       new Set(texts.map(normalize)).size !== rows.length || !texts.every(t => byText.has(normalize(t)))) return;
@@ -36,7 +36,7 @@ export function carryOver(activities: readonly Activity[], answers: Answers) {
     const link = links.get(previous.id);
     if (target.activity_type === 'ordering' && link?.targetId === previous.id) {
       const items = (target.payload as OrderingPayload).items ?? [];
-      const rows = align(items.map(i => i.text), link.rows, r => r.start);
+      const rows = alignByText(items.map(i => i.text), link.rows, r => r.start);
       if (!rows) return;
       const words = answer as Record<string, string> | undefined;
       let missing = 0;
@@ -53,7 +53,7 @@ export function carryOver(activities: readonly Activity[], answers: Answers) {
       const ids = lines.map(l => l.id);
       const ordered = Array.isArray(answer) && answer.length === ids.length &&
         new Set(answer).size === ids.length && answer.every(id => ids.includes(id)) ? answer : ids;
-      const items = align(ordered.map(id => lines.find(l => l.id === id)!.text),
+      const items = alignByText(ordered.map(id => lines.find(l => l.id === id)!.text),
         (target.payload as MultipleChoicePayload).items ?? [], row => row.prompt);
       if (items) result.set(target.id, { kind: 'speakers', items });
     }
@@ -61,7 +61,7 @@ export function carryOver(activities: readonly Activity[], answers: Answers) {
     if (previous.activity_type === 'ordering' && target.activity_type === 'short_answer' && /each picture/iu.test(direction)) {
       const lines = (previous.payload as OrderingPayload).items ?? [];
       const questions = (target.payload as ShortAnswerPayload).questions ?? [];
-      const captions = align(lines.map(row => row.text), questions, q => q.prompt);
+      const captions = alignByText(lines.map(row => row.text), questions, q => q.prompt);
       if (captions && lines.every(row => row.image_url)) {
         const images = lines.map((row,i) => ({ id: captions[i].id, url: row.image_url!, prompt: row.text }));
         const ids = lines.map(row => row.id);
