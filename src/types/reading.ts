@@ -342,9 +342,18 @@ export interface ReadingActivityRecord {
   allow_student_reference?: boolean;
 }
 
+export interface OpinionSentenceFields {
+  character?: string;
+  comparison?: string;
+  word?: string;
+  ending?: string;
+}
+
 export interface ShortAnswerStudentResponse {
   choice?: string;
   responses?: Record<string, string>;
+  /** Preserve unfinished blanks and distinguish the two frames that allow "brave". */
+  opinion_draft?: { rows: OpinionSentenceFields[]; previous?: string };
   checked?: boolean;
   redo_rewrites?: Record<string, string>;
 }

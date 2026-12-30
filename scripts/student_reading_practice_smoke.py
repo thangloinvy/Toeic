@@ -761,7 +761,12 @@ def check(page, images):
     open_section('story-builder', 'story-wild')
     story = page.locator('.sentence-story')
     reflect = page.locator('.story-opinion')
-    answer = reflect.get_by_role('textbox')
+    character = reflect.get_by_label('Nhân vật câu 5', exact=True)
+    comparison = reflect.get_by_label('So sánh với câu 5')
+    words = {i: reflect.get_by_role('combobox', name=f'Từ miêu tả câu {i}') for i in range(2, 6)}
+    ending = reflect.get_by_label('Điền vào chỗ trống câu 5')
+    first_name = reflect.get_by_label('Nhân vật câu 1', exact=True)
+    first_ending = reflect.get_by_label('Điền vào chỗ trống câu 1')
     cta = page.get_by_test_id('reading-primary-cta')
     expect(page.locator('[data-reading-nav-activity]')).to_have_count(2)
     expect(story.locator('h2')).to_have_text('Bài 2 · Buck và Spitz')
@@ -780,7 +785,7 @@ def check(page, images):
     assert story.evaluate('el => el.scrollWidth <= el.clientWidth')
     expect(reflect).not_to_be_visible()
     expect(story.locator('.sb-half').first).to_be_in_viewport()
-    # Students can open Exercise 3 directly and its starter alone is not a complete answer.
+    # Students can open Exercise 3 directly. Only the blank at the end needs typing.
     def choose_exercise(index, progress):
         page.get_by_test_id('reading-exercise-bar').locator('.reading-nav-open').click()
         options = page.locator('.reading-nav-dialog [data-reading-nav-tile]')
@@ -790,18 +795,36 @@ def check(page, images):
 
     choose_exercise(1, [False, False])
     expect(story).not_to_be_visible()
-    expect(answer).to_be_visible()
-    reflect.get_by_role('button', name='Mẫu trước').click()
-    expect(reflect.locator('.sb-starter select')).to_have_count(3)
-    reflect.get_by_label('Nhân vật', exact=True).select_option('John Thornton')
-    reflect.get_by_label('Từ miêu tả').select_option('nicer')
-    reflect.get_by_label('So sánh với').select_option('Manuel')
+    expect(reflect.locator('textarea')).to_have_count(0)
+    expect(reflect.get_by_role('textbox')).to_have_count(5)
+    expect(reflect.get_by_role('combobox')).to_have_count(10)
+    for i, options in enumerate([['right', 'wrong'], ['bad', 'good', 'brave'],
+                                 ['clever', 'stupid', 'brave'], ['stupider', 'nicer', 'nastier']], start=2):
+        expect(words[i]).to_have_value('')
+        expect(words[i].get_by_role('option')).to_have_text(['Word', *options])
+    expect(character).to_have_value('')
+    character.select_option('John Thornton')
+    expect(comparison.get_by_role('option', name='John Thornton')).to_be_disabled()
+    words[5].select_option('nicer')
+    comparison.select_option('Manuel')
     assert reflect.evaluate('el => el.scrollWidth <= el.clientWidth')
-    reflect.get_by_role('button', name='Dùng mẫu').click()
-    expect(answer).to_have_value('I think John Thornton was nicer than Manuel because ')
-    expect(reflect.get_by_role('button', name='Dùng mẫu')).to_be_disabled()
+    expect(reflect).to_contain_text('Finish this sentence or skip it.')
+    reflect.get_by_role('button', name='Xem hướng dẫn bằng tiếng Việt').click()
+    expect(reflect).to_contain_text('Điền nốt hoặc bỏ qua câu này.')
+    expect(ending).to_have_value('')
+    choose_exercise(1, [False, False])
     thought = 'I think John Thornton was nicer than Manuel because he protected Buck.'
-    answer.fill(thought)
+    ending.fill('he protected Buck')
+    expect(words[5]).to_have_value('nicer')
+    words[5].select_option('')
+    expect(ending).to_have_value('he protected Buck')
+    choose_exercise(1, [False, False])
+    words[5].select_option('nicer')
+    words[2].select_option('right')
+    words[2].select_option('wrong')
+    expect(words[2]).to_have_value('wrong')
+    reflect.get_by_role('button', name='Xóa câu 2').click()
+    expect(words[2]).to_have_value('')
     choose_exercise(0, [False, True])
     expect(story.locator('.sb-half')).to_have_count(8)
     story.locator('.sb-half').filter(has_text='the bone broke').click()
@@ -827,14 +850,18 @@ def check(page, images):
     expect(story.locator('.sb-half').filter(has_text='he knew that')).to_have_count(0)
     assert story.locator('.sb-start').bounding_box()['width'] > story.locator('.sb-slot.sb-join').bounding_box()['width']
     choose_exercise(1, [False, True])
-    expect(answer).to_have_value(thought)
-    reflect.get_by_role('button', name='Dùng mẫu').click()
-    # Reopen a saved story with an unfinished, independently editable opinion.
-    expect(reflect.get_by_role('button', name='Dùng mẫu')).to_be_disabled()
+    expect(ending).to_have_value('he protected Buck')
+    first_name.select_option('Buck')
+    # Reopen with one finished sentence and one independently editable draft.
     page.set_viewport_size({'width': 1440, 'height': 920})
     open_section('story-builder', 'story-wild')
     expect(story).to_contain_text('Đã ghép 1/8 câu')
-    expect(answer).to_have_value(thought + '\nI think John Thornton was nicer than Manuel because ')
+    expect(first_name).to_have_value('Buck')
+    expect(first_ending).to_have_value('')
+    expect(character).to_have_value('John Thornton')
+    expect(words[5]).to_have_value('nicer')
+    expect(comparison).to_have_value('Manuel')
+    expect(ending).to_have_value('he protected Buck')
     for choice, suffix in [(1,'final attack'),(3,'disappeared'),(3,'punished'),(0,'bone broke'),
                            (2,'he remembered'),(0,'started to fight'),(1,'on the side')]:
         story.locator('.sb-half').filter(has_text=suffix).click()
@@ -858,10 +885,10 @@ def check(page, images):
     expect(story.locator('.sb-finished')).to_contain_text('lead dog. Buck hated Spitz too,')
     expect(cta).to_have_text('Bài tiếp theo')
     choose_exercise(1, [True, False])
-    completed = thought + '\nI feel sorry for Buck because he lost his home.'
-    answer.fill(completed)
+    first_ending.fill('he lost his home.')
     open_section('story-builder', 'story-wild')
-    expect(answer).to_have_value(completed)
+    expect(first_ending).to_have_value('he lost his home.')
+    expect(ending).to_have_value('he protected Buck')
     expect(story.locator('.sb-finished')).to_contain_text('attack. The fight finished')
     choose_exercise(0, [True, True])
     cta.click()
@@ -870,8 +897,8 @@ def check(page, images):
     expect(results).to_contain_text('1 chờ chấm')
     expect(page.locator('.reading-edition')).not_to_contain_text('Activity 2 — Part')
     expect(page.locator('.reading-edition')).to_contain_text('Bài 3 · Nêu cảm nghĩ')
-    expect(page.locator('.reading-edition')).to_contain_text('he protected Buck.')
-    print('PASS ending before connector, separate exercises, mobile, drafts, undo, ordering and scores')
+    expect(page.locator('.reading-edition')).to_contain_text('I feel sorry for Buck because he lost his home. ' + thought)
+    print('PASS inline opinion blanks and choices, mobile, drafts, undo, ordering and scores')
 
 
 if __name__ == '__main__':

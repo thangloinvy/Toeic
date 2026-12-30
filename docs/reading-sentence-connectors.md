@@ -52,7 +52,9 @@ Chọn **Xem như Học sinh** để kiểm tra trước khi giao. Thử đổi 
 
 **Bài 2 · Buck và Spitz** hiện tám vế sau ngay từ câu đầu. Học sinh chọn vế sau, điền từ nối rồi đọc lại câu. Sau khi ghép đủ tám câu, các em sắp xếp sự kiện và bấm **Hoàn thành bài 2**. Kết quả gồm điểm ghép hai vế, từ nối và thứ tự sự kiện.
 
-**Bài 3 · Nêu cảm nghĩ** là bài viết do giáo viên chấm. Học sinh có thể mở trực tiếp từ bản đồ, tự viết hoặc chọn nhân vật và từ miêu tả trong năm mẫu của sách. **Dùng mẫu** thêm đầu câu ở dòng mới. Học sinh cần viết tiếp bằng lời của mình để hoàn thành câu. Nếu đề thay đổi cấu trúc, bài viết dùng ô trả lời thông thường.
+**Bài 3 · Nêu cảm nghĩ** hiện cả năm câu theo thứ tự trong sách. Học sinh chọn vài câu để làm, rồi chọn tên nhân vật và từ miêu tả từ các danh sách thả xuống ngay trong câu. Các em chỉ gõ phần còn thiếu sau *because*, *to* hoặc *when*. Ví dụ, ở câu 2, học sinh chọn *Buck* và *right*, rồi điền *help the other dogs*. Giáo viên nhận được câu “I think Buck was right to help the other dogs.” để chấm.
+
+Ứng dụng lưu riêng từng lựa chọn và chỗ trống. Khi đã điền đủ ít nhất một câu và không còn câu đang làm dở, bài 3 được đánh dấu đã trả lời. Có thể dùng **Xóa câu** để bỏ riêng một câu. Bản nháp cũ vẫn giữ phần viết tự do. Nếu đề thay đổi cấu trúc, bài viết dùng ô trả lời thông thường.
 
 Hai bài có ô điều hướng và trạng thái hoàn thành riêng. Học sinh có thể làm bài nào trước cũng được. Các bản nháp và bài đã nộp vẫn dùng mã câu hỏi cũ. Khi nộp, học sinh nộp cả mục After Reading như trước.
 

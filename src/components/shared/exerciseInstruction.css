@@ -1,0 +1,38 @@
+.fc-instruction {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: .65rem;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.fc-instruction > span {
+  flex: 1 1 13rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+button.fc-instruction-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: .375rem;
+  min-height: var(--fc-tap-min);
+  padding: 0 .5rem;
+  border: 0;
+  border-radius: var(--fc-radius-button);
+  background: transparent;
+  color: inherit;
+  font: 600 .8125rem/1.25 var(--fc-font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.fc-instruction-toggle:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+button.fc-instruction-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}

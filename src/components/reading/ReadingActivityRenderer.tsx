@@ -2217,8 +2217,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <section {...navAnchor(opinion.questionId)} className="sb-card story-opinion" aria-label={opinion.title}>
         <article>
           <header><h2>{opinion.title}</h2></header>
-          <StoryOpinionPanel opinion={opinion} onWrite={text => updateAnswer({
-            responses: { ...responses, [opinion.questionId]: text },
+          <StoryOpinionPanel opinion={opinion} onChange={patch => updateAnswer({
+            ...patch, responses: { ...responses, ...patch.responses },
           })} />
         </article>
       </section>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { ReadingActivityRecord, ReadingStudentActivityAnswer } from '../../types/reading';
 import { evaluateReadingActivity } from '../../utils/readingEngine';
 import { buildReadingContexts } from './readingContexts';
-import { buckOpinion } from './storyOpinionModel';
+import { buckOpinion, opinionAnswer } from './storyOpinionModel';
 import { buildReadingNavigation } from './readingQuestionNavModel';
 import { buildSentenceStories, changeStory, remainingUses, storyChildren, storyNavigation, storyReviewActivities } from './sentenceStoryModel';
 
@@ -96,9 +96,50 @@ assert.equal(buildReadingContexts([opinion], {}).get('w')?.kind, 'opinion');
 assert.equal(buckOpinion(opinion, undefined)?.patterns.length, 5);
 const draft = { ...done, w: { responses: { reply: 'I feel sorry for Hal because ' }, redo_rewrites: { reply: 'Keep' } } };
 assert.equal(buckOpinion(opinion, draft.w)?.text, draft.w.responses.reply);
+assert.deepEqual(buckOpinion(opinion, draft.w)?.draft.rows[0], { character: 'Hal', ending: '' });
 assert.deepEqual(answered(draft), [true, false]);
 assert.deepEqual(answered({ w: { responses: { reply: 'Buck knew what he had to do and who to turn to' } } }), [false, true]);
 assert.deepEqual(answered({ w: { responses: { reply: 'I think John Thornton was nicer than Hal because ' } } }), [false, false]);
+
+// Only attempted frames count. Keep the row identity even when two choices have identical wording.
+const workbook = buckOpinion(opinion, undefined)!;
+const allRows = [
+  { character: 'Buck', ending: 'he lost his home.' },
+  { character: 'François', word: 'right', ending: 'help Buck' },
+  { character: 'Manuel', word: 'bad', ending: 'he sold Buck' },
+  { character: 'Buck', word: 'brave', ending: 'he saved John Thornton!' },
+  { character: 'John Thornton', word: 'nicer', comparison: 'Manuel', ending: 'he protected Buck' },
+];
+const allResponses = opinionAnswer(workbook, { rows: allRows });
+assert.equal(allResponses.responses.reply, [
+  'I feel sorry for Buck because he lost his home.',
+  'I think François was right to help Buck.',
+  'I think Manuel did a very bad thing when he sold Buck.',
+  'I think Buck did a very brave thing when he saved John Thornton!',
+  'I think John Thornton was nicer than Manuel because he protected Buck.',
+].join('\n'));
+const oneRow = [{}, {}, {}, allRows[3], {}];
+const single = opinionAnswer(workbook, { rows: oneRow });
+assert.deepEqual(answered({ w: single }), [false, true]);
+assert.equal(single.responses.reply, 'I think Buck did a very brave thing when he saved John Thornton!');
+assert.deepEqual(buckOpinion(opinion, JSON.parse(JSON.stringify(single)))?.draft.rows, oneRow);
+for (const partial of [
+  { character: 'Buck' }, { word: 'nicer' }, { ending: 'he helped' },
+  { ...allRows[4], word: '' }, { ...allRows[4], comparison: 'John Thornton' },
+  { ...allRows[4], ending: '  .' }, { ...allRows[4], comparison: '' },
+]) {
+  const rows = [{}, {}, {}, allRows[3], partial];
+  const mixed = opinionAnswer(workbook, { rows });
+  assert.deepEqual(answered({ w: mixed }), [false, false]);
+  assert.deepEqual(mixed.responses, single.responses);
+  assert.deepEqual(buckOpinion(opinion, mixed)?.draft.rows, rows);
+}
+const previous = buckOpinion(opinion, { responses: { reply: 'Buck was loyal.\nI feel sorry for Hal because ' } })!;
+assert.equal(previous.draft.previous, 'Buck was loyal.');
+assert.equal(previous.written, false);
+assert.equal(opinionAnswer(previous, { ...previous.draft, rows: oneRow }).responses.reply,
+  single.responses.reply + '\nBuck was loyal.');
+
 const written: Answers & typeof draft = { ...draft, w: { ...draft.w, responses: { reply: 'Buck was brave.' } } };
 assert.deepEqual(answered(written), [true, true]);
 const editStory = changeStory(written, read(written), { type: 'remove', leftId: 'l2' });

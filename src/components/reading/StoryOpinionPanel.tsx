@@ -1,82 +1,83 @@
-import { useId, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, Plus } from 'lucide-react';
-import type { StoryOpinion } from './storyOpinionModel';
+import { Check, ChevronDown } from 'lucide-react';
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
+import { opinionAnswer, opinionSentence, opinionStarted, type StoryOpinion } from './storyOpinionModel';
+import type { OpinionSentenceFields, ShortAnswerStudentResponse } from '../../types/reading';
 
-export function StoryOpinionPanel({ opinion, onWrite }: {
+export function StoryOpinionPanel({ opinion, onChange }: {
   opinion: StoryOpinion;
-  onWrite: (value: string) => void;
+  onChange: (answer: ShortAnswerStudentResponse) => void;
 }) {
-  const { patterns, text, instruction, prompt } = opinion;
-  const [index, setIndex] = useState(0);
-  const [character, setCharacter] = useState('');
-  const [comparison, setComparison] = useState('');
-  const [word, setWord] = useState('');
-  const inputId = useId();
-  const input = useRef<HTMLTextAreaElement>(null);
-  const pattern = patterns[index];
-  const fields = {
-    character: { label: 'Nhân vật', value: character, set: setCharacter },
-    comparison: { label: 'So sánh với', value: comparison, set: setComparison },
-    word: { label: 'Từ miêu tả', value: word, set: setWord },
-  };
-  const selected = pattern.map(part => {
-    if (typeof part === 'string') return part;
-    const field = fields[part.field];
-    const choices = part.field === 'comparison' ? part.choices.filter(name => name !== (character || part.choices[0])) : part.choices;
-    const value = choices.includes(field.value) ? field.value : choices[0];
-    return { field, choices, value };
-  });
-  const starter = selected.map(s => typeof s === 'string' ? s : s.value).join('');
-  const unfinished = Boolean(text.trim() && !opinion.written);
+  const { patterns, draft, instruction, prompt } = opinion;
+  const { lang, vi, toggle } = useInstructionLanguage();
+  const labels = { character: 'Nhân vật', comparison: 'So sánh với', word: 'Từ miêu tả' };
 
-  function addStarter() {
-    onWrite((text.trim() ? text.trimEnd() + '\n' : '') + starter);
-    input.current?.focus();
-    requestAnimationFrame(() => {
-      const node = input.current;
-      if (node) node.setSelectionRange(node.value.length, node.value.length);
-    });
+  function changeRow(index: number, fields: OpinionSentenceFields) {
+    const rows = draft.rows.map((row, i) => i === index ? fields : row);
+    onChange(opinionAnswer(opinion, { ...draft, rows }));
   }
 
   return <div className="sb-body sb-opinion">
     <div>
-      <h3>Em nghĩ gì về các nhân vật?</h3>
-      <p className="sb-note">Chọn vài nhân vật và viết cảm nghĩ bằng tiếng Anh. Em có thể dùng mẫu câu hoặc tự viết.</p>
+      <div className="sb-context">
+        <h3 lang={lang}>{vi ? 'Em nghĩ gì về các nhân vật?' : 'What do you think of the characters?'}</h3>
+        {toggle}
+      </div>
+      <p className="sb-note" lang={lang}>{vi
+        ? 'Chọn vài câu để làm. Chọn nhân vật và từ phù hợp trong danh sách, rồi điền phần còn thiếu bằng tiếng Anh.'
+        : 'Choose some sentences. Pick the characters and words from the lists, then fill in the blanks.'}</p>
       <details>
         <summary>Đọc đề gốc</summary>
         <p lang="en">{instruction}{'\n\n'}{prompt}</p>
       </details>
     </div>
-    <div className="sb-frame">
-      <div className="sb-context">
-        <div className="sb-group">
-          <button type="button" className="sb-arrow" aria-label="Mẫu trước"
-            onClick={() => setIndex((index + patterns.length - 1) % patterns.length)}><ArrowLeft size={16} /></button>
-          <strong aria-live="polite">Mẫu câu {index + 1}/{patterns.length}</strong>
-          <button type="button" className="sb-arrow" aria-label="Mẫu tiếp theo"
-            onClick={() => setIndex((index + 1) % patterns.length)}><ArrowRight size={16} /></button>
-        </div>
-        <button type="button" className="sb-insert" disabled={unfinished} onClick={addStarter}>
-          <Plus size={16} aria-hidden />Dùng mẫu
-        </button>
-      </div>
-      <div className="sb-starter" lang="en">
-        {selected.map((part, i) => typeof part === 'string' ? part : <span className="sb-select" key={i}>
-          {part.value}<ChevronDown size={16} aria-hidden />
-          <select aria-label={part.field.label} value={part.value} onChange={e => part.field.set(e.target.value)}>
-            {part.choices.map(name => <option key={name}>{name}</option>)}
-          </select>
-        </span>)}…
-      </div>
-    </div>
-    <div>
-      <div className="sb-context">
-        <label htmlFor={inputId}>Cảm nghĩ của em</label>
-        <span className="sb-help">{text.trim() ? text.trim().split(/\s+/u).length : 0} từ</span>
-      </div>
-      <textarea id={inputId} ref={input} value={text} rows={4} lang="en"
-        placeholder="Write your thoughts here…" onChange={e => onWrite(e.target.value)} />
-      <div className="sb-note">{unfinished ? 'Viết tiếp câu vừa thêm bằng ý của em.' : 'Giáo viên sẽ đọc và nhận xét phần này.'}</div>
-    </div>
+    <ol className="sb-opinion-list">
+      {patterns.map((pattern, i) => {
+        const fields = draft.rows[i];
+        const started = opinionStarted(fields);
+        const complete = Boolean(opinionSentence(pattern, fields));
+        const number = i + 1;
+        return <li key={i} className="sb-opinion-row" aria-label={`Câu ${number}`}>
+          <span className="sb-pos" data-complete={complete}>{number}</span>
+          <div className="sb-opinion-line" lang="en">
+            {pattern.map((part, j) => {
+              if (typeof part === 'string') return part.trim() && <span key={j}>{part.trim()}</span>;
+              const value = fields[part.field] ?? '';
+              const other = part.field === 'comparison' ? fields.character
+                : part.field === 'character' ? fields.comparison : undefined;
+              const placeholder = part.field === 'word'
+                ? (vi ? 'Chọn từ' : 'Word') : (vi ? 'Nhân vật' : 'Character');
+              return <span className="sb-select" key={j} data-empty={!value}>
+                <span aria-hidden>{value || placeholder}</span><ChevronDown size={15} aria-hidden />
+                <select aria-label={`${labels[part.field]} câu ${number}`}
+                  value={value} onChange={e => changeRow(i, { ...fields, [part.field]: e.target.value })}>
+                  <option value="">{placeholder}</option>
+                  {part.choices.map(choice => <option key={choice} disabled={choice === other}>{choice}</option>)}
+                </select>
+              </span>;
+            })}
+            <span className="sb-ending">
+              <input aria-label={`Điền vào chỗ trống câu ${number}`} autoCapitalize="none"
+                value={fields.ending ?? ''} onChange={e => changeRow(i, { ...fields, ending: e.target.value })} />
+              {!/[.!?…]$/u.test(fields.ending?.trim() ?? '') && '.'}
+            </span>
+          </div>
+          {started && <div className="sb-context sb-opinion-status">
+            <span lang={lang} role="status">{complete
+              ? <><Check size={15} aria-hidden />{vi ? 'Đã điền đủ' : 'Complete'}</>
+              : vi ? 'Điền nốt hoặc bỏ qua câu này.' : 'Finish this sentence or skip it.'}</span>
+            <button type="button" className="sb-link" aria-label={`Xóa câu ${number}`}
+              onClick={() => changeRow(i, {})}>{vi ? 'Xóa câu' : 'Clear'}</button>
+          </div>}
+        </li>;
+      })}
+    </ol>
+    {draft.previous !== undefined && <label className="sb-previous">
+      Phần em đã viết trước đó
+      <textarea lang="en" rows={2} value={draft.previous}
+        onChange={e => onChange(opinionAnswer(opinion, { ...draft, previous: e.target.value }))} />
+    </label>}
+    <p className="sb-note" lang={lang}>{vi
+      ? 'Giáo viên sẽ đọc và nhận xét những câu em đã hoàn thành.'
+      : 'Your teacher will read the sentences you complete and give you feedback.'}</p>
   </div>;
 }
