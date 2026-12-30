@@ -342,6 +342,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     pendingGroupsByStudent,
     bellDetails,
     refreshModuleData,
+    refreshWorkspaceAndModules,
     markItemReviewed,
     batchMarkReviewed,
   } = useTeacherInboxData({
@@ -1204,12 +1205,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   }}
                   onRefresh={(scope) => {
                     if (scope === 'reading') {
-                      void loadWorkspace(['reading_submissions']);
-                      void refreshModuleData(['reading_submissions', 'receipts']);
+                      refreshWorkspaceAndModules(['reading_submissions'], ['reading_submissions', 'receipts']);
                       return;
                     }
-                    void loadWorkspace();
-                    void refreshModuleData();
+                    refreshWorkspaceAndModules();
                   }}
                   onMarkReviewed={handleMarkReviewed}
                   onMarkItemReviewed={markItemReviewed}

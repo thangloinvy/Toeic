@@ -565,6 +565,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [extrasState, setExtrasState] = useState<'loading'|'ready'|'partial'>('loading');
   const [readingBooksState, setReadingBooksState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const extrasRequest = useRef(0);
+  const feedbackRequest = useRef(0);
   const readingBooksRequest = useRef(0);
   const prefetchedBooksForStudentRef = useRef<string | null>(null);
   const [dailySessionNonce, setDailySessionNonce] = useState(0);
@@ -576,7 +577,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return Boolean(pin.trim() || (studentId && session?.sessionToken));
   }, []);
 
-  // Independent fast lane for books & StoryScene artwork — decoupled from the 8-request extras batch.
+  // Books and StoryScene artwork can render independently of the other tasks.
   const loadReadingBooks = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
       if (!canLoadStudentData(pinToUse, stuId)) return;
@@ -602,12 +603,36 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [canLoadStudentData]
   );
 
+  const loadFeedback = useCallback(async (studentId: string, announceNew = false) => {
+    const request = ++feedbackRequest.current;
+    try {
+      const rows = await feedbackReceiptService.fetchStudentFeedbackNotifications(studentId);
+      if (request !== feedbackRequest.current) return;
+      const known = knownNotifKeysRef.current;
+      const unseen = announceNew && rows.find(row => !row.seen_at && !known.has(`${row.id}:${row.sent_at}`));
+      rows.forEach(row => known.add(`${row.id}:${row.sent_at}`));
+      setFeedbackNotifications(rows);
+      if (unseen) setLiveFeedbackToast(unseen);
+    } catch (error) {
+      if (request === feedbackRequest.current) console.warn('[StudentHub] Feedback unavailable:', error);
+    }
+  }, []);
+
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
       if (!canLoadStudentData(pinToUse, stuId)) return;
       const request = ++extrasRequest.current;
       setExtrasState('loading');
       if (stuId) {
+        // Reports and feedback populate the bell, not the assignment list.
+        void loadFeedback(stuId);
+        void issueReportService.listStudentReports(stuId)
+          .then(rows => {
+            if (request === extrasRequest.current) setStudentIssueReports(rows);
+          })
+          .catch(() => {
+            if (request === extrasRequest.current) setStudentIssueReports([]);
+          });
         setVideoWorksheetError(null);
         setVideoLoading(true);
         void withTimeout(videoWorksheetService.listStudent(stuId), 8_000, 'Không tải được phiếu video.')
@@ -641,17 +666,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         speedReadingService.getStudentSpeedReadingHub(pinToUse, {
           studentId: stuId,
         }),
-        stuId ? issueReportService.listStudentReports(stuId) : Promise.resolve([]),
         stuId ? listeningRedoService.fetchStudentRedos(stuId) : Promise.resolve([]),
         stuId ? errorRedoService.fetchStudentTasks(stuId) : Promise.resolve([]),
-        stuId
-          ? feedbackReceiptService.fetchStudentFeedbackNotifications(stuId)
-          : Promise.resolve([]),
       ]);
 
       if (request !== extrasRequest.current) return;
       setExtrasState(results.some(r => r.status === 'rejected') ? 'partial' : 'ready');
-      const [writingRes, clinicRes, speakingRes, speedRes, issueRes, lrRes, erRes, notifRes] = results;
+      const [writingRes, clinicRes, speakingRes, speedRes, lrRes, erRes] = results;
 
       if (writingRes.status === 'fulfilled' && writingRes.value) {
         setWritingTasks(Array.isArray(writingRes.value.tasks) ? writingRes.value.tasks : []);
@@ -700,12 +721,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setSpeedAttempts([]);
       }
 
-      if (issueRes.status === 'fulfilled' && Array.isArray(issueRes.value)) {
-        setStudentIssueReports(issueRes.value);
-      } else {
-        setStudentIssueReports([]);
-      }
-
       if (lrRes.status === 'fulfilled' && Array.isArray(lrRes.value)) {
         setListeningRedos(lrRes.value);
       } else {
@@ -717,43 +732,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       } else {
         setErrorRedos([]);
       }
-
-      if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
-        notifRes.value.forEach((n) => {
-          knownNotifKeysRef.current.add(`${n.id}:${n.sent_at}`);
-        });
-        setFeedbackNotifications(notifRes.value);
-      } else {
-        setFeedbackNotifications([]);
-      }
     },
-    [canLoadStudentData]
+    [canLoadStudentData, loadFeedback]
   );
 
   // Realtime listener for 2-way Teacher Feedback notifications & Read Receipts
   useEffect(() => {
     const stuId = hubData?.student.id;
     if (!stuId) return;
-    let disposed = false;
     const unsub = feedbackReceiptService.subscribeStudentNotifications(
       stuId,
       (payload) => {
-        void feedbackReceiptService
-          .fetchStudentFeedbackNotifications(stuId)
-          .then((rows) => {
-            if (disposed) return;
-            const newlyArrivedUnseen = rows.find(
-              (r) => !r.seen_at && !knownNotifKeysRef.current.has(`${r.id}:${r.sent_at}`)
-            );
-            rows.forEach((r) => {
-              knownNotifKeysRef.current.add(`${r.id}:${r.sent_at}`);
-            });
-            setFeedbackNotifications(rows);
-            if (!payload?.row && payload?.eventType === 'BROADCAST' && newlyArrivedUnseen) {
-              setLiveFeedbackToast(newlyArrivedUnseen);
-            }
-          })
-          .catch(() => {});
+        void loadFeedback(stuId, !payload?.row && payload?.eventType === 'BROADCAST');
         const row = payload?.row;
         if (row && !row.seen_at) {
           knownNotifKeysRef.current.add(`${row.id}:${row.sent_at}`);
@@ -761,11 +751,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }
       }
     );
-    return () => {
-      disposed = true;
-      unsub();
-    };
-  }, [hubData?.student.id]);
+    return unsub;
+  }, [hubData?.student.id, loadFeedback]);
 
   const weaknessRequest = useRef(0);
   const milestoneRequest = useRef(0);
@@ -944,6 +931,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   useEffect(() => {
     return subscribeStudentSession((nextSess) => {
       setSavedSession(nextSess);
+      if (!nextSess || (activeStudentRef.current && activeStudentRef.current !== nextSess.studentId)) {
+        extrasRequest.current++;
+        feedbackRequest.current++;
+        knownNotifKeysRef.current.clear();
+        setFeedbackNotifications([]);
+        setLiveFeedbackToast(null);
+        setStudentIssueReports([]);
+      }
       if (!nextSess) {
         prefetchedBooksForStudentRef.current = null;
         readingBooksRequest.current++;
@@ -1023,6 +1018,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handleLogout = () => {
     extrasRequest.current++;
+    feedbackRequest.current++;
     readingBooksRequest.current++;
     prefetchedBooksForStudentRef.current = null;
     weaknessRequest.current++;
@@ -1068,7 +1064,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const publishedAssignments = useMemo(() => {
     if (!hubData) return [];
     return hubData.assignments.filter((a) => (a.status ?? 'published') === 'published');
-  }, [hubData]);
+  }, [hubData?.assignments]);
 
   const [savedDrafts, setSavedDrafts] = useState<{ student: string; codes: Set<string> }>();
   useEffect(() => {
@@ -1466,8 +1462,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const handleOpenReadingBookshelf = useCallback(() => {
     setReadingFocusBookId(null);
     setReadingFocusSectionId(null);
+    if (hubData && activeTab !== 'reading' && (readingBooksState === 'ready' || readingBooksState === 'error')) {
+      void loadReadingBooks(activePin, hubData.student.id);
+    }
     setActiveTab('reading');
-  }, []);
+  }, [activePin, activeTab, hubData?.student.id, loadReadingBooks, readingBooksState]);
 
   const handleOpenReadingBook = useCallback(
     (bookId: string) => {
@@ -2357,6 +2356,67 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     });
   }, [hubData?.student.id, readingBooksState, featuredBook, featuredTitle]);
 
+  const submittedCount = todayTaskGroups.completed.length;
+  const assignedCount = submittedCount + todayTaskGroups.todo.length + todayTaskGroups.redo.length;
+  const handleQuickPractice = () => {
+    const batch = ownErrorItems.slice(0, 5);
+    if (batch.length > 0) {
+      setActiveSelfPractice({
+        title: `Gói rèn phản xạ nhanh · ${batch.length} câu`,
+        subtitle: topWeakness?.prescription.weaknessTitle
+          ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
+          : 'Luyện lại các câu em hay sai',
+        items: batch,
+        batchEndIndex: batch.length,
+      });
+    }
+    setActiveTab('insights');
+  };
+  const fallbackPractice = ownErrorItems.length > 0
+    ? { title: `Luyện lại ${Math.min(5, ownErrorItems.length)} câu hay sai`, label: 'Luyện nhanh', onOpen: handleQuickPractice }
+    : hubData?.vocab_cards.length
+      ? { title: 'Ôn từ vựng đã học', label: 'Mở luyện từ vựng', onOpen: () => setActiveTab('arcade') }
+      : null;
+
+  // The insights panel is the only consumer of the merged session history.
+  const progressStudentId = activeTab === 'insights' && !activeSelfPractice
+    ? hubData?.student.id : undefined;
+  const readyErrors = useMemo(() => {
+    if (!progressStudentId) return [];
+    return filteredOwnErrorItems.filter(item =>
+      examById.get(item.assignment_id ?? '')?.show_result_immediately !== false &&
+      !getSpacingLockState(item, insightsClock).locked
+    );
+  }, [progressStudentId, filteredOwnErrorItems, examById, insightsClock]);
+  const topWeaknessTitle = topWeakness?.prescription.weaknessTitle ?? null;
+  const recommendedTaskTitle = featuredTitle ?? fallbackPractice?.title ?? null;
+  const hasSpeedTasks = hasSpeedPractice || scopedSpeedTasks.length > 0;
+  const unifiedProgress = useMemo(() => {
+    if (!progressStudentId) return null;
+    return buildUnifiedStudentProgress({
+      hasSpeedTasks,
+      today,
+      range: progressTimeRange,
+      assignments: publishedAssignments,
+      readingBooks: scopedReadingBooks,
+      speedAttempts: speedAttempts.filter(a => a.student_id === progressStudentId),
+      trackFilter: insightsTrackFilter,
+      activeTracks,
+      topWeaknessTitle,
+      readyErrorCount: readyErrors.length,
+      recommendedTaskTitle,
+      dueVocabCount,
+      readingCompletedSections: readingCompletedCount,
+      readingTotalSections,
+      assignedCount,
+      submittedCount,
+    });
+  }, [
+    progressStudentId, hasSpeedTasks, today, progressTimeRange, publishedAssignments, scopedReadingBooks,
+    speedAttempts, insightsTrackFilter, activeTracks, topWeaknessTitle, readyErrors.length, recommendedTaskTitle,
+    dueVocabCount, readingCompletedCount, readingTotalSections, assignedCount, submittedCount,
+  ]);
+
   // Loading state on initial restore — render instant dark Explore Today stage for returning students.
   if (loading && !hubData) {
     if (hasActiveStudentSession(savedSession) && activeTab === 'assignments') {
@@ -2442,9 +2502,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       return;
     }
     if (next === 'reading') {
-      setReadingFocusBookId(null);
-      setReadingFocusSectionId(null);
-      setActiveTab('reading');
+      handleOpenReadingBookshelf();
       return;
     }
     if (next === 'insights') {
@@ -2489,66 +2547,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       .filter(item => item.locked && item.unlockAtIso)
       .sort((a, b) => a.remainingMs - b.remainingMs)[0]?.unlockAtIso
     : null;
-  const submittedCount = todayTaskGroups.completed.length;
-  const assignedCount = submittedCount + todayTaskGroups.todo.length + todayTaskGroups.redo.length;
   const hasIncompleteData = readingBooksState === 'error' || videoWorksheetError === hubData.student.id || refreshFailed;
   const loadingTasks = videoLoading || readingBooksState === 'loading' || readingBooksState === 'idle' || extrasState === 'loading';
   const showTaskProgress = extrasState === 'ready' && !loadingTasks && !hasIncompleteData && assignedCount > 0;
   const practiceReady = !loadingTasks && !hasIncompleteData && extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile);
-  const handleQuickPractice = () => {
-    const batch = ownErrorItems.slice(0, 5);
-    if (batch.length > 0) {
-      setActiveSelfPractice({
-        title: `Gói rèn phản xạ nhanh · ${batch.length} câu`,
-        subtitle: topWeakness?.prescription.weaknessTitle
-          ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
-          : 'Luyện lại các câu em hay sai',
-        items: batch,
-        batchEndIndex: batch.length,
-      });
-    }
-    setActiveTab('insights');
-  };
-  const fallbackPractice = ownErrorItems.length > 0
-    ? { title: `Luyện lại ${Math.min(5, ownErrorItems.length)} câu hay sai`, label: 'Luyện nhanh', onOpen: handleQuickPractice }
-    : hubData.vocab_cards.length > 0
-      ? { title: 'Ôn từ vựng đã học', label: 'Mở luyện từ vựng', onOpen: () => setActiveTab('arcade') }
-      : null;
-
-  const readyErrorCountForProgress = filteredOwnErrorItems.filter((item) => {
-    const assignment = publishedAssignments.find((a) => a.id === item.assignment_id);
-    return assignment?.show_result_immediately !== false && !getSpacingLockState(item, insightsClock).locked;
-  }).length;
-
-  const unifiedProgress = buildUnifiedStudentProgress({
-    hasSpeedTasks: hasSpeedPractice || scopedSpeedTasks.length > 0,
-    today,
-    range: progressTimeRange,
-    assignments: publishedAssignments,
-    readingBooks: scopedReadingBooks,
-    speedAttempts: speedAttempts.filter((a) => a.student_id === hubData.student.id),
-    trackFilter: insightsTrackFilter,
-    activeTracks,
-    topWeaknessTitle: topWeakness?.prescription.weaknessTitle ?? null,
-    readyErrorCount: readyErrorCountForProgress,
-    recommendedTaskTitle: recommendation.task?.title ?? fallbackPractice?.title ?? null,
-    dueVocabCount,
-    readingCompletedSections: readingCompletedCount,
-    readingTotalSections,
-    assignedCount,
-    submittedCount,
-  });
 
   const handleUnifiedProgressAction = (kind: UnifiedProgressActionKind) => {
     if (kind === 'error_drill' && topWeakness) {
-      const ready = filteredOwnErrorItems.filter((item) => {
-        const assignment = publishedAssignments.find((a) => a.id === item.assignment_id);
-        return (
-          topWeakness.errorBankIds.includes(item.id) &&
-          assignment?.show_result_immediately !== false &&
-          !getSpacingLockState(item, insightsClock).locked
-        );
-      });
+      const targetIds = new Set(topWeakness.errorBankIds);
+      const ready = readyErrors.filter(item => targetIds.has(item.id));
       if (ready.length > 0) {
         setActiveSelfPractice({
           title: topWeakness.prescription.weaknessTitle,
@@ -3005,7 +3012,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               onNotify={onNotify}
             />
             </Suspense>
-          ) : loadingWeakness && !weaknessProfile ? (
+          ) : !unifiedProgress || (loadingWeakness && !weaknessProfile) ? (
             <div className="bg-white border border-[var(--fc-ui-divider)] rounded-2xl p-10 text-center text-sm text-[var(--fc-ui-muted)]">
               Đang phân tích dữ liệu điểm yếu &amp; đề xuất lộ trình riêng cho em...
             </div>
@@ -3139,13 +3146,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 {(() => {
                   const nowMs = insightsClock;
                   const releaseAllowed = (item: ErrorBankRecord) => {
-                    const assignment = publishedAssignments.find(a => a.id === item.assignment_id);
+                    const assignment = examById.get(item.assignment_id ?? '');
                     return assignment?.show_result_immediately !== false;
                   };
-                  const groups = rankedWeaknesses.map(w => ({
-                    weakness: w,
-                    items: filteredOwnErrorItems.filter(item => w.errorBankIds.includes(item.id)),
-                  })).filter(group => group.items.length > 0);
+                  const groups = rankedWeaknesses.map(weakness => {
+                    const ids = new Set(weakness.errorBankIds);
+                    return { weakness, items: filteredOwnErrorItems.filter(item => ids.has(item.id)) };
+                  }).filter(group => group.items.length > 0);
                   const readyIndex = groups.findIndex(group =>
                     group.items.some(item => releaseAllowed(item) && !getSpacingLockState(item, nowMs).locked));
                   const primaryIndex = Math.max(0, readyIndex);
@@ -3167,7 +3174,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     const nextLabel = next ? formatExamReviewTime(next, new Date(nowMs)) : '';
                     const releasedExplanations = timing
                       .filter(({ item, lock }) => lock.locked && item.assignment_id && item.explanation?.trim() &&
-                        hasReleasedExamScore(publishedAssignments.find(a => a.id === item.assignment_id)))
+                        hasReleasedExamScore(examById.get(item.assignment_id ?? '')))
                       .map(({ item }) => item);
                     const body = (
                       <div className="space-y-2 pb-3">
@@ -3353,7 +3360,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   })()}
                   dueVocabCount={dueVocabCount}
                   onOpenVocab={() => setActiveTab('srs')}
-                  onOpenReading={() => setActiveTab('reading')}
+                  onOpenReading={handleOpenReadingBookshelf}
                   secondaryTask={(() => {
                     const nextTask = todayTaskGroups.todo.find(
                       (t) => t.id !== recommendation.task?.id
@@ -3841,7 +3848,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               </div>
             ) : activeTab === 'paraphrase' ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Bản đồ Paraphrase..." />}>
-                <StudentParaphraseLibrary demo={!dataService.isLiveSupabase()} key={hubData.student.id} studentId={paraphraseStudentId}
+                <StudentParaphraseLibrary key={hubData.student.id} studentId={paraphraseStudentId}
                   readOnly={!paraphraseStudentId} initialDue={startDueParaphrase} onDueCount={setDueParaphraseCount} />
               </Suspense>
             ) : (
@@ -3912,6 +3919,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <Suspense fallback={<WorkspacePanelSkeleton title={inWorksheet ? 'Đang mở phiếu bài tập...' : 'Đang mở Đọc mở rộng...'} />}>
                 <StudentReadingTab
                   key={hubData.student.id + ':' + (readingFocusBookId ?? '')}
+                  shelf={{
+                    books: readingBooks,
+                    state: readingBooksState,
+                    refresh: () => void loadReadingBooks(activePin, hubData.student.id),
+                  }}
                   onExitBook={() => {
                     setReadingFocusBookId(null);
                     setReadingFocusSectionId(null);
@@ -3922,7 +3934,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     handlePrimaryTabChange('assignments');
                   }}
                   onWorksheetSubmitted={() => {
-                    void loadReadingBooks(activePin, hubData.student.id);
                     void loadUnifiedExtras(activePin, hubData.student.id);
                   }}
                   onNavigateTab={(tab) => {

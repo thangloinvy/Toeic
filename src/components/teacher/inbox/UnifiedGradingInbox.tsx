@@ -5,7 +5,8 @@ import { matchesProgressTrack, studentWork } from '../../../utils/classProgressM
 import '../teacherContextWorkbench.css';
 import type { QueueFilters, QueueSortOrder, TeacherQueueResult } from '../../../services/modules/teacherGradingQueue';
 import { useGradingDetails } from '../../../hooks/useGradingDetails';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -86,8 +87,6 @@ import { Modal } from '../../ui/Modal';
 import { Badge } from '../../ui/badge';
 import { SpotlightCard } from '../../ui/magic';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../../vocab/QuickAddVocabModal';
-import { SubmissionReportView } from '../SubmissionReportView';
-import { TeacherReadingGradingModal } from '../reading/TeacherReadingGradingModal';
 import {
   emptyReadingGradeDraft, getReadingGradeDraftKey, persistReadingGradeDraft, preserveNewReadingGrade,
   readingGradeFromSubmission, readingGradeRevision, sameReadingGrade, type ReadingGradeDraft,
@@ -103,6 +102,15 @@ import {
   FcPagination,
 } from '../../ui/patterns';
 import './teacherInbox.css';
+
+const SubmissionReportView = lazyWithRetry(
+  () => import('../SubmissionReportView').then(m => ({ default: m.SubmissionReportView })),
+  'SubmissionReportView',
+);
+const TeacherReadingGradingModal = lazyWithRetry(
+  () => import('../reading/TeacherReadingGradingModal').then(m => ({ default: m.TeacherReadingGradingModal })),
+  'TeacherReadingGradingModal',
+);
 
 interface UnifiedGradingInboxProps {
   teacherId: string;
@@ -1644,6 +1652,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               </button>
             </div>
           ) : null}
+          <Suspense fallback={<div role="status" className="p-6 text-sm">Đang mở bài nộp…</div>}>
           <SubmissionReportView
             embedded
             key={selectedExamSub.id}
@@ -1720,6 +1729,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             onReloadWorkspace={onRefresh}
             onNotify={(m) => onNotify(m)}
           />
+          </Suspense>
         </div>
         </TeacherGradingDesk>
       );
@@ -3212,6 +3222,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               {details.failed ? <>Không tải được chi tiết. <button type="button" className="fc-button px-3" onClick={details.retry}>Thử lại</button></> : 'Đang mở bài nộp…'}
             </div>
           ) : (
+        <Suspense fallback={<div role="status" className="p-6 text-sm">Đang mở bài nộp…</div>}>
         <TeacherReadingGradingModal
           embedded
           shortcutsPaused={Boolean(quickVocabDraft)}
@@ -3295,6 +3306,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           onNotify={onNotify}
           onClose={backToQueue}
         />
+        </Suspense>
           )}
         </TeacherGradingDesk>
       ) : null}

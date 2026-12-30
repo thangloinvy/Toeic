@@ -96,8 +96,10 @@ export default defineConfig({
               priority: 18,
             },
             {
+              // Structure Clinic also runs in live workspaces. Keep its imports
+              // independent of the fixtures loaded by demoStore.
               name: 'demo-seeds',
-              test: /src[\\/]data[\\/](demoSeed|day02HuySeed|ellisIslandSeed|structureClinicSeeds)\.ts$/,
+              test: /src[\\/]data[\\/](demoSeed|day02HuySeed|ellisIslandSeed)\.ts$/,
               priority: 15,
             },
           ],

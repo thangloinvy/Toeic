@@ -37,6 +37,15 @@ export function getLocalReviewedMap(): Record<string, string> {
   }
 }
 
+// React uses this snapshot as a dependency of the grading queue request.
+export function reconcileReviewedMap(previous: Record<string, string>, next: Record<string, string>) {
+  const keys = Object.keys(next);
+  return keys.length === Object.keys(previous).length &&
+    keys.every(key => Object.hasOwn(previous, key) && previous[key] === next[key])
+    ? previous
+    : next;
+}
+
 export function getLocalReviewedAt(
   module: ReviewableInboxModule,
   submissionId: string

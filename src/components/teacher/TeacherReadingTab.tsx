@@ -1,5 +1,6 @@
 import './teacherContextWorkbench.css';
 import { resolveWorksheetPassage } from '../../utils/classWorksheet';
+import { isReadingSubmissionCompletedByStudent } from '../../utils/progressStatusHelpers';
 import { getInitialPlayableAudioUrl } from '../../utils/audioPlaybackHelper';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1277,7 +1278,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       (s) =>
         s.book_id === selectedBook.id &&
         s.student_id === stu.id &&
-        (s.status === 'submitted' || s.status === 'reviewed')
+        isReadingSubmissionCompletedByStudent(s)
     );
     const totalAutoScore = stuSubs.reduce((sum, s) => sum + (s.auto_score ?? 0), 0);
     const totalAutoPossible = stuSubs.reduce((sum, s) => sum + (s.auto_total ?? 0), 0);
@@ -2230,7 +2231,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     );
                     const subBySec = new Map(stuSubs.map((s) => [s.section_id, s]));
                     const completedCount = stuSubs.filter(
-                      (s) => s.status === 'submitted' || s.status === 'reviewed'
+                      (s) => isReadingSubmissionCompletedByStudent(s)
                     ).length;
                     const totalMinutes = Math.max(
                       0,

@@ -96,10 +96,21 @@ def run():
         print('PASS mobile student keyboard link opens new tab, answer preserved, no horizontal overflow', flush=True)
         # A retry must remain local, even after the old 900ms autosave window.
         page.locator('textarea').nth(1).fill('Second answer')
+        page.evaluate("""async () => {
+            const {dataService} = await import('/src/services/dataService.ts');
+            const load = dataService.getStudentReadingBooks;
+            window.shelfRefreshes = 0;
+            dataService.getStudentReadingBooks = (...args) => {
+                window.shelfRefreshes++;
+                return load(...args);
+            };
+        }""")
         submit = page.get_by_role('button', name='Nộp bài', exact=True)
         submit.click()
         retry = page.get_by_role('button', name='Chỉnh sửa / Nộp lại mục này')
         expect(retry).to_be_visible()
+        assert page.evaluate('window.shelfRefreshes') == 1, 'Worksheet should refresh the shared shelf once'
+        print('PASS single shelf refresh after worksheet submission')
         page.evaluate('''async path => {
             const store = await import('/src/services/demoStore.ts');
             const section = new URL(path, location.href).searchParams.get('sectionId');

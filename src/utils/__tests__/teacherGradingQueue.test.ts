@@ -1,4 +1,6 @@
+import assert from 'node:assert/strict';
 import type { WorkspaceSnapshot } from '../../types';
+import { reconcileReviewedMap } from '../../services/modules/inboxReviewService';
 import {
   decodeTeacherQueue,
   isMissingOrIncompatibleQueueRpcError,
@@ -7,6 +9,18 @@ import {
   formatCompactWaitDurationVi,
   normalizeInboxSearchText,
 } from '../inboxClassifier';
+
+// A refresh parses a fresh object from storage. Only a changed entry should
+// invalidate the queue, even when key order changes or a record is deleted.
+const reviewed = { 'exam:1': 'first', 'reading:2': 'second' };
+assert.equal(reconcileReviewedMap(reviewed, { 'reading:2': 'second', 'exam:1': 'first' }), reviewed);
+const changes: Record<string, string>[] = [
+  {}, { 'exam:1': 'first' }, { ...reviewed, 'exam:1': 'new' },
+  { ...reviewed, 'exam:3': 'third' }, { 'exam:1': 'first', 'writing:2': 'second' },
+];
+for (const changed of changes) {
+  assert.equal(reconcileReviewedMap(reviewed, changed), changed);
+}
 
 const workspace = {
   assignments: [], readingSections: [{ id: 'section', book_id: 'book' }], readingActivities: [],

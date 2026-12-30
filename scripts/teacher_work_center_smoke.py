@@ -29,6 +29,8 @@ def check_landing(root, screenshots):
             context.route('**/*', serve)
             page = context.new_page()
             errors = []
+            scripts = []
+            page.on('request', lambda req: scripts.append(urlparse(req.url).path) if req.resource_type == 'script' else None)
             page.on('pageerror', lambda exc: errors.append(str(exc)))
             page.set_default_timeout(15000)
             page.goto(ORIGIN + '/')
@@ -39,6 +41,8 @@ def check_landing(root, screenshots):
             expect(home.get_by_test_id('teacher-inbox-scope')).to_have_text('Tất cả lớp')
             preview = page.get_by_test_id('teacher-queue-preview')
             expect(preview.get_by_role('listitem')).to_have_count(5)
+            assert not any(re.search(r'/(SubmissionReportView|TeacherReadingGradingModal|charts)-', path)
+                           for path in scripts), 'Grading details should load only after selecting a submission'
 
             hero = home.get_by_test_id('teacher-priority-hero')
             primary = home.get_by_test_id('inbox-next-priority')

@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import { firstMissingCorrection } from '../../utils/trueFalse';
 import { useReadingBookPreview, type PreviewSource } from './useReadingBookPreview';
 import { ReferencePreview, ReferenceReader } from './ReadingReference';
@@ -160,6 +161,11 @@ import {
 } from '../ui/patterns';
 
 interface StudentReadingTabProps {
+  shelf: {
+    books: readonly StudentReadingBookSummary[];
+    state: 'idle' | 'loading' | 'ready' | 'error';
+    refresh: () => void;
+  };
   onWorksheetExit?: () => void;
   onWorksheetSubmitted?: () => void;
   onExitBook?: () => void;
@@ -216,9 +222,9 @@ function getStudentShelfHeading(name?: string | null): string {
   return `Tủ sách của ${display}`;
 }
 
-type WorkspaceProps = Omit<StudentReadingTabProps, 'student' | 'pin'> & (
-  | { preview?: never; student: StudentReadingTabProps['student']; pin: string }
-  | { preview: ReturnType<typeof useReadingBookPreview>; student?: never; pin?: never }
+type WorkspaceProps = Omit<StudentReadingTabProps, 'student' | 'pin' | 'shelf'> & (
+  | { preview?: never; student: StudentReadingTabProps['student']; pin: string; shelf: StudentReadingTabProps['shelf'] }
+  | { preview: ReturnType<typeof useReadingBookPreview>; student?: never; pin?: never; shelf?: never }
 );
 
 export const StudentReadingTab: React.FC<StudentReadingTabProps> = props => <ReadingWorkspace {...props} />;
@@ -235,6 +241,7 @@ export function ReadingBookPreview(props: PreviewSource & {
 // Both entry points render the exact same section. Only students have a PIN and a storage identity.
 const ReadingWorkspace: React.FC<WorkspaceProps> = ({
   preview,
+  shelf,
   student,
   pin,
   onWorksheetExit,
@@ -254,8 +261,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
   onVocabCardSaved,
   onNotify,
 }) => {
-  const [books, setBooks] = useState<StudentReadingBookSummary[]>([]);
-  const [loadingBooks, setLoadingBooks] = useState(true);
+  const books = useMemo(() => shelf?.books.filter(b => !isWorksheetBook(b.book)) ?? [], [shelf?.books]);
+  const loadingBooks = shelf?.state === 'idle' || shelf?.state === 'loading';
   const [shelfQuery, setShelfQuery] = useState('');
   const [shelfFilter, setShelfFilter] = useState<'all' | 'reading' | 'new' | 'done'>('all');
   const [shelfLevelFilter, setShelfLevelFilter] = useState<string>('all');
@@ -686,26 +693,6 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     return () => window.cancelAnimationFrame(raf);
   }, [activeSectionId]);
 
-  const loadBooks = useCallback(async () => {
-    if (pin === undefined) return;
-    setLoadingBooks(true);
-    try {
-      const list = await dataService.getStudentReadingBooks(pin);
-      setBooks(list.filter(b => !isWorksheetBook(b.book)));
-    } catch (err) {
-      onNotify?.(
-        err instanceof Error ? err.message : 'Không thể tải danh sách sách đọc mở rộng.',
-        'error'
-      );
-    } finally {
-      setLoadingBooks(false);
-    }
-  }, [pin, onNotify]);
-
-  useEffect(() => {
-    void loadBooks();
-  }, [loadBooks]);
-
   const loadBookDetail = useCallback(
     async (bookId: string, preserveActiveSec = false) => {
       if (pin === undefined) return;
@@ -1127,7 +1114,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
         ...resolveTimedReadingPayload(activeSectionId, activeSection),
       });
       await loadBookDetail(activeBookId, true);
-      void loadBooks();
+      shelf?.refresh();
       if (nextState.completed) {
         onNotify?.('Tuyệt vời! Em đã hoàn thành sửa lỗi & tìm bằng chứng ✓', 'success');
       }
@@ -1209,7 +1196,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
       });
       await loadBookDetail(activeBookId, true);
-      void loadBooks();
+      shelf?.refresh();
       onNotify?.('Tuyệt vời! Đã gửi các câu em vừa viết lại cho Thầy/Cô duyệt.');
     } catch (err) {
       onNotify?.(
@@ -1547,7 +1534,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
       setActiveEvidenceTarget(null);
       // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
       await loadBookDetail(activeBookId, true);
-      void loadBooks();
+      shelf?.refresh();
       if (isWorksheet) onWorksheetSubmitted?.();
       if (!referencePage && !opts?.advanceToSectionId && (savedSubmission.status === 'submitted' || savedSubmission.status === 'reviewed')) {
         setCheerSection({ book: activeBookId, section: activeSectionId });
@@ -1692,6 +1679,15 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
       return (
         <div className="reading-shelf-empty rounded-2xl p-10 text-center text-sm">
           <span className="reading-shelf-meta">Đang tải tủ sách Đọc mở rộng...</span>
+        </div>
+      );
+    }
+
+    if (shelf.state === 'error') {
+      return (
+        <div className="reading-shelf-empty rounded-2xl p-10 text-center text-sm">
+          <p role="alert">Chưa tải được tủ sách.</p>
+          <button type="button" className="fc-button" onClick={shelf.refresh}>Thử lại</button>
         </div>
       );
     }
@@ -2859,7 +2855,9 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                       <span>Thầy/cô yêu cầu em xem lỗi &amp; gõ lại câu đúng bên dưới</span>
                     </div>
                     <p className="text-sm text-fc-pending leading-relaxed">
-                      Hãy nhìn kỹ đối chiếu chữ sai (gạch đỏ) và câu chuẩn màu xanh ngọc ở từng câu rồi tự gõ lại câu hoàn chỉnh để ghi nhớ sâu hơn nhé.
+                      <ExerciseInstruction key={activeSection.id}
+                        en="Compare the mistakes marked in red with the corrections in green. Type each corrected sentence in full."
+                        vi="Đối chiếu chữ sai gạch đỏ với câu chuẩn màu xanh ngọc rồi tự gõ lại từng câu hoàn chỉnh." />
                     </p>
                   </div>
                   <button
@@ -3243,9 +3241,11 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 subtitle={
                   !isWorksheet ? undefined : isSubmittedView
                     ? 'Bôi đen cụm từ tiếng Anh bất kỳ để tô sáng hoặc đề xuất thêm vào thẻ Flashcard SRS.'
-                    : isSplitLayout
-                      ? isWorksheet ? 'Đọc văn bản và hoàn thành các bài tập.' : undefined
-                      : 'Cuộn đọc kỹ từng hoạt động và hoàn thành bài nộp ở phía dưới.'
+                    : <ExerciseInstruction key={activeSection.id}
+                        en={isSplitLayout ? 'Read the passage and complete the exercises.'
+                          : 'Work through each activity, then submit your answers at the bottom of the page.'}
+                        vi={isSplitLayout ? 'Đọc văn bản và hoàn thành các bài tập.'
+                          : 'Cuộn đọc kỹ từng hoạt động và hoàn thành bài nộp ở phía dưới.'} />
                 }
                 completionMessage={isWorksheet ? 'Em đã xem hết phần này.' : 'Em đã xem trọn vẹn toàn bộ mục đọc này!'}
                 maxHeightClass={

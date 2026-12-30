@@ -28,6 +28,7 @@ import {
   TEACHER_INBOX_REVIEW_EVENT,
   TEACHER_REVIEWED_IDS_KEY,
   getLocalReviewedMap,
+  reconcileReviewedMap,
   inboxReviewService,
   type ReviewableInboxModule,
 } from '../services/modules/inboxReviewService';
@@ -135,7 +136,8 @@ export function useTeacherInboxData(params: {
   moduleDataRef.current = moduleData;
 
   const syncLocalMap = useCallback(() => {
-    setLocalReviewedMap(getLocalReviewedMap());
+    const next = getLocalReviewedMap();
+    setLocalReviewedMap(previous => reconcileReviewedMap(previous, next));
   }, []);
 
   useEffect(() => {
@@ -154,10 +156,8 @@ export function useTeacherInboxData(params: {
   const [failedModules, setFailedModules] = useState<string[]>([]);
   const [queueRetryNonce, setQueueRetryNonce] = useState(0);
   const requests = useRef(new Map<string, symbol>());
-  const refreshModuleData = useCallback(async (tables?: readonly string[]) => {
-    if (!tables || tables.some(t => QUEUE_RELEVANT_TABLES.has(t))) {
-      setQueueRetryNonce(n => n + 1);
-    }
+  const loadModuleData = useCallback(async (tables?: readonly string[]) => {
+    syncLocalMap();
     const loaders: Record<string, () => Promise<Partial<TeacherInboxModuleData> & {
       reports?: QuestionIssueReportRecord[];
     }>> = {
@@ -211,9 +211,24 @@ export function useTeacherInboxData(params: {
         if (requests.current.get(table) === token) requests.current.delete(table);
       }
     }));
-    syncLocalMap();
     setLoadingModules(requests.current.size > 0);
   }, [teacherId, syncLocalMap, serverQueue, matrix, errorBank, readingTab]);
+
+  const refreshModuleData = useCallback((tables?: readonly string[]) => {
+    if (!tables || tables.some(t => QUEUE_RELEVANT_TABLES.has(t))) {
+      setQueueRetryNonce(n => n + 1);
+    }
+    return loadModuleData(tables);
+  }, [loadModuleData]);
+
+  // The incoming workspace snapshot already triggers a queue fetch. Only
+  // standalone module refreshes need to invalidate the queue explicitly.
+  const refreshWorkspaceAndModules = useCallback((
+    workspaceTables?: readonly string[], moduleTables?: readonly string[],
+  ) => {
+    void onReloadWorkspace(workspaceTables);
+    void loadModuleData(moduleTables);
+  }, [onReloadWorkspace, loadModuleData]);
 
   useEffect(() => {
     if (!serverQueue || !workspace || (inboxActive && !filters)) return;
@@ -261,21 +276,20 @@ export function useTeacherInboxData(params: {
   }, [serverQueue, teacherId, filters, workspace, conflicts, localReviewedMap, onMissingQueue, inboxActive, queueRetryNonce, bellStudentId]);
 
   useEffect(() => {
-    void refreshModuleData();
+    void loadModuleData();
     return () => requests.current.clear();
-  }, [refreshModuleData]);
+  }, [loadModuleData]);
 
   useEffect(() => {
     const unsub = inboxReviewService.subscribeToAllTeacherSubmissions((ev) => {
       if (ev.table === 'demo' || !(ev.table in TABLE_SKILL_LABELS)) {
-        void onReloadWorkspace();
-        void refreshModuleData();
+        refreshWorkspaceAndModules();
       } else if (ev.table === 'submissions') {
-        if (matrix) void refreshModuleData(['submissions']);
+        if (matrix) void loadModuleData(['submissions']);
         void onReloadWorkspace(['submissions', 'submission_answers', 'error_bank', 'student_tag_attempts', 'student_tag_mastery']);
       } else if (ev.table === 'reading_submissions') {
         void onReloadWorkspace(['reading_submissions']);
-        if (matrix) void refreshModuleData(['reading_submissions']);
+        if (matrix) void loadModuleData(['reading_submissions']);
       } else {
         void refreshModuleData([ev.table]);
       }
@@ -343,8 +357,7 @@ export function useTeacherInboxData(params: {
       const now = Date.now();
       if (now - lastFocusRefreshRef.current < 30000) return;
       lastFocusRefreshRef.current = now;
-      void onReloadWorkspace();
-      void refreshModuleData();
+      refreshWorkspaceAndModules();
     };
     window.addEventListener('focus', onFocus);
 
@@ -353,7 +366,7 @@ export function useTeacherInboxData(params: {
       unsubReceipts();
       window.removeEventListener('focus', onFocus);
     };
-  }, [onReloadWorkspace, refreshModuleData, onNotify, matrix]);
+  }, [onReloadWorkspace, refreshWorkspaceAndModules, refreshModuleData, loadModuleData, onNotify, matrix]);
 
   const allInboxItems = useMemo<UnifiedInboxItem[]>(() => {
     if (serverQueue) return queue?.items ?? [];
@@ -550,7 +563,8 @@ export function useTeacherInboxData(params: {
       notificationId
     );
     if (updated) {
-      syncLocalMap();
+      // A follow-up receipt changes on the server without a local review entry.
+      setQueueRetryNonce(n => n + 1);
       setModuleData((prev) => ({
         ...prev,
         feedbackReceipts: prev.feedbackReceipts.map((r) =>
@@ -558,7 +572,7 @@ export function useTeacherInboxData(params: {
         ),
       }));
     }
-  }, [syncLocalMap]);
+  }, []);
 
   const unseenFollowupQuestions = useMemo(
     () =>
@@ -591,6 +605,7 @@ export function useTeacherInboxData(params: {
     pendingGroupsByStudent: pendingAuditSummary.groupsByStudent,
     bellDetails: queue?.compact ? { studentId: bellStudentId, select: setBellStudentId, failed: queueFailed } : undefined,
     refreshModuleData,
+    refreshWorkspaceAndModules,
     markItemReviewed,
     batchMarkReviewed,
   };
