@@ -2,7 +2,8 @@ import { ScoreSignal } from '../ui/ScoreSignal';
 import React, { useEffect, useRef, useState } from 'react';
 import { PortalRoleSelection } from './PortalRoleSelection';
 import { ArrowRight, Database, Eye, EyeOff, GraduationCap, Lock, Mail, Sparkles, UserCheck } from 'lucide-react';
-import { dataService } from '../../services/dataService';
+import { teacherAuthDomain } from '../../services/domains/teacherAuthDomain';
+import { isLiveSupabaseMode } from '../../services/supabaseClient';
 import { TeacherProfile } from '../../types';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -38,7 +39,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     movedView.current = true;
     setRoleChosen(next);
   };
-  const isLive = dataService.isLiveSupabase();
+  const isLive = isLiveSupabaseMode();
   const [email, setEmail] = useState(() => (isLive ? '' : DEMO_TEACHER_EMAIL_HINT));
   const [password, setPassword] = useState(() => (isLive ? '' : DEMO_TEACHER_PASSWORD_HINT));
   const [showPassword, setShowPassword] = useState(false);
@@ -53,7 +54,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     setError('');
     setLoading(true);
     try {
-      const profile = await dataService.signInTeacher(email, password);
+      const profile = await teacherAuthDomain.signInTeacher(email, password);
       onLoginSuccess(profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng nhập thất bại.');
@@ -67,7 +68,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
     setError('');
     setLoading(true);
     try {
-      const profile = await dataService.signInTeacher(
+      const profile = await teacherAuthDomain.signInTeacher(
         DEMO_TEACHER_EMAIL_HINT,
         DEMO_TEACHER_PASSWORD_HINT
       );

@@ -174,7 +174,7 @@ def serve_configured_build(page, root):
 
     def local_files(route):
         path = urlparse(route.request.url).path
-        file = (root / ('index.html' if path == '/student' or path.startswith('/exam/') else path.lstrip('/'))).resolve()
+        file = (root / ('index.html' if path in ('/', '/student') or path.startswith('/exam/') else path.lstrip('/'))).resolve()
         if route.request.url.startswith(ORIGIN + '/') and root in file.parents and file.is_file():
             route.fulfill(path=file)
         else:
@@ -183,19 +183,37 @@ def serve_configured_build(page, root):
     page.route("**/*", local_files)
 
 
+def sign_in_scripts(page, root, name):
+    page.wait_for_load_state('networkidle')
+    scripts = page.evaluate("performance.getEntriesByType('resource').map(r => r.name)")
+    paths = {urlparse(url).path for url in scripts if url.startswith(ORIGIN + '/') and urlparse(url).path.endswith('.js')}
+    size = sum(len(gzip.compress((root / path.lstrip('/')).read_bytes(), 6)) for path in paths)
+    print(f"{name}: {size:,} gzip bytes")
+    assert 0 < size < 250000, size
+    return {Path(path).name for path in paths}
+
+
 def check_budget(page, root, configured=False):
     if configured:
         serve_configured_build(page, root)
     page.goto(ORIGIN + "/student")
     expect(page.get_by_label("Mã PIN học sinh", exact=True)).to_be_visible()
+    expect(page.get_by_text("PIN Demo nhanh", exact=False)).to_have_count(0 if configured else 1)
+    scripts = sign_in_scripts(page, root, f"Student sign-in JS ({'configured' if configured else 'demo'})")
+    assert not any(name.startswith(('supabase-', 'dataService-')) for name in scripts), scripts
+
     if configured:
-        expect(page.get_by_text("Mã PIN Demo", exact=False)).to_have_count(0)
-    page.wait_for_load_state('networkidle')
-    scripts = page.evaluate("performance.getEntriesByType('resource').map(r => r.name)")
-    paths = {urlparse(url).path for url in scripts if url.startswith(ORIGIN + '/') and urlparse(url).path.endswith('.js')}
-    size = sum(len(gzip.compress((root / path.lstrip('/')).read_bytes(), 6)) for path in paths)
-    print(f"Student sign-in JS ({'configured' if configured else 'demo'}): {size:,} gzip bytes")
-    assert 0 < size < 250000, size
+        page.goto(ORIGIN + '/')
+        expect(page.get_by_role('heading', name='Chọn vai trò')).to_be_visible()
+        page.get_by_role('button', name=re.compile('^Giáo viên')).click()
+        expect(page.get_by_label('Email', exact=True)).to_be_visible()
+        scripts = sign_in_scripts(page, root, 'Teacher sign-in JS (configured)')
+        assert not any(name.startswith(('dataService-', 'srs-')) for name in scripts), scripts
+        page.get_by_text('Chọn lại vai trò', exact=False).click()
+        page.get_by_role('button', name=re.compile('^Học sinh')).click()
+        expect(page.get_by_label("Mã PIN học sinh", exact=True)).to_be_visible()
+        page.get_by_role('button', name=re.compile('^Cổng Giáo viên')).click()
+        expect(page.get_by_role('heading', name='Chọn vai trò')).to_be_visible()
 
 
 def check_submit_retry(page, *, check_alert=False, auto_retry=True):

@@ -8,8 +8,29 @@ import {
   saveStudentSessionSync,
 } from '../utils/studentSessionStorage';
 
-const CFG_KEY = 'toeic_cbt_supabase_cfg_v1';
-export const FORCE_DEMO_STORAGE_KEY = 'toeic_cbt_force_demo';
+import {
+  FORCE_DEMO_STORAGE_KEY,
+  SUPABASE_CONFIG_KEY,
+  clearForceDemoPreference,
+  getSafeStorage,
+  getSupabaseConfig,
+  isForceDemoEnabled,
+  normalizeSupabaseUrl,
+  type SupabaseRuntimeConfig,
+} from './supabaseConfig';
+
+export {
+  FORCE_DEMO_STORAGE_KEY,
+  getBuildTimeSupabaseEnv,
+  getSupabaseConfig,
+  hasSupabaseEnvConfig,
+  isForceDemoEnabled,
+  isLiveSupabaseMode,
+  isSupabaseConfigured,
+  normalizeSupabaseUrl,
+  type SupabaseRuntimeConfig,
+} from './supabaseConfig';
+
 export const STUDENT_TOKEN_HEADER = 'x-student-token';
 
 const UUID_RE =
@@ -18,31 +39,12 @@ const UUID_RE =
 const BOOTSTRAP_OR_PUBLIC_RPC_RE =
   /\/rest\/v1\/rpc\/(verify_student_pin|login_student_hub|start_student_exam|get_student_vocab_deck|start_student_vocab_session|get_assignment_public_info|revoke_current_student_session|redeem_student_login_link)(?:\/|\?|$)/i;
 
-export interface SupabaseRuntimeConfig {
-  url: string;
-  anonKey: string;
-}
-
 let cachedClient: SupabaseClient<TypedSupabaseDatabase> | null = null;
 let cachedKey = '';
 let customBaseFetchForTests: typeof fetch | null = null;
 let inflightTokenUpgrade: Promise<string | null> | null = null;
 const rejectedPinKeys = new Set<string>();
 let transientCooldownUntil = 0;
-
-function getSafeStorage(): Storage | null {
-  try {
-    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
-      return (globalThis as { localStorage?: Storage }).localStorage ?? null;
-    }
-    if (typeof window !== 'undefined') {
-      return window.localStorage ?? null;
-    }
-  } catch {
-    // ignore restricted storage access
-  }
-  return null;
-}
 
 function resolveBaseFetch(): typeof fetch {
   return customBaseFetchForTests ?? fetch;
@@ -82,88 +84,11 @@ export function resetStudentTokenUpgradeStateForTests(): void {
   transientCooldownUntil = 0;
 }
 
-export function isForceDemoEnabled(): boolean {
-  try {
-    return getSafeStorage()?.getItem(FORCE_DEMO_STORAGE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export function normalizeSupabaseUrl(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.origin;
-  } catch {
-    return trimmed
-      .replace(/\/+(rest|auth|storage|functions)\/v1.*$/i, '')
-      .replace(/\/+$/, '');
-  }
-}
-
-export function getBuildTimeSupabaseEnv(): SupabaseRuntimeConfig {
-  const envUrl = normalizeSupabaseUrl(
-    String(
-      import.meta.env.VITE_SUPABASE_URL ??
-        import.meta.env.NEXT_PUBLIC_SUPABASE_URL ??
-        ''
-    )
-  );
-  const envKey = String(
-    import.meta.env.VITE_SUPABASE_ANON_KEY ??
-      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
-      import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-      import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-      ''
-  ).trim();
-  return { url: envUrl, anonKey: envKey };
-}
-
-export function hasSupabaseEnvConfig(): boolean {
-  const env = getBuildTimeSupabaseEnv();
-  return Boolean(env.url && env.anonKey);
-}
-
-export function getSupabaseConfig(): SupabaseRuntimeConfig {
-  const env = getBuildTimeSupabaseEnv();
-  if (env.url && env.anonKey) {
-    return env;
-  }
-
-  try {
-    const raw = getSafeStorage()?.getItem(CFG_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<SupabaseRuntimeConfig>;
-      const cleanUrl = normalizeSupabaseUrl(String(parsed.url ?? ''));
-      if (cleanUrl && parsed.anonKey) {
-        return { url: cleanUrl, anonKey: parsed.anonKey.trim() };
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
-
-  return { url: '', anonKey: '' };
-}
-
-export function isSupabaseConfigured(): boolean {
-  const cfg = getSupabaseConfig();
-  return Boolean(cfg.url && cfg.anonKey);
-}
-
-export function isLiveSupabaseMode(): boolean {
-  if (isForceDemoEnabled()) return false;
-  if (!isSupabaseConfigured()) return false;
-  return getSupabaseClient() !== null;
-}
-
 export function saveSupabaseConfig(url: string, anonKey: string): void {
   try {
     const storage = getSafeStorage();
     storage?.setItem(
-      CFG_KEY,
+      SUPABASE_CONFIG_KEY,
       JSON.stringify({ url: normalizeSupabaseUrl(url), anonKey: anonKey.trim() })
     );
     storage?.removeItem(FORCE_DEMO_STORAGE_KEY);
@@ -177,7 +102,7 @@ export function saveSupabaseConfig(url: string, anonKey: string): void {
 
 export function clearSupabaseConfig(): void {
   try {
-    getSafeStorage()?.removeItem(CFG_KEY);
+    getSafeStorage()?.removeItem(SUPABASE_CONFIG_KEY);
     disposeCachedClient();
     rejectedPinKeys.clear();
     transientCooldownUntil = 0;
@@ -187,14 +112,10 @@ export function clearSupabaseConfig(): void {
 }
 
 export function clearForceDemoMode(): void {
-  try {
-    getSafeStorage()?.removeItem(FORCE_DEMO_STORAGE_KEY);
-    disposeCachedClient();
-    rejectedPinKeys.clear();
-    transientCooldownUntil = 0;
-  } catch {
-    // ignore
-  }
+  clearForceDemoPreference();
+  disposeCachedClient();
+  rejectedPinKeys.clear();
+  transientCooldownUntil = 0;
 }
 
 export function isSessionTokenExpired(expiresAt?: string | null): boolean {

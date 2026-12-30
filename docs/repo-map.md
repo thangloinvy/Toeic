@@ -37,11 +37,12 @@
 - **Conformance tests:** `src/utils/__tests__/figmaConformance.test.ts`, `src/utils/__tests__/designSystemCrossCutting.test.ts`, `src/utils/__tests__/designSystemV32Sync.test.ts`
 
 ## 4. Data Layer, Dual-Mode & Migrations
-- Mode switch: `src/services/supabaseClient.ts` (`isLiveSupabaseMode()`)
+- Chế độ Live/Demo dùng chung `isLiveSupabaseMode()` trong `src/services/supabaseConfig.ts`, được xuất lại từ `src/services/supabaseClient.ts`. Màn hình nhập PIN chỉ cần đọc cấu hình.
+- Đăng nhập giáo viên dùng `src/services/domains/teacherAuthDomain.ts` để tránh tải các dịch vụ của lớp học trước khi đăng nhập.
 - Facade: `src/services/dataService.ts`
 - Domain modules (`src/services/modules/`): `aiCoachService`, `classTrackService`, `errorRedoService`, `feedbackReceiptService`, `githubReleaseMediaService`, `inboxReviewService`, `issueReportService`, `journeyRailsService`, `listeningRedoService`, `momentumService`, `speakingService`, `speedReadingService`, `structureClinicService`, `teacherGradingQueue`, `videoWorksheetService`, `visitService`, `writingService`.
 - Thin Demo Adapter: `src/services/demoStore.ts`
-- Migrations & generated types: `supabase/migrations/000_base_schema.sql` .. `076_vocab_stars_economy.sql` (mới nhất: bắt đầu từ `077_*.sql`), `src/types/database.generated.ts`, `src/types/supabaseDatabase.ts`.
+- Migrations và kiểu dữ liệu nằm trong `supabase/migrations/`, `src/types/database.generated.ts` và `src/types/supabaseDatabase.ts`. Migration `093_scoped_reading_dialogue_checks.sql` dùng chung kiểm tra quyền đọc sách và giới hạn truy vấn hội thoại theo mục. Trước khi thêm migration, chạy `ls supabase/migrations | sort | tail -1` và tăng số cuối thêm 1 (sau `093` là `094`).
 
 ## 5. Lưu ý tiết kiệm token khi đọc & kiểm thử
 - **File lớn (> 3.000 dòng — luôn `grep -n` trước rồi `read_file` đúng khoảng dòng, không đọc tràn cả file):**

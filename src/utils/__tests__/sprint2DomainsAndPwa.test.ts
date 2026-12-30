@@ -29,6 +29,9 @@ console.log('Running sprint2DomainsAndPwa.test.ts...');
   const expectedMethods = [
     'isLiveSupabase',
     'getCurrentTeacher',
+    'signInTeacher',
+    'signUpTeacher',
+    'signOutTeacher',
     'fetchWorkspace',
     'loginStudentHub',
     'createQuickTestStudent',
@@ -177,6 +180,10 @@ console.log('Running sprint2DomainsAndPwa.test.ts...');
     'utf8',
   );
   assert.ok(!appSource.includes("from './services/dataService'"), 'App.tsx must not statically import dataService');
+  assert.equal(
+    appSource.match(/\.getCurrentTeacher\s*\(/g)?.length, 1,
+    'Only the teacher route effect should request the current teacher',
+  );
   assert.ok(!appSource.includes("from './services/demoStore'"), 'App.tsx must not statically import demoStore');
   assert.ok(
     !boundarySource.includes("from '../../services/dataService'"),

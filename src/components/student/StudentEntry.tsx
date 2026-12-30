@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
-import { isLiveSupabaseMode, clearForceDemoMode, isForceDemoEnabled, isSupabaseConfigured } from '../../services/supabaseClient';
+import { isLiveSupabaseMode, clearForceDemoPreference, isForceDemoEnabled, isSupabaseConfigured } from '../../services/supabaseConfig';
 import {
   getSavedStudentSessionSync,
   hasActiveStudentSession,
@@ -283,8 +283,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                           <button
                             type="button"
                             onClick={() => {
-                              clearForceDemoMode();
-
+                              clearForceDemoPreference();
                               window.location.reload();
                             }}
                             className="shrink-0 min-h-11 px-3 py-1.5 rounded-lg bg-[var(--fc-study-pending)] hover:opacity-90 text-white text-xs font-bold"

@@ -19,12 +19,14 @@ import { examDomain } from './domains/examDomain';
 import { questionMaintenanceDomain } from './domains/questionMaintenanceDomain';
 import { readingDomain } from './domains/readingDomain';
 import { studentAuthDomain } from './domains/studentAuthDomain';
+import { teacherAuthDomain } from './domains/teacherAuthDomain';
 import { vocabLibraryDomain } from './domains/vocabLibraryDomain';
 import { vocabSrsDomain } from './domains/vocabSrsDomain';
 import { contentLibraryDomain } from './modules/contentLibraryService';
 
 export const dataService = {
   ...studentAuthDomain,
+  ...teacherAuthDomain,
   ...examDomain,
   ...questionMaintenanceDomain,
   ...errorBankDomain,

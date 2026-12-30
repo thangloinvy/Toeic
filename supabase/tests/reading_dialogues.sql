@@ -3,6 +3,7 @@ do $$
 declare
   owner_id uuid:=gen_random_uuid(); pupil uuid:=gen_random_uuid(); book uuid:=gen_random_uuid();
   chapter uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); other uuid:=gen_random_uuid();
+  second_book uuid:=gen_random_uuid(); peer uuid:=gen_random_uuid();
   data jsonb;
 begin
   insert into auth.users(id) values(owner_id);
@@ -51,7 +52,52 @@ begin
     perform public.check_reading_dialogue(book,a,'[]','{}','092001');
     raise exception 'Locked exercise was checked';
   exception when others then if sqlerrm<>'Không thể kiểm tra hội thoại này.' then raise; end if; end;
-  if has_function_privilege('anon','delivery_internal.reading_dialogues(uuid)','execute') then raise exception 'Public helper'; end if;
+  if exists (
+    select from (values ('anon'), ('authenticated')) r(role_name)
+    cross join (values ('delivery_internal.reading_dialogues(uuid)'),
+                       ('delivery_internal.reading_dialogue_pairs(uuid,uuid)'),
+                       ('delivery_internal.authorized_reading_book(text,uuid)')) f(signature)
+    where has_function_privilege(r.role_name, f.signature, 'execute')
+  ) then raise exception 'Public helper'; end if;
+
+  update public.reading_sections set is_unlocked=true where id=chapter;
+  update public.reading_books set assigned_student_ids=jsonb_build_array(pupil) where id=book;
+  insert into public.reading_books(id,teacher_id,title,status)
+    values(second_book,owner_id,'Another book','published');
+  insert into public.students(id,teacher_id,name,pin_code,is_test_student)
+    values(peer,owner_id,'Unassigned reader','093002',false);
+  perform set_config('dialogue.book',book::text,true);
+  perform set_config('dialogue.other_book',second_book::text,true);
+  perform set_config('dialogue.activity',a::text,true);
+  perform set_config('dialogue.token',public.issue_or_refresh_student_session(pupil)->>'session_token',true);
+  perform set_config('dialogue.peer',public.issue_or_refresh_student_session(peer)->>'session_token',true);
 end;
 $$;
+
+set local role anon;
+do $$
+declare
+  book uuid:=current_setting('dialogue.book')::uuid;
+  activity uuid:=current_setting('dialogue.activity')::uuid;
+begin
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('dialogue.token'))::text,true);
+  if public.check_reading_dialogue(book,activity,'["2","1"]','{"a":"h","b":"m"}') is distinct from true
+    then raise exception 'Student token failed'; end if;
+  begin
+    perform public.check_reading_dialogue(current_setting('dialogue.other_book')::uuid,activity,'[]','{}');
+    raise exception 'Activity from another book was checked';
+  exception when raise_exception then if sqlerrm<>'Không thể kiểm tra hội thoại này.' then raise; end if; end;
+
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('dialogue.peer'))::text,true);
+  begin
+    perform public.get_reading_book_detail(null,book);
+    raise exception 'Unassigned reader opened book';
+  exception when raise_exception then if sqlerrm<>'Không tìm thấy cuốn sách hoặc sách chưa được mở cho bạn.' then raise; end if; end;
+  begin
+    perform public.check_reading_dialogue(book,activity,'[]','{}');
+    raise exception 'Unassigned reader checked dialogue';
+  exception when raise_exception then if sqlerrm<>'Không tìm thấy cuốn sách hoặc sách chưa được mở cho bạn.' then raise; end if; end;
+end;
+$$;
+reset role;
 rollback;

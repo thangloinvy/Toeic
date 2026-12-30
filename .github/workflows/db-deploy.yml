@@ -59,6 +59,12 @@ jobs:
       - name: Test text worksheet class scope and rollback
         run: bash scripts/check_local_postgres.sh supabase/tests/text_worksheet_class_scope.sql
 
+      - name: Test private reading dialogues and book access
+        run: bash scripts/check_local_postgres.sh supabase/tests/reading_dialogues.sql
+
+      - name: Test reading template answer masking
+        run: bash scripts/check_local_postgres.sh supabase/tests/reading_template_key.sql
+
       - name: Test distribution table privileges and RLS
         run: bash scripts/check_local_postgres.sh supabase/tests/content_distribution_permissions.sql
 

@@ -107,12 +107,12 @@ export function App() {
     setCheckingAuth(true);
 
     void Promise.all([
-      import('./services/dataService'),
+      import('./services/domains/teacherAuthDomain'),
       import('./services/supabaseClient'),
-    ]).then(([{ dataService }, { getSupabaseClient }]) => {
+    ]).then(([{ teacherAuthDomain }, { getSupabaseClient, isLiveSupabaseMode }]) => {
       if (cancelled) return;
 
-      void dataService
+      void teacherAuthDomain
         .getCurrentTeacher()
         .then((profile) => {
           if (!cancelled) setTeacher(profile);
@@ -123,7 +123,7 @@ export function App() {
 
       // Chặn tuyệt đối Supabase onAuthStateChange (INITIAL_SESSION/SIGNED_OUT/TOKEN_REFRESHED)
       // chỉ được chạm state teacherUser, TUYỆT ĐỐI KHÔNG xóa phiên Học sinh dùng PIN!
-      const sb = dataService.isLiveSupabase() ? getSupabaseClient() : null;
+      const sb = isLiveSupabaseMode() ? getSupabaseClient() : null;
       const authSub = sb?.auth.onAuthStateChange((event, session) => {
         if (cancelled) return;
         if (event === 'SIGNED_OUT' || !session?.user) {
@@ -172,9 +172,6 @@ export function App() {
 
   const handleGoTeacherPortal = () => {
     navigateToPath('/');
-    void import('./services/dataService')
-      .then(({ dataService }) => dataService.getCurrentTeacher())
-      .then(setTeacher);
   };
 
   const hasSavedStudentForHub =
@@ -281,8 +278,8 @@ export function App() {
             key={teacher.id}
             teacher={teacher}
             onSignOut={() => {
-              void import('./services/dataService')
-                .then(({ dataService }) => dataService.signOutTeacher())
+              void import('./services/domains/teacherAuthDomain')
+                .then(({ teacherAuthDomain }) => teacherAuthDomain.signOutTeacher())
                 .then(() => {
                   setTeacher(null);
                   notify('Đã đăng xuất khỏi Cổng Giáo viên.', 'info');
