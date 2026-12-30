@@ -3848,7 +3848,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               </div>
             ) : activeTab === 'paraphrase' ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Bản đồ Paraphrase..." />}>
-                <StudentParaphraseLibrary key={hubData.student.id} studentId={paraphraseStudentId}
+                <StudentParaphraseLibrary demo={!dataService.isLiveSupabase()} key={hubData.student.id} studentId={paraphraseStudentId}
                   readOnly={!paraphraseStudentId} initialDue={startDueParaphrase} onDueCount={setDueParaphraseCount} />
               </Suspense>
             ) : (

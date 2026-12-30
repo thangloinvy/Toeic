@@ -1,4 +1,4 @@
-import { getQuestionFeedback, getActivityGeneralNote } from '../../utils/readingFeedbackCodec';
+import { getQuestionFeedback, getActivityGeneralNote, questionRequiresReadingRedo } from '../../utils/readingFeedbackCodec';
 import { isActivityExplicitlyGraded } from '../../utils/pendingGradingAuditor';
 import { correctionLines } from './readingCarryOver';
 import { hasActivityResponse } from './bookActivityProgress';
@@ -214,10 +214,8 @@ export function attachReadingReviewStatuses(
       const graded = published && (!hasSpecificGrades || hasGrade(group.id));
       const rows = group.rows.map((row): Row => {
         const key = activity.activity_type === 'writing_project' ? 'project' : row.itemId;
-        const feedback = key ? getQuestionFeedback(notes, group.id, key) : null;
-        const feedbackKey = key && feedback ? key : undefined;
-        const rewrite = !!(options.redoRequired && feedback && (feedback.redo_required || feedback.corrected_sentence?.trim()
-          || feedback.comment?.trim() || feedback.error_chips?.length));
+        const feedbackKey = key && getQuestionFeedback(notes, group.id, key) ? key : undefined;
+        const rewrite = !!(feedbackKey && options.redoRequired && questionRequiresReadingRedo(notes, group.id, feedbackKey));
         const itemVerdict = key && evaluation?.item_verdicts?.[key];
         const verdict = itemVerdict || evaluation?.verdict;
         const reviewStatus = rewrite || verdict === 'needs_revision' || verdict === 'partial'

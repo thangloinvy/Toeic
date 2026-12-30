@@ -96,6 +96,16 @@ def run(build):
         for title in TITLES:
             expect(page.get_by_role('heading', name=title, exact=True).first).to_be_visible(timeout=10000)
 
+        # A short viewport must keep both the feedback panel and sign-out usable.
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.get_by_role('button', name='Phản hồi', exact=True).click()
+        box = page.get_by_test_id('student-feedback-bell-popover').bounding_box()
+        assert box['x'] >= 0 and box['x'] + box['width'] <= 360, box
+        page.keyboard.press('Escape')
+        page.get_by_role('button', name='Mở bảng tùy chọn').click()
+        page.get_by_role('button', name=re.compile('Đăng xuất mã PIN')).click(trial=True)
+        page.keyboard.press('Escape')
+
         for rpc in data:
             entries = [(token, args) for name, token, args in seen if name == rpc]
             assert len(entries) >= 2, f'{rpc} did not run after login and reload'
