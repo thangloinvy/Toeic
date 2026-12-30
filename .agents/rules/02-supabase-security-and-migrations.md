@@ -6,8 +6,8 @@ description: Supabase SQL migration numbering (post-026), idempotency standards,
 # 02 — Supabase Security & SQL Migrations (`toeic-1on1-coach`)
 
 ## 1. Migration Baseline, Database-as-Code & Numbering
-- **Mốc migration hiện tại:** `000_base_schema.sql` .. `083_wire_unified_distribution_access_rpcs.sql` (gồm schema gốc tới `076`, Story Scene `077`, Grading Queue `078`, Reading Draft/Publish `079`, Video Worksheet Smart Grading `080`, Library Folders/Tags & Distributions `081`, Unified Worksheet Distributions `082`, và nối RPC quyền truy cập distribution `083`).
-- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`084_<ten_mo_ta>.sql`**.
+- **Mốc migration hiện tại:** `000_base_schema.sql` .. `091_reading_template_key.sql` (gồm schema gốc tới `083`, quyền distribution `084`, sửa trạng thái tiến độ giáo viên `085`, bảo vệ bài nộp Reading `086`, thu gọn hàng đợi giáo viên & ma trận video `087`, giao bài/chấm lại `088`, True/False & sửa câu `089`–`090`, và khóa template Reading `091`).
+- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`092_<ten_mo_ta>.sql`**.
 - **TUYỆT ĐỐI KHÔNG chạy SQL bằng tay trên trình duyệt (Supabase SQL Editor) cho môi trường production.** Mọi thay đổi schema / RPC bắt buộc thực hiện qua file trong `supabase/migrations/`:
   1. Kiểm thử cục bộ trên Docker Postgres 17 bằng `pnpm run db:start` / `pnpm run db:reset` (`supabase start` / `supabase db reset`).
   2. Chạy `pnpm run db:types` để cập nhật `src/types/database.generated.ts` cho mọi `.rpc(...)` thông qua `src/types/supabaseDatabase.ts`.
