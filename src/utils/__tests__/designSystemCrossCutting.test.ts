@@ -66,6 +66,11 @@ const tinyTextRe = /\btext-\[(?:[0-9]|10|11)(?:\.\d+)?px\]/;
 for (const rel of [
   'src/components/student/StudentEntry.tsx',
   'src/components/student/StudentHub.tsx',
+  'src/components/student/StudentTodayView.tsx',
+  'src/components/student/StudentSkillsView.tsx',
+  'src/components/student/StudentInsightsView.tsx',
+  'src/components/student/StudentVocabView.tsx',
+  'src/components/student/useStudentFeedbackTimeline.tsx',
   'src/components/student/StudentExamPortal.tsx',
   'src/components/writing/StudentWritingRoom.tsx',
   'src/components/reading/StudentReadingTab.tsx',

@@ -46,7 +46,7 @@ console.log('Running tokenOnlyWeaknessAndProgress.test.ts...');
 // 2. StudentHub uses canLoadStudentData instead of blocking empty PIN
 {
   const hubSrc = fs.readFileSync(
-    path.join(ROOT_DIR, 'src/components/student/StudentHub.tsx'),
+    path.join(ROOT_DIR, 'src/components/student/useStudentHubData.ts'),
     'utf8'
   );
   assert.equal(

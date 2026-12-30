@@ -455,7 +455,8 @@ async function main() {
       'utf8'
     );
     assert.ok(hubSrc.includes('StudentFeedbackDetailModal'));
-    assert.ok(hubSrc.includes("if (notif.module_type === 'issue_report')"));
+    const notifications = fs.readFileSync(path.join(rootDir, 'src/components/student/useStudentNotifications.ts'), 'utf8');
+    assert.ok(notifications.includes("if (notif.module_type === 'issue_report')"));
     assert.ok(examSrc.includes('exam-teacher-feedback-box'));
     assert.ok(readingSrc.includes('firstUnreadFeedbackSec'));
     assert.ok(readingSrc.includes("splitLayoutChoice === 'story_full'"));

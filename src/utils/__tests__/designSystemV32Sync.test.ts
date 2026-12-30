@@ -230,7 +230,8 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(surfacesCss.includes('.fc-account-popover[data-fc-theme="explore"]'));
   assert.ok(surfacesCss.includes('--fc-explore-surface'));
 
-  const hubSrc = read('src/components/student/StudentHub.tsx');
+  const hubSrc = ['StudentHub', 'StudentSkillsView', 'StudentTodayView', 'StudentInsightsView', 'StudentVocabView']
+    .map(name => read(`src/components/student/${name}.tsx`)).join('\n');
   assert.ok(hubSrc.includes('fc-switch--explore'));
   assert.ok(hubSrc.includes("theme={isDarkExploreUi ? 'explore' : 'light'}"));
   assert.ok(!hubSrc.includes('<StudentFontScaleControl stepperOnly />'));

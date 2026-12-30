@@ -174,7 +174,7 @@ const makeQuestion = (overrides: Partial<QuestionRecord> = {}): QuestionRecord =
 // 6. Source/contract guards across all 3 UX streamlining waves
 {
   const studentHubSrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/student/StudentHub.tsx'),
+    path.join(process.cwd(), 'src/components/student/StudentTodayView.tsx'),
     'utf8'
   );
   assert.ok(studentHubSrc.includes('today-feedback-strip'));

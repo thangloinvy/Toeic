@@ -41,9 +41,9 @@ const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'ut
 
 // 4. StudentHub passes mobileGrid and renders StudentWorkspaceNavBar outside keyed error boundary
 {
-  const tsx = read('src/components/student/StudentHub.tsx');
+  const tsx = read('src/components/student/StudentSkillsView.tsx');
   assert.ok(tsx.includes('mobileGrid'), 'StudentHub Skills switcher must enable mobileGrid');
-  const navIdx = tsx.indexOf('centerSlot={\n                  <FcElasticTabs\n                    mobileGrid');
+  const navIdx = tsx.search(/centerSlot=\{\s*<FcElasticTabs\s+mobileGrid/);
   const boundaryIdx = tsx.indexOf('<StudentErrorBoundary key={`skills-${activeTab}`}');
   assert.ok(navIdx > -1 && boundaryIdx > -1 && navIdx < boundaryIdx, 'StudentWorkspaceNavBar must stay mounted outside skills StudentErrorBoundary');
 }

@@ -369,7 +369,7 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
   assert.ok(arcadeSrc.includes("activeGame !== 'audition'"), 'Outer Arcade bar collapses inside Audition 3D');
 
   const hubSrc = fs.readFileSync(
-    path.join(root, 'src/components/student/StudentHub.tsx'),
+    path.join(root, 'src/components/student/StudentVocabView.tsx'),
     'utf8'
   );
   assert.ok(hubSrc.includes('isAuditionPlaying'), 'StudentHub must auto-collapse nav during Audition play');
