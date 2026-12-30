@@ -8,6 +8,7 @@ import type {
   ShortAnswerStudentResponse,
 } from '../../types/reading';
 import type { ReadingNavGroup } from './readingQuestionNavModel';
+import { readingTemplateKeyKind } from '../../utils/readingTemplateKey';
 
 /**
  * Legacy books with incomplete prompt metadata keep their explicit links.
@@ -95,6 +96,8 @@ export function resolveQuestionPairs(activities: readonly ReadingActivityRecord[
   const used = new Set<string>();
   function add(link: LinkedQuestionAnswers | null) {
     if (!link || used.has(link.choiceId) || used.has(link.answerId)) return;
+    const keyKind = readingTemplateKeyKind(activities.find(a => a.id === link.choiceId)!);
+    if (keyKind === 'open_gap' || keyKind === 'incompatible') return;
     pairs.set(link.choiceId, link);
     used.add(link.choiceId);
     used.add(link.answerId);

@@ -1,12 +1,15 @@
 import type {
   ReadingActivityRecord,
   ReadingSectionRecord,
+  ShortAnswerPayload,
+  TrueFalsePayload,
 } from '../types/reading';
 import { extractBase64ImagesFromMarkdown } from './readingBase64MediaOptimizer';
 import {
   matchParsedAnswerKeysToBook,
   parseReadingBulkAnswerKey,
   remapParsedAnswerKeyForActivity,
+  type ParsedAnswerKeyBlock,
 } from './readingBulkAnswerKeyParser';
 import {
   parseReadingBulkInput,
@@ -1019,6 +1022,28 @@ export function applyAiStructureClassifications(
   };
 }
 
+// For an untyped numbered list the answer file may be the first reliable type
+// signal. Preserve original item IDs and never replace a teacher's chosen type.
+function listWithKey(activity: ReadingActivityRecord, block: ParsedAnswerKeyBlock) {
+  const questions = (activity.payload as ShortAnswerPayload).questions ?? [];
+  const items = questions.map(({ id, prompt }) => ({ id, text: prompt.replace(/^\d+[.)]\s*/u, '') }));
+  const ids = new Set(items.map(item => item.id));
+  if (!items.length || ids.size !== items.length) return;
+  const key = block.answerKey;
+  if (block.detectedPattern === 'true_false' && key && !Array.isArray(key) &&
+      Object.keys(key).length === ids.size && items.every(item => typeof key[item.id] === 'boolean')) {
+    return { ...activity, activity_type: 'true_false' as const, payload: { items } };
+  }
+  if (Array.isArray(key) && key.length && new Set(key).size === key.length && key.every(id => ids.has(id))) {
+    if (block.detectedPattern === 'multi_select') {
+      return { ...activity, activity_type: 'multi_select' as const, payload: { items, max_select: key.length } };
+    }
+    if (block.detectedPattern === 'ordering' && key.length === ids.size) {
+      return { ...activity, activity_type: 'ordering' as const, payload: { items } };
+    }
+  }
+}
+
 /**
  * Tự động áp dụng chuỗi Markdown Answer Key (phát hiện từ file thứ 2 hoặc cuối file .md trong ZIP)
  * trực tiếp vào các hoạt động vừa tách trong bảng Xem trước.
@@ -1053,8 +1078,10 @@ export function applyAnswerKeyMarkdownToDraftSections(
   }));
 
   const epActivities: ReadingActivityRecord[] = [];
+  const untypedLists = new Set<string>();
   for (const s of sections) {
     for (const a of s.activities) {
+      if (a.untypedList) untypedLists.add(a.tempId);
       epActivities.push({
         id: a.tempId,
         section_id: s.tempId,
@@ -1083,6 +1110,8 @@ export function applyAnswerKeyMarkdownToDraftSections(
   const patchByActId = new Map<
     string,
     {
+      activity_type: ReadingActivityRecord['activity_type'];
+      payload: ReadingActivityRecord['payload'];
       answer_key: ReadingActivityRecord['answer_key'];
       grading_mode: ReadingActivityRecord['grading_mode'];
       item_explanations: Record<string, string>;
@@ -1091,13 +1120,23 @@ export function applyAnswerKeyMarkdownToDraftSections(
 
   for (const m of matches) {
     if (m.action === 'skip' || !m.matchedActivity) continue;
-    const targetAct = m.matchedActivity;
+    let targetAct = m.matchedActivity;
+    if (m.effectiveGradingMode === 'auto' && targetAct.activity_type === 'short_answer') {
+      if (!untypedLists.has(targetAct.id)) continue;
+      const refined = listWithKey(targetAct, m.block);
+      if (!refined) continue;
+      targetAct = refined;
+    }
     const remapped = remapParsedAnswerKeyForActivity(
       m.block,
       targetAct,
       m.effectiveGradingMode
     );
+    const needsRewrite = targetAct.activity_type === 'true_false' && m.block.requiresCorrection &&
+      (targetAct.payload as TrueFalsePayload).require_false_reason === undefined;
     patchByActId.set(targetAct.id, {
+      activity_type: targetAct.activity_type,
+      payload: needsRewrite ? { ...targetAct.payload, require_false_reason: true } : targetAct.payload,
       answer_key: remapped.mappedAnswerKey,
       grading_mode: m.effectiveGradingMode,
       item_explanations: {
@@ -1118,9 +1157,7 @@ export function applyAnswerKeyMarkdownToDraftSections(
       if (!patch) return act;
       return {
         ...act,
-        answer_key: patch.answer_key,
-        grading_mode: patch.grading_mode,
-        item_explanations: patch.item_explanations,
+        ...patch,
         warnings: act.warnings.filter(
           (w) => !/chưa có đáp án|AI gợi ý/i.test(w)
         ),

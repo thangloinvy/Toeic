@@ -1,6 +1,7 @@
 import { ReadingTimeline } from './ReadingTimeline';
 import { usesReadingTimeline, moveEvent } from './readingTimelineModel';
 import { wordKey, wordLimits } from './sentenceConnectorModel';
+import { readingTemplateKeyKind } from '../../utils/readingTemplateKey';
 import { FollowUpNotes, ListEditor, numberedList, CorrectionFields, PassageFields } from './ReadingFollowUp';
 import { TrueFalseResponse } from '../shared/TrueFalseResponse';
 import { needsCorrection, validCorrection } from '../../utils/trueFalse';
@@ -1323,7 +1324,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       p.variant === 'cloze_passage' && p.passage
         ? normalizeClozePassageTokens(p.passage)
         : { passage: p.passage ?? '', blankIds: [] as string[] };
-    const options = presentation === 'paper' ? wordLimits(p, activity.instruction)
+    const options = presentation === 'paper' ? wordLimits(p, activity.instruction, readingTemplateKeyKind(activity))
       : (p.word_bank ?? []).map(word => ({ word, limit: p.reusable ? Infinity : 1 }));
     const safeWordBank = options.map(o => o.word);
     const counts = new Map<string, number>();
@@ -1392,7 +1393,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           {inlineLabel ? (
             <span className="text-xs font-bold text-fc-muted">({inlineLabel})</span>
           ) : null}
-          {(p.word_bank ?? []).length > 0 ? (
+          {safeWordBank.length > 0 ? (
             <select
               aria-label={'Câu ' + blankId}
               disabled={!interactive}
@@ -1808,6 +1809,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <UnifiedReadingMatchingBoard
         leftItems={p.left_items}
         rightItems={p.right_items}
+        allowReuse={readingTemplateKeyKind(activity) === 'reusable'}
         value={ansMap}
         answerKey={keyMap}
         itemExplanations={activity.item_explanations}

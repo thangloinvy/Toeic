@@ -514,6 +514,7 @@ export type ReadingMatchingPairItem = MatchingPairItem;
 interface UnifiedReadingMatchingBoardProps {
   leftItems: ReadingMatchingPairItem[];
   rightItems: ReadingMatchingPairItem[];
+  allowReuse?: boolean;
   value: Record<string, string>;
   answerKey?: Record<string, string>;
   itemExplanations?: Record<string, string>;
@@ -546,6 +547,7 @@ function isShortEnglishVocabTerm(raw: string): boolean {
 export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardProps> = ({
   leftItems: rawLeftItems,
   rightItems: rawRightItems,
+  allowReuse,
   value: rawValue,
   answerKey: rawAnswerKey = {},
   itemExplanations,
@@ -680,7 +682,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
   const commitPair = useCallback(
     (leftId: string, rightId: string) => {
       if (!interactive || !onChange) return;
-      const next = commitMatchingPair(value, leftId, rightId, leftItems, rightItems);
+      const next = commitMatchingPair(value, leftId, rightId, leftItems, rightItems, allowReuse);
       if (rightId) {
         setFlashLeftId(leftId);
         if (flashTimerRef.current !== null) {
@@ -695,7 +697,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       setSelectedTile(null);
       setOpenPickerLeftId(null);
     },
-    [interactive, onChange, value, leftItems, rightItems]
+    [interactive, onChange, value, leftItems, rightItems, allowReuse]
   );
 
   const triggerShake = useCallback((pair: string[]) => {

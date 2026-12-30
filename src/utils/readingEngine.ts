@@ -62,7 +62,7 @@ export interface ActivityEvaluationResult {
   itemCorrectMap: Record<string, boolean>;
 }
 
-function normalizeGapAnswer(val: unknown): string {
+export function normalizeGapAnswer(val: unknown): string {
   return String(val ?? '')
     .trim()
     .replace(/[’‘`]/g, "'")

@@ -2,6 +2,7 @@ import type {
   FillWordBankPayload, MatchingPayload, ReadingActivityRecord, ReadingStudentActivityAnswer,
 } from '../../types/reading';
 import { normalizeMatchingAnswerMap } from '../../utils/matchingBoardHelper';
+import { readingTemplateKeyKind } from '../../utils/readingTemplateKey';
 import { sentenceMatchingTemplate } from './sentenceMatchModel';
 
 type Answers = Record<string, ReadingStudentActivityAnswer>;
@@ -31,7 +32,8 @@ function suffix(text: string) {
   return wordKey(text).replace(/[‘’]/gu, "'").replace(/[.!?]+$/u, '').trim();
 }
 
-export function wordLimits(bank: FillWordBankPayload, instruction: string) {
+export function wordLimits(bank: FillWordBankPayload, instruction: string, kind?: ReadingActivityRecord['template_key_kind']) {
+  if (kind === 'open_gap') return [];
   const counts = new Map<string, { word: string; limit: number }>();
   for (const raw of bank.word_bank ?? []) {
     const key = wordKey(raw);
@@ -48,7 +50,7 @@ export function wordLimits(bank: FillWordBankPayload, instruction: string) {
   }
   const twice = /\beach\b[^.!?]{0,30}\btwice\b|mỗi (?:từ|cụm từ)[^.]{0,24}(?:hai|2) lần/iu.test(instruction);
   if (twice) return options.map(item => ({ ...item, limit: 2 }));
-  if (bank.reusable && options.every(item => item.limit === 1)) {
+  if (kind === 'reusable' || (bank.reusable && options.every(item => item.limit === 1))) {
     return options.map(item => ({ ...item, limit: Infinity }));
   }
   return options;
@@ -73,7 +75,9 @@ function linkActivities(source: ReadingActivityRecord, target: ReadingActivityRe
     blankByEnding.set(ending.id, item.id);
   }
   if (new Set(blankByEnding.values()).size !== bank.items.length) return null;
-  const choices = wordLimits(bank, target.instruction);
+  const kind = readingTemplateKeyKind(target);
+  if (kind === 'incompatible') return null;
+  const choices = wordLimits(bank, target.instruction, kind);
   if (!choices.length || choices.reduce((sum, c) => sum + c.limit, 0) < starts.length) return null;
 
   const pairs = normalizeMatchingAnswerMap(answers[source.id], starts, endings);

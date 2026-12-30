@@ -53,6 +53,7 @@ export interface ParsedAnswerKeyBlock {
   teacherReference?: string | null;
   answerKey: ReadingAnswerKey;
   itemExplanations: Record<string, string>;
+  requiresCorrection?: boolean;
   rawText: string;
   warnings: string[];
 }
@@ -359,12 +360,17 @@ function parseHeaderLine(rawLine: string): RawParsedHeader | null {
   return null;
 }
 
-function parseTrueFalseAnswerLine(
-  line: string
-): { number: string; value: boolean; explanation?: string } | null {
+export function parseFalseRewrite(raw: string) {
+  return raw.trim().match(/^(?:false|f|sai|s)\s*(?:→|->|(?:correction|sửa)\s*:)\s*(.+)$/iu)?.[1];
+}
+
+function parseTrueFalseAnswerLine(line: string) {
   const norm = normalizeQuotes(stripMarkdownBoldItalic(line)).trim();
+  const numbered = parseNumberedLine(norm);
+  const rewrite = numbered && parseFalseRewrite(numbered.value);
+  if (rewrite) return { number: numbered.number, value: false, explanation: rewrite, correction: true };
   const m = norm.match(
-    /^\(?\[?(\d+)\]?\)?\s*[.):\-]?\s+(true|false|t|f|correct|incorrect|right|wrong|đúng|sai)(?:\s*[:.)|\-—]?\s*(.*))?$/i
+    /^\(?\[?(\d+)\]?\)?\s*[.):\-]?\s+(true|false|t|f|correct|incorrect|right|wrong|đúng|sai)(?=$|[\s:.(|)\-—])(?:\s*[:.)|\-—]?\s*(.*))?$/i
   );
   if (!m) return null;
   const num = m[1];
@@ -486,13 +492,20 @@ function detectOrderedOrMatchingPattern(
   instruction: string,
   numberedItems: Array<{ number: string; value: string }>
 ): 'ordering' | 'matching' | null {
+  const ordering = /\b(?:order|sequence)\b|sắp xếp|thứ tự/iu.test(instruction);
+  if (ordering && numberedItems.length >= 2 && numberedItems.every(it => /^\d+$/u.test(it.value))) {
+    const ids = new Set(numberedItems.map(it => it.number));
+    return numberedItems.every(it => ids.delete(it.value)) ? 'ordering' : null;
+  }
   const allSingleLetters =
     numberedItems.length >= 2 &&
     numberedItems.every((it) => /^[a-z]$/i.test(it.value.trim()));
   if (!allSingleLetters) return null;
 
   const lower = instruction.toLowerCase();
-  if (/\b(?:order|sequence|correct order)\b/.test(lower)) {
+  const uniqueLetters = new Set(numberedItems.map((it) => it.value.trim().toLowerCase()));
+  if (uniqueLetters.size < numberedItems.length) return 'matching';
+  if (ordering) {
     return 'ordering';
   }
   if (
@@ -507,11 +520,6 @@ function detectOrderedOrMatchingPattern(
   }
   // Nếu dùng chữ IN HOA A-D (VD: 1. B, 2. C, 3. A) thì chắc chắn là Trắc nghiệm / Matching, không phải Ordering a-f
   if (numberedItems.every((it) => /^[A-D]$/.test(it.value.trim()))) {
-    return 'matching';
-  }
-  // Nếu chữ cái lặp lại (VD: 1 B, 2 B) thì chắc chắn không phải Ordering mà là Matching/MCQ
-  const uniqueLetters = new Set(numberedItems.map((it) => it.value.trim().toLowerCase()));
-  if (uniqueLetters.size < numberedItems.length) {
     return 'matching';
   }
   // Mặc định nếu không rõ vẫn ưu tiên ordering khi đề cập a-f, matching khi nói halves/columns
@@ -664,10 +672,7 @@ function buildBlockFromBody(params: {
   // 3. Check True / False (with optional parenthetical explanation)
   const tfItems = cleanBody
     .map((l) => ({ raw: l, parsed: parseTrueFalseAnswerLine(l) }))
-    .filter(
-      (x): x is { raw: string; parsed: { number: string; value: boolean; explanation?: string } } =>
-        Boolean(x.parsed)
-    );
+    .filter((x): x is { raw: string; parsed: NonNullable<typeof x.parsed> } => Boolean(x.parsed));
 
   if (tfItems.length >= 2 && tfItems.length === cleanBody.length) {
     const answerKey: Record<string, boolean> = {};
@@ -694,6 +699,7 @@ function buildBlockFromBody(params: {
       instruction: params.instruction,
       activityType: 'true_false',
       detectedPattern: 'true_false',
+      ...(tfItems.some(it => it.parsed.correction) ? { requiresCorrection: true } : {}),
       gradingMode: 'auto',
       items,
       answerKey,
@@ -1220,7 +1226,7 @@ export function buildScaffoldForAnswerKeyBlock(
         text: `Câu ${num} (${block.title})`,
       };
     });
-    const payload: TrueFalsePayload = { items };
+    const payload: TrueFalsePayload = { items, ...(block.requiresCorrection ? { require_false_reason: true } : {}) };
     return {
       activityType: 'true_false',
       payload,
@@ -1682,7 +1688,7 @@ function extractGapAnswerFromTemplate(
  * Tách phần văn bản hoàn chỉnh thành đáp án cho từng chỗ trống `{{1}}`, `{{2}}`... trong `cloze_passage`
  * hoặc từng câu `items[]` của `fill_word_bank`.
  */
-function extractAnswerValueForFillWordBankItem(
+export function extractAnswerValueForFillWordBankItem(
   payload: FillWordBankPayload,
   blankId: string,
   rawVal: string,
@@ -1771,7 +1777,7 @@ function extractClozeAnswersFromContinuousPassage(
   return out;
 }
 
-function resolveInlineChoiceFromInput(
+export function resolveInlineChoiceFromInput(
   item: InlineChoicePayload['items'][number],
   rawVal: string
 ): string | null {

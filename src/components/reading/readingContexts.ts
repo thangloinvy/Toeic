@@ -5,6 +5,7 @@ import type {
   ShortAnswerStudentResponse, TextHighlightPayload,
 } from '../../types/reading';
 import { tokenizeHighlightPassage } from '../../utils/readingEngine';
+import { readingTemplateKeyKind } from '../../utils/readingTemplateKey';
 
 type Dialogue = NonNullable<ShortAnswerPayload['dialogue_lines']>;
 export type ReadingContext = Continuation | StoryOpinion
@@ -38,6 +39,8 @@ export function buildReadingContexts(
     if (referenced && previousNumber && referenced !== previousNumber) continue;
     const answer = answers[source.id];
     if (source.activity_type === 'text_highlight' && target.activity_type === 'matching') {
+      const kind = readingTemplateKeyKind(target);
+      if (kind && kind !== 'one_to_one') continue;
       const payload = source.payload as TextHighlightPayload;
       if (payload.variant === 'word_search' || !payload.text ||
           !/underlined|highlighted|from exercise|gạch chân|đã chọn/iu.test(instruction)) continue;
@@ -46,11 +49,16 @@ export function buildReadingContexts(
     }
     if (source.activity_type !== 'short_answer') continue;
     const previous = source.payload as ShortAnswerPayload;
-    if (target.activity_type === 'short_answer' && previous.dialogue_lines?.length &&
-        /conversation|discussion|dialogue|hội thoại|đoạn thoại/iu.test(instruction) &&
-        /which|find|select|choose|identify|pick|chọn|tìm/iu.test(instruction)) {
+    if (target.activity_type === 'short_answer' && previous.dialogue_lines?.length) {
       const p = target.payload as ShortAnswerPayload;
-      if (p.questions?.length && !p.dialogue_lines?.length && !p.choice_prompt && !p.reading_box) {
+      const asksForLines = /conversation|discussion|dialogue|hội thoại|đoạn thoại/iu.test(instruction) &&
+        /which|find|select|choose|identify|pick|chọn|tìm/iu.test(instruction);
+      // Samples may confirm a vague instruction. Only show the original conversation.
+      const normalize = (text: string) => text.trim().replace(/[’‘]/gu, "'").toLowerCase();
+      const lines = new Set(previous.dialogue_lines.map(line => normalize(line.text)));
+      const samplesMatch = p.questions?.every(q => q.sample_answer && lines.delete(normalize(q.sample_answer)));
+      if (p.questions?.length && (asksForLines || samplesMatch) && !p.dialogue_lines?.length &&
+          !p.choice_prompt && !p.reading_box && !p.checklist_label) {
         contexts.set(target.id, { kind: 'dialogue', lines: previous.dialogue_lines });
       }
     }

@@ -120,7 +120,8 @@ export function commitMatchingPair(
   rawLeftId: string,
   rawRightId: string,
   leftItems: readonly MatchingPairItem[],
-  rightItems: readonly MatchingPairItem[]
+  rightItems: readonly MatchingPairItem[],
+  allowReuse = false,
 ): Record<string, string> {
   const leftId = resolveLeftItemId(rawLeftId, leftItems);
   const rightId = resolveRightItemId(rawRightId, rightItems);
@@ -134,7 +135,7 @@ export function commitMatchingPair(
 
   const shouldEnforceOneToOne =
     rightItems.length === 0 || rightItems.length >= leftItems.length;
-  if (shouldEnforceOneToOne) {
+  if (!allowReuse && shouldEnforceOneToOne) {
     const rightNorm = normalizeMatchingToken(rightId);
     for (const [k, v] of Object.entries(next)) {
       if (k === leftId) continue;

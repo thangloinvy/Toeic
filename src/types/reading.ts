@@ -313,6 +313,10 @@ export type ReadingAnswerKey =
   | Record<string, string>
   | null;
 
+/** Structural hint for the reader. Never include correct IDs, words or their order. */
+export type ReadingTemplateKeyKind =
+  | 'one_to_one' | 'reusable' | 'permutation' | 'bank' | 'open_gap' | 'incompatible';
+
 export interface ReadingPossibleAnswerItem {
   number?: string;
   text: string;
@@ -336,6 +340,7 @@ export interface ReadingActivityRecord {
   payload: ReadingActivityPayload;
   answer_key: ReadingAnswerKey;
   has_answer_key?: boolean;
+  template_key_kind?: ReadingTemplateKeyKind | null;
   item_explanations?: Record<string, string>;
   possible_answers?: ReadingPossibleAnswersRef | null;
   teacher_reference?: string | null;

@@ -24,6 +24,7 @@ import {
   safeParseLooseJson,
 } from './bulkInputNormalizer';
 import { normalizeClozePassageTokens, tokenizeHighlightPassage } from './readingEngine';
+import { extractAnswerValueForFillWordBankItem, parseFalseRewrite, resolveInlineChoiceFromInput } from './readingBulkAnswerKeyParser';
 import {
   extractMatchingPairsFromLines,
   normalizeMatchingToken,
@@ -50,6 +51,8 @@ export interface ParsedReadingActivityDraft {
   confidence: number;
   warnings: string[];
   rawBlock: string;
+  /** Only the parser's plain numbered-list fallback may be refined by a separate key. */
+  untypedList?: boolean;
 }
 
 export type SectionPedagogicalIntent =
@@ -226,13 +229,13 @@ function isSectionHeaderLine(line: string): {
 /**
  * Trích xuất đáp án tự gõ ở cuối khối dạng Answer: / Answers: / Key: / Đáp án:
  */
+const ANSWER_HEADER = /^(?:answers?|answer\s+key|key|(?:correct\s+)?order|đáp án)\s*:\s*/iu;
+
 function extractExplicitAnswerBlock(lines: string[]): {
   bodyLines: string[];
   answerLines: string[];
 } {
-  const idx = lines.findIndex((l) =>
-    /^(?:answer|answers|key|đáp án)\s*:/i.test(l.trim())
-  );
+  const idx = lines.findIndex(l => ANSWER_HEADER.test(l.trim()));
   if (idx === -1) return { bodyLines: lines, answerLines: [] };
   return {
     bodyLines: lines.slice(0, idx),
@@ -240,28 +243,28 @@ function extractExplicitAnswerBlock(lines: string[]): {
   };
 }
 
-function parseExplicitAnswerMap(answerLines: string[]): Record<string, string> {
+function parseExplicitAnswers(answerLines: string[]) {
+  const raw = answerLines.join('\n').trim().replace(ANSWER_HEADER, '');
   const map: Record<string, string> = {};
-  const joined = answerLines
-    .join(' ')
-    .replace(/^(?:answer|answers|key|đáp án)\s*:\s*/i, '')
-    .trim();
-  if (!joined) return map;
-
-  // Pattern: "1. T, 2. F" or "1-c, 2-d" or "1: pillow; 2: deck"
-  const re = /(\d+|[a-f])\s*[.):\-=]\s*([^,;|\n]+)/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(joined)) !== null) {
-    map[m[1].toLowerCase()] = m[2].trim();
+  const list: string[] = [];
+  const ambiguous = new Set<string>();
+  // Preserve line boundaries and commas inside a written answer.
+  for (const part of raw.split(/\n|[,;|](?=\s*(?:(?:\d+|[a-z])\s*[.):=\-]|\d+\s+\S))/iu)) {
+    const pair = part.trim().match(/^(\d+|[a-z])\s*[.):=\-]\s*(.+)$|^(\d+)\s+(.+)$/iu);
+    if (pair) {
+      const id = (pair[1] ?? pair[3]).toLowerCase();
+      if (Object.hasOwn(map, id)) ambiguous.add(id);
+      map[id] = (pair[2] ?? pair[4]).trim();
+    } else if (part.trim()) {
+      const tokens = part.trim().split(/\s*[,;|→]\s*/u).filter(Boolean);
+      if (tokens.length === 1 && /^(?:[a-zđ]|true|false|đúng|sai)(?:\s+(?:[a-zđ]|true|false|đúng|sai))+$/iu.test(tokens[0])) {
+        list.push(...tokens[0].split(/\s+/u));
+      } else list.push(...tokens);
+    }
   }
-  // Support single-question Answer: A / Answer: True / Answer: Đúng
-  if (
-    Object.keys(map).length === 0 &&
-    /^(?:[a-f]|true|false|t|f|đúng|sai|đ|s)$/i.test(joined)
-  ) {
-    map['1'] = joined;
-  }
-  return map;
+  if (!Object.keys(map).length) list.forEach((value, index) => { map[String(index + 1)] = value; });
+  for (const id of ambiguous) delete map[id];
+  return { map, list };
 }
 
 const TRUE_FALSE_HINT_RE =
@@ -279,6 +282,16 @@ function parseTfToken(raw: string): boolean | null {
     return false;
   }
   return null;
+}
+
+// A labelled rewrite is part of the task. A parenthetical explanation alone
+// is ordinary feedback and must not create a new submission requirement.
+function truthAnswer(raw: string) {
+  const rewrite = parseFalseRewrite(raw);
+  if (rewrite) return { value: false, explanation: rewrite, correction: true };
+  const note = raw.trim().match(/^(\S+?)\.?\s*\((.+)\)$/u);
+  const value = parseTfToken(note?.[1] ?? raw.replace(/\.$/u, ''));
+  return value === null ? null : { value, explanation: note?.[2], correction: false };
 }
 
 const EXPLICIT_TYPE_LINE_RE = /^\[\s*(?:type|dạng|dang|format)\s*:\s*([a-zA-Z0-9_/\-\s\u00C0-\u024F]+?)\s*\]$/i;
@@ -593,7 +606,7 @@ export function extractMultipleChoiceQuestions(
       continue;
     }
     if (/^(?:answer|answers|answer\s+key|key|đáp án)\s*:/i.test(line)) {
-      trailingAnswersMap = parseExplicitAnswerMap(cleanLines.slice(i));
+      trailingAnswersMap = parseExplicitAnswers(cleanLines.slice(i)).map;
       for (const ansLine of cleanLines.slice(i + 1)) {
         const spacePair = ansLine.trim().match(/^(\d{1,2})\s+([a-e])\b/i);
         if (spacePair) {
@@ -1032,7 +1045,7 @@ function parseSingleActivityBlock(
   const directiveResolved = resolveExplicitTypeDirective(block.bodyLines);
   const explicitType = block.explicitType ?? directiveResolved.explicitType;
   const { bodyLines, answerLines } = extractExplicitAnswerBlock(directiveResolved.cleanedLines);
-  const explicitAnswers = parseExplicitAnswerMap(answerLines);
+  const { map: explicitAnswers, list: answerList } = parseExplicitAnswers(answerLines);
   const rawNonEmptyLines = bodyLines.map((l) => l.trim()).filter(Boolean);
   const blockExampleExtracted = extractLeadingExampleSentence(rawNonEmptyLines);
   const blockExampleText = blockExampleExtracted.exampleText;
@@ -1250,15 +1263,28 @@ function parseSingleActivityBlock(
   // --------------------------------------------------------------------------
   // RULE 2c: multiple_choice (A/B/C[/D] trắc nghiệm — PHẢI chạy trước Matching/Ordering!)
   // --------------------------------------------------------------------------
+  const completeMap = numberedItems.length > 0 && new Set(numberedItems.map(it => it.id)).size === numberedItems.length &&
+    Object.keys(explicitAnswers).length === numberedItems.length &&
+    numberedItems.every(it => explicitAnswers[it.id]);
+  const twoColumns = numberedItems.length >= 2 && letterItems.length >= 2 &&
+    new Set(letterItems.map(it => it.id)).size === letterItems.length &&
+    nonEmptyLines.indexOf(numberedItems.at(-1)!.raw) < nonEmptyLines.indexOf(letterItems[0].raw);
+  const matchingKey = twoColumns && completeMap &&
+    numberedItems.every(it => letterItems.some(option => option.id === explicitAnswers[it.id].toLowerCase()));
+  const hasCheckboxes = nonEmptyLines.some((l) => /\[[\sx✓]?\]/i.test(l));
+  const selectStatements = hasCheckboxes ||
+    /check\s*(?:\([✓x]\)|[✓x]|(?:the|all)\s+(?:true|correct|right)\b)|tick|select.*(?:correct|true)\s+sentences?/i.test(instrLower);
   const looksLikeTrueFalse =
     explicitType === 'true_false' ||
     TRUE_FALSE_HINT_RE.test(instrLower) ||
+    (!explicitType && completeMap && !letterItems.length && !selectStatements &&
+      numberedItems.every(it => !/_{2,}|\{\{|\//u.test(it.text) && truthAnswer(explicitAnswers[it.id]))) ||
     (numberedItems.length >= 2 &&
       numberedItems.every((it) => INLINE_TF_MARKER_RE.test(it.text)));
 
   if (
     explicitType === 'multiple_choice' ||
-    (!explicitType && !looksLikeTrueFalse)
+    (!explicitType && !looksLikeTrueFalse && !matchingKey)
   ) {
     const mcq = extractMultipleChoiceQuestions(nonEmptyLines, explicitAnswers);
     if (mcq && mcq.items.length >= 1) {
@@ -1293,6 +1319,8 @@ function parseSingleActivityBlock(
   // --------------------------------------------------------------------------
   if (looksLikeTrueFalse && numberedItems.length >= 1) {
     const keyMap: Record<string, boolean> = {};
+    const explanations: Record<string, string> = {};
+    let hasRewrites = false;
     const items = numberedItems.map((it) => {
       let text = it.text;
       const inlineTf = text.match(INLINE_TF_MARKER_RE);
@@ -1301,8 +1329,10 @@ function parseSingleActivityBlock(
         if (parsedVal !== null) keyMap[it.id] = parsedVal;
         text = text.slice(0, inlineTf.index).trim();
       } else if (explicitAnswers[it.id]) {
-        const parsedVal = parseTfToken(explicitAnswers[it.id]);
-        if (parsedVal !== null) keyMap[it.id] = parsedVal;
+        const parsed = truthAnswer(explicitAnswers[it.id]);
+        if (parsed) keyMap[it.id] = parsed.value;
+        if (parsed?.explanation) explanations[it.id] = parsed.explanation;
+        if (parsed?.correction) hasRewrites = true;
       }
       return { id: it.id, text: stripMarkdownFormatting(text) };
     });
@@ -1317,7 +1347,7 @@ function parseSingleActivityBlock(
       );
     }
 
-    const correction = block.correction ?? directiveResolved.correction;
+    const correction = block.correction ?? directiveResolved.correction ?? (hasRewrites ? true : undefined);
     const payload: TrueFalsePayload = { items, ...(correction !== undefined ? { require_false_reason: correction } : {}) };
     return {
       draft: {
@@ -1329,6 +1359,7 @@ function parseSingleActivityBlock(
         grading_mode: 'auto',
         payload,
         answer_key: answeredCount > 0 ? keyMap : null,
+        ...(Object.keys(explanations).length ? { item_explanations: explanations } : {}),
         confidence: explicitType ? 1 : 0.96,
         warnings,
         rawBlock: block.rawBlock,
@@ -1339,14 +1370,9 @@ function parseSingleActivityBlock(
   // --------------------------------------------------------------------------
   // RULE 4: multi_select
   // --------------------------------------------------------------------------
-  const hasCheckboxes = nonEmptyLines.some((l) => /\[[\sx✓]?\]/i.test(l));
-  if (
-    (/check\s*(?:\([✓x]\)|[✓x]|(?:the|all)\s+(?:true|correct|right)\b)|tick|select.*(?:correct|true)\s+sentences?/i.test(
-      instrLower
-    ) ||
-      hasCheckboxes) &&
-    numberedItems.length >= 2
-  ) {
+  const selectedIds = answerList.length > 0 && new Set(answerList).size === answerList.length &&
+    answerList.every(id => numberedItems.some(it => it.id === id)) ? answerList : [];
+  if (selectStatements && numberedItems.length >= 2) {
     // Detect max_select from instruction (e.g. "four correct sentences", "3 true sentences")
     let maxSelect: number | undefined;
     const countMatch = instrLower.match(
@@ -1367,7 +1393,11 @@ function parseSingleActivityBlock(
       return { id: it.id, text: cleaned };
     });
 
-    if (checkedIds.length === 0 && Object.keys(explicitAnswers).length > 0) {
+    if (!checkedIds.length && selectedIds.length) {
+      checkedIds.push(...selectedIds);
+    } else if (!checkedIds.length && completeMap && numberedItems.every(it => truthAnswer(explicitAnswers[it.id]))) {
+      checkedIds.push(...numberedItems.filter(it => truthAnswer(explicitAnswers[it.id])?.value).map(it => it.id));
+    } else if (checkedIds.length === 0 && !answerList.length && Object.keys(explicitAnswers).length > 0) {
       Object.keys(explicitAnswers).forEach((k) => {
         if (/^\d+$/.test(k)) checkedIds.push(k);
       });
@@ -1411,12 +1441,15 @@ function parseSingleActivityBlock(
   if (
     (/choose the correct words?|circle the correct/i.test(instrLower) &&
       parsedSlashItems.length >= 1) ||
-    parsedSlashItems.length >= 2
+    parsedSlashItems.length >= 2 ||
+    (completeMap && parsedSlashItems.length === numberedItems.length &&
+      parsedSlashItems.every(item => resolveInlineChoiceFromInput(item, explicitAnswers[item.id])))
   ) {
     const keyMap: Record<string, string> = {};
     parsedSlashItems.forEach((it) => {
       if (explicitAnswers[it.id]) {
-        keyMap[it.id] = explicitAnswers[it.id];
+        const option = resolveInlineChoiceFromInput(it, explicitAnswers[it.id]);
+        if (option) keyMap[it.id] = option;
       }
     });
     const hasKey = Object.keys(keyMap).length === parsedSlashItems.length;
@@ -1539,7 +1572,13 @@ function parseSingleActivityBlock(
     /put.*in\s+(?:the\s+)?(?:correct\s+)?order|\bin\s+order\b|order.*from|\brank\b/i.test(
       instrLower
     );
-  if (isOrderingInstruction || (letterItems.length >= 3 && numberedItems.length === 0)) {
+  const orderRows = letterItems.length ? letterItems : numberedItems;
+  const orderIds = orderRows.map((_, i) => explicitAnswers[String(i + 1)]?.toLowerCase());
+  const hasOrder = orderRows.length >= 2 && new Set(orderRows.map(row => row.id)).size === orderRows.length &&
+    orderRows.length === Object.keys(explicitAnswers).length &&
+    new Set(orderIds).size === orderRows.length && orderRows.every(row => orderIds.includes(row.id));
+  if (isOrderingInstruction || (letterItems.length >= 3 && numberedItems.length === 0) ||
+      (hasOrder && !explicitType && !nonEmptyLines.some(line => /_{2,}|\{\{|<u>/iu.test(line)))) {
     const isOpinion =
       /from\s+hardest\s+to\s+easiest|from\s+most\s+.+\s+to\s+least|your\s+opinion|think\s+about/i.test(
         instrLower
@@ -1583,7 +1622,7 @@ function parseSingleActivityBlock(
     }
 
     const gradingMode: ReadingGradingMode = isOpinion ? 'opinion_only' : 'auto';
-    if (!isOpinion) {
+    if (!isOpinion && !hasOrder) {
       warnings.push('Chưa có thứ tự đáp án (answer_key = null) — có thể sắp xếp sẵn ở màn hình Xem trước.');
     }
 
@@ -1601,7 +1640,7 @@ function parseSingleActivityBlock(
         activity_type: 'ordering',
         grading_mode: gradingMode,
         payload,
-        answer_key: null,
+        answer_key: !isOpinion && hasOrder ? orderIds : null,
         confidence: 0.94,
         warnings,
         rawBlock: block.rawBlock,
@@ -1655,6 +1694,21 @@ function parseSingleActivityBlock(
       })
       .filter((x): x is { id: string; text: string } => Boolean(x));
 
+    function fillKey(payload: FillWordBankPayload) {
+      const ids = payload.blank_ids ?? payload.items?.map(item => item.id) ?? [];
+      const key: Record<string, string> = {};
+      for (const id of ids) {
+        if (explicitAnswers[id]) {
+          key[id] = extractAnswerValueForFillWordBankItem(payload, id, explicitAnswers[id], wordBank);
+        }
+      }
+      if (!ids.length || ids.length !== Object.keys(explicitAnswers).length || ids.some(id => !key[id])) {
+        warnings.push('Chưa có đủ đáp án điền từ (answer_key = null).');
+        return null;
+      }
+      return key;
+    }
+
     // Variant A: replace_underlined
     if (hasUnderlined || /replace the underlined/i.test(instrLower)) {
       const items = contentNumbered.map((it) => ({
@@ -1663,7 +1717,6 @@ function parseSingleActivityBlock(
       }));
       const reusable = wordBank.length > 0 && items.length > wordBank.length;
       if (reusable) warnings.push('Tự nhận diện Word Bank dùng lại nhiều lần (reusable = true).');
-      warnings.push('Chưa có đáp án điền từ (answer_key = null).');
       const payload: FillWordBankPayload = {
         variant: 'replace_underlined',
         reusable,
@@ -1680,7 +1733,7 @@ function parseSingleActivityBlock(
           activity_type: 'fill_word_bank',
           grading_mode: 'auto',
           payload,
-          answer_key: null,
+          answer_key: fillKey(payload),
           confidence: 0.95,
           warnings,
           rawBlock: block.rawBlock,
@@ -1695,7 +1748,6 @@ function parseSingleActivityBlock(
       const blankIds = normalizedCloze.blankIds;
       const reusable = wordBank.length > 0 && blankIds.length > wordBank.length;
       if (reusable) warnings.push('Tự nhận diện Word Bank dùng lại nhiều lần (reusable = true).');
-      warnings.push('Chưa có đáp án điền đoạn văn (answer_key = null).');
 
       const payload: FillWordBankPayload = {
         variant: 'cloze_passage',
@@ -1714,7 +1766,7 @@ function parseSingleActivityBlock(
           activity_type: 'fill_word_bank',
           grading_mode: 'auto',
           payload,
-          answer_key: null,
+          answer_key: fillKey(payload),
           confidence: 0.94,
           warnings,
           rawBlock: block.rawBlock,
@@ -1729,7 +1781,6 @@ function parseSingleActivityBlock(
     }));
     const reusable = wordBank.length > 0 && items.length > wordBank.length;
     if (reusable) warnings.push('Tự nhận diện Word Bank dùng lại nhiều lần (reusable = true).');
-    warnings.push('Chưa có đáp án điền từ (answer_key = null).');
 
     const payload: FillWordBankPayload = {
       variant: 'sentence_list',
@@ -1747,7 +1798,7 @@ function parseSingleActivityBlock(
         activity_type: 'fill_word_bank',
         grading_mode: 'auto',
         payload,
-        answer_key: null,
+        answer_key: fillKey(payload),
         confidence: 0.94,
         warnings,
         rawBlock: block.rawBlock,
@@ -1907,6 +1958,8 @@ function parseSingleActivityBlock(
       confidence: 0.88,
       warnings,
       rawBlock: block.rawBlock,
+      ...(!explicitType && numberedItems.length === nonEmptyLines.length && numberedItems.length > 0
+        ? { untypedList: true } : {}),
     },
   };
 }
@@ -2338,6 +2391,7 @@ export function convertReadingActivityType(
 
   return {
     ...draft,
+    untypedList: false,
     activity_type: nextType,
     grading_mode: nextGrading,
     payload: nextPayload,

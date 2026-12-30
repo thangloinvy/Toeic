@@ -3,6 +3,7 @@ import {
   type ReadingBookRecord, type ShortAnswerPayload,
 } from '../types/reading';
 import { isWorksheetBook } from './classWorksheet';
+import { readingTemplateKeyKind } from './readingTemplateKey';
 import { maskMultiSelectPayloadForPreSubmit } from './multiSelectRemediationEngine';
 
 // Match the student payload in both local demo and teacher rehearsal.
@@ -40,6 +41,7 @@ export function readingActivityForStudent(
     ...act,
     payload: maskedPayload,
     has_answer_key: hasKey,
+    template_key_kind: readingTemplateKeyKind(act),
     answer_key: canRevealKey ? act.answer_key : null,
     item_explanations: canRevealKey ? act.item_explanations ?? {} : {},
     possible_answers: canRevealManualRef ? act.possible_answers ?? null : null,

@@ -1,5 +1,6 @@
 import type { MatchingPayload, ReadingActivityRecord } from '../../types/reading';
 import { normalizeMatchingItems } from '../../utils/matchingBoardHelper';
+import { readingTemplateKeyKind } from '../../utils/readingTemplateKey';
 
 const ellipsis = /(?:(?:\.\s*){2,}|…)\s*$/u;
 const directions = [
@@ -11,18 +12,26 @@ const directions = [
 ];
 
 export function sentenceMatchingTemplate(
-  activity: Pick<ReadingActivityRecord, 'title' | 'instruction'>,
+  activity: Pick<ReadingActivityRecord, 'title' | 'instruction'> &
+    Partial<Pick<ReadingActivityRecord, 'answer_key' | 'template_key_kind' | 'grading_mode'>>,
   payload: MatchingPayload,
 ) {
   const instruction = activity.instruction.trim();
   const title = activity.title?.trim() ?? '';
   const prompt = title + ' ' + instruction;
-  // Existing books store the exercise directions, not a sentence subtype.
-  if (!directions.some(pattern => pattern.test(prompt))) return null;
-
   const left = normalizeMatchingItems(payload.left_items, 'left');
   const right = normalizeMatchingItems(payload.right_items, 'right');
   if (!left.length || right.length < left.length) return null;
+  const kind = readingTemplateKeyKind({ ...activity, activity_type: 'matching', payload });
+  if (kind && kind !== 'one_to_one') return null;
+  if (!directions.some(pattern => pattern.test(prompt))) {
+    // A one-to-one key alone could also describe vocabulary or pictures.
+    const fragments = left.every(item => /\s/u.test(item.text) && !/[!?]$/u.test(item.text)) &&
+      (left.every(item => ellipsis.test(item.text)) ||
+        right.every(item => /^(?:_{2,}|\.{2,}|…)/u.test(item.text)));
+    if (kind !== 'one_to_one' || !fragments ||
+        /definitions?|meanings?|characters?|pictures?|speakers?|nghĩa|nhân vật|hình ảnh/iu.test(prompt)) return null;
+  }
 
   const quoted = instruction.match(/(?:beginning|starting)(?: with)?\s*:?\s*[“"‘'](.+?)(?:(?:\.\s*){2,}|…)\s*[”"’']/iu);
   const titleStem = title.split(/\s+[—–-]\s+/u).at(-1) ?? '';

@@ -8,6 +8,20 @@ Tất cả sách học sinh dùng chung bố cục của `StudentReadingTab`, kh
 - Ảnh minh họa giữ nguyên tỷ lệ, không dùng kiểu cắt để lấp đầy khung. Ảnh có điều khiển phóng to thì mở toàn cảnh khi bấm. Kiểm tra cả ảnh dọc và ảnh ngang.
 - Trước phát hành, chạy `npm run verify` và `scripts/student_reading_practice_smoke.py` với Vite cục bộ (cổng mặc định 4726), kiểm tra bài ngắn, bài nhiều câu và Before Reading trên ít nhất hai sách; không thay đổi bài giao, bài nộp hay quyền mở phần của học sinh.
 
+## Tự chọn mẫu theo đề và đáp án
+
+Khi nhập Markdown, ghi đáp án ở cuối bài sau `Answers:`, `Answer key:`, `Key:` hoặc `Đáp án:`. Hệ thống đối chiếu hướng dẫn, cấu trúc câu hỏi và đáp án của giáo viên. Nếu đã chỉ định `[type: ...]`, hệ thống ưu tiên dạng đó.
+
+| Đề và đáp án | Mẫu được chọn |
+| --- | --- |
+| Hai câu đánh số, đáp án `1. True, 2. False` | Đúng/Sai. Với `2. False → Mia walked.`, học sinh còn phải sửa câu sai. Lời giải thích trong ngoặc chỉ dùng để chữa bài. |
+| Ba sự kiện, đáp án `3, 1, 2` | Xếp thứ tự. Mỗi mã phải xuất hiện đúng một lần. |
+| Một cột số và một cột chữ dùng chung, đáp án `1-b, 2-a` | Nối cặp. Nếu từng câu có nhóm lựa chọn riêng, dùng trắc nghiệm. |
+| Các vế có dấu ba chấm hoặc vế sau bắt đầu bằng `___` | Khi đáp án nối một-một, có thể nhận ra bài ghép câu dù hướng dẫn chỉ ghi “Match”. Nếu nhiều câu cùng dùng một vế sau, bảng nối cho phép dùng lại thẻ. |
+| Đáp án điền từ cần dùng lại một từ hoặc có từ ngoài ngân hàng | Cho phép dùng lại khi cần. Nếu một ô không có lựa chọn nào được chấp nhận, bài chuyển sang gõ trực tiếp. |
+
+Khi chưa có đáp án, sách cũ tiếp tục dùng hướng dẫn và nội dung đề. Trước khi nộp, máy chủ chỉ gửi dấu hiệu cấu trúc trong `template_key_kind` để chọn mẫu. Dấu hiệu này không chứa từ cần điền, cặp đúng hay thứ tự đúng. Bài làm của học sinh không quyết định mẫu.
+
 ## Mẫu tương tác trong sách
 
 Dùng **Xem như Học sinh** để kiểm tra sau khi nhập. Các lựa chọn trong màn xem thử được xóa khi đóng cửa sổ. Các cặp dưới đây nằm liền nhau trong cùng một mục sách. Mỗi hoạt động vẫn lưu đáp án theo mã riêng.
