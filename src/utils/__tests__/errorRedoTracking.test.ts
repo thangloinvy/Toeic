@@ -181,10 +181,11 @@ const makeTargeted = (overrides: Partial<ErrorRedoTaskRecord> = {}): ErrorRedoTa
 
 // 9. Source guards for TeacherErrorBankTab + errorRedoService
 {
-  const tabSrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/teacher/TeacherErrorBankTab.tsx'),
-    'utf8'
-  );
+  const tabSrc = [
+    'TeacherErrorBankTab.tsx',
+    'error-bank/ErrorQuestionFilters.tsx',
+    'error-bank/RevokeRedoDialog.tsx',
+  ].map(file => fs.readFileSync(path.join(process.cwd(), 'src/components/teacher', file), 'utf8')).join('\n');
   assert.ok(tabSrc.includes('Phiếu làm lại đang theo dõi'));
   assert.ok(tabSrc.includes('Chọn câu chưa giao'));
   assert.ok(tabSrc.includes('Bỏ câu đang chờ'));
