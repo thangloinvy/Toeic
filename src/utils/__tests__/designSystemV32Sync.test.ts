@@ -335,6 +335,14 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
     'src/components/teacher/TeacherShell.tsx',
     'src/components/teacher/AssignmentsTab.tsx',
     'src/components/teacher/TeacherReadingTab.tsx',
+    'src/components/teacher/TeacherBookDialogs.tsx',
+    'src/components/teacher/TeacherChapterEditor.tsx',
+    'src/components/teacher/TeacherChapterList.tsx',
+    'src/components/teacher/TeacherExerciseEditor.tsx',
+    'src/components/teacher/TeacherReadingReview.tsx',
+    'src/components/teacher/TeacherReadingToolbar.tsx',
+    'src/components/teacher/TeacherReadingTools.tsx',
+    'src/components/teacher/TeacherReadingTracker.tsx',
     'src/components/teacher/TeacherAnalyticsTab.tsx',
   ]) {
     const tSrc = read(teacherRel);
