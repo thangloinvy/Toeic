@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -55,6 +56,7 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
   const [clickAnchor, setClickAnchor] = useState<GridCellCoord | null>(null);
   const [hoverCell, setHoverCell] = useState<GridCellCoord | null>(null);
   const [wrongFlashCells, setWrongFlashCells] = useState<string[]>([]);
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [showMaskedHints, setShowMaskedHints] = useState(false);
 
   const foundSet = useMemo(
@@ -218,8 +220,9 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
       {/* Control Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="text-fc-muted">
-          {interactive
-            ? `Lưới ${data.size}×${data.size} • Kéo chuột/ngón tay nối chữ HOẶC bấm ô đầu → ô cuối.`
+          {interactive ? <><span lang={lang}>{vi
+            ? `Lưới ${data.size}×${data.size} • Kéo chuột/ngón tay nối chữ hoặc bấm ô đầu rồi ô cuối.`
+            : `${data.size}×${data.size} grid · Drag across a word or tap its first and last letters.`}</span>{toggle}</>
             : 'Kết quả Word Search:'}
         </span>
         <div className="flex flex-wrap items-center gap-2">
@@ -280,7 +283,8 @@ export const ReadingWordSearchBoard: React.FC<ReadingWordSearchBoardProps> = ({
         >
           {clickAnchor ? (
             <div className="mb-2 text-[11px] font-bold text-fc-hover bg-fc-selected border border-fc-selected-border rounded-lg px-2.5 py-1">
-              Đã chọn ô đầu ({clickAnchor.r + 1},{clickAnchor.c + 1}) — chạm ô cuối cùng hàng/cột để nối từ
+              <span lang={lang}>{vi ? 'Đã chọn ô đầu' : 'First letter'} ({clickAnchor.r + 1},{clickAnchor.c + 1}) · {vi
+                ? 'Chạm ô cuối để nối từ.' : 'Tap the last letter to select the word.'}</span>
             </div>
           ) : null}
 

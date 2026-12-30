@@ -3,12 +3,14 @@ import type {
   OrderingPayload, ShortAnswerStudentResponse, TrueFalsePayload, ShortAnswerPayload,
 } from '../../types/reading';
 import { buildSentenceLinks } from './sentenceConnectorModel';
+import { asksForSpeakers, canOrderTurns, dialogueDraft, mentionsDialogue, splitTurn } from './dialogueOrderModel';
 
 type Answers = Record<string, ReadingStudentActivityAnswer>;
 export type Correction = { number: number; text: string };
 export type Continuation =
   | { kind: 'sentences'; items: OrderingPayload['items']; missing: number }
-  | { kind: 'speakers'; items: MultipleChoicePayload['items'] }
+  | { kind: 'anonymousDialogue' }
+  | { kind: 'speakers'; items: MultipleChoicePayload['items']; ordered: boolean }
   | { kind: 'corrections'; statements: Correction[]; pending: number }
   | { kind: 'pictures'; images: { id: string; url: string; prompt: string }[] }
   | { kind: 'reference'; heading: string; lines: string[]; prompts?: string[] };
@@ -25,10 +27,43 @@ export function alignByText<T>(texts: string[], rows: T[], getText: (row: T) => 
   return texts.map(t => byText.get(normalize(t))!);
 }
 
+function linkSpeakerExercise(
+  activities: readonly Activity[], index: number, value: ReadingStudentActivityAnswer, result: Map<string, Continuation>,
+) {
+  const source = activities[index];
+  const dialogue = mentionsDialogue(source);
+  const lines = (source.payload as OrderingPayload).items;
+  const ids = lines.map(l => l.id);
+  const picked = dialogueDraft(ids, value);
+  const byId = new Map(lines.map(l => [l.id, splitTurn(l.text).text]));
+  const sequence = [...picked, ...ids.filter(id => !picked.includes(id))];
+  for (let i = index + 1; i < activities.length; i++) {
+    const next = activities[i];
+    if (next.section_id !== source.section_id || next.activity_type === 'ordering') break;
+    const explicit = asksForSpeakers(next);
+    if (next.activity_type !== 'multiple_choice') {
+      if (explicit && dialogue) result.set(source.id, { kind: 'anonymousDialogue' });
+      continue;
+    }
+    if (!explicit && !dialogue) continue;
+    const prompts = ((next.payload as MultipleChoicePayload).items ?? []).map(row =>
+      ({ ...row, prompt: splitTurn(row.prompt).text }));
+    const aligned = alignByText(sequence.map(id => byId.get(id)!), prompts, row => row.prompt);
+    // A typo or repeated line forbids reordering but should never unmask roles.
+    if (!aligned && (!explicit || (!dialogue && i !== index + 1))) continue;
+    result.set(source.id, { kind: 'anonymousDialogue' });
+    result.set(next.id, {
+      kind: 'speakers', items: aligned ?? prompts, ordered: !!aligned && picked.length === ids.length,
+    });
+    return;
+  }
+}
+
 export function carryOver(activities: readonly Activity[], answers: Answers) {
   const result = new Map<string, Continuation>();
   const links = buildSentenceLinks(activities, answers);
   activities.forEach((target, index) => {
+    if (canOrderTurns(target)) linkSpeakerExercise(activities, index, answers[target.id], result);
     const previous = activities[index - 1];
     if (!previous || previous.section_id !== target.section_id) return;
     const direction = target.instruction ?? '';
@@ -46,16 +81,6 @@ export function carryOver(activities: readonly Activity[], answers: Answers) {
         return { ...items[i], text: [row.start, word || '___', row.ending].filter(Boolean).join(' ') };
       });
       result.set(target.id, { kind: 'sentences', items: sentences, missing });
-    }
-    if (previous.activity_type === 'ordering' && target.activity_type === 'multiple_choice' &&
-        /speaker|người nói/iu.test(direction)) {
-      const lines = (previous.payload as OrderingPayload).items ?? [];
-      const ids = lines.map(l => l.id);
-      const ordered = Array.isArray(answer) && answer.length === ids.length &&
-        new Set(answer).size === ids.length && answer.every(id => ids.includes(id)) ? answer : ids;
-      const items = alignByText(ordered.map(id => lines.find(l => l.id === id)!.text),
-        (target.payload as MultipleChoicePayload).items ?? [], row => row.prompt);
-      if (items) result.set(target.id, { kind: 'speakers', items });
     }
     if (target.activity_type !== 'short_answer' && target.activity_type !== 'writing_project') return;
     if (previous.activity_type === 'ordering' && target.activity_type === 'short_answer' && /each picture/iu.test(direction)) {

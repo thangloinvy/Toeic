@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../../shared/ExerciseInstruction';
 import React from 'react';
 import { ExerciseChoice } from '../ExerciseChoice';
 import { AlertTriangle, Check } from 'lucide-react';
@@ -36,7 +37,7 @@ export const ExamQuestionFormatRenderer: React.FC<
       <div className="space-y-2.5">
         {question.word_limit_rule ? (
           <div className="exercise-hint">
-            <span>Giới hạn: {question.word_limit_rule}</span>
+            <ExerciseInstruction en={<>Word limit: {question.word_limit_rule}</>} vi={<>Giới hạn: {question.word_limit_rule}</>} />
           </div>
         ) : null}
 

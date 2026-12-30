@@ -206,7 +206,7 @@ export interface FillWordBankPayload {
 export interface OrderingPayload {
   top_label?: string;
   bottom_label?: string;
-  items: Array<{ id: string; label?: string; text: string; image_url?: string }>;
+  items: Array<{ id: string; label?: string; text: string; image_url?: string; speaker?: string }>;
 }
 
 export interface MatchingPayload {

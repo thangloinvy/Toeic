@@ -43,6 +43,7 @@ import {
 } from '../../../types/reading';
 import {
   extractBookCoverCandidatesFromSections,
+  normalizeCoverUrl,
   normalizeStorySceneLayers,
 } from '../../../utils/readingCoverHelpers';
 import type {
@@ -157,6 +158,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
   const [level, setLevel] = useState('Graded Reader • A2 / B1');
   const [description, setDescription] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const [storySceneUrl, setStorySceneUrl] = useState('');
   const [storySceneLayers, setStorySceneLayers] = useState<StorySceneLayers>({});
   const [bookAudioUrl, setBookAudioUrl] = useState('');
@@ -202,6 +204,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
     setLevel(book?.level ?? 'Graded Reader • A2 / B1');
     setDescription(book?.description ?? '');
     setCoverUrl(book?.cover_url ?? '');
+    setFailedCoverUrl(null);
     setStorySceneUrl(book?.story_scene_url ?? '');
     setStorySceneLayers(book?.story_scene_layers ?? {});
     setBookAudioUrl(book?.audio_url ?? '');
@@ -260,6 +263,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
         { strict: true }
       );
       setCoverUrl(uploadedUrl);
+      setFailedCoverUrl(null);
       onNotify(
         'Đã tải và tối ưu ảnh bìa sách (.webp)! Bấm Lưu thay đổi để hoàn tất.',
         'success'
@@ -723,20 +727,28 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                   coverUrl={coverUrl}
                   level={level}
                   size="preview"
+                  onImageLoad={() => setFailedCoverUrl(null)}
+                  onImageError={(url) => setFailedCoverUrl(url)}
                 />
                 <div className="flex-1 min-w-0 space-y-2">
                   <div className="flex items-center gap-1.5">
                     <input
                       type="text"
                       value={coverUrl}
-                      onChange={(e) => setCoverUrl(e.target.value)}
-                      placeholder="https://... (để trống để dùng bìa gradient tự động)"
+                      onChange={(e) => {
+                        setCoverUrl(e.target.value);
+                        setFailedCoverUrl(null);
+                      }}
+                      placeholder="https://... (để trống để dùng bìa chữ mặc định)"
                       className="w-full px-3 py-2 text-xs sm:text-sm border border-[var(--fc-ui-divider)] rounded-lg bg-white"
                     />
                     {coverUrl.trim() ? (
                       <button
                         type="button"
-                        onClick={() => setCoverUrl('')}
+                        onClick={() => {
+                          setCoverUrl('');
+                          setFailedCoverUrl(null);
+                        }}
                         title="Xóa ảnh bìa"
                         className="p-2 rounded-lg border border-[var(--fc-ui-divider)] bg-white text-fc-muted hover:text-[var(--fc-study-error)] hover:border-[var(--fc-study-error)]/25 transition-colors shrink-0"
                       >
@@ -744,6 +756,33 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                       </button>
                     ) : null}
                   </div>
+                  {(() => {
+                    const rawCover = coverUrl.trim();
+                    if (!rawCover) return null;
+                    const normalized = normalizeCoverUrl(rawCover);
+                    if (!normalized) {
+                      return (
+                        <p role="alert" className="text-[11px] font-medium text-[var(--fc-study-error)]">
+                          Liên kết ảnh không hợp lệ (cần bắt đầu bằng https:// hoặc /).
+                        </p>
+                      );
+                    }
+                    if (normalized.startsWith('http://')) {
+                      return (
+                        <p role="alert" className="text-[11px] font-medium text-[var(--fc-study-error)]">
+                          Liên kết HTTP thường sẽ bị trình duyệt chặn (CSP) trên bản production — hãy dùng HTTPS hoặc tải ảnh lên.
+                        </p>
+                      );
+                    }
+                    if (failedCoverUrl === normalized) {
+                      return (
+                        <p role="alert" className="text-[11px] font-medium text-[var(--fc-study-error)]">
+                          Không tải được ảnh bìa từ liên kết này (có thể lỗi 404, sai tag Release, hết hạn hoặc bị chặn). Hãy kiểm tra lại URL hoặc tải ảnh lên từ máy.
+                        </p>
+                      );
+                    }
+                    return null;
+                  })()}
 
                   <div className="flex flex-wrap items-center gap-2">
                     <input
@@ -787,7 +826,10 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
                             <button
                               key={cand.url}
                               type="button"
-                              onClick={() => setCoverUrl(cand.url)}
+                              onClick={() => {
+                                setCoverUrl(cand.url);
+                                setFailedCoverUrl(null);
+                              }}
                               title={`Dùng ảnh từ "${cand.sectionTitle}"`}
                               className={`relative w-10 aspect-[2/3] rounded-md overflow-hidden border-2 shrink-0 transition-all ${
                                 isSelected

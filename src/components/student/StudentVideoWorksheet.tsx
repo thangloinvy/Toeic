@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { TrueFalseResponse } from '../shared/TrueFalseResponse';
 import { formatVideoChoice, submittedVideoAnswer, videoAnswerComplete, videoChoice, videoPrompt } from '../../utils/videoTrueFalse';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
@@ -178,6 +179,7 @@ export function StudentVideoWorksheet({
 
   // Template UI states
   const [activeStageIdx, setActiveStageIdx] = useState(0);
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [listeningPass, setListeningPass] = useState<'2b' | '2c'>('2b');
   const [expanded2bSlot, setExpanded2bSlot] = useState<number | null>(null);
   const [customReasonOpen, setCustomReasonOpen] = useState<Record<number, boolean>>({});
@@ -971,7 +973,12 @@ export function StudentVideoWorksheet({
           <div>
             <h3 className="svw-pass-title">{block.listening2bTitle || 'Why do they raise money?'}</h3>
             {block.listening2bGuide && (
-              <p className="mt-1 text-sm text-[var(--fc-ui-muted)]">{block.listening2bGuide}</p>
+              <p className="mt-1 text-sm text-[var(--fc-ui-muted)]">
+                <span lang={block.listeningGuideEn ? lang : undefined}>
+                  {vi || !block.listeningGuideEn ? block.listening2bGuide : block.listeningGuideEn}
+                </span>
+                {toggle}
+              </p>
             )}
           </div>
           <div className="svw-entity-list">
@@ -1079,7 +1086,7 @@ export function StudentVideoWorksheet({
           </div>
           <div className="svw-pass-footer">
             <span className="text-xs text-[var(--fc-ui-muted)]">
-              Lượt nghe 1: tập trung nắm lý do chính.
+              <span lang={lang}>{vi ? 'Lượt nghe 1: tập trung nắm lý do chính.' : 'Listen for the main reason the first time.'}</span>
             </span>
             <button
               type="button"
@@ -1102,7 +1109,12 @@ export function StudentVideoWorksheet({
           <div>
             <h3 className="svw-pass-title">{block.listening2cTitle || 'What else did you hear?'}</h3>
             {block.listening2cGuide && (
-              <p className="mt-1 text-sm text-[var(--fc-ui-muted)]">{block.listening2cGuide}</p>
+              <p className="mt-1 text-sm text-[var(--fc-ui-muted)]">
+                <span lang={block.listeningGuideEn ? lang : undefined}>
+                  {vi || !block.listeningGuideEn ? block.listening2cGuide : block.listeningGuideEn}
+                </span>
+                {toggle}
+              </p>
             )}
           </div>
           <div className="svw-entity-list">
@@ -1145,7 +1157,7 @@ export function StudentVideoWorksheet({
               <ArrowLeft size={15} aria-hidden="true" /> Trở lại 2b
             </button>
             <span className="text-xs text-[var(--fc-ui-muted)]">
-              Nhấn Tab để đi lần lượt từng ô trống.
+              <span lang={lang}>{vi ? 'Nhấn Tab để đi lần lượt từng ô trống.' : 'Press Tab to move to the next blank.'}</span>
             </span>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Keyboard, Shuffle, X } from 'lucide-react';
 import { buildContextualClozePrompt, buildFirstLetterHint, evaluateParaphraseTyping, type ParaphraseMapping } from '../../utils/paraphraseAlignmentEngine';
@@ -32,6 +33,7 @@ export function ParaphraseActiveDrillModal({
   const busy = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<number | undefined>(undefined);
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [deck] = useState(cards);
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<ParaphraseDirection>('source_to_target');
@@ -155,7 +157,10 @@ export function ParaphraseActiveDrillModal({
       <p className="flex items-center gap-2"><CheckCircle2 size={18} /> {mode === 'type' ? 'Hoàn tất phiên gõ.' : `Bạn nối đúng ${matched.length}/${matchCardById.size} cặp.`}</p>
       <button type="button" onClick={onClose} className={PARAPHRASE_ACTION}>Về Bản đồ Paraphrase</button>
     </div> : mode === 'type' && current && prompt ? <div className="grid gap-3">
-      <p className="text-sm font-semibold">Cặp {index + 1}/{deck.length}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <p>Cặp {index + 1}/{deck.length} · <span lang={lang}>{vi ? 'Gõ cụm từ còn thiếu.' : 'Type the missing phrase.'}</span></p>
+        {toggle}
+      </div>
       <p className="rounded-lg bg-sky-50 p-3 dark:bg-fc-rail">{flipped ? current.target_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || current.target_phrase : current.source_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || current.source_phrase}</p>
       <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void check(); }}>
         <label className="leading-loose">
@@ -164,11 +169,12 @@ export function ParaphraseActiveDrillModal({
             className="mx-1 inline-block max-w-full rounded-lg border border-sky-400 bg-transparent px-2 py-1" />{prompt.afterBlank}
         </label>
         {phase === 'reveal' && <div role="status" className="rounded-lg border border-fc-error/30 p-3">
-          Hãy nhìn lại cụm đúng. Đáp án sẽ ẩn sau 3 giây.
+          <span lang={lang}>{vi ? 'Hãy nhìn lại cụm đúng. Đáp án sẽ ẩn sau 3 giây.' : 'Read the correct phrase. It will disappear in three seconds.'}</span>
           <div className="mt-1 flex flex-wrap gap-1">{diff.map((part, i) => <span key={i} className={part.status === 'match' ? '' : 'font-bold text-fc-error dark:text-fc-error'}>{part.word}</span>)}</div>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-fc-divider"><span className="block h-full bg-fc-error origin-left motion-safe:animate-[paraphrase-countdown_3s_linear_forwards]" /></div>
         </div>}
-        {phase === 'redo' && <p role="status" className="text-sm">Đáp án đã ẩn. Gõ lại cả cụm từ trí nhớ để qua câu.</p>}
+        {phase === 'redo' && <p role="status" className="text-sm" lang={lang}>{vi
+          ? 'Đáp án đã ẩn. Gõ lại cả cụm từ trí nhớ để qua câu.' : 'Type the whole phrase from memory to continue.'}</p>}
         {phase === 'correct' ? <button type="button" className={PARAPHRASE_ACTION} onClick={() => {
           setIndex(index + 1); setPhase('typing'); setTyped(''); setHints(0); setDirection('source_to_target'); setError('');
         }}>Cặp tiếp theo</button> : <div className="flex flex-wrap gap-2">
@@ -181,13 +187,16 @@ export function ParaphraseActiveDrillModal({
       {hints > 0 && phase === 'typing' && <p>{current.grammar_frame_note || current.transformation_type}</p>}
       {hints === 2 && phase === 'typing' && <p>{buildFirstLetterHint(prompt.answerInContext)}</p>}
     </div> : <div className="grid gap-3">
-      <p className="text-sm font-semibold tabular-nums">Còn {remaining} giây</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold tabular-nums">Còn {remaining} giây</p>
+        {toggle}
+      </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="grid content-start gap-2 rounded-2xl bg-[var(--fc-explore-canvas)] p-4 text-[var(--fc-explore-text)]"><h3 className="text-sm font-bold text-[var(--fc-explore-gold)]">Chọn một vế gốc · Đã nối {matched.length}/{matchCardById.size}</h3>{[...matchCardById.values()].map(card => <button key={card.id} type="button"
+        <div className="grid content-start gap-2 rounded-2xl bg-[var(--fc-explore-canvas)] p-4 text-[var(--fc-explore-text)]"><h3 className="text-sm font-bold text-[var(--fc-explore-gold)]"><span lang={lang}>{vi ? 'Chọn một vế gốc' : 'Choose a phrase'}</span> · Đã nối {matched.length}/{matchCardById.size}</h3>{[...matchCardById.values()].map(card => <button key={card.id} type="button"
           aria-pressed={selected === card.id} disabled={matched.includes(card.id) || saving}
           onClick={() => { setSelected(card.id); setProposedChoice(undefined); setTrap(''); }} className="min-h-11 rounded-xl border border-[var(--fc-explore-divider)] px-3 py-2 text-sm text-left font-semibold enabled:hover:bg-[var(--fc-explore-surface)] aria-pressed:bg-[var(--fc-explore-gold)] aria-pressed:text-[var(--fc-explore-on-gold)] disabled:opacity-50">{card.source_phrase}</button>)}</div>
         <div className="grid content-start gap-2 rounded-2xl border border-fc-divider p-4">
-          <h3 className="text-sm font-bold">Cách nào giữ đúng ý?</h3>
+          <h3 className="text-sm font-bold" lang={lang}>{vi ? 'Cách nào giữ đúng ý?' : 'Which phrase has the same meaning?'}</h3>
           {selected && <p className="rounded-lg bg-[var(--fc-study-workspace)] p-3 text-sm text-[var(--fc-study-text)]">{matchCardById.get(selected)?.source_context_sentence?.replace(/\[(\d+):\s*([^\]]+)\]/g, '$2') || matchCardById.get(selected)?.source_phrase}</p>}
           {choices.map(choice => <button key={choice.id} type="button" aria-pressed={proposedChoice===choice.id}
             disabled={!selected || saving || matched.includes(choice.id)} onClick={() => {setProposedChoice(choice.id);setTrap('');}} className={`${PARAPHRASE_ACTION} text-left aria-pressed:bg-[var(--fc-study-selected)] aria-pressed:ring-2 aria-pressed:ring-[var(--fc-study-primary)]`}>{choice.text}</button>)}

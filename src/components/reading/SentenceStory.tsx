@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, ChevronDown, ChevronUp, Link2, Pencil, Plus } from 'lucide-react';
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { moveEvent } from './readingTimelineModel';
 import { completeSentence, remainingUses, type SentenceStory, type StoryChange, type StoryRow } from './sentenceStoryModel';
 import { wordKey } from './sentenceConnectorModel';
@@ -20,35 +21,60 @@ const meanings = new Map([
 ]);
 
 // Both prompts are available for each beginning, independently of the answer key.
-const buckPrompts = new Map<string, [string, string]>([
-  ['spitz hated buck', ['Vì sao Spitz ghét Buck?', 'Spitz ghét Buck khi nào?']],
-  ["after a few minutes, buck bit spitz's left front leg", ['Vì sao Buck cắn chân Spitz?', 'Buck cắn chân Spitz khi nào?']],
-  ['then one night spitz caught a rabbit', ['Vì sao Spitz bắt thỏ?', 'Spitz bắt thỏ khi nào?']],
-  ['the fight finished', ['Vì sao trận đấu kết thúc?', 'Trận đấu kết thúc khi nào?']],
-  ['he started to help the other dogs', ['Vì sao Buck giúp những con chó khác?', 'Buck giúp những con chó khác khi nào?']],
-  ['buck hated spitz too', ['Vì sao Buck cũng ghét Spitz?', 'Buck ghét Spitz khi nào?']],
-  ['each time buck attacked, spitz moved', ['Vì sao Spitz di chuyển?', 'Spitz di chuyển khi nào?']],
-  ["after that, he broke spitz's right front leg", ['Vì sao Buck làm vậy?', 'Việc đó xảy ra khi nào?']],
+type Cue = { en: string; vi: string };
+const buckPrompts = new Map<string, { why: Cue; when: Cue }>([
+  ['spitz hated buck', {
+    why: { en: 'Why did Spitz hate Buck?', vi: 'Vì sao Spitz ghét Buck?' },
+    when: { en: 'When did Spitz hate Buck?', vi: 'Spitz ghét Buck khi nào?' },
+  }],
+  ["after a few minutes, buck bit spitz's left front leg", {
+    why: { en: 'Why did Buck bite Spitz’s leg?', vi: 'Vì sao Buck cắn chân Spitz?' },
+    when: { en: 'When did Buck bite Spitz’s leg?', vi: 'Buck cắn chân Spitz khi nào?' },
+  }],
+  ['then one night spitz caught a rabbit', {
+    why: { en: 'Why did Spitz catch a rabbit?', vi: 'Vì sao Spitz bắt thỏ?' },
+    when: { en: 'When did Spitz catch a rabbit?', vi: 'Spitz bắt thỏ khi nào?' },
+  }],
+  ['the fight finished', {
+    why: { en: 'Why did the fight end?', vi: 'Vì sao trận đấu kết thúc?' },
+    when: { en: 'When did the fight end?', vi: 'Trận đấu kết thúc khi nào?' },
+  }],
+  ['he started to help the other dogs', {
+    why: { en: 'Why did Buck help the other dogs?', vi: 'Vì sao Buck giúp những con chó khác?' },
+    when: { en: 'When did Buck help the other dogs?', vi: 'Buck giúp những con chó khác khi nào?' },
+  }],
+  ['buck hated spitz too', {
+    why: { en: 'Why did Buck hate Spitz too?', vi: 'Vì sao Buck cũng ghét Spitz?' },
+    when: { en: 'When did Buck hate Spitz?', vi: 'Buck ghét Spitz khi nào?' },
+  }],
+  ['each time buck attacked, spitz moved', {
+    why: { en: 'Why did Spitz move?', vi: 'Vì sao Spitz di chuyển?' },
+    when: { en: 'When did Spitz move?', vi: 'Spitz di chuyển khi nào?' },
+  }],
+  ["after that, he broke spitz's right front leg", {
+    why: { en: 'Why did Buck do that?', vi: 'Vì sao Buck làm vậy?' },
+    when: { en: 'When did that happen?', vi: 'Việc đó xảy ra khi nào?' },
+  }],
 ]);
 
-function cue(word: string, start: string) {
+function cue(word: string, start: string): Cue | undefined {
   const prompts = buckPrompts.get(wordKey(start).replace(/[‘’]/gu, "'").replace(/,$/u, ''));
   switch (wordKey(word)) {
-    case 'and': return 'Vế sau bổ sung điều gì?';
-    case 'and then': return 'Việc gì xảy ra tiếp theo?';
-    case 'because': return prompts?.[0] ?? 'Lý do là gì?';
-    case 'when': return prompts?.[1] ?? 'Việc đó xảy ra khi nào?';
-    case 'but': return 'Ý nào trái với vế đầu?';
-    case 'so': return 'Kết quả là gì?';
-    default: return '';
+    case 'and': return { en: 'What does the ending add?', vi: 'Vế sau bổ sung điều gì?' };
+    case 'and then': return { en: 'What happened next?', vi: 'Việc gì xảy ra tiếp theo?' };
+    case 'because': return prompts?.why ?? { en: 'What was the reason?', vi: 'Lý do là gì?' };
+    case 'when': return prompts?.when ?? { en: 'When did that happen?', vi: 'Việc đó xảy ra khi nào?' };
+    case 'but': return { en: 'How do the two ideas differ?', vi: 'Ý nào trái với vế đầu?' };
+    case 'so': return { en: 'What happened as a result?', vi: 'Kết quả là gì?' };
   }
 }
 
-function Example() {
-  return <div className="sb-line sb-model" aria-label="Câu mẫu">
-    <div><span>Vế đầu</span><em lang="en">Mia smiled</em></div>
-    <div className="sb-join"><span className="sb-key"><Link2 size={13} aria-hidden /> Từ nối</span><em lang="en">when</em></div>
-    <div className="sb-end"><span>Vế sau</span><em lang="en">she saw snow.</em></div>
+function Example({ lang }: { lang: 'en' | 'vi' }) {
+  const vi = lang === 'vi';
+  return <div className="sb-line sb-model" lang={lang} aria-label={vi ? 'Câu mẫu' : 'Example'}>
+    <div><span>{vi ? 'Vế đầu' : 'Beginning'}</span><em lang="en">Mia smiled</em></div>
+    <div className="sb-join"><span className="sb-key"><Link2 size={13} aria-hidden />{vi ? 'Từ nối' : 'Link'}</span><em lang="en">when</em></div>
+    <div className="sb-end"><span>{vi ? 'Vế sau' : 'Ending'}</span><em lang="en">she saw snow.</em></div>
   </div>;
 }
 
@@ -59,6 +85,7 @@ function Sentence({ row }: { row: StoryRow }) {
 export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }: SentenceStoryProps) {
   const { rows, link, title, buck, number } = story;
   const { choices, template } = link;
+  const { lang, vi, toggle } = useInstructionLanguage();
   const board = useRef<HTMLElement>(null);
   const requestedFocus = useRef<string | null>(null);
   const [example, setExample] = useState(() => !rows.some(completeSentence));
@@ -147,7 +174,7 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
 
   function prompt(row: StoryRow) {
     return <div className="sb-prompt" tabIndex={-1}>
-      {example && <Example />}
+      {example && <Example lang={lang} />}
       {ending ? (
         <div className="sb-sentence" lang="en" tabIndex={-1}>
           {row.start}{' '}
@@ -174,13 +201,15 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
       const twice = choices.every(choice => choice.limit === 2);
       return <div className="sb-chooser sb-join">
         <div className="sb-context">
-          <h3>{word ? 'Đổi ' : 'Chọn '}<span>từ nối</span> giữa hai vế.</h3>
-          {twice && <span className="sb-help">Mỗi từ dùng 2 lần</span>}
+          <h3 lang={lang}>{vi
+            ? <>{word ? 'Đổi ' : 'Chọn '}<span>từ nối</span> giữa hai vế.</>
+            : <>{word ? 'Change the ' : 'Choose a '}<span>linking word</span>.</>}</h3>
+          {twice && <span className="sb-help" lang={lang}>{vi ? 'Mỗi từ dùng 2 lần' : 'Use each word twice.'}</span>}
         </div>
         <div className="sb-words">
           {choices.map(choice => {
             const left = remainingUses(story, choice.word);
-            const meaning = meanings.get(wordKey(choice.word));
+            const meaning = vi && meanings.get(wordKey(choice.word));
             const hint = !left ? 'Đã dùng hết' : [meaning,
               Number.isFinite(left) && (!twice || left < 2) ? 'còn ' + left + ' lượt' : ''].filter(Boolean).join(' · ');
             return <button type="button" className="sb-word" key={choice.word} disabled={!left}
@@ -201,7 +230,9 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
     if (slot === 'end') {
       return <div className="sb-chooser sb-end">
         <div className="sb-context">
-          <h3>{ending ? 'Chọn lại ' : 'Chọn '}<span>vế sau</span>{ending ? '.' : ' trước, rồi điền từ nối.'}</h3>
+          <h3 lang={lang}>{vi
+            ? <>{ending ? 'Chọn lại ' : 'Chọn '}<span>vế sau</span>{ending ? '.' : ' trước, rồi điền từ nối.'}</>
+            : <>Choose {ending ? 'a different' : 'an'} <span>ending</span>{ending ? '.' : ' first, then a linking word.'}</>}</h3>
         </div>
         <div className="sb-ends">
           {template.endings.filter(e => !placed.some(r => r.endingId === e.id)).map(e => (
@@ -218,8 +249,9 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
       </div>;
     }
     return <div className="sb-actions">
-      <div><h3>Đọc lại cả câu.</h3>
-        <div className="sb-note">{cue(word, row.start)} Chạm vào phần có màu để sửa.</div></div>
+      <div lang={lang}><h3>{vi ? 'Đọc lại cả câu.' : 'Read the whole sentence.'}</h3>
+        <div className="sb-note">{cue(word, row.start)?.[lang]} {vi
+          ? 'Chạm vào phần có màu để sửa.' : 'Tap a coloured part to change it.'}</div></div>
       <button type="button" className="sb-main" onClick={save}>Thêm vào câu chuyện <ArrowRight size={18} /></button>
     </div>;
   }
@@ -230,7 +262,9 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
         <div className="sb-titles">
           <div className="sb-series"><BookOpen size={15} aria-hidden />{[bookTitle, sectionTitle].filter(Boolean).join(' · ')}</div>
           <h2>{title}</h2>
-          <div>Ghép {total} câu để kể lại {buck ? 'cuộc đối đầu' : 'câu chuyện'} theo đúng thứ tự.</div>
+          <div lang={lang}>{vi
+            ? `Ghép ${total} câu để kể lại ${buck ? 'cuộc đối đầu' : 'câu chuyện'} theo đúng thứ tự.`
+            : `Build ${total} sentences, then put them in story order.`}</div>
         </div>
         {buck && <div className="sb-art"><img src={snow} alt="" width="260" height="132" /></div>}
       </header>
@@ -240,6 +274,7 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
             <div className="sb-meter" aria-hidden>{rows.map((r,i) =>
               <span key={r.leftId} className={i < count ? 'filled' : i === count ? 'current' : ''} />)}</div>
           </div>
+          {toggle}
           {active && <button type="button" className="sb-link" aria-expanded={example} onClick={() => setExample(!example)}>
             <BookOpen size={16} />{example ? 'Ẩn câu mẫu' : 'Xem câu mẫu'}{example ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>}
@@ -265,9 +300,11 @@ export function SentenceStoryBoard({ story, onChange, bookTitle, sectionTitle }:
           {active ? <button type="button" className="sb-caption" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             <span className="sb-group"><BookOpen size={18} />Câu chuyện của em</span>
             {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button> : <h3>Xếp các câu theo thứ tự trong truyện.</h3>}
+          </button> : <h3 lang={lang}>{vi ? 'Xếp các câu theo thứ tự trong truyện.' : 'Put the sentences in story order.'}</h3>}
           {!showList ? <div className="sb-tale"><Sentence row={placed[count - 1]} /></div> : <>
-            {count > 1 && <div className="sb-note">Việc gì xảy ra trước? Dùng mũi tên để đưa câu ấy lên trên.</div>}
+            {count > 1 && <div className="sb-note" lang={lang}>{vi
+              ? 'Việc gì xảy ra trước? Dùng mũi tên để đưa câu ấy lên trên.'
+              : 'What happened first? Use the arrows to move that sentence up.'}</div>}
             <div className="sb-story">
               {placed.map((row,i) => <div className="sb-row" key={row.leftId} tabIndex={-1}
                 onKeyDown={event => {

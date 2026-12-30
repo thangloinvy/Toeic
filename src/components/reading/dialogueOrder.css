@@ -1,0 +1,96 @@
+.dialogue-order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .625rem;
+  container-type: inline-size;
+  color: var(--fc-study-text);
+  font: 500 1rem/1.5 var(--fc-font-ui);
+  overflow-wrap: anywhere;
+}
+.dialogue-order button, .do-toolbar, .do-toolbar h4, .do-meta, .do-turn, .do-tabs, .do-done {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.dialogue-order button:not(.fc-instruction-toggle) {
+  min-height: var(--fc-tap-min);
+  justify-content: center;
+  color: var(--fc-study-hover);
+  font: 600 .875rem/1.45 var(--fc-font-ui);
+  border-radius: var(--fc-radius-button);
+  cursor: pointer;
+}
+.dialogue-order button:enabled:hover { background: var(--fc-study-selected); }
+.dialogue-order button:focus-visible { outline: 2px solid var(--fc-study-primary); outline-offset: 2px; }
+.dialogue-order svg { flex: none; }
+.do-toolbar { flex-wrap: wrap; gap: .125rem .625rem; }
+.do-toolbar h4 { font: 700 1.0625rem/1.45 var(--fc-font-ui); }
+.do-toolbar h4 svg { color: var(--fc-study-primary); }
+.do-count, .do-info, .do-done { font-size: .875rem; color: var(--fc-study-muted); font-variant-numeric: tabular-nums; }
+.do-toolbar button { margin-left: auto; padding-inline: .375rem; }
+.do-undo { min-width: var(--fc-tap-min); }
+.do-bank { border-top: 1px solid var(--fc-study-divider); padding-top: .5rem; }
+.do-bank strong { font-size: .9375rem; }
+.do-chat, .do-options { display: grid; gap: .625rem; grid-template-columns: minmax(0, 1fr); }
+.dialogue-order .do-chat { list-style: none; margin: 0; padding: 0; }
+.do-turn {
+  --bubble: var(--fc-study-workspace);
+  --ink: var(--fc-study-muted);
+  align-items: flex-start;
+  justify-self: start;
+  max-width: 100%;
+}
+.do-turn[data-side] { max-width: 92%; --bubble: var(--fc-study-selected); --ink: var(--fc-study-hover); }
+.do-turn[data-side=right] {
+  flex-direction: row-reverse;
+  justify-self: end;
+  --bubble: var(--fc-study-success-bg);
+  --ink: var(--fc-study-success-ink);
+}
+.do-avatar, .do-letter {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--fc-study-on-primary);
+  font: 700 .875rem/1 var(--fc-font-ui);
+}
+.do-bubble { padding: .625rem .9375rem .75rem; background: var(--bubble); border-radius: .25rem 1rem 1rem; }
+.do-turn[data-side=right] .do-bubble { border-radius: 1rem .25rem 1rem 1rem; }
+.do-turn[data-error] .do-bubble { box-shadow: inset 0 0 0 2px var(--fc-study-error); }
+.do-meta { color: var(--ink, var(--fc-study-hover)); font-size: .8125rem; margin-bottom: .125rem; }
+.do-line { color: var(--fc-study-text); font: 500 1.0625rem/1.55 var(--fc-font-display); }
+.do-line mark { color: inherit; background: var(--fc-study-mark); }
+.dialogue-order .do-remove:enabled { min-width: var(--fc-tap-min); color: var(--fc-study-muted); align-self: center; }
+.dialogue-order button.do-choice {
+  justify-content: flex-start;
+  padding: .6875rem .8125rem;
+  gap: .75rem;
+  text-align: left;
+  border: 1px solid var(--fc-study-divider);
+  background: var(--fc-study-surface);
+}
+.do-choice svg { margin-left: auto; }
+.do-letter { border-radius: .5rem; color: var(--fc-study-muted); background: var(--fc-study-workspace); }
+.do-feedback { color: var(--fc-study-pending); background: var(--fc-study-pending-bg); border-radius: .75rem; padding: .75rem 1rem; font-size: .9375rem; }
+.do-feedback p { margin-top: .25rem; }
+.do-tabs { padding: .25rem; background: var(--fc-study-workspace); border-radius: .875rem; }
+.do-tabs button { flex: 1; }
+.do-tabs button[aria-pressed=true] { background: var(--fc-study-surface); box-shadow: inset 0 0 0 1px var(--fc-study-divider); }
+.dialogue-order button.do-check:enabled { color: var(--fc-study-on-primary); background: var(--fc-study-primary); }
+.do-done svg { color: var(--fc-study-success); }
+@container (width < 26rem) {
+  .do-turn[data-side] { max-width: 100%; }
+  .do-turn { gap: .25rem; }
+  .do-bubble { padding: .5rem .6875rem; }
+  .do-avatar, .do-letter { width: 1.625rem; height: 1.625rem; }
+  .dialogue-order button.do-choice { gap: .5rem; padding: .625rem .5rem; }
+  .do-line { font-size: 1rem; }
+  .do-toolbar h4 { font-size: 1rem; }
+}
+@container (width < 21rem) {
+  .do-undo span { display: none; }
+}

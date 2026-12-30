@@ -27,6 +27,7 @@ export interface FcQuestionFeedbackButtonProps {
   studentName?: string | null;
   contextSnapshot?: QuestionIssueContextSnapshot;
   compact?: boolean;
+  variant?: 'button' | 'activity-link';
   onSubmitted?: () => void;
 }
 
@@ -69,8 +70,12 @@ export const FcQuestionFeedbackButton: React.FC<
   studentName,
   contextSnapshot,
   compact = false,
+  variant = 'button',
   onSubmitted,
 }) => {
+  const isActivityLink = variant === 'activity-link';
+  const label = isActivityLink ? 'Báo lỗi hoặc góp ý' : 'Báo lỗi / Góp ý';
+  const TriggerIcon = isActivityLink ? Flag : MessageSquare;
   const [open, setOpen] = useState(false);
   const [category, setCategory] =
     useState<QuestionIssueCategory>('answer_or_grading');
@@ -144,14 +149,19 @@ export const FcQuestionFeedbackButton: React.FC<
       <button
         type="button"
         onClick={handleOpen}
-        aria-label={`Báo lỗi / Góp ý cho ${itemLabel}`}
-        title={`Báo lỗi / Góp ý cho ${itemLabel}`}
-        className={`question-feedback-trigger no-print inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 rounded-full border border-fc-divider bg-white/90 hover:bg-fc-pending-bg hover:border-fc-pending/30 hover:text-fc-pending text-fc-muted transition-colors shrink-0 ${
-          compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs font-semibold'
+        aria-label={`${label} cho ${itemLabel}`}
+        aria-haspopup="dialog"
+        title={`${label} cho ${itemLabel}`}
+        className={`question-feedback-trigger no-print inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 text-fc-muted transition-colors ${
+          isActivityLink
+            ? 'text-[13px] font-medium hover:text-[var(--fc-study-primary)] hover:underline underline-offset-4'
+            : `shrink-0 rounded-full border border-fc-divider bg-white/90 hover:bg-fc-pending-bg hover:border-fc-pending/30 hover:text-fc-pending ${
+                compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs font-semibold'
+              }`
         }`}
       >
-        <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
-        <span className="hidden sm:inline font-semibold">Báo lỗi / Góp ý</span>
+        <TriggerIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span className={isActivityLink ? undefined : 'hidden sm:inline font-semibold'}>{label}</span>
       </button>
 
       {open && typeof document !== 'undefined'
@@ -168,14 +178,16 @@ export const FcQuestionFeedbackButton: React.FC<
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="qir-dialog-title"
-                className="w-full max-w-lg rounded-2xl bg-white border border-[var(--fc-ui-divider)] shadow-2xl overflow-hidden text-fc-text"
+                className={`w-full max-w-lg rounded-2xl bg-white border border-[var(--fc-ui-divider)] shadow-2xl text-fc-text ${
+                  isActivityLink ? 'max-h-full overflow-y-auto overscroll-contain' : 'overflow-hidden'
+                }`}
               >
                 {/* Header */}
                 <div className="px-5 py-4 bg-[var(--fc-study-workspace)] border-b border-[var(--fc-ui-divider)] flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--fc-ui-primary)] uppercase tracking-wide">
                       <Flag className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Báo lỗi &amp; Góp ý Câu hỏi</span>
+                      <span>{isActivityLink ? label : 'Báo lỗi & Góp ý Câu hỏi'}</span>
                     </div>
                     <h3
                       id="qir-dialog-title"

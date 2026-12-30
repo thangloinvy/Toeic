@@ -1,5 +1,6 @@
 import type { OrderingPayload, ReadingActivityRecord } from '../../types/reading';
 import { readingTemplateKeyKind } from '../../utils/readingTemplateKey';
+import { mentionsDialogue } from './dialogueOrderModel';
 
 export function usesReadingTimeline(activity: ReadingActivityRecord) {
   if (activity.activity_type !== 'ordering' || activity.grading_mode === 'opinion_only') return false;
@@ -7,7 +8,7 @@ export function usesReadingTimeline(activity: ReadingActivityRecord) {
   const { items, top_label, bottom_label } = activity.payload as OrderingPayload;
   return !top_label && !bottom_label && items.length > 1 &&
     !items.some(item => item.image_url) && new Set(items.map(item => item.id)).size === items.length &&
-    !/conversation|dialogue|hội thoại|lời thoại|\bletter\b/iu.test(activity.instruction);
+    !mentionsDialogue(activity) && !/\bletter\b/iu.test(activity.instruction);
 }
 
 // Only a complete permutation represents an answer. Never grade the initial display order by default.

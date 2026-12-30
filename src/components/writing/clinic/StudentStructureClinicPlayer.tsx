@@ -1,3 +1,4 @@
+import { ExerciseInstruction, useInstructionLanguage } from '../../shared/ExerciseInstruction';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -135,6 +136,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 }) => {
   const existingSub = clinic.submission;
   const [stage, setStage] = useState<ClinicStage>(1);
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [unlockedMaxStage, setUnlockedMaxStage] = useState<ClinicStage>(
     existingSub?.concept_check_passed ? 4 : 1
   );
@@ -1131,7 +1133,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             <span>Cổng Kiểm định Hiểu sâu (Chống khoanh đại)</span>
                           </div>
                           <p className="text-base text-fc-text leading-relaxed">
-                            Vượt qua đủ cả {gateState.constructOrder.length || 1} khía cạnh bản chất để mở khóa luyện tập. Nếu chọn sai câu nào, câu đó sẽ khóa ngay và yêu cầu đúng 2 câu mới liên tiếp!
+                            <ExerciseInstruction
+                              en={`Complete all topics (${gateState.constructOrder.length || 1}) to unlock practice. If you make a mistake, that question locks and you need to answer two new questions correctly in a row.`}
+                              vi={`Vượt qua đủ ${gateState.constructOrder.length || 1} nội dung để mở khóa luyện tập. Nếu chọn sai, câu hỏi đó sẽ bị khóa và em cần trả lời đúng 2 câu mới liên tiếp.`} />
                           </p>
                         </div>
                         {allConstructsMastered ? (
@@ -1390,7 +1394,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           {inlineChoices.length > 0 ? (
             <div className="bg-white border-2 border-fc-divider rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
               <h3 className="text-lg md:text-xl font-extrabold text-fc-text">
-                Phần A · Chọn mảnh ghép đúng cho câu ({inlineChoices.length} câu)
+                Phần A · <ExerciseInstruction en="Choose the right phrase to complete each sentence."
+                  vi="Chọn mảnh ghép đúng cho câu." /> ({inlineChoices.length} câu)
               </h3>
               <div className="space-y-4">
                 {inlineChoices.map((item, idx) => {
@@ -1475,7 +1480,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           {chunkOrderings.length > 0 ? (
             <div className="bg-white border-2 border-fc-divider rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
               <h3 className="text-lg md:text-xl font-extrabold text-fc-text">
-                Phần B · Bấm sắp xếp cụm từ thành câu hoàn chỉnh ({chunkOrderings.length} câu)
+                Phần B · <span lang={lang}>{vi ? 'Bấm sắp xếp cụm từ thành câu hoàn chỉnh.'
+                  : 'Tap the phrases in order to build a complete sentence.'}</span> ({chunkOrderings.length} câu)
+                {toggle}
               </h3>
               <div className="space-y-5">
                 {chunkOrderings.map((item, idx) => {
@@ -1516,8 +1523,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       {/* Target sentence tray */}
                       <div className="min-h-[64px] p-3.5 rounded-xl bg-white border-2 border-dashed border-fc-control flex flex-wrap gap-2 items-center">
                         {picked.length === 0 ? (
-                          <span className="text-base text-fc-muted">
-                            Bấm các mảnh bên dưới theo đúng thứ tự câu...
+                          <span className="text-base text-fc-muted" lang={lang}>
+                            {vi ? 'Bấm các mảnh bên dưới theo đúng thứ tự câu...' : 'Tap the phrases below in the right order…'}
                           </span>
                         ) : (
                           picked.map((poolIdx, pos) => (

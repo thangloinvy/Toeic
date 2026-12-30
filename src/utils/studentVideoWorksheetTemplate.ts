@@ -93,6 +93,8 @@ export interface StudentVideoTemplateBlock {
   numericItems?: StudentNumericBlankItem[];
   listening2bTitle?: string;
   listening2bGuide?: string;
+  /** Only generated prompts have a translation. Keep teacher-supplied text intact. */
+  listeningGuideEn?: string;
   listening2bEntities?: StudentListeningEntity2b[];
   listening2bOptions?: string[];
   listening2cTitle?: string;
@@ -928,14 +930,8 @@ export function buildStudentVideoTemplateModel(params: {
         hasListeningSplit = true;
 
         const titleLines = sub.title.split('\n').map((l) => l.trim()).filter(Boolean);
-        const guide2b =
-          titleLines[0] ||
-          pendingInstructions[0] ||
-          'Nghe và chọn hoặc ghi lý do cho từng nhân vật / tổ chức.';
-        const guide2c =
-          titleLines[1] ||
-          pendingInstructions[1] ||
-          'Nghe lại và điền các chi tiết còn thiếu.';
+        const guide2b = titleLines[0] || pendingInstructions[0];
+        const guide2c = titleLines[1] || pendingInstructions[1];
         pendingInstructions = [];
 
         const entities2b: StudentListeningEntity2b[] = [];
@@ -991,20 +987,26 @@ export function buildStudentVideoTemplateModel(params: {
           listening2bGuide:
             reasonBank.length > 0
               ? 'Nghe và chọn một hoặc nhiều lý do cho từng người hoặc tổ chức.'
-              : guide2b,
+              : guide2b || 'Nghe và chọn hoặc ghi lý do cho từng nhân vật / tổ chức.',
+          listeningGuideEn: reasonBank.length > 0
+            ? 'Listen and choose one or more reasons for each person or organisation.'
+            : guide2b ? undefined : 'Listen and choose or write a reason for each person or organisation.',
           listening2bEntities: entities2b,
           listening2bOptions: reasonBank,
         });
 
+        const details = entities2c.flatMap(e => e.slotIndexes).length;
         pushBlock(sub, {
           id: `tbl-${bIdx}-2c`,
           kind: 'listening_split_2c',
           slotIndexes: entities2c.flatMap((e) => e.slotIndexes),
           listening2cTitle: 'What else did you hear?',
-          listening2cGuide:
-            entities2c.flatMap((e) => e.slotIndexes).length > 0
-              ? `Nghe lại và điền ${entities2c.flatMap((e) => e.slotIndexes).length} chi tiết còn thiếu.`
-              : guide2c,
+          listening2cGuide: details
+            ? `Nghe lại và điền ${details} chi tiết còn thiếu.`
+            : guide2c || 'Nghe lại và điền các chi tiết còn thiếu.',
+          listeningGuideEn: details
+            ? `Listen again and fill in the ${details === 1 ? 'missing detail' : details + ' missing details'}.`
+            : guide2c ? undefined : 'Listen again and fill in the missing details.',
           listening2cEntities: entities2c,
         });
         return;

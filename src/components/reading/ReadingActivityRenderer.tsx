@@ -1,4 +1,8 @@
+import { readingInstructionVi } from './readingInstructions';
+import { ExerciseInstruction, InstructionLanguage, useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { ReadingTimeline } from './ReadingTimeline';
+import { DialogueOrder } from './DialogueOrder';
+import { dialogueTurns, usesDialogueOrder } from './dialogueOrderModel';
 import { usesReadingTimeline, moveEvent } from './readingTimelineModel';
 import { wordKey, wordLimits } from './sentenceConnectorModel';
 import { readingTemplateKeyKind } from '../../utils/readingTemplateKey';
@@ -170,6 +174,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
   disabled = false,
   onChange,
 }) => {
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [manualTyping, setManualTyping] = useState(false);
   const [pickedIndices, setPickedIndices] = useState<number[]>(() => {
     const remaining = String(value ?? '').trim().toLowerCase();
@@ -244,7 +249,8 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wide text-[var(--fc-study-primary)]">
           <Shuffle className="w-3.5 h-3.5" />
-          <span>Chạm từng thẻ từ để sắp xếp câu</span>
+          <span lang={lang}>{vi ? 'Chạm từng thẻ từ để sắp xếp câu' : 'Tap the words to build a sentence.'}</span>
+          {toggle}
         </span>
         <div className="flex items-center gap-2">
           {pickedIndices.length > 0 && !disabled ? (
@@ -273,7 +279,7 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
       <div className="min-h-[42px] p-2 rounded-lg bg-white border border-[var(--fc-study-selected-border)] flex flex-wrap items-center gap-1.5">
         {pickedIndices.length === 0 ? (
           <span className="text-xs text-fc-muted italic px-1">
-            Chạm các thẻ từ bên dưới theo đúng thứ tự...
+            <span lang={lang}>{vi ? 'Chạm các thẻ từ bên dưới theo đúng thứ tự...' : 'Tap the words below in the right order…'}</span>
           </span>
         ) : (
           pickedIndices.map((tokIdx, pos) => (
@@ -761,7 +767,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <div className="space-y-2.5">
         {p.max_select ? (
           <div className="text-xs font-semibold text-[var(--fc-study-primary)]">
-            Chọn đúng <b>{p.max_select}</b> câu ({selectedSet.size}/{p.max_select} đã chọn)
+            <ExerciseInstruction en={<>Choose exactly <b>{p.max_select}</b> {p.max_select === 1 ? 'sentence' : 'sentences'}.</>}
+              vi={<>Chọn đúng <b>{p.max_select}</b> câu</>} /> ({selectedSet.size}/{p.max_select} đã chọn)
           </div>
         ) : null}
 
@@ -949,7 +956,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </div>
         ) : null}
 
-        {speakers && <div className="rt-head"><h4>Hội thoại em đã xếp</h4><span>Đã chọn {items.filter(i => ansMap[i.id]).length}/{items.length}</span></div>}
+        {speakers && <div className="rt-head"><h4>{readingContext.ordered ? 'Hội thoại em đã xếp' : 'Chọn người nói'}</h4><span>Đã chọn {items.filter(i => ansMap[i.id]).length}/{items.length}</span></div>}
         {items.map((item, qIdx) => {
           if ((speakers && !isReview) || linkedAnswers) {
             const chunks = item.prompt.split(/_{2,}|\.{3,}|\{\{[^}]+\}\}/u);
@@ -1332,6 +1339,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       if (typeof value === 'string') counts.set(wordKey(value), (counts.get(wordKey(value)) ?? 0) + 1);
     }
     const usage = (word: string) => counts.get(wordKey(word)) ?? 0;
+    const reusable = options.every(o => !Number.isFinite(o.limit));
     const quota = (word: string) => options.find(o => wordKey(o.word) === wordKey(word))?.limit ?? Infinity;
 
     const allBlankIds =
@@ -1451,13 +1459,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         {/* Word Bank Box (only show chips when word_bank is configured; otherwise guide typing) */}
         {safeWordBank.length > 0 ? (
           <div className="book-word-bank p-3.5 rounded-xl bg-[var(--fc-study-workspace)] border border-[var(--fc-ui-divider)] space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-fc-muted">
-              <span>Word Bank (Bấm từ để điền nhanh hoặc chọn trong ô trống)</span>
-              {options.every(o => !Number.isFinite(o.limit)) ? (
-                <span className="text-[var(--fc-study-primary)] normal-case">
-                  • Các từ có thể dùng nhiều lần
-                </span>
-              ) : null}
+            <div className="text-xs font-semibold text-fc-muted">
+              <ExerciseInstruction
+                en={<>Tap a word in the word bank or choose one in a blank.{reusable && ' You can use words more than once.'}</>}
+                vi={<>Bấm từ để điền nhanh hoặc chọn trong ô trống.{reusable && ' Các từ có thể dùng nhiều lần.'}</>} />
             </div>
             <div className="flex flex-wrap gap-2">
               {safeWordBank.map((word) => {
@@ -1482,7 +1487,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </div>
         ) : (
           <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-xs font-semibold text-[var(--fc-study-pending)]">
-            Điền trực tiếp từ/cụm từ còn thiếu vào các ô trống bên dưới.
+            <ExerciseInstruction en="Type the missing words or phrases in the blanks below."
+              vi="Điền trực tiếp từ/cụm từ còn thiếu vào các ô trống bên dưới." />
           </div>
         )}
 
@@ -1622,7 +1628,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // ==========================================================================
   // 4. ORDERING (Drag & Drop + Up/Down Arrows + Auto vs Opinion Scale)
   // ==========================================================================
-  const timeline = presentation === 'paper' && mode !== 'key_editor' && usesReadingTimeline(activity);
+  const anonymousDialogue = readingContext?.kind === 'anonymousDialogue';
+  const dialogueOrder = presentation === 'paper' && mode !== 'key_editor' &&
+    readingContext?.kind !== 'sentences' && usesDialogueOrder(activity, anonymousDialogue);
+  const timeline = presentation === 'paper' && mode !== 'key_editor' && !dialogueOrder && usesReadingTimeline(activity);
   const renderOrdering = () => {
     const raw = activity.payload as OrderingPayload;
     const p = readingContext?.kind === 'sentences' ? { ...raw, items: readingContext.items } : raw;
@@ -1638,6 +1647,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     const expectedOrder = Array.isArray(activity.answer_key)
       ? activity.answer_key.map(String)
       : null;
+
+    if (dialogueOrder) return <DialogueOrder key={activity.id + mode + isReview}
+      turns={dialogueTurns(p.items, anonymousDialogue)} value={value} review={isReview}
+      expected={isReview && evaluation.hasKey ? expectedOrder : undefined} onChange={onChange} />;
 
     const moveItem = (fromIdx: number, toIdx: number) => {
       if (!interactive || !onChange) return;
@@ -1656,7 +1669,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     return (
       <div className="space-y-2.5">
         {readingContext?.kind === 'sentences' && readingContext.missing > 0 && <p className="rt-notes">
-          Còn {readingContext.missing} câu chưa đủ hai vế hoặc từ nối. Em có thể quay lại phần A và B để hoàn thành.</p>}
+          <ExerciseInstruction
+            en={<>Incomplete sentences: {readingContext.missing}. Go back to parts A and B to add the missing endings or linking words.</>}
+            vi={<>Còn {readingContext.missing} câu chưa đủ hai vế hoặc từ nối. Em có thể quay lại phần A và B để hoàn thành.</>} /></p>}
         {p.top_label ? (
           <div className="px-3 py-1.5 rounded-lg bg-[var(--fc-study-error-bg)] border border-[var(--fc-study-error)]/25 text-xs font-extrabold text-[var(--fc-study-error)] inline-block">
             ↑ {p.top_label}
@@ -2038,7 +2053,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fc-muted">
           <span>
-            Nhấp trực tiếp vào từ trong đoạn văn để gạch chân ({selectedSet.size} từ đã chọn)
+            <ExerciseInstruction en="Tap a word in the passage to underline it."
+              vi="Nhấp trực tiếp vào từ trong đoạn văn để gạch chân." /> ({selectedSet.size} từ đã chọn)
           </span>
           {p.target_hint ? (
             <span className="font-semibold text-[var(--fc-study-primary)]">
@@ -2518,7 +2534,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 className="w-full px-4 py-3 text-[16px] leading-relaxed bg-white border border-[var(--fc-ui-divider)] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[var(--fc-study-primary)]"
               />
               <div className="flex items-center justify-between text-xs text-fc-muted px-1">
-                <span>Viết đoạn văn hoàn chỉnh theo mẫu</span>
+                <ExerciseInstruction en="Use the model to write a complete paragraph." vi="Viết đoạn văn hoàn chỉnh theo mẫu." />
                 <span className="font-bold text-[var(--fc-study-primary)] tabular-nums">
                   Số từ (Word Count): {wordCount} từ
                 </span>
@@ -2554,6 +2570,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     );
   };
 
+  const isPaper = presentation === 'paper';
   const feedbackContext = {
     moduleType: 'extensive_reading' as const,
     containerId: bookId ?? activity.section_id,
@@ -2568,8 +2585,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     },
   };
   const studentPaper = presentation === 'paper' && (mode === 'taking' || mode === 'review');
-  const isCompactPaperReview =
-    mode === 'review' && presentation === 'paper' && !showTeacherSamples;
+  const isCompactPaperReview = mode === 'review' && isPaper && !showTeacherSamples;
+  const activityTitle = activity.title && !isCompactPaperReview && !sentenceStory && !opinion ? (
+    <div className={isPaper && /^(?:reading comprehension|chapter \d+ check)$/iu.test(activity.title.trim())
+      ? 'sr-only' : 'text-xs font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]'}>
+      {activity.title}
+    </div>
+  ) : null;
+  const { lang, vi, toggle } = useInstructionLanguage();
+  const taking = !isReview && mode !== 'key_editor';
+  const translation = taking && !timeline && !sentenceStory && !opinion
+    ? readingInstructionVi(activity.instruction) : undefined;
   const instructionHasLinks = splitWorksheetLinks(activity.instruction).some(part => part.kind === 'link');
   const hideCompactReviewHeader =
     isCompactPaperReview &&
@@ -2577,6 +2603,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     Boolean(reviewEvidence);
 
   return (
+    <InstructionLanguage.Provider value={taking ? translation ? lang : null : 'vi'}>
     <div
       data-activity-format={activity.activity_type}
       data-paper-activity={presentation === "paper" || undefined}
@@ -2586,7 +2613,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : ''
       }`}
     >
-      {!hideCompactReviewHeader && !timeline && !sentenceStory && !opinion && (
+      {hideCompactReviewHeader || timeline || sentenceStory || opinion ? activityTitle : (
       <div
         data-activity-instruction
         className={
@@ -2596,13 +2623,15 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         }
       >
         <div className="w-full space-y-1 min-w-0">
-          {activity.title && !isCompactPaperReview ? (
-            <div className={presentation === 'paper' && /^(?:reading comprehension|chapter \d+ check)$/iu.test(activity.title.trim())
-              ? 'sr-only' : 'text-xs font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]'}>
-              {activity.title}
+          {activityTitle}
+          {translation ? (
+            <div className="fc-instruction w-full">
+              <h3 lang={lang} className="min-w-0 flex-1 whitespace-pre-line break-words text-base font-bold leading-snug">
+                {vi ? translation : activity.instruction}
+              </h3>
+              {toggle}
             </div>
-          ) : null}
-          {instructionHasLinks ? (
+          ) : instructionHasLinks ? (
             <div className="text-sm sm:text-base text-[var(--fc-ui-text)] leading-relaxed whitespace-pre-wrap break-words">
               <WorksheetInlineLinks text={activity.instruction} />
             </div>
@@ -2641,7 +2670,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         );
       })() : null}
 
-      {activity.activity_type !== 'fill_word_bank' && activity.payload?.example_text?.trim() ? (
+      {!anonymousDialogue && readingContext?.kind !== 'speakers' && activity.activity_type !== 'fill_word_bank' && activity.payload?.example_text?.trim() ? (
         <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-selected)]/60 border border-[var(--fc-study-selected-border)] text-xs sm:text-sm italic text-fc-text">
           <span className="not-italic font-bold text-[var(--fc-study-primary)] mr-1.5">Example (Câu 0):</span>
           {renderFormattedExampleText(
@@ -2784,5 +2813,6 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : sentenceStory ? sentenceStory.story.rows.map((_, i) => String(i + 1))
           : Array.from(itemNavigation?.labels.values() ?? [])} />}
     </div>
+    </InstructionLanguage.Provider>
   );
 };

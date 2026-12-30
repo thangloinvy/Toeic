@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import React, { useMemo } from 'react';
 import {
   AlertTriangle,
@@ -105,6 +106,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
   ];
 
   const visibleSteps = stepIndicators.filter(step => step.available);
+  const { lang, vi, toggle } = useInstructionLanguage();
   const isComplete = revealStep >= 3;
 
   return (
@@ -130,6 +132,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
               : 'Mặt trước · Bước 1/2: Tự nhớ'}
           </span>
 
+          {toggle}
           <div
             className="flex flex-wrap items-center gap-1.5 text-[11px]"
             aria-label="Tiến trình mở gợi ý"
@@ -201,7 +204,8 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
 
             {!isComplete ? (
               <p className="text-sm text-[var(--fc-ui-muted)]">
-                Thử nhớ nghĩa tiếng Việt và cách đọc của từ trước khi lật thẻ.
+                <span lang={lang}>{vi ? 'Thử nhớ nghĩa tiếng Việt và cách đọc của từ trước khi lật thẻ.'
+                  : 'Try to remember the Vietnamese meaning and pronunciation before you flip the card.'}</span>
               </p>
             ) : (
               <div
@@ -229,7 +233,7 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
         ) : (
           <div className="text-center space-y-2.5 py-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--fc-study-primary)]">
-              Nhớ từ tiếng Anh tương ứng
+              <span lang={lang}>{vi ? 'Nhớ từ tiếng Anh tương ứng' : 'Recall the English word.'}</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <span className="text-2xl sm:text-3xl font-extrabold text-fc-pressed tracking-tight leading-snug">
@@ -553,7 +557,8 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
             <kbd className="fc-kbd" data-active="true">Space</kbd>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--fc-ui-muted)]">
-            <span>Phím 1–4 để chọn lịch ôn sẽ mở sau khi em lật thẻ.</span>
+            <span lang={lang}>{vi ? 'Phím 1–4 để chọn lịch ôn sẽ mở sau khi em lật thẻ.'
+              : 'After you flip the card, press 1–4 to choose when to review it.'}</span>
             {hasImage ? (
               <button
                 type="button"
@@ -572,7 +577,8 @@ export const ProgressiveFlashcardCard: React.FC<ProgressiveFlashcardCardProps> =
               ? `Em đã mở ${hintsUsed} gợi ý trước khi xem đáp án`
               : 'Nhớ trực tiếp không cần gợi ý'}
           </span>
-          <span>Bấm phím 1–4 để chọn lịch ôn · Phím A nghe lại phát âm</span>
+          <span lang={lang}>{vi ? 'Bấm phím 1–4 để chọn lịch ôn · Phím A nghe lại phát âm'
+            : 'Press 1–4 to schedule a review or A to hear the word again.'}</span>
         </div>
       )}
     </div>

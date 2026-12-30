@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useInstructionLanguage } from './shared/ExerciseInstruction';
 import {
   ArrowLeft,
   BookOpen,
@@ -101,6 +102,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   onVocabProposed,
   onNotify,
 }) => {
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [practiceItems, setPracticeItems] = useState<ErrorBankRecord[]>(items);
   const [unitIdx, setUnitIdx] = useState(0);
   const [selectedMap, setSelectedMap] = useState<Record<string, AnswerOption>>({});
@@ -746,7 +748,10 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 </span>
               )
             ) : (
-              <span className="text-xs text-fc-muted">Chọn đáp án rồi bấm Kiểm tra</span>
+              <span className="text-xs text-fc-muted" lang={lang}>
+                {vi ? 'Chọn đáp án rồi bấm Kiểm tra' : 'Choose an answer, then check it.'}
+                {toggle}
+              </span>
             )}
             <FcQuestionFeedbackButton
               moduleType="weakness_drill"
@@ -783,8 +788,9 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
         {maskState.maskStem && !isChecked ? (
           <div className="rounded-xl border border-fc-selected-border bg-fc-selected/70 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-fc-pressed">
             <Headphones className="w-4 h-4 text-fc-primary shrink-0" />
-            <span>
-              Đang che chữ câu hỏi để luyện tai — Nghe audio &amp; bấm chọn đáp án bên dưới.
+            <span lang={lang}>
+              {vi ? 'Đang che chữ câu hỏi để luyện tai. Nghe và chọn đáp án bên dưới.'
+                : 'The question is hidden. Listen and choose an answer below.'}
             </span>
           </div>
         ) : (

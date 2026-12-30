@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import { effectiveExamElapsed } from '../../utils/studentDelivery';
 import { parseListeningCues } from '../../utils/listeningCues';
 import { recordFailure } from '../../utils/diagnostics';
@@ -104,6 +105,7 @@ import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { ExamIndex } from '../exam/ExamIndex';
 import { FcErrorAlert } from '../ui/FcErrorAlert';
+import { ExamInstructions } from '../exam/ExamInstructions';
 import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionFormatRenderer';
 import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnotator';
 import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
@@ -1920,7 +1922,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       Bài tập có phần Nghe (Listening)
                     </div>
                     <div className="text-xs text-fc-pressed mt-0.5">
-                      Hãy bật loa hoặc đeo tai nghe và bấm nghe thử trước khi bắt đầu tính giờ.
+                      <ExerciseInstruction en="Test your speakers or headphones before you start the timer."
+                        vi="Hãy bật loa hoặc đeo tai nghe và bấm nghe thử trước khi bắt đầu tính giờ." />
                     </div>
                   </div>
                 </div>
@@ -2699,13 +2702,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     </nav>
   );
 
-  const renderGroupInstructionBanner = () => isGroupUnit ? (
-    <p className="exercise-hint">
-      {isReadingGroup ? 'Đọc văn bản' : 'Nghe đoạn ghi âm'} và trả lời câu {activeUnit.startNumber}
-      {activeUnit.startNumber !== activeUnit.endNumber && ` – ${activeUnit.endNumber}`}.
-    </p>
-  ) : null;
-
   const renderPreReadTimerBar = () => {
     const showControls =
       examPayload.assignment.pre_read_seconds !== null &&
@@ -2978,11 +2974,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               >
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-fc-pressed">
                   <Headphones className="w-4 h-4 text-fc-primary shrink-0" />
-                  <span>
-                    {q.part <= 2
-                      ? `Listening Part ${q.part} · Đang ẩn Script câu hỏi (chuẩn thi thật) — Nghe băng & bấm (A), (B), (C)${q.part === 1 ? ', (D)' : ''} bên dưới.`
-                      : 'Đang che chữ câu hỏi để luyện tai — Nghe băng & chọn phương án (A)–(D) bên dưới.'}
-                  </span>
+                  <ExerciseInstruction
+                    en={`The question is hidden. Listen and choose an answer (A–${q.part === 2 ? 'C' : 'D'}).`}
+                    vi={`Đang ẩn câu hỏi. Nghe và chọn phương án (A–${q.part === 2 ? 'C' : 'D'}) bên dưới.`} />
                 </span>
                 {listeningMaskState.canStudentToggle ? (
                   <button
@@ -3062,7 +3056,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       <span className="font-extrabold text-fc-pressed">
                         {clueState.unlocked
                           ? '✓ Đã hoàn thành Bước 1 (Tìm manh mối) — Đã mở khóa chọn đáp án'
-                          : 'Bước 1 (Bắt buộc): Tìm dấu hiệu / từ khóa manh mối trước khi chọn A–D'}
+                          : <ExerciseInstruction en="Step 1 is required. Find a clue or keyword before choosing A–D."
+                              vi="Bước 1 (Bắt buộc): Tìm dấu hiệu / từ khóa manh mối trước khi chọn A–D" />}
                       </span>
                     </div>
 
@@ -3417,7 +3412,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             timeSummary={`${questions.length} câu · ${assignment.time_limit_minutes} phút`}
           />
           <div className="exercise-content">
-        {/* Content Area */}
+        <ExamInstructions key={assignment.id} unit={activeUnit} list={inList}>
         {inList ? (
           <div>
             {examPayload.questions.map((q, idx) =>
@@ -3437,7 +3432,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : hasPassage ? (
           <div className="space-y-4">
-            {renderGroupInstructionBanner()}
             {renderPreReadTimerBar()}
             <div
               ref={splitContainerRef}
@@ -3570,7 +3564,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {renderGroupInstructionBanner()}
             {renderPreReadTimerBar()}
             {renderStickySharedAudio()}
             {isAudioGroup
@@ -3585,6 +3578,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             {!isClockPaused && renderExamNavigation()}
           </div>
         )}
+        </ExamInstructions>
           </div>
         </div>
         </div>

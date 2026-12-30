@@ -21,6 +21,7 @@ import type {
   VocabCardRecord,
 } from '../types';
 import { getErrorMasteryThreshold } from './errorMasteryConfig';
+import { isReadingSubmissionCompletedByStudent } from './progressStatusHelpers';
 
 export type DiagnosticReportScope = 'all_pending' | 'unmastered_only' | 'all';
 
@@ -887,7 +888,7 @@ export function buildStudentFiveLayerDiagnosticReport(
       if (secs.length === 0) return null;
       const completedSectionsCount = secs.filter((sec) => {
         const sub = readingSubBySection.get(sec.id);
-        return sub && (sub.status === 'submitted' || sub.status === 'reviewed');
+        return isReadingSubmissionCompletedByStudent(sub);
       }).length;
       return {
         bookId: book.id,

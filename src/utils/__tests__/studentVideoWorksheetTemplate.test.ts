@@ -176,6 +176,12 @@ assert.equal(q17Meta.stageIndex, 1);
 
 // Verify all 8 specialized block kinds appear
 const allBlocks = model.stages.flatMap((s) => s.subSections.flatMap((sub) => sub.blocks));
+const reasons = allBlocks.find(block => block.kind === 'listening_split_2b');
+const details = allBlocks.find(block => block.kind === 'listening_split_2c');
+assert.match(reasons?.listeningGuideEn ?? '', /choose one or more reasons/);
+assert.match(reasons?.listening2bGuide ?? '', /chọn một hoặc nhiều lý do/);
+assert.match(details?.listeningGuideEn ?? '', /8 missing details/);
+assert.match(details?.listening2cGuide ?? '', /8 chi tiết/);
 const kinds = new Set(allBlocks.map((b) => b.kind));
 for (const expected of [
   'open_auto',

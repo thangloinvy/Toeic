@@ -978,8 +978,8 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
   .reading-edition .edition-spread:has(.book-page-controls) [data-paper-exercises] { overflow: visible; }
   .reading-edition .book-judgment { padding-block: .8125rem; }
   .reading-edition .book-judgment > div:first-child { gap: .5rem; }
-  .reading-edition [data-activity-instruction] h3 { font-size: 1rem; }
   .reading-edition .edition-evidence { position: relative; }
+  .reading-edition [data-activity-instruction] h3 { font-size: 1rem; }
   .reading-edition .edition-spread [data-paper-footer] { justify-content: space-between; }
   .reading-edition .book-judgment { scroll-margin-block-start: 4rem; }
 }

@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import { useState } from 'react';
 import { BookOpen, Check, ChevronDown, PencilLine, Undo2 } from 'lucide-react';
 import type { MatchingPayload, ShortAnswerPayload } from '../../types/reading';
@@ -31,7 +32,9 @@ export function DecodeMeanings({ context, payload, value, onChange }: {
   return (
     <section className="rt-decode">
       <div className="rt-head"><h4>Đọc lại đoạn văn</h4><span>Đã nối {matched}/{payload.right_items.length}</span></div>
-      <p>{tokens.some(t => t.marked) ? 'Các từ em gạch chân ở bài trước được tô màu.' : 'Em chưa gạch chân từ nào ở bài trước.'}</p>
+      <p>{tokens.some(t => t.marked)
+        ? <ExerciseInstruction en="The words you underlined in the last exercise are highlighted." vi="Các từ em gạch chân ở bài trước được tô màu." />
+        : <ExerciseInstruction en="You didn’t underline any words in the last exercise." vi="Em chưa gạch chân từ nào ở bài trước." />}</p>
       <blockquote lang="en">{tokens.map(t => <span key={t.index}>{t.leadingPunct}
         {t.marked ? <mark>{t.wordCore}</mark> : t.wordCore}{t.trailingPunct}{' '}</span>)}</blockquote>
       {payload.right_items.map(right => {
@@ -67,7 +70,9 @@ export function Dialogue({ lines, ids = [], responses = {}, change }: {
     <div className="rt-dialogue">
       {change && <>
         <div className="rt-head"><h4>Chọn lời thoại</h4><span aria-live="polite">Đã điền {filled}/{ids.length}</span></div>
-        <p>{full ? 'Chọn lại một lời thoại để gỡ hoặc sửa câu trả lời bên dưới.' : 'Bấm vào lời thoại để điền vào ô trống tiếp theo.'}</p>
+        <p>{full
+          ? <ExerciseInstruction en="Tap a line again to remove it, or edit your answer below." vi="Chọn lại một lời thoại để gỡ hoặc sửa câu trả lời bên dưới." />
+          : <ExerciseInstruction en="Tap a line to fill the next blank." vi="Bấm vào lời thoại để điền vào ô trống tiếp theo." />}</p>
       </>}
       {lines.map(({ speaker, text }, i) => {
         const active = ids.findIndex(id => responses[id] === text);

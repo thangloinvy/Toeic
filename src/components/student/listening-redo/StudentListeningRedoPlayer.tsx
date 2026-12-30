@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../../shared/ExerciseInstruction';
 import { TimedTranscript } from '../TimedTranscript';
 import { listeningText, parseListeningCues } from '../../../utils/listeningCues';
 import { ListeningAudioRetryNotice, type AudioRetryStatus } from './ListeningAudioRetryNotice';
@@ -225,6 +226,7 @@ export const StudentListeningRedoPlayer: React.FC<
   const [replayCount, setReplayCount] = useState<number>(0);
 
   // Step 1 Dictation state
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [typedSentence, setTypedSentence] = useState('');
   const [hasCheckedStep1, setHasCheckedStep1] = useState(false);
   const [revealedHintIndices, setRevealedHintIndices] = useState<number[]>([]);
@@ -944,12 +946,16 @@ export const StudentListeningRedoPlayer: React.FC<
                 <span>{currentItem.dictation_role_label_vi}</span>
               </div>
               <p className="text-xs sm:text-sm text-[var(--fc-ui-muted)]">
-                Mỗi câu chỉ cần chép đúng 1 câu then chốt gồm{' '}
-                <b className="text-[var(--fc-ui-text)]">{matchResult.totalWords} từ</b>. Nhấn phím{' '}
-                <kbd className="px-1.5 py-0.5 rounded border border-fc-control bg-fc-workspace text-[11px] font-bold">
-                  Ctrl + Space
-                </kbd>{' '}
-                để nghe lại ngay khi đang gõ.
+                <span lang={lang}>
+                  {vi ? 'Chỉ chép một câu then chốt gồm ' : 'Type just the key sentence. It has '}
+                  <b className="text-[var(--fc-ui-text)]">{matchResult.totalWords} {vi ? 'từ' : 'words'}</b>.
+                  {vi ? ' Nhấn ' : ' Press '}
+                  <kbd className="px-1.5 py-0.5 rounded border border-fc-control bg-fc-workspace text-[11px] font-bold">
+                    Ctrl + Space
+                  </kbd>
+                  {vi ? ' để nghe lại ngay khi đang gõ.' : ' to listen again as you type.'}
+                </span>
+                {toggle}
               </p>
             </div>
 
@@ -1044,7 +1050,8 @@ export const StudentListeningRedoPlayer: React.FC<
                     Em đã mở gợi ý {revealedHintIndices.length}/{matchResult.totalWords} từ (vượt ngưỡng tự lực cho phép {allowedHints} từ).
                   </div>
                   <p className="text-xs sm:text-sm leading-relaxed text-fc-pending">
-                    Giờ em đã nhận ra âm của cả câu rồi — hãy nghe lại và tự gõ lại câu này một lượt không phụ thuộc gợi ý để vượt qua Bước 1 nhé!
+                    <span lang={lang}>{vi ? 'Hãy nghe lại và tự gõ cả câu không dùng gợi ý để vượt qua Bước 1.'
+                      : 'Listen again and type the whole sentence without hints to finish Step 1.'}</span>
                   </p>
                 </div>
               </div>
@@ -1143,12 +1150,9 @@ export const StudentListeningRedoPlayer: React.FC<
               {hasCheckedStep1 && !matchResult.allMatched ? (
                 <div className="rounded-xl bg-fc-error-bg border border-fc-error/30 px-4 py-3 text-xs sm:text-sm text-fc-error flex items-center justify-between gap-2">
                   <span>
-                    Đã khớp <b>{matchResult.matchedCount}/{matchResult.totalWords}</b> từ — các khe{' '}
-                    <code className="font-mono font-bold">_____</code> ở trên là những từ em chưa nghe ra, hãy bấm{' '}
-                    <kbd className="px-1.5 py-0.5 rounded bg-white border border-fc-error/30 text-[11px] font-bold">
-                      Ctrl + Space
-                    </kbd>{' '}
-                    nghe lại chỗ đó nhé!
+                    Đã khớp <b>{matchResult.matchedCount}/{matchResult.totalWords}</b> từ.{' '}
+                    <span lang={lang}>{vi ? 'Nhấn Ctrl + Space để nghe lại những từ còn trống.'
+                      : 'Press Ctrl + Space to listen for the missing words.'}</span>
                   </span>
                 </div>
               ) : null}
@@ -1162,7 +1166,8 @@ export const StudentListeningRedoPlayer: React.FC<
                         Hoàn thành Bước 1 · Bắt âm chuẩn xác!
                       </div>
                       <div className="text-xs">
-                        Bây giờ em đã nghe rõ câu chốt. Hãy sang Bước 2 để chọn lại đáp án đúng nhé!
+                        <span lang={lang}>{vi ? 'Sang Bước 2 để chọn lại đáp án đúng nhé!'
+                          : 'Go to Step 2 and choose the correct answer.'}</span>
                       </div>
                     </div>
                   </div>
@@ -1192,14 +1197,17 @@ export const StudentListeningRedoPlayer: React.FC<
         <div className="exercise-section space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fc-ui-divider)] pb-3">
             <div className="space-y-1 flex-1 min-w-[220px]">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
-                Bước 2 · Nghe &amp; làm lại câu hỏi (Không nhớ vị trí cũ)
+              <span className="text-xs font-extrabold tracking-wider text-[var(--fc-ui-primary)]" lang={lang}>
+                {vi ? 'Bước 2 · Nghe và chọn lại đáp án. Các phương án đã được đảo thứ tự.'
+                  : 'Step 2 · Listen and answer again. The choices have been shuffled.'}
               </span>
+              {toggle}
               {step2Mask.maskStem && !step2ChosenCorrect ? (
                 <div className="rounded-xl border border-fc-selected-border bg-fc-selected/70 px-3 py-2 text-xs font-semibold text-fc-pressed flex items-center gap-1.5">
                   <Headphones className="w-3.5 h-3.5 text-fc-primary shrink-0" />
                   <span>
-                    Đang che chữ câu hỏi — Nghe băng &amp; chọn ngay phương án đúng bên dưới.
+                    <span lang={lang}>{vi ? 'Đang che chữ câu hỏi. Nghe và chọn phương án đúng bên dưới.'
+                      : 'The question is hidden. Listen and choose the correct answer below.'}</span>
                   </span>
                 </div>
               ) : (

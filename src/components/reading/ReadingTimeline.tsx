@@ -1,7 +1,9 @@
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowRightLeft, ArrowUp, BookOpen, Check, CheckCheck, GripVertical, ListOrdered, Undo2, X } from 'lucide-react';
 import type { OrderingPayload } from '../../types/reading';
 import { WorksheetInlineLinks } from '../shared/WorksheetInlineLinks';
+import { readingInstructionVi } from './readingInstructions';
 import { Points } from './ReadingResults';
 import { moveEvent, timelineFeedback, timelineOrder } from './readingTimelineModel';
 import './readingTimeline.css';
@@ -16,6 +18,7 @@ interface Props {
 }
 
 export function ReadingTimeline({ items, value, instruction, review, expected, onChange }: Props) {
+  const { lang, vi, toggle } = useInstructionLanguage();
   const ids = items.map(item => item.id);
   const saved = timelineOrder(ids, value);
   const order = saved ?? ids;
@@ -37,6 +40,7 @@ export function ReadingTimeline({ items, value, instruction, review, expected, o
   const noAnswer = review && !saved;
   const prompt = /^Put sentences a[–-]f in the correct order\.?$/i.test(instruction.trim()) && ids.length === 6
     ? 'Put the six events in the correct order.' : instruction;
+  const translation = editing ? readingInstructionVi(prompt) : undefined;
 
   useLayoutEffect(() => {
     const index = focusIndex.current;
@@ -75,7 +79,10 @@ export function ReadingTimeline({ items, value, instruction, review, expected, o
     </div>
     <p className="timeline-prompt">{showKey ? 'Đây là trình tự các sự kiện trong truyện.'
       : noAnswer ? 'Em chưa xếp các sự kiện trong bài này.'
-      : key ? timelineFeedback(order, key) : <WorksheetInlineLinks text={prompt} />}</p>
+      : key ? timelineFeedback(order, key) : <>
+        {translation ? <span lang={lang}>{vi ? translation : prompt}</span> : <WorksheetInlineLinks text={prompt} />}
+        {editing && toggle}
+      </>}</p>
     {(!noAnswer || key) && <div className="timeline-tabs" role="group" aria-label="Chế độ xem">
       <button type="button" aria-pressed={!alternate} onClick={() => setAlternate(false)}>
         <ListOrdered size={17} aria-hidden />{review ? 'Bài của em' : 'Sắp xếp'}
@@ -85,9 +92,10 @@ export function ReadingTimeline({ items, value, instruction, review, expected, o
       </button>
     </div>}
     {editing && <div className="timeline-help">
-      <span>{reading ? 'Đọc lại câu chuyện theo thứ tự em vừa xếp.' :
-        <><span className="timeline-wide">Kéo thẻ hoặc dùng mũi tên để đổi vị trí.</span>
-          <span className="timeline-narrow">Dùng mũi tên để đổi vị trí.</span></>}</span>
+      <span lang={lang}>{reading
+        ? vi ? 'Đọc lại câu chuyện theo thứ tự em vừa xếp.' : 'Read the story in the order you chose.'
+        : <><span className="timeline-wide">{vi ? 'Kéo thẻ hoặc dùng mũi tên để đổi vị trí.' : 'Drag the cards or use the arrows to move them.'}</span>
+          <span className="timeline-narrow">{vi ? 'Dùng mũi tên để đổi vị trí.' : 'Use the arrows to move the cards.'}</span></>}</span>
       <span className="timeline-wide">{ids.length} sự kiện</span>{undoButton}
     </div>}
     <span className="sr-only" role="status">{notice}</span>

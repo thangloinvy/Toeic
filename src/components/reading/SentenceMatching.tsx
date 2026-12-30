@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Link2, ListChecks, PawPrint, Pencil, Undo2 } from 'lucide-react';
 import { commitMatchingPair, findNextUnpairedLeftId, normalizeMatchingAnswerMap } from '../../utils/matchingBoardHelper';
@@ -30,6 +31,7 @@ export function SentenceMatching({ template, value, onChange, flow }: {
   value: AnswerMap;
   onChange?: (answer: AnswerMap) => void;
 }) {
+  const { lang, vi, toggle } = useInstructionLanguage();
   const { starts, endings, partB, buck } = template;
   // The teacher's student preview has no persistence callback.
   const [preview, setPreview] = useState(value);
@@ -84,14 +86,15 @@ export function SentenceMatching({ template, value, onChange, flow }: {
   return (
     <section ref={board} tabIndex={-1} aria-label={title} className="sentence-match" data-view={view}>
       <div className="sm-line">
-        <h4>{title}</h4>
+        <h4 lang={view === 'choose' && !selected ? lang : 'vi'}>{!vi && view === 'choose' && !selected ? 'Match the sentence halves' : title}</h4>
+        {toggle}
         {view === 'list' || !reading
           ? <span className="sm-progress">Đã nối {count}/{starts.length}</span>
           : <button type="button" onClick={() => show('list')}><ListChecks size={19} />Xem lại</button>}
       </div>
       {view === 'list' ? (
         <>
-          <p>Chọn một câu để sửa hoặc nối tiếp.</p>
+          <p lang={lang}>{vi ? 'Chọn một câu để sửa hoặc nối tiếp.' : 'Choose a sentence to edit or finish.'}</p>
           <div className="sm-list">
             {starts.map(s => (
               <button type="button" key={s.id} onClick={() => show('choose', s.id)}>
@@ -134,7 +137,7 @@ export function SentenceMatching({ template, value, onChange, flow }: {
               <Sentence start={active.start} ending={selected} />
             </div>
             {partB && (selected?.gap ?? endings.some(e => e.gap)) &&
-              <p className="sm-note">Điền từ nối ở phần B.</p>}
+              <p className="sm-note" lang={lang}>{vi ? 'Điền từ nối ở phần B.' : 'Add the linking word in Part B.'}</p>}
             {buck && <img src={snow} alt="" width="260" height="132" />}
           </div>
           {reading ? (
@@ -153,8 +156,8 @@ export function SentenceMatching({ template, value, onChange, flow }: {
           ) : (
             <div className="sm-group">
               <div className="sm-line">
-                <h5>Chọn vế sau</h5>
-                <span>Mỗi vế dùng một lần</span>
+                <h5 lang={lang}>{vi ? 'Chọn vế sau' : 'Choose an ending'}</h5>
+                <span lang={lang}>{vi ? 'Mỗi vế dùng một lần' : 'Use each ending once.'}</span>
               </div>
               <div className="sm-options">
                 {endings.map(item => {
@@ -179,7 +182,7 @@ export function SentenceMatching({ template, value, onChange, flow }: {
               ? <button type="button" className="sm-action" onClick={() => show('choose')}><Undo2 size={17} />Đổi vế sau</button>
               : selected
                 ? <button type="button" onClick={() => choose(selected.id)}><Undo2 size={17} />Gỡ vế đã chọn</button>
-                : <span>Chọn một vế để đọc câu vừa ghép.</span>}
+                : <span lang={lang}>{vi ? 'Chọn một vế để đọc câu vừa ghép.' : 'Choose an ending to read the full sentence.'}</span>}
             <button type="button" className="sm-action sm-next" onClick={() => next ? show('choose', next) : show('list')}>
               {next ? 'Câu tiếp theo' : 'Xem lại bài'}<ArrowRight size={17} />
             </button>

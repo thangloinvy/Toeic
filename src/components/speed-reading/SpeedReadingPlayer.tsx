@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1002,8 +1003,9 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                   Sẵn sàng đo tốc độ WPM &amp; Trả lời câu hỏi (Đóng văn bản)
                 </h3>
                 <p className="text-base text-fc-text leading-relaxed">
-                  Đoạn văn có tổng cộng <b>{task.word_count} từ</b>. Khi em bấm{' '}
-                  <b>Hoàn thành đọc</b>, văn bản sẽ <b>khóa và ẩn ngay lập tức</b> để kiểm tra trí nhớ ý chính!
+                  <ExerciseInstruction
+                    en={<>Read the <b>{task.word_count}-word</b> passage carefully. When you finish reading, the text will disappear and you’ll answer questions from memory.</>}
+                    vi={<>Đoạn văn có <b>{task.word_count} từ</b>. Khi em bấm <b>Hoàn thành đọc</b>, văn bản sẽ ẩn ngay để em trả lời câu hỏi theo trí nhớ.</>} />
                 </p>
                 <button
                   type="button"
@@ -1021,7 +1023,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/25 text-xs">
                   <span className="font-semibold text-[var(--fc-study-success-ink)] inline-flex items-center gap-1.5">
                     <Timer className="w-4 h-4 text-[var(--fc-study-success)] shrink-0" />
-                    Đang bấm giờ ngầm... Hãy đọc trôi chảy và nắm ý chính ({elapsedSecondsDisplay}s)
+                    <ExerciseInstruction en="Read at a steady pace and focus on the main idea."
+                      vi="Hãy đọc trôi chảy và nắm ý chính." /> ({elapsedSecondsDisplay}s)
                   </span>
                   <button
                     type="button"
@@ -1291,7 +1294,9 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               <div className="max-w-xl mx-auto p-8 rounded-2xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] text-center space-y-3">
                 <Target className="w-8 h-8 text-[var(--fc-study-pending)] mx-auto" />
                 <div className="text-xs font-bold uppercase tracking-wide text-[var(--fc-study-pending)]">
-                  Câu Scan {scanItemIdx + 1}/{task.scan_items.length} — Đọc kỹ từ khóa trước khi mở văn bản!
+                  Câu Scan {scanItemIdx + 1}/{task.scan_items.length} · <ExerciseInstruction
+                    en="Look for key words in the question before the passage opens."
+                    vi="Đọc kỹ từ khóa trước khi mở văn bản!" />
                 </div>
                 <div className="text-lg font-extrabold text-[var(--fc-ui-text)]">
                   {task.scan_items[scanItemIdx].prompt}
@@ -1312,7 +1317,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     <div className="p-4 rounded-2xl border border-[var(--fc-study-pending)]/25 bg-[var(--fc-study-pending-bg)] space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[var(--fc-study-pending)]">
-                          Tìm câu chứa đáp án ({scanItemIdx + 1}/{task.scan_items.length}):
+                          <ExerciseInstruction en="Find the sentence that contains the answer."
+                            vi="Tìm câu chứa đáp án." /> ({scanItemIdx + 1}/{task.scan_items.length})
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
                           <FcQuestionFeedbackButton

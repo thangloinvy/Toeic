@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -316,9 +317,11 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
               <div className="fluency-mascot-heading" data-testid="speaking-prep-mascot">
                 <FluencyMascot variant="welcome" />
                 <p className="fluency-mascot-hint">
-                  {activeTask.model_audio_url
-                    ? 'Nghe bài mẫu, rồi nói thử thành tiếng.'
-                    : 'Đọc yêu cầu của bài, rồi nói thử thành tiếng.'}
+                  <ExerciseInstruction key={activeTask.id}
+                    en={activeTask.model_audio_url ? 'Listen to the example, then practise speaking aloud.'
+                      : 'Read the task, then practise speaking aloud.'}
+                    vi={activeTask.model_audio_url ? 'Nghe bài mẫu, rồi nói thử thành tiếng.'
+                      : 'Đọc yêu cầu của bài, rồi nói thử thành tiếng.'} />
                 </p>
               </div>
             )}
@@ -439,7 +442,8 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     Trang luyện Shadowing / Chấm phát âm miễn phí
                   </div>
                   <div className="text-[var(--fc-study-primary)]">
-                    Bấm mở trang luyện tập, sau đó dán link kết quả / % điểm vào ô nộp bên cạnh.
+                    <ExerciseInstruction en="Open the practice page, then paste your results link or score percentage into the submission box."
+                      vi="Bấm mở trang luyện tập, sau đó dán link kết quả / % điểm vào ô nộp bên cạnh." />
                   </div>
                 </div>
                 <a
@@ -656,7 +660,8 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 <div className="p-2.5 rounded-xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 text-xs text-[var(--fc-study-pending)] flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-[var(--fc-study-pending)] shrink-0 mt-0.5" />
                   <span>
-                    Hãy bấm nghe từng mốc thời gian giáo viên đánh dấu bên dưới, sửa phát âm rồi dán link bản thu mới tại đây.
+                    <ExerciseInstruction en="Listen to each part your teacher marked. Practise your pronunciation, then paste a link to your new recording here."
+                      vi="Hãy bấm nghe từng mốc thời gian giáo viên đánh dấu bên dưới, sửa phát âm rồi dán link bản thu mới tại đây." />
                   </span>
                 </div>
               ) : null}

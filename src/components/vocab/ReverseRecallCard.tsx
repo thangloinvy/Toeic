@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import React from 'react';
 import {
   AlertTriangle,
@@ -75,7 +76,8 @@ export const ReverseRecallCardFront: React.FC<ReverseRecallCardFrontProps> = ({
       {/* Top label & optional typing toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fc-selected border border-fc-selected-border text-[11px] font-bold text-fc-hover">
-          Nhìn ảnh &amp; nghĩa → Nhớ từ tiếng Anh
+          <ExerciseInstruction en="Use the picture and meaning to recall the English word."
+            vi="Nhìn ảnh và nghĩa để nhớ từ tiếng Anh." />
         </span>
 
         {!flipped ? (

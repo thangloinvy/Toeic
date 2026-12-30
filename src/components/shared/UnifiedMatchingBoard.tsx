@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from './ExerciseInstruction';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
@@ -585,6 +586,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
     [leftItems]
   );
 
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [viewMode, setViewMode] = useState<'columns' | 'vocab_grid'>(() =>
     interactive && !isReview && isCompactVocabStyle ? 'vocab_grid' : 'columns'
   );
@@ -811,8 +813,9 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
         <span className="inline-flex items-center gap-1.5">
           <MousePointerClick className="w-3.5 h-3.5 text-fc-primary shrink-0" />
           <span>
-            {interactive
+            {interactive ? <><span lang={lang}>{vi
               ? 'Chạm vào câu để chọn đáp án ngay, chạm 2 thẻ, hoặc kéo thẻ nối cặp.'
+              : 'Tap a question to choose an answer, tap two cards, or drag one card onto another.'}</span>{toggle}</>
               : 'Kết quả ghép cặp bên dưới:'}
           </span>
         </span>
@@ -870,8 +873,11 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
       {/* Live Sticky Selection Helper */}
       {interactive && selectedTile ? (
         <div className="sticky top-0 z-20 rounded-xl bg-fc-primary text-white px-3 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-bold">
-            {selectedTile.side === 'left'
+          <span className="font-bold" lang={lang}>
+            {!vi ? selectedTile.side === 'left'
+              ? `Choose an answer for item (${selectedTile.id}).`
+              : `Tap a question (1–${leftItems.length}) to match card (${selectedTile.id}).`
+              : selectedTile.side === 'left'
               ? `Đang chọn mục (${selectedTile.id}) — Chạm 1 đáp án bên dưới/cột phải để ghép`
               : `Đang chọn thẻ (${selectedTile.id}) — Chạm vào câu (1–${leftItems.length}) để ghép`}
           </span>
@@ -1200,12 +1206,12 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                             : 'border-fc-control bg-fc-workspace/80 hover:border-fc-primary hover:bg-fc-selected/50 text-fc-muted hover:text-fc-hover'
                       }`}
                     >
-                      <span>
+                      <span lang={lang}>
                         {selectedTile?.side === 'right'
-                          ? `Bấm để nối với (${selectedTile.id})`
+                          ? vi ? `Bấm để nối với (${selectedTile.id})` : `Tap to match with (${selectedTile.id})`
                           : isDropTarget
-                            ? 'Thả vào đây để nối cặp!'
-                            : 'Chạm chọn đáp án hoặc kéo thẻ vào đây'}
+                            ? vi ? 'Thả vào đây để nối cặp!' : 'Drop here to match.'
+                            : vi ? 'Chạm chọn đáp án hoặc kéo thẻ vào đây' : 'Tap to choose or drag a card here.'}
                       </span>
                       {isPickerOpen ? (
                         <ChevronUp className="w-3.5 h-3.5 shrink-0" />
@@ -1315,7 +1321,7 @@ export const UnifiedReadingMatchingBoard: React.FC<UnifiedReadingMatchingBoardPr
                     className="ml-3 sm:ml-4 rounded-xl border-2 border-fc-selected-border bg-white p-2.5 shadow-md space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-fc-pressed px-1">
-                      <span>Chọn đáp án ghép cho mục ({li.id}):</span>
+                      <span lang={lang}>{vi ? 'Chọn đáp án ghép cho mục' : 'Choose a match for item'} ({li.id})</span>
                       <button
                         type="button"
                         onClick={() => {

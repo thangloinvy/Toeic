@@ -90,6 +90,13 @@ def check_exam(page, code, width, height, count, *, indexed_only=False):
         error.click()
         raise AssertionError(page.locator("details").first.inner_text())
     option.click()
+    directions = page.locator('.exercise-content > .exercise-hint')
+    expect(directions).to_contain_text('Choose the best answer.')
+    directions.get_by_role('button', name='Xem hướng dẫn bằng tiếng Việt').click()
+    expect(directions).to_contain_text('Chọn đáp án phù hợp nhất.')
+    expect(option).to_have_attribute('aria-pressed', 'true')
+    directions.get_by_role('button', name='Show instructions in English').click()
+    expect(directions).to_contain_text('Choose the best answer.')
     expect(page.get_by_text(f"Đã làm 1/{count}", exact=False).first).to_be_visible()
     check_navigation(page, count, width, height)
     if indexed_only:

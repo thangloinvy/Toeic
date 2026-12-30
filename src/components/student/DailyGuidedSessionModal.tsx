@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { MascotGuideTip } from '../mascots/MascotGuideTip';
@@ -988,9 +989,14 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
 
                 {plan.level === 'guided' && errorPhase === 'answering' && (
                   <p className="rounded-xl bg-fc-selected p-3 text-sm text-fc-pressed">
-                    {currentErrorItem.part <= 4 ? 'Nghe ý chính rồi loại đáp án lặp từ gây nhiễu.' :
-                      currentErrorItem.part === 7 ? 'Tìm câu có bằng chứng trong đoạn văn trước khi chọn.' :
-                      'Xác định từ loại và thì của động từ ở hai bên chỗ trống.'}
+                    {currentErrorItem.part <= 4
+                      ? <ExerciseInstruction en="Listen for the main idea. Watch out for misleading answers that repeat words from the recording."
+                          vi="Nghe ý chính rồi loại đáp án lặp từ gây nhiễu." />
+                      : currentErrorItem.part === 7
+                        ? <ExerciseInstruction en="Find a sentence in the passage that supports your answer before you choose."
+                            vi="Tìm câu có bằng chứng trong đoạn văn trước khi chọn." />
+                        : <ExerciseInstruction en="Check the parts of speech and verb tenses on both sides of the blank."
+                            vi="Xác định từ loại và thì của động từ ở hai bên chỗ trống." />}
                   </p>
                 )}
                 <div className="bg-white rounded-3xl border border-fc-divider shadow-sm p-5 sm:p-7 space-y-4">

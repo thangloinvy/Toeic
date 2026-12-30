@@ -12,7 +12,7 @@ interface FcReadingProgressCardProps {
   title: string;
   presentation?: "paper";
   paperHeading?: React.ReactNode;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   badge?: string;
   sections: readonly FcReadingSectionItem[];
   headerExtra?: React.ReactNode;

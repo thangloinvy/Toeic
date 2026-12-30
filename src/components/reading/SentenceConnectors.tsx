@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Link2, Undo2 } from 'lucide-react';
 import { evaluateGapAnswerDetail } from '../../utils/readingEngine';
@@ -65,7 +66,9 @@ export function SentenceConnectors({ flow, value, onChange, answerKey }: {
         <h4>Điền từ nối</h4>
         <span aria-live="polite">Đã điền {filled}/{rows.length}</span>
       </div>
-      {onChange && <p>Chọn ô trống trong câu em đã ghép ở {sourceLabel}.{twice && ' Mỗi từ nối dùng hai lần.'}</p>}
+      {onChange && <p><ExerciseInstruction
+        en={<>Select a blank in a sentence you matched in {sourceLabel.startsWith('bài ') ? 'exercise ' + sourceLabel.slice(4) : 'the matching exercise'}.{twice && ' Use each linking word twice.'}</>}
+        vi={<>Chọn ô trống trong câu em đã ghép ở {sourceLabel}.{twice && ' Mỗi từ nối dùng hai lần.'}</>} /></p>}
       {rows.map(({ leftId, start, ending, blankId }) => {
         const word = value[blankId] ?? '';
         const open = Boolean(ending && active === blankId && onChange);

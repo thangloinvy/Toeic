@@ -1,4 +1,5 @@
-import type { ReadingActivityRecord, ReadingSectionRecord, ReadingStudentActivityAnswer, ReadingSubmissionRecord } from '../../types/reading';
+import type { OrderingPayload, ReadingActivityRecord, ReadingSectionRecord, ReadingStudentActivityAnswer, ReadingSubmissionRecord } from '../../types/reading';
+import { timelineOrder } from './readingTimelineModel';
 import { isReadingSubmissionCompletedByStudent, type ReadingProgressInput } from '../../utils/progressStatusHelpers';
 
 export type BookActivityState = 'locked' | 'read_only' | 'idle' | 'draft' | 'submitted' | 'reviewed';
@@ -19,6 +20,10 @@ function hasAnswerContent(value: unknown): boolean {
 }
 
 export function hasActivityResponse(activity: ReadingActivityRecord, answer: ReadingStudentActivityAnswer): boolean {
+  if (activity.activity_type === 'ordering') {
+    const ids = (activity.payload as OrderingPayload).items.map(i => i.id);
+    return ids.length > 0 && Boolean(timelineOrder(ids, answer));
+  }
   if (activity.activity_type === 'short_answer' && answer && typeof answer === 'object' && !Array.isArray(answer)) {
     // Reviewer/rewrite metadata is not evidence of an answered activity.
     const { choice, responses } = answer as { choice?: unknown; responses?: unknown };

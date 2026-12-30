@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -338,7 +339,8 @@ export const SpeakingLiveRecorder: React.FC<SpeakingLiveRecorderProps> = ({
               Thu âm luyện tập
             </h3>
             <p className="text-xs text-[var(--fc-ui-muted)]">
-              Bản thu chỉ lưu tạm. Hãy tải xuống để giữ lại, rồi dán liên kết bản thu vào ô bên dưới để nộp.
+              <ExerciseInstruction en="This recording is temporary. Download it to keep a copy, then paste a link to your recording below to submit it."
+                vi="Bản thu chỉ lưu tạm. Hãy tải xuống để giữ lại, rồi dán liên kết bản thu vào ô bên dưới để nộp." />
             </p>
           </div>
         </div>

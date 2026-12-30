@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../../shared/ExerciseInstruction';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -88,6 +89,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
     }
     return init;
   });
+  const { lang, vi, toggle } = useInstructionLanguage();
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
   const [rightSlotWrongFixTries, setRightSlotWrongFixTries] = useState<
     Record<string, number>
@@ -169,7 +171,10 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
             <span>Chặng 3 · Bác sĩ Bắt bệnh câu sai</span>
           </h3>
           <p className="text-base text-fc-text leading-relaxed">
-            Chọn đúng vị trí gạch chân mắc lỗi (A, B, C hoặc D) và chỉ gõ cụm từ thay thế cho vị trí đó.
+            <span lang={lang}>{vi
+              ? 'Chọn đúng vị trí gạch chân mắc lỗi (A, B, C hoặc D) và chỉ gõ cụm từ thay thế cho vị trí đó.'
+              : 'Choose the underlined part with a mistake (A, B, C or D). Type only the replacement phrase.'}</span>
+            {toggle}
           </p>
         </div>
 
@@ -597,7 +602,8 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                       </div>
                     ) : !isPassed ? (
                       <div className="text-sm text-fc-muted font-medium px-1">
-                        Chạm vào 1 trong 4 phần gạch chân <b>(A), (B), (C), (D)</b> ở câu trên để mở thanh nhập cụm sửa.
+                        <span lang={lang}>{vi ? 'Chạm vào một phần gạch chân ở câu trên để nhập cụm sửa.'
+                          : 'Tap an underlined part above to enter your correction.'}</span>
                       </div>
                     ) : null}
 

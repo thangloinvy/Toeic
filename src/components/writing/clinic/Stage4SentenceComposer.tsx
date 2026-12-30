@@ -1,3 +1,4 @@
+import { useInstructionLanguage } from '../../shared/ExerciseInstruction';
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -109,6 +110,7 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
   onBlockedPasteOrDrop,
   renderPromptFeedbackButton,
 }) => {
+  const { lang, vi, toggle } = useInstructionLanguage();
   // Active recall open state per chip (pure visual toggle: false = ONLY Vietnamese visible)
   const [openChipsMap, setOpenChipsMap] = useState<Record<string, boolean>>({});
   // Remembers once the student legitimately unlocked the Band 7.5+ sample for a prompt
@@ -153,7 +155,10 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
             <span>Chặng 4 · Viết câu thực chiến theo chủ đề</span>
           </h3>
           <p className="text-base text-[var(--fc-ui-muted)] leading-relaxed">
-            Vận dụng cấu trúc vừa học để diễn đạt trọn vẹn ý tưởng của riêng em bằng tiếng Anh tự nhiên.
+            <span lang={lang}>{vi
+              ? 'Vận dụng cấu trúc vừa học để diễn đạt trọn vẹn ý tưởng của riêng em bằng tiếng Anh tự nhiên.'
+              : 'Use the structure you just learned to express your own ideas in English.'}</span>
+            {toggle}
           </p>
         </div>
 
@@ -276,7 +281,8 @@ export const Stage4SentenceComposer: React.FC<Stage4SentenceComposerProps> = ({
                         aria-hidden="true"
                       />
                       <span>
-                        Gợi ý ý tưởng học thuật (tự nhớ trước · bấm thẻ để xem tiếng Anh)
+                        <span lang={lang}>{vi ? 'Tự nhớ trước rồi bấm thẻ để xem tiếng Anh.'
+                          : 'Try to recall the English phrase before tapping the card.'}</span>
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-2">

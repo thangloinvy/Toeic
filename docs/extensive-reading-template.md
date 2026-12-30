@@ -30,7 +30,8 @@ Dùng **Xem như Học sinh** để kiểm tra sau khi nhập. Các lựa chọn
 | --- | --- |
 | Thay cụm từ | Chọn `fill_word_bank` với `replace_underlined`, nhập ngân hàng từ và đánh dấu một cụm bằng `<u>said quietly</u>` trong mỗi câu. Học sinh chọn từ ngay tại cụm, xem lại cụm gốc và có thể khôi phục. |
 | Gạch chân rồi nối nghĩa | Đặt `text_highlight` dạng đoạn văn trước `matching`. Dùng hướng dẫn “Match the underlined words to the meanings”. Đặt nghĩa ở cột trái, cụm từ có ngữ cảnh ở cột phải, số lượng bằng nhau. Đoạn văn hiển thị các vị trí học sinh đã chọn, kể cả khi cùng một từ xuất hiện nhiều lần. |
-| Đúng/Sai và sửa câu | Với bài đọc `true_false`, thêm “Correct the false statements.” hoặc “Sửa các câu sai.” Học sinh chọn False sẽ có ô viết lại và bản đồ câu hỏi chờ học sinh nhập câu sửa. Giáo viên đọc phần sửa khi chấm. Điểm tự động vẫn dựa trên lựa chọn Đúng/Sai. Bài nghe giữ cơ chế giải thích riêng. |
+| Đúng/Sai | Chọn **True / False** hoặc nhập `[type: true_false]`. Học sinh chỉ chọn True hoặc False. |
+| Đúng/Sai và sửa câu | Chọn **True / False & Correction** hoặc nhập `[type: true_false_correction]`. Mỗi lần chọn False, học sinh phải viết lại câu ngay bên dưới trước khi nộp. Có thể lưu nháp khi chưa viết xong. Giáo viên xem câu sửa khi chấm. Điểm tự động chỉ dựa trên lựa chọn True/False. |
 | Chọn lời thoại | Đặt hội thoại `dialogue_lines` ở bài trả lời ngắn đầu. Bài trả lời ngắn tiếp theo có các ô trả lời và hướng dẫn “Which two questions in the conversation ask for more information?” Bấm lời thoại để điền ô trống tiếp theo, bấm lại để gỡ. Học sinh vẫn có thể gõ câu trả lời. |
 | Ghi chú và viết | Đặt các câu hỏi nghiên cứu ở `short_answer` trước `writing_project`. Dùng hướng dẫn “Use your answers to write a short profile.” Ghi chú hiển thị câu trả lời của chính học sinh, có thể thu gọn khi viết. |
 | Ghép câu kể chuyện | Đặt liền nhau `matching`, `fill_word_bank` dạng `sentence_list` và `ordering` trong cùng một bài. Mỗi thẻ xếp thứ tự ghi đúng một vế đầu. Học sinh thấy ngay các vế sau để chọn, sau đó điền từ nối giữa hai vế, đọc lại và thêm câu vào truyện. Khi đủ câu, học sinh xếp lại và xác nhận thứ tự. |
@@ -40,10 +41,30 @@ Dùng **Xem như Học sinh** để kiểm tra sau khi nhập. Các lựa chọn
 
 Xem [cách nhập mẫu ghép câu kể chuyện, quy tắc nhận diện và bài mẫu](reading-sentence-connectors.md).
 
+## Nhập nhanh True / False
+
+Bài đọc, bài nghe và phiếu bài tập dùng cùng tùy chọn trong trình sửa hoạt động. Với bài đã có, `payload.require_false_reason` quyết định mẫu. Khi thiếu trường này, hệ thống nhận diện hướng dẫn như “Correct the false statements.” hoặc “Sửa các câu sai.”
+
+```markdown
+## Exercise 1
+[type: true_false_correction]
+Correct the false statements.
+
+1. A week has seven days. (T)
+2. A year has ten months. (F)
+```
+
+Trong Video Worksheet, bấm nút chèn mẫu vào Markdown hoặc chọn dạng cho từng câu hỏi bổ sung hay cả nhóm khi dán nhiều dòng. Nhập đáp án trong phần **Đáp án** để giữ kín đáp án khi học sinh đang làm bài. Mỗi dòng Markdown có một ô trả lời riêng.
+
+```markdown
+1. [type: true_false] Mia is at home. [[answer]]
+2. [type: true_false_correction] Mia lives in London. [[answer]]
+```
+
 ## Nối tiếp kết quả giữa các bài
 
 - Dùng cùng số bài cho ba hoạt động tự chấm của bài kể chuyện. Trong **Xem như Học sinh**, kiểm tra rằng danh sách vế sau hiện ngay. Chọn một vế sau để thấy cả hai vế và ô điền từ nối ở giữa. Bản đồ có một mục cho bài kể chuyện. Bài viết cảm nghĩ kế tiếp có mục và tiến độ riêng.
-- Sau bài xếp hội thoại, đặt bài trắc nghiệm có chữ “speakers” trong hướng dẫn. Mỗi câu hỏi chứa nguyên văn một lượt. Khi đủ cặp duy nhất, thứ tự hiện theo bài trước và mã chấm vẫn giữ nguyên.
+- Với bài xếp hội thoại và chọn người nói, xem phần **Xếp hội thoại** bên dưới.
 - Bài chọn từ hỏi nhận cả trắc nghiệm nhiều phương án. Phải đối chiếu được mỗi câu với đúng một câu mở ở hoạt động sau. Dùng đề đầy đủ có dấu hỏi.
 - Sau Đúng/Sai, tạo một câu trả lời mở có hướng dẫn “Rewrite the false sentences”. Phần sửa giữ số câu gốc và lưu vào ô trả lời chung cho giáo viên. Có thể dùng mẫu sửa trực tiếp trong một hoạt động nếu không chia phần.
 - Dùng mẫu thay từ gạch chân với ngân hàng trống để cho gõ trực tiếp. Với bài dùng từ có giới hạn, liệt kê đủ số lần trong hướng dẫn “Use each occurrence once: so / so / but.” hoặc lặp từ trong ngân hàng. Tổng số lượt phải khớp số chỗ trống.
@@ -58,6 +79,14 @@ Xem [cách nhập mẫu ghép câu kể chuyện, quy tắc nhận diện và b�
 - Với bài có cả dự đoán và câu có đáp án, chỉ khai báo trong khóa chấm những mã câu tính điểm. Câu không có khóa mang nhãn “Không tính điểm”. Câu đã có khóa mà học sinh bỏ trống vẫn cần sửa. Khi giáo viên ẩn đáp án, thanh kết quả và bảng điều hướng không công bố điểm tự động.
 - Khi xem kết quả bài ghép câu kể chuyện, học sinh thấy ba tiêu chí dưới cùng số bài gồm **Ghép hai vế**, **Từ nối** và **Thứ tự sự kiện**. Từng tiêu chí giữ nguyên mã chấm và điểm của hoạt động gốc.
 - Khi xem lại hội thoại, hiển thị theo thứ tự đã xếp và đối chiếu đáp án theo mã câu gốc.
+
+## Xếp hội thoại
+
+- Trong sách Đọc mở rộng, tạo bài `ordering` với hướng dẫn “Arrange the conversation.” hoặc “Sắp xếp lời thoại.” Dùng ít nhất hai lượt dạng chữ, mỗi lượt có mã riêng. Giữ nguyên mã khi chỉnh sửa. Đáp án là dãy mã theo thứ tự đúng.
+- Nếu tên nhân vật đã được cho sẵn, viết “Mia: Where is it?” hoặc đặt `speaker` trên từng phần tử trong `payload.items`. Không có tên thì lời thoại hiển thị cùng phía, không tự gán vai theo số chẵn lẻ.
+- Nếu học sinh phải tự xác định vai, đặt bài `multiple_choice` “Choose the speakers.” hoặc “Chọn người nói.” ngay sau bài xếp trong cùng mục. Mỗi câu hỏi chứa một lượt thoại, tên nhân vật nằm trong các phương án. Nên nhập lời thoại **không kèm tên** ở cả hai bài. Giao diện ẩn nhãn vai, hình đại diện và cách phân phía, kể cả khi đọc mẫu. Nội dung học tập gốc vẫn được gửi đến trình duyệt, gồm cả tên nếu giáo viên nhập trong văn bản.
+- Khi các lượt khớp duy nhất, thứ tự ở phần chọn người nói đi theo bài đã xếp. Nếu có hai câu trùng nhau hoặc thiếu câu, giữ thứ tự câu hỏi ban đầu. Điểm và lựa chọn luôn gắn với mã câu gốc.
+- Học sinh chạm từng câu, có thể hoàn tác hoặc gỡ riêng một lượt. Bản nháp lưu cả khi chưa xếp đủ. Gợi ý dựa trên câu vừa chọn. Sau khi nộp và được phép xem đáp án, học sinh có thể xem câu đầu tiên cần sửa, luyện lại từ đó hoặc đọc mẫu. Luyện lại tại đây không thay đổi điểm và bài đã nộp.
 
 ## Timeline sự kiện
 

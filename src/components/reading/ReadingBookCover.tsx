@@ -21,6 +21,8 @@ interface ReadingBookCoverProps {
   hasRibbon?: boolean;
   onClick?: () => void;
   className?: string;
+  onImageError?: (url: string) => void;
+  onImageLoad?: (url: string) => void;
 }
 
 const SIZE_CLASSES: Record<ReadingBookCoverSize, string> = {
@@ -49,6 +51,8 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
   hasRibbon = false,
   onClick,
   className = '',
+  onImageError,
+  onImageLoad,
 }) => {
   const normalizedUrl = normalizeCoverUrl(coverUrl);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -70,7 +74,11 @@ export const ReadingBookCover: React.FC<ReadingBookCoverProps> = ({
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setFailedUrl(normalizedUrl)}
+          onLoad={() => onImageLoad?.(normalizedUrl!)}
+          onError={() => {
+            setFailedUrl(normalizedUrl);
+            onImageError?.(normalizedUrl!);
+          }}
           className="w-full h-full object-contain"
         />
       ) : (

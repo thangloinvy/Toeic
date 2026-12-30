@@ -1,3 +1,4 @@
+import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -570,6 +571,12 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                 <div className={`${promptCollapsed ? 'hidden lg:block text-sm lg:line-clamp-4' : 'text-base md:text-[17px] whitespace-pre-line'} text-[var(--fc-ui-text)] leading-relaxed font-medium`}>
                   {task.prompt_text}
                 </div>
+                {!promptCollapsed && task.min_words > 0 && (
+                  <p className="text-sm text-[var(--fc-ui-muted)]">
+                    <ExerciseInstruction key={task.id} en={`Write at least ${task.min_words} words.`}
+                      vi={`Viết ít nhất ${task.min_words} từ.`} />
+                  </p>
+                )}
                 {!promptCollapsed && task.rubric_notes && (
                   <div className={`${marginOpen ? 'xl:hidden' : ''} p-3.5 rounded-xl bg-fc-pending-bg border border-fc-pending/30 text-sm sm:text-base text-fc-pending leading-relaxed`}>
                     <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
