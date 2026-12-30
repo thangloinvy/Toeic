@@ -257,7 +257,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   const shelfCardSrc = read('src/components/student/StudentReadingShelfCard.tsx');
   assert.ok(shelfCardSrc.includes('today-book-status') && shelfCardSrc.includes('today-book-meta'));
 
-  const readingTabSrc = read('src/components/reading/StudentReadingTab.tsx');
+  const readingTabSrc = read('src/components/reading/StudentReadingShelf.tsx');
   assert.ok(readingTabSrc.includes('reading-shelf-empty') && readingTabSrc.includes('reading-shelf-tile'));
 
   const speakingSrc = read('src/components/speaking/StudentSpeakingPortal.tsx');
@@ -287,7 +287,7 @@ const makeReviewItem = (overrides: Partial<ReviewItem>): ReviewItem => ({
   assert.ok(todayHero.indexOf('today-follow-up') > todayHero.indexOf('today-journey-rail'));
   assert.ok(todayHero.indexOf('today-attention-card') > todayHero.indexOf('today-follow-up'));
 
-  assert.ok(readingTabSrc.includes('reading-fullscreen-toggle'), 'BP03 reading workspace must include fullscreen toggle');
+  assert.ok(read('src/components/reading/StudentReadingHeader.tsx').includes('reading-fullscreen-toggle'), 'BP03 reading workspace must include fullscreen toggle');
   assert.ok(readingCss.includes('max-height: 156px;'), 'BP03 must cap illustration height to 156px on <=760px height viewports');
   assert.ok(readingCss.includes('.reading-edition .edition-single { max-width: 48.75rem; }'), 'BP04 single-column reading must cap at 780px (48.75rem)');
   assert.ok(exerciseCss.includes('max-width: 48.75rem;'), 'BP04 single-column exercise workspace must cap at 780px (48.75rem)');

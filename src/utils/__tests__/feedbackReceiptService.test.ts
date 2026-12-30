@@ -451,7 +451,7 @@ async function main() {
       'utf8'
     );
     const readingSrc = fs.readFileSync(
-      path.join(rootDir, 'src/components/reading/StudentReadingTab.tsx'),
+      path.join(rootDir, 'src/components/reading/useReadingBookDetail.ts'),
       'utf8'
     );
     assert.ok(hubSrc.includes('StudentFeedbackDetailModal'));

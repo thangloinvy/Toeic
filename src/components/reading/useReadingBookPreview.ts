@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type {
-  ReadingActivityRecord, ReadingBookRecord, ReadingSectionRecord,
-  ReadingSubmissionRecord, StudentReadingBookDetailPayload,
+ReadingActivityRecord, ReadingBookRecord, ReadingSectionRecord,
+ReadingSubmissionRecord, StudentReadingBookDetailPayload,
 } from '../../types/reading';
 import { readingActivityForStudent } from '../../utils/readingActivityVisibility';
 import { isWorksheetBook } from '../../utils/classWorksheet';
@@ -42,3 +42,8 @@ export function useReadingBookPreview({ book, sections, section, activities }: P
   }
   return { detail, showKeys, setShowKeys, submit, checkDialogue, resume: () => setResult(undefined) };
 }
+
+export type ReadingPreview = ReturnType<typeof useReadingBookPreview>;
+export type ReadingAccess =
+  | { preview: ReadingPreview; pin?: never }
+  | { preview?: never; pin: string };
