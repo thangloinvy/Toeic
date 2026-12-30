@@ -12,12 +12,13 @@ interface Props {
   items: OrderingPayload['items'];
   value: unknown;
   instruction: string;
+  instructionVi?: string;
   review: boolean;
   expected?: string[] | null;
   onChange?: (order: string[]) => void;
 }
 
-export function ReadingTimeline({ items, value, instruction, review, expected, onChange }: Props) {
+export function ReadingTimeline({ items, value, instruction, instructionVi, review, expected, onChange }: Props) {
   const { lang, vi, toggle } = useInstructionLanguage();
   const ids = items.map(item => item.id);
   const saved = timelineOrder(ids, value);
@@ -40,7 +41,7 @@ export function ReadingTimeline({ items, value, instruction, review, expected, o
   const noAnswer = review && !saved;
   const prompt = /^Put sentences a[–-]f in the correct order\.?$/i.test(instruction.trim()) && ids.length === 6
     ? 'Put the six events in the correct order.' : instruction;
-  const translation = editing ? readingInstructionVi(prompt) : undefined;
+  const translation = editing ? instructionVi?.trim() || readingInstructionVi(prompt) : undefined;
 
   useLayoutEffect(() => {
     const index = focusIndex.current;

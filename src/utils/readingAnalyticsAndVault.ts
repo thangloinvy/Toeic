@@ -4,6 +4,7 @@ import type {
   ReadingSubmissionRecord,
 } from '../types/reading';
 import {
+  glossaryRows,
   parseReadingStoryBlocks,
   splitFootnoteHeadwordAndGloss,
 } from './readingStoryParser';
@@ -251,10 +252,12 @@ export function extractBookGlossaryEntries(
       .map((b) => (b.kind === 'paragraph' ? b.text : ''));
 
     for (const blk of blocks) {
-      if (blk.kind !== 'footnote_group') continue;
-      for (const item of blk.items) {
+      const terms = blk.kind === 'footnote_group' ? blk.items.map(item => {
         const { headword, gloss } = splitFootnoteHeadwordAndGloss(item.text);
-        const cleanWord = headword.trim();
+        return { word: headword, meaning: gloss || item.text };
+      }) : sec.is_unlocked ? glossaryRows(sec, blk) ?? [] : [];
+      for (const { word, meaning } of terms) {
+        const cleanWord = word.trim();
         const key = cleanWord.toLowerCase();
         if (!cleanWord || seenKey.has(key)) continue;
         seenKey.add(key);
@@ -263,7 +266,7 @@ export function extractBookGlossaryEntries(
         entries.push({
           id: `fn-${sec.id}-${key}`,
           word: cleanWord,
-          meaning: gloss || item.text,
+          meaning,
           exampleSentence: example,
           sectionId: sec.id,
           sectionTitle: sec.title,

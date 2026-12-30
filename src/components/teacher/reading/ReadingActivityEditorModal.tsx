@@ -1,3 +1,4 @@
+import { writingLabels, writingOptions, sentencePair } from '../../reading/writingTemplateModel';
 import { requiresCorrection, trueFalseTemplates } from '../../../utils/trueFalse';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -404,6 +405,19 @@ export const ReadingActivityEditorModal: React.FC<
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Link audio không hợp lệ.', 'error');
       return;
+    }
+    if (activityType === 'short_answer') {
+      const p = finalPayload as ShortAnswerPayload;
+      const options = writingOptions(p);
+      if (p.writing_template === 'dialogue' && options.length < 2) {
+        onNotify('Nhập ít nhất hai tên nhân vật khác nhau.', 'error');
+        return;
+      }
+      if (p.writing_template === 'combine' && (!options.length || !p.questions?.length ||
+        p.questions.some(q => !sentencePair(q.prompt)))) {
+        onNotify('Nhập từ nối và hai câu cách nhau bằng dấu chấm cho từng câu hỏi.', 'error');
+        return;
+      }
     }
     const cleanActAudio = String(finalPayload?.audio_url ?? '').trim();
     const cleanActLabel = String(finalPayload?.audio_label ?? '').trim();
@@ -1276,6 +1290,22 @@ export const ReadingActivityEditorModal: React.FC<
 
     return (
       <div className="space-y-3">
+        <label className="block text-sm font-semibold">Mẫu trả lời trong sách
+          <select value={p.writing_template ?? ''} className="block w-full p-2 border rounded-lg"
+            onChange={e => updatePayload({ ...p, writing_options: undefined,
+              writing_template: (e.target.value || undefined) as ShortAnswerPayload['writing_template'] })}>
+            <option value="">Trả lời ngắn</option>
+            {Object.entries(writingLabels).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          </select>
+        </label>
+        {p.writing_template && ['speaker', 'dialogue', 'combine'].includes(p.writing_template) &&
+          <label className="block text-sm">{p.writing_template === 'combine'
+            ? 'Từ nối, cách nhau bằng dấu phẩy. Mỗi câu hỏi gồm hai câu ngăn bằng dấu chấm.'
+            : 'Tên nhân vật cho học sinh, cách nhau bằng dấu phẩy.'}
+            <input className="block w-full p-2 border rounded-lg" value={p.writing_options ?? ''}
+              placeholder={p.writing_template === 'combine' ? 'because, while, so' : 'Mia, Noah'}
+              onChange={e => updatePayload({ ...p, writing_options: e.target.value })} />
+          </label>}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block text-xs font-bold text-fc-text">
@@ -2165,6 +2195,13 @@ export const ReadingActivityEditorModal: React.FC<
             className="w-full min-h-[76px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[var(--fc-ui-divider)] rounded-lg"
           />
         </div>
+
+        {['short_answer', 'true_false', 'ordering', 'writing_project'].includes(activityType) &&
+          <label className="block text-sm">Hướng dẫn tiếng Việt (tùy chọn)
+            <textarea rows={2} value={payload.instruction_vi ?? ''}
+              className="block w-full p-2 border rounded-lg"
+              onChange={e => updatePayload({ ...payload, instruction_vi: e.target.value || undefined })} />
+          </label>}
 
         <div className="p-3.5 rounded-2xl bg-[var(--fc-study-workspace)]/70 border border-[var(--fc-ui-divider)] space-y-3 max-h-[58vh] overflow-y-auto">
           {activityType !== 'text_highlight' && activityType !== 'writing_project' ? (() => {

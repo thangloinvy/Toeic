@@ -1,3 +1,4 @@
+import { ReadingWriting, WritingBox, WritingPrompt } from './ReadingWriting';
 import { readingInstructionVi } from './readingInstructions';
 import { ExerciseInstruction, InstructionLanguage, useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { ReadingTimeline } from './ReadingTimeline';
@@ -1683,7 +1684,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ) : null}
 
         {timeline ? <ReadingTimeline key={activity.id + mode}
-          items={p.items} instruction={activity.instruction} value={value} review={isReview}
+          items={p.items} instruction={activity.instruction} instructionVi={activity.payload.instruction_vi} value={value} review={isReview}
           expected={isReview && evaluation.hasKey ? expectedOrder : undefined} onChange={onChange} />
           : renderSequence(
         <div className="space-y-2">
@@ -2351,10 +2352,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           <div className="space-y-4" data-paper-questions={presentation === "paper" || undefined}>
             {p.questions.map((q, qIdx) => {
               const studentAnsText = responses[q.id] ?? '';
-              const gap = presentation === 'paper' && interactive && !isReview && q.prompt.match(/^([^_]*?)_{3,}([^_]*)$/u);
+              const writing = presentation === 'paper' && interactive && !isReview && p.writing_template;
+              const gap = !writing && presentation === 'paper' && interactive && !isReview && q.prompt.match(/^([^_]*?)_{3,}([^_]*)$/u);
               const list = presentation === 'paper' && interactive && !isReview && numberedList(p.reading_box, activity.instruction + '\n' + q.prompt, studentAnsText);
               const existingRedoText = ans.redo_rewrites?.[q.id];
-              const chipTokens = interactive
+              const chipTokens = interactive && !writing
                 ? extractUnscrambleTokensFromPrompt(q.prompt)
                 : null;
               return (
@@ -2371,10 +2373,14 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     htmlFor={interactive && !chipTokens ? `${openQuestionId}-${qIdx}` : undefined}
                     className="block text-sm sm:text-base font-bold text-[var(--fc-ui-text)] whitespace-pre-line break-words">
                     {presentation === 'paper' && !/^\s*\d+\s*[.):]/u.test(q.prompt) && <b className="edition-question-number">{itemNavigation?.labels.get(q.id) ?? qIdx + 1}.</b>}
-                    {presentation === 'paper' ? q.prompt.replace(new RegExp('^(?:Question\\s+)?' + (qIdx + 1) + '(?::|\\s)\\s*','iu'),'') : q.prompt}
+                    {writing ? <WritingPrompt kind={writing} prompt={q.prompt} /> :
+                      presentation === 'paper' ? q.prompt.replace(new RegExp('^(?:Question\\s+)?' + (qIdx + 1) + '(?::|\\s)\\s*','iu'),'') : q.prompt}
                   </label>
                   {interactive ? (
-                    readingContext?.kind === 'corrections' ? (
+                    writing ? (
+                      <ReadingWriting id={openQuestionId + '-' + qIdx} question={q} payload={p} answer={ans}
+                        manual={isManualReadingGradingMode(activity.grading_mode)} update={updateAnswer} />
+                    ) : readingContext?.kind === 'corrections' ? (
                       <CorrectionFields context={readingContext} value={studentAnsText}
                         change={text => updateAnswer({ responses: { ...responses, [q.id]: text } })} />
                     ) : list ? (
@@ -2525,7 +2531,14 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {withNotes(
         <div className="space-y-2">
-          {interactive ? (
+          {interactive && presentation === 'paper' ? (
+            <>
+              <WritingBox value={ans.text ?? ''} placeholder={p.placeholder}
+                manual={isManualReadingGradingMode(activity.grading_mode)}
+                change={text => onChange?.({ ...ans, text })} />
+              {model && <ExerciseInstruction en="Use the model to write a complete paragraph." vi="Viết đoạn văn hoàn chỉnh theo mẫu." />}
+            </>
+          ) : interactive ? (
             <>
               <textarea
                 rows={6}
@@ -2599,7 +2612,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   const { lang, vi, toggle } = useInstructionLanguage();
   const taking = !isReview && mode !== 'key_editor';
   const translation = taking && !conversation && !timeline && !sentenceStory && !opinion
-    ? readingInstructionVi(activity.instruction) : undefined;
+    ? activity.payload?.instruction_vi?.trim() || readingInstructionVi(activity.instruction) : undefined;
   const instructionHasLinks = splitWorksheetLinks(activity.instruction).some(part => part.kind === 'link');
   const hideCompactReviewHeader =
     isCompactPaperReview &&

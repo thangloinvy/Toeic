@@ -243,7 +243,12 @@ export interface TextHighlightPayload {
   word_search?: ReadingWordSearchData;
 }
 
+export type ReadingWritingTemplate = 'combine' | 'dialogue' | 'speaker' | 'letter' | 'paragraph' | 'opinion';
+
 export interface ShortAnswerPayload {
+  writing_template?: ReadingWritingTemplate;
+  /** Public connectors or character names, never a per-question key. */
+  writing_options?: string;
   reading_box?: {
     title?: string;
     text: string;
@@ -276,6 +281,7 @@ export interface WritingProjectPayload {
 }
 
 export interface ReadingActivityAudioAttachment {
+  instruction_vi?: string;
   audio_url?: string | null;
   audio_label?: string | null;
   /** Giới hạn số lượt nghe trước khi nộp (null/undefined = không giới hạn) */
@@ -357,6 +363,8 @@ export interface OpinionSentenceFields {
 export interface ShortAnswerStudentResponse {
   choice?: string;
   responses?: Record<string, string>;
+  /** Preserve speaker selection and blank turns alongside the plain text answer. */
+  dialogue_drafts?: Record<string, { speaker: string; text: string }[]>;
   /** Preserve unfinished blanks and distinguish the two frames that allow "brave". */
   opinion_draft?: { rows: OpinionSentenceFields[]; previous?: string };
   checked?: boolean;

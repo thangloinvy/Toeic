@@ -1162,6 +1162,59 @@ def check(page, images):
         expect(comment.locator('textarea') if redo else comment).to_be_in_viewport()
     print('PASS pending, published feedback, score and rewrite shortcuts')
 
+    # A second title exercises the public template settings without any book-specific data.
+    page.evaluate(r"""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const book = snap.readingBooks.find(b => b.id === 'rb-ellis-island')
+        const book_id = 'writing-test'
+        snap.readingBooks.push({...book,id:book_id,title:'A rainy day'})
+        const section = {book_id,category:'chapter_check',is_unlocked:true}
+        snap.readingSections.push(
+          {...section,id:'rain-one',sort_order:1,title:'Chapter 1: Rain',content_markdown:'Kim went home.'},
+          {...section,id:'rain-two',sort_order:2,title:'Chapter 2: Sun',is_unlocked:false,content_markdown:'The sun came out.'},
+          {...section,id:'rain-gloss',sort_order:3,title:'Glossary',category:'vocabulary',
+            content_markdown:'| Word | Meaning |\n| --- | --- |\n| rain coat | a coat for the rain |\n| sun | a star |'},
+          {...section,id:'rain-writing',sort_order:4,title:'Activities',category:'discussion'})
+        const activity = {section_id:'rain-writing',activity_type:'short_answer',grading_mode:'teacher_review',answer_key:null}
+        snap.readingActivities.push(
+          {...activity,id:'rain-join',sort_order:1,title:'Chapters 1–2',instruction:'Join the sentences.',
+           payload:{writing_template:'combine',writing_options:'while, although',instruction_vi:'Ghép câu.',
+             questions:[{id:'a',prompt:'It rained. Kim went outside.'}]}},
+          {...activity,id:'rain-dialogue',sort_order:2,title:'Exercise 2',instruction:'Write a conversation.',
+           payload:{writing_template:'dialogue',writing_options:'Kim, Jo',questions:[{id:'b',prompt:'Write here.'}]}})
+        store.saveDemoSnapshot(snap)
+    }""")
+    open_section('rain-gloss', 'writing-test')
+    page.get_by_label('Tìm từ hoặc nghĩa').fill('coat')
+    expect(page.locator('.rw-glossary dt')).to_have_text('rain coat')
+    open_section('rain-writing', 'writing-test')
+    lookup = page.locator('[data-reading-nav-activity="rain-join"]')
+    expect(lookup.get_by_role('button', name='Chương 2')).to_have_count(0)
+    lookup.get_by_role('button', name='Chương 1').click()
+    expect(page.get_by_test_id('reading-chapter-comparison-pane')).to_contain_text('Kim went home.')
+    page.keyboard.press('Escape')
+    lookup.get_by_role('button', name='Xem hướng dẫn bằng tiếng Việt').click()
+    expect(lookup).to_contain_text('Ghép câu.')
+    lookup.get_by_role('button', name='although').click()
+    expect(lookup.locator('textarea')).to_have_value('Although it rained, Kim went outside.')
+    page.get_by_role('button', name='Câu tiếp theo', exact=True).click()
+    turns = page.locator('.rw-turn textarea')
+    turns.first.fill('It is raining.')
+    turns.last.fill('I know.')
+    page.get_by_role('button', name='Thêm lượt thoại').click()
+    expect(turns).to_have_count(3)
+    turns.last.fill('Take a coat.')
+    page.get_by_role('button', name='Xóa lượt 2').click()
+    page.locator('.rw-turn select').last.select_option(label='Jo')
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    expect(turns).to_have_count(2)
+    page.get_by_test_id('reading-primary-cta').click()
+    page.locator('button.book-submit:visible').first.click()
+    expect(page.locator('.reading-edition')).to_contain_text('Jo: Take a coat.')
+    expect(page.locator('.reading-edition')).to_contain_text('Although it rained, Kim went outside.')
+    print('PASS reusable open writing, chapter permissions, bilingual prompts, glossary and submitted dialogue')
+
 
 if __name__ == '__main__':
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else None

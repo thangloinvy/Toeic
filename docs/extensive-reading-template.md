@@ -137,3 +137,30 @@ Trang học sinh và bản xem trước của giáo viên đều mở `ReadingWo
 ### Mục tham khảo
 
 Đăng ký điều kiện nhận diện trong `resolveReadingReference` và giao diện trong `ReferenceReader`. Nút đánh dấu đã đọc chỉ lưu tiến độ cho học sinh. Các mục có bài tập đi qua luồng làm bài chung.
+
+## Bài viết và hội thoại trong sách
+
+Trong trình sửa hoạt động, chọn **Trả lời câu hỏi mở / Thảo luận**, chọn chế độ giáo viên chấm rồi chọn **Mẫu trả lời trong sách**. Dùng **Xem như Học sinh** để kiểm tra. Các mẫu dùng chung cho mọi sách, không phụ thuộc vào tiêu đề hay số thứ tự bài. Bỏ trống lựa chọn để dùng cách trả lời cũ.
+
+| Mẫu | Cách soạn |
+| --- | --- |
+| Ghép câu bằng từ nối (`combine`) | Nhập danh sách như `because, although, so`. Mỗi câu hỏi gồm hai câu đơn ngăn bằng dấu chấm, ví dụ “Mia was tired. She kept playing.” Học sinh chọn từ nối, có thể đảo vế rồi tự sửa bản ghép. Khi đang sửa tự do, nút từ nối chèn tại con trỏ. |
+| Viết hội thoại (`dialogue`) | Nhập ít nhất hai tên khác nhau, ví dụ `Kim, Pat`. Học sinh chọn người nói, thêm hoặc xóa lượt. Bản nháp giữ cả lượt trống. Bản văn bản để chấm chỉ ghi các lượt đã viết. Bài viết tự do cũ được giữ nguyên trong ô văn bản. |
+| Ai nói? (`speaker`) | Mỗi câu hỏi là một lời trích. Có thể thêm tên nhân vật để học sinh mở gợi ý. Dùng tên phân biệt vai nếu có người trùng tên. |
+| Viết thư, viết đoạn văn, nêu quan điểm (`letter`, `paragraph`, `opinion`) | Mỗi câu hỏi có một ô tự giãn và bộ đếm từ. Ô viết thư có dòng kẻ, ô nêu quan điểm gọn hơn. |
+
+Trong JSON, đặt mã mẫu ở `payload.writing_template`. Nhập tên hoặc từ nối vào `payload.writing_options` dưới dạng chuỗi phân cách bằng dấu phẩy. Đây là thông tin công khai cho học sinh. Không đưa đáp án vào danh sách theo thứ tự đúng. Nhập bản dịch đề vào **Hướng dẫn tiếng Việt** (`payload.instruction_vi`). Trường này cũng dùng cho Đúng/Sai, trình tự sự kiện và dự án viết.
+
+Mỗi câu trả lời vẫn lưu ở `responses` theo mã câu hỏi. Khi thêm mẫu cho bài đã giao, giữ nguyên loại hoạt động, mã câu hỏi và cách chấm. Với bài viết cần bài mẫu hoặc ghi chú nghiên cứu, tiếp tục dùng `writing_project`.
+
+### Đối chiếu chương và bảng từ vựng
+
+- Ghi phạm vi như “Chapters 2–4” trong tên bài hoặc “Check with Chapters 2 and 4” trong đề. Mẫu đầu mở lối tra cả ba chương, mẫu sau chỉ hiện hai chương được nêu. Tiêu đề mục tương ứng bắt đầu bằng “Chapter 2” hoặc “Chương 2”. Chỉ chương đã mở và có nội dung mới được tra. Đóng cửa sổ để tiếp tục làm câu hiện tại.
+- Trong mục **Từ vựng**, nhập bảng Markdown hai cột như dưới đây. Cụm từ ở cột đầu được giữ nguyên khi tìm kiếm hoặc đưa vào Kho từ sách. Bản xem trước không lưu thẻ.
+
+```markdown
+| Word | Meaning |
+| --- | --- |
+| ice hockey | a sport played on ice |
+| scholarship | money to help pay for studies |
+```

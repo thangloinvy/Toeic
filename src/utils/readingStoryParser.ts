@@ -564,3 +564,13 @@ export function attachGlossaryTermsToTokens(
 
   return out;
 }
+
+// A two-column glossary keeps multi-word headwords intact. Leave unrelated
+// vocabulary exercises and malformed tables to the ordinary table renderer.
+export function glossaryRows(section: Pick<ReadingSectionRecord, 'category'>, block: StoryBlock) {
+  if (section.category !== 'vocabulary' || block.kind !== 'table' || block.headers.length !== 2 ||
+    !/^(word|term|headword|từ vựng)$/iu.test(block.headers[0]) ||
+    !/^(meaning|definition|nghĩa)$/iu.test(block.headers[1]) || !block.rows.length ||
+    !block.rows.every(row => row.length === 2 && row.every(cell => cell.trim()))) return null;
+  return block.rows.map(([word, meaning]) => ({ word: word.trim(), meaning: meaning.trim() }));
+}

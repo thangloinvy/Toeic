@@ -1,3 +1,4 @@
+import { ReadingChapterLookup } from './ReadingChapterLookup';
 import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import { firstMissingCorrection } from '../../utils/trueFalse';
 import { useReadingBookPreview, type PreviewSource } from './useReadingBookPreview';
@@ -3038,6 +3039,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                               {isSubmittedView && navGroup &&
                                 (visibleActivities.length > 1 || navGroup.manual || navGroup.rows.every(row => row.unscored)) &&
                                 <ReadingActivityResult group={navGroup} onFeedback={selectNavigationRow} />}
+                              {!isWorksheet && <ReadingChapterLookup activity={act} sections={bookDetail.sections}
+                                title={bookDetail.book.title} />}
                               <ReadingActivityRenderer
                                 key={act.id}
                                 reviewEvidence={isSubmittedView && !isWorksheet && activeActivities.length === 1 && !isActiveRedoPending
@@ -4040,7 +4043,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 onChangeSplitLayoutChoice={
                   isSplitLayout ? handleChangeSplitLayoutChoice : undefined
                 }
-                onQuickSaveGlossaryWord={(draft) => {
+                onQuickSaveGlossaryWord={preview ? undefined : (draft) => {
                   setStudentProposeDraft({
                     word: draft.word,
                     meaning: draft.meaning,

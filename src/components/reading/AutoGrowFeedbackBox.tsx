@@ -1,10 +1,17 @@
 import React, { useLayoutEffect, useRef } from 'react';
 
+function fitTextarea(el: HTMLTextAreaElement, minHeight: number) {
+  el.style.height = 'auto';
+  const border = el.offsetHeight - el.clientHeight;
+  el.style.height = Math.max(minHeight, el.scrollHeight + border) + 'px';
+}
+
 interface AutoGrowFeedbackBoxProps {
   value: string;
   onChange: (nextValue: string) => void;
   placeholder?: string;
   minHeightPx?: number;
+  watchWidth?: boolean;
   id?: string;
   disabled?: boolean;
   autoFocus?: boolean;
@@ -26,6 +33,7 @@ export const AutoGrowFeedbackBox: React.FC<AutoGrowFeedbackBoxProps> = ({
   onChange,
   placeholder,
   minHeightPx = 96,
+  watchWidth = false,
   id,
   disabled = false,
   autoFocus = false,
@@ -43,10 +51,29 @@ export const AutoGrowFeedbackBox: React.FC<AutoGrowFeedbackBoxProps> = ({
   useLayoutEffect(() => {
     const el = resolvedRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    const nextH = Math.max(minHeightPx, el.scrollHeight);
-    el.style.height = `${nextH}px`;
+    fitTextarea(el, minHeightPx);
   }, [value, minHeightPx, resolvedRef]);
+
+  // A restored draft can mount in a hidden mobile pane. Fit it again on reveal
+  // and on split-pane resizing, ignoring height-only notifications.
+  useLayoutEffect(() => {
+    const el = resolvedRef.current;
+    if (!el || !watchWidth || typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      // Height changes must run outside this observer's layout pass.
+      cancelAnimationFrame(frame);
+      if (width) frame = requestAnimationFrame(() => fitTextarea(el, minHeightPx));
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [watchWidth, minHeightPx, resolvedRef]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && onSubmitShortcut) {

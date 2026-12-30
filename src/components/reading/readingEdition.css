@@ -302,6 +302,8 @@
   box-shadow: none;
   padding: 0;
 }
+/* Keep form controls steady even when the pointer is on the card edge. */
+.reading-edition [data-paper-exercises].fc-card:hover { transform: none; box-shadow: none; }
 [data-paper-exercise-header] { padding-block-start: .45rem; }
 [data-paper-exercise-scroll] { padding: 0 .5rem 0 0; overscroll-behavior-y: auto; scrollbar-width: thin; }
 [data-paper-activity] [data-activity-instruction] {

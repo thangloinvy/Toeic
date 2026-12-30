@@ -1,3 +1,5 @@
+import { glossaryRows } from '../../utils/readingStoryParser';
+import { ReadingGlossary } from './ReadingGlossary';
 import './readingEdition.css';
 import { ReadingPaperHeading } from './ReadingPaper';
 import { Modal } from '../ui/Modal';
@@ -1542,6 +1544,9 @@ export const ReadingChapterStoryPanel: React.FC<
             }
 
             if (blk.kind === 'table') {
+              const terms = glossaryRows(section, blk);
+              if (terms) return <ReadingGlossary key={section.id + idx} terms={terms}
+                saved={vocabCards ?? []} onSave={onQuickSaveGlossaryWord} />;
               return (
                 <div
                   key={idx}
