@@ -82,6 +82,16 @@ Trong Video Worksheet, bấm nút chèn mẫu vào Markdown hoặc chọn dạng
 
 ## Xếp hội thoại
 
+### The Call of the Wild · After Reading · Bài 4
+
+Học sinh xếp 10 lời thoại và điền tên ngay trong **Bài 4 · Hal và Mercedes**. Sách cho biết Hal mở đầu bằng câu số 3. Thẻ này được đưa lên đầu danh sách, giữ số 3 và chưa chọn sẵn người nói. Chạm **Hal** trên thẻ để thêm lượt đầu. Tiếp tục chọn **Hal** hoặc **Mercedes** trên câu muốn thêm tiếp theo.
+
+Đổi tên bằng cách chạm tên khác ngay trên câu đã xếp. Dùng **Lượt** để chuyển cả câu và tên sang vị trí khác. Gỡ câu sẽ trả thẻ về danh sách và bỏ lựa chọn tên của riêng câu đó. **Hoàn tác** khôi phục cả hai. Bản đồ chỉ có một ô cho Bài 4. Khi xem kết quả, học sinh thấy điểm thứ tự và điểm người nói trên cùng màn hình. **Luyện lại** giữ nguyên bài đã nộp.
+
+Hai hoạt động tự chấm dùng cùng số bài, nằm liền nhau trong cùng mục và có lời thoại khớp một đối một. Hoạt động thứ hai dùng cùng hai tên cho mọi câu. Hệ thống vẫn lưu riêng dãy mã thứ tự và lựa chọn theo mã câu hỏi gốc. Bản nháp đã xếp nhưng còn thiếu tên cho phép điền trực tiếp vào các lượt đã có.
+
+### Các bài hội thoại khác
+
 - Trong sách Đọc mở rộng, tạo bài `ordering` với hướng dẫn “Arrange the conversation.” hoặc “Sắp xếp lời thoại.” Dùng ít nhất hai lượt dạng chữ, mỗi lượt có mã riêng. Giữ nguyên mã khi chỉnh sửa. Đáp án là dãy mã theo thứ tự đúng.
 - Nếu tên nhân vật đã được cho sẵn, viết “Mia: Where is it?” hoặc đặt `speaker` trên từng phần tử trong `payload.items`. Không có tên thì lời thoại hiển thị cùng phía, không tự gán vai theo số chẵn lẻ.
 - Nếu học sinh phải tự xác định vai, đặt bài `multiple_choice` “Choose the speakers.” hoặc “Chọn người nói.” ngay sau bài xếp trong cùng mục. Mỗi câu hỏi chứa một lượt thoại, tên nhân vật nằm trong các phương án. Nên nhập lời thoại **không kèm tên** ở cả hai bài. Giao diện ẩn nhãn vai, hình đại diện và cách phân phía, kể cả khi đọc mẫu. Nội dung học tập gốc vẫn được gửi đến trình duyệt, gồm cả tên nếu giáo viên nhập trong văn bản.

@@ -4,6 +4,7 @@ import { useReadingBookPreview, type PreviewSource } from './useReadingBookPrevi
 import { ReferencePreview, ReferenceReader } from './ReadingReference';
 import { resolveReadingReference } from './readingReferenceModel';
 import { buildReadingContexts } from './readingContexts';
+import { dialogueExercises, dialogueNavigation } from './dialogueExerciseModel';
 import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
 import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
@@ -1233,28 +1234,34 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
   const { links, flowFor, sentenceStories } = useSentenceLinks(
     activeActivities, currentSectionAnswers, !isWorksheet && !previewKeys, isSubmittedView && showAnswers
   );
+  const conversations = useMemo(() => dialogueExercises(isWorksheet ? [] : activeActivities,
+    currentSectionAnswers, previewKeys || (isSubmittedView && showAnswers)),
+    [activeActivities, currentSectionAnswers, isWorksheet, previewKeys, isSubmittedView, showAnswers]);
+  const reviewActivities = useMemo(() => storyReviewActivities(activeActivities, sentenceStories),
+    [activeActivities, sentenceStories]);
   const visibleActivities = useMemo(() => {
-    if (isSubmittedView) return storyReviewActivities(activeActivities, sentenceStories);
-    const combined = storyChildren(sentenceStories);
+    const combined = isSubmittedView ? new Set<string>() : storyChildren(sentenceStories);
     for (const pair of questionPairs.values()) combined.add(pair.answerId);
-    return activeActivities.filter(act => !combined.has(act.id));
-  }, [activeActivities, isSubmittedView, questionPairs, sentenceStories]);
+    for (const pair of conversations.values()) combined.add(pair.speakerId);
+    return (isSubmittedView ? reviewActivities : activeActivities).filter(act => !combined.has(act.id));
+  }, [activeActivities, isSubmittedView, questionPairs, sentenceStories, conversations, reviewActivities]);
   const exerciseCount = visibleActivities.length - (isSubmittedView ? storyChildren(sentenceStories).size : 0);
   const beforeIndex = chosenBeforeStep === '__review__' ? visibleActivities.length
     : Math.max(0, visibleActivities.findIndex(act => act.id === chosenBeforeStep));
 
   const navigationGroups = useMemo(() => {
     if (isWorksheet || previewKeys || activeActivities.length === 0) return [];
-    const base = buildReadingNavigation(isSubmittedView ? visibleActivities : activeActivities, currentSectionAnswers, links, readingContexts);
-    if (!isSubmittedView) return storyNavigation([...questionPairs.values()].reduce(linkReadingNavigation, base), sentenceStories);
-    return attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
+    const base = buildReadingNavigation(isSubmittedView ? reviewActivities : activeActivities, currentSectionAnswers, links, readingContexts);
+    if (!isSubmittedView) return dialogueNavigation(
+      storyNavigation([...questionPairs.values()].reduce(linkReadingNavigation, base), sentenceStories), conversations);
+    return dialogueNavigation(attachReadingReviewStatuses(base, activeActivities, currentSectionAnswers, {
       showAnswers,
       submissionStatus: activeSub?.status,
       submissionGradingStatus: activeSub?.grading_status,
       manualEvaluations: activeSub?.manual_evaluations,
       teacherNotes: activeSub?.teacher_item_notes,
       redoRequired: isActiveRedoPending,
-    });
+    }), conversations);
   }, [
     isWorksheet,
     previewKeys,
@@ -1263,7 +1270,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     currentSectionAnswers,
     questionPairs,
     sentenceStories,
-    visibleActivities,
+    conversations,
+    reviewActivities,
     readingContexts,
     links,
     showAnswers,
@@ -2984,6 +2992,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
             const exerciseSections = activeActivities.length > 0
                     ? visibleActivities.map((act, idx) => {
                         const story = isSubmittedView ? undefined : sentenceStories.get(act.id);
+                        const conversation = conversations.get(act.id);
                         const context = readingContexts.get(act.id);
                         const linkedQuestions = questionPairs.get(act.id) ?? null;
                         const rendererMode = previewKeys ? 'preview' : isSubmittedView ? 'review' : 'taking';
@@ -2999,7 +3008,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
 
                         return {
                           id: act.id,
-                          label: story?.title || (context?.kind === 'opinion' && context.title) || act.title?.trim() || `Phần ${idx + 1}`,
+                          label: conversation?.title || story?.title || (context?.kind === 'opinion' && context.title) || act.title?.trim() || `Phần ${idx + 1}`,
                           content: (
                             <div
                               data-reading-nav-activity={canJump ? act.id : undefined}
@@ -3053,6 +3062,16 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                                 showAnswerPreview={previewKeys}
                                 showTeacherSamples={previewKeys}
                                 readingContext={context}
+                                conversation={conversation ? {
+                                  exercise: conversation,
+                                  review: isSubmittedView || previewKeys,
+                                  preview: previewKeys,
+                                  onChange: answer => saveSectionAnswers({
+                                    ...currentSectionAnswers,
+                                    [conversation.id]: answer.order,
+                                    [conversation.speakerId]: answer.names,
+                                  }),
+                                } : undefined}
                                 sentenceStory={story ? {
                                   story,
                                   onChange: change => saveSectionAnswers(changeStory(currentSectionAnswers, story, change)),
@@ -3422,6 +3441,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
             const notice = !isWorksheet && !isSubmittedView && activeActivities.some(a => isManualReadingGradingMode(a.grading_mode))
               ? 'Giáo viên sẽ nhận xét phần viết sau khi em nộp bài.' : undefined;
             const activeStory = !isSubmittedView && selectedRow ? sentenceStories.get(selectedRow.activityId) : undefined;
+            const activeConversation = !isSubmittedView && selectedRow && !selectedRow.answered
+              ? conversations.get(selectedRow.activityId) : undefined;
             const remainingSentences = activeStory?.rows.filter(row => !completeSentence(row)).length;
 
             const continuation = reviewPath && (
@@ -3552,6 +3573,21 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                         <button type="button" data-testid="reading-primary-cta"
                           className="fc-button min-h-11 px-4 font-semibold" data-variant="primary"
                           onClick={goToCorrection}>Sửa câu False</button>
+                      ) : activeConversation ? (
+                        <button type="button" data-testid="reading-primary-cta"
+                          className="fc-button min-h-11 px-4 font-semibold" data-variant="primary"
+                          onClick={() => {
+                            const board = navWorkspace.current?.querySelector<HTMLElement>(
+                              '[data-reading-nav-activity="' + CSS.escape(activeConversation.id) + '"] .dialogue-exercise'
+                            );
+                            const button = board?.querySelector<HTMLButtonElement>('.de-bank button')
+                              ?? board?.querySelector<HTMLButtonElement>('[data-missing-name] .de-roles button');
+                            button?.focus({ preventScroll: true });
+                            button?.scrollIntoView({ block: 'center' });
+                          }}>
+                          {activeConversation.answer.order.length < activeConversation.lines.length
+                            ? 'Chọn lượt ' + (activeConversation.answer.order.length + 1) : 'Điền tên còn thiếu'}
+                        </button>
                       ) : canJump && blanks.length > 0 ? (
                         activeStory && !selectedRow.answered && !nextNavRow && blanks.length === 1 ? (
                           <span className="text-sm font-semibold text-fc-muted">
@@ -4095,7 +4131,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   onSelect={index => setBeforeStep({ section: activeSection.id, stepId: visibleActivities[index]?.id ?? '__review__' })}
                   steps={visibleActivities.map((act, index) => ({
                     id: act.id, title: exerciseSections[index].label,
-                    answered: questionPairs.has(act.id) || sentenceStories.has(act.id)
+                    answered: conversations.has(act.id) || questionPairs.has(act.id) || sentenceStories.has(act.id)
                       ? Boolean(navigationGroups.find(group => group.id === act.id)?.rows.every(row => row.answered))
                       : hasActivityResponse(act, currentSectionAnswers[act.id]),
                   }))}

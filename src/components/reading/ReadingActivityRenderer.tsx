@@ -2,6 +2,7 @@ import { readingInstructionVi } from './readingInstructions';
 import { ExerciseInstruction, InstructionLanguage, useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { ReadingTimeline } from './ReadingTimeline';
 import { DialogueOrder } from './DialogueOrder';
+import { DialogueExerciseBoard, type DialogueExerciseProps } from './DialogueExerciseBoard';
 import { dialogueTurns, usesDialogueOrder } from './dialogueOrderModel';
 import { usesReadingTimeline, moveEvent } from './readingTimelineModel';
 import { wordKey, wordLimits } from './sentenceConnectorModel';
@@ -110,6 +111,7 @@ export type ReadingRendererMode = 'taking' | 'review' | 'preview' | 'key_editor'
 
 interface ReadingActivityRendererProps {
   activity: ReadingActivityRecord;
+  conversation?: DialogueExerciseProps;
   sentenceFlow?: SentenceFlow;
   sentenceStory?: SentenceStoryProps;
   readingContext?: ReadingContext;
@@ -545,6 +547,7 @@ function renderUnderlinedSentence(raw: string) {
 
 export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = ({
   activity,
+  conversation,
   sentenceFlow,
   sentenceStory,
   readingContext,
@@ -1633,6 +1636,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     readingContext?.kind !== 'sentences' && usesDialogueOrder(activity, anonymousDialogue);
   const timeline = presentation === 'paper' && mode !== 'key_editor' && !dialogueOrder && usesReadingTimeline(activity);
   const renderOrdering = () => {
+    if (conversation) return <DialogueExerciseBoard key={activity.id + mode} {...conversation} />;
     const raw = activity.payload as OrderingPayload;
     const p = readingContext?.kind === 'sentences' ? { ...raw, items: readingContext.items } : raw;
     const dialogue = /conversation|dialogue|hội thoại/iu.test(activity.instruction);
@@ -2576,7 +2580,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     containerId: bookId ?? activity.section_id,
     containerTitle: [bookTitle, sectionTitle].filter(Boolean).join(' · ') || 'Sách Đọc mở rộng',
     itemId: activity.id,
-    itemLabel: sentenceStory?.story.title || (readingContext?.kind === 'opinion' && readingContext.title)
+    itemLabel: conversation?.exercise.title || sentenceStory?.story.title || (readingContext?.kind === 'opinion' && readingContext.title)
       || activity.title || 'Hoạt động đọc',
     studentId, studentName,
     contextSnapshot: {
@@ -2586,7 +2590,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   };
   const studentPaper = presentation === 'paper' && (mode === 'taking' || mode === 'review');
   const isCompactPaperReview = mode === 'review' && isPaper && !showTeacherSamples;
-  const activityTitle = activity.title && !isCompactPaperReview && !sentenceStory && !opinion ? (
+  const activityTitle = activity.title && !isCompactPaperReview && !conversation && !sentenceStory && !opinion ? (
     <div className={isPaper && /^(?:reading comprehension|chapter \d+ check)$/iu.test(activity.title.trim())
       ? 'sr-only' : 'text-xs font-extrabold uppercase tracking-wider text-[var(--fc-study-primary)]'}>
       {activity.title}
@@ -2594,7 +2598,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   ) : null;
   const { lang, vi, toggle } = useInstructionLanguage();
   const taking = !isReview && mode !== 'key_editor';
-  const translation = taking && !timeline && !sentenceStory && !opinion
+  const translation = taking && !conversation && !timeline && !sentenceStory && !opinion
     ? readingInstructionVi(activity.instruction) : undefined;
   const instructionHasLinks = splitWorksheetLinks(activity.instruction).some(part => part.kind === 'link');
   const hideCompactReviewHeader =
@@ -2613,7 +2617,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           : ''
       }`}
     >
-      {hideCompactReviewHeader || timeline || sentenceStory || opinion ? activityTitle : (
+      {hideCompactReviewHeader || conversation || timeline || sentenceStory || opinion ? activityTitle : (
       <div
         data-activity-instruction
         className={

@@ -616,10 +616,13 @@ def check(page, images):
     expect(rows.first).to_contain_text('Đúng từ nối')
     expect(rows.nth(2)).not_to_contain_text('Hai vế chưa khớp')
     expect(page.locator('[data-reading-nav-activity="match-start"]')).to_contain_text('2/4 điểm')
-    speaker = page.locator('[data-reading-nav-activity="speakers"] [data-reading-nav-anchor]').first
-    expect(speaker).to_have_attribute('data-reading-nav-anchor','two')
+    expect(page.locator('[data-reading-nav-activity="speakers"]')).to_have_count(0)
+    conversation = page.locator('[data-reading-nav-activity="lines"] .dialogue-exercise')
+    speaker = conversation.locator('.de-placed li').first
     expect(speaker).to_contain_text('Here.')
-    expect(speaker).to_contain_text('Đáp án đúng: ✓ B')
+    expect(speaker).to_contain_text('Mercedes')
+    expect(speaker).to_contain_text('Đúng ở lượt 2')
+    expect(conversation.locator('.de-score')).to_contain_text('Người nói 2/2')
     expect(page.locator('[data-reading-nav-activity="predict"]')).to_contain_text('Không tính điểm')
     for width in [320, 390, 768, 1024, 1440]:
         page.set_viewport_size({'width':width,'height':900})
@@ -630,7 +633,10 @@ def check(page, images):
     expect(groups.first).to_contain_text('2/4 điểm')
     expect(groups.last).to_contain_text('1/1 điểm')
     expect(groups.last.locator('[data-review-status="neutral"]')).to_have_count(1)
-    expect(groups.nth(3).locator('[data-reading-nav-tile]').first).to_have_attribute('data-review-status','correct')
+    expect(groups).to_have_count(4)
+    expect(groups.nth(2)).to_contain_text('Bài 4 · Hal và Mercedes')
+    expect(groups.nth(2)).to_contain_text('2/4 điểm')
+    expect(groups.nth(2).locator('[data-reading-nav-tile]')).to_have_count(1)
     page.locator('.reading-nav-dialog input[type=checkbox]').check()
     expect(groups).to_have_count(2)
     page.keyboard.press('Escape')
@@ -796,6 +802,57 @@ def check(page, images):
     assert not any(name in chat.inner_html() for name in ['Mia','Ben'])
     expect(page.get_by_test_id('reading-review-breakdown')).to_contain_text('6/6 điểm')
     print('PASS dialogue order, draft, undo, anonymous roles, mobile, local retry and submitted answer')
+    # Two records with the same printed exercise number form a single activity.
+    page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const source = snap.readingSections.find(s => s.id === 'rs-ellis-04')
+        const section_id = 'hal-and-mercedes'
+        snap.readingSections.push({...source,id:section_id,sort_order:52,title:'After Reading',content_markdown:''})
+        const items = [{id:'1',text:'It is too heavy.'},{id:'2',text:'Why?'},{id:'3',text:'Please leave the bag.'}]
+        const options = [{id:'h',text:'Hal'},{id:'m',text:'Mercedes'}]
+        const base = {section_id,grading_mode:'auto'}
+        snap.readingActivities.push({...base,id:'hal-order',sort_order:6,title:'Activity 4 — Part A: Conversation order',
+            activity_type:'ordering',instruction:'Arrange the conversation. Hal speaks first (number 3).',
+            payload:{items},answer_key:['3','2','1']},
+            {...base,id:'hal-roles',sort_order:7,title:'Activity 4 — Part B: Name the speakers',
+            activity_type:'multiple_choice',instruction:'Put in the speakers’ names (Hal or Mercedes) for each line.',
+            payload:{items:items.map(row=>({id:'q'+row.id,prompt:row.text,options})).reverse()},
+            answer_key:{q1:'h',q2:'m',q3:'h'}})
+        store.saveDemoSnapshot(snap)
+    }""")
+    open_section('hal-and-mercedes')
+    combined = page.locator('.dialogue-exercise')
+    chosen = combined.locator('.de-placed li')
+    expect(combined.locator('.de-clue')).to_contain_text('Hal speaks first')
+    expect(combined.locator('[aria-pressed=true]')).to_have_count(0)
+    expect(page.locator('[data-reading-nav-activity="hal-roles"]')).to_have_count(0)
+    page.get_by_test_id('reading-primary-cta').click()
+    expect(combined.get_by_role('button',name='Hal · Câu 3')).to_be_focused()
+    combined.get_by_role('button',name='Hal · Câu 3').press('Enter')
+    combined.get_by_role('button',name='Hal · Câu 2').click()
+    combined.get_by_role('button',name='Mercedes · Câu 2').click()
+    expect(chosen).to_have_count(2)
+    combined.get_by_label('Vị trí câu 2').select_option('0')
+    open_section('hal-and-mercedes')
+    expect(chosen.first.locator('[aria-pressed=true]')).to_have_text('Mercedes')
+    combined.get_by_label('Vị trí câu 2').select_option('1')
+    combined.get_by_role('button',name='Gỡ câu 2').click()
+    expect(chosen).to_have_count(1)
+    combined.get_by_role('button',name='Hoàn tác').click()
+    expect(chosen.last.locator('[aria-pressed=true]')).to_have_text('Mercedes')
+    combined.get_by_role('button',name='Hal · Câu 1').click()
+    expect(combined).to_contain_text('3/3 lượt đủ tên')
+    page.get_by_test_id('reading-primary-cta').click()
+    page.locator('button.book-submit:visible').first.click()
+    expect(results).to_contain_text('6/6 điểm')
+    combined.get_by_role('button',name='Luyện lại').click()
+    combined.get_by_role('button',name='Mercedes · Câu 3').click()
+    combined.get_by_role('button',name='Kiểm tra').click()
+    expect(combined.locator('.de-score')).to_contain_text('Người nói 2/3')
+    combined.get_by_role('button',name='Bài của em').click()
+    expect(combined.locator('.de-score')).to_contain_text('Người nói 3/3')
+    print('PASS single numbered exercise for order and speakers, saved identities, undo, scores and retry')
     page.set_viewport_size({'width':1440,'height':960})
     open_section(12)
     decode = page.locator('[data-activity-format="text_highlight"]')
