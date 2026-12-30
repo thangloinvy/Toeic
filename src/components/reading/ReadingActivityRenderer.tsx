@@ -15,7 +15,7 @@ import type { LabeledEvidenceMark } from '../../utils/evidenceHighlightHelper';
 import { ExerciseChoice } from '../exam/ExerciseChoice';
 import { MascotGuideTip } from '../mascots/MascotGuideTip';
 import React, { useId, useEffect, useMemo, useRef, useState } from 'react';
-import { ReadingPaperDisclosure } from './ReadingPaper';
+import { ReadingActivityFeedback } from './ReadingActivityFeedback';
 import { ReadingCitationLinks } from './ReadingCitationLinks';
 import { FcQuestionFeedbackButton, FcSentenceFocus } from '../ui/patterns';
 import { WorksheetInlineLinks } from '../shared/WorksheetInlineLinks';
@@ -2117,7 +2117,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       redoDrafts?.[compositeKey] ?? params.existingRewrite ?? '';
 
     return (
-      <div className="mt-2.5 rounded-2xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/30 p-4 sm:p-5 space-y-3 shadow-2xs">
+      <div data-reading-feedback={params.itemKey} tabIndex={-1} className="mt-2.5 rounded-2xl bg-[var(--fc-study-success-bg)] border border-[var(--fc-study-success)]/30 p-4 sm:p-5 space-y-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[var(--fc-study-success)]">
             <MessageSquareQuote className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -2554,26 +2554,20 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     );
   };
 
-  const activityMeta = (
-    <div className="flex flex-wrap items-center gap-2 shrink-0">
-      <FcQuestionFeedbackButton
-        moduleType="extensive_reading"
-        containerId={bookId ?? activity.section_id}
-        containerTitle={[bookTitle, sectionTitle].filter(Boolean).join(' · ') || 'Sách Đọc mở rộng'}
-        itemId={activity.id}
-        itemLabel={activity.title || `Hoạt động Đọc (${activity.activity_type})`}
-        studentId={studentId}
-        studentName={studentName}
-        compact
-        contextSnapshot={{
-          question_text: activity.instruction,
-          student_answer: value ? JSON.stringify(value).slice(0, 400) : null,
-        }}
-      />
-      {renderModeBadge()}
-    </div>
-  );
-
+  const feedbackContext = {
+    moduleType: 'extensive_reading' as const,
+    containerId: bookId ?? activity.section_id,
+    containerTitle: [bookTitle, sectionTitle].filter(Boolean).join(' · ') || 'Sách Đọc mở rộng',
+    itemId: activity.id,
+    itemLabel: sentenceStory?.story.title || (readingContext?.kind === 'opinion' && readingContext.title)
+      || activity.title || 'Hoạt động đọc',
+    studentId, studentName,
+    contextSnapshot: {
+      question_text: activity.instruction,
+      student_answer: value ? JSON.stringify(value).slice(0, 400) : null,
+    },
+  };
+  const studentPaper = presentation === 'paper' && (mode === 'taking' || mode === 'review');
   const isCompactPaperReview =
     mode === 'review' && presentation === 'paper' && !showTeacherSamples;
   const instructionHasLinks = splitWorksheetLinks(activity.instruction).some(part => part.kind === 'link');
@@ -2627,11 +2621,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             </h3>
           )}
         </div>
-        {isCompactPaperReview ? null : presentation === 'paper' ? (
-          <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
-            {activityMeta}
-          </ReadingPaperDisclosure>
-        ) : activityMeta}
+        {!studentPaper && !isCompactPaperReview && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <FcQuestionFeedbackButton {...feedbackContext} compact />
+            {renderModeBadge()}
+          </div>
+        )}
       </div>
       )}
 
@@ -2662,19 +2657,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       {activity.activity_type === 'true_false' ? renderTrueFalse() : null}
       {activity.activity_type === 'fill_word_bank' ? renderFillWordBank() : null}
       {activity.activity_type === 'ordering' ? renderOrdering() : null}
-      {timeline && !isCompactPaperReview && (
-        <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
-          {activity.title && <strong>{activity.title}</strong>}
-          {activityMeta}
-        </ReadingPaperDisclosure>
-      )}
       {activity.activity_type === 'matching' ? renderMatching() : null}
       {activity.activity_type === 'inline_choice' ? renderInlineChoice() : null}
       {activity.activity_type === 'text_highlight' ? renderTextHighlight() : null}
       {activity.activity_type === 'short_answer' ? renderShortAnswer() : null}
-      {(sentenceStory || opinion) && <ReadingPaperDisclosure label="Chi tiết hoạt động" className="edition-activity-meta">
-        {activityMeta}
-      </ReadingPaperDisclosure>}
       {activity.activity_type === 'writing_project' ? renderWritingProject() : null}
 
       {/* Nút Xem / Ẩn giải thích & nhận xét khi ở chế độ Xem lại */}
@@ -2777,7 +2763,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             ) : null}
 
             {hasNote ? (
-              <div className="rounded-2xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 p-4 sm:p-5 flex items-start gap-3 shadow-2xs">
+              <div data-reading-feedback="" tabIndex={-1} className="rounded-2xl bg-[var(--fc-study-pending-bg)] border border-[var(--fc-study-pending)]/25 p-4 sm:p-5 flex items-start gap-3 shadow-2xs">
                 <MessageSquareQuote className="w-5 h-5 text-[var(--fc-ui-primary)] shrink-0 mt-1" aria-hidden="true" />
                 <div className="space-y-1 min-w-0">
                   <div className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[var(--fc-ui-primary)]">
@@ -2792,6 +2778,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </>
         );
       })()}
+      {studentPaper && <ReadingActivityFeedback context={feedbackContext}
+        questions={readingContext?.kind === 'opinion'
+          ? readingContext.patterns.map((_, i) => String(i + 1))
+          : sentenceStory ? sentenceStory.story.rows.map((_, i) => String(i + 1))
+          : Array.from(itemNavigation?.labels.values() ?? [])} />}
     </div>
   );
 };

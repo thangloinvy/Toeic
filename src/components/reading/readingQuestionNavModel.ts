@@ -1,3 +1,5 @@
+import { getQuestionFeedback, getActivityGeneralNote, questionRequiresReadingRedo } from '../../utils/readingFeedbackCodec';
+import { isActivityExplicitlyGraded } from '../../utils/pendingGradingAuditor';
 import { correctionLines } from './readingCarryOver';
 import type { ReadingContext } from './readingContexts';
 import { needsCorrection, validCorrection } from '../../utils/trueFalse';
@@ -7,6 +9,7 @@ import {
   isManualReadingGradingMode,
   type ReadingActivityRecord,
   type ReadingManualEvaluationEntry,
+  type ReadingTeacherItemNotesMap,
   type ReadingStudentActivityAnswer,
   type ReadingSubmissionGradingStatus,
   type ReadingSubmissionStatus,
@@ -27,15 +30,20 @@ type Row = {
   standalone?: boolean;
   reviewStatus?: ReadingReviewStatus;
   unscored?: boolean;
+  feedbackKey?: string;
+  rewrite?: boolean;
 };
 export type ReadingNavRow = Row;
 export type ReadingPoints = { score: number; total: number };
-export type ReadingNavGroup = { id: string; label: string; rows: Row[]; points?: ReadingPoints };
+export type ReadingNavGroup = {
+  id: string; label: string; rows: Row[]; points?: ReadingPoints;
+  manual?: boolean; evaluation?: ReadingManualEvaluationEntry; generalFeedback?: boolean;
+};
 
 export function reviewProgress(group: ReadingNavGroup): string {
   if (group.points) return group.points.score + '/' + group.points.total + ' điểm';
-  if (group.rows.some(row => row.reviewStatus === 'pending')) return 'Chờ chấm';
   if (group.rows.some(row => row.reviewStatus === 'needs_fix')) return 'Cần sửa';
+  if (group.rows.some(row => row.reviewStatus === 'pending')) return 'Chờ nhận xét';
   if (group.rows.some(row => row.reviewStatus === 'correct')) return 'Đã chấm';
   return group.rows.every(row => row.unscored) ? 'Không tính điểm' : 'Đã nộp';
 }
@@ -170,25 +178,48 @@ export function attachReadingReviewStatuses(
     submissionStatus?: ReadingSubmissionStatus;
     submissionGradingStatus?: ReadingSubmissionGradingStatus;
     manualEvaluations?: Record<string, ReadingManualEvaluationEntry>;
+    teacherNotes?: ReadingTeacherItemNotesMap;
+    redoRequired?: boolean;
   }
 ): ReadingNavGroup[] {
   const activityById = new Map(activities.map((a) => [a.id, a]));
-  const isTeacherGraded =
-    options.submissionStatus === 'reviewed' ||
-    options.submissionGradingStatus === 'teacher_graded';
+  // A saved teacher draft may already contain scores and comments. Show only published work.
+  const published = options.submissionGradingStatus !== 'pending_review' &&
+    (options.submissionStatus === 'reviewed' || options.submissionGradingStatus === 'teacher_graded');
+  const notes = published ? options.teacherNotes : undefined;
+  const hasGrade = (id: string) => {
+    const grade = options.manualEvaluations?.[id];
+    return grade?.verdict || grade?.graded_at || grade?.score != null || grade?.comment?.trim()
+      || isActivityExplicitlyGraded(notes, id) || getActivityGeneralNote(notes, id).trim();
+  };
+  const hasSpecificGrades = published && groups.some(g => {
+    const activity = activityById.get(g.id);
+    if (!activity || !isManualReadingGradingMode(activity.grading_mode)) return false;
+    return hasGrade(g.id) || g.rows.some(r => {
+      const key = activity.activity_type === 'writing_project' ? 'project' : r.itemId;
+      return key && (options.manualEvaluations?.[g.id]?.item_verdicts?.[key] || getQuestionFeedback(notes, g.id, key));
+    });
+  });
 
   return groups.map((group) => {
     const activity = activityById.get(group.id);
     if (!activity) return group;
 
     if (isManualReadingGradingMode(activity.grading_mode)) {
-      const verdict = options.manualEvaluations?.[activity.id]?.verdict;
-      const status: ReadingReviewStatus = isTeacherGraded
-        ? verdict === 'needs_revision' || verdict === 'partial'
-          ? 'needs_fix'
-          : 'correct'
-        : 'pending';
-      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: status })) };
+      const evaluation = published ? options.manualEvaluations?.[activity.id] : undefined;
+      const generalFeedback = !!(getActivityGeneralNote(notes, activity.id).trim() || evaluation?.comment?.trim());
+      const graded = published && (!hasSpecificGrades || hasGrade(group.id));
+      const rows = group.rows.map((row): Row => {
+        const key = activity.activity_type === 'writing_project' ? 'project' : row.itemId;
+        const feedbackKey = key && getQuestionFeedback(notes, group.id, key) ? key : undefined;
+        const rewrite = !!(feedbackKey && options.redoRequired && questionRequiresReadingRedo(notes, group.id, feedbackKey));
+        const itemVerdict = key && evaluation?.item_verdicts?.[key];
+        const verdict = itemVerdict || evaluation?.verdict;
+        const reviewStatus = rewrite || verdict === 'needs_revision' || verdict === 'partial'
+          ? 'needs_fix' : graded || feedbackKey || itemVerdict ? 'correct' : 'pending';
+        return { ...row, feedbackKey, rewrite, reviewStatus };
+      });
+      return { ...group, rows, manual: true, generalFeedback, evaluation };
     }
 
     if (activity.grading_mode === 'opinion_only') {
@@ -201,7 +232,7 @@ export function attachReadingReviewStatuses(
 
     const ev = evaluateReadingActivity(activity, answers[activity.id]);
     if (!ev.hasKey) {
-      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: 'pending' })) };
+      return { ...group, rows: group.rows.map((r) => ({ ...r, reviewStatus: 'neutral', unscored: true })) };
     }
 
     return {

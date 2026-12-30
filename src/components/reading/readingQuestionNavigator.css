@@ -139,6 +139,11 @@
   font-size: .875rem;
   overflow-wrap: anywhere;
 }
+.book-activity-result .book-bd-chip { white-space: normal; line-height: 1.5; border-radius: .75rem; }
+.book-activity-result button {
+  min-height: 44px; color: var(--fc-study-primary); font-weight: 600;
+  text-decoration: underline; text-underline-offset: .2em;
+}
 .book-bd-chip.is-score { background: var(--fc-study-selected); color: var(--fc-study-primary); }
 .book-bd-chip.is-correct { background: var(--fc-study-success-bg); color: var(--fc-study-success-ink); }
 .book-bd-chip.is-fix { background: var(--fc-study-error-bg); color: var(--fc-study-error); }

@@ -41,3 +41,29 @@ for (const activity_type of ['multi_select', 'text_highlight'] as const) {
   assert.equal(reviewProgress(group), '1/3 điểm');
   assert.equal(group.rows[0].reviewStatus, 'needs_fix');
 }
+
+const writing: ReadingActivityRecord = {
+  ...mixed, id: 'writing', activity_type: 'short_answer', grading_mode: 'teacher_review',
+  payload: { questions: ['q1', 'q2'].map(id => ({id, prompt: id})) }, answer_key: null,
+};
+const activities = [mixed, writing, { ...writing, id: 'essay' }];
+const answers = { predict: { known: 'yes' } };
+const groups = buildReadingNavigation(activities, answers);
+const options = {
+  showAnswers: true, submissionStatus: 'reviewed' as const,
+  manualEvaluations: { essay: { score: 0, max_score: 2 } },
+  teacherNotes: { __q__writing__q2: { comment: 'Please revise.', redo_required: true } },
+  redoRequired: true,
+};
+const drafts = attachReadingReviewStatuses(groups, activities, answers, { ...options, submissionGradingStatus: 'pending_review' });
+assert.equal(reviewProgress(drafts[0]), '1/2 điểm');
+assert.equal(reviewProgress(drafts[1]), 'Chờ nhận xét');
+assert.equal(drafts[1].rows[1].feedbackKey, undefined);
+assert.equal(drafts[2].evaluation, undefined);
+const published = attachReadingReviewStatuses(groups, activities, answers, options);
+assert.deepEqual(published[1].rows.map(row => row.reviewStatus), ['pending', 'needs_fix']);
+assert.ok(published[1].rows[1].rewrite);
+assert.equal(published[1].rows[1].feedbackKey, 'q2');
+assert.equal(published[2].evaluation?.score, 0);
+assert.equal(reviewProgress(published[2]), 'Đã chấm');
+assert.equal(reviewProgress(review({ ...mixed, answer_key: null }, {})), 'Không tính điểm');

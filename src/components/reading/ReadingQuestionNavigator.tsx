@@ -69,9 +69,9 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, points, re
   const mobileWindowStart = Math.max(0, Math.min(currentGroupIdx - 1, groupLen - 3));
   const mobileWindowEnd = Math.min(groupLen - 1, mobileWindowStart + 2);
   const statusLabelFor = (row: ReadingNavRow) => {
-    if (row.reviewStatus === 'correct') return 'đúng';
+    if (row.reviewStatus === 'correct') return groups.find(g => g.id === row.activityId)?.manual ? 'đã chấm' : 'đúng';
     if (row.reviewStatus === 'needs_fix') return 'cần sửa';
-    if (row.reviewStatus === 'pending') return 'chờ chấm';
+    if (row.reviewStatus === 'pending') return 'chờ nhận xét';
     return row.unscored ? 'không tính điểm' : 'đã nộp';
   };
   const tile = (g: ReadingNavGroup, row: ReadingNavRow, idx?: number) => {
@@ -136,7 +136,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, points, re
         {(overflow.left || overflow.right) && <button type="button" disabled={!overflow.right} className="reading-nav-pan" aria-label="Xem các câu sau"
           onClick={() => page(1)}><ChevronRight size={16} aria-hidden /></button>}
       </div>
-      {(!reviewMode || needsFixCount > 0 || (!hasPending && rows.some(row => row.reviewStatus === 'correct'))) && (
+      {(!reviewMode || needsFixCount > 0 || (!hasPending && !groups.some(g => g.manual) && rows.some(row => row.reviewStatus === 'correct'))) && (
         <button type="button" className="reading-nav-next" disabled={!next}
           aria-label={reviewMode ? (next ? 'Đến câu cần sửa' : 'Đã đúng hết') : (next ? 'Đến câu chưa làm' : 'Đã làm hết')}
           onClick={() => { if (next) select(next); }}>
@@ -153,7 +153,7 @@ export function ReadingQuestionNavigator({ groups, current, onSelect, points, re
     <dialog className="reading-nav-dialog" ref={dialogRef} aria-label="Danh sách câu"
       onClose={() => { if (dialogRef.current?.returnValue !== 'jump') openRef.current?.focus(); }}>
       <div className="reading-nav-dialog-title">
-        <strong>Danh sách câu</strong><span>{reviewMode ? (points ? `${points.score}/${points.total} điểm` : hasPending ? 'Chờ chấm' : 'Đã nộp') : `${answered}/${rows.length}`}</span>
+        <strong>Danh sách câu</strong><span>{reviewMode ? (points ? `${points.score}/${points.total} điểm` : hasPending ? 'Chờ nhận xét' : 'Đã nộp') : `${answered}/${rows.length}`}</span>
         <button type="button" aria-label="Đóng danh sách câu" onClick={() => dialogRef.current?.close('cancel')}>
           <X aria-hidden size={18} />
         </button>

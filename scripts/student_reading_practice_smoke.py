@@ -85,6 +85,19 @@ def check(page, images):
             page.screenshot(path=images / (name + '.png'), animations='disabled')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
 
+    def feedback_link(activity):
+        expect(activity.get_by_text('Chi tiết hoạt động', exact=True)).to_have_count(0)
+        link = activity.get_by_role('button', name='Báo lỗi hoặc góp ý cho ')
+        expect(link).to_have_count(1)
+        expect(link.get_by_text('Báo lỗi hoặc góp ý', exact=True)).to_be_visible()
+        assert link.evaluate("""button => {
+            const activity = button.closest('[data-paper-activity]')
+            const rect = button.getBoundingClientRect()
+            return activity.lastElementChild.contains(button) && rect.height >= 44 && rect.width >= 44 &&
+                Math.abs(rect.right - activity.getBoundingClientRect().right) < 2
+        }""")
+        return link
+
     header = page.get_by_test_id('reading-exercise-bar')
     rail = header.locator('.reading-nav-nearby')
     open_section('robin', 'robin')
@@ -157,6 +170,9 @@ def check(page, images):
     assert size['height'] < 120
     if images:
         header.screenshot(path=images / 'compact.png')
+    written = page.locator('[data-paper-activity]').filter(has=page.locator('[data-reading-nav-anchor="2"]:focus'))
+    expect(written).not_to_contain_text('GV chấm')
+    feedback_link(written)
     photo('compact-desktop')
     page.locator('[data-reading-nav-anchor="2"]:focus textarea').first.fill('Some family photos.')
     expect(header.locator('progress')).to_have_attribute('value', '1')
@@ -245,6 +261,19 @@ def check(page, images):
     expect(page.locator('.book-practice-heading progress')).to_have_attribute('value', '5')
     expect(page.locator('.book-status')).to_contain_text('Đã lưu ·')
     photo('desktop')
+    activity = page.locator('[data-paper-activity]')
+    trigger = feedback_link(activity)
+    trigger.scroll_into_view_if_needed()
+    trigger.focus()
+    top = trigger.bounding_box()['y']
+    trigger.press('Enter')
+    report = page.get_by_role('dialog', name='Báo lỗi hoặc góp ý')
+    expect(report).to_contain_text('Ellis Island · Chapter 1 – The Red Sketchbook')
+    expect(report).to_contain_text('Chapter 1 Check')
+    expect(report.get_by_label('Em gặp vấn đề gì?').locator('option:enabled')).to_have_count(5)
+    report.get_by_role('button', name='Hủy').click()
+    expect(trigger).to_be_focused()
+    assert abs(trigger.bounding_box()['y'] - top) < 2
     for width in [820, 390, 320]:
         page.set_viewport_size({'width': width, 'height': 844})
         if width >= 768:
@@ -258,6 +287,25 @@ def check(page, images):
             photo(f'read-{width}')
             page.get_by_role('button', name='Câu hỏi', exact=True).click()
             photo(f'answer-{width}')
+    page.set_viewport_size({'width': 320, 'height': 568})
+    feedback_link(activity).click()
+    report.get_by_label('Câu gặp vấn đề').select_option(label='Câu 2')
+    report.get_by_label('Em gặp vấn đề gì?').select_option(label='Khó thao tác')
+    report.get_by_role('textbox').fill('Góp ý về bài đọc thử nghiệm')
+    assert report.evaluate('el => el.scrollWidth <= el.clientWidth')
+    photo('feedback-mobile')
+    report.get_by_role('button', name='Gửi góp ý').click()
+    expect(report).to_contain_text('Đã gửi góp ý')
+    expect(trigger).to_be_focused()
+    saved = page.evaluate("""async () => {
+        const {issueReportService} = await import('/src/services/modules/issueReportService.ts')
+        return (await issueReportService.listTeacherReports({moduleFilter:'extensive_reading'}))[0]
+    }""")
+    assert saved['container_id'] == 'rb-ellis-island' and saved['item_id'] == 'ra-ellis-02-1'
+    assert saved['item_label'].endswith(' · Câu 2')
+    assert saved['issue_category'] == 'unclear_or_feedback' and saved['message'] == 'Khó thao tác — Góp ý về bài đọc thử nghiệm'
+    expect(header.locator('progress')).to_have_attribute('value', '5')
+    print('PASS direct feedback, keyboard focus, mobile submission, activity context, preserved answers')
     page.set_viewport_size({'width': 640, 'height': 844})
     page.locator('.book-submit').first.click()
     dialog = page.get_by_role('dialog', name='Kiểm tra trước khi nộp')
@@ -606,6 +654,7 @@ def check(page, images):
     timeline = page.locator('.reading-timeline')
     events = timeline.locator('li')
     expect(events).to_have_count(6)
+    feedback_link(page.locator('[data-paper-activity]').filter(has=timeline))
     expect(timeline.get_by_text('Giữ thứ tự này')).to_be_visible()
     timeline.locator('button[title="Đẩy xuống"]').first.click()
     timeline.get_by_text('Đọc liền mạch').click()
@@ -771,6 +820,9 @@ def check(page, images):
     expect(page.locator('[data-reading-nav-activity]')).to_have_count(2)
     expect(story.locator('h2')).to_have_text('Bài 2 · Buck và Spitz')
     expect(reflect.locator('h2')).to_have_text('Bài 3 · Nêu cảm nghĩ')
+    for panel in [story, reflect]:
+        feedback_link(page.locator('[data-paper-activity]').filter(has=panel))
+    expect(reflect).not_to_contain_text('Your teacher will read')
     expect(story.locator('textarea')).to_have_count(0)
     expect(story.locator('.sb-start')).to_have_text('Spitz hated Buck')
     expect(story.locator('.sb-model em')).to_have_text(['Mia smiled','when','she saw snow.'])
@@ -811,10 +863,18 @@ def check(page, images):
     expect(reflect).to_contain_text('Finish this sentence or skip it.')
     reflect.get_by_role('button', name='Xem hướng dẫn bằng tiếng Việt').click()
     expect(reflect).to_contain_text('Điền nốt hoặc bỏ qua câu này.')
+    expect(reflect).not_to_contain_text('Giáo viên sẽ đọc')
     expect(ending).to_have_value('')
     choose_exercise(1, [False, False])
     thought = 'I think John Thornton was nicer than Manuel because he protected Buck.'
     ending.fill('he protected Buck')
+    opinion_link = feedback_link(page.locator('[data-paper-activity]').filter(has=reflect))
+    expect(opinion_link).to_have_accessible_name('Báo lỗi hoặc góp ý cho Bài 3 · Nêu cảm nghĩ')
+    opinion_link.click()
+    expect(report.get_by_label('Câu gặp vấn đề').locator('option')).to_have_count(6)
+    page.keyboard.press('Escape')
+    expect(opinion_link).to_be_focused()
+    expect(ending).to_have_value('he protected Buck')
     expect(words[5]).to_have_value('nicer')
     words[5].select_option('')
     expect(ending).to_have_value('he protected Buck')
@@ -892,13 +952,43 @@ def check(page, images):
     expect(story.locator('.sb-finished')).to_contain_text('attack. The fight finished')
     choose_exercise(0, [True, True])
     cta.click()
+    expect(page.locator('[data-paper-footer] p[role=status]')).to_have_text('Giáo viên sẽ nhận xét phần viết sau khi em nộp bài.')
     page.locator('button.book-submit:visible').first.click()
     expect(results).to_contain_text('24/24 điểm')
-    expect(results).to_contain_text('1 chờ chấm')
+    expect(results).to_contain_text('1 chờ nhận xét')
+    opinion_result = page.locator('[data-reading-nav-activity="story-opinion"]')
+    expect(opinion_result).to_contain_text('Đã nộp · Chờ giáo viên nhận xét')
     expect(page.locator('.reading-edition')).not_to_contain_text('Activity 2 — Part')
     expect(page.locator('.reading-edition')).to_contain_text('Bài 3 · Nêu cảm nghĩ')
     expect(page.locator('.reading-edition')).to_contain_text('I feel sorry for Buck because he lost his home. ' + thought)
     print('PASS inline opinion blanks and choices, mobile, drafts, undo, ordering and scores')
+    for redo in [False, True]:
+        page.evaluate("""async redo => {
+            const store = await import('/src/services/demoStore.ts')
+            const snap = store.loadDemoSnapshot()
+            const sub = snap.readingSubmissions.find(s => s.section_id === 'story-builder')
+            // A wrong auto-scored answer must not hide a required rewrite on mobile.
+            if (redo) sub.answers['story-order'] = []
+            Object.assign(sub, {status:'reviewed', grading_status:'teacher_graded',
+                manual_evaluations:{'story-opinion':{verdict:redo?'needs_revision':'pass',score:1,max_score:2}},
+                teacher_item_notes:{'__q__story-opinion__q1':{comment:'Please check Buck.',redo_required:redo},
+                    '__meta_workflow':{redo_required:redo}}})
+            store.saveDemoSnapshot(snap)
+        }""", redo)
+        open_section('story-builder', 'story-wild')
+        expect(opinion_result).to_contain_text('1/2 điểm')
+        expect(opinion_result).not_to_contain_text('Chờ giáo viên nhận xét')
+        expect(header.get_by_role('button', name='Đã đúng hết')).to_have_count(0)
+        if redo:
+            page.set_viewport_size({'width': 390, 'height': 844})
+            expect(opinion_result).to_contain_text('Cần sửa')
+            expect(opinion_result).to_be_visible()
+        opinion_result.get_by_role('button', name='Xem và sửa' if redo else 'Xem nhận xét').click()
+        comment = opinion_result.locator('[data-reading-feedback="q1"]')
+        expect(comment).to_contain_text('Please check Buck.')
+        expect(comment.locator('textarea') if redo else comment).to_be_focused()
+        expect(comment.locator('textarea') if redo else comment).to_be_in_viewport()
+    print('PASS pending, published feedback, score and rewrite shortcuts')
 
 
 if __name__ == '__main__':

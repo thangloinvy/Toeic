@@ -834,7 +834,7 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
   .reading-edition [data-reader-pane] { scroll-margin-top: 3.75rem; }
 }
 
-.reading-edition .edition-activity-meta > summary, .reading-edition .edition-evidence > summary {
+.reading-edition .edition-evidence > summary {
   color: var(--fc-study-primary); font-size: .8125rem;
 }
 .reading-edition [data-paper-exercise-header] > div:has(.edition-evidence) { margin-block: 0; }
@@ -856,8 +856,6 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
     border-inline: 0;
     border-top: 0;
   }
-  .reading-edition [data-activity-instruction]:has(.edition-activity-meta) { display: block; }
-  .reading-edition .edition-activity-meta > summary { padding-left: 0; }
   .book-review nav { gap: .3rem; }
   .book-review nav button { min-width: 42px; }
   /* Natural page scroll on mobile — eliminate nested scroll traps. */
@@ -980,8 +978,8 @@ html.fc-explore-light .reading-featured-cta:focus-visible { outline-color: var(-
   .reading-edition .edition-spread:has(.book-page-controls) [data-paper-exercises] { overflow: visible; }
   .reading-edition .book-judgment { padding-block: .8125rem; }
   .reading-edition .book-judgment > div:first-child { gap: .5rem; }
-  .reading-edition .edition-evidence, .reading-edition .edition-activity-meta { position: relative; }
   .reading-edition [data-activity-instruction] h3 { font-size: 1rem; }
+  .reading-edition .edition-evidence { position: relative; }
   .reading-edition .edition-spread [data-paper-footer] { justify-content: space-between; }
   .reading-edition .book-judgment { scroll-margin-block-start: 4rem; }
 }

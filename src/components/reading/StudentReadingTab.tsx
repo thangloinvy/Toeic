@@ -1232,7 +1232,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     && /^before reading$/iu.test(activeSection.title.trim()) && activeActivities.length > 0;
   const [beforeStep, setBeforeStep] = useState<{ section: string; stepId: string }>();
   const chosenBeforeStep = beforeStep?.section === activeSectionId ? beforeStep?.stepId : undefined;
-  const [navSelection, setNavSelection] = useState<{ section: string; key: string; request: number }>();
+  const [navSelection, setNavSelection] = useState<{ section: string; key: string; request: number; feedbackKey?: string }>();
   const [readingPosition, setReadingPosition] = useState<{ section: string; value: number }>();
   const navWorkspace = useRef<HTMLDivElement>(null);
   const jumpRequest = useRef(0);
@@ -1265,6 +1265,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
       submissionStatus: activeSub?.status,
       submissionGradingStatus: activeSub?.grading_status,
       manualEvaluations: activeSub?.manual_evaluations,
+      teacherNotes: activeSub?.teacher_item_notes,
+      redoRequired: isActiveRedoPending,
     });
   }, [
     isWorksheet,
@@ -1281,6 +1283,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     activeSub?.status,
     activeSub?.grading_status,
     activeSub?.manual_evaluations,
+    activeSub?.teacher_item_notes,
+    isActiveRedoPending,
   ]);
   const navigationRows = useMemo(() => navigationGroups.flatMap(group => group.rows), [navigationGroups]);
   const reviewBreakdown = useMemo(
@@ -1296,18 +1300,19 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     navSelection?.section === activeSectionId && readingNavKey(row) === navSelection.key
       && (!beforeActivityId || beforeActivityId === row.activityId)
   ) ?? navigationRows.find(row => row.activityId === beforeActivityId)
-    ?? (isSubmittedView ? navigationRows.find(row => row.reviewStatus === 'needs_fix') : undefined)
+    ?? (isSubmittedView ? navigationRows.find(row => row.rewrite)
+      ?? navigationRows.find(row => row.reviewStatus === 'needs_fix') : undefined)
     ?? navigationRows[0];
   // Pagination changes the mobile content only. All books use the same map.
   const pageQuestions = canJump && !beforeReadingEnabled && !isSubmittedView && activeActivities.length === 1
     && activeActivities[0].activity_type === 'true_false' && navigationRows.length <= 7;
   const stepByQuestion = canJump && !beforeReadingEnabled && !pageQuestions && navigationRows.length > 1;
   const pageStart = pageQuestions ? Math.floor(navigationRows.indexOf(selectedRow) / 3) * 3 : 0;
-  const selectNavigationRow = (row: ReadingNavRow) => {
+  const selectNavigationRow = (row: ReadingNavRow, feedbackKey?: string) => {
     if (!activeSectionId) return;
     setMobilePane('exercises');
     if (beforeReadingEnabled) setBeforeStep({ section: activeSectionId, stepId: row.activityId });
-    setNavSelection({ section: activeSectionId, key: readingNavKey(row), request: ++jumpRequest.current });
+    setNavSelection({ section: activeSectionId, key: readingNavKey(row), request: ++jumpRequest.current, feedbackKey });
     if (isSubmittedView && row.reviewStatus === 'needs_fix') {
       const act = activeActivities.find(item => item.id === row.activityId);
       const secMarks = evidenceMarksBySec[activeSectionId] ?? [];
@@ -1328,8 +1333,12 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
       const target = itemId === null ? activity : Array.from(
         activity.querySelectorAll<HTMLElement>('[data-reading-nav-anchor]')
       ).find(el => el.dataset.readingNavAnchor === itemId) ?? activity;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const feedback = navSelection.feedbackKey === undefined ? undefined :
+        Array.from(activity.querySelectorAll<HTMLElement>('[data-reading-feedback]'))
+          .find(node => node.dataset.readingFeedback === navSelection.feedbackKey);
+      const destination = feedback?.querySelector('textarea') ?? feedback ?? target;
+      destination.focus({ preventScroll: true });
+      destination.scrollIntoView({ block: feedback ? 'center' : 'nearest', inline: 'nearest' });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeSectionId, canJump, navSelection]);
@@ -2644,8 +2653,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   >
                     {sub.grading_status === 'pending_review'
                       ? sub.auto_total > 0
-                        ? `${sub.auto_score}/${sub.auto_total} · Chờ chấm`
-                        : 'Chờ GV chấm'
+                        ? `${sub.auto_score}/${sub.auto_total} · Chờ nhận xét`
+                        : 'Chờ nhận xét'
                       : sub.auto_total > 0
                         ? `${sub.auto_score}/${sub.auto_total}`
                         : 'Đã nộp'}
@@ -2842,7 +2851,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
             const storyOnly = hasStoryPanel && splitLayoutChoice === 'story_full';
 
             const redoBannerNode =
-              isSubmittedView && isActiveRedoPending ? (
+              isSubmittedView && isActiveRedoPending && !navigationRows.some(row => row.rewrite) ? (
                 <div className="p-4 sm:p-5 rounded-2xl bg-fc-pending-bg/90 border-2 border-fc-pending/30 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
                   <div className="space-y-1 min-w-0 flex-1">
                     <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-fc-pending">
@@ -2884,10 +2893,10 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   ([k, v]) => (!k.startsWith('__') || k.startsWith('__q__')) && Boolean(v)
                 )
             );
-            const isFeedbackPublished =
+            const isFeedbackPublished = activeSub?.grading_status !== 'pending_review' && (
               activeSub?.status === 'reviewed' ||
               activeSub?.grading_status === 'teacher_graded' ||
-              Boolean(activeNotif);
+              Boolean(activeNotif));
             const hasTeacherFeedbackBox =
               isFeedbackPublished &&
               (Boolean(activeSub) || Boolean(activeNotif)) &&
@@ -2938,7 +2947,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                       ) : null}
                     </div>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--fc-study-success-ink)] shrink-0">
-                      <span>{teacherFeedbackOpen ? 'Thu gọn' : 'Mở rộng'}</span>
+                      <span>{teacherFeedbackOpen ? 'Thu gọn' : 'Xem nhận xét'}</span>
                       {teacherFeedbackOpen ? (
                         <ChevronUp className="w-4 h-4" aria-hidden="true" />
                       ) : (
@@ -2997,6 +3006,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                             <div
                               data-reading-nav-activity={canJump ? act.id : undefined}
                               onFocusCapture={navGroup ? event => {
+                                if (event.target.closest('.reading-feedback-link, .reading-feedback-dialog')) return;
                                 const id = event.target.closest<HTMLElement>('[data-reading-nav-anchor]')?.dataset.readingNavAnchor;
                                 const row = navGroup.rows.find(item => item.itemId === (id ?? null));
                                 if (row && row !== selectedRow) {
@@ -3018,8 +3028,9 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                                   : undefined
                               }
                             >
-                              {isSubmittedView && navGroup && visibleActivities.length > 1 &&
-                                <ReadingActivityResult group={navGroup} />}
+                              {isSubmittedView && navGroup &&
+                                (visibleActivities.length > 1 || navGroup.manual || navGroup.rows.every(row => row.unscored)) &&
+                                <ReadingActivityResult group={navGroup} onFeedback={selectNavigationRow} />}
                               <ReadingActivityRenderer
                                 key={act.id}
                                 reviewEvidence={isSubmittedView && !isWorksheet && activeActivities.length === 1 && !isActiveRedoPending
@@ -3060,11 +3071,9 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                                 studentName={student?.name}
                                 value={displayVal}
                                 onChange={previewKeys ? undefined : (next) => handleActivityAnswerChange(act.id, next)}
-                                teacherItemNote={getActivityGeneralNote(
-                                  activeSub?.grading_status !== 'pending_review' ? activeSub?.teacher_item_notes : undefined,
-                                  act.id
-                                )}
-                                teacherItemNotes={activeSub?.grading_status !== 'pending_review' ? activeSub?.teacher_item_notes : undefined}
+                                teacherItemNote={isFeedbackPublished ? getActivityGeneralNote(activeSub?.teacher_item_notes, act.id)
+                                  || navGroup?.evaluation?.comment : undefined}
+                                teacherItemNotes={isFeedbackPublished ? activeSub?.teacher_item_notes : undefined}
                                 citationSource={{ sectionId: activeSection.id, bookTitle: bookDetail.book.title, sectionTitle: activeSection.title, contentMarkdown: activeSection.content_markdown ?? '' }}
                                 submissionStatus={activeSub?.status}
                                 submissionGradingStatus={activeSub?.grading_status}
@@ -3174,7 +3183,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   review={isSubmittedView} rows={navigationRows}
                   breakdown={reviewBreakdown}
                   points={reviewPoints}
-                  manual={isSubmittedView && activeSub?.grading_status === 'pending_review'} /> : undefined;
+                  manual={!canJump && isSubmittedView && activeSub?.grading_status === 'pending_review'} /> : undefined;
             const mapSaveState = activeSectionId ? draftSaveStateBySec[activeSectionId] ?? 'idle' : 'idle';
             const mapSaveNode = !isWorksheet ? (
               !isSubmittedView && mapSaveState === 'error' ? (
@@ -3410,6 +3419,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 ? navigationRows[currentRowIndex + 1]
                 : undefined;
             const isSectionReviewConfirmed = Boolean(reviewConfirmedBySection[activeSection.id]);
+            const notice = !isWorksheet && !isSubmittedView && activeActivities.some(a => isManualReadingGradingMode(a.grading_mode))
+              ? 'Giáo viên sẽ nhận xét phần viết sau khi em nộp bài.' : undefined;
             const activeStory = !isSubmittedView && selectedRow ? sentenceStories.get(selectedRow.activityId) : undefined;
             const remainingSentences = activeStory?.rows.filter(row => !completeSentence(row)).length;
 
@@ -3436,6 +3447,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 }
               >
                 {continuation}
+                {notice && !missingCorrection && (!canJump || (!blanks.length && isSectionReviewConfirmed)) &&
+                  <p className="basis-full text-sm text-fc-muted" role="status">{notice}</p>}
                 {!hasActivities ? (
                   !isSubmittedView ? (
                     <>
@@ -3523,7 +3536,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                       {canJump && !missingCorrection && blanks.length > 0 && (
                         <span className="hidden sm:inline-flex">
                           <CheckBeforeSubmit
-                            missing={blanks.length}
+                            notice={notice} missing={blanks.length}
                             disabled={submitting}
                             subtle
                             label={`Còn ${blanks.length} chưa làm`}
@@ -3589,7 +3602,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                         </button>
                       ) : canJump ? (
                         <CheckBeforeSubmit
-                          missing={blanks.length}
+                          notice={notice} missing={blanks.length}
                           disabled={submitting}
                           label={preview ? "Nộp thử" : "Nộp bài"}
                           onReturn={() => blanks[0] && selectNavigationRow(blanks[0])}
@@ -3779,7 +3792,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   )}
                   {isSubmittedView && activeSub ? (
                     <div className="flex flex-wrap items-center gap-2">
-                      {activeSub.auto_total > 0 ? (
+                      {(isWorksheet || showAnswers) && activeSub.auto_total > 0 ? (
                         <span className="px-3 py-1 rounded-full bg-fc-success-bg border border-fc-success/30 text-xs font-extrabold text-fc-success-ink tabular-nums">
                           Điểm tự động: {activeSub.auto_score}/{activeSub.auto_total}
                         </span>
@@ -3790,7 +3803,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                           <span>{activeSub.reading_wpm} WPM</span>
                         </span>
                       ) : null}
-                      {activeActivities.some((a) => isManualReadingGradingMode(a.grading_mode)) ? (
+                      {(isWorksheet || isActiveRedoResubmitted) && activeActivities.some((a) => isManualReadingGradingMode(a.grading_mode)) ? (
                         <span
                           className={`px-3 py-1 rounded-full text-xs font-bold border ${
                             isActiveRedoPending

@@ -47,7 +47,7 @@ export function PracticeHeading({ section, title, rows, review, points, manual, 
   const unit = rows.some(row => row.itemId === null) ? 'mục' : 'câu';
   return <div className="book-practice-heading">
     <div>
-      <p>{review ? 'Đã nộp' : categories[section.category]}{manual && ' · Chờ giáo viên chấm'}</p>
+      <p>{review ? 'Đã nộp' : categories[section.category]}</p>
       <h3>{review ? (title || 'Xem lại bài làm') : title}</h3>
     </div>
     {review ? (
@@ -59,8 +59,8 @@ export function PracticeHeading({ section, title, rows, review, points, manual, 
   </div>;
 }
 
-export function CheckBeforeSubmit({ missing, onReturn, onSubmit, disabled, label, subtle = false }: {
-  missing: number; onReturn: () => void; onSubmit: () => void; disabled: boolean; label?: string; subtle?: boolean;
+export function CheckBeforeSubmit({ notice, missing, onReturn, onSubmit, disabled, label, subtle = false }: {
+  notice?: string; missing: number; onReturn: () => void; onSubmit: () => void; disabled: boolean; label?: string; subtle?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return <>
@@ -77,6 +77,7 @@ export function CheckBeforeSubmit({ missing, onReturn, onSubmit, disabled, label
     <dialog className="book-submit-check" ref={dialog} aria-label="Kiểm tra trước khi nộp">
       <ListChecks aria-hidden size={24} />
       <h3>Còn {missing} mục chưa trả lời</h3>
+      {notice && <p>{notice}</p>}
       <p>Em có muốn quay lại hoàn thành trước khi nộp?</p>
       <button type="button" className="book-submit" onClick={() => { dialog.current?.close(); onReturn(); }}>
         Quay lại làm tiếp <ArrowRight size={18} aria-hidden />

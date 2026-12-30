@@ -76,8 +76,5 @@ export function StoryOpinionPanel({ opinion, onChange }: {
       <textarea lang="en" rows={2} value={draft.previous}
         onChange={e => onChange(opinionAnswer(opinion, { ...draft, previous: e.target.value }))} />
     </label>}
-    <p className="sb-note" lang={lang}>{vi
-      ? 'Giáo viên sẽ đọc và nhận xét những câu em đã hoàn thành.'
-      : 'Your teacher will read the sentences you complete and give you feedback.'}</p>
   </div>;
 }
