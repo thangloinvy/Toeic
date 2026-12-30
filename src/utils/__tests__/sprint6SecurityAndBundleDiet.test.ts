@@ -100,9 +100,15 @@ console.log('Running sprint6SecurityAndBundleDiet.test.ts...');
   const offenders: string[] = [];
   for (const file of files) {
     const rel = path.relative(ROOT_DIR, file);
-    if (rel === 'src/services/demoStore.ts') continue;
+    const inDemo = rel.startsWith('src/services/demo/');
+    const seedOwner = /^src\/services\/demo\/(storage|auth|audition|auditionAssets)\.ts$/.test(rel);
     const content = fs.readFileSync(file, 'utf8');
-    if (staticDemoStoreRe.test(content) || staticDemoSeedRe.test(content)) {
+    const importsDemoModule = /^\s*(?:import|export)\s+(?!type\b)[^;]*?from\s+['"][^'"]*\/demo\//m.test(content);
+    if (
+      staticDemoStoreRe.test(content) ||
+      (!seedOwner && staticDemoSeedRe.test(content)) ||
+      (!inDemo && rel !== 'src/services/demoStore.ts' && importsDemoModule)
+    ) {
       offenders.push(rel);
     }
   }
