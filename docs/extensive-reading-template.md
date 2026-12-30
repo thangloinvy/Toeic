@@ -78,17 +78,19 @@ Trong Video Worksheet, bấm nút chèn mẫu vào Markdown hoặc chọn dạng
 - Một ô điều hướng có thể đại diện cho cả bài. Ví dụ, xếp đúng 4 trong 6 vị trí hiện “4/6 điểm” và “1 mục cần sửa”. Số mục cần sửa giúp học sinh tìm lại bài. Phần chờ giáo viên chấm được ghi riêng.
 - Với bài có cả dự đoán và câu có đáp án, chỉ khai báo trong khóa chấm những mã câu tính điểm. Câu không có khóa mang nhãn “Không tính điểm”. Câu đã có khóa mà học sinh bỏ trống vẫn cần sửa. Khi giáo viên ẩn đáp án, thanh kết quả và bảng điều hướng không công bố điểm tự động.
 - Khi xem kết quả bài ghép câu kể chuyện, học sinh thấy ba tiêu chí dưới cùng số bài gồm **Ghép hai vế**, **Từ nối** và **Thứ tự sự kiện**. Từng tiêu chí giữ nguyên mã chấm và điểm của hoạt động gốc.
-- Khi xem lại hội thoại, hiển thị theo thứ tự đã xếp và đối chiếu đáp án theo mã câu gốc.
+- Khi xem lại hội thoại có cả xếp câu và điền tên trong cùng một bài, hiển thị thứ tự và người nói do học sinh đã chọn. Chỉ báo kết quả chung cho cả đoạn.
 
 ## Xếp hội thoại
 
 ### The Call of the Wild · After Reading · Bài 4
 
-Học sinh xếp 10 lời thoại và điền tên ngay trong **Bài 4 · Hal và Mercedes**. Sách cho biết Hal mở đầu bằng câu số 3. Thẻ này được đưa lên đầu danh sách, giữ số 3 và chưa chọn sẵn người nói. Chạm **Hal** trên thẻ để thêm lượt đầu. Tiếp tục chọn **Hal** hoặc **Mercedes** trên câu muốn thêm tiếp theo.
+Học sinh xếp 10 lời thoại và điền tên trong một màn hình **Bài 4 · Hal và Mercedes**. Hal ở bên trái, Mercedes ở bên phải. Câu số 3 của Hal được đặt sẵn vì đề bài đã cho biết lượt mở đầu. Chọn một câu chưa xếp rồi chạm vào nhân vật hoặc tên bên dưới câu. Mỗi lần chọn sẽ lưu cả câu và tên vào bản nháp.
 
-Đổi tên bằng cách chạm tên khác ngay trên câu đã xếp. Dùng **Lượt** để chuyển cả câu và tên sang vị trí khác. Gỡ câu sẽ trả thẻ về danh sách và bỏ lựa chọn tên của riêng câu đó. **Hoàn tác** khôi phục cả hai. Bản đồ chỉ có một ô cho Bài 4. Khi xem kết quả, học sinh thấy điểm thứ tự và điểm người nói trên cùng màn hình. **Luyện lại** giữ nguyên bài đã nộp.
+**Đọc lại** mở phần đã xếp bất cứ lúc nào. Khi đủ 10 lượt, cả đoạn tự mở. Học sinh có thể đánh dấu câu còn phân vân, chạm vào lời thoại để đổi người nói, chuyển vị trí hoặc gỡ câu, rồi **Hoàn tác** nếu cần. **Đọc theo vai** tạm che lời của vai đang luyện. **Hiện lời thoại** chỉ mở câu chính học sinh đã chọn.
 
-Hai hoạt động tự chấm dùng cùng số bài, nằm liền nhau trong cùng mục và có lời thoại khớp một đối một. Hoạt động thứ hai dùng cùng hai tên cho mọi câu. Hệ thống vẫn lưu riêng dãy mã thứ tự và lựa chọn theo mã câu hỏi gốc. Bản nháp đã xếp nhưng còn thiếu tên cho phép điền trực tiếp vào các lượt đã có.
+**Kiểm tra** cho phép thử không giới hạn khi đã xếp đủ câu và chọn đủ tên. Máy chủ chỉ báo cả đoạn đã đúng hay cần xem lại. Học sinh không nhận được đáp án, gợi ý vị trí sai hay điểm từng phần, kể cả sau khi nộp. **Nộp bài** vẫn nộp cả mục After Reading và giữ cách tính tổng điểm hiện có. **Luyện lại** và **Làm từ đầu** sau khi nộp chỉ thay đổi bản luyện tập trên màn hình.
+
+Để dùng mẫu này, đặt hai hoạt động tự chấm `ordering` và `multiple_choice` liền nhau, cùng số bài và cùng mục. Dùng lời thoại dạng chữ khớp một đối một và cùng hai tên cho mọi câu. Hệ thống giữ mã câu gốc của từng hoạt động và một ô điều hướng chung. Chỉ giáo viên có thể bật đáp án trong bản xem trước. Áp dụng migration `092_private_reading_dialogues.sql` trước khi đưa giao diện mới vào sử dụng để bảo vệ cả hai khóa chấm và bật kiểm tra trực tuyến.
 
 ### Các bài hội thoại khác
 

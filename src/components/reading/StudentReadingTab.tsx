@@ -5,7 +5,7 @@ import { useReadingBookPreview, type PreviewSource } from './useReadingBookPrevi
 import { ReferencePreview, ReferenceReader } from './ReadingReference';
 import { resolveReadingReference } from './readingReferenceModel';
 import { buildReadingContexts } from './readingContexts';
-import { dialogueExercises, dialogueNavigation } from './dialogueExerciseModel';
+import { dialogueExercises, dialogueNavigation, withOpening } from './dialogueExerciseModel';
 import { resolveQuestionPairs, linkedActivityPresentation, linkedAnswerValues, updateLinkedAnswer, linkReadingNavigation } from './readingLinkedQuestionAnswers';
 import { matchesSearch, normalizeSearchText } from '../../utils/listSearch';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
@@ -1236,8 +1236,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     activeActivities, currentSectionAnswers, !isWorksheet && !previewKeys, isSubmittedView && showAnswers
   );
   const conversations = useMemo(() => dialogueExercises(isWorksheet ? [] : activeActivities,
-    currentSectionAnswers, previewKeys || (isSubmittedView && showAnswers)),
-    [activeActivities, currentSectionAnswers, isWorksheet, previewKeys, isSubmittedView, showAnswers]);
+    currentSectionAnswers, previewKeys), [activeActivities, currentSectionAnswers, isWorksheet, previewKeys]);
   const reviewActivities = useMemo(() => storyReviewActivities(activeActivities, sentenceStories),
     [activeActivities, sentenceStories]);
   const visibleActivities = useMemo(() => {
@@ -3067,6 +3066,10 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                                 readingContext={context}
                                 conversation={conversation ? {
                                   exercise: conversation,
+                                  bookTitle: bookDetail.book.title,
+                                  sectionTitle: activeSection.title,
+                                  onCheck: answer => preview ? preview.checkDialogue(conversation.id, answer)
+                                    : dataService.checkReadingDialogue(pin, bookDetail.book.id, conversation.id, answer),
                                   review: isSubmittedView || previewKeys,
                                   preview: previewKeys,
                                   onChange: answer => saveSectionAnswers({
@@ -3446,6 +3449,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
             const activeStory = !isSubmittedView && selectedRow ? sentenceStories.get(selectedRow.activityId) : undefined;
             const activeConversation = !isSubmittedView && selectedRow && !selectedRow.answered
               ? conversations.get(selectedRow.activityId) : undefined;
+            const placedTurns = activeConversation ? withOpening(activeConversation, activeConversation.answer).order.length : 0;
             const remainingSentences = activeStory?.rows.filter(row => !completeSentence(row)).length;
 
             const continuation = reviewPath && (
@@ -3583,13 +3587,14 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                             const board = navWorkspace.current?.querySelector<HTMLElement>(
                               '[data-reading-nav-activity="' + CSS.escape(activeConversation.id) + '"] .dialogue-exercise'
                             );
-                            const button = board?.querySelector<HTMLButtonElement>('.de-bank button')
-                              ?? board?.querySelector<HTMLButtonElement>('[data-missing-name] .de-roles button');
+                            const button = board?.querySelector<HTMLButtonElement>('[data-missing-name] button, .de-bank .de-roles button')
+                              ?? board?.querySelector<HTMLButtonElement>('.de-bank .de-pick')
+                              ?? board?.querySelector<HTMLButtonElement>('[data-dialogue-return]');
                             button?.focus({ preventScroll: true });
                             button?.scrollIntoView({ block: 'center' });
                           }}>
-                          {activeConversation.answer.order.length < activeConversation.lines.length
-                            ? 'Chọn lượt ' + (activeConversation.answer.order.length + 1) : 'Điền tên còn thiếu'}
+                          {placedTurns < activeConversation.lines.length
+                            ? 'Chọn lượt ' + (placedTurns + 1) : 'Điền tên còn thiếu'}
                         </button>
                       ) : canJump && blanks.length > 0 ? (
                         activeStory && !selectedRow.answered && !nextNavRow && blanks.length === 1 ? (

@@ -4,7 +4,9 @@ import type {
   ReadingSubmissionRecord, StudentReadingBookDetailPayload,
 } from '../../types/reading';
 import { readingActivityForStudent } from '../../utils/readingActivityVisibility';
+import { isWorksheetBook } from '../../utils/classWorksheet';
 import { evaluateReadingSection } from '../../utils/readingEngine';
+import { localDialogues, maskLocalDialogues, matchesDialogue, type DialogueAnswer } from './dialogueExerciseModel';
 
 export interface PreviewSource {
   book: ReadingBookRecord;
@@ -17,13 +19,15 @@ export interface PreviewSource {
 export function useReadingBookPreview({ book, sections, section, activities }: PreviewSource) {
   const [showKeys, setShowKeys] = useState(false);
   const [result, setResult] = useState<ReadingSubmissionRecord>();
+  const pairs = useMemo(() => localDialogues(isWorksheetBook(book) ? [] : activities), [book, activities]);
   const detail = useMemo<StudentReadingBookDetailPayload>(() => ({
     book,
     sections,
-    activities: showKeys ? activities : activities.map(activity =>
-      readingActivityForStudent(activity, book, Boolean(result), false)),
+    activities: showKeys ? activities : maskLocalDialogues(activities.map(activity =>
+      readingActivityForStudent(activity, book, Boolean(result), false)), pairs, result?.answers ?? {}),
     submissions: result && !showKeys ? [result] : [],
-  }), [activities, book, sections, showKeys, result]);
+  }), [activities, book, sections, showKeys, result, pairs]);
+  const checkDialogue = async (id: string, answer: DialogueAnswer) => matchesDialogue(pairs.get(id), answer);
 
   function submit(answers: ReadingSubmissionRecord['answers']) {
     const score = evaluateReadingSection(activities, answers);
@@ -36,5 +40,5 @@ export function useReadingBookPreview({ book, sections, section, activities }: P
       submitted_at: now, updated_at: now, reviewed_at: null,
     });
   }
-  return { detail, showKeys, setShowKeys, submit, resume: () => setResult(undefined) };
+  return { detail, showKeys, setShowKeys, submit, checkDialogue, resume: () => setResult(undefined) };
 }

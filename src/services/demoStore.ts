@@ -43,6 +43,7 @@ import {
 } from '../utils/auditionShopCatalog';
 import { extractReadingFeedbackPreview } from './modules/feedbackReceiptService';
 import { readingActivityForStudent } from '../utils/readingActivityVisibility';
+import { localDialogues, maskLocalDialogues, matchesDialogue, type DialogueAnswer } from '../components/reading/dialogueExerciseModel';
 import { isReadingSubmissionCompleted } from '../utils/readingProgressHelper';
 import {
   buildWorkspaceQuestionLookup,
@@ -2532,9 +2533,17 @@ export function demoGetReadingBookDetail(
   return {
     book,
     sections,
-    activities,
+    activities: isWorksheetBook(book) ? activities : maskLocalDialogues(activities, localDialogues(rawActivities),
+      Object.assign({}, ...submissions.map(sub => sub.answers))),
     submissions,
   };
+}
+
+export function demoCheckReadingDialogue(pin: string, bookId: string, id: string, answer: DialogueAnswer) {
+  const { sections } = demoGetReadingBookDetail(pin, bookId);
+  const rows = (loadDemoSnapshot().readingActivities ?? []).filter(a =>
+    sections.some(s => s.id === a.section_id && s.is_unlocked !== false));
+  return matchesDialogue(localDialogues(rows).get(id), answer);
 }
 
 export function demoSaveStudentReadingSection(params: {

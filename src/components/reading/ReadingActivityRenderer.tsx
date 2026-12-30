@@ -2687,7 +2687,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         );
       })() : null}
 
-      {!anonymousDialogue && readingContext?.kind !== 'speakers' && activity.activity_type !== 'fill_word_bank' && activity.payload?.example_text?.trim() ? (
+      {!conversation && !anonymousDialogue && readingContext?.kind !== 'speakers' && activity.activity_type !== 'fill_word_bank' && activity.payload?.example_text?.trim() ? (
         <div className="px-3.5 py-2.5 rounded-xl bg-[var(--fc-study-selected)]/60 border border-[var(--fc-study-selected-border)] text-xs sm:text-sm italic text-fc-text">
           <span className="not-italic font-bold text-[var(--fc-study-primary)] mr-1.5">Example (Câu 0):</span>
           {renderFormattedExampleText(
@@ -2740,7 +2740,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         );
         const hasNote = Boolean(resolvedGeneralNote);
         const hasToggleableDetails = Boolean(
-          isReview && (hasShortSamples || hasPossibleAnswers || hasItemExplanations)
+          !conversation && isReview && (hasShortSamples || hasPossibleAnswers || hasItemExplanations)
         );
 
         return (

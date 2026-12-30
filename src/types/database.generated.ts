@@ -1111,6 +1111,9 @@ isOneToOne: false
 "check_and_record_pin_attempt":
 { Args: { "p_outcome"?: string,"p_scope": string }; Returns: Json
                            },
+"check_reading_dialogue":
+{ Args: { "p_activity_id": string,"p_book_id": string,"p_names": Json,"p_order": Json,"p_pin"?: string }; Returns: boolean
+                           },
 "compute_ielts_band":
 { Args: { "p_correct": number,"p_skill_section"?: string,"p_total": number }; Returns: number
                            },

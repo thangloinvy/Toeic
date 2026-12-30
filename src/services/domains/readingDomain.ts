@@ -24,6 +24,7 @@ import { isSubmissionRedoPendingForStudent } from '../../utils/readingFeedbackCo
 import { isReadingSubmissionCompleted } from '../../utils/readingProgressHelper';
 import { extractReadingFeedbackPreview } from '../modules/feedbackReceiptService';
 import { getSupabaseClient } from '../supabaseClient';
+import { checkReadingDialogue } from './readingDialogueHelper';
 import {
   convertToClassWorksheet,
   importReadingBookBulkHelper,
@@ -258,6 +259,8 @@ export const readingDomain = {
     if (error) throw new Error(error.message);
     return data as unknown as StudentReadingBookDetailPayload;
   },
+
+  checkReadingDialogue,
 
   async saveStudentReadingSection(params: {
     pin: string;

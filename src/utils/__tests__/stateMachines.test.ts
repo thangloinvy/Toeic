@@ -1,3 +1,4 @@
+import { dialogueMachine } from '../../machines/dialogueMachine';
 import assert from 'node:assert/strict';
 import {
   ALL_APP_STATE_MACHINES,
@@ -266,10 +267,23 @@ assert.equal(
   true
 );
 
-// 7. Central Registry completeness & uniqueness (all 14 machines)
-assert.equal(ALL_APP_STATE_MACHINES.length, 14);
+// A delayed result cannot switch a new draft back to feedback.
+let dialogue = dialogueMachine.safeTransition(dialogueMachine.initialState, { type: 'READ' });
+for (let i=0; i<100; i++) {
+  dialogue = dialogueMachine.safeTransition(dialogue, {type:'CHECK'});
+  assert.equal(dialogue.status,'checking');
+  dialogue = dialogueMachine.safeTransition(dialogue, {type:'RESULT', solved:i===99});
+  assert.deepEqual(dialogue, {status:'feedback',verdict:i===99});
+}
+dialogue = dialogueMachine.safeTransition(dialogue, {type:'ROLE'});
+assert.equal(dialogue.status,'role');
+dialogue = dialogueMachine.safeTransition(dialogue, {type:'READ'});
+assert.deepEqual(dialogueMachine.safeTransition(dialogue,{type:'RESULT',solved:true}),{status:'read'});
+assert.equal(dialogueMachine.canTransitionTo('role', 'checking'), false);
+// 7. Central Registry completeness & uniqueness (all 15 machines)
+assert.equal(ALL_APP_STATE_MACHINES.length, 15);
 const uniqueIds = new Set(ALL_APP_STATE_MACHINES.map((m) => m.id));
-assert.equal(uniqueIds.size, 14, 'All 14 state machines must have unique IDs');
+assert.equal(uniqueIds.size, 15, 'All 15 state machines must have unique IDs');
 for (const entry of ALL_APP_STATE_MACHINES) {
   assert.ok(entry.files.length >= 1, `${entry.id} lists files`);
   assert.ok(entry.states.length >= 2, `${entry.id} lists >= 2 states`);
@@ -278,4 +292,4 @@ for (const entry of ALL_APP_STATE_MACHINES) {
 }
 assert.ok(generateRegistryMermaidSummary().includes('reading-section'));
 
-console.log('✓ stateMachines.test.ts: All 14 state machines, atomic timer reducers, reading layout resolver & registry assertions passed!');
+console.log('✓ stateMachines.test.ts: All 15 state machines, atomic timer reducers, reading layout resolver & registry assertions passed!');

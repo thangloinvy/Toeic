@@ -85,6 +85,9 @@ jobs:
       - name: Test delivery rules, student progress and regrading
         run: bash scripts/check_local_postgres.sh supabase/tests/delivery_and_regrading.sql
 
+      - name: Test private reading dialogues and unlimited practice
+        run: bash scripts/check_local_postgres.sh supabase/tests/reading_dialogues.sql
+
       - name: Test video worksheet enrollment and response isolation
         run: bash scripts/check_local_postgres.sh supabase/tests/video_worksheets.sql
 

@@ -346,6 +346,8 @@ export interface ReadingActivityRecord {
   payload: ReadingActivityPayload;
   answer_key: ReadingAnswerKey;
   has_answer_key?: boolean;
+  /** Whole dialogue only, never individual speaker or position verdicts. */
+  dialogue_solved?: boolean | null;
   template_key_kind?: ReadingTemplateKeyKind | null;
   item_explanations?: Record<string, string>;
   possible_answers?: ReadingPossibleAnswersRef | null;

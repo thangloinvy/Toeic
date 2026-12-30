@@ -1,3 +1,4 @@
+import { dialogueMachine } from './dialogueMachine';
 import { describeMachineMermaid, type MachineDomain } from './core';
 import { examPortalMachine, examPreReadMachine } from './examLifecycleMachine';
 import { readingSectionMachineSpec } from './readingSectionMachine';
@@ -40,13 +41,14 @@ function buildEntryFromCompiled(
 }
 
 /**
- * Complete catalog of all 14 State Machines governing this application.
+ * Complete catalog of all State Machines governing this application.
  * Elevated so UX (zero impossible states / StrictMode timer drift),
  * DX (single source of truth), and AX (instant AI codebase orientation) stay aligned.
  */
 export const ALL_APP_STATE_MACHINES: readonly MachineRegistryEntry[] = [
   // ---- A. Executable Runtime Machines (Live-wired into components) ----
   buildEntryFromCompiled('executable', readingSectionMachineSpec),
+  buildEntryFromCompiled('executable', dialogueMachine),
   buildEntryFromCompiled('executable', speakingPart2Machine),
   buildEntryFromCompiled('executable', fluency432Machine),
   buildEntryFromCompiled('executable', examPreReadMachine),

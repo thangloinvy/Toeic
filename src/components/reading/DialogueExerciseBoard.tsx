@@ -1,149 +1,283 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Lightbulb, RotateCcw, Undo2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Bookmark, Check, Eye, Plus, RotateCcw, Trash2, Undo2, X } from 'lucide-react';
+import { useMachine } from '../../machines/core';
+import { dialogueMachine } from '../../machines/dialogueMachine';
 import { useInstructionLanguage } from '../shared/ExerciseInstruction';
 import { moveEvent } from './readingTimelineModel';
 import {
-  chooseSpeaker, completeTurns, nameFor, removeTurn,
+  chooseSpeaker, completeTurns, nameFor, removeTurn, withOpening,
   type DialogueAnswer, type DialogueExercise, type DialogueLine,
 } from './dialogueExerciseModel';
+import hal from './dialogue-hal.svg';
+import mercedes from './dialogue-mercedes.svg';
 import './dialogueExercise.css';
 
 export interface DialogueExerciseProps {
   exercise: DialogueExercise;
+  bookTitle: string;
+  sectionTitle: string;
   onChange: (answer: DialogueAnswer) => void;
+  onCheck: (answer: DialogueAnswer) => Promise<boolean>;
   review: boolean;
   preview: boolean;
 }
 
-export function DialogueExerciseBoard({ exercise, onChange, review, preview }: DialogueExerciseProps) {
-  const { lines, first, key, title } = exercise;
+function portrait(name: string) {
+  const src = name === 'Hal' ? hal : name === 'Mercedes' ? mercedes : null;
+  return src ? <img src={src} alt="" draggable={false} /> : <span aria-hidden>{name.slice(0,1)}</span>;
+}
+
+export function DialogueExerciseBoard({ exercise, bookTitle, sectionTitle, onChange, onCheck, review, preview }: DialogueExerciseProps) {
+  const { lines, first, title } = exercise;
   const { lang, vi, toggle } = useInstructionLanguage();
-  const [mode, setMode] = useState<'submitted' | 'sample' | 'practice' | 'checked'>(preview ? 'sample' : 'submitted');
-  const [trial, setTrial] = useState<DialogueAnswer>();
-  const [history, setHistory] = useState<DialogueAnswer[]>([]);
-  const panel = useRef<HTMLElement>(null);
-  const focus = useRef<string | null>(null);
-  const editing = !review || mode === 'practice';
-  const sample = mode === 'sample' && key;
-  const answer = sample || trial || exercise.answer;
+  const [practice, setPractice] = useState<DialogueAnswer>();
+  const locked = review && !practice;
+  const answer = practice ?? (preview && exercise.key ? exercise.key : locked
+    ? exercise.answer : withOpening(exercise, exercise.answer));
   const placed = answer.order.map(id => lines.find(l => l.id === id)!);
   const remaining = lines.filter(l => !answer.order.includes(l.id));
-  const missing = placed.findIndex(line => !nameFor(line, answer));
-  // The book explicitly gives the opening line. Keep its printed number
-  // and leave both the selection and the credit to the learner.
-  if (!placed.length && first) {
-    const start = remaining.findIndex(line => line.label === first.label);
-    if (start > 0) remaining.unshift(...remaining.splice(start, 1));
-  }
   const complete = completeTurns(exercise, answer);
-  const graded = !editing && !sample && key;
-  const positionScore = graded && key.order.filter((id, index) => id === answer.order[index]).length;
-  const nameScore = graded && lines.filter(l => nameFor(l, answer) === nameFor(l, key)).length;
+  const full = complete === lines.length;
+  const [state, send] = useMachine(dialogueMachine, { status: locked || !remaining.length ? 'read' : 'arrange' });
+  const [history, setHistory] = useState<DialogueAnswer[]>([]);
+  const [pending, setPending] = useState('');
+  const [editing, setEditing] = useState('');
+  const [marks, setMarks] = useState<string[]>([]);
+  const [role, setRole] = useState(1);
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const focus = useRef<string | null>(null);
+  const markedIndex = useRef(0);
+  const reading = state.status !== 'arrange' && state.status !== 'role';
+  const roleplay = state.status === 'role';
+  const checking = state.status === 'checking';
+  const names = lines[0].options.map(option => option.text);
+  const wild = names.includes('Hal') && names.includes('Mercedes');
+  const chosen = remaining.find(line => line.id === pending);
+  const current = roleplay ? placed[index] : placed.at(-1);
+  const canEdit = !locked && !checking;
+  const solved = locked && !preview ? exercise.solved : state.verdict;
+  const missing = placed.find(line => !nameFor(line,answer));
 
   useLayoutEffect(() => {
     if (!focus.current) return;
-    const target = panel.current?.querySelector<HTMLElement>(focus.current);
+    const node = panel.current?.querySelector<HTMLElement>(focus.current);
     focus.current = null;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: 'nearest' });
+    node?.focus({ preventScroll: true });
+    node?.scrollIntoView({ block: 'nearest' });
   });
 
-  function commit(next: DialogueAnswer, target?: string, undo = false) {
-    setHistory(undo ? history.slice(0, -1) : [...history.slice(-39), answer]);
-    focus.current = target ?? (next.order.length < lines.length ? '.de-bank button' : '.de-placed li:last-child button');
-    if (review) setTrial(next);
+  function view(read: boolean) {
+    setEditing('');
+    setPending('');
+    send({ type: read ? 'READ' : 'ARRANGE' });
+    focus.current = read ? '.de-transcript' : '.de-scene';
+  }
+
+  function save(next: DialogueAnswer, undo = false, target?: string) {
+    if (!canEdit) return;
+    setHistory(undo ? history.slice(0,-1) : [...history.slice(-39),answer]);
+    if (review) setPractice(next);
     else onChange(next);
+    view(next.order.length === lines.length || (reading && !!target));
+    if (target) focus.current = target;
   }
 
-  function switchView(view: typeof mode) {
-    setMode(view);
+  function practiceAgain(fresh: boolean) {
+    setPractice(withOpening(exercise, fresh ? { order: [], names: {} } : exercise.answer));
     setHistory([]);
-    setTrial(view === 'practice' ? exercise.answer : undefined);
+    setMarks([]);
+    view(!fresh && !remaining.length);
   }
 
-  function buttons(line: DialogueLine, index?: number) {
-    const selected = nameFor(line, answer);
-    return <div className="de-roles" role="group" aria-label={'Người nói câu ' + line.label}>
-      {line.options.map(({ id, text }) => <button type="button" key={id} aria-pressed={selected === text}
-        aria-label={text + ' · Câu ' + line.label} onClick={() => {
-          const next = chooseSpeaker(answer, line, id);
-          if (index !== undefined && selected === text) return;
-          commit(next, index === undefined ? undefined : '.de-placed li:nth-child(' + (index+1) + ') [aria-pressed=true]');
-        }}>
-        {selected === text && <Check size={15} aria-hidden />}{text}
+  async function check() {
+    if (!full || checking || locked) return;
+    send({ type: 'CHECK' });
+    try {
+      const ok = await onCheck(answer);
+      focus.current = '.de-verdict';
+      send({ type: 'RESULT', solved: ok });
+    } catch {
+      focus.current = '.de-verdict';
+      send({ type: 'FAILED' });
+    }
+  }
+
+  function choose(line: DialogueLine, side: number) {
+    const next = chooseSpeaker(answer,line,line.options[side].id);
+    const at = answer.order.indexOf(line.id);
+    save(next,false,at < 0 ? undefined : '.de-placed li:nth-child('+(at+1)+') .de-turn');
+  }
+
+  function options(line: DialogueLine) {
+    return <div className="de-roles" role="group" aria-label={'Người nói câu '+line.label}>
+      {line.options.map(({id,text}, side) => <button type="button" key={id} data-side={side}
+        aria-pressed={nameFor(line,answer) === text} aria-label={text+' · Câu '+line.label}
+        onClick={() => choose(line,side)}>
+        {portrait(text)}{text}{nameFor(line,answer) === text && <Check size={15} aria-hidden />}
       </button>)}
     </div>;
   }
 
-  return <section ref={panel} className="dialogue-exercise" aria-label={title}>
-    <header>
-      <h3>{title}</h3>
-      {editing && <button className="de-undo" disabled={!history.length} type="button" onClick={() =>
-        commit(history[history.length - 1], undefined, true)}><Undo2 size={16} aria-hidden />Hoàn tác</button>}
-    </header>
-    {editing && <>
-      <div className="fc-instruction"><span lang={lang}>
-        {vi ? 'Chạm vào tên người nói trên thẻ để thêm câu đó vào lượt tiếp theo. Đổi số lượt để di chuyển câu.'
-          : 'Choose a speaker on a card to add that line next. Change the turn number to move a line.'}
-      </span>{toggle}</div>
-      {first ? <p className="de-clue" lang={lang}><Lightbulb size={17} aria-hidden />
-        {vi ? first.name + ' nói trước (câu ' + first.label + ').' : first.name + ' speaks first (line ' + first.label + ').'}
-      </p> : <p lang="en" className="de-source">{exercise.prompt}</p>}
-      <div className="de-progress" role="status">
-        <span>{complete}/{lines.length} lượt đủ tên</span>
-        <progress value={complete} max={lines.length} aria-label="Số lượt đã xếp và có người nói" />
+  function mark(line: DialogueLine) {
+    if (line.label === first?.label) return null;
+    const active = marks.includes(line.id);
+    return <button type="button" className="de-mark" aria-pressed={active}
+      aria-label={(active?'Bỏ đánh dấu':'Đánh dấu')+' câu '+line.label}
+      onClick={() => {
+        setMarks(active ? marks.filter(id => line.id !== id) : [...marks,line.id]);
+        markedIndex.current = 0;
+      }}><Bookmark size={17} fill={active?'currentColor':'none'} aria-hidden /></button>;
+  }
+
+  function turn(line: DialogueLine, i: number, stage = false) {
+    const name = nameFor(line,answer);
+    const given = line.label === first?.label && i === 0 && name === first?.name;
+    const hidden = roleplay && i === index && name === names[role] && !revealed;
+    const content = <>
+      <span className="de-byline"><b>{name ?? 'Chưa chọn người nói'}</b>
+        <span>Lượt {i+1}{given ? ' · Câu '+line.label+' cho sẵn' : ''}</span></span>
+      {hidden ? <button type="button" onClick={() => setRevealed(true)}><Eye size={16} />Hiện lời thoại</button>
+        : <span className="de-line" lang="en">{line.text}</span>}
+    </>;
+    return <div className="de-row" data-side={name ? names.indexOf(name) : undefined} data-marked={marks.includes(line.id) || undefined}>
+      {!stage && name && <div className="de-avatar">{portrait(name)}</div>}
+      {!stage && canEdit && !given
+        ? <button type="button" className="de-turn" aria-label={'Sửa lượt '+(i+1)+', câu '+line.label+', '+(name ?? 'chưa chọn')+'. '+line.text}
+          onClick={() => {setEditing(line.id); focus.current='.de-editor .de-roles button';}}>{content}</button>
+        : <div className="de-turn">{content}</div>}
+      {(!stage || !roleplay || i === index) && mark(line)}
+    </div>;
+  }
+
+  function editor(line: DialogueLine, i: number) {
+    const close = () => {setEditing('');focus.current='.de-placed li:nth-child('+(i+1)+') .de-turn';};
+    return <div className="de-editor">
+      <div className="de-bar"><strong>Sửa lượt {i+1} · Câu {line.label}</strong>
+        <button type="button" aria-label="Đóng phần sửa" onClick={close}><X size={17}/></button></div>
+      <p className="de-line" lang="en">{line.text}</p>
+      {options(line)}
+      <div className="de-bar">
+        <select aria-label={'Vị trí câu '+line.label} value={i} onChange={e => {
+          const to = Number(e.target.value);
+          save({...answer, order:moveEvent(answer.order,i,to)},false,'.de-placed li:nth-child('+(to+1)+') .de-turn');
+        }}>{placed.map((t,j) => <option key={t.id} value={j} disabled={first && j===0}>Lượt {j+1}</option>)}</select>
+        <button type="button" aria-label={'Gỡ câu '+line.label} onClick={() => save(removeTurn(answer,line))}>
+          <Trash2 size={16}/>Gỡ câu</button>
+        <button type="button" onClick={close}>Xong</button>
       </div>
-    </>}
-    {review && key && !preview && <div className="de-tabs">
-      <button type="button" aria-pressed={mode === 'submitted'} onClick={() => switchView('submitted')}>Bài của em</button>
-      <button type="button" aria-pressed={!!sample} onClick={() => switchView('sample')}>Đọc mẫu</button>
-      <button type="button" aria-pressed={!!trial} onClick={() => switchView('practice')}>Luyện lại</button>
+    </div>;
+  }
+
+  const undo = canEdit && <button type="button" disabled={!history.length} onClick={() => save(history[history.length-1],true)}>
+    <Undo2 size={16} aria-hidden/>Hoàn tác</button>;
+  const flagged = placed.filter(line=>marks.includes(line.id));
+  const readButton = <button type="button" data-dialogue-return onClick={() => view(true)}><BookOpen size={16}/>Đọc lại</button>;
+  const back = !locked && !!remaining.length && <button type="button" data-dialogue-return onClick={() => view(false)}>
+    <ArrowLeft size={16}/>Xếp tiếp</button>;
+  const play = !!placed.length && !missing && !checking && !editing && <button type="button" className="de-secondary" onClick={() => {
+    setIndex(0); setRevealed(false); send({type:'ROLE'}); focus.current='.de-scene';
+  }}>Đọc theo vai</button>;
+  const move = (step: number) => {setIndex(index+step);setRevealed(false);focus.current='.de-scene';};
+  const verdict = state.error ? 'Chưa kiểm tra được. Em có thể thử lại.'
+    : solved === true ? 'Em đã xếp đúng cả đoạn và chọn đúng người nói.'
+    : solved === false ? 'Hội thoại chưa khớp. Em hãy đọc lại và thử tiếp.' : null;
+
+  return <section ref={panel} className="dialogue-exercise" aria-label={title} data-view={state.status}
+    onKeyDown={e => {
+      if (e.key !== 'Escape') return;
+      if (roleplay || editing) view(true);
+      else setPending('');
+    }}>
+    <header className="de-bar">
+      <div><small>{sectionTitle} · Bài {exercise.number}</small><h3>{bookTitle}</h3></div>
+      <div className="de-progress" role="status">{complete}/{lines.length} lượt
+        <progress value={complete} max={lines.length} aria-label="Số lượt đã xếp và có người nói"/></div>
+    </header>
+    {roleplay && <div className="de-bar de-casting">
+      {readButton}<div className="de-actions">Em đọc vai {names.map((name,i) =>
+        <button type="button" key={name} aria-pressed={role===i} onClick={() => {setRole(i);setRevealed(false);}}>{name}</button>)}</div>
     </div>}
-    {trial && <p className="de-source">Luyện lại không thay đổi bài đã nộp hay điểm của em.</p>}
-    {graded && <div className="de-score" role="status">
-      <span>Thứ tự <b>{positionScore}/{lines.length}</b></span>
-      <span>Người nói <b>{nameScore}/{lines.length}</b></span>
-    </div>}
-    {placed.length > 0 && <ol className="de-placed" aria-label="Hội thoại đã xếp">
-      {placed.map((line, index) => {
-        const speaker = nameFor(line, answer);
-        const wrongPosition = graded && key.order[index] !== line.id;
-        const wrongName = graded && nameFor(line, key) !== speaker;
-        return <li key={line.id} data-missing-name={!speaker || undefined}>
-          <div className="de-tools">
-            {editing ? <label className="de-position">
-              Lượt {index + 1}<ChevronDown size={16} aria-hidden />
-              <select aria-label={'Vị trí câu ' + line.label} value={index} onChange={e => {
-                const to = Number(e.target.value);
-                commit({ ...answer, order: moveEvent(answer.order, index, to) }, '.de-placed li:nth-child(' + (to+1) + ') select');
-              }}>{placed.map((_, j) => <option key={j} value={j}>Lượt {j+1}</option>)}</select>
-            </label> : <strong>Lượt {index+1}</strong>}
-            <span>Câu {line.label}</span>
-            {editing && <button type="button" aria-label={'Gỡ câu ' + line.label}
-              onClick={() => commit(removeTurn(answer, line))}><X size={17} aria-hidden /></button>}
+    <div className="de-scene" data-wild={wild} data-compact={reading} tabIndex={-1}>
+      <div className="de-talk">
+        {reading ? <div className="de-caption"><h4>{preview?'Bản xem trước của giáo viên':locked?'Bài đã nộp':practice?'Luyện lại':
+          full?'Đọc lại trước khi nộp':'Hội thoại của em'}</h4>
+          <small>{locked || practice ? title : full?'Chưa nộp · Có thể sửa':'Đã xếp '+placed.length+' lượt'}</small></div> : <>
+          {roleplay && index>0 && current && nameFor(current,answer)===names[role] && turn(placed[index-1],index-1,true)}
+          {current ? turn(current,roleplay?index:placed.length-1,true) : <div className="de-caption">Chọn câu mở đầu</div>}
+          {!roleplay && !!placed.length && readButton}
+        </>}
+      </div>
+      <div className="de-cast">
+        {names.map((name,i)=><button type="button" key={name} data-side={i} disabled={!chosen}
+          aria-label={chosen?'Chọn '+name+' cho câu '+chosen.label:name} onClick={()=>chosen && choose(chosen,i)}>
+          {portrait(name)}<b>{name}</b></button>)}
+      </div>
+    </div>
+    <div className="de-work">
+      {practice && <div className="de-bar"><small>Luyện lại không thay đổi bài đã nộp.</small>
+        <button type="button" disabled={checking} onClick={()=>{setPractice(undefined);setHistory([]);setMarks([]);view(true);}}>Bài của em</button></div>}
+      {roleplay ? <>
+        <div className="de-bar">
+          <button type="button" disabled={index===0} onClick={()=>move(-1)}><ArrowLeft size={16}/>Trước</button>
+          <span>Lượt {index+1}/{placed.length}</span>
+          <button type="button" className="de-primary" onClick={()=>index+1===placed.length?view(true):move(1)}>
+            {index+1===placed.length?'Đọc xong':'Tiếp'}<ArrowRight size={16}/></button>
+        </div>
+        <small>Đến vai {names[role]}, thử nói trước khi mở lời em đã chọn.</small>
+      </> : reading ? <>
+        <div className="de-transcript" tabIndex={-1}>
+          <div className="de-bar">
+            <div className="de-actions">{back}
+              {!!flagged.length && <button type="button" className="de-flagged" onClick={() => {
+                const next=flagged[markedIndex.current++ % flagged.length];
+                panel.current?.querySelectorAll<HTMLElement>('.de-placed li')[placed.indexOf(next)]?.scrollIntoView({block:'center'});
+              }}><Bookmark size={15}/>{flagged.length} đã đánh dấu</button>}
+              {!!history.length && undo}
+            </div>{play}
           </div>
-          <p lang="en">{line.text}</p>
-          {editing ? buttons(line, index) : <b className="de-name">{speaker || 'Chưa chọn người nói'}</b>}
-          {wrongPosition && <span className="de-miss">Đúng ở lượt {key.order.indexOf(line.id)+1}</span>}
-          {wrongName && <span className="de-miss">Người nói đúng là {nameFor(line, key)}</span>}
-        </li>;
-      })}
-    </ol>}
-    {remaining.length > 0 && <div className="de-bank">
-      <h4>{editing ? 'Chọn người nói cho lượt ' + (placed.length + 1) : 'Câu chưa xếp'}</h4>
-      <ul>{remaining.map(line => <li key={line.id}>
-        <span className="de-number" aria-label={'Câu ' + line.label}>{line.label}</span>
-        <p lang="en">{line.text}</p>
-        {editing ? buttons(line) : <b className="de-name">{nameFor(line, answer) || 'Chưa chọn người nói'}</b>}
-      </li>)}</ul>
-    </div>}
-    {editing && !remaining.length && (missing !== -1
-      ? <button type="button" className="de-next" onClick={() => {
-          panel.current?.querySelector<HTMLButtonElement>('.de-placed li:nth-child(' + (missing+1) + ') .de-roles button')?.focus();
-        }}>Điền tên cho lượt {missing + 1}</button>
-      : trial ? <button type="button" className="de-next" onClick={() => { setMode('checked'); focus.current = '.de-tabs button'; }}>Kiểm tra</button>
-      : <p className="de-done"><Check size={18} aria-hidden />Đã xếp và điền tên cho cả {lines.length} lượt.</p>)}
-    {mode === 'checked' && <button type="button" className="de-next" onClick={() => setMode('practice')}>
-      <RotateCcw size={17} aria-hidden />Sửa tiếp</button>}
+          {verdict && <p className="de-verdict" role="status" tabIndex={-1}>{verdict}</p>}
+          {canEdit && <small>Chạm vào lời thoại để sửa. Đánh dấu những câu em còn phân vân.</small>}
+        </div>
+        <ol className="de-placed" aria-label="Hội thoại đã xếp">
+          {placed.map((line,i)=><li key={line.id} data-missing-name={!nameFor(line,answer)||undefined}>
+            {editing===line.id?editor(line,i):turn(line,i)}
+          </li>)}
+        </ol>
+        {locked && !!remaining.length && <div><h4>Câu chưa xếp</h4>{remaining.map(line=>
+          <p className="de-line" lang="en" key={line.id}>{line.text}</p>)}</div>}
+        {!preview && <div className="de-bar de-controls">
+          {locked ? <>
+            <button type="button" onClick={()=>practiceAgain(true)}>Làm từ đầu</button>
+            <button type="button" className="de-primary" onClick={()=>practiceAgain(false)}><RotateCcw size={16}/>Luyện lại</button>
+          </> : full ? <>
+            <button type="button" disabled={checking} onClick={()=>{
+              setEditing((flagged[0]??placed[first?1:0]).id);focus.current='.de-editor .de-roles button';
+            }}>Chỉnh sửa</button>
+            <button type="button" className="de-primary" disabled={checking||!!editing} onClick={check}>
+              {checking?'Đang kiểm tra…':state.status==='feedback'?'Thử lại':'Kiểm tra'}</button>
+          </> : back}
+        </div>}
+        {!locked && full && <small>Em có thể kiểm tra không giới hạn. {practice?'':'Nộp bài ở cuối mục khi đã sẵn sàng.'}</small>}
+      </> : <>
+        <div className="de-bar"><h4>Chọn câu cho lượt {placed.length+1}</h4>{undo}</div>
+        <div className="fc-instruction"><span lang={lang}>
+          {first && <span className="de-clue">{vi ? first.name+' nói trước (câu '+first.label+'). ' : first.name+' speaks first (line '+first.label+'). '}</span>}
+          {vi?'Chạm vào câu, rồi chọn người nói ngay bên dưới.':'Tap a line, then choose its speaker.'}
+        </span>{toggle}</div>
+        {!first && <p lang="en">{exercise.prompt}</p>}
+        <ul className="de-bank" aria-label="Các câu chưa xếp">{remaining.map(line=>
+          <li key={line.id} data-selected={chosen===line||undefined}>
+            <button type="button" className="de-pick" aria-expanded={chosen===line} onClick={()=>{
+              setPending(chosen===line?'':line.id); if(chosen!==line)focus.current='.de-bank .de-roles button';
+            }}>
+              <span className="de-number">{line.label}</span><span className="de-line" lang="en">{line.text}</span>
+              {chosen===line?<X size={17}/>:<Plus size={17}/>}
+            </button>
+            {chosen===line && options(line)}
+          </li>)}</ul>
+      </>}
+    </div>
   </section>;
 }

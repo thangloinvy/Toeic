@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" preserveAspectRatio="xMidYMax slice">
+    <defs>
+     <linearGradient id="read-wt-sky" x2="0" y2="1"><stop stop-color="#d5e8f3"/><stop offset=".58" stop-color="#ffe5c1"/><stop offset="1" stop-color="#f1f7fa"/></linearGradient>
+     <linearGradient id="read-wt-ridge" x2=".15" y2="1"><stop stop-color="#9fb9cb"/><stop offset="1" stop-color="#f1f7fa"/></linearGradient>
+     <radialGradient id="read-wt-glow"><stop stop-color="#fff6cf" stop-opacity=".85"/><stop offset="1" stop-color="#fff6cf" stop-opacity="0"/></radialGradient>
+     <path id="read-wt-tree" d="M0 0L-5 18-2 17-9 30-5 29-13 42-6 40-16 56-10 54-20 70-8 67-22 84-2 80-2 92 2 92 2 80 20 85 10 70 17 72 8 54 14 57 5 40 12 43 5 29 10 31 3 16 6 19Z"/>
+     <g id="read-wt-stand">
+      <use href="#read-wt-tree" transform="translate(0 23) scale(.76)"/><use href="#read-wt-tree" transform="translate(25 0) scale(1.1)"/>
+      <use href="#read-wt-tree" transform="translate(48 44) scale(.55)"/><use href="#read-wt-tree" transform="translate(65 26) scale(.82)"/>
+      <use href="#read-wt-tree" transform="translate(84 57) scale(.4)"/><use href="#read-wt-tree" transform="translate(96 43) scale(.64)"/>
+     </g>
+    </defs>
+    <path fill="url(#read-wt-sky)" d="M0 0h760v290H0z"/>
+    <circle fill="url(#read-wt-glow)" cx="567" cy="62" r="143"/><circle fill="#fff6cf" cx="567" cy="62" r="30"/>
+    <path fill="#f4fbfd" opacity=".75" d="M0 36Q38 33 57 40Q92 42 107 46L210 50H0ZM760 26L696 30 683 32 608 37H760ZM415 76L491 71 545 73 594 78Z"/>
+    <path fill="url(#read-wt-ridge)" d="M0 104L48 82 86 104 143 59 179 94 214 110 275 69 293 76 316 54 368 114 417 95 442 112 470 85 482 86 502 73 536 109 584 76 606 88 649 49 702 87 729 72 760 96V228H0Z"/>
+    <path fill="#fbfcf9" d="M55 127L143 59 179 94 158 82 176 108 133 77 112 97 114 92ZM225 103L275 69 293 76 316 54 368 114 319 77 326 98 303 78 284 96 278 86 267 90 277 79ZM442 112L470 85 482 86 502 73 536 109 501 86 493 93 473 90ZM535 110L584 76 606 88 649 49 702 87 652 63 660 88 647 76 619 100 630 81 605 96 585 84Z"/>
+    <path fill="#9fb9cb" opacity=".64" d="M0 60L54 91 99 105 144 128 176 114 215 127 240 119 320 160 337 152 416 158 446 145 493 152 587 110 622 119 657 107 710 112 760 83V240H0Z"/>
+    <path fill="#f1f7fa" d="M0 146Q145 160 239 179T419 178Q559 155 760 164V290H0Z"/>
+    <g fill="#7196a6" opacity=".85">
+     <use href="#read-wt-stand" transform="translate(0 100)"/><use href="#read-wt-stand" transform="translate(90 126) scale(.72)"/><use href="#read-wt-stand" transform="translate(154 147) scale(.54)"/><use href="#read-wt-stand" transform="translate(213 166) scale(.38)"/><use href="#read-wt-stand" transform="translate(256 174) scale(.31)"/>
+     <use href="#read-wt-stand" transform="translate(754 68) scale(-1.3 1.3)"/><use href="#read-wt-stand" transform="translate(642 95) scale(-1.1 1.1)"/><use href="#read-wt-stand" transform="translate(539 148) scale(-.6 .6)"/><use href="#read-wt-stand" transform="translate(489 161) scale(-.48 .48)"/>
+    </g>
+    <path fill="#d7e7ef" d="M0 169Q170 211 244 202T409 213Q553 178 760 187V290H0Z"/>
+    <path fill="#f1f7fa" d="M0 187Q148 226 292 211Q314 208 368 215L445 224Q567 192 760 204V290H0Z"/>
+    <path fill="#d7e7ef" d="M512 203Q434 215 460 222Q535 238 366 251Q306 255 278 290H88Q145 255 308 241Q485 228 416 222Q398 218 429 214Z"/>
+    <g fill="#375e71">
+     <use href="#read-wt-stand" transform="translate(-35 54) scale(2.1)"/><use href="#read-wt-stand" transform="translate(109 164) scale(1.08)"/>
+     <use href="#read-wt-stand" transform="translate(787 61) scale(-2.13 2.13)"/><use href="#read-wt-stand" transform="translate(608 146) scale(-1.12 1.12)"/>
+    </g>
+    <path fill="#f1f7fa" d="M0 241Q105 270 210 262T368 274Q493 239 760 245V290H0Z"/>
+    <path fill="#d7e7ef" d="M0 256Q146 251 232 290H0ZM760 255Q636 244 499 290H760Z"/>
+    <g fill="#fbfcf9" opacity=".9">
+     <circle cx="36" cy="36" r="2"/><circle cx="104" cy="20" r="2.7"/><circle cx="182" cy="78" r="2"/><circle cx="229" cy="25" r="1.3"/><circle cx="124" cy="98" r="3"/><circle cx="49" cy="81" r="1.4"/><circle cx="661" cy="30" r="1.6"/><circle cx="602" cy="49" r="2"/><circle cx="712" cy="63" r="3.1"/><circle cx="546" cy="145" r="1.6"/><circle cx="39" cy="153" r="2.4"/><circle cx="613" cy="95" r="2.1"/><circle cx="751" cy="111" r="1.8"/><circle cx="721" cy="100" r="1.7"/>
+    </g>
+   </svg>
