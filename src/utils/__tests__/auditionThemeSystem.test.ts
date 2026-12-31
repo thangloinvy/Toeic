@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -197,10 +198,7 @@ for (const token of [
 const rawHexClassRe = /(?:bg|text|border|from|via|to|accent|ring)-\[#[0-9a-fA-F]+\]/;
 const tinyTextRe = /text-\[(?:8\.5|9|9\.5|10|10\.5|11)px\]/;
 
-const gameSrc = fs.readFileSync(
-  path.join(root, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-  'utf8'
-);
+const gameSrc = readAuditionGameSource();
 for (const token of [
   'audition-theme',
   'audition-num',

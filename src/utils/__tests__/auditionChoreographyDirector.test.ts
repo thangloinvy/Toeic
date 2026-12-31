@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -516,10 +517,7 @@ import {
     assert.ok(stageSrc.includes(token), `Audition3DStage.tsx missing ${token}`);
   }
 
-  const gameSrc = fs.readFileSync(
-    path.join(root, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const gameSrc = readAuditionGameSource();
   for (const token of [
     'computeAuditionDuelGauge',
     'data-audition-settings-popover',

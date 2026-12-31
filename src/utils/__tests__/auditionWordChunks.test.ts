@@ -1,6 +1,5 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   AUDITION_CHUNK_LABELS,
   chunkSelectionToIndices,
@@ -165,10 +164,7 @@ const kinds = (word: string): string[] => segmentWordIntoChunks(word).map((c) =>
 
 // 7. UI wiring
 {
-  const game = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const game = readAuditionGameSource();
   for (const token of [
     'data-chunk-kind',
     'data-chunk-target',

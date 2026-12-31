@@ -1,6 +1,5 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   DEFAULT_AUDITION_STUDENT_PREFS,
   getAuditionPrefsStorageKey,
@@ -111,11 +110,10 @@ try {
 }
 
 // 4. Wiring check inside VocabAuditionGame.tsx
-const gameSrc = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-  'utf8'
-);
-assert.ok(gameSrc.includes('loadAuditionStudentPrefs'));
+const gameSrc = readAuditionGameSource();
+assert.ok(gameSrc.includes('useState(() => loadAuditionStudentPrefs(pin))'));
+assert.ok(gameSrc.includes('loadAuditionStudentPrefs(nextPin)'));
+assert.ok(!gameSrc.includes('useRef(loadAuditionStudentPrefs('));
 assert.ok(gameSrc.includes('saveAuditionStudentPrefs'));
 assert.ok(gameSrc.includes('hasExplicitTrackPrefRef'));
 assert.ok(gameSrc.includes('applyStudentDisplayPrefsToDocument'));

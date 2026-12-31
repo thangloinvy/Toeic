@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,7 +88,8 @@ for (const rel of [
   'src/components/vocab/arcade/VocabAuditionGame.tsx',
   'src/components/vocab/arcade/AuditionPostDanceReport.tsx',
 ]) {
-  const match = read(rel).match(tinyTextRe);
+  const source = rel.endsWith('/VocabAuditionGame.tsx') ? readAuditionGameSource() : read(rel);
+  const match = source.match(tinyTextRe);
   assert.equal(match, null, `${rel} still contains tiny <12px text class: ${match?.[0]}`);
 }
 console.log('✓ Test 4 passed: zero <12px arbitrary font utilities across 11 core student files');
@@ -106,7 +108,7 @@ console.log('✓ Test 5 passed: >=44px tap targets enforced across Button and co
 // 6. Consistent Vietnamese UI terminology
 assert.ok(!read('src/components/student/StudentSettingsModal.tsx').includes('Tắt (Instant)'), 'Use Vietnamese "Tắt (Tức thì)"');
 assert.ok(!read('src/components/writing/StudentWritingRoom.tsx').includes('(Draft 1)'), 'Use Vietnamese "(Bản nháp 1)"');
-assert.ok(!read('src/components/vocab/arcade/VocabAuditionGame.tsx').includes('>Full<'), 'Use Vietnamese "Toàn màn"');
+assert.ok(!readAuditionGameSource().includes('>Full<'), 'Use Vietnamese "Toàn màn"');
 console.log('✓ Test 6 passed: Vietnamese UI terminology unified');
 
 // 7. Motion Spec v4.3 tokens & 100% reduced-motion coverage across every CSS file with @keyframes

@@ -802,7 +802,7 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
   const rivalColor = AUDITION_DANCER_IDENTITY.rival.hex;
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-[#080B18] flex flex-col justify-between p-4 ${
+      className={`pointer-events-none relative w-full h-full overflow-hidden bg-[#080B18] flex flex-col justify-between p-4 ${
         isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/[0.08]'
       }`}
     >

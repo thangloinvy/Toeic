@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -294,10 +295,7 @@ const { normalizeApprovedAuditionReleaseUrl } = proxyMod;
 // 5. Source-guard: Daily progress bar, Vertical layout, Shop UI & smooth transitions
 {
   const root = process.cwd();
-  const gameSrc = fs.readFileSync(
-    path.join(root, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const gameSrc = readAuditionGameSource();
   assert.ok(!gameSrc.includes('max-w-[680px]'), 'Narrow 680px side-margin cabinet must be removed');
   assert.ok(
     gameSrc.includes('grid-rows-[minmax(0,62fr)_minmax(0,38fr)]'),

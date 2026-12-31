@@ -41,12 +41,16 @@
 - Đăng nhập giáo viên dùng `src/services/domains/teacherAuthDomain.ts` để tránh tải các dịch vụ của lớp học trước khi đăng nhập.
 - Facade: `src/services/dataService.ts`
 - Domain modules (`src/services/modules/`): `aiCoachService`, `classTrackService`, `errorRedoService`, `feedbackReceiptService`, `githubReleaseMediaService`, `inboxReviewService`, `issueReportService`, `journeyRailsService`, `listeningRedoService`, `momentumService`, `speakingService`, `speedReadingService`, `structureClinicService`, `teacherGradingQueue`, `videoWorksheetService`, `visitService`, `writingService`.
-- Thin Demo Adapter: `src/services/demoStore.ts`
+- `src/services/demoStore.ts` giữ API demo dùng chung. Các mô-đun trong `src/services/demo/` chia theo nghiệp vụ. Dùng `loadDemoStore()` từ `domains/sharedRpcHelpers.ts` để tải khi cần.
 - Migrations và kiểu dữ liệu nằm trong `supabase/migrations/`, `src/types/database.generated.ts` và `src/types/supabaseDatabase.ts`. Migration `093_scoped_reading_dialogue_checks.sql` dùng chung kiểm tra quyền đọc sách và giới hạn truy vấn hội thoại theo mục. Trước khi thêm migration, chạy `ls supabase/migrations | sort | tail -1` và tăng số cuối thêm 1 (sau `093` là `094`).
 
 ## 5. Lưu ý tiết kiệm token khi đọc & kiểm thử
-- **File lớn (> 3.000 dòng — luôn `grep -n` trước rồi `read_file` đúng khoảng dòng, không đọc tràn cả file):**
-  `demoStore.ts` (~5.5k), `TeacherErrorBankTab.tsx` (~4.5k), `VocabAuditionGame.tsx` (~4.4k), `StudentReadingTab.tsx` (~4.3k), `TeacherReadingTab.tsx` (~4.2k), `StudentHub.tsx` (~4.1k), `StudentExamPortal.tsx` (~3.6k), `SmartBulkImportModal.tsx` (~3.5k).
+- `StudentReadingTab.tsx` điều phối phần đọc. Trong `src/components/reading/`, xem `StudentReadingShelf`, `useReadingNavigation`, `useReadingDraft`, `useReadingSubmission`, `useReadingRemediation` và nhóm `buildReading*` theo thao tác.
+- `StudentHub.tsx` ghép các màn hình `Student*View`. Trong `src/components/student/`, dữ liệu, phiên, thông báo và tiến độ nằm ở `useStudentHubData`, `useStudentSession`, `useStudentNotifications` và `useStudentProgress`.
+- `TeacherReadingTab.tsx` kết nối `TeacherChapterEditor`, `TeacherExerciseEditor` và `TeacherReadingTracker`. Trong `src/components/teacher/`, xem `useReadingDistribution`, `useChapterAudio`, `useChapterMedia` và `useReadingGrading`.
+- `TeacherErrorBankTab.tsx` dùng `src/components/teacher/error-bank/` cho bộ lọc, phân tích theo lớp, sửa đáp án, giao bài và báo cáo.
+- `VocabAuditionGame.tsx` ghép các thành phần trong `src/components/vocab/arcade/audition/`. Xem `useAuditionRound` cho trạng thái, `useAuditionClock` cho nhịp, `useAuditionTyping` cho bàn phím và `useAuditionPreferences` cho tùy chọn theo PIN.
+- Với tệp trên 3.000 dòng như `StudentExamPortal.tsx` và `SmartBulkImportModal.tsx`, dùng `rg -n` để xác định đoạn cần đọc trước.
 - **Vòng lặp kiểm thử nhanh:**
   - Lúc đang sửa/debug: `npx jiti src/utils/__tests__/<file>.test.ts` (~0.2s)
   - Chốt cuối trước khi commit/push: `pnpm run verify` (`design:check && typecheck && test && build`)

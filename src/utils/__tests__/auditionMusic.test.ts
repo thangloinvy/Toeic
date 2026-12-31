@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -180,7 +181,7 @@ console.log('Running auditionMusic.test.ts...');
     assert.ok(engine.includes(token), `Engine must contain ${token}`);
   }
 
-  const game = read('src/components/vocab/arcade/VocabAuditionGame.tsx');
+  const game = readAuditionGameSource();
   assert.ok(!game.includes('metronomeOnCustomAudio'));
   assert.ok(!game.includes('playBeatCountdownTick'));
   assert.ok(!game.includes('Gõ phách dẫn nhịp'));

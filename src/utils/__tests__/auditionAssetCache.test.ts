@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,10 +122,7 @@ async function main(): Promise<void> {
   assert.ok(/\[quality\]\);/.test(stageSrc), 'Scene effect only rebuilds when quality changes');
   assert.ok(!stageSrc.includes('loader.loadAsync(url)'), 'No uncached network VRM loads');
 
-  const gameSrc = fs.readFileSync(
-    path.join(root, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const gameSrc = readAuditionGameSource();
   assert.ok(gameSrc.includes('createPortal'), 'One persistent stage rendered through a portal');
   assert.equal(
     (gameSrc.match(/<Audition3DStage/g) ?? []).length,

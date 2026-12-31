@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -618,10 +619,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
 // 12. Wings Removed, Student Upload Lock-down & Teacher-Only Asset Management (Migration 058)
 {
   const rootDir = process.cwd();
-  const studentUiSrc = fs.readFileSync(
-    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const studentUiSrc = readAuditionGameSource();
   assert.ok(
     !/type\s*=\s*["']file["']/i.test(studentUiSrc),
     'Student Audition UI must NOT contain any <input type="file"> upload controls'
@@ -803,10 +801,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(engineSrc.includes('audio.playbackRate = 1;'), 'Real uploaded songs must lock playbackRate = 1');
   assert.ok(!engineSrc.includes('audio.playbackRate = this.getTempoMultiplier()'));
 
-  const gameSrc = fs.readFileSync(
-    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const gameSrc = readAuditionGameSource();
   assert.ok(!gameSrc.includes('(elapsedBeats % 4) / 4'), 'Multi-measure looping must be removed in favor of 1 single bar');
   assert.ok(gameSrc.includes('elapsedBeats / Math.max(1, totalBeats)'));
   assert.ok(gameSrc.includes('ttsVolume'));
@@ -840,10 +835,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
 // 14. Responsive Game Frame, Fullscreen & Exit Controls
 {
   const rootDir = process.cwd();
-  const gameSrc = fs.readFileSync(
-    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const gameSrc = readAuditionGameSource();
   assert.ok(gameSrc.includes('gameContainerRef'), 'Persistent fullscreen container ref is required');
   assert.ok(gameSrc.includes('requestFullscreen'), 'Native Fullscreen API support is required');
   assert.ok(gameSrc.includes('exitFullscreen'), 'Exit fullscreen support is required');
@@ -988,10 +980,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(engineSrc.includes('createDynamicsCompressor'));
   assert.ok(engineSrc.includes('2.756'));
 
-  const gameSrc = fs.readFileSync(
-    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-    'utf8'
-  );
+  const gameSrc = readAuditionGameSource();
   assert.ok(gameSrc.includes('AUDITION_INTRO_BEATS'));
   assert.ok(gameSrc.includes('computeAuditionIntroState'));
   assert.ok(gameSrc.includes('handleSkipIntro'));

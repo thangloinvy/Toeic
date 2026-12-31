@@ -1,3 +1,4 @@
+import { readAuditionGameSource } from './auditionGameSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -391,10 +392,7 @@ assert.ok(migration066.includes('get_student_audition_history'));
 assert.ok(migration066.includes('get_teacher_student_audition_analytics'));
 assert.ok(/notify\s+pgrst/i.test(migration066));
 
-const gameSrc = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
-  'utf8'
-);
+const gameSrc = readAuditionGameSource();
 assert.equal(AUDITION_PAUSE_MAX_SEC, 60);
 assert.equal(
   gameSrc.includes('pauseCountdownSec'),
