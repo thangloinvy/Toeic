@@ -280,7 +280,16 @@ export interface WritingProjectPayload {
   placeholder?: string;
 }
 
+/** The activity's section_id is the single chapter after which it is submitted. */
+export interface ReadingChapterScope {
+  mode: 'single' | 'multiple' | 'book';
+  chapter_ids: string[];
+  allow_reread: boolean;
+  require_read: boolean;
+}
+
 export interface ReadingActivityAudioAttachment {
+  chapter_scope?: ReadingChapterScope;
   instruction_vi?: string;
   audio_url?: string | null;
   audio_label?: string | null;

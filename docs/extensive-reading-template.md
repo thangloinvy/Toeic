@@ -166,3 +166,29 @@ Mỗi câu trả lời vẫn lưu ở `responses` theo mã câu hỏi. Khi thêm
 | ice hockey | a sport played on ice |
 | scholarship | money to help pay for studies |
 ```
+
+## Bài tập liên chương
+
+Trong **Truyện đọc & Kiểm tra chương**, thêm hoặc sửa một bài tập rồi chọn **Phạm vi bài tập**.
+
+- **Theo mục hiện tại** giữ cách hiển thị cũ. Các sách chưa cấu hình vẫn tra nhanh bằng tên chương trong đề.
+- **Một chương** và **Nhiều chương** dùng những chương giáo viên đánh dấu, kể cả các chương không liền nhau. **Toàn sách** dùng tất cả mục thuộc loại chương theo thứ tự trong sách.
+- **Hiển thị sau** chọn chương cuối cùng trong nhóm hoặc một chương muộn hơn. Bài vẫn có duy nhất một mục nộp. Khi chuyển bài, chương nguồn và chương đích cần chưa có bản nháp hay bài nộp. Nên chọn vị trí trước khi giao sách.
+- **Yêu cầu đọc hết các chương trước khi làm** dựa trên thao tác xác nhận đã đọc của học sinh. Nếu còn thiếu, học sinh thấy danh sách chương cần đọc. Chương bị khóa cần được giáo viên mở trước. Tùy chọn này hướng dẫn trình tự học trên giao diện, không kiểm chứng thời lượng đọc.
+- **Cho phép đọc lại khi làm bài** mở khung văn bản có tìm kiếm và nút chọn chương. Trên điện thoại, chuyển giữa **Đọc truyện** và **Câu hỏi**. Việc tra chương giữ nguyên câu hỏi và bản nháp.
+- Các hoạt động ở cùng một chương nộp chung. Học sinh phải hoàn thành tất cả điều kiện đọc đã bật trong nhóm. Nếu một hoạt động tắt đọc lại, cả nhóm ẩn khung văn bản khi làm bài.
+
+Ví dụ, để đặt một bài sau chương 5 cho các chương 2 và 5, chọn hai chương đó và chọn chương 5 làm vị trí. Trong **Mục lục**, trạng thái đọc từng chương và số câu đã làm được hiển thị riêng. Dùng **Xem như Học sinh** để thử trước khi giao.
+
+Khi nhập dữ liệu, đặt `section_id` của hoạt động bằng ID chương đặt bài. Dùng `payload.chapter_scope` như ví dụ dưới đây. Thay hai ID bằng ID thực trong cùng sách. Khi sao chép sang sách mới cần ánh xạ lại các ID. Chế độ `book` dùng danh sách trống và tự lấy các chương của sách.
+
+```json
+{
+  "mode": "multiple",
+  "chapter_ids": ["chapter-2-id", "chapter-5-id"],
+  "allow_reread": true,
+  "require_read": true
+}
+```
+
+Mục chỉ đọc dùng xác nhận hoàn thành sẵn có. Với chương có bài tập, xác nhận đọc được lưu vào trường riêng `__fc_read_chapter` của bản nháp. Trường này không phải câu trả lời và không được tính điểm. Không tạo bản sao bài tập ở chương nguồn.

@@ -3,6 +3,8 @@ import { ReferenceReader } from './ReadingReference';
 import { resolveReadingReference } from './readingReferenceModel';
 import type { ReadingReference } from './readingReferenceModel';
 import { describeSectionActivityProgress } from './bookActivityProgress';
+import type { ChapterPlan } from './chapterScope';
+import { CheckProgress } from './ChapterCheck';
 import { ReadingPaperMenu, ReadingPaperTitle } from './ReadingPaper';
 import { isReadingSubmissionCompletedByStudent } from '../../utils/progressStatusHelpers';
 import React from 'react';
@@ -19,6 +21,7 @@ import type { ReadingActivityRecord } from '../../types/reading';
 
 interface StudentReadingHeaderProps {
   bookActivityProgress: { total: number; submitted: number; bySection: Map<string, BookSectionActivityProgress>; } | undefined;
+  chapterChecks?: ChapterPlan;
   isWorksheet: boolean;
   progressPercent: number;
   completedCount: number;
@@ -71,7 +74,7 @@ interface StudentReadingHeaderProps {
   toggleReadingFullscreen: () => void;
 }
 
-export function StudentReadingHeader({ bookActivityProgress, isWorksheet, progressPercent, completedCount, totalSectionsCount,
+export function StudentReadingHeader({ bookActivityProgress, chapterChecks, isWorksheet, progressPercent, completedCount, totalSectionsCount,
   scrollTocStrip, tocStripRef, orderedSections, submissionBySecId, activeSectionId, bookDetail,
   feedbackNotifications, setActiveSectionId, openReadingSection, activeSectionPillRef, referencePage,
   activeSection, reviewFont, changeReviewFont, goBack, isSubmittedView, submitting,
@@ -173,11 +176,17 @@ export function StudentReadingHeader({ bookActivityProgress, isWorksheet, progre
         else openReadingSection(sec.id);
       };
       if (progress) {
+        const check = chapterChecks?.byHost.get(sec.id);
+        const source = chapterChecks?.bySource.has(sec.id);
         return <button key={sec.id} ref={active ? activeSectionPillRef : undefined} type="button"
           data-book-activity-toc-row aria-current={active ? 'step' : undefined} disabled={locked}
           onClick={event => navigate(event.currentTarget)}>
           <span className="book-activity-order" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
           <span className="book-activity-section-name">{sec.title}
+            {!locked && (check || source) && <span className="chapter-toc">
+              <small>{chapterChecks?.read.has(sec.id) ? '✓ Đã đọc' : 'Chưa đọc'}</small>
+              {check && <small>Bài tập · {check.label} · <CheckProgress check={check} /></small>}
+            </span>}
             {secHasAudio && !locked && <Headphones className="book-activity-inline-icon" aria-label="Có audio" />}
             {hasUnreadFeedback && !locked && <span className="book-activity-new">Mới</span>}
           </span>

@@ -1242,6 +1242,50 @@ def check(page, images):
     expect(page.locator('.reading-edition')).to_contain_text('Although it rained, Kim went outside.')
     print('PASS reusable open writing, chapter permissions, bilingual prompts, glossary and submitted dialogue')
 
+    # One check after non-consecutive chapters. Switching the reference never changes the submission owner.
+    page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const snap = store.loadDemoSnapshot()
+        const book = snap.readingBooks.find(b => b.id === 'rb-ellis-island')
+        const book_id = 'river'
+        snap.readingBooks.push({...book,id:book_id,title:'Downstream'})
+        for (const i of [1,2,3]) snap.readingSections.push({
+          id:'river-'+i, book_id, category:'chapter_check', is_unlocked:i!==2, sort_order:i,
+          title:'Chapter '+i, content_markdown:'The stream crosses valley '+i+'.'})
+        snap.readingActivities.push({id:'river-quiz',section_id:'river-3',sort_order:1,title:'River story',
+          instruction:'Answer the question.',activity_type:'short_answer',grading_mode:'teacher_review',answer_key:null,
+          payload:{chapter_scope:{mode:'multiple',chapter_ids:['river-1','river-3'],allow_reread:true,require_read:true},
+            questions:[{id:'q',prompt:'Where does the river go?'}],writing_template:'paragraph'}})
+        store.saveDemoSnapshot(snap)
+    }""")
+    open_section('river-3', 'river')
+    guide = page.locator('.chapter-guide')
+    expect(guide).to_contain_text('Cần đọc xong Chương 1')
+    expect(page.locator('[data-paper-activity]')).to_have_count(0)
+    guide.locator('.chapter-sources button').first.click()
+    expect(guide).to_contain_text('Bài tập chung')
+    guide.get_by_role('button', name='Đánh dấu đã đọc', exact=True).click()
+    expect(guide).to_contain_text('Đã đọc xong Chương 1')
+    open_section('river-3', 'river')
+    guide.locator('.chapter-go').click()
+    field = page.locator('.rw-editor textarea')
+    field.fill('Through the valley.')
+    reader = page.get_by_test_id('chapter-reader')
+    expect(reader.locator('button[aria-pressed]')).to_have_count(2)
+    reader.get_by_role('button', name='Chương 1', exact=True).click()
+    expect(reader).to_contain_text('valley 1')
+    expect(field).to_have_value('Through the valley.')
+    page.get_by_test_id('reading-primary-cta').click()
+    page.locator('button.book-submit:visible').first.click()
+    expect(page.locator('.reading-edition')).to_contain_text('Through the valley.')
+    assert page.evaluate("""async () => {
+        const store = await import('/src/services/demoStore.ts')
+        const rows = store.loadDemoSnapshot().readingSubmissions.filter(s=>s.book_id==='river')
+        return rows.length===2 && rows.filter(s=>s.answers['river-quiz']).length===1 &&
+            rows.some(s=>s.section_id==='river-3' && s.answers['river-quiz']?.responses?.q==='Through the valley.')
+    }""")
+    print('PASS chapter prerequisites, non-consecutive sources, persisted reading and one check submission')
+
 
 if __name__ == '__main__':
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else None

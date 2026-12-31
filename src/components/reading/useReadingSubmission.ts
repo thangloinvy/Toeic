@@ -80,8 +80,9 @@ export function useReadingSubmission({ activeActivities, currentSectionAnswers, 
 
     if (submitting) return;
     if (preview) {
-      preview.submit(currentSectionAnswers);
+      preview.submit(currentSectionAnswers, activeSectionId);
       setNavSelection(undefined);
+      if (opts?.advanceToSectionId) openReadingSection(opts.advanceToSectionId);
       return;
     }
     saveSeqRef.current[activeSectionId] = (saveSeqRef.current[activeSectionId] ?? 0) + 1;

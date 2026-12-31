@@ -1,6 +1,8 @@
 import { ExerciseInstruction } from '../shared/ExerciseInstruction';
 import { useReadingBookPreview, type PreviewSource } from './useReadingBookPreview';
 import { ReferencePreview } from './ReadingReference';
+import { ChapterGuide, ChapterSources } from './ChapterCheck';
+import { chapterPlan, markChapterRead } from './chapterScope';
 import { resolveReadingReference } from './readingReferenceModel';
 import { MascotSuccessCheer } from '../mascots/MascotSuccessCheer';
 import { chapterIllustration, PracticeHeading, ReadingReference } from './ReadingPractice';
@@ -469,10 +471,16 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
     raf = window.requestAnimationFrame(openMenu);
     return () => window.cancelAnimationFrame(raf);
   }, [pendingTocBookId, loadingDetail, bookDetail]);
+  const chapterChecks = useMemo(() => bookDetail && !isWorksheet && bookDetail.activities.some(a => a.payload?.chapter_scope)
+    ? chapterPlan(bookDetail.sections, bookDetail.activities, bookDetail.book.id, submissionBySecId, draftAnswersBySec, retryingSections)
+    : undefined, [bookDetail, isWorksheet, submissionBySecId, draftAnswersBySec, retryingSections]);
+  const [chapterView, setChapterView] = useState<{ id: string; practice: boolean }>();
+  const scope = activeSectionId ? chapterChecks?.byHost.get(activeSectionId) : undefined;
+  const linkedSource = Boolean(activeSectionId && chapterChecks?.bySource.has(activeSectionId));
   const progressBookEnabled = !isWorksheet && /^a christmas carol$/iu.test(bookDetail?.book.title.trim() ?? '');
-  const bookActivityProgress = useMemo(() => progressBookEnabled && bookDetail
+  const bookActivityProgress = useMemo(() => (progressBookEnabled || chapterChecks) && bookDetail
     ? buildBookActivityProgress(bookDetail.sections, bookDetail.activities, submissionBySecId, draftAnswersBySec)
-    : undefined, [progressBookEnabled, bookDetail, submissionBySecId, draftAnswersBySec]);
+    : undefined, [progressBookEnabled, chapterChecks, bookDetail, submissionBySecId, draftAnswersBySec]);
   const openBookProgress = () => {
     if (!bookMenuRef.current) return;
     bookMenuRef.current.open = true;
@@ -496,6 +504,11 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
   const isActiveRedoPending = isSubmissionRedoPendingForStudent(activeSub);
   const isActiveRedoResubmitted = isSubmissionRedoResubmitted(activeSub);
   const isSubmittedView = isReadingSubmissionCompletedByStudent(activeSub) && !retrying;
+  const requestedPractice = chapterView?.id === activeSectionId ? chapterView?.practice : undefined;
+  const chapterIntro = !previewKeys && Boolean(scope || linkedSource) &&
+    (!activeActivities.length || (scope && requestedPractice === false && !retrying) || (!isSubmittedView && !retrying && (
+      scope?.invalid || scope?.missing.length || !(requestedPractice ?? Boolean(activeSub && activeActivities.some(a => activeSub.answers[a.id])))
+    )));
   const worksheetPassage = useMemo(
     () => isWorksheet
       ? resolveWorksheetPassage(activeSection?.content_markdown, activeActivities)
@@ -555,6 +568,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
   const sectionContentRef = useRef<HTMLElement | null>(null);
   const [sectionDestination, setSectionDestination] = useState<{ section: string } | null>(null);
   const openReadingSection = (id: string) => {
+    setChapterView(undefined);
     if (bookMenuRef.current) bookMenuRef.current.open = false;
     setMobileToolsOpen(false);
     setFeedbackDestination(null);
@@ -881,13 +895,13 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
         </>
       )}
       {/* Top Horizontal Progress & Section Navigation Strip */}
-      <StudentReadingHeader {...{
+      <StudentReadingHeader chapterChecks={chapterChecks} {...{
           bookActivityProgress, isWorksheet, progressPercent, completedCount, totalSectionsCount,
           scrollTocStrip, tocStripRef, orderedSections, submissionBySecId, activeSectionId,
           bookDetail, feedbackNotifications, setActiveSectionId, openReadingSection,
           activeSectionPillRef, referencePage, activeSection, reviewFont, changeReviewFont, goBack,
           isSubmittedView, submitting, handleSubmitSection, nextReadable, lookupSelection, selToast,
-          bookMenuRef, setBookTocOpen, bookTocId, draftSaveStateBySec, canJump, splitLayoutChoice,
+          bookMenuRef, setBookTocOpen, bookTocId, draftSaveStateBySec, canJump: canJump && !chapterIntro, splitLayoutChoice,
           handleSaveDraftManual, lastAutoSavedAt, retrying, preview, toolsTrigger, mobileToolsOpen,
           setMobileToolsOpen, setPaperTools, activeActivities, previewKeys, setMobilePane,
           setInsightsModalTab, bookAvgWpm, bookVaultCount, setStudentProposeDraft, bookTocOpen,
@@ -897,7 +911,12 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
       <section className="space-y-4" ref={sectionContentRef}>
         {activeSection && !referencePage ? (
           (() => {
-            const hasStoryPanel =
+            if (!activeSection.is_unlocked && !preview && (scope || linkedSource)) {
+              return <p role="status">Chương này chưa được mở.</p>;
+            }
+            const practicing = scope && !chapterIntro && !previewKeys;
+            const hasStoryPanel = practicing ? scope.allowReread &&
+              scope.sources.some(c => c.is_unlocked && c.content_markdown?.trim()) :
               Boolean(activeSection.content_markdown?.trim()) ||
               Boolean(worksheetPassage) ||
               (!isWorksheet && (activeSection.word_count ?? 0) > 0);
@@ -923,8 +942,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 isManualReadingGradingMode(a.grading_mode)
               ),
             });
-            const isSplitLayout = sectionState.isSplitLayout;
-            const storyOnly = hasStoryPanel && splitLayoutChoice === 'story_full';
+            const isSplitLayout = !chapterIntro && sectionState.isSplitLayout;
+            const storyOnly = !practicing && hasStoryPanel && splitLayoutChoice === 'story_full';
 
             const { isFeedbackPublished, redoBannerNode, teacherFeedbackNode } = buildReadingReview({ isSubmittedView, isActiveRedoPending, navigationRows, activeSection, submittingRedo,
               handleSubmitRedoRewrites, feedbackNotifications, activeSub, feedbackBoxRef,
@@ -943,7 +962,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
               setStudentProposeDraft, handleSaveMultiSelectRemediation, redoDrafts, setRedoDrafts,
               onNotify, setExpandedActivityExplanations });
             const practiceHeading = !isWorksheet ? <PracticeHeading section={activeSection}
-                  title={activeSection.category === 'chapter_check' && isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
+                  title={scope ? 'Bài tập · ' + scope.label : activeSection.category === 'chapter_check' && isSplitLayout ? 'Bài tập đọc hiểu' : activeSection.title}
                   review={isSubmittedView} rows={navigationRows}
                   breakdown={reviewBreakdown}
                   points={reviewPoints}
@@ -977,7 +996,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                 </div>
               )
             ) : null;
-            const exerciseBar = canJump && !storyOnly && (
+            const exerciseBar = canJump && !storyOnly && !chapterIntro && (
               <header key={activeSection.id} className="reading-exercise-bar" data-testid="reading-exercise-bar">
                 {practiceHeading}
                 <ReadingQuestionNavigator
@@ -988,7 +1007,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   points={reviewPoints}
                 />
                 {mapSaveNode}
-                {hasStoryPanel && !beforeReadingEnabled && <span className="reading-nav-position">
+                {hasStoryPanel && !practicing && !beforeReadingEnabled && <span className="reading-nav-position">
                   Vị trí đọc {readingPosition?.section === activeSection.id ? readingPosition.value : 0}%
                 </span>}
               </header>
@@ -1186,7 +1205,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
               multiSelectRemediationInfo, activeBookId, readReadingDraftBackup, retryDraftId,
               setDraftAnswersBySec, acknowledgeDraft, setRetryingSections, onNotify, submittingRedo,
               handleSubmitRedoRewrites });
-            const { sectionControlsNode, storyPanelNode } = buildReadingPanels({ isWorksheet, isSubmittedView, activeSection, activeSub, showAnswers, isActiveRedoResubmitted,
+            const { sectionControlsNode, storyPanelNode: originalStory } = buildReadingPanels({ isWorksheet, isSubmittedView, activeSection, activeSub, showAnswers, isActiveRedoResubmitted,
               activeActivities, isActiveRedoPending, showAllExplanations, setShowAllExplanations,
               setExpandedActivityExplanations, reviewFont, changeReviewFont, setStudentProposeDraft,
               bookDetail, ...access, vocabHintOpen, setVocabHintOpen, dismissVocabHint, hasStoryPanel,
@@ -1197,6 +1216,23 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
               activeEvidenceTarget, highlightedEvidence, liveStoryTimerRef, setTimedReadingBySec,
               activeBookId, retrying, submitting, saveSeqRef, currentSectionAnswers,
               sectionElapsedRef, setBookDetail, onNotify });
+            const mark = (advance?: string) => {
+              if (!hasActivities) {
+                void handleSubmitSection({ advanceToSectionId: advance });
+              } else if (!chapterChecks?.read.has(activeSection.id)) {
+                saveSectionAnswers(markChapterRead(currentSectionAnswers, activeSection.id), true);
+              }
+            };
+            const switchView = (practice: boolean) => {
+              if (practice && !isSubmittedView && scope?.missing.some(s => s.id === activeSection.id)) mark();
+              setChapterView({ id: activeSection.id, practice });
+              setMobilePane(practice ? 'exercises' : 'story');
+              setSplitLayoutChoice('balanced');
+              setSectionDestination({ section: activeSection.id });
+            };
+            const storyPanelNode = practicing ? hasStoryPanel && <ChapterSources key={activeSection.id}
+              check={scope} bookTitle={bookDetail.book.title} back={!retrying ? () => switchView(false) : undefined} />
+              : originalStory;
             if (beforeReadingEnabled) {
               const activity = visibleActivities[beforeIndex];
               const passage = activity ? getBeforeReadingPassage(activity) : undefined;
@@ -1240,7 +1276,7 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   <ReadingPaperSwitch
                     pane={mobilePane}
                     onChange={setMobilePane}
-                    labels={isSubmittedView ? ['Bằng chứng', 'Lời giải'] : ['Đọc bài', 'Câu hỏi']}
+                    labels={isSubmittedView ? ['Bằng chứng', 'Lời giải'] : [practicing ? 'Đọc truyện' : 'Đọc bài', 'Câu hỏi']}
                   />
                 )}
                 {/* #058 Reading Progress Card + MinerU Story Reader + #220 Selection Highlighter Tooltip */}
@@ -1342,7 +1378,15 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                     ] as FcSelectionAction[]
                   }
                 >
-                  {isSplitLayout ? (
+                  {chapterIntro && chapterChecks ? (
+                    <div className="max-w-5xl mx-auto space-y-4 edition-single">
+                      {originalStory}
+                      {teacherFeedbackNode}
+                      <ChapterGuide section={activeSection} plan={chapterChecks} busy={submitting}
+                        next={orderedSections[orderedSections.findIndex(s => s.id === activeSection.id) + 1]}
+                        open={openReadingSection} mark={mark} start={() => switchView(true)} readOnly={!hasActivities} />
+                    </div>
+                  ) : isSplitLayout ? (
                     <div
                       ref={spreadGridRef}
                       key={activeSection.id}
@@ -1465,6 +1509,8 @@ const ReadingWorkspace: React.FC<WorkspaceProps> = ({
                   ) : (
                     <div className="max-w-4xl mx-auto space-y-4 edition-single">
                       {storyPanelNode}
+                      {practicing && !hasStoryPanel && isSubmittedView && <button type="button"
+                        className="fc-button min-h-11" onClick={() => switchView(false)}>Về bài đọc</button>}
                       {redoBannerNode}
                       {teacherFeedbackNode}
                       {hasActivities ? readingProgressCardNode : null}

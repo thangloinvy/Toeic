@@ -83,7 +83,7 @@ export function useReadingRemediation({ isSubmittedView, activeSub, activeActivi
     if (preview) {
       const answers = { ...activeSub.answers, [getMultiSelectRemediationAnswerKey(actId)]: nextState };
       setDraftAnswersBySec(prev => ({ ...prev, [activeSectionId]: answers }));
-      preview.submit(answers);
+      preview.submit(answers, activeSectionId);
       return;
     }
     setSavingRemediationActId(actId);

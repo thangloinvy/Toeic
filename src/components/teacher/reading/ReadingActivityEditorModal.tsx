@@ -1,3 +1,5 @@
+import { ChapterScopeFields } from './ChapterScopeFields';
+import { chapterList, resolveScope } from '../../reading/chapterScope';
 import { writingLabels, writingOptions, sentencePair } from '../../reading/writingTemplateModel';
 import { requiresCorrection, trueFalseTemplates } from '../../../utils/trueFalse';
 import React, { useEffect, useRef, useState } from 'react';
@@ -66,6 +68,9 @@ interface ReadingActivityEditorModalProps {
   open: boolean;
   onClose: () => void;
   section: ReadingSectionRecord;
+  bookSections?: ReadingSectionRecord[];
+  bookActivities?: ReadingActivityRecord[];
+  fixedSections?: ReadonlySet<string>;
   activity: ReadingActivityRecord | null;
   defaultSortOrder?: number;
   onSaved: (saved: ReadingActivityRecord) => Promise<void> | void;
@@ -212,12 +217,17 @@ export const ReadingActivityEditorModal: React.FC<
   open,
   onClose,
   section,
+  bookSections = [],
+  bookActivities = [],
+  fixedSections = new Set<string>(),
   activity,
   defaultSortOrder = 1,
   onSaved,
   onNotify,
 }) => {
   const isEditing = Boolean(activity?.id);
+  const chapters = section.category === 'chapter_check' ? chapterList(bookSections, section.book_id) : [];
+  const [hostId, setHostId] = useState(section.id);
 
   const [uploadingBoxImg, setUploadingBoxImg] = useState(false);
   const [readingBoxImgUrl, setReadingBoxImgUrl] = useState('');
@@ -254,6 +264,7 @@ export const ReadingActivityEditorModal: React.FC<
 
   useEffect(() => {
     if (!open) return;
+    setHostId(section.id);
     setEvidenceQuestion(null);
     evidenceDuration.current = null;
     if (activity) {
@@ -301,7 +312,7 @@ export const ReadingActivityEditorModal: React.FC<
     setBulkImportOpen(!activity);
     setBulkKeyDraft('');
     setBulkKeyOpen(false);
-  }, [open, activity, defaultSortOrder]);
+  }, [open, activity, defaultSortOrder, section.id]);
 
   const handleChangeActivityType = (nextType: ReadingActivityType) => {
     if (nextType === activityType) return;
@@ -354,6 +365,7 @@ export const ReadingActivityEditorModal: React.FC<
 
     setActivityType(nextType);
     setGradingMode(def.gradingMode);
+    if (payload.chapter_scope) nextPayload = { ...nextPayload, chapter_scope: payload.chapter_scope };
     setPayload(nextPayload);
     setAnswerKey(nextKey);
     setItemExplanations({});
@@ -449,12 +461,24 @@ export const ReadingActivityEditorModal: React.FC<
       };
     }
 
+    const scope = finalPayload.chapter_scope;
+    const target = scope ? hostId : section.id;
+    if (scope && !resolveScope(scope, chapters, target).valid) {
+      onNotify('Kiểm tra lại các chương liên quan và đặt bài sau chương cuối cùng đã chọn hoặc muộn hơn.', 'error');
+      return;
+    }
+    if (target !== section.id && (fixedSections.has(section.id) || fixedSections.has(target))) {
+      onNotify('Không thể chuyển bài khi chương đã có bản nháp hoặc bài nộp.', 'error');
+      return;
+    }
+    const destination = chapters.find(c => c.id === target) ?? section;
     setSaving(true);
     try {
       const saved = await dataService.upsertReadingActivity({
         id: activity?.id,
-        section_id: section.id,
-        sort_order: Math.max(1, Number(sortOrder) || 1),
+        section_id: target,
+        sort_order: target === section.id ? Math.max(1, Number(sortOrder) || 1) :
+          1 + Math.max(0, ...bookActivities.filter(a => a.section_id === target).map(a => a.sort_order)),
         title: title.trim() || null,
         instruction: instruction.trim(),
         activity_type: activityType,
@@ -468,7 +492,7 @@ export const ReadingActivityEditorModal: React.FC<
       });
       await onSaved(saved);
       onNotify(
-        isEditing
+        target !== section.id ? 'Đã lưu bài tập sau ' + destination.title + '.' : isEditing
           ? `Đã cập nhật bài tập "${saved.title || saved.instruction.slice(0, 30)}".`
           : `Đã thêm bài tập mới vào mục "${section.title}".`,
         'success'
@@ -2196,6 +2220,9 @@ export const ReadingActivityEditorModal: React.FC<
           />
         </div>
 
+        {chapters.length > 0 && !showRawJson && <ChapterScopeFields chapters={chapters} value={payload.chapter_scope}
+          change={chapter_scope => updatePayload({ ...payload, chapter_scope })} hostId={hostId} setHost={setHostId}
+          originalId={section.id} fixed={fixedSections} />}
         {['short_answer', 'true_false', 'ordering', 'writing_project'].includes(activityType) &&
           <label className="block text-sm">Hướng dẫn tiếng Việt (tùy chọn)
             <textarea rows={2} value={payload.instruction_vi ?? ''}

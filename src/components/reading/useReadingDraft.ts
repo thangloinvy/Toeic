@@ -44,7 +44,7 @@ export function useReadingDraft({ writeReadingDraftBackup, retryDraftId, setDraf
     nextVal: ReadingStudentActivityAnswer
   ) => saveSectionAnswers(updateLinkedAnswers(currentSectionAnswers, activityId, nextVal, links.get(activityId)));
 
-  const saveSectionAnswers = (nextSecAnswers: Record<string, ReadingStudentActivityAnswer>) => {
+  const saveSectionAnswers = (nextSecAnswers: Record<string, ReadingStudentActivityAnswer>, immediate = false) => {
     if (!activeSectionId || !activeBookId || submitting) return;
     setDraftAnswersBySec((prev) => ({
       ...prev,
@@ -70,6 +70,10 @@ export function useReadingDraft({ writeReadingDraftBackup, retryDraftId, setDraf
       window.clearTimeout(autoSaveTimerRef.current);
     }
     const seq = beginSave(activeSectionId);
+    if (immediate) {
+      void persistDraft(activeBookId, activeSectionId, nextSecAnswers, seq, false);
+      return;
+    }
     autoSaveTimerRef.current = window.setTimeout(() => {
       void persistDraft(activeBookId, activeSectionId, nextSecAnswers, seq, false);
     }, 900);

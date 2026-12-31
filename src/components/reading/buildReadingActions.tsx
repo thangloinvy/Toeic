@@ -390,7 +390,7 @@ export function buildReadingActions({ selectedRow, navigationRows, reviewConfirm
           })()}
           {preview ? (
             <button type="button" className="edition-answer-toggle" onClick={() => {
-              preview.resume();
+              preview.resume(activeSection.id);
               setNavSelection(undefined);
               setMobilePane('exercises');
             }}>Tiếp tục làm thử</button>

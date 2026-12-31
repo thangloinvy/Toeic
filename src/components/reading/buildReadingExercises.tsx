@@ -143,7 +143,7 @@ export function buildReadingExercises({ bookDetail, activeActivities, visibleAct
                     {isSubmittedView && navGroup &&
                       (visibleActivities.length > 1 || navGroup.manual || navGroup.rows.every(row => row.unscored)) &&
                       <ReadingActivityResult group={navGroup} onFeedback={selectNavigationRow} />}
-                    {!isWorksheet && <ReadingChapterLookup activity={act} sections={bookDetail.sections}
+                    {!isWorksheet && !act.payload.chapter_scope && <ReadingChapterLookup activity={act} sections={bookDetail.sections}
                       title={bookDetail.book.title} />}
                     <ReadingActivityRenderer
                       key={act.id}

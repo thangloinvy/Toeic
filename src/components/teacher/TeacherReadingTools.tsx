@@ -146,6 +146,9 @@ export function TeacherReadingTools({ activityEditorOpen, selectedEditorSecId, b
                 setEditingActivityTarget(null);
               }}
               section={activeEditorSec}
+              bookSections={worksheetId ? undefined : bookSections}
+              bookActivities={bookActivities}
+              fixedSections={new Set(submissions.map(s => s.section_id))}
               activity={editingActivityTarget}
               defaultSortOrder={
                 editorActivities.reduce((mx, a) => Math.max(mx, a.sort_order), 0) + 1
@@ -332,7 +335,7 @@ export function TeacherReadingTools({ activityEditorOpen, selectedEditorSecId, b
         })() : (
           <Suspense fallback={<p role="status" className="p-4">Đang mở trang đọc…</p>}>
             <ReadingBookPreview key={activeEditorSection.id} book={selectedBook} section={activeEditorSection}
-              sections={bookSections} activities={editorActivities} onClose={closeStudentPreview} onNotify={onNotify} />
+              sections={bookSections} activities={bookActivities} onClose={closeStudentPreview} onNotify={onNotify} />
           </Suspense>
         ))}
       </Modal>
